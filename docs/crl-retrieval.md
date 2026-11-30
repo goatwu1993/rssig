@@ -156,13 +156,14 @@ Three outcomes, and nothing in between:
 - **The LIMIT-T002 work budget ends the run** with `resource_limit_exceeded`.
 - **The engine's retrieval limits are recorded and the run goes on** with
   the evidence gathered, so the verifier's result stands (LIMIT-T004):
-  once the store holds the 32 MiB of roots and CRLs it may retain (supplied
-  ones included), a further certificate is not asked and its points are
-  recorded as not tried (`retrieval_trust_bytes`); a response with more than
-  64 CRL bodies, or more bodies and failures together than 64 plus one per
-  point offered (`MAX_RESPONSE_ENTRIES`), is not used: none of its bodies is
-  loaded and none of its failures is listed, even when only the failures
-  overflow, and each point it was offered is recorded with
+  when the store holds at least 32 MiB of roots and CRLs, each certificate
+  the verifier reports as needing a CRL is left unasked and its points are
+  recorded as not tried (`retrieval_trust_bytes`). A library caller may
+  supply a store over the cap, in which case verification uses the store as
+  supplied. A response that exceeds 64 CRL bodies or 64 combined bodies and
+  failures plus one per offered point (`MAX_RESPONSE_ENTRIES`) is not used:
+  none of its bodies is loaded and none of its failures is listed, even
+  when only the failures overflow. Each offered point is recorded with
   `crl_response_entries` (the first `Abort` in it is still recorded and
   stops retrieval); a body that would take the retained CRLs, supplied and
   fetched, past 64 is not loaded and is recorded with
@@ -362,7 +363,7 @@ reviewed pure-Rust TLS backend; no TLS downgrade is attempted.
 | Response entries | At most 64 CRL bodies, and bodies and failures together at most 64 plus one for each point the request offered, in one source response (`crl_response_entries`, `MAX_RESPONSE_ENTRIES`) |
 | Response | At most 8 MiB per artifact; do not allocate from Content-Length |
 | Loaded CRLs | At most 64 supplied and fetched artifacts combined |
-| Combined trust evidence | At most 32 MiB of roots and CRLs the verification's store holds (supplied and retrieved, after exact-DER deduplication); a body that does not load, or repeats a CRL already held, adds nothing, and each request's bodies are bounded by what is left |
+| Combined trust evidence | Each request's bodies are bounded by the space left under 32 MiB of roots and CRLs, counted after exact-DER deduplication. A body that fails to load or repeats a CRL already held adds nothing. A library caller may supply more than 32 MiB. The verifier uses that evidence as supplied and skips all retrieval requests. |
 | Wire bytes | At most 32 MiB of response headers and bodies per verification for the built-in HTTP source |
 | HTTP headers | At most 16 KiB and 64 fields; duplicate Content-Length/Location rejected |
 | HTTP bodies | HTTP 200 only; identity, EOF-terminated body; Content-Length, if present, must match exactly |
@@ -370,6 +371,9 @@ reviewed pure-Rust TLS backend; no TLS downgrade is attempted.
 | Time | 30 seconds per verification, starting with its first fetch (restarted by `begin_verification`); after them, or after a DNS timeout (which closes the source for the rest of the run), the source reports `abort`: no further request is made, and the result is `crl_fetch_aborted` when that left a certificate unasked or cut its request short ([CRL-047](crl.md#crl-047-an-aborted-source-stops-retrieval-and-is-reported-as-crl_fetch_aborted)); each DNS/connect/read/write wait is capped at five seconds and the remaining lifetime |
 
 The engine offers a source every listed point (CRL-024), and the built-in source fetches at most 16 per request (`MAX_POINTS_PER_REQUEST`), counting only points it does not answer from the verification's memory: the others are `Denied` with `details.resource` `crl_request_points`, cost no HTTP request and no distinct-URL slot, so one certificate cannot spend the allowances the others need.
+
+The CLI caps the store it supplies at 32 MiB under its
+[trust-loading limits](host-limits.md).
 
 PEM responses can contain multiple CRLs. After each body is loaded, the
 combined retained count is checked after exact-DER deduplication and before

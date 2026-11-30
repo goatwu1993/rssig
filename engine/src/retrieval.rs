@@ -20,10 +20,10 @@ use x509_cert::{
 
 /// The most bytes of one CRL body the engine accepts from a source.
 pub const MAX_CRL_BYTES: usize = 8 * 1024 * 1024;
-/// The most bytes of roots and CRLs, supplied and fetched together, that one
-/// verification retains: what its store holds, so a body that does not load,
-/// or repeats a CRL already held, adds nothing. A source's own wire-byte
-/// total is its own.
+/// The combined DER byte cap for adding fetched CRLs to the trust store.
+/// Supplied roots and CRLs count toward the cap and are used even if they
+/// exceed it. Bodies that fail to load or repeat CRLs already held add
+/// nothing. The source bounds its own wire bytes.
 pub const MAX_TOTAL_BYTES: usize = 32 * 1024 * 1024;
 /// The listed distribution points of one certificate that the strict
 /// [`crl_distribution_points`] accepts. The engine offers a source every point
@@ -841,16 +841,12 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // certificate is asked about at most once.
         // The retained bytes are what the store holds: a body that did not
         // load, or only repeated a CRL already held, retains nothing. A
-        // request's bodies are bounded by what is left, so the store stays
-        // within the cap (a CRL's DER is never longer than its body).
-        // With no room left, nothing a source returns could be kept: the
-        // certificate is not asked, and each of its points is recorded as
-        // not tried for that reason. Nothing was received, so the run goes on
-        // and the verifier's result stands (now that every certificate is
-        // asked, ending the run here would replace a definite result). So
-        // do supplied roots and CRLs already over the cap (LIMIT-T004).
-        // The same holds when the store already retains as many CRLs as it
-        // may: no new CRL could be kept (LIMIT-T004).
+        // request's bodies are bounded by the space left under the cap
+        // (a CRL's DER is never longer than its body). Supplied roots and
+        // CRLs can fill or exceed the cap before retrieval starts.
+        // At or above either the byte cap or the CRL count cap, skip the
+        // source request and record each point as not tried. The verifier's
+        // result with the existing evidence stands (LIMIT-T004).
         let used = self.store.encoded_len();
         let max_bytes = self.max_total.saturating_sub(used);
         let held = self.store.crl_count();

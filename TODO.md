@@ -43,12 +43,7 @@ they pin or what they check, never after a task.
 - [x] **LIMIT-T003** fix: Bound host input and report memory. Done; [record](docs/tasks/done.md#limit-t003-fix-bound-host-input-and-report-memory).
 - [x] **LIMIT-T004** fix: Finish with the gathered evidence when an engine limit is reached. Done; [record](docs/tasks/done.md#limit-t004-fix-finish-with-the-gathered-evidence-when-an-engine-limit-is-reached).
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs.
-- [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
-  The comment in `Retrieval::request` and the "Combined trust evidence" row of
-  `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
-  LIMIT-T004 a library store over it is verified as supplied and retrieval adds
-  nothing. CRL-039 pins diagnostics but its "Decided by" line states the
-  acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
+- [x] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap. Done ([PR #125](https://github.com/goatwu1993/rssig/pull/125)).
 - [x] **LIMIT-T007** fix: Stop the RDP path search after an EKU-independent failure. Done ([PR #119](https://github.com/goatwu1993/rssig/pull/119)).
 
 ### CMS
