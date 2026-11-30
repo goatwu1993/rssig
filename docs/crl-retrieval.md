@@ -167,10 +167,9 @@ Three outcomes, and nothing in between:
   `crl_response_entries` (the first `Abort` in it is still recorded and
   stops retrieval); a body that would take the retained CRLs, supplied and
   fetched, past 64 is not loaded and is recorded with
-  `retrieval_crl_artifacts`. When the store holds at least 64 CRLs,
-  retrieval skips further requests. It reports `retrieval_crl_artifacts`
-  if any byte allowance remains, and `retrieval_trust_bytes` if both
-  limits are reached. Each entry is `resource_limit_exceeded` with
+  `retrieval_crl_artifacts`, and once the store holds 64 a further
+  certificate is not asked and its points are recorded as not tried with
+  that resource. Each entry is `resource_limit_exceeded` with
   `details.resource`, `limit`, `used` and `requested`.
 - **Every other error about one listed point is no evidence from that point**:
   a URI over 2,048 bytes (`crl_url_bytes`); as OpenSSL and Bouncy Castle never

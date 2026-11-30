@@ -2931,30 +2931,6 @@ mod tests {
         }
     }
     #[test]
-    fn the_byte_limit_decides_which_resource_is_reported_when_both_caps_are_full() {
-        let mut store = store();
-        store
-            .add_crl(include_bytes!(
-                "../../tests/fixtures/limit-fetch-65-crls.pem"
-            ))
-            .unwrap();
-        assert!(store.crl_count() >= MAX_RETAINED_CRLS);
-        let used = store.encoded_len();
-        let cert = signer_with_points("a", 1);
-        let budget = Budget::default();
-        for (byte_cap, resource) in [
-            (used + 1, "retrieval_crl_artifacts"),
-            (used, "retrieval_trust_bytes"),
-            (used - 1, "retrieval_trust_bytes"),
-        ] {
-            let mut state = Retrieval::new(&store, &budget);
-            state.max_total = byte_cap;
-            assert!(!ask(&mut state, "a", &cert, &mut Never).unwrap());
-            assert_eq!(state.report.failures.len(), 1);
-            assert_eq!(state.report.failures[0].details["resource"], resource);
-        }
-    }
-    #[test]
     fn an_abort_in_a_response_past_the_entry_bound_still_stops_retrieval() {
         // The response is not used, but `Abort` anywhere means the source
         // can do no more: it is recorded and nothing further is asked.

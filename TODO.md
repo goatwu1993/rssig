@@ -249,7 +249,6 @@ they pin or what they check, never after a task.
   bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the
   `?` on `load_all` returns before it is recorded, so the report loses it.
   Record it as it is first, as the held refused body is (found in PR #121 review).
-- [x] **CRL-T063** docs: Specify which retrieval limit is reported when both caps are reached. Done ([PR #126](https://github.com/goatwu1993/rssig/pull/126)).
 
 ### POLICY
 
