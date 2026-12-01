@@ -358,9 +358,11 @@ they pin or what they check, never after a task.
   case that reads it. `tests/manifest.rs` does not check that the lists are
   complete, so a new case on an existing fixture can be left out silently.
   Found in the review of PR #113.
-- [ ] **TEST-T021** test: Check that committed TSA fixtures match their generator.
-  As TEST-T017 does for path fixtures, compare each `tsa-*.exe` with the
-  bytes `regenerate_tsa_fixtures` would write (found in PR #116).
+- [x] **TEST-T021** test: Check that committed TSA fixtures match their generator. Done ([PR #127](https://github.com/goatwu1993/rssig/pull/127)).
+- [ ] **TEST-T022** test: Check every other fixture generator's committed bytes.
+  After TEST-T019, compare the rest with `assert_committed_files_match` (each
+  needs an ignored `regenerate_*` test to name), so no `crl-` file escapes every
+  comparison, and read fixtures through `fixtures_dir()`. Found in PR #127.
 
 ### BUILD
 

@@ -6,6 +6,7 @@ mod cms_audit;
 mod crl_applicability;
 mod crl_fetch_fixtures;
 mod fixture_faults;
+mod generated_fixtures;
 mod msi_fixtures;
 mod msp_fixtures;
 mod navx_fixtures;
@@ -22,6 +23,7 @@ mod wsh_fixtures;
 
 use super::*;
 use ::der::{Encode, asn1::BitString};
+use generated_fixtures::{Files, assert_committed_files_match, put, write_files};
 use p256::ecdsa::{Signature, SigningKey};
 use signature::Signer;
 use std::{str::FromStr, sync::OnceLock, time::Duration};
@@ -673,8 +675,7 @@ fn rsa_pkcs1_signature_and_chain_use_rustcrypto() {
 #[test]
 #[ignore = "regenerates committed binary fixtures; run explicitly and review the diff"]
 fn regenerate_cli_fixtures() {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
+    let dir = generated_fixtures::fixtures_dir();
     std::fs::create_dir_all(&dir).unwrap();
     timestamp_structure::write(&dir);
     validation_time::write(&dir);
