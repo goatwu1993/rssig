@@ -24,12 +24,248 @@ fn a_fixture_name_generated_twice_fails() {
     put(&mut out, "x.bin", vec![2]);
 }
 
-/// Writes `files` into `dir`.
-pub(super) fn write_files(dir: &std::path::Path, files: Files) {
+/// Writes `files` into `dir`. Private, so that only `write_generated` and
+/// `write_generated_one` write, and only files `generate_each` checked.
+fn write_files(dir: &std::path::Path, files: Files) {
     std::fs::create_dir_all(dir).unwrap();
     for (name, bytes) in files {
         std::fs::write(dir.join(name), bytes).unwrap();
     }
+}
+
+/// The files one generator builds, beside the files of the generators run
+/// before it, which it may read but not build again (`generate`).
+pub(super) struct Generated<'a> {
+    earlier: &'a Files,
+    files: Files,
+    /// The files of earlier generators read (`read`).
+    read: std::cell::RefCell<BTreeSet<String>>,
+    /// The committed fixtures read as inputs (`committed`).
+    committed: std::cell::RefCell<BTreeSet<String>>,
+}
+
+impl<'a> Generated<'a> {
+    /// A generator's empty output, beside the files `earlier` generators built.
+    pub(super) fn new(earlier: &'a Files) -> Self {
+        Self {
+            earlier,
+            files: Files::new(),
+            read: Default::default(),
+            committed: Default::default(),
+        }
+    }
+
+    /// Adds one file (`put`).
+    pub(super) fn put(&mut self, name: impl Into<String>, bytes: impl AsRef<[u8]>) {
+        put(&mut self.files, name, bytes.as_ref());
+    }
+
+    /// Adds every file in `files` (`put`).
+    pub(super) fn extend(&mut self, files: Files) {
+        for (name, bytes) in files {
+            self.put(name, bytes);
+        }
+    }
+
+    /// A file this generator or an earlier one built. A file neither built
+    /// fails rather than being read from disk, where a run could be about to
+    /// replace it; an input no generator builds is read with `committed`.
+    pub(super) fn read(&self, name: &str) -> Vec<u8> {
+        if let Some(bytes) = self.files.get(name) {
+            return bytes.clone();
+        }
+        self.read.borrow_mut().insert(name.to_owned());
+        self.earlier
+            .get(name)
+            .unwrap_or_else(|| panic!("{name} is read before any generator builds it"))
+            .clone()
+    }
+
+    /// This generator's own files, the files of earlier generators it read,
+    /// and the committed fixtures it read.
+    pub(super) fn into_parts(self) -> (Files, BTreeSet<String>, BTreeSet<String>) {
+        (
+            self.files,
+            self.read.into_inner(),
+            self.committed.into_inner(),
+        )
+    }
+
+    /// A committed fixture that no generator builds, such as one signed by an
+    /// external tool. `generate_each` fails if a generator builds a file of
+    /// that name. It cannot tell whether the committed file was made from a
+    /// file the run rebuilds, such as the jsign inputs (docs/appx.md,
+    /// docs/msi.md).
+    pub(super) fn committed(&self, name: &str) -> Vec<u8> {
+        self.committed.borrow_mut().insert(name.to_owned());
+        std::fs::read(fixtures_dir().join(name))
+            .unwrap_or_else(|error| panic!("committed fixture {name}: {error}"))
+    }
+}
+
+/// A fixture generator: it builds its files into a `Generated`.
+pub(super) type Generator = fn(&mut Generated);
+
+/// Runs `generators`, each named, in order, each beside the files of those
+/// before it, hands `each` every generator's name, own files and the names of
+/// the earlier files it read, and returns all their files. A name two generators build fails: written into one
+/// directory, the later file would silently replace the earlier. So does a
+/// name one builds and one reads as `committed`.
+pub(super) fn generate_each(
+    generators: &[(&str, Generator)],
+    mut each: impl FnMut(&str, &Files, &BTreeSet<String>),
+) -> Files {
+    let mut all = Files::new();
+    let mut built_by = std::collections::BTreeMap::new();
+    let mut committed = std::collections::BTreeMap::new();
+    for (generator, generate) in generators {
+        let mut out = Generated::new(&all);
+        generate(&mut out);
+        let (files, read, inputs) = out.into_parts();
+        each(generator, &files, &read);
+        for input in inputs {
+            committed.entry(input).or_insert(*generator);
+        }
+        for (name, bytes) in files {
+            if let Some(earlier) = built_by.insert(name.clone(), *generator) {
+                panic!("{name} built by both {earlier} and {generator}");
+            }
+            all.insert(name, bytes);
+        }
+    }
+    for (name, reader) in committed {
+        if let Some(builder) = built_by.get(&name) {
+            panic!("{name} read as committed by {reader} but built by {builder}");
+        }
+    }
+    all
+}
+
+/// Every file `generators` build (`generate_each`).
+pub(super) fn generate(generators: &[(&str, Generator)]) -> Files {
+    generate_each(generators, |_, _, _| {})
+}
+
+/// Writes every file `generators` build into the committed fixtures: an
+/// explicit maintenance run, which writes nothing if `generate_each` fails
+/// (an I/O error while writing can still leave only some files written).
+pub(super) fn write_generated(generators: &[(&str, Generator)]) {
+    write_files(&fixtures_dir(), generate(generators));
+}
+
+/// Writes into the committed fixtures the files the generator `name` in
+/// `generators` builds (`generate_one`): an explicit maintenance run of one
+/// generator, which leaves the files of those before it alone. So it fails,
+/// writing nothing, if an earlier file it read differs from the committed
+/// one: its output would not match the committed input. It checks names
+/// against the generators up to `name` only; `cli_generators_build_distinct_files`
+/// checks them across the whole list.
+pub(super) fn write_generated_one(generators: &[(&str, Generator)], name: &str) {
+    let (own, inputs) = generate_one(generators, name);
+    assert_eq!(
+        committed_differences(&fixtures_dir(), &inputs),
+        (Vec::new(), Vec::new()),
+        "{name} reads files of earlier generators that cannot be read or differ from the \
+         committed ones; regenerate them first, or run regenerate_cli_fixtures"
+    );
+    write_files(&fixtures_dir(), own);
+}
+
+/// The files the generator `name` in `generators` builds beside those of the
+/// generators before it, which run first (`generate_each`), then the files of
+/// theirs it read.
+pub(super) fn generate_one(generators: &[(&str, Generator)], name: &str) -> (Files, Files) {
+    let at = generators
+        .iter()
+        .position(|(generator, _)| *generator == name)
+        .unwrap_or_else(|| panic!("{name} is not a listed generator"));
+    let (mut own, mut read) = (Files::new(), BTreeSet::new());
+    let all = generate_each(&generators[..=at], |generator, files, earlier| {
+        if generator == name {
+            own = files.clone();
+            read = earlier.clone();
+        }
+    });
+    let inputs = read
+        .into_iter()
+        .map(|file| {
+            let bytes = all[&file].clone();
+            (file, bytes)
+        })
+        .collect();
+    (own, inputs)
+}
+
+#[test]
+fn generators_read_earlier_files_and_build_distinct_names() {
+    let first: Generator = |out| out.put("a.bin", vec![1]);
+    let second: Generator = |out| {
+        assert_eq!(out.read("a.bin"), [1]);
+        out.put("b.bin", vec![2]);
+        assert_eq!(out.read("b.bin"), [2]);
+    };
+    let generators = [("first", first), ("second", second)];
+    let all = generate(&generators);
+    assert_eq!(all.keys().collect::<Vec<_>>(), ["a.bin", "b.bin"]);
+    // Each generator's own files, apart from the earlier ones it reads.
+    let mut each = Vec::new();
+    generate_each(&generators, |generator, files, read| {
+        let names = |names: Vec<&String>| names.into_iter().cloned().collect::<Vec<_>>();
+        each.push((
+            generator.to_owned(),
+            names(files.keys().collect()),
+            names(read.iter().collect()),
+        ));
+    });
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        each,
+        [
+            ("first".into(), names(&["a.bin"]), names(&[])),
+            // Its own b.bin, read back, is not an earlier file.
+            ("second".into(), names(&["b.bin"]), names(&["a.bin"])),
+        ]
+    );
+    let (own, inputs) = generate_one(&generators, "second");
+    assert_eq!(own.keys().collect::<Vec<_>>(), ["b.bin"]);
+    assert_eq!(inputs, Files::from([("a.bin".into(), vec![1])]));
+}
+
+#[test]
+#[should_panic(expected = "absent is not a listed generator")]
+fn generating_a_generator_not_listed_fails() {
+    let first: Generator = |out| out.put("a.bin", vec![1]);
+    generate_one(&[("first", first)], "absent");
+}
+
+#[test]
+#[should_panic(expected = "a.bin built by both first and second")]
+fn a_fixture_name_two_generators_build_fails() {
+    let first: Generator = |out| out.put("a.bin", vec![1]);
+    let second: Generator = |out| out.put("a.bin", vec![2]);
+    generate(&[("first", first), ("second", second)]);
+}
+
+/// A generator that reads a committed fixture another one builds would read
+/// a copy the run may be about to replace.
+#[test]
+#[should_panic(expected = "manifest.json read as committed by reader but built by builder")]
+fn reading_a_committed_fixture_a_generator_builds_fails() {
+    let reader: Generator = |out| {
+        out.committed("manifest.json");
+    };
+    let builder: Generator = |out| out.put("manifest.json", vec![1]);
+    generate(&[("reader", reader), ("builder", builder)]);
+}
+
+#[test]
+#[should_panic(expected = "a.bin is read before any generator builds it")]
+fn reading_a_file_no_earlier_generator_built_fails() {
+    let late: Generator = |out| {
+        out.read("a.bin");
+    };
+    let first: Generator = |out| out.put("a.bin", vec![1]);
+    generate(&[("late", late), ("first", first)]);
 }
 
 /// The committed fixtures directory.
@@ -158,8 +394,7 @@ fn assert_files_match(
          bytes that differ from the generator's. If the generator changed, run the ignored \
          test `{test}` in {source} (`cargo test --locked {test} -- --ignored`), review the \
          binaries and update the manifest (docs/testing.md#fixtures); first rule \
-         out a checkout that rewrote line endings, or another generator in \
-         regenerate_cli_fixtures writing the same name"
+         out a checkout that rewrote line endings"
     );
 }
 
@@ -275,5 +510,80 @@ fn a_prefixed_file_attributed_elsewhere_is_found() {
     assert_eq!(
         listed_with_prefix_not_generated(&manifest, &["x-", "z-"], &generated),
         ["x-b.bin", "z-d.bin"]
+    );
+}
+
+/// Every Rust source of the engine package, by path relative to it, with its
+/// text, sorted by path.
+pub(super) fn rust_sources() -> Vec<(String, String)> {
+    fn visit(dir: &std::path::Path, root: &std::path::Path, found: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                visit(&path, root, found);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let name = path.strip_prefix(root).unwrap().to_string_lossy();
+                // As checked out, whatever the line endings.
+                let text = std::fs::read_to_string(&path)
+                    .unwrap()
+                    .replace("\r\n", "\n");
+                found.push((name.replace('\\', "/"), text));
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Vec::new();
+    for dir in ["src", "tests", "benches", "examples"] {
+        if root.join(dir).is_dir() {
+            visit(&root.join(dir), root, &mut found);
+        }
+    }
+    found.sort();
+    found
+}
+
+/// In the engine package, only `write_files`, which only `write_generated`
+/// and `write_generated_one` call, writes fixtures, so every file a
+/// maintenance run writes has passed `generate_each`'s checks. The engine's
+/// one other file write puts the temporary signing key and certificate
+/// `msi_fixtures` gives an external signer in the system temporary directory.
+/// It searches this package's sources for the standard library's and `cfb`'s
+/// ways to create, write, copy or rename a file, imported grouped, aliased or
+/// not; a call split across lines escapes it, and the root package is not
+/// searched (TEST-T027).
+#[test]
+fn only_write_files_writes_fixtures() {
+    let mut found = Vec::new();
+    for (path, text) in rust_sources() {
+        // Split so this test's own source does not match.
+        let writes: usize = [
+            concat!("fs::", "write"),
+            concat!("File::", "create("),
+            concat!("File::", "create_new("),
+            concat!("File::", "options("),
+            concat!("Open", "Options"),
+            concat!("fs::", "copy("),
+            concat!("fs::", "rename("),
+            concat!("fs::", "hard_link("),
+            concat!("fs::", "{"),
+            concat!("fs ", "as "),
+            concat!("File ", "as "),
+            concat!("Options ", "as "),
+            concat!("CompoundFile::", "create("),
+            concat!("open", "_rw("),
+        ]
+        .iter()
+        .map(|needle| text.matches(needle).count())
+        .sum();
+        if writes > 0 {
+            found.push((path, writes));
+        }
+    }
+    assert_eq!(
+        found,
+        [
+            ("src/tests/generated_fixtures.rs".to_owned(), 1),
+            ("src/tests/msi_fixtures.rs".to_owned(), 2),
+        ]
     );
 }

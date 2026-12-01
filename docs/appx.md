@@ -248,7 +248,8 @@ Review/copy the result, derive the payload mutation, and update manifest hashes.
 For the independent bundle, copy `appxbundle-jsign-input.msixbundle` to
 `appxbundle-independent-jsign.msixbundle` and sign it with the same command and
 credentials. Its embedded package is already independently signed. The maintenance
-generator consumes that committed package; normal tests only read committed files.
+generator consumes that committed package, so run `regenerate_cli_fixtures`
+again whenever it is signed afresh; normal tests only read committed files.
 External signing tools are never required for normal builds, verification, or
 Cargo tests. The new runtime dependencies are pure Rust `flate2` with only the
 `rust_backend` (miniz_oxide), `crc32fast`, and `roxmltree`. Resolved-feature review

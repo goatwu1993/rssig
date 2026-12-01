@@ -197,8 +197,7 @@ fn bad_nested_signature() -> Vec<u8> {
     attach(base, &signed_data(id, content, cms::INDIRECT, si), true)
 }
 
-pub(super) fn write(directory: &std::path::Path) {
-    let write = |name: &str, bytes: &[u8]| std::fs::write(directory.join(name), bytes).unwrap();
+pub(super) fn write(out: &mut Generated) {
     for (name, fault) in [
         ("bad-cms-content-digest.exe", CmsFault::ContentDigest),
         ("bad-cms-content-type.exe", CmsFault::ContentType),
@@ -211,42 +210,42 @@ pub(super) fn write(directory: &std::path::Path) {
         ),
         ("bad-signature-key-algorithm.exe", CmsFault::AlgorithmKey),
     ] {
-        write(name, &attach(base_pe(true), &faulty_cms(fault), true));
+        out.put(name, attach(base_pe(true), &faulty_cms(fault), true));
     }
-    write(
+    out.put(
         "bad-countersignature-digest.exe",
-        &timestamped_pe(true, true, false, NOW),
+        timestamped_pe(true, true, false, NOW),
     );
-    write(
+    out.put(
         "bad-timestamp-signature.exe",
-        &bad_timestamp_signature(false),
+        bad_timestamp_signature(false),
     );
-    write(
+    out.put(
         "bad-countersignature-signature.exe",
-        &bad_timestamp_signature(true),
+        bad_timestamp_signature(true),
     );
-    write("bad-nested-signature.exe", &bad_nested_signature());
-    write(
+    out.put("bad-nested-signature.exe", bad_nested_signature());
+    out.put(
         "bad-certificate-not-yet-valid.exe",
-        &changed_certificate(
+        changed_certificate(
             |cert| {
                 cert.tbs_certificate.validity.not_before = tm(NOW + 1);
             },
             true,
         ),
     );
-    write(
+    out.put(
         "bad-certificate-expired.exe",
-        &changed_certificate(
+        changed_certificate(
             |cert| {
                 cert.tbs_certificate.validity.not_after = tm(NOW - 1);
             },
             true,
         ),
     );
-    write(
+    out.put(
         "bad-signer-eku.exe",
-        &changed_certificate(
+        changed_certificate(
             |cert| {
                 set_extension(
                     cert,
@@ -261,9 +260,9 @@ pub(super) fn write(directory: &std::path::Path) {
             true,
         ),
     );
-    write(
+    out.put(
         "bad-signer-key-usage.exe",
-        &changed_certificate(
+        changed_certificate(
             |cert| {
                 set_extension(
                     cert,
@@ -276,9 +275,9 @@ pub(super) fn write(directory: &std::path::Path) {
             true,
         ),
     );
-    write(
+    out.put(
         "bad-certificate-signature.exe",
-        &changed_certificate(
+        changed_certificate(
             |cert| {
                 let mut sig = cert.signature.as_bytes().unwrap().to_vec();
                 *sig.last_mut().unwrap() ^= 1;
@@ -287,9 +286,9 @@ pub(super) fn write(directory: &std::path::Path) {
             false,
         ),
     );
-    write(
+    out.put(
         "bad-signer-public-key.exe",
-        &changed_certificate(
+        changed_certificate(
             |cert| {
                 let wrong_key = SigningKey::from_bytes((&[17u8; 32]).into()).unwrap();
                 cert.tbs_certificate.subject_public_key_info =
@@ -307,7 +306,7 @@ pub(super) fn write(directory: &std::path::Path) {
     let ca_key = SigningKey::from_bytes((&[15u8; 32]).into()).unwrap();
     let sig: Signature = ca_key.sign(&intermediate_crl.tbs_cert_list.to_der().unwrap());
     intermediate_crl.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
-    write("good-intermediate.crl", &intermediate_crl.to_der().unwrap());
+    out.put("good-intermediate.crl", intermediate_crl.to_der().unwrap());
     let cms = edit_cms(pe.certificates().unwrap()[0], |sd| {
         let mut certs = der::one(&sd[3], 0xa0)
             .unwrap()
@@ -327,9 +326,9 @@ pub(super) fn write(directory: &std::path::Path) {
                 .collect::<Vec<_>>(),
         );
     });
-    write(
+    out.put(
         "bad-intermediate-signature.exe",
-        &attach(base_pe(true), &cms, true),
+        attach(base_pe(true), &cms, true),
     );
     let mut future = x509_cert::crl::CertificateList::from_der(&crl(false, false)).unwrap();
     future.tbs_cert_list.this_update = tm(NOW + 1);
@@ -337,7 +336,7 @@ pub(super) fn write(directory: &std::path::Path) {
         .root_key
         .sign(&future.tbs_cert_list.to_der().unwrap());
     future.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
-    write("bad-crl-not-yet-valid.crl", &future.to_der().unwrap());
+    out.put("bad-crl-not-yet-valid.crl", future.to_der().unwrap());
 }
 
 fn committed(name: &str) -> Vec<u8> {

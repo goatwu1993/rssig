@@ -30,7 +30,7 @@ fn add_choice(sd: &mut [Vec<u8>], choice: &[u8], remove_signer: bool) {
     sd[3] = tlv(0xa0, &bytes);
 }
 
-pub(super) fn write(dir: &std::path::Path) {
+pub(super) fn write(out: &mut Generated) {
     // RFC 5652 section 12.2, with public deterministic test keys. This
     // attribute certificate is transported only, never a trust candidate.
     let id = identity();
@@ -60,7 +60,7 @@ pub(super) fn write(dir: &std::path::Path) {
         ]
         .concat(),
     );
-    std::fs::write(dir.join("attribute-certificate-v1.der"), &choice).unwrap();
+    out.put("attribute-certificate-v1.der", &choice);
     for fault in [
         "good",
         "der",
@@ -72,7 +72,7 @@ pub(super) fn write(dir: &std::path::Path) {
         "fractional-expired",
         "fractional-noncanonical",
     ] {
-        let pe = std::fs::read(dir.join("good-rfc3161.exe")).unwrap();
+        let pe = out.read("good-rfc3161.exe");
         let parsed = pe::Pe::parse(&pe).unwrap();
         let cms = change_signed_data(parsed.certificates().unwrap()[0], |sd| {
             if fault == "no-signer" {
@@ -135,22 +135,21 @@ pub(super) fn write(dir: &std::path::Path) {
         } else {
             format!("bad-rfc3161-certificate-choice-{fault}.exe")
         };
-        std::fs::write(dir.join(name), attach(base_pe(true), &cms, true)).unwrap();
+        out.put(name, attach(base_pe(true), &cms, true));
     }
-    let pe = std::fs::read(dir.join("good-pe64.exe")).unwrap();
+    let pe = out.read("good-pe64.exe");
     let parsed = pe::Pe::parse(&pe).unwrap();
     let cms = change_signed_data(parsed.certificates().unwrap()[0], |sd| {
         add_choice(sd, &choice, false)
     });
-    std::fs::write(
-        dir.join("good-pe-certificate-choice.exe"),
+    out.put(
+        "good-pe-certificate-choice.exe",
         attach(base_pe(true), &cms, true),
-    )
-    .unwrap();
+    );
 }
 
 #[test]
 #[ignore = "regenerates certificate-choice fixtures; review binaries and update manifest"]
 fn regenerate_certificate_choice_fixtures() {
-    write(&std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"));
+    regenerate("certificate_choices::write");
 }

@@ -182,74 +182,72 @@ fn changed_cert(eku: Option<&str>, key_usage: bool) -> Certificate {
     cert.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
     cert
 }
-pub(super) fn write(dir: &std::path::Path) {
-    write_eku_retry_fixture(dir);
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+pub(super) fn write(out: &mut Generated) {
     let id = identity();
     let hash = crypto::Hash::Sha256;
     let bare = envelope(&id.cert, hash, &ec_signer(&id.cert, false), &[]);
     let attrs = envelope(&id.cert, hash, &ec_signer(&id.cert, true), &[]);
     let good = frame(&bare);
-    write("good.rdp", good.as_bytes());
-    write("rdp-misnamed.bin", good.as_bytes());
-    write("good-rdp-attributes.rdp", frame(&attrs).as_bytes());
-    write(
+    out.put("good.rdp", good.as_bytes());
+    out.put("rdp-misnamed.bin", good.as_bytes());
+    out.put("good-rdp-attributes.rdp", frame(&attrs).as_bytes());
+    out.put(
         "good-rdp-utf8-bom.rdp",
         format!("\u{feff}{good}").as_bytes(),
     );
-    write(
+    out.put(
         "good-rdp-utf16le.rdp",
-        &format!("\u{feff}{good}")
+        format!("\u{feff}{good}")
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>(),
     );
-    write(
+    out.put(
         "good-rdp-utf16be.rdp",
-        &format!("\u{feff}{good}")
+        format!("\u{feff}{good}")
             .encode_utf16()
             .flat_map(u16::to_be_bytes)
             .collect::<Vec<_>>(),
     );
-    write("good-rdp-lf.rdp", good.replace("\r\n", "\n").as_bytes());
-    write(
+    out.put("good-rdp-lf.rdp", good.replace("\r\n", "\n").as_bytes());
+    out.put(
         "good-rdp-no-final-newline.rdp",
         good.trim_end_matches("\r\n").as_bytes(),
     );
-    write(
+    out.put(
         "good-rdp-unsigned-change.rdp",
         good.replace("desktopwidth:i:1024", "desktopwidth:i:2048")
             .as_bytes(),
     );
-    write(
+    out.put(
         "good-rdp-unicode-unsigned.rdp",
         format!("username:s:café 😀\r\n{good}").as_bytes(),
     );
-    write(
+    out.put(
         "bad-rdp-setting.rdp",
         good.replace("example.invalid", "example.invalie")
             .as_bytes(),
     );
-    write(
+    out.put(
         "bad-rdp-attributes-setting.rdp",
         frame(&attrs)
             .replace("example.invalid", "example.invalie")
             .as_bytes(),
     );
-    write(
+    out.put(
         "bad-rdp-scope-order.rdp",
         good.replace(SCOPE, "Server Port,Full Address,RedirectClipboard")
             .as_bytes(),
     );
     let mut broken = bare.clone();
     *broken.last_mut().unwrap() ^= 1;
-    write("bad-rdp-cms-signature.rdp", frame(&broken).as_bytes());
+    out.put("bad-rdp-cms-signature.rdp", frame(&broken).as_bytes());
     for (name, legacy, bad) in [
         ("good-rdp-rfc3161.rdp", false, false),
         ("good-rdp-countersignature.rdp", true, false),
         ("bad-rdp-timestamp-imprint.rdp", false, true),
     ] {
-        write(name, frame(&timestamped(legacy, bad)).as_bytes());
+        out.put(name, frame(&timestamped(legacy, bad)).as_bytes());
     }
     for (name, eku, ku) in [
         ("good-rdp-server-auth.rdp", Some("1.3.6.1.5.5.7.3.1"), true),
@@ -263,7 +261,7 @@ pub(super) fn write(dir: &std::path::Path) {
         ("bad-rdp-key-usage.rdp", Some("1.3.6.1.5.5.7.3.3"), false),
     ] {
         let cert = changed_cert(eku, ku);
-        write(
+        out.put(
             name,
             frame(&envelope(&cert, hash, &ec_signer(&cert, false), &[])).as_bytes(),
         );
@@ -323,11 +321,11 @@ pub(super) fn write(dir: &std::path::Path) {
             },
             true,
         );
-        write(name, frame(&envelope(&cert, hash, &si, &[])).as_bytes());
+        out.put(name, frame(&envelope(&cert, hash, &si, &[])).as_bytes());
     }
 
     // Preserve mandatory signed attributes in the existing Authenticode path.
-    let pe_bytes = std::fs::read(dir.join("good-pe64.exe")).unwrap();
+    let pe_bytes = out.read("good-pe64.exe");
     let pe = pe::Pe::parse(&pe_bytes).unwrap();
     let mut outer = fields(pe.certificates().unwrap()[0]);
     let mut sd = fields(der::one(&outer[1], 0xa0).unwrap().body);
@@ -341,23 +339,23 @@ pub(super) fn write(dir: &std::path::Path) {
     si[4] = tlv(4, signature.to_der().as_bytes());
     sd[4] = tlv(0x31, &seq(&si));
     outer[1] = tlv(0xa0, &seq(&sd));
-    write(
+    out.put(
         "bad-rdp-pe-no-attributes.exe",
-        &attach(base_pe(true), &seq(&outer), true),
+        attach(base_pe(true), &seq(&outer), true),
     );
     let mut nested_si = fields(&ec_signer(&id.cert, false));
     nested_si.push(tlv(0xa1, &attr(cms::NESTED, bare.clone())));
-    write(
+    out.put(
         "bad-rdp-nested.rdp",
         frame(&envelope(&id.cert, hash, &seq(&nested_si), &[])).as_bytes(),
     );
     let ps_body = "<#\r\nsignscope:s:not-rdp\r\nsignature:s:not-rdp\r\n#>\r\n";
     let ps_cms = powershell_fixtures::cms_for(ps_body, hash, None);
-    write(
+    out.put(
         "good-rdp-powershell-comment.bin",
         format!("{ps_body}{}", powershell_fixtures::block(&ps_cms)).as_bytes(),
     );
-    write("unsigned.rdp", BODY.as_bytes());
+    out.put("unsigned.rdp", BODY.as_bytes());
     for (name, text) in [
         (
             "bad-rdp-duplicate.rdp",
@@ -411,12 +409,12 @@ pub(super) fn write(dir: &std::path::Path) {
         ),
         ("bad-rdp-invalid-line.rdp", format!("nonsense\r\n{good}")),
     ] {
-        write(name, text.as_bytes());
+        out.put(name, text.as_bytes());
     }
     let sig_start = good.find("signature:s:").unwrap() + 12;
     let mut b = good.as_bytes().to_vec();
     b[sig_start] = b'!';
-    write("bad-rdp-base64.rdp", &b);
+    out.put("bad-rdp-base64.rdp", &b);
     let raw = Base64::decode_vec(good[sig_start..].trim()).unwrap();
     for (name, at, value) in [
         ("bad-rdp-header.rdp", 0, 2),
@@ -425,37 +423,43 @@ pub(super) fn write(dir: &std::path::Path) {
     ] {
         let mut b = raw.clone();
         b[at] = value;
-        write(
+        out.put(
             name,
             format!("{}{}\r\n", &good[..sig_start], Base64::encode_string(&b)).as_bytes(),
         );
     }
-    write(
+    out.put(
         "bad-rdp-short-header.rdp",
         format!("{}AAAA\r\n", &good[..sig_start]).as_bytes(),
     );
     let mut trailer = bare.clone();
     trailer.push(0);
-    write("bad-rdp-cms-trailing.rdp", frame(&trailer).as_bytes());
-    write("bad-rdp-malformed-cms.rdp", frame(&[0, 0]).as_bytes());
-    let pe = std::fs::read(dir.join("good-pe64.exe")).unwrap();
+    out.put("bad-rdp-cms-trailing.rdp", frame(&trailer).as_bytes());
+    out.put("bad-rdp-malformed-cms.rdp", frame(&[0, 0]).as_bytes());
+    let pe = out.read("good-pe64.exe");
     let pe = pe::Pe::parse(&pe).unwrap();
-    write(
+    out.put(
         "bad-rdp-attached-cms.rdp",
         frame(pe.certificates().unwrap()[0]).as_bytes(),
     );
     let mut b = good.as_bytes().to_vec();
     b[0] = 255;
-    write("bad-rdp-utf8.rdp", &b);
+    out.put("bad-rdp-utf8.rdp", &b);
     let mut b: Vec<_> = format!("\u{feff}{good}")
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
     b.pop();
-    write("bad-rdp-odd-utf16.rdp", &b);
+    out.put("bad-rdp-odd-utf16.rdp", &b);
 }
 
-fn write_eku_retry_fixture(dir: &std::path::Path) {
+/// The EKU-retry fixtures, signed by the RDP root and by a CA under it.
+pub(super) fn write_eku_retry_fixtures(out: &mut Generated) {
+    write_eku_retry_fixture(out);
+    write_eku_retry_ca_fixture(out);
+}
+
+fn write_eku_retry_fixture(out: &mut Generated) {
     let mut cert = changed_cert(Some("1.3.6.1.5.5.7.3.3"), true);
     let extension = cert
         .tbs_certificate
@@ -480,7 +484,7 @@ fn write_eku_retry_fixture(dir: &std::path::Path) {
         &ec_signer(&cert, false),
         &[],
     ));
-    std::fs::write(dir.join("good-rdp-multiple-ekus.rdp"), bytes).unwrap();
+    out.put("good-rdp-multiple-ekus.rdp", bytes);
     // PATH-013: the same signer with an extKeyUsage that does not decode.
     let mut malformed = cert.clone();
     malformed
@@ -502,7 +506,7 @@ fn write_eku_retry_fixture(dir: &std::path::Path) {
         &ec_signer(&malformed, false),
         &[],
     ));
-    std::fs::write(dir.join("bad-rdp-malformed-eku.rdp"), bytes).unwrap();
+    out.put("bad-rdp-malformed-eku.rdp", bytes);
     // PATH-014: the same signer with its extKeyUsage twice.
     let mut repeated = cert.clone();
     let extensions = repeated.tbs_certificate.extensions.as_mut().unwrap();
@@ -522,7 +526,7 @@ fn write_eku_retry_fixture(dir: &std::path::Path) {
         &ec_signer(&repeated, false),
         &[],
     ));
-    std::fs::write(dir.join("bad-rdp-repeated-eku.rdp"), bytes).unwrap();
+    out.put("bad-rdp-repeated-eku.rdp", bytes);
     // PATH-006: the same signer with a critical SCT list, which rssig does not
     // process.
     let mut sct = cert.clone();
@@ -546,13 +550,13 @@ fn write_eku_retry_fixture(dir: &std::path::Path) {
         &ec_signer(&sct, false),
         &[],
     ));
-    std::fs::write(dir.join("bad-rdp-critical-sct.rdp"), bytes).unwrap();
+    out.put("bad-rdp-critical-sct.rdp", bytes);
 }
 
 /// A signer with codeSigning and serverAuth under a CA whose own EKU admits
 /// serverAuth only: the codeSigning attempt fails on the path, and only the
 /// serverAuth attempt can verify, given the CA's CRL.
-fn write_eku_retry_ca_fixture(dir: &std::path::Path) {
+fn write_eku_retry_ca_fixture(out: &mut Generated) {
     use x509_cert::crl::{CertificateList, TbsCertList};
     let id = identity();
     let ca_key = SigningKey::from_bytes((&[46u8; 32]).into()).unwrap();
@@ -620,7 +624,7 @@ fn write_eku_retry_ca_fixture(dir: &std::path::Path) {
         &ec_signer(&cert, false),
         &[ca.to_der().unwrap()],
     ));
-    std::fs::write(dir.join("good-rdp-eku-retry-ca.rdp"), bytes).unwrap();
+    out.put("good-rdp-eku-retry-ca.rdp", bytes);
     // The CA's CRL, empty, and the same CRL revoking the signer (serial 61):
     // the serverAuth usage is then revoked while codeSigning fails its EKU.
     for (name, revoked) in [
@@ -653,15 +657,12 @@ fn write_eku_retry_ca_fixture(dir: &std::path::Path) {
             signature_algorithm: algorithm,
             signature: BitString::from_bytes(signature.to_der().as_bytes()).unwrap(),
         };
-        std::fs::write(dir.join(name), crl.to_der().unwrap()).unwrap();
+        out.put(name, crl.to_der().unwrap());
     }
 }
 
 #[test]
 #[ignore = "explicit fixture maintenance only"]
 fn regenerate_rdp_eku_retry_fixture() {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
-    write_eku_retry_fixture(&dir);
-    write_eku_retry_ca_fixture(&dir);
+    regenerate("rdp_fixtures::write_eku_retry_fixtures");
 }

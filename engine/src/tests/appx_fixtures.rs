@@ -322,7 +322,7 @@ fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     p.push(part(CT, ct.as_bytes(), false));
     p
 }
-fn package(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
+fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     let mut p = parts(fault, hash);
     let z64 = fault == "zip64";
     let dd = fault == "descriptor";
@@ -366,7 +366,7 @@ fn package(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
             "countersignature" => "good-countersignature.exe",
             _ => "bad-timestamp-imprint.exe",
         };
-        let b = std::fs::read(dir.join(name)).unwrap();
+        let b = out.read(name);
         let pe = pe::Pe::parse(&b).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
     } else {
@@ -405,25 +405,23 @@ fn package(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     zip(&p, z64, dd).0
 }
 
-pub(super) fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
+pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     let mut child = match fault {
         // A child signed as the `policy-` package fault after the prefix.
         f if f.starts_with("policy-child-") => {
-            package(dir, &f.replacen("policy-child-", "policy-", 1), hash)
+            package(out, &f.replacen("policy-child-", "policy-", 1), hash)
         }
-        "rfc3161" | "countersignature" => package(dir, fault, hash),
-        "child-timestamp" => package(dir, "timestamp-imprint", hash),
-        "child-signature" => package(dir, "cms-signature", hash),
+        "rfc3161" | "countersignature" => package(out, fault, hash),
+        "child-timestamp" => package(out, "timestamp-imprint", hash),
+        "child-signature" => package(out, "cms-signature", hash),
         "child-unsigned" => zip(&parts("", hash), false, false).0,
-        "external" | "different-signer" => {
-            std::fs::read(dir.join("appx-independent-jsign.msix")).unwrap()
-        }
-        "nested-bundle" => bundle(dir, "", hash),
-        "name" => package(dir, "other-name", hash),
-        "resource" | "resource-id" | "resource-type" => package(dir, "resource", hash),
-        "resource-boolean" => package(dir, "resource-boolean", hash),
-        "architecture-default" | "multi" => package(dir, "x64", hash),
-        _ => package(dir, "", hash),
+        "external" | "different-signer" => out.committed("appx-independent-jsign.msix"),
+        "nested-bundle" => bundle(out, "", hash),
+        "name" => package(out, "other-name", hash),
+        "resource" | "resource-id" | "resource-type" => package(out, "resource", hash),
+        "resource-boolean" => package(out, "resource-boolean", hash),
+        "architecture-default" | "multi" => package(out, "x64", hash),
+        _ => package(out, "", hash),
     };
     if fault == "child-digest" {
         child[38] ^= 1;
@@ -501,7 +499,7 @@ pub(super) fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> 
     }
     if fault == "multi" {
         let name = "arm64.msix";
-        let second = package(dir, "arm64", hash);
+        let second = package(out, "arm64", hash);
         let offset = 30 + filename.len() + child.len() + 30 + name.len();
         entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"arm64\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>",second.len()));
         p.push(part(name, &second, false));
@@ -587,7 +585,7 @@ pub(super) fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> 
         } else {
             "good-countersignature.exe"
         };
-        let bytes = std::fs::read(dir.join(name)).unwrap();
+        let bytes = out.read(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &signed_content)
     } else {
@@ -598,13 +596,12 @@ pub(super) fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> 
     p.push(part(SIG, &signature, false));
     zip(&p, zip64, descriptor).0
 }
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, b: &[u8]| std::fs::write(dir.join(name), b).unwrap();
-    let good = package(dir, "", crypto::Hash::Sha256);
-    write("good.msix", &good);
-    write("good.appx", &good);
-    write("good.appxbundle", &bundle(dir, "", crypto::Hash::Sha256));
-    write("good.msixbundle", &bundle(dir, "", crypto::Hash::Sha256));
+pub(super) fn write(out: &mut Generated) {
+    let good = package(out, "", crypto::Hash::Sha256);
+    out.put("good.msix", &good);
+    out.put("good.appx", &good);
+    out.put("good.appxbundle", bundle(out, "", crypto::Hash::Sha256));
+    out.put("good.msixbundle", bundle(out, "", crypto::Hash::Sha256));
     for fault in [
         "multi",
         "zip64",
@@ -614,9 +611,9 @@ pub(super) fn write(dir: &std::path::Path) {
         "rfc3161",
         "countersignature",
     ] {
-        write(
-            &format!("good-appxbundle-{fault}.msixbundle"),
-            &bundle(dir, fault, crypto::Hash::Sha256),
+        out.put(
+            format!("good-appxbundle-{fault}.msixbundle"),
+            bundle(out, fault, crypto::Hash::Sha256),
         );
     }
     for fault in [
@@ -653,25 +650,25 @@ pub(super) fn write(dir: &std::path::Path) {
         "flat",
         "sip",
     ] {
-        write(
-            &format!("bad-appxbundle-{fault}.msixbundle"),
-            &bundle(dir, fault, crypto::Hash::Sha256),
+        out.put(
+            format!("bad-appxbundle-{fault}.msixbundle"),
+            bundle(out, fault, crypto::Hash::Sha256),
         );
     }
-    write(
+    out.put(
         "appxbundle-jsign-input.msixbundle",
-        &bundle(dir, "external", crypto::Hash::Sha256),
+        bundle(out, "external", crypto::Hash::Sha256),
     );
     for (name, hash) in [
         ("sha384", crypto::Hash::Sha384),
         ("sha512", crypto::Hash::Sha512),
     ] {
-        write(
-            &format!("good-appxbundle-{name}.msixbundle"),
-            &bundle(dir, "", hash),
+        out.put(
+            format!("good-appxbundle-{name}.msixbundle"),
+            bundle(out, "", hash),
         );
     }
-    write("appx-misnamed.bin", &good);
+    out.put("appx-misnamed.bin", &good);
     for fault in [
         "zip64",
         "descriptor",
@@ -683,9 +680,9 @@ pub(super) fn write(dir: &std::path::Path) {
         "rfc3161",
         "countersignature",
     ] {
-        write(
-            &format!("good-appx-{fault}.msix"),
-            &package(dir, fault, crypto::Hash::Sha256),
+        out.put(
+            format!("good-appx-{fault}.msix"),
+            package(out, fault, crypto::Hash::Sha256),
         );
     }
     for fault in [
@@ -712,27 +709,27 @@ pub(super) fn write(dir: &std::path::Path) {
         "digest-AXCT",
         "digest-AXBM",
     ] {
-        write(
-            &format!("bad-appx-{fault}.msix"),
-            &package(dir, fault, crypto::Hash::Sha256),
+        out.put(
+            format!("bad-appx-{fault}.msix"),
+            package(out, fault, crypto::Hash::Sha256),
         );
     }
     for (name, h) in [
         ("good-appx-sha384.msix", crypto::Hash::Sha384),
         ("good-appx-sha512.msix", crypto::Hash::Sha512),
     ] {
-        write(name, &package(dir, "", h));
+        out.put(name, package(out, "", h));
     }
     let mut b = good.clone();
     b[38] ^= 1;
-    write("bad-appx-payload.msix", &b);
+    out.put("bad-appx-payload.msix", &b);
     let mut b = good.clone();
     b.push(0);
-    write("bad-appx-trailing.msix", &b);
-    write("bad-appx-truncated.msix", &good[..100]);
+    out.put("bad-appx-trailing.msix", &b);
+    out.put("bad-appx-truncated.msix", &good[..100]);
     let p = parts("", crypto::Hash::Sha256);
-    write("unsigned.msix", &zip(&p, false, false).0);
-    write(
+    out.put("unsigned.msix", &zip(&p, false, false).0);
+    out.put(
         "appx-jsign-input.msix",
         &zip(&parts("external", crypto::Hash::Sha256), false, false).0,
     );

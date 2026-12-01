@@ -65,6 +65,10 @@ java -jar jsign-7.6.jar --keyfile <temporary-test-key.pem> \
 cargo test --locked regenerate_msp_jsign_mutation -- --ignored
 ```
 
+Both `regenerate_cli_fixtures` and `regenerate_msp_jsign_mutation` rebuild
+`msp-independent-jsign-tampered.msp` from the committed signed copy; run either
+after that copy is signed afresh.
+
 Review binary changes and update the manifest after regeneration. Jsign and Java
 are maintenance tools only; builds, ordinary tests, and verification use Rust.
 

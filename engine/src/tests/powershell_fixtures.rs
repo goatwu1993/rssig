@@ -69,12 +69,11 @@ pub(super) fn block(signature: &[u8]) -> String {
     block.push_str("# SIG # End signature block\r\n");
     block
 }
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+pub(super) fn write(out: &mut Generated) {
     let signature = cms_for(BODY, crypto::Hash::Sha256, None);
     let good = format!("{BODY}{}", block(&signature));
-    write("good-powershell.ps1", good.as_bytes());
-    write(
+    out.put("good-powershell.ps1", good.as_bytes());
+    out.put(
         "bad-powershell-payload-no-crlf.ps1",
         good.replace(
             "\r\n# SIG # End signature block",
@@ -82,25 +81,25 @@ pub(super) fn write(dir: &std::path::Path) {
         )
         .as_bytes(),
     );
-    write(
+    out.put(
         "powershell-binary-precedence.ps1",
-        &std::fs::read(dir.join("good-pe64.exe")).unwrap(),
+        out.read("good-pe64.exe"),
     );
-    write("good-powershell.psm1", good.as_bytes());
-    write("good-powershell.psd1", good.as_bytes());
-    write("powershell-misnamed.bin", good.as_bytes());
-    write(
+    out.put("good-powershell.psm1", good.as_bytes());
+    out.put("good-powershell.psd1", good.as_bytes());
+    out.put("powershell-misnamed.bin", good.as_bytes());
+    out.put(
         "bad-powershell-digest.ps1",
         good.replacen("test-only", "Test-only", 1).as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-line-endings.ps1",
         good.replacen(BODY, &BODY.replace("\r\n", "\n"), 1)
             .as_bytes(),
     );
     let mut bad_sig = signature.clone();
     *bad_sig.last_mut().unwrap() ^= 1;
-    write(
+    out.put(
         "bad-powershell-cms-signature.ps1",
         format!("{BODY}{}", block(&bad_sig)).as_bytes(),
     );
@@ -109,7 +108,7 @@ pub(super) fn write(dir: &std::path::Path) {
         ("good-powershell-no-newline.ps1", "# test-only".into()),
         ("good-powershell-empty.ps1", String::new()),
     ] {
-        write(
+        out.put(
             name,
             format!(
                 "{body}{}",
@@ -123,22 +122,22 @@ pub(super) fn write(dir: &std::path::Path) {
         "{bom_body}{}",
         block(&cms_for(&bom_body, crypto::Hash::Sha256, None))
     );
-    write("good-powershell-utf8-bom.ps1", bom_good.as_bytes());
-    write(
+    out.put("good-powershell-utf8-bom.ps1", bom_good.as_bytes());
+    out.put(
         "good-powershell-utf16le.ps1",
-        &bom_good
+        bom_good
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>(),
     );
-    write(
+    out.put(
         "good-powershell-utf16be.ps1",
-        &bom_good
+        bom_good
             .encode_utf16()
             .flat_map(u16::to_be_bytes)
             .collect::<Vec<_>>(),
     );
-    write(
+    out.put(
         "bad-powershell-missing-bom.ps1",
         bom_good.trim_start_matches('\u{feff}').as_bytes(),
     );
@@ -147,14 +146,14 @@ pub(super) fn write(dir: &std::path::Path) {
         ("good-powershell-sha512.ps1", crypto::Hash::Sha512),
         ("legacy-powershell-sha1.ps1", crypto::Hash::Sha1),
     ] {
-        write(
+        out.put(
             name,
             format!("{BODY}{}", block(&cms_for(BODY, hash, None))).as_bytes(),
         );
     }
     for fault in ["version", "uuid", "reserved", "type"] {
-        write(
-            &format!("bad-powershell-sip-{fault}.ps1"),
+        out.put(
+            format!("bad-powershell-sip-{fault}.ps1"),
             format!(
                 "{BODY}{}",
                 block(&cms_for(BODY, crypto::Hash::Sha256, Some(fault)))
@@ -175,72 +174,71 @@ pub(super) fn write(dir: &std::path::Path) {
         ),
         ("bad-powershell-nested.ps1", "bad-nested-signature.exe"),
     ] {
-        let pe_bytes = std::fs::read(dir.join(source)).unwrap();
+        let pe_bytes = out.read(source);
         let pe = pe::Pe::parse(&pe_bytes).unwrap();
         let cms = msi_fixtures::convert_cms(
             pe.certificates().unwrap()[0],
             &content(BODY, crypto::Hash::Sha256, None),
         );
-        write(name, format!("{BODY}{}", block(&cms)).as_bytes());
+        out.put(name, format!("{BODY}{}", block(&cms)).as_bytes());
     }
-    write("unsigned-powershell.ps1", BODY.as_bytes());
-    write(
+    out.put("unsigned-powershell.ps1", BODY.as_bytes());
+    out.put(
         "bad-powershell-duplicate.ps1",
         format!("{good}{}", block(&signature)).as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-trailing.ps1",
         format!("{good}# appended\r\n").as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-missing-end.ps1",
         good.replace("# SIG # End signature block\r\n", "")
             .as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-missing-begin.ps1",
         good.replace("# SIG # Begin signature block\r\n", "")
             .as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-marker-lf.ps1",
         good.replace("\r\n# SIG #", "\n# SIG #").as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-base64.ps1",
         good.replacen("# MI", "# !I", 1).as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-comment.ps1",
         good.replacen("# MI", "  MI", 1).as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-empty-signature.ps1",
         format!("{BODY}{}", block(&[])).as_bytes(),
     );
     let mut cms_trailer = signature.clone();
     cms_trailer.push(0);
-    write(
+    out.put(
         "bad-powershell-cms-trailing.ps1",
         format!("{BODY}{}", block(&cms_trailer)).as_bytes(),
     );
-    write(
+    out.put(
         "bad-powershell-malformed-cms.ps1",
         format!("{BODY}{}", block(&[0, 0])).as_bytes(),
     );
     let mut utf8 = good.as_bytes().to_vec();
     utf8[0] = 255;
-    write("bad-powershell-utf8.ps1", &utf8);
+    out.put("bad-powershell-utf8.ps1", &utf8);
     let mut utf16: Vec<_> = bom_good.encode_utf16().flat_map(u16::to_le_bytes).collect();
     utf16.pop();
-    write("bad-powershell-odd-utf16.ps1", &utf16);
+    out.put("bad-powershell-odd-utf16.ps1", &utf16);
     let mut utf16: Vec<_> = bom_good.encode_utf16().flat_map(u16::to_le_bytes).collect();
     utf16[2..4].copy_from_slice(&0xd800u16.to_le_bytes());
-    write("bad-powershell-surrogate.ps1", &utf16);
-    write(
+    out.put("bad-powershell-surrogate.ps1", &utf16);
+    out.put(
         "bad-powershell-no-utf16-bom.ps1",
-        &good
-            .encode_utf16()
+        good.encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>(),
     );

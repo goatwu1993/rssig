@@ -53,9 +53,8 @@ fn attach(cms: &[u8]) -> Vec<u8> {
     b.extend(b"NXSB");
     b
 }
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
-    write("unsigned.navx", &base());
+pub(super) fn write(out: &mut Generated) {
+    out.put("unsigned.navx", base());
     for (name, hash, fault) in [
         ("good.navx", crypto::Hash::Sha256, ""),
         ("good-navx-sha384.navx", crypto::Hash::Sha384, ""),
@@ -82,12 +81,12 @@ pub(super) fn write(dir: &std::path::Path) {
             vec![],
             vec![],
         );
-        write(
+        out.put(
             name,
-            &attach(&signed_data(identity(), data, cms::INDIRECT, si)),
+            attach(&signed_data(identity(), data, cms::INDIRECT, si)),
         );
     }
-    let good = std::fs::read(dir.join("good.navx")).unwrap();
+    let good = out.read("good.navx");
     for (name, at) in [
         ("digest", 40),
         ("header", 36),
@@ -99,7 +98,7 @@ pub(super) fn write(dir: &std::path::Path) {
     ] {
         let mut b = good.clone();
         b[at] ^= 1;
-        write(&format!("bad-navx-{name}.navx"), &b);
+        out.put(format!("bad-navx-{name}.navx"), &b);
     }
     for (fault, source) in [
         ("nested", "good-nested.exe"),
@@ -108,7 +107,7 @@ pub(super) fn write(dir: &std::path::Path) {
         ("bad-nested", "bad-nested-signature.exe"),
         ("timestamp-imprint", "bad-timestamp-imprint.exe"),
     ] {
-        let pe = std::fs::read(dir.join(source)).unwrap();
+        let pe = out.read(source);
         let pe = pe::Pe::parse(&pe).unwrap();
         let sig = msi_fixtures::convert_cms(
             pe.certificates().unwrap()[0],
@@ -119,18 +118,18 @@ pub(super) fn write(dir: &std::path::Path) {
         } else {
             "good"
         };
-        write(&format!("{prefix}-navx-{fault}.navx"), &attach(&sig));
+        out.put(format!("{prefix}-navx-{fault}.navx"), attach(&sig));
     }
     let mut sig = good[48..good.len() - 8].to_vec();
     sig.push(0);
-    write("bad-navx-cms-trailing.navx", &attach(&sig));
+    out.put("bad-navx-cms-trailing.navx", attach(&sig));
     let mut framing_and_digest = attach(&sig);
     framing_and_digest[40] ^= 1;
-    write("bad-navx-framing-and-digest.navx", &framing_and_digest);
-    write("bad-navx-malformed-cms.navx", &attach(&[0, 0]));
+    out.put("bad-navx-framing-and-digest.navx", &framing_and_digest);
+    out.put("bad-navx-malformed-cms.navx", attach(&[0, 0]));
     let mut b = good.clone();
     b.push(0);
-    write("bad-navx-trailing.navx", &b);
-    write("bad-navx-truncated.navx", &good[..39]);
-    write("navx-misnamed.ps1", &good);
+    out.put("bad-navx-trailing.navx", &b);
+    out.put("bad-navx-truncated.navx", &good[..39]);
+    out.put("navx-misnamed.ps1", &good);
 }

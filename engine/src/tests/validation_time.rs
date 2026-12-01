@@ -668,20 +668,20 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-pub(super) fn write(dir: &std::path::Path) {
+pub(super) fn write(out: &mut Generated) {
     for label in LABELS {
         let spec = spec(label);
-        std::fs::write(dir.join(file_name(&spec)), artifact(&spec)).unwrap();
+        out.put(file_name(&spec), artifact(&spec));
     }
     for (name, bytes) in crls() {
-        std::fs::write(dir.join(name), bytes).unwrap();
+        out.put(name, bytes);
     }
 }
 
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_time_fixtures() {
-    write(&std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"));
+    regenerate("validation_time::write");
 }
 
 fn fixture(name: &str) -> Vec<u8> {

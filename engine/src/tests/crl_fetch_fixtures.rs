@@ -1,6 +1,6 @@
 use super::*;
 use ::der::Decode;
-pub(super) fn write(dir: &std::path::Path) {
+pub(super) fn write(out: &mut Generated) {
     // Distinct, correctly signed CRLs isolate the retained-artifact boundary.
     let mut bundle = String::new();
     let id = identity();
@@ -19,7 +19,7 @@ pub(super) fn write(dir: &std::path::Path) {
             .unwrap(),
         );
         if number >= 64 {
-            std::fs::write(dir.join(format!("limit-fetch-{number}-crls.pem")), &bundle).unwrap();
+            out.put(format!("limit-fetch-{number}-crls.pem"), &bundle);
         }
     }
     // CRL-T055: distribution points the built-in source refuses before
@@ -124,16 +124,16 @@ pub(super) fn write(dir: &std::path::Path) {
             vec![],
         );
         let bytes = attach(base, &signed_data(&id, content, cms::INDIRECT, si), true);
-        std::fs::write(dir.join(name), &bytes).unwrap();
+        out.put(name, &bytes);
         if name == "good-crl-discovery.exe" {
             let mut bad = bytes;
             bad[700] ^= 1;
-            std::fs::write(dir.join("bad-crl-discovery-image.exe"), bad).unwrap();
+            out.put("bad-crl-discovery-image.exe", bad);
         }
     }
 }
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_crl_discovery_fixtures() {
-    write(&std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"));
+    regenerate("crl_fetch_fixtures::write");
 }

@@ -301,7 +301,9 @@ fn files() -> &'static Files {
         ] {
             put(&mut out, name, pe_entries(&entries));
         }
-        let dir = generated_fixtures::fixtures_dir();
+        // The bundles read no other generator's files.
+        let inputs = Files::new();
+        let inputs = Generated::new(&inputs);
         for (name, fault) in [
             (
                 "policy-appxbundle-child-bad-primary.msixbundle",
@@ -323,21 +325,27 @@ fn files() -> &'static Files {
             put(
                 &mut out,
                 name,
-                appx_fixtures::bundle(&dir, fault, crypto::Hash::Sha256),
+                appx_fixtures::bundle(&inputs, fault, crypto::Hash::Sha256),
             );
         }
+        // Nor any committed fixture, which `generate_each` could not check.
+        assert_eq!(
+            inputs.into_parts(),
+            (Files::new(), Default::default(), Default::default())
+        );
         out
     })
 }
 
-pub(super) fn write(dir: &std::path::Path) {
-    write_files(dir, files().clone());
+/// Builds every policy fixture.
+pub(super) fn write(out: &mut Generated) {
+    out.extend(files().clone());
 }
 
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_policy_fixtures() {
-    write(&generated_fixtures::fixtures_dir());
+    regenerate("signature_policy::write");
 }
 
 /// The committed policy fixtures hold exactly what this generator builds

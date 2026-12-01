@@ -1,9 +1,9 @@
 //! Deterministic inspection-only envelopes; no cryptographic assertions.
 use super::*;
-pub(super) fn write(dir: &std::path::Path) {
-    write_long_oid(dir);
-    write_recursive_views(dir);
-    write_nested_depth(dir);
+pub(super) fn write(out: &mut Generated) {
+    write_long_oid(out);
+    write_recursive_views(out);
+    write_nested_depth(out);
     let alg = seq(&[oid(&[96, 134, 72, 1, 101, 3, 4, 2, 1]), vec![5, 0]]);
     let sigalg = seq(&[oid(&[42, 3, 5]), seq(&[])]);
     let attr = seq(&[oid(&[42, 3, 4]), tlv(0x31, &tlv(4, b"opaque"))]);
@@ -44,14 +44,14 @@ pub(super) fn write(dir: &std::path::Path) {
         } else {
             "parse-signer-views.der"
         };
-        std::fs::write(dir.join(name), cms).unwrap();
+        out.put(name, cms);
     }
 }
 
 // Preserve the original authenticated attributes and signature while extending
 // only unsigned metadata. This isolates unknown-OID handling from cryptography.
-fn write_long_oid(dir: &std::path::Path) {
-    let source = std::fs::read(dir.join("good-pe64.exe")).unwrap();
+fn write_long_oid(out: &mut Generated) {
+    let source = out.read("good-pe64.exe");
     let pe_offset = u32::from_le_bytes(source[60..64].try_into().unwrap()) as usize;
     let directory = pe_offset + 24 + 112 + 32;
     let offset = u32::from_le_bytes(source[directory..directory + 4].try_into().unwrap()) as usize;
@@ -83,24 +83,23 @@ fn write_long_oid(dir: &std::path::Path) {
         } else {
             "good-long-attribute-oid.exe"
         };
-        std::fs::write(dir.join(name), bytes).unwrap();
+        out.put(name, bytes);
         // Restore the signer-set node for the next independent mutation.
         sd = der::one(outer[1].body, 0x30).unwrap().children().unwrap();
     }
 }
 
-// Exact extraction plus one-byte malformed genTime mutation. Called only by
-// the explicit ignored fixture maintenance command.
-fn write_recursive_views(dir: &std::path::Path) {
+// Exact extraction plus one-byte malformed genTime mutation.
+fn write_recursive_views(out: &mut Generated) {
     for (kind, source) in [
         ("rfc3161", "good-rfc3161.exe"),
         ("countersignature", "good-countersignature.exe"),
         ("nested", "good-nested.exe"),
     ] {
-        let bytes = std::fs::read(dir.join(source)).unwrap();
+        let bytes = out.read(source);
         let pe = crate::parse::Pe::parse(&bytes).unwrap();
         let cms = pe.signatures().unwrap()[0];
-        std::fs::write(dir.join(format!("parse-{kind}.der")), cms).unwrap();
+        out.put(format!("parse-{kind}.der"), cms);
         if kind == "rfc3161" {
             let inspected =
                 crate::parse::SignedData::inspect(cms, &mut Default::default()).unwrap();
@@ -113,12 +112,12 @@ fn write_recursive_views(dir: &std::path::Path) {
             assert_eq!(cms[offset], b'Z');
             let mut bad = cms.to_vec();
             bad[offset] = b'X';
-            std::fs::write(dir.join("parse-rfc3161-bad-time.der"), bad).unwrap();
+            out.put("parse-rfc3161-bad-time.der", bad);
         }
     }
 }
 
-fn write_nested_depth(dir: &std::path::Path) {
+fn write_nested_depth(out: &mut Generated) {
     let envelope = |child: Option<Vec<u8>>| {
         let alg = seq(&[oid(&[42, 3, 4])]);
         let mut signer = vec![
@@ -148,7 +147,7 @@ fn write_nested_depth(dir: &std::path::Path) {
     for depth in 1..=9 {
         bytes = envelope(Some(bytes));
         if depth >= 8 {
-            std::fs::write(dir.join(format!("parse-nested-depth{depth}.der")), &bytes).unwrap();
+            out.put(format!("parse-nested-depth{depth}.der"), &bytes);
         }
     }
 }
