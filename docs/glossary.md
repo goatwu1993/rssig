@@ -76,6 +76,9 @@ X.509 `certificatePolicies`, and other tools' policies.
 |---|---|
 | **task** | An item in `TODO.md` with an ID `<SCOPE>-T<NNN>` such as `CRL-T012` ([task IDs](../TODO.md#task-ids)); the `T` keeps it apart from a decision entry such as `CRL-012`. One task is the scope of one PR. |
 | **task document** | Detail for a task under `docs/tasks/`. |
+| **MSRV** | The minimum supported Rust version: the lowest stable toolchain both packages build and test on, measured and declared as `rust-version` ([release](release.md#supported-toolchain)). |
+| **tested at runtime** / **compiled only** / **untested** | A target's support level: CI runs its tests there; CI only compiles or type-checks for it; CI does neither ([release](release.md#targets)). |
+| **release artifact** | What a release ships: a packaged crate or a release binary archive with its checksum. Not the GitHub source archive of a tag, which is the repository ([release](release.md#packaged-crates)). |
 
 ## Time and trust
 

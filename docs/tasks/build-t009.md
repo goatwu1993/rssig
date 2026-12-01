@@ -1,0 +1,97 @@
+# BUILD-T009 build: Build reproducible release artifacts in CI (owner decision)
+
+Task detail for **BUILD-T009** in [TODO.md](../../TODO.md), which keeps the ID,
+title and checkbox. From PR #147 (BUILD-T005).
+
+The owner reserved CI changes for themselves (2026-12-01, in the Claude
+conversation). Whether 0.2.0 (BUILD-T007) ships binaries at all is part of
+this decision; without them the release is the tag. The job builds only the
+targets tested at runtime ([targets](../release.md#targets)), follows
+[Reproducible artifacts](../release.md#reproducible-artifacts), builds each
+twice from different paths and fails if the binaries differ, and drafts a
+GitHub release with the archives and `SHA256SUMS`.
+
+Proposed workflow, a new `.github/workflows/release.yml`:
+
+```yaml
+name: Release artifacts
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+    env:
+      CARGO_TERM_COLOR: always
+      # The release toolchain, named in the release notes.
+      TOOLCHAIN: "1.97.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: a }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: b }
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+          targets: ${{ matrix.target }}
+      - name: Build twice from different paths and compare
+        shell: bash
+        run: |
+          set -eu
+          for dir in a b; do
+            (cd "$dir" && RUSTFLAGS="--remap-path-prefix=$PWD=/rssig --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
+              cargo build --release --locked --target "${{ matrix.target }}")
+          done
+          cmp "a/target/${{ matrix.target }}/release/rssig" "b/target/${{ matrix.target }}/release/rssig"
+      - name: Archive
+        shell: bash
+        run: |
+          set -eu
+          tar=tar; command -v gtar >/dev/null && tar=gtar   # GNU tar on macOS runners
+          name="rssig-${GITHUB_REF_NAME#v}-${{ matrix.target }}"
+          export SOURCE_DATE_EPOCH="$(git -C a log -1 --format=%ct)"
+          mkdir "$name"
+          cp "a/target/${{ matrix.target }}/release/rssig" a/README.md a/LICENSE a/NOTICE "$name/"
+          chmod 0755 "$name" "$name/rssig"
+          chmod 0644 "$name/README.md" "$name/LICENSE" "$name/NOTICE"
+          "$tar" --format=gnu --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner -cf - "$name" | gzip -n > "$name.tar.gz"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ matrix.target }}
+          path: rssig-*.tar.gz*
+          if-no-files-found: error
+
+  release:
+    name: Draft GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { merge-multiple: true }
+      - name: Checksums and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat rssig-*.tar.gz.sha256 > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag rssig-*.tar.gz SHA256SUMS
+```
+
+The `download-artifact` pin must be checked against that action's v4 tag
+before use; the other pins are the ones `ci.yml` uses. `TOOLCHAIN` is the
+release toolchain, named in the release notes.
