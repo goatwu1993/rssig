@@ -719,12 +719,7 @@ they pin or what they check, never after a task.
   (CRL-T060) is crate-private behind `retrieval`; an assignment to `message`
   compiles and only a spec case that reaches it shows the stale `detail`.
   Found in PR #132's review.
-- [ ] **CLI-T014** fix: Find an unsupported signscope entry that is another error's `source()`.
-  `parse::Error::rdp_scope_entry` finds `UnsupportedScope` with anyhow's
-  `downcast_ref`: as the chain root, below contexts or not, or as a context
-  value. One that is another error's `source()` is missed, so it reports
-  `unsupported_rdp_scope` without `details.scope`; walk the chain entries as
-  `parse::Error::nested` does. No parser builds either chain. Found in PR #138's review.
+- [x] **CLI-T014** fix: Find an unsupported signscope entry that is another error's `source()`. Done ([PR #140](https://github.com/goatwu1993/rssig/pull/140)).
 
 ### DOC
 

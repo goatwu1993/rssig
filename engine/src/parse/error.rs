@@ -91,21 +91,22 @@ impl Error {
     /// name (CLI-T010). A `VerificationError` has no source, so it never sits
     /// above the entry.
     pub(crate) fn nested(error: &anyhow::Error) -> Option<(usize, &Self)> {
-        error
-            .chain()
-            .enumerate()
-            .find_map(|(above, entry)| entry.downcast_ref::<Self>().map(|nested| (above, nested)))
+        chain_entry(error)
     }
 
-    /// The unsupported RDP signscope entry, when that caused this error.
+    /// The unsupported RDP signscope entry in this error's chain. It is found
+    /// whatever `kind()` is; it caused this error only when that is
+    /// `UnsupportedRdpScope`, the only kind a conversion reports it for.
+    ///
+    /// It is the chain entry `nested` would find if it looked for the entry
+    /// instead: the error anyhow holds, one below contexts, or another
+    /// error's `source()` (CLI-T014). It has no source, so it ends the chain,
+    /// which a nested parser error's chain ends with too: the entry is that
+    /// error's, whose kind is this error's. One attached as an anyhow context
+    /// value is not a chain entry, so it is not found, as a parser error there
+    /// is not.
     pub fn rdp_scope_entry(&self) -> Option<&str> {
-        // A nested parser error's kind is this error's, so its entry is too.
-        if let Some((_, nested)) = Self::nested(&self.inner) {
-            return nested.rdp_scope_entry();
-        }
-        self.inner
-            .downcast_ref::<super::rdp::UnsupportedScope>()
-            .map(|e| e.entry.as_str())
+        chain_entry::<super::rdp::UnsupportedScope>(&self.inner).map(|(_, e)| e.entry.as_str())
     }
 
     /// Stable classification; callers should not match diagnostic prose.
@@ -114,6 +115,16 @@ impl Error {
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }
+}
+
+/// The first entry of `error`'s chain that is a `T`, with the number of
+/// entries above it. `chain()` yields the error anyhow holds, each context
+/// layer and each `source()` below them, not a context's value.
+fn chain_entry<T: error::Error + 'static>(error: &anyhow::Error) -> Option<(usize, &T)> {
+    error
+        .chain()
+        .enumerate()
+        .find_map(|(above, entry)| entry.downcast_ref::<T>().map(|found| (above, found)))
 }
 
 impl ErrorKind {
@@ -178,21 +189,22 @@ impl fmt::Display for DecodeError {
 
 impl error::Error for DecodeError {}
 
-/// For tests: an error that is not a parser error but whose `source()` is
-/// one, so a chain can hold a parser error below another error.
+/// For tests: an error that is not `E` but whose `source()` is one, so a
+/// chain can hold a parser error, or an unsupported signscope entry, below
+/// another error.
 #[cfg(test)]
 #[derive(Debug)]
-pub(crate) struct Outer(pub(crate) Error);
+pub(crate) struct Outer<E = Error>(pub(crate) E);
 
 #[cfg(test)]
-impl fmt::Display for Outer {
+impl<E> fmt::Display for Outer<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("outer")
     }
 }
 
 #[cfg(test)]
-impl error::Error for Outer {
+impl<E: error::Error + 'static> error::Error for Outer<E> {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         Some(&self.0)
     }
@@ -317,6 +329,36 @@ mod tests {
         let error = Error::new(ErrorKind::InvalidRdp, anyhow::Error::new(Outer(scope)));
         assert_eq!(error.kind(), ErrorKind::UnsupportedRdpScope);
         assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
+    }
+
+    /// An unsupported signscope entry that is another error's `source()` is a
+    /// chain entry, so it is found the way `kind()` finds a parser error:
+    /// below contexts or not, below a source of a source, and inside a nested
+    /// parser error that is itself a source (CLI-T010, CLI-T014).
+    #[test]
+    fn an_unsupported_scope_that_is_another_errors_source_keeps_its_entry() {
+        fn entry() -> crate::parse::rdp::UnsupportedScope {
+            crate::parse::rdp::UnsupportedScope {
+                entry: "Bogus Setting".into(),
+            }
+        }
+        let shapes: [fn() -> anyhow::Error; 4] = [
+            || anyhow::Error::new(Outer(entry())),
+            || anyhow::Error::new(Outer(entry())).context("signscope"),
+            || anyhow::Error::new(Outer(Outer(entry()))).context("outer context"),
+            || {
+                let nested = Error::new(
+                    ErrorKind::UnsupportedRdpScope,
+                    anyhow::Error::new(Outer(entry())),
+                );
+                anyhow::Error::new(Outer(nested)).context("settings")
+            },
+        ];
+        for shape in shapes {
+            let error = Error::new(ErrorKind::UnsupportedRdpScope, shape());
+            assert_eq!(error.kind(), ErrorKind::UnsupportedRdpScope);
+            assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
+        }
     }
 
     /// The unsupported signscope entry of a nested parser error under a
