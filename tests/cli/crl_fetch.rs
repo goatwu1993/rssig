@@ -1824,6 +1824,75 @@ fn crl_fetch_by_certificate_a_body_that_is_not_a_crl_is_recorded_for_the_point_i
     );
 }
 
+/// CRL-055: a body naming the listed point by a spelling that fails
+/// screening (a trailing tab) answers that point, so its artifact and its
+/// rejection are recorded under the point as listed, never under the
+/// spelling given (CRL-T057). The spec case pins the same from a scripted
+/// source.
+#[test]
+fn crl_fetch_by_certificate_a_body_naming_the_point_by_a_withheld_spelling_is_recorded_under_it() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let body =
+        rssig_engine::retrieval::SourcedCrl::new(std::fs::read(base.join("root.der")).unwrap())
+            .with_url(format!("{DISCOVERY_POINT}\t"));
+    let (status, retrieval) = answer_the_signer_with_crl(body);
+    assert_eq!(status, 1);
+    let artifacts = retrieval["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 1, "{retrieval}");
+    assert_eq!(artifacts[0]["url"], DISCOVERY_POINT, "{retrieval}");
+    assert_eq!(artifacts[0]["final_url"], DISCOVERY_POINT, "{retrieval}");
+    the_only_failure(&retrieval, "invalid_crl");
+}
+
+/// CRL-055: a failure naming the listed point by a spelling that fails
+/// screening (a trailing tab) is that point's entry, recorded under the
+/// point as listed with the source's kind, and the point gets no "returned
+/// nothing" entry beside it (CRL-T057). The spec case pins the same from a
+/// scripted source.
+#[test]
+fn crl_fetch_by_certificate_a_failure_naming_the_point_by_a_withheld_spelling_is_recorded_under_it()
+{
+    struct Denies(bool);
+    impl rssig_engine::retrieval::CrlSource for Denies {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            self.0 |= sha256_hex(request.certificate) == DISCOVERY_SIGNER;
+            Ok(rssig_engine::retrieval::CrlResponse::new().with_failure(
+                rssig_engine::retrieval::CrlSourceError::new(
+                    rssig_engine::retrieval::CrlSourceErrorKind::Denied,
+                    "not allowed",
+                )
+                .with_url(format!("{DISCOVERY_POINT}\t")),
+            ))
+        }
+    }
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut source = Denies(false);
+    let status =
+        rssig::cli::run_with_crl_source(discovery_args(), &mut out, &mut err, &mut source).unwrap();
+    assert!(source.0, "{STALE_SIGNER}");
+    assert_eq!(status, 1);
+    assert!(err.is_empty());
+    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let error = &report["results"][0]["error"];
+    assert_eq!(error["code"], "revocation_unknown");
+    let failures = error["details"]["crl_retrieval"]["failures"]
+        .as_array()
+        .unwrap();
+    let signer: Vec<_> = failures
+        .iter()
+        .filter(|f| f["certificate_sha256"] == DISCOVERY_SIGNER)
+        .collect();
+    assert_eq!(signer.len(), 1, "{failures:?}");
+    assert_eq!(signer[0]["url"], DISCOVERY_POINT);
+    assert_eq!(signer[0]["code"], "crl_fetch_denied");
+    assert_eq!(signer[0]["source_error"], "denied");
+    assert_eq!(signer[0]["message"], "not allowed");
+}
+
 /// CRL-055: a body naming no URL is recorded without the redirect target
 /// its source reported, so the artifact carries neither `url` nor
 /// `final_url`, whatever the target names (CRL-T058).

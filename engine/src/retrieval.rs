@@ -147,13 +147,17 @@ impl CrlResponse {
 pub struct SourcedCrl {
     pub bytes: Vec<u8>,
     /// Where it was obtained, if from a URL: one of the request's points,
-    /// in any spelling that normalizes to it. Provenance only. A URL none of
+    /// in any spelling that normalizes to it. Provenance only. A spelling
+    /// that fails screening is recorded as the point as listed. A URL none of
     /// the request's points normalize to is not recorded, nor is `final_url`
     /// then: the body is reported without them, answers no point and is no
     /// answer by certificate (CRL-055).
     pub url: Option<String>,
     /// Where it actually came from, when a redirect (or a source's own
-    /// choice, such as a mirror) changed `url`. Not recorded for a body
+    /// choice, such as a mirror) changed `url`. A withheld spelling of the
+    /// body's own point is no redirect: it is recorded as `url` is. Another
+    /// target that fails screening is not recorded, even one naming another
+    /// listed point. Not recorded for a body
     /// naming no `url`, whatever it names, a mirror the source chose for a
     /// body it looked up by certificate or issuer too (CRL-055).
     pub final_url: Option<String>,
@@ -184,9 +188,11 @@ impl SourcedCrl {
 pub struct CrlSourceError {
     pub kind: CrlSourceErrorKind,
     pub message: String,
-    /// The request's point it is about, if any. A URL none of the request's
-    /// points normalize to is not recorded: the failure is reported as it
-    /// is, without it, and answers no point (CRL-055).
+    /// The request's point it is about, if any, in any spelling that
+    /// normalizes to it; one that fails screening is recorded as the point as
+    /// listed. A URL none of the request's points normalize to is not
+    /// recorded: the failure is reported as it is, without it, and answers
+    /// no point (CRL-055).
     pub url: Option<String>,
     /// Optional structured context, reported with the failure.
     pub details: std::collections::BTreeMap<String, serde_json::Value>,
@@ -323,11 +329,22 @@ fn url_key(raw: &str) -> String {
     url::Url::parse(raw).map_or_else(|_| raw.to_owned(), |u| u.to_string())
 }
 
-/// Whether `url` names a URL that is none of a request's `points` (their
-/// [`url_key`]s): one the source did not get from this certificate.
-fn foreign(url: &Option<String>, points: &BTreeSet<String>) -> bool {
-    url.as_deref()
-        .is_some_and(|u| !points.contains(&url_key(u)))
+/// The URL an entry records for a `url` a source named, and whether that URL
+/// is outside the request, against the request's `points` (each
+/// [`url_key`] with its spelling as listed). A URL none of them normalize to
+/// is one the source did not get from this certificate: not recorded. A
+/// spelling of a point that fails screening is recorded as the point as
+/// listed, never as given (CRL-055). Any other URL is kept as the source
+/// spelled it.
+fn recorded_url(url: Option<String>, points: &BTreeMap<String, String>) -> (Option<String>, bool) {
+    let Some(url) = url else {
+        return (None, false);
+    };
+    match points.get(&url_key(&url)) {
+        None => (None, true),
+        Some(listed) if !hygienic_url(&url) => (Some(listed.clone()), false),
+        Some(_) => (Some(url), false),
+    }
 }
 
 /// Whether a URI is fit to pass to a source and record: no control
@@ -774,7 +791,9 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             }
         };
         let mut points = Vec::new();
-        let mut offered = BTreeSet::new();
+        // Each point offered, by its normalized form, with its spelling as
+        // listed.
+        let mut offered = BTreeMap::new();
         for listed in listed {
             let raw = match listed {
                 Ok(raw) => raw,
@@ -801,7 +820,8 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             // The engine keeps no total of the URIs it passes on: that is
             // the source's (CRL-039). Listed twice by this certificate:
             // offered once.
-            if offered.insert(url_key(&raw)) {
+            if let std::collections::btree_map::Entry::Vacant(slot) = offered.entry(url_key(&raw)) {
+                slot.insert(raw.clone());
                 points.push(raw);
             }
         }
@@ -901,9 +921,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 // certificate's: it is dropped, and the error stands for the
                 // whole request (CRL-055).
                 let mut e = e;
-                if foreign(&e.url, &offered) {
-                    e.url = None;
-                }
+                e.url = recorded_url(e.url.take(), &offered).0;
                 let named = e.url.as_deref().map(url_key);
                 for point in points.iter().filter(|p| named != Some(url_key(p))) {
                     self.source_failure(sha256, e.clone().with_url(point.clone()));
@@ -953,9 +971,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 .into_iter()
                 .find(|f| f.kind == CrlSourceErrorKind::Abort)
             {
-                if foreign(&abort.url, &offered) {
-                    abort.url = None;
-                }
+                abort.url = recorded_url(abort.url.take(), &offered).0;
                 self.source_failure(sha256, abort);
             }
             return Ok(false);
@@ -972,10 +988,8 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             .failures
             .into_iter()
             .map(|mut failure| {
-                let outside = foreign(&failure.url, &offered);
-                if outside {
-                    failure.url = None;
-                }
+                let (url, outside) = recorded_url(failure.url.take(), &offered);
+                failure.url = url;
                 (failure, outside)
             })
             .collect();
@@ -1132,7 +1146,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         issuer: &[u8],
         crls: Vec<SourcedCrl>,
         max_bytes: usize,
-        points: &BTreeSet<String>,
+        points: &BTreeMap<String, String>,
         hold: bool,
     ) -> Result<Loaded, VerificationError> {
         let mut loaded = Loaded::default();
@@ -1179,23 +1193,24 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         sha256: &str,
         issuer: &[u8],
         mut crl: SourcedCrl,
-        points: &BTreeSet<String>,
+        points: &BTreeMap<String, String>,
         total: &mut usize,
         max_bytes: usize,
         hold: bool,
         held: &mut Option<VerificationError>,
     ) -> Result<(Option<bool>, bool), VerificationError> {
         // Whether the source named a URL at all is decided before the URL is
-        // screened: one withheld from the report, or outside the request, is
-        // still not an answer by certificate.
+        // screened: one outside the request is still not an answer by
+        // certificate.
         let without_url = crl.url.is_none();
         // A body naming a URL that is none of this request's points is
         // recorded without it, and without its redirect target: the source
         // did not get it from this certificate's point (CRL-055). Rejected
-        // on load, it is still about a point (CRL-024).
-        let outside = foreign(&crl.url, points);
+        // on load, it is still about a point (CRL-024). One naming a point
+        // by a withheld spelling is recorded under the point as
+        // listed, so every URL recorded here passed screening (CRL-055).
+        let (url, outside) = recorded_url(crl.url.take(), points);
         if outside {
-            crl.url = None;
             crl.final_url = None;
         }
         // A redirect target is where a named URL led. A body naming none was
@@ -1206,14 +1221,13 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         if without_url {
             crl.final_url = None;
         }
-        // The URL as the source gave it: the failure recorded for it is
-        // reported without it when it is not fit to be reported.
-        let raw_url = crl.url.clone();
-        let url = crl.url.filter(|u| hygienic_url(u));
-        // A redirect target the source reported but that is not recorded is
+        // A target that is a withheld spelling of the body's own point is
+        // no redirect: it is recorded as `url` is (CRL-055). Any other
+        // target the source reported but that is not fit to record is
         // withheld, never replaced by the requested URL.
         let final_url = match crl.final_url {
-            Some(target) => hygienic_url(&target).then_some(target),
+            Some(target) if hygienic_url(&target) => Some(target),
+            Some(target) => url.clone().filter(|url| url_key(url) == url_key(&target)),
             None => url.clone(),
         };
         let len = crl.bytes.len();
@@ -1224,7 +1238,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // a URL after it: holding it is what lets it answer the points.
         let mut refuse = |this: &mut Self, e: VerificationError| {
             if !(hold && without_url) {
-                this.skip_about(sha256, raw_url.as_deref(), e, None, outside);
+                this.skip_about(sha256, url.as_deref(), e, None, outside);
             } else if let Some(earlier) = held.replace(e) {
                 this.skip(sha256, None, earlier, None);
             }
@@ -1966,10 +1980,10 @@ mod tests {
         }
     }
     #[test]
-    fn a_failure_under_an_unhygienic_spelling_is_recorded_for_each_certificate_without_its_url() {
+    fn a_failure_under_an_unhygienic_spelling_is_recorded_for_each_certificate_under_the_point() {
         // The source names the point with a trailing space: the URL is not
-        // recorded as given, but the source's failure is, for every
-        // certificate it was offered for.
+        // recorded as given, but the source's failure is, under the point as
+        // listed, for every certificate it was offered for (CRL-055).
         struct Spaced;
         impl CrlSource for Spaced {
             fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -1994,7 +2008,9 @@ mod tests {
                 .report
                 .failures
                 .iter()
-                .any(|f| f.certificate_sha256 == "b" && f.message == "down"),
+                .any(|f| f.certificate_sha256 == "b"
+                    && f.message == "down"
+                    && f.url == point("a", 0)),
             "{:?}",
             state.report.failures
         );
@@ -3709,6 +3725,257 @@ mod tests {
         );
     }
     #[test]
+    fn a_failure_naming_a_point_by_a_withheld_spelling_is_recorded_under_the_point_as_listed() {
+        // CRL-055 (CRL-T057): a withheld spelling (one that fails
+        // screening but normalizes to a listed point) names that point. Its failure is the point's
+        // entry, under the point as listed, never the spelling given: in a
+        // response, as a whole-request error, and as the abort of a response
+        // past the entry bound.
+        let cert = signer_with_points("own", 2);
+        let [own0, own1] = [point("own", 0).unwrap(), point("own", 1).unwrap()];
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Scripted(
+            Vec::new(),
+            vec![
+                CrlSourceError::new(CrlSourceErrorKind::Failed, "down")
+                    .with_url(format!("{own0}\t")),
+            ],
+        );
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        let seen: Vec<_> = state
+            .report
+            .failures
+            .iter()
+            .map(|f| (f.url.as_deref(), f.message.as_str(), f.source_error))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    Some(own0.as_str()),
+                    "down",
+                    Some(CrlSourceErrorKind::Failed)
+                ),
+                (
+                    Some(own1.as_str()),
+                    "the CRL source returned nothing for this point",
+                    None
+                ),
+            ]
+        );
+        struct Whole(String);
+        impl CrlSource for Whole {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                Err(CrlSourceError::new(CrlSourceErrorKind::Failed, "down")
+                    .with_url(self.0.clone()))
+            }
+        }
+        let mut state = Retrieval::new(&store, &budget);
+        ask(&mut state, "a", &cert, &mut Whole(format!(" {own1}"))).unwrap();
+        assert_eq!(
+            entries(&state),
+            [
+                (Some(own0.clone()), ErrorCode::CrlFetchFailed),
+                (Some(own1.clone()), ErrorCode::CrlFetchFailed),
+            ]
+        );
+        struct Floods(String);
+        impl CrlSource for Floods {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                let mut response = CrlResponse::new().with_failure(
+                    CrlSourceError::new(CrlSourceErrorKind::Abort, "done").with_url(self.0.clone()),
+                );
+                for _ in 0..=MAX_RESPONSE_ENTRIES {
+                    response = response.with_crl(SourcedCrl::new(Vec::new()));
+                }
+                Ok(response)
+            }
+        }
+        let mut state = Retrieval::new(&store, &budget);
+        ask(&mut state, "a", &cert, &mut Floods(format!("{own0}\n"))).unwrap();
+        let abort = state.report.failures.last().unwrap();
+        assert_eq!(abort.source_error, Some(CrlSourceErrorKind::Abort));
+        assert_eq!(abort.url.as_deref(), Some(own0.as_str()));
+    }
+    #[test]
+    fn a_rejected_body_naming_a_point_by_a_withheld_spelling_is_recorded_under_the_point_as_listed()
+    {
+        // CRL-055 (CRL-T057): the body answers the point its spelling
+        // normalizes to, so its rejection is that point's entry, under the
+        // point as listed and bounded with the entries about points; a body
+        // that loads is recorded under it too.
+        let cert = signer_with_points("own", 2);
+        let [own0, own1] = [point("own", 0).unwrap(), point("own", 1).unwrap()];
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Scripted(
+            vec![
+                not_a_crl().with_url(format!("{own0}\t")),
+                SourcedCrl::new(include_bytes!("../../tests/fixtures/good.crl").to_vec())
+                    .with_url(format!("{own1} ")),
+            ],
+            Vec::new(),
+        );
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(
+            entries(&state),
+            [(Some(own0.clone()), ErrorCode::InvalidCrl)]
+        );
+        assert_eq!(state.kept.get(&("a".to_owned(), true)), Some(&1));
+        assert_eq!(state.kept.get(&("a".to_owned(), false)), None);
+        let artifacts: Vec<_> = state
+            .report
+            .artifacts
+            .iter()
+            .map(|a| (a.url.as_deref(), a.final_url.as_deref()))
+            .collect();
+        assert_eq!(
+            artifacts,
+            [
+                (Some(own0.as_str()), Some(own0.as_str())),
+                (Some(own1.as_str()), Some(own1.as_str())),
+            ]
+        );
+        // A target that only echoes the body's own point by a withheld
+        // spelling is no redirect: it is recorded as the point as listed. A
+        // target failing screening that names anything else is withheld.
+        for (target, recorded) in [
+            (format!("{own0}\t"), Some(own0.as_str())),
+            (format!(" {own0}"), Some(own0.as_str())),
+            (format!("{own1}\t"), None),
+        ] {
+            let mut state = Retrieval::new(&store, &budget);
+            let mut source = Scripted(
+                vec![
+                    SourcedCrl::new(include_bytes!("../../tests/fixtures/good.crl").to_vec())
+                        .with_url(format!("{own0}\t"))
+                        .with_final_url(target),
+                ],
+                Vec::new(),
+            );
+            ask(&mut state, "a", &cert, &mut source).unwrap();
+            let artifact = &state.report.artifacts[0];
+            assert_eq!(
+                (artifact.url.as_deref(), artifact.final_url.as_deref()),
+                (Some(own0.as_str()), recorded)
+            );
+        }
+        // A withheld spelling of the body's own point as its target is no
+        // redirect: `final_url` is recorded as `url` is. A clean target is
+        // kept as given (whether a clean respelling of the point is a
+        // redirect is CRL-T082's).
+        let upper = own0.replace("crl.example.invalid", "CRL.EXAMPLE.INVALID");
+        for (body_url, target, recorded) in [
+            (
+                upper.clone(),
+                format!("{own0}\t"),
+                (upper.as_str(), upper.as_str()),
+            ),
+            (
+                format!("{own0}\t"),
+                upper.clone(),
+                (own0.as_str(), upper.as_str()),
+            ),
+            (own0.clone(), upper.clone(), (own0.as_str(), upper.as_str())),
+        ] {
+            let mut state = Retrieval::new(&store, &budget);
+            let mut source = Scripted(
+                vec![
+                    SourcedCrl::new(include_bytes!("../../tests/fixtures/good.crl").to_vec())
+                        .with_url(body_url)
+                        .with_final_url(target),
+                ],
+                Vec::new(),
+            );
+            ask(&mut state, "a", &cert, &mut source).unwrap();
+            let artifact = &state.report.artifacts[0];
+            assert_eq!(
+                (artifact.url.as_deref(), artifact.final_url.as_deref()),
+                (Some(recorded.0), Some(recorded.1))
+            );
+        }
+    }
+    #[test]
+    fn an_entry_naming_a_point_by_a_withheld_spelling_after_the_points_own_entry_is_a_repeat() {
+        // Recorded under the point as listed, it is one more entry for that
+        // point, as any spelling of it would be: not listed again, while the
+        // body's artifact still is (CRL-055).
+        let cert = signer_with_points("own", 1);
+        let own0 = point("own", 0).unwrap();
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Scripted(
+            vec![not_a_crl().with_url(format!("{own0} "))],
+            vec![
+                CrlSourceError::new(CrlSourceErrorKind::Denied, "no").with_url(own0.clone()),
+                CrlSourceError::new(CrlSourceErrorKind::Failed, "down")
+                    .with_url(format!("{own0}\t")),
+            ],
+        );
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(
+            entries(&state),
+            [(Some(own0.clone()), ErrorCode::CrlFetchDenied)]
+        );
+        assert_eq!(state.report.artifacts.len(), 1);
+        assert_eq!(
+            state.report.artifacts[0].url.as_deref(),
+            Some(own0.as_str())
+        );
+    }
+    #[test]
+    fn a_spelling_the_url_parser_percent_encodes_names_only_a_point_listed_encoded() {
+        // A trailing no-break space, DEL or C1 control is not dropped by the
+        // URL parser but percent-encoded: that spelling normalizes to no
+        // point listed without the encoding, so it names a URL outside the
+        // request (CRL-055).
+        let own0 = point("own", 0).unwrap();
+        let store = store();
+        let budget = Budget::default();
+        for spelling in ['\u{a0}', '\u{7f}', '\u{85}'].map(|c| format!("{own0}{c}")) {
+            let mut state = Retrieval::new(&store, &budget);
+            let mut source = Scripted(
+                Vec::new(),
+                vec![CrlSourceError::new(CrlSourceErrorKind::Failed, "down").with_url(spelling)],
+            );
+            ask(&mut state, "a", &signer_with_points("own", 1), &mut source).unwrap();
+            assert_eq!(
+                entries(&state),
+                [
+                    (None, ErrorCode::CrlFetchFailed),
+                    (Some(own0.clone()), ErrorCode::CrlFetchFailed),
+                ]
+            );
+            assert_eq!(
+                state.report.failures[1].message,
+                "the CRL source returned nothing for this point"
+            );
+        }
+        // A point listed with that encoding is named by it: the spelling
+        // fails screening, so it is recorded as the point as listed.
+        let listed = "http://crl.example.invalid/a%20b.crl".to_owned();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Scripted(
+            Vec::new(),
+            vec![
+                CrlSourceError::new(CrlSourceErrorKind::Failed, "down")
+                    .with_url("http://crl.example.invalid/a b.crl"),
+            ],
+        );
+        ask(
+            &mut state,
+            "a",
+            &signer_with_uris(std::slice::from_ref(&listed)),
+            &mut source,
+        )
+        .unwrap();
+        assert_eq!(entries(&state), [(Some(listed), ErrorCode::CrlFetchFailed)]);
+    }
+    #[test]
     fn every_failure_and_rejected_body_under_one_foreign_url_is_recorded() {
         // Without the URL the report cannot show a repeat as one, so none is
         // dropped: each is an entry about points, counted past the bound.
@@ -3876,8 +4143,9 @@ mod tests {
         let mut delta = Source(include_bytes!("../../tests/fixtures/crl-root-delta.crl"));
         ask(&mut state, "d0", &cert, &mut delta).unwrap();
         assert!(!state.reverify);
-        // A body whose URL is withheld from the report is not an answer by
-        // certificate: its certificate's points are still recorded.
+        // A body naming a URL outside the request (credentials included) is
+        // not an answer by certificate: its certificate's points are still
+        // recorded.
         struct Credentialed;
         impl CrlSource for Credentialed {
             fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -3948,8 +4216,8 @@ mod tests {
     #[test]
     fn a_rejected_body_under_an_unhygienic_spelling_keeps_its_point() {
         // The body for the point is not a CRL and its URL has a trailing
-        // space: the rejection is recorded, without the URL, for each
-        // certificate the point was offered for.
+        // space: the rejection is recorded, under the point as listed, for
+        // each certificate the point was offered for (CRL-055).
         struct Spaced;
         impl CrlSource for Spaced {
             fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -3975,7 +4243,9 @@ mod tests {
                 .report
                 .failures
                 .iter()
-                .any(|f| f.certificate_sha256 == "b" && f.code == ErrorCode::InvalidCrl),
+                .any(|f| f.certificate_sha256 == "b"
+                    && f.code == ErrorCode::InvalidCrl
+                    && f.url == point("a", 0)),
             "{:?}",
             state.report.failures
         );

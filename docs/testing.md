@@ -596,14 +596,16 @@ no URL is recorded once per listed point; the unit test
 `a_failure_without_a_url_in_a_response_answers_every_point` in
 `engine/src/retrieval.rs` pins that.
 
-A scripted `url` must be one of the points this request carries, spelled as
-listed or in its normalized form: the two are equal once each is parsed and
+A scripted `url` must be one of the points this request carries, in any
+spelling that normalizes to it: the two are equal once each is parsed and
 serialized as the WHATWG URL Standard does (the `url` crate's `Url`), which
 lower-cases the scheme and host and drops a default port. The engine matches a
 source's URL to a listed point the same way, and the report keeps the
-source's spelling
+source's spelling when it passes screening
 (`crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it`,
-guarded by `specification_a_point_named_by_its_normalized_url_is_spelled_otherwise`).
+guarded by `specification_a_point_named_by_its_normalized_url_is_spelled_otherwise`),
+otherwise the point as listed (the two CRL-055 withheld-spelling cases, guarded
+by `specification_a_point_named_by_a_withheld_spelling_fails_screening`).
 The runner fails a case whose URL is not one of them, and its message
 prints the listed points. A point shared by two certificates is carried by
 each request (CRL-050), so a scripted `url` answers it for every certificate
