@@ -80,7 +80,11 @@ subjectAltName, on no path or on a path to a root that is not configured,
 turns what would be `untrusted_root` into webpki's parse error
 (`ExtensionValueInvalid` for that repeat); how it ranks against rssig's
 other failures is open (PATH-T019, PATH-T011).
-A configured root's extensions are not judged (PATH-011).
+A configured root's extensions are not judged as path rules (PATH-011); its
+KeyUsage, when present, must include cRLSign for the CRLs it signs to be
+usable, as an intermediate's must (CRL-015); among configured roots with
+the same key and name (compared as a CRL's issuer is, whatever their name
+constraints), every one must permit cRLSign (CRL-053).
 These rules judge a path only: integrity-only verification and `parse` build
 none, and a certificate report marks a basicConstraints, keyUsage or
 extKeyUsage it cannot decode in `undecoded_extensions` instead of failing.

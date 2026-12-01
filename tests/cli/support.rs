@@ -29,6 +29,15 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// A committed certificate fixture, decoded, for tests that check the
+/// fixture itself is what a case assumes.
+pub fn fixture_certificate(name: &str) -> x509_cert::Certificate {
+    <x509_cert::Certificate as x509_cert::der::Decode>::from_der(
+        &std::fs::read(fixture(name)).unwrap(),
+    )
+    .unwrap()
+}
+
 pub fn run_fixture(input: &str, arguments: &[&str]) -> Output {
     let mut args = vec![OsString::from("rssig")];
     args.extend(arguments.iter().map(|s| match s.strip_prefix("fixtures/") {

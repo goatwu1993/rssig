@@ -42,7 +42,7 @@ holds for the entries numbered when it was set.
 | [CRL-012](#crl-012-the-best-usable-crl-decides) | The best usable CRL decides | Choosing CRLs | Decided | acceptance |
 | [CRL-013](#crl-013-a-revocation-in-a-crl-that-does-not-cover-the-certificate-does-not-count) | A revocation in a CRL that does not cover the certificate does not count | Scope | Decided | acceptance |
 | [CRL-014](#crl-014-a-full-crl-is-in-scope-for-any-certificate) | A full CRL is in scope for any certificate | Scope | Decided | acceptance |
-| [CRL-015](#crl-015-a-crl-issuer-needs-crlsign-except-a-configured-root) | A CRL issuer needs cRLSign, except a configured root | Issuer keys | Decided | acceptance |
+| [CRL-015](#crl-015-a-crl-issuer-whose-keyusage-lacks-crlsign-signs-no-usable-crl-a-configured-root-included) | A CRL issuer whose KeyUsage lacks cRLSign signs no usable CRL, a configured root included | Issuer keys | Decided | acceptance |
 | [CRL-016](#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides) | A listing counts only from a current CRL, and the newest decides | Choosing CRLs | Decided | acceptance |
 | [CRL-017](#crl-017-a-path-that-verifies-with-its-crls-is-accepted-whatever-another-path-does) | A path that verifies with its CRLs is accepted whatever another path does | Paths and usages | Decided | acceptance |
 | [CRL-018](#crl-018-a-crl-with-a-bad-signature-is-not-refreshed) | A CRL with a bad signature is not refreshed | Retrieval | Decided | acceptance |
@@ -80,6 +80,8 @@ holds for the entries numbered when it was set.
 | [CRL-050](#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before) | Each request carries every point the certificate lists, whatever was asked before | Retrieval | Observed | acceptance |
 | [CRL-051](#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources) | Each certificate records what its own request yielded; reuse is the source's | Retrieval | Observed | diagnostics |
 | [CRL-052](#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable) | A CRL that marks its cRLNumber critical is unusable | Choosing CRLs | Decided | acceptance |
+| [CRL-053](#crl-053-a-root-key-signs-usable-crls-only-when-every-configured-root-for-it-permits-crlsign) | A root key signs usable CRLs only when every configured root for it permits cRLSign | Issuer keys | Observed | acceptance |
+| [CRL-054](#crl-054-a-root-keyusage-that-does-not-decode-is-named-as-malformed) | A root KeyUsage that does not decode is named as malformed | Issuer keys | Observed | diagnostics |
 | [CRL-055](#crl-055-a-url-outside-the-request-is-never-recorded-and-a-body-naming-no-url-keeps-no-redirect-target) | A URL outside the request is never recorded, and a body naming no URL keeps no redirect target | Retrieval | Observed | diagnostics |
 
 ## Tier 1: fail-open and privacy
@@ -260,16 +262,21 @@ A CRL without an issuingDistributionPoint covers every certificate of its issuer
   - OpenSSL crypto/x509/x509_vfy.c:2146-2200 (crl_crldp_check): a CRL without an issuingDistributionPoint is in scope for any certificate, whatever points the certificate lists.
   - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:105-195 (processCRLB2): distribution point names are compared only when the CRL has an issuingDistributionPoint.
 
-### CRL-015: A CRL issuer needs cRLSign, except a configured root
+### CRL-015: A CRL issuer whose KeyUsage lacks cRLSign signs no usable CRL, a configured root included
 
-A configured root whose KeyUsage lacks cRLSign still issues usable CRLs. An intermediate without cRLSign does not (`invalid_key_usage`).
+A CRL issuer whose KeyUsage extension is present and lacks cRLSign signs no usable CRL, supplied or fetched: its CRL is `invalid_key_usage` at `revocation`. Whether a source is then asked is CRL-018's. This holds for an intermediate and for a configured root alike. An issuer with no KeyUsage extension issues usable CRLs. Several configured roots for one anchor, and a root KeyUsage that does not decode, are CRL-053.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #48
+- **Decided by:** owner, PR #135 (decision of 2026-12-01, option "2 B"). OpenSSL and BoringSSL agree. Bouncy Castle is stricter: it also rejects a CRL from an issuer with no KeyUsage, and the owner declined that rule (option C), following OpenSSL.
 - **Pins:** acceptance
 - **Sources:**
-  - webpki 0.103 does not track anchor KeyUsage; a configured anchor is a trusted key, not a certificate to be policed (the general anchor rule is PATH-011).
-  - RFC 5280 section 4.2.1.3: a CRL issuer's KeyUsage, when present, must include cRLSign.
+  - RFC 5280 section 4.2.1.3: a CRL issuer's KeyUsage, when present, must include cRLSign; it has no trust-anchor exemption.
+  - OpenSSL crypto/x509/x509_vfy.c:2292 (check_crl): a CRL issuer, a root included, whose keyUsage lacks cRLSign is X509_V_ERR_KEYUSAGE_NO_CRL_SIGN. `openssl verify -crl_check_all` (the 3.0.13 build in the development container, whose check_crl has the same cRLSign test at crypto/x509/x509_vfy.c:1558-1561) rejects `good-path-basic.exe`'s chain with `crl-root-no-crl-sign.der` as the root ("key usage does not include CRL signing" at depth 1) and accepts it with `crl-root-no-key-usage.der`.
+  - BoringSSL 289645a4 crypto/x509/x509_vfy.cc:724-731 (check_crl): the same check.
+  - Context only (not a reference library under AGENTS.md): Go go1.23.4 src/crypto/x509/x509.go:2463 (RevocationList.CheckSignatureFrom) rejects `KeyUsage != 0 && KeyUsage&KeyUsageCRLSign == 0`, the same rule.
+  - Bouncy Castle e03fee0b prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:516-541 (processCRLF): rejects a keyUsage without cRLSign, and also a missing keyUsage unless `org.bouncycastle.x509.allow_ca_without_crl_sign` is set; that stricter rule is the declined option C.
+  - webpki 0.103.16 src/crl/mod.rs:160 checks cRLSign for an intermediate issuer but src/verify_cert.rs:159 passes `issuer_key_usage = None` for a trust anchor ("TODO(XXX): Consider whether to track TrustAnchor KU"), so rssig reads the root's KeyUsage from the configured root certificate it keeps.
+- **Note:** Before PR #135 a configured root whose KeyUsage lacked cRLSign still issued usable CRLs (PR #48), on the argument that an anchor is a key (PATH-011) and webpki does not track anchor KeyUsage. That exemption followed webpki's omission, not a rule: RFC 5280 has none, and OpenSSL and BoringSSL (and Go) reject such a CRL. The root's KeyUsage is now read for this one CRL rule; PATH-011 still judges no anchor extension as a path rule.
 
 ### CRL-016: A listing counts only from a current CRL, and the newest decides
 
@@ -761,6 +768,32 @@ A CRL whose cRLNumber extension (2.5.29.20) is marked critical is unusable, as o
   - webpki 0.103.16 src/crl/types.rs:271-293 (remember_extension) reads the cRLNumber whatever its critical flag, so webpki alone accepts the CRL; the rule is rssig's own check, after webpki's.
 - **Unit tests:** `a_crl_marking_its_crl_number_critical_is_unusable` in `engine/src/trust.rs`.
 - **Note:** Found by the x509-limbo case `crl::crlnumber-critical`. Before CRL-T063 rssig used such a CRL as usable: alone it verified, a newer one that did not list the certificate cleared an older listing, and one that listed the certificate revoked it definitely, so no source was asked. That last change is the only one that can accept what was rejected (with `--fetch-crls`, when a source returns a newer usable CRL), which the owner approved. A critical authorityKeyIdentifier on a CRL is still accepted, as OpenSSL and webpki do and Bouncy Castle does not (CRL-T066). CRL entry extensions are not covered: a critical reasonCode or invalidityDate on an entry is still accepted, as webpki does (CRL-T067).
+
+### CRL-053: A root key signs usable CRLs only when every configured root for it permits cRLSign
+
+Several configured roots may carry one name and key with different KeyUsage, and different name constraints or spellings of the name, which make them separate anchors to webpki but leave one key and one CRL issuer (names compare as CRL-041 compares a CRL's issuer). A CRL signed by that key is usable under CRL-015 only when every one of those roots permits cRLSign (has no KeyUsage, or one that includes cRLSign), whichever order they were configured in and whichever of them the path ends at: one whose KeyUsage omits cRLSign forbids it, beside any other. A root whose KeyUsage does not decode cannot show cRLSign, so it forbids them too. The CRL is then `invalid_key_usage` at `revocation`.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Written argument (PR #135, decided without asking under CRL-015): every configured root for the anchor is a trusted statement about the same key, and one that withholds cRLSign is a restriction the owner's CRL-015 says to honour; letting another root override it would loosen that Decided rule, and taking the first root would make the result depend on load order. Requiring all of them fails closed (AGENTS.md, "Fail closed"), and it means a root reported for the path (PATH-012) always permits the CRL that was used. Name constraints restrict names, not the key, and another spelling of the name names the same CRL issuer, so neither splits the roots here. Whether any or every matching root should count for a configured root's other defects is the owner's question in PATH-T016; this entry rejects the most until it is answered.
+  - OpenSSL has no equivalent: crypto/x509/x509_vfy.c:2292 (check_crl) reads the KeyUsage of the one root certificate its chain holds, chosen during path building; it never compares several. A KeyUsage it cannot parse sets EXFLAG_INVALID and not EXFLAG_KUSAGE (crypto/x509/v3_purp.c:710-711), so check_crl's own test passes, but the invalid certificate fails as a path certificate (PATH-013, Note); rssig does not judge a root's extensions as path rules (PATH-011, PATH-T016), so it fails the CRL instead.
+  - Bouncy Castle e03fee0b RFC3280CertPathUtilities.java:417-490 (processCRLF) collects every candidate CRL-signing certificate for the issuer and :516-541 uses the CRL if it verifies under the key of any candidate that permits cRLSign, which accepts more than this entry; by default it also rejects a candidate with no KeyUsage (the option C the owner declined in CRL-015). rssig rejects more than Bouncy Castle here, by the argument above.
+- **Unit tests:** `a_root_whose_key_usage_does_not_decode_issues_no_usable_crl` in `engine/src/tests/certificate_paths.rs`.
+- **Note:** A path to a root whose keyUsage does not decode still fails as PATH-T016 keeps it when revocation is off. How the failure names such a root is CRL-054.
+
+### CRL-054: A root KeyUsage that does not decode is named as malformed
+
+When an anchor may not sign CRLs because a configured root's KeyUsage does not decode (CRL-053) and no root for it has a KeyUsage that decodes and omits cRLSign, the `invalid_key_usage` failure carries `details.reason` `malformed_extension`, `details.extension` `2.5.29.15` and `details.certificate_sha256` the first such root in load order, as PATH-013 names a path certificate's extension that does not decode, so it is not read as a KeyUsage that omits cRLSign. When one does, that omission is the failure and no reason is given.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument (PR #135, decided without asking): the reason, extension and certificate are PATH-013's names for an extension that does not decode, so a consumer that already matches them needs nothing new. A well-formed KeyUsage that omits cRLSign is CRL-015's plain failure and is the more definite statement about the key, so it wins.
+  - OpenSSL and Bouncy Castle have no equivalent: neither reports why a CRL issuer's KeyUsage could not be read.
+- **Unit tests:** `a_root_whose_key_usage_does_not_decode_issues_no_usable_crl` in `engine/src/tests/certificate_paths.rs`.
 
 ### CRL-055: A URL outside the request is never recorded, and a body naming no URL keeps no redirect target
 

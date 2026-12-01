@@ -139,6 +139,11 @@ they pin or what they check, never after a task.
   Only when PATH-T028's differential check is clean, before 1.0. webpki moves
   to a dev-dependency, as `revocation-crosscheck` uses it, and the PATH- and
   CRL- entries that cite webpki 0.103.16 cite rssig's rule instead.
+- [ ] **PATH-T030** fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in.
+  PATH-013 and CRL-054 hash the certificate re-encoded (`with_extension_defect`),
+  so a configured root or certificate whose DER is not canonical is named by a
+  hash no supplied file has; on a failure no chain report shows the match
+  (found in the review of PR #135).
 
 ### TRUST
 
@@ -218,6 +223,7 @@ they pin or what they check, never after a task.
   covers the expired and replaceable lists too. Owner's decision. Whatever
   is decided, make the stuck-path exclusion part of `unknown_status` (today
   its callers, `completable_first` and `revocation_failure`, must do it).
+  Since CRL-T071 (PR #135) any configured root without cRLSign reaches it.
 - [ ] **CRL-T021** fix: Decide whether a newer CRL without nextUpdate clears a listing beside a usable CRL (owner decision).
   It clears an older listing only when no CRL is usable; OpenSSL's newest
   best-scored CRL would give good status. Clearing would loosen an
@@ -308,6 +314,14 @@ they pin or what they check, never after a task.
   beside a SHA-256 nested signature, say); the file fails where a fetched CRL
   could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
   Only matters once POLICY-T005 lets `any` ask while a signature fails.
+- [x] **CRL-T071** fix: Require cRLSign from a configured root that has KeyUsage. Done ([PR #135](https://github.com/goatwu1993/rssig/pull/135)); [CRL-015](docs/crl.md#crl-015-a-crl-issuer-whose-keyusage-lacks-crlsign-signs-no-usable-crl-a-configured-root-included). Owner decision (2026-12-01, Claude conversation): 2 B.
+- [ ] **CRL-T072** fix: Decide whether a certificate whose issuer lacks cRLSign is offered to a source when no CRL from that issuer was supplied (owner decision).
+  It is offered, though a fetched CRL cannot be usable
+  (`crl-015-fetched-root-crl-without-crl-sign-is-not-used`), so the request
+  only reveals what is checked. Not offering it would report
+  `invalid_key_usage` without a CRL instead of `revocation_unknown` and widen
+  Decided CRL-018. Since CRL-T071 a configured root reaches it (found in the
+  review of PR #135).
 - [ ] **CRL-T073** docs: Give the screening of a URL or redirect target a source returns an entry.
   A returned `url` or `final_url` with credentials, whitespace or control
   characters is withheld from the report (`hygienic_url`), as
@@ -455,6 +469,12 @@ they pin or what they check, never after a task.
   provenance `generator` disagree. `generated_fixtures::artifacts_of` reads the
   top-level one first, so such an artifact escapes the other generator's byte
   and key checks. Found in the review of PR #131.
+- [ ] **TEST-T026** test: Let a case assert that no source was asked about a certificate.
+  `expect.crl_requests` lists only URL requests, and the schema says an empty
+  one asserts no provider calls, but a request about a certificate with no
+  points adds nothing to it. So `crl-018-supplied-root-crl-without-crl-sign-asks-nothing`
+  pins only the result, and `crl_fetch_root_crl_without_crl_sign_is_not_used`
+  counts the calls (found in the review of PR #135).
 
 ### BUILD
 
@@ -564,6 +584,12 @@ they pin or what they check, never after a task.
   reserves one path search for an RDP usage failure no other usage can change;
   only engine unit tests pin it. A case needs a file that reaches it with one
   search left, such as an RDP signature whose 64th signer fails that way. From LIMIT-T007.
+- [ ] **LIMIT-T012** fix: Charge reading configured roots' KeyUsage to the verification budget.
+  With revocation on, each verification decodes every configured root's
+  KeyUsage once for CRL-053 (`RootCrlSign::of`), and a CRL-054 failure hashes
+  the root, outside the LIMIT-T002 budgets; with a large system store and many
+  nested signatures that grows with roots times signatures (found in the
+  review of PR #135).
 - [ ] **LIMIT-T006** test: Pin the CRL response-entry limit in a case. A
   scripted answer can now carry more than 64 bodies and failures
   (`crl_response_entries`), which only a unit test pins; claim the case under a

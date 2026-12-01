@@ -8133,10 +8133,18 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
+        "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
+        "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
+        "crl-054-root-with-malformed-key-usage-is-named-as-malformed",
+        "crl-015-fetched-root-crl-without-crl-sign-is-not-used",
         "path-003-good-basic",
         "path-011-good-root-expired",
         "path-011-good-root-profile",
-        "crl-015-root-no-crl-sign-accepted",
+        "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
+        "crl-015-root-without-key-usage-issues-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
         "crl-partition-crl-no-listed-point",
         "crl-revoked-issuer",
         "crl-revoked-issuer-after-good-root-crl",
@@ -8410,6 +8418,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
         "path-005-good-root-name",
         "path-005-bad-root-name",
         "path-012-good-root-selection"
@@ -8558,6 +8567,12 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
+        "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
+        "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
+        "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
+        "crl-054-root-with-malformed-key-usage-is-named-as-malformed",
+        "crl-015-fetched-root-crl-without-crl-sign-is-not-used",
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
         "crl-022-fetch-refreshes-the-path-with-an-expired-crl-beside-a-revoked-path",
         "crl-029-fetch-path-failing-key-usage-with-unusable-crl-keeps-the-crl-failure",
@@ -8603,7 +8618,10 @@
         "crl-ca-no-crl-sign",
         "crl-ca-crl-sign",
         "crl-ca-crl-sign-fallback",
-        "crl-015-root-no-crl-sign-accepted",
+        "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
+        "crl-015-root-without-key-usage-issues-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
         "crl-dp-full-crl",
         "crl-dp-other-idp-with-full-crl",
         "crl-ca-crl-dp-ca-scope-covers-issuer",
@@ -8849,6 +8867,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
         "path-005-good-root-name",
         "path-012-good-root-selection"
       ]
@@ -8887,9 +8906,9 @@
     },
     {
       "file": "path-root-profile.der",
-      "sha256": "8b47c207dcee8d410d427a618ae114dd047736ba540105e4d6d76600be634cd2",
+      "sha256": "d8c2fd3d462ff96f3c7646eb001552a9ba16044f3971e0c8aa4c43e5ba7384a5",
       "bytes": 406,
-      "description": "PATH-T001 certificate witness/configured anchor: root-profile. Exact DER and SHA-256 pin selected-chain identity; variants are re-signed with public deterministic test keys.",
+      "description": "PATH-T001 certificate witness/configured anchor: root-profile, with the root's name and key but a non-CA profile that PATH-011 does not check (BasicConstraints CA:false with pathLen 0, KeyUsage digitalSignature and cRLSign without keyCertSign, serverAuth EKU). cRLSign keeps its CRLs usable (CRL-015, CRL-T071), so only PATH-011 decides the case. Exact DER and SHA-256 pin selected-chain identity; variants are re-signed with public deterministic test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -8914,6 +8933,12 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
+        "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
+        "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
+        "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
+        "crl-054-root-with-malformed-key-usage-is-named-as-malformed",
+        "crl-015-fetched-root-crl-without-crl-sign-is-not-used",
         "crl-022-fetch-refreshes-the-path-with-an-expired-crl-beside-a-revoked-path",
         "path-003-good-basic",
         "path-003-bad-ca-false",
@@ -8956,7 +8981,10 @@
         "crl-ca-no-crl-sign",
         "crl-ca-crl-sign",
         "crl-ca-crl-sign-fallback",
-        "crl-015-root-no-crl-sign-accepted",
+        "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
+        "crl-015-root-without-key-usage-issues-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
         "crl-dp-matching-idp",
         "crl-030-dp-other-idp-unknown",
         "crl-dp-matching-idp-revoked",
@@ -9035,6 +9063,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
+        "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
         "crl-022-fetch-refreshes-the-path-with-an-expired-crl-beside-a-revoked-path",
         "path-003-good-basic",
@@ -11312,7 +11342,7 @@
       "file": "crl-root-no-crl-sign.der",
       "sha256": "fb83f8902d84788e4a13c83e25f2974b28fec21a6288d1ee3a377e34a5e381f0",
       "bytes": 386,
-      "description": "CRL-T001: Trust anchor with the PATH-T001 root's name and key whose critical KeyUsage has keyCertSign but not cRLSign. Configured anchors are keys, so CRLs it signs remain usable. Deterministic public test keys.",
+      "description": "CRL-T001, CRL-T071: Trust anchor with the PATH-T001 root's name and key whose critical KeyUsage has keyCertSign but not cRLSign. A configured root whose KeyUsage lacks cRLSign issues no usable CRL (CRL-015), so path-root.crl is invalid_key_usage at revocation; beside crl-root-no-key-usage.der, the same anchor with no KeyUsage, it still forbids the CRL (CRL-053: every root for an anchor must permit cRLSign). Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -11321,7 +11351,63 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-015-root-no-crl-sign-accepted"
+        "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
+        "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
+        "crl-015-fetched-root-crl-without-crl-sign-is-not-used",
+        "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order"
+      ]
+    },
+    {
+      "file": "crl-root-no-key-usage.der",
+      "sha256": "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253",
+      "bytes": 370,
+      "description": "CRL-T071: Trust anchor with the PATH-T001 root's name and key and no KeyUsage extension. A configured root without KeyUsage still issues usable CRLs (CRL-015), so path-root.crl decides revocation; beside crl-root-no-crl-sign.der, the same anchor, the CRL is still not usable (CRL-053). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-015-root-without-key-usage-issues-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
+        "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order"
+      ]
+    },
+    {
+      "file": "crl-root-malformed-key-usage.der",
+      "sha256": "a9885fa6f6967b533b4733e22e43e65c85bb0d9232caeb137c34372ceaaba74b",
+      "bytes": 386,
+      "description": "CRL-T071: Trust anchor with the PATH-T001 root's name and key whose critical KeyUsage value does not decode (SEQUENCE { NULL }). It cannot grant cRLSign (CRL-053), so path-root.crl is invalid_key_usage at revocation with details.reason malformed_extension (CRL-054); beside path-root.der, the same anchor, it still forbids the CRL (CRL-053). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
+        "crl-054-root-with-malformed-key-usage-is-named-as-malformed"
+      ]
+    },
+    {
+      "file": "crl-root-printable-no-crl-sign.der",
+      "sha256": "94fa55c0ad058cde0ffd88251b40f3f422ee9eed6f00c141febd91b03d694b43",
+      "bytes": 386,
+      "description": "CRL-T071: Trust anchor with the PATH-T001 root's key and name, its commonName spelled as a PrintableString instead of a UTF8String, whose critical KeyUsage has keyCertSign but not cRLSign. The same issuer of the same CRLs under RFC 5280 name comparison (CRL-041), so beside path-root.der, which webpki ends the path at, it still forbids path-root.crl (CRL-053). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls"
       ]
     },
     {
