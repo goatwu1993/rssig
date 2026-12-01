@@ -23,6 +23,21 @@ const SKILLS: &str = ".claude/skills";
 /// The file that defines a skill, directly inside its directory.
 const SKILL_FILE: &str = "SKILL.md";
 
+/// The most characters a skill's `name` may have. "Maximum 64 characters":
+/// Agent Skills, "Field requirements"
+/// (<https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview>,
+/// read 2026-12-01), the rules Claude Code's skills page defers to outside
+/// Claude Code. See `docs/testing.md`, "Skill field limits".
+const NAME_MAX: usize = 64;
+
+/// The most characters a skill's `description` may have. "Maximum 1,024
+/// characters": the same section.
+const DESCRIPTION_MAX: usize = 1024;
+
+/// The words a skill's `name` cannot contain. "Cannot contain reserved
+/// words: `anthropic`, `claude`": the same section.
+const RESERVED_WORDS: [&str; 2] = ["anthropic", "claude"];
+
 /// The YAML frontmatter of a Markdown file: the lines between an opening `---`
 /// line, which must be the file's first line, and the next `---` line, which
 /// may end the file. CRLF line endings, which a Windows checkout with
@@ -64,9 +79,45 @@ fn frontmatter(text: &str) -> Result<String, String> {
     Err("has no closing `---` frontmatter line".to_owned())
 }
 
+/// The problems of a nonempty skill `name` against the documented field
+/// requirements: at most [`NAME_MAX`] characters, "only lowercase letters,
+/// numbers, and hyphens" (read as ASCII `a`-`z`, `0`-`9` and `-`, the
+/// stricter reading) and none of the [`RESERVED_WORDS`].
+fn name_problems(value: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let length = value.chars().count();
+    if length > NAME_MAX {
+        problems.push(format!(
+            "has a `name` of {length} characters, over the limit of {NAME_MAX}"
+        ));
+    }
+    let others: Vec<String> = value
+        .chars()
+        .filter(|c| !matches!(c, 'a'..='z' | '0'..='9' | '-'))
+        .map(|c| format!("{c:?}"))
+        .collect();
+    if !others.is_empty() {
+        problems.push(format!(
+            "has `name` {value:?}, with characters other than lowercase letters, digits \
+             and hyphens: {}",
+            others.join(", ")
+        ));
+    }
+    let lowercase = value.to_ascii_lowercase();
+    for word in RESERVED_WORDS {
+        if lowercase.contains(word) {
+            problems.push(format!(
+                "has `name` {value:?}, which contains the reserved word {word:?}"
+            ));
+        }
+    }
+    problems
+}
+
 /// The problems of one skill's `SKILL.md`, read from the directory `name`:
 /// its frontmatter must be one YAML mapping with a string `name` equal to the
-/// directory's name and a nonblank string `description`.
+/// directory's name and passing [`name_problems`], and a nonblank string
+/// `description` of at most [`DESCRIPTION_MAX`] characters.
 fn skill_problems(name: &str, text: &str) -> Vec<String> {
     let subject = format!("{SKILLS}/{name}/{SKILL_FILE}");
     let yaml = match frontmatter(text) {
@@ -90,16 +141,35 @@ fn skill_problems(name: &str, text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     match field("name") {
         None => problems.push(format!("{subject} has no `name`")),
-        Some(Yaml::String(value)) if value == name => {}
-        Some(Yaml::String(value)) => problems.push(format!(
-            "{subject} has `name` {value:?}, not its directory's name {name:?}"
-        )),
         Some(Yaml::Null) => problems.push(format!("{subject} has a blank `name`")),
+        Some(Yaml::String(value)) if value.trim().is_empty() => {
+            problems.push(format!("{subject} has a blank `name`"))
+        }
+        Some(Yaml::String(value)) => {
+            if value != name {
+                problems.push(format!(
+                    "{subject} has `name` {value:?}, not its directory's name {name:?}"
+                ));
+            }
+            problems.extend(
+                name_problems(value)
+                    .into_iter()
+                    .map(|problem| format!("{subject} {problem}")),
+            );
+        }
         Some(_) => problems.push(format!("{subject} has a `name` that is not a string")),
     }
     match field("description") {
         None => problems.push(format!("{subject} has no `description`")),
-        Some(Yaml::String(value)) if !value.trim().is_empty() => {}
+        Some(Yaml::String(value)) if !value.trim().is_empty() => {
+            let length = value.chars().count();
+            if length > DESCRIPTION_MAX {
+                problems.push(format!(
+                    "{subject} has a `description` of {length} characters, over the \
+                     limit of {DESCRIPTION_MAX}"
+                ));
+            }
+        }
         Some(Yaml::String(_) | Yaml::Null) => {
             problems.push(format!("{subject} has a blank `description`"))
         }
@@ -321,8 +391,8 @@ fn agents_md_names_a_skill_in_backticks_or_as_a_command() {
         named_skills(
             "Ask with the `owner-question` skill. `/review-loop` runs. Keep it with the \
              `pr-maintenance`\n  skill. `/fix-it --all` runs. `cargo test` and `docs/x.md` skill and \
-             `y` skill_z and `z` skillset are not; `owner_question` skill is, for DOC-T015 to \
-             judge, and so are the `a` and `b` Skills and the `c`, `d`, or `e` skills."
+             `y` skill_z and `z` skillset are not; `owner_question` skill is, its format judged \
+             where the skill is checked, and so are the `a` and `b` Skills and the `c`, `d`, or `e` skills."
         ),
         BTreeSet::from(
             [
@@ -342,8 +412,7 @@ fn agents_md_names_a_skill_in_backticks_or_as_a_command() {
     );
 }
 
-/// A `SKILL.md` for the directory `review-loop` with `fields` as its
-/// frontmatter.
+/// A `SKILL.md` with `fields` as its frontmatter.
 fn skill(fields: &str) -> String {
     format!("---\n{fields}---\n\nBody.\n")
 }
@@ -528,6 +597,157 @@ fn skill_frontmatter_names_its_directory_and_describes_itself() {
             "{fields}"
         );
     }
+}
+
+#[test]
+fn skill_name_has_the_documented_format() {
+    let subject = format!("{SKILLS}/review-loop/{SKILL_FILE}");
+    let not_format = |value: &str, characters: &str| {
+        format!(
+            "{subject} has `name` {value:?}, with characters other than lowercase \
+             letters, digits and hyphens: {characters}"
+        )
+    };
+    let mismatch = |value: &str| {
+        format!("{subject} has `name` {value:?}, not its directory's name \"review-loop\"")
+    };
+    for (fields, expected) in [
+        (
+            "name: Review-loop\ndescription: Review.\n",
+            vec![mismatch("Review-loop"), not_format("Review-loop", "'R'")],
+        ),
+        (
+            "name: review loop\ndescription: Review.\n",
+            vec![mismatch("review loop"), not_format("review loop", "' '")],
+        ),
+        (
+            "name: review_lööp\ndescription: Review.\n",
+            vec![
+                mismatch("review_lööp"),
+                not_format("review_lööp", "'_', 'ö', 'ö'"),
+            ],
+        ),
+        (
+            "name: claude-review\ndescription: Review.\n",
+            vec![
+                mismatch("claude-review"),
+                format!(
+                    "{subject} has `name` \"claude-review\", which contains the reserved word \"claude\""
+                ),
+            ],
+        ),
+        (
+            "name: \"\"\ndescription: Review.\n",
+            vec![format!("{subject} has a blank `name`")],
+        ),
+        (
+            "name: \"  \"\ndescription: Review.\n",
+            vec![format!("{subject} has a blank `name`")],
+        ),
+    ] {
+        assert_eq!(
+            skill_problems("review-loop", &skill(fields)),
+            expected,
+            "{fields}"
+        );
+    }
+    // The directory's own name is judged, not only its agreement with `name`.
+    let subject = format!("{SKILLS}/Anthropic-Loop/{SKILL_FILE}");
+    assert_eq!(
+        skill_problems(
+            "Anthropic-Loop",
+            &skill("name: Anthropic-Loop\ndescription: Review.\n")
+        ),
+        [
+            format!(
+                "{subject} has `name` \"Anthropic-Loop\", with characters other than lowercase \
+             letters, digits and hyphens: 'A', 'L'"
+            ),
+            format!(
+                "{subject} has `name` \"Anthropic-Loop\", which contains the reserved word \"anthropic\""
+            )
+        ]
+    );
+    let subject = format!("{SKILLS}/anthropic-loop/{SKILL_FILE}");
+    assert_eq!(
+        skill_problems(
+            "anthropic-loop",
+            &skill("name: anthropic-loop\ndescription: Review.\n")
+        ),
+        [format!(
+            "{subject} has `name` \"anthropic-loop\", which contains the reserved word \"anthropic\""
+        )]
+    );
+}
+
+#[test]
+fn skill_name_and_description_have_the_documented_lengths() {
+    // At the limit passes; a description is counted in characters, not bytes.
+    let name = "a".repeat(NAME_MAX);
+    for description in ["d".repeat(DESCRIPTION_MAX), "é".repeat(DESCRIPTION_MAX)] {
+        assert_eq!(
+            skill_problems(
+                &name,
+                &skill(&format!("name: {name}\ndescription: {description}\n"))
+            ),
+            Vec::<String>::new()
+        );
+    }
+    // One over the limit fails. The expected messages spell the documented
+    // limits out, so a constant that drifts from them fails here.
+    let name = "a".repeat(NAME_MAX + 1);
+    let subject = format!("{SKILLS}/{name}/{SKILL_FILE}");
+    assert_eq!(
+        skill_problems(&name, &skill(&format!("name: {name}\ndescription: d\n"))),
+        [format!(
+            "{subject} has a `name` of 65 characters, over the limit of 64"
+        )]
+    );
+    let subject = format!("{SKILLS}/review-loop/{SKILL_FILE}");
+    let description = "é".repeat(DESCRIPTION_MAX + 1);
+    assert_eq!(
+        skill_problems(
+            "review-loop",
+            &skill(&format!("name: review-loop\ndescription: {description}\n"))
+        ),
+        [format!(
+            "{subject} has a `description` of 1025 characters, over the limit of 1024"
+        )]
+    );
+    // The parsed value is counted: a folded description's line breaks are
+    // spaces, and its indentation is not counted.
+    let folded = format!(
+        "name: review-loop\ndescription: >-\n  {}\n  {}\n",
+        "d".repeat(512),
+        "d".repeat(511)
+    );
+    assert_eq!(
+        skill_problems("review-loop", &skill(&folded)),
+        Vec::<String>::new()
+    );
+    let folded = format!(
+        "name: review-loop\ndescription: >-\n  {}\n  {}\n",
+        "d".repeat(512),
+        "d".repeat(512)
+    );
+    assert_eq!(
+        skill_problems("review-loop", &skill(&folded)),
+        [format!(
+            "{subject} has a `description` of 1025 characters, over the limit of 1024"
+        )]
+    );
+    // A `>` block without `-` keeps its final line break in the value, and
+    // that line break is counted.
+    let clipped = format!(
+        "name: review-loop\ndescription: >\n  {}\n",
+        "d".repeat(DESCRIPTION_MAX)
+    );
+    assert_eq!(
+        skill_problems("review-loop", &skill(&clipped)),
+        [format!(
+            "{subject} has a `description` of 1025 characters, over the limit of 1024"
+        )]
+    );
 }
 
 /// A scratch directory under `CARGO_TARGET_TMPDIR`, created empty and

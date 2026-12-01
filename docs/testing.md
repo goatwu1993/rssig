@@ -413,15 +413,76 @@ with a pattern.
 
 | Check | Requirement |
 | --- | --- |
-| Project skills | Every entry of `.claude/skills/` is a directory holding a `SKILL.md` whose first line is `---` and whose frontmatter, up to the next `---` line, is one valid YAML document (no duplicate keys): a mapping with a string `name` equal to the directory's name and a nonblank string `description`. The closing line may end the file and a CRLF line ending (a Windows checkout) is read as LF; a byte order mark is no `---` line, and a delimiter with trailing whitespace or a stray `\r` is reported as such. By-product regular files are skipped by the same rule as in [Manifest consistency](#manifest-consistency) (`tests/common/by_product.rs`: `.DS_Store`, `._name`, `.name.swp`, `name~`); a directory is always checked. `SKILL.md` is found by its exact name, even on a case-insensitive file system. A symbolic link, as `.claude`, `.claude/skills`, an entry or `SKILL.md`, is never followed and is reported as one, and so is a name that is not UTF-8. Every skill AGENTS.md names, as a backticked word (or a list of them joined by `,`, `and` or `or`) followed by the word `skill` or `skills` in any case, or as `/name` with any arguments (which AGENTS.md uses only for project skills), must be among those checked, and so must the three it names today; a code fence, double or escaped backtick, or unbalanced backtick in AGENTS.md fails the check. Name format and length limits are not checked (DOC-T015). |
+| Project skills | Every entry of `.claude/skills/` is a directory holding a `SKILL.md` whose first line is `---` and whose frontmatter, up to the next `---` line, is one valid YAML document (no duplicate keys): a mapping with a string `name` equal to the directory's name and a nonblank string `description`. The `name` and `description` also meet the [documented skill limits](#skill-field-limits): a `name` of at most 64 characters, made only of `a`-`z`, `0`-`9` and `-`, and containing neither `anthropic` nor `claude`; a `description` of at most 1,024 characters. Both are counted in characters (Unicode scalar values) of the parsed YAML value, so a folded description is counted after folding; a skill that passes has a directory name that meets the same `name` requirements, since the two must be equal; and an empty or whitespace-only quoted `name` is blank, as a `description` is. The closing line may end the file and a CRLF line ending (a Windows checkout) is read as LF; a byte order mark is no `---` line, and a delimiter with trailing whitespace or a stray `\r` is reported as such. By-product regular files are skipped by the same rule as in [Manifest consistency](#manifest-consistency) (`tests/common/by_product.rs`: `.DS_Store`, `._name`, `.name.swp`, `name~`); a directory is always checked. `SKILL.md` is found by its exact name, even on a case-insensitive file system. A symbolic link, as `.claude`, `.claude/skills`, an entry or `SKILL.md`, is never followed and is reported as one, and so is a name that is not UTF-8. Every skill AGENTS.md names, as a backticked word (or a list of them joined by `,`, `and` or `or`) followed by the word `skill` or `skills` in any case, or as `/name` with any arguments (which AGENTS.md uses only for project skills), must be among those checked, and so must the three it names today; a code fence, double or escaped backtick, or unbalanced backtick in AGENTS.md fails the check. |
 | Text-only anyhow contexts | `tests/repository/typed_text.rs` (`no_code_attaches_a_typed_error_as_an_anyhow_context`) reads every `.rs` file under `engine/src` and `src`, and each file they compile in from elsewhere with `#[path = ".."]`, `#[cfg_attr(.., path = "..")]` or `include!` with any delimiter (resolved from the including file's directory, so a target that does not resolve fails, and so do a `path` attribute inside an inline module, a nested `cfg_attr`, another form of argument, and a `mod name;` without a `path` in a file compiled in from outside the two directories, whose module file the scan would not find), as tokens, so comments and string contents are skipped, and requires every `.context(..)` and `anyhow::Error::msg(..)` argument to be a string literal, a `format!` call, or `String::clone(..)` or `String::from(..)` (which the compiler keeps a `String`), and every `.with_context(..)` argument a closure without parameters returning one (its body may be a block). `VerificationError::from_internal` finds a typed error only as a chain entry, so a typed value attached this way would take the caller's default code ([CLI candidate rule `typed-layer`](cli.md#candidate-rules)). There are no exceptions; any `::msg` path segment is judged as `Error::msg` (an alias or `<anyhow::Error>::msg` too), and one passed as a function, a `context` or `with_context` named as a path (`Context::context`, `Error::context`, `<_ as Context<..>>::context`) and a `.context` or `.with_context` with a turbofish are reported, since their argument cannot be judged. A raw identifier (`r#context`) is its name; a `.context` followed by neither `(` nor `::` is a field and is skipped; a symbolic link it would read (either directory, a `.rs` file or directory under it, an included file or a directory on the way to one) fails the check, and a file whose name starts with `.` is skipped (no `mod name;` loads one), so by-products such as an editor's `.#name.rs` lock or a macOS `._name.rs` do not fail it. A `path` attribute on an inline module fails the check too. The check fails if either directory has no such call, so a scan that reads nothing does not pass. |
 
 Each rule has a test that feeds a broken copy and requires the expected
 problem, including a description with an unquoted `: `, which makes the
-frontmatter invalid YAML. The tests of the directory scan
+frontmatter invalid YAML, a `name` with an uppercase letter, a space or a
+reserved word, and a `name` and a `description` one character over their
+limits (each also passes at the limit). The tests of the directory scan
 (`committed_skills_*`) each create and remove a scratch directory under
 Cargo's `CARGO_TARGET_TMPDIR`, named per test and process; the symbolic-link
 cases run on Unix and the non-UTF-8 name case on Linux.
+
+### Skill field limits
+
+Claude Code's skills page makes every frontmatter field optional (`name`
+"Defaults to the directory name") and states no length or character set for
+either field. It says that "Claude Code skills follow the Agent Skills open
+standard", and that for a skill uploaded to claude.ai, sent to the Skills API
+or packaged, "The Agent Skills spec and the Skills API requirements define
+everything else those paths validate"
+([Extend Claude with skills](https://code.claude.com/docs/en/skills), the
+introduction and "Using skill frontmatter outside Claude Code", read
+2026-12-01). A project skill is meant to work on those paths too, so the
+limits checked are the ones Anthropic's Agent Skills pages state, in the same
+words on each:
+
+> `name`:
+>
+> * Maximum 64 characters
+> * Must contain only lowercase letters, numbers, and hyphens
+> * Cannot contain XML tags
+> * Cannot contain reserved words: `anthropic`, `claude`
+>
+> `description`:
+>
+> * Must be non-empty
+> * Maximum 1,024 characters
+> * Cannot contain XML tags
+
+— [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview),
+"Skill structure", "Field requirements", read 2026-12-01; the same list is in
+[Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices),
+"Skill structure", and, abridged, in
+[Using Agent Skills with the API](https://platform.claude.com/docs/en/build-with-claude/skills-guide)
+"Creating a Skill" (the "Skills API requirements" the Claude Code page
+links), both read 2026-12-01. The existing check that a `description` is
+nonblank covers "Must be non-empty".
+
+How they are read:
+
+- "lowercase letters" is read as ASCII `a`-`z`, the stricter reading; a
+  lowercase letter outside ASCII fails. "numbers" is `0`-`9`.
+- "Cannot contain reserved words" is read as a substring in any ASCII case
+  (so `Claude-x` is reported for the word as well as for its capital): the
+  best-practices page lists `anthropic-helper` and `claude-tools` under
+  "Avoid: Reserved words".
+- A `name` made only of `a`-`z`, `0`-`9` and `-` holds no XML tag, so that
+  requirement needs no separate check. The `description` requirement against
+  XML tags is not checked: the pages do not say what counts as a tag, and
+  Claude Code itself shows a description's angle brackets escaped (DOC-T016).
+- "characters" is read as Unicode scalar values (Rust's `char`), the plain
+  reading; the pages name no encoding. The value counted is the one YAML
+  parses, so the final line break a `>` or `|` block keeps (without `-`) is
+  counted too.
+- Nothing is checked that the pages read here do not state: no requirement
+  on a leading, trailing or repeated hyphen. The Claude Code listing's 1,536
+  characters for `description` with `when_to_use` is a truncation, not a
+  limit, and the 1,024 limit is below it. The Agent Skills standard at
+  agentskills.io, which the Claude Code page also links, was not reachable
+  when this check was written and is not cited.
 
 ## Invariant inventory
 
