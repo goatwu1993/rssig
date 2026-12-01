@@ -626,7 +626,11 @@ error strings. Existing classifications retain their meanings:
 `ErrorKind` is non-exhaustive; retain a fallback arm for future variants.
 Diagnostic prose and causal depth are not stable machine interfaces. `{}` on a
 parser error is a summary of its kind (`unsigned PE`, `malformed CMS`); `{:#}`
-adds the causes once, and `source()` walks them. Parser
+adds the causes once, and `source()` walks them. A parser error raised under
+contexts inside another parser keeps those contexts in the chain and its own
+summary after them, and the outer error takes its kind
+(`unsigned MSI/MSP: MSI container: unsigned MSI/MSP: no embedded MSI signature`;
+CLI-T011 tracks the repeated summary). Parser
 errors are not JSON verification errors; the verifier maps them at its existing
 stage boundaries into `domain::VerificationError` with stable code, stage,
 details and causes. No JSON schema fields or verification claims change in LIB-T008.
@@ -653,6 +657,48 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A parser error keeps the contexts above a nested parser error
+
+A parser error whose cause was another parser error under contexts used to
+drop those contexts from `{:#}`, `source()` and `VerificationError.causes`:
+an unsigned MSI or MSP lost `MSI container`. Now only a nested parser error with nothing above it is
+returned as it is; one under contexts stays in the outer error's chain, so its
+`causes` are `["MSI container", "no embedded MSI signature"]` where they were
+`["no embedded MSI signature"]`, and its `{:#}` shows the context and then the
+nested error's summary. `kind()`, codes, stages, messages, details and
+verdicts are unchanged (CLI-T007); match `kind()` and `code`, never `causes`.
+
+#### rssig judges an unknown critical extension itself
+
+A signing leaf, intermediate, timestamp signer or RDP signer that marks
+critical an extension rssig does not process (anything but basicConstraints,
+keyUsage, extKeyUsage, subjectAltName, nameConstraints and
+cRLDistributionPoints) is still rejected, now by rssig rather than webpki
+(PATH-006, PATH-T022). The error is `certificate_chain_invalid` at
+`certificate_chain` with `details.reason` `unknown_critical_extension`,
+`details.extension` and `details.certificate_sha256`. These results moved:
+
+- a signer's error gains those details and rssig's message;
+- a timestamp signer's is that error, where it was `invalid_timestamp` at
+  `timestamp` with webpki's `UnsupportedCriticalExtension` message;
+- a signer that also lacks the required EKU or digitalSignature, or a
+  timestamp signer that fails TSA-003, is reported for the extension rather
+  than with `invalid_eku` or `invalid_key_usage`, as the extension is judged
+  before the signer's usage;
+- a lifetime signer issued after its signing time is reported for the
+  extension rather than with `certificate_not_yet_valid`.
+
+An intermediate webpki rejects itself is reported as before.
+
+#### A typed error attached as an anyhow context no longer decides
+
+A `verify_*` error used to take its code from a `VerificationError` or parser
+error that an internal step attached as an anyhow context; it now takes it
+only from a typed chain entry, the error itself or another error's source,
+and a typed value attached as a context is not seen. rssig attaches none
+(a repository check keeps every context text), so no result moved
+(CLI-T009).
+
 #### A typed error is recognised in any layer of the chain
 
 A `verify_*` error now takes its code, stage, message and details from the
@@ -666,7 +712,8 @@ parser error's own chain, a typed error decides as before, now also a parser
 error that is a source there, and the outer parser error's `details.scope` is
 then not added; `details.scope` belongs to an unsupported RDP signscope alone.
 No input reached these layers when this changed, so no result moved
-(CLI-T005); match `code`, never `causes`.
+(CLI-T005); match `code`, never `causes`. Since CLI-T009 a typed error
+attached as a context no longer decides (see the note above).
 
 #### `VerificationError.causes` keep an earlier conversion's causes
 
@@ -845,7 +892,7 @@ Report types (`rssig_engine::domain`), Rust and JSON:
 | Before | Now |
 |---|---|
 | `CrlRetrievalArtifact.url: String`, always in JSON | `Option<String>`, omitted from JSON when absent: a source may answer by certificate or issuer, without a URL, and a URL that is withheld by screening or names none of the request's points is not recorded (CRL-049) |
-| `CrlRetrievalArtifact.final_url: String`, always in JSON | `Option<String>`, omitted when absent; equals `url` unless the source reported a redirect, and absent when the reported target is withheld (credentials, whitespace or control characters) or the body's `url` names none of the request's points (CRL-049) |
+| `CrlRetrievalArtifact.final_url: String`, always in JSON | `Option<String>`, omitted when absent; equals `url` unless the source reported a redirect, and absent when the reported target is withheld (credentials, whitespace or control characters), when `url` is withheld and no target was reported, or when the body names no `url` or one none of the request's points normalize to (CRL-049) |
 | `fetch_each` kept a `url` its closure set on a body or failure | Each answer is under the point it was fetched for: a body's other `url` becomes its `final_url` when the closure set none, and a failure's is replaced |
 | (none) | `CrlRetrievalArtifact.certificate_sha256: Option<String>`: the certificate the CRL was asked for |
 | (none) | `details.certificates_with_expired_crl` on `crl_expired`, `crl_not_yet_valid`, `invalid_crl`, `revocation_unknown` and `certificate_revoked`: certificates whose only CRLs have expired; a `CrlSource` is asked about them |

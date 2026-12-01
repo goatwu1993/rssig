@@ -6,6 +6,7 @@ mod cms_audit;
 mod crl_applicability;
 mod crl_fetch_fixtures;
 mod fixture_faults;
+mod generated_fixtures;
 mod msi_fixtures;
 mod msp_fixtures;
 mod navx_fixtures;
@@ -22,6 +23,7 @@ mod wsh_fixtures;
 
 use super::*;
 use ::der::{Encode, asn1::BitString};
+use generated_fixtures::{Files, assert_committed_files_match, put, write_files};
 use p256::ecdsa::{Signature, SigningKey};
 use signature::Signer;
 use std::{str::FromStr, sync::OnceLock, time::Duration};
@@ -673,8 +675,7 @@ fn rsa_pkcs1_signature_and_chain_use_rustcrypto() {
 #[test]
 #[ignore = "regenerates committed binary fixtures; run explicitly and review the diff"]
 fn regenerate_cli_fixtures() {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
+    let dir = generated_fixtures::fixtures_dir();
     std::fs::create_dir_all(&dir).unwrap();
     timestamp_structure::write(&dir);
     validation_time::write(&dir);
@@ -977,11 +978,51 @@ fn converting_again_keeps_the_causes_an_earlier_conversion_reported() {
     assert_eq!(reported.causes, vec!["outer", "fresh"]);
 }
 
-/// `Retrieval` rewrites the message of a `limit()` error in place. That is
-/// safe only while the error carries no causes: `from_internal` keeps causes
-/// an error already has, so rewritten text would leave them stale (CRL-T060).
+/// `Retrieval` rewords a `limit()` error before recording it. The new text
+/// is the error's `message` and its `detail` alike, as for every emitted
+/// error, and a cause a conversion recorded from the old message follows it;
+/// code, stage and details stay (CRL-T060).
 #[cfg(feature = "retrieval")]
 #[test]
-fn a_retrieval_limit_error_carries_no_causes() {
-    assert!(crate::retrieval::limit("r", 1, 1, 1).causes.is_empty());
+fn rewording_an_error_keeps_its_detail_and_recorded_cause_in_step() {
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    let limit = crate::retrieval::limit("r", 1, 1, 1);
+    // Built directly: no conversion has recorded a cause.
+    assert!(limit.causes.is_empty());
+    let reworded = limit.clone().with_message("not tried");
+    assert_eq!(reworded.message, "not tried");
+    assert_eq!(reworded.problem.detail, "not tried");
+    assert!(reworded.causes.is_empty());
+    assert_eq!(reworded.code, limit.code);
+    assert_eq!(reworded.stage, limit.stage);
+    assert_eq!(reworded.details, limit.details);
+    assert_eq!(reworded.problem.type_uri, limit.problem.type_uri);
+    assert_eq!(reworded.problem.title, limit.problem.title);
+    // A conversion records the message as the last cause, under the
+    // contexts above it: that cause is reworded, the contexts are not.
+    let convert = |error: anyhow::Error| {
+        VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Input)
+    };
+    let converted = convert(anyhow::Error::new(limit.clone()).context("outer"));
+    assert_eq!(
+        converted.causes,
+        vec!["outer", "CRL retrieval budget exhausted"]
+    );
+    let reworded = converted.with_message("not tried");
+    assert_eq!(reworded.causes, vec!["outer", "not tried"]);
+    assert_eq!(reworded.problem.detail, reworded.message);
+    // Causes an earlier conversion kept instead of the message are left.
+    let mut kept = limit;
+    kept.causes = vec!["inner context".into(), "root cause".into()];
+    let reworded = convert(anyhow::Error::new(kept).context("outer")).with_message("not tried");
+    assert_eq!(
+        reworded.causes,
+        vec!["outer", "inner context", "root cause"]
+    );
+    // A kept last cause with the message's text cannot be told from one a
+    // conversion recorded: it says the same, so it is reworded too.
+    let mut same = crate::retrieval::limit("r", 1, 1, 1);
+    same.causes = vec!["inner context".into(), same.message.clone()];
+    let reworded = same.with_message("not tried");
+    assert_eq!(reworded.causes, vec!["inner context", "not tried"]);
 }

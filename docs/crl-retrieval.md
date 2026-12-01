@@ -420,10 +420,14 @@ any, the `final_url` (`url` unless a redirect changed it), the response
 the request's points and passes screening, as the source spelled it (a source
 built on `fetch_each` reports each body under the point as listed, and
 another URL its closure named, such as a mirror, as its `final_url` when it
-gave none). An artifact
+gave none). A `final_url`
+is absent when the body names no `url` or one outside the request, when
+the target the source reported is not fit to record, and when the `url` is
+withheld and no target was reported. An artifact
 without a `url` may be an answer by certificate, a body whose URL was
-withheld, or one naming a URL outside the request (CRL-049): the report does
-not tell these apart.
+withheld, or one naming a URL outside the request (CRL-049): the report tells
+them apart only when a withheld URL's body keeps a `final_url`, which the
+others never carry.
 The list can be empty when supplied artifacts cover every selected issuer.
 These are retrieval provenance fields, not individual CRL verification verdicts.
 Existing CRL reports retain `role: "supplied"`; full chain revocation remains

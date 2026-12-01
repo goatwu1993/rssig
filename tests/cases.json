@@ -5324,6 +5324,184 @@
       }
     },
     {
+      "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
+      "input": "msi-unsigned.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "msi",
+                "message": "no embedded MSI signature",
+                "causes": [
+                  "MSI container",
+                  "no embedded MSI signature"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-causes-keep-the-context-above-an-unsigned-msp",
+      "input": "msp-unsigned.msp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "msi",
+                "message": "no embedded MSI signature",
+                "causes": [
+                  "MSI container",
+                  "no embedded MSI signature"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-problem-detail-a-body-past-the-retained-crl-cap",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "limit-fetch-65-crls.pem"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "code": "resource_limit_exceeded",
+                        "url": "http://crl.example.invalid/test.crl",
+                        "details": {
+                          "resource": "retrieval_crl_artifacts",
+                          "limit": 64,
+                          "used": 0,
+                          "requested": 65
+                        },
+                        "message": "not loaded: the body would take the retained CRLs past their cap",
+                        "detail": "not loaded: the body would take the retained CRLs past their cap"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "cli-problem-detail-a-certificate-reached-with-the-retained-crls-full",
+      "input": "crl-chain-crl-dp.exe",
+      "crl_responses": {
+        "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl",
+        "http://crl.invalid/sec10-issuer.crl": "path-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--crl",
+        "fixtures/limit-fetch-64-crls.pem",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "code": "resource_limit_exceeded",
+                        "url": "http://crl.invalid/sec10-a.crl",
+                        "details": {
+                          "resource": "retrieval_crl_artifacts",
+                          "limit": 64,
+                          "used": 64,
+                          "requested": 1
+                        },
+                        "message": "not tried: the CRLs this verification retains are at or over their cap",
+                        "detail": "not tried: the CRLs this verification retains are at or over their cap"
+                      },
+                      {
+                        "code": "resource_limit_exceeded",
+                        "url": "http://crl.invalid/sec10-issuer.crl",
+                        "details": {
+                          "resource": "retrieval_crl_artifacts",
+                          "limit": 64,
+                          "used": 64,
+                          "requested": 1
+                        },
+                        "message": "not tried: the CRLs this verification retains are at or over their cap",
+                        "detail": "not tried: the CRLs this verification retains are at or over their cap"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "cli-missing-root",
       "command": [
         "verify",
@@ -25488,6 +25666,118 @@
       }
     },
     {
+      "id": "crl-052-critical-crl-number-listing-alone-is-replaceable",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unknown_critical_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-critical-crl-number-no-next-update-listing-alone-is-replaceable",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number-no-next-update-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unknown_critical_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-critical-crl-number-listing-replaced-by-newer-provider-crl",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number-revoked.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ],
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "url": "http://crl.example.invalid/test.crl"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-020-malformed-aki-local-refreshed-by-provider",
       "input": "good-crl-discovery.exe",
       "decision": "CRL-020",
@@ -26073,13 +26363,458 @@
               "ok": false,
               "error": {
                 "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.2.3.4.5"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-leaf-critical-sct",
+      "input": "bad-path-leaf-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.3.6.1.4.1.11129.2.4.2"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-leaf-critical-no-eku-reports-the-extension",
+      "input": "bad-path-leaf-critical-no-eku.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.2.3.4.5"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-leaf-critical-no-ds-reports-the-extension",
+      "input": "bad-path-leaf-critical-no-ds.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.2.3.4.5"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-ca-critical-sct",
+      "input": "bad-path-ca-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
                 "stage": "certificate_chain"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "UnsupportedCriticalExtension"
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-tsa-critical-sct",
+      "input": "tsa-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.3.6.1.4.1.11129.2.4.2"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-tsa-counter-critical-sct",
+      "input": "tsa-counter-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.3.6.1.4.1.11129.2.4.2"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-tsa-critical-sct-eku-missing-reports-the-extension",
+      "input": "tsa-critical-sct-eku-missing.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.3.6.1.4.1.11129.2.4.2"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-lifetime-signer-issued-after-signing-reports-the-extension",
+      "input": "time-lifetime-before-not-before-critical-extension.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.2.3.4.5"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-rdp-leaf-critical-sct",
+      "input": "bad-rdp-critical-sct.rdp",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.3.6.1.4.1.11129.2.4.2"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-bad-rdp-leaf-critical-sct-empty-store",
+      "input": "bad-rdp-critical-sct.rdp",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-good-integrity-only-leaf-critical-sct",
+      "input": "bad-path-leaf-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-good-integrity-only-tsa-critical-sct",
+      "input": "tsa-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false,
+                  "timestamp_verification": {
+                    "kind": "rfc3161"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-good-integrity-only-tsa-counter-critical-sct",
+      "input": "tsa-counter-critical-sct.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature"
+                  }
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -35330,6 +36065,39 @@
       }
     },
     {
+      "id": "crl-052-root-critical-crl-number-crl-unsupported",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unknown_critical_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-delta-crl-unsupported",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",
@@ -41711,6 +42479,449 @@
       }
     },
     {
+      "id": "crl-037-fetch-builtin-source-denies-single-label-names",
+      "input": "bad-crl-dp-single-label.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl./test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-special-use-names",
+      "input": "bad-crl-dp-special-use-names.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.localhost/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.local/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.home.arpa/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.invalid/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.test/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.example/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.onion/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.alt/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.local./test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-private-use-names",
+      "input": "bad-crl-dp-private-use-names.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.intranet/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.internal/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.private/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.corp/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.home/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.lan/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.localdomain/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-nonpublic-addresses",
+      "input": "bad-crl-dp-nonpublic-addresses.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://10.0.0.1/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://192.168.0.1/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://169.254.169.254/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://[::1]/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://[fd00::1]/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-other-ports-and-fragments",
+      "input": "bad-crl-dp-url-shape.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.example.com:8080/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.example.com/test.crl#a",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-public-http-check-denies-private-use-names",
+      "input": "bad-crl-dp-private-use-names.exe",
+      "decision": "CRL-037",
+      "crl_responses": {
+        "http://crl.intranet/test.crl": "good.crl",
+        "http://crl.internal/test.crl": "good.crl",
+        "http://crl.private/test.crl": "good.crl",
+        "http://crl.corp/test.crl": "good.crl",
+        "http://crl.home/test.crl": "good.crl",
+        "http://crl.lan/test.crl": "good.crl",
+        "http://crl.localdomain/test.crl": "good.crl"
+      },
+      "crl_public_http_only": true,
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.intranet/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.internal/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.private/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.corp/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.home/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.lan/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.localdomain/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-037-fetch-public-http-check-passes-names-with-corp-not-a-whole-last-label",
+      "input": "good-crl-dp-public-name.exe",
+      "decision": "CRL-037",
+      "crl_responses": {
+        "http://crl.corp.example.com/test.crl": "good.crl",
+        "http://crl.mycorp/test.crl": "good.crl"
+      },
+      "crl_public_http_only": true,
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "url": "http://crl.corp.example.com/test.crl",
+                    "final_url": "http://crl.corp.example.com/test.crl",
+                    "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                    "bytes": 183
+                  },
+                  {
+                    "url": "http://crl.mycorp/test.crl",
+                    "final_url": "http://crl.mycorp/test.crl",
+                    "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                    "bytes": 183
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.corp.example.com/test.crl",
+          "http://crl.mycorp/test.crl"
+        ]
+      }
+    },
+    {
       "id": "crl-012-root-crl-no-next-update-beside-good-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",
@@ -41913,6 +43124,44 @@
         "fixtures/good.crl",
         "--crl",
         "fixtures/crl-root-unknown-critical-extension.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-012-root-critical-crl-number-crl-unsupported-beside-good-crl",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-012",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number.crl",
         "--time",
         "1800000000"
       ],
@@ -42521,6 +43770,38 @@
         "fixtures/root.der",
         "--time",
         "1800000000",
+        "--crl",
+        "fixtures/crl-root-superseded-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number.crl",
         "--crl",
         "fixtures/crl-root-superseded-revoked.crl"
       ],

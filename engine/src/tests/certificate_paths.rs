@@ -51,6 +51,27 @@ const REPEATED_EXTENSIONS: [(&str, &str, &str); 6] = [
 /// authorityKeyIdentifier and, at an earlier position, has a
 /// subjectKeyIdentifier that does not decode.
 const BOTH_DEFECTS: [&str; 2] = ["leaf", "ca"];
+/// PATH-006: the signedCertificateTimestampList extension (RFC 6962 section
+/// 3.3). rssig does not process SCTs, so a critical one must fail the path;
+/// webpki 0.103.17 accepts it, and 0.103.16 rejects it as it rejects any
+/// extension it does not keep.
+pub(super) const SCT_LIST_OID: &str = "1.3.6.1.4.1.11129.2.4.2";
+/// The value of an SCT list extension: an OCTET STRING holding a TLS-encoded
+/// SignedCertificateTimestampList with one v1 SCT (RFC 6962 section 3.2)
+/// from a made-up log, whose signature nothing checks.
+pub(super) fn sct_list() -> Vec<u8> {
+    let mut sct = vec![0u8];
+    sct.extend([0x5a; 32]);
+    sct.extend(1_800_000_000_000u64.to_be_bytes());
+    sct.extend([0, 0]);
+    sct.extend([4, 3]);
+    sct.extend([0, 2, 0x30, 0x00]);
+    let len = u16::try_from(sct.len()).unwrap();
+    let mut list = (len + 2).to_be_bytes().to_vec();
+    list.extend(len.to_be_bytes());
+    list.extend(sct);
+    tlv(4, &list)
+}
 /// SEQUENCE { NULL }: none of the extensions above decodes from it.
 const MALFORMED_VALUE: [u8; 4] = [0x30, 0x02, 0x05, 0x00];
 const PARTITIONS: [(&str, &str, bool); 5] = [
@@ -176,7 +197,15 @@ fn root_scope_forms() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+thread_local! {
+    /// The bytes `key` has been called with on this thread, so
+    /// `generated_keys` can tell which keys `files` uses.
+    static KEYS_USED: std::cell::RefCell<std::collections::BTreeSet<u8>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+/// The public test-only P-256 key `[byte; 32]`.
 fn key(byte: u8) -> SigningKey {
+    KEYS_USED.with(|used| used.borrow_mut().insert(byte));
     SigningKey::from_bytes((&[byte; 32]).into()).unwrap()
 }
 fn name(value: &str) -> Name {
@@ -290,24 +319,6 @@ fn constraints(cert: &mut Certificate, permitted: &str, excluded: Option<&str>) 
         fields.push(tlv(0xa1, &seq(&[tlv(0x82, excluded.as_bytes())])));
     }
     extension(cert, "2.5.29.30", true, Some(seq(&fields)));
-}
-/// Generated fixture files by name.
-type Files = std::collections::BTreeMap<String, Vec<u8>>;
-/// Adds one generated file; a name generated twice would leave only the
-/// second on disk, so it fails instead.
-fn put(out: &mut Files, name: impl Into<String>, bytes: impl Into<Vec<u8>>) {
-    let name = name.into();
-    assert!(
-        out.insert(name.clone(), bytes.into()).is_none(),
-        "{name} generated twice"
-    );
-}
-#[test]
-#[should_panic(expected = "path-x.der generated twice")]
-fn a_path_fixture_name_generated_twice_fails() {
-    let mut out = Files::new();
-    put(&mut out, "path-x.der", vec![1]);
-    put(&mut out, "path-x.der", vec![2]);
 }
 fn write_pe(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Certificate]) {
     let id = Identity {
@@ -509,12 +520,10 @@ fn write_cert(out: &mut Files, label: &str, cert: &Certificate) {
 }
 /// Writes every path fixture into `dir`.
 pub(super) fn write(dir: &std::path::Path) {
-    std::fs::create_dir_all(dir).unwrap();
-    for (name, bytes) in files() {
-        std::fs::write(dir.join(name), bytes).unwrap();
-    }
+    write_files(dir, files());
 }
-/// Every path fixture, generated in memory.
+/// Every path fixture, generated in memory. `generated_keys` records the keys
+/// it builds, so it builds them afresh on the calling thread, uncached.
 fn files() -> Files {
     let mut out = Files::new();
     generate(&mut out);
@@ -558,6 +567,7 @@ fn generate(out: &mut Files) {
         "ca-false",
         "ca-missing-bc",
         "ca-critical",
+        "ca-critical-sct",
         "ca-noncritical",
         "ca-eku",
         "ca-good-eku",
@@ -574,6 +584,7 @@ fn generate(out: &mut Files) {
                 label == "ca-critical",
                 Some(tlv(5, &[])),
             ),
+            "ca-critical-sct" => extension(&mut changed, SCT_LIST_OID, true, Some(sct_list())),
             "ca-eku" | "ca-good-eku" => extension(
                 &mut changed,
                 "2.5.29.37",
@@ -761,6 +772,9 @@ fn generate(out: &mut Files) {
         "leaf-ca",
         "leaf-no-bc",
         "leaf-critical",
+        "leaf-critical-sct",
+        "leaf-critical-no-eku",
+        "leaf-critical-no-ds",
         "leaf-noncritical",
         "leaf-no-ku",
         "leaf-no-eku",
@@ -771,6 +785,18 @@ fn generate(out: &mut Files) {
             "leaf-no-bc" => extension(&mut changed, "2.5.29.19", true, None),
             "leaf-no-eku" => extension(&mut changed, "2.5.29.37", false, None),
             "leaf-no-ku" => extension(&mut changed, "2.5.29.15", true, None),
+            "leaf-critical-sct" => extension(&mut changed, SCT_LIST_OID, true, Some(sct_list())),
+            // PATH-006 before PATH-007: the signer's own failure is judged
+            // before its usage.
+            "leaf-critical-no-eku" => {
+                extension(&mut changed, "2.5.29.37", false, None);
+                extension(&mut changed, "1.2.3.4.5", true, Some(tlv(5, &[])));
+            }
+            // PATH-006 before PATH-008: a keyUsage of keyEncipherment alone.
+            "leaf-critical-no-ds" => {
+                extension(&mut changed, "2.5.29.15", true, Some(tlv(3, &[5, 0x20])));
+                extension(&mut changed, "1.2.3.4.5", true, Some(tlv(5, &[])));
+            }
             _ => extension(
                 &mut changed,
                 "1.2.3.4.5",
@@ -1229,72 +1255,25 @@ fn generate(out: &mut Files) {
 #[test]
 #[ignore = "explicit fixture maintenance; review binaries and update manifest"]
 fn regenerate_path_fixtures() {
-    write(&std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"));
+    write(&generated_fixtures::fixtures_dir());
 }
 
 #[test]
 fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
     use ::der::Decode;
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
     // The files checked are the ones `write` generates, in memory, so a
     // fixture added to the generator is checked without a hand-kept list or
-    // count to update. They must be exactly the files the manifest attributes
-    // to this generator: a generated file the manifest does not attribute to
-    // it fails the first assertion, an attributed file `write` no longer
-    // produces the second, and a committed file the manifest does not list at
-    // all fails `committed_manifest_fixtures_and_cases_are_consistent`, which
-    // also checks each committed file's SHA-256 against the manifest. Each
-    // committed file must then hold exactly the bytes generated (the
-    // generator uses fixed keys and RFC 6979 ECDSA), so a generator change
-    // without a regeneration fails here.
+    // count to update; `assert_committed_files_match` requires them to be
+    // exactly the files the manifest attributes to this generator, each
+    // committed with the generated bytes.
     let generated = files();
-    let attributed: std::collections::BTreeSet<&str> = manifest["artifacts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|artifact| {
-            let generator = artifact
-                .get("generator")
-                .or_else(|| artifact.get("provenance")?.get("generator"));
-            // A generator may be followed by whitespace and a note.
-            generator.and_then(|g| g.as_str()?.split_whitespace().next())
-                == Some("engine/src/tests/certificate_paths.rs::regenerate_path_fixtures")
-        })
-        .map(|artifact| artifact["file"].as_str().unwrap())
-        .collect();
-    let names: std::collections::BTreeSet<&str> = generated.keys().map(String::as_str).collect();
-    assert_eq!(
-        names.difference(&attributed).collect::<Vec<_>>(),
-        Vec::<&&str>::new(),
-        "generated but not listed with this generator in the manifest"
-    );
-    assert_eq!(
-        attributed.difference(&names).collect::<Vec<_>>(),
-        Vec::<&&str>::new(),
-        "listed with this generator in the manifest but not generated"
-    );
-    // Every unreadable or changed file is listed at once; only a changed one
-    // calls for regeneration.
-    let mut unreadable = Vec::new();
-    let mut stale = Vec::new();
-    for (name, bytes) in &generated {
-        match std::fs::read(dir.join(name)) {
-            Err(error) => unreadable.push(format!("{name}: {error}")),
-            Ok(committed) if committed != *bytes => stale.push(name.as_str()),
-            Ok(_) => {}
-        }
-    }
-    assert_eq!(
-        (unreadable, stale),
-        (Vec::<String>::new(), Vec::<&str>::new()),
-        "committed files that cannot be read (not a reason to regenerate), then committed \
-         bytes that differ from the generator's. If the generator changed, run \
-         regenerate_path_fixtures, review the binaries and update the manifest (docs/testing.md#fixtures); \
-         first rule out a checkout that rewrote line endings, or another generator in \
-         regenerate_cli_fixtures writing the same name"
+    // This generator owns the path-, good-path-, bad-path- and crl-path-
+    // prefixes; its other crl- files share theirs with other generators, so
+    // only the attribution check guards them.
+    assert_committed_files_match(
+        GENERATOR,
+        &["path-", "good-path-", "bad-path-", "crl-path-"],
+        &generated,
     );
     // The issuers outside each PE, taken from what was just checked.
     let witnesses: Vec<Certificate> = ["root", "issuer", "upper", "other-root"]
@@ -1348,10 +1327,245 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
     }
 }
 
+/// The bytes of every key `files` builds through `key`, each key being
+/// `[byte; 32]`. It relies on `files` building its keys on the calling thread;
+/// `every_path_certificate_and_crl_uses_recorded_keys` fails on a key in or
+/// signing a certificate or CRL that it did not record, however it was built.
+fn generated_keys() -> std::collections::BTreeSet<u8> {
+    KEYS_USED.with(|used| used.borrow_mut().clear());
+    files();
+    KEYS_USED.with(|used| used.take())
+}
+
+/// The `keys` provenance of a file the generator writes, naming each key it
+/// uses for any of its files.
+fn keys_provenance(keys: &std::collections::BTreeSet<u8>) -> String {
+    let bytes: Vec<String> = keys.iter().map(u8::to_string).collect();
+    format!(
+        "Public test-only P-256 keys [b; 32] for b in {}, the generator's whole set (a file \
+         need not use each); deterministic RustCrypto signatures. No external verifier or \
+         Windows oracle.",
+        bytes.join(", ")
+    )
+}
+
+/// The generator the manifest attributes the path fixtures to.
+const GENERATOR: &str = "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures";
+
+/// The artifacts `manifest` attributes to this generator, as
+/// `assert_committed_files_match` finds them, each with whether its provenance
+/// `keys` states exactly `keys`.
+fn keys_stated<'a>(
+    manifest: &'a serde_json::Value,
+    keys: &std::collections::BTreeSet<u8>,
+) -> Vec<(&'a str, bool)> {
+    let expected = keys_provenance(keys);
+    generated_fixtures::artifacts_of(manifest, GENERATOR)
+        .map(|artifact| {
+            (
+                generated_fixtures::file(artifact),
+                artifact["provenance"]["keys"].as_str() == Some(expected.as_str()),
+            )
+        })
+        .collect()
+}
+
+/// TEST-T018: the manifest names every key the generator uses and no other,
+/// so a key added to or dropped from the generator, or a provenance that
+/// misstates them, fails here.
+#[test]
+fn the_manifest_states_exactly_the_keys_the_path_generator_uses() {
+    let keys = generated_keys();
+    assert_eq!(
+        keys,
+        [40, 41, 42, 43, 44, 45, 47, 48].into(),
+        "the keys changed: update this list and the manifest's provenance"
+    );
+    let manifest = generated_fixtures::manifest();
+    let stated = keys_stated(&manifest, &keys);
+    assert!(
+        !stated.is_empty(),
+        "no manifest artifact is attributed to the path generator"
+    );
+    let wrong: Vec<&str> = stated
+        .iter()
+        .filter(|(_, exact)| !exact)
+        .map(|(file, _)| *file)
+        .collect();
+    assert_eq!(
+        wrong,
+        Vec::<&str>::new(),
+        "artifacts whose provenance keys are not \"{}\"",
+        keys_provenance(&keys)
+    );
+}
+
+/// Every certificate the generator writes, as a `.der` or `.pem` file or in a
+/// PE's CMS, holds a key `generated_keys` recorded and is signed by one, and
+/// so is every CRL, so a key built without `key` (`identity()` in another
+/// module builds `[7; 32]` and `[9; 32]`) that ends up in a file, or signs
+/// one of them, shows here. Each PE holds one signature, verified here under
+/// one of the certificates checked, and no certificate this test cannot read,
+/// CRL or unsigned attribute to carry others. Every recorded key is found
+/// this way, so none is listed that no file uses.
+#[test]
+fn every_path_certificate_and_crl_uses_recorded_keys() {
+    use ::der::{Decode, Encode};
+    use x509_cert::crl::CertificateList;
+    let keys = generated_keys();
+    let recorded: Vec<(p256::ecdsa::VerifyingKey, SubjectPublicKeyInfoOwned)> = keys
+        .iter()
+        .map(|byte| {
+            let verifying = *key(*byte).verifying_key();
+            (
+                verifying,
+                SubjectPublicKeyInfoOwned::from_key(verifying).unwrap(),
+            )
+        })
+        .collect();
+    // The generator signs with ecdsa-with-SHA256 only; another algorithm
+    // needs its hash here before its signer can be told apart.
+    let ecdsa_sha256 = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
+    // The recorded key that signed `tbs`, by its index.
+    let signer_of = |what: &str, algorithm: &ObjectIdentifier, tbs: &[u8], signature: &[u8]| {
+        assert_eq!(*algorithm, ecdsa_sha256, "{what}: not ecdsa-with-SHA256");
+        recorded.iter().position(|(_, spki)| {
+            crypto::verify_spki(
+                &spki.to_der().unwrap(),
+                crypto::Hash::Sha256,
+                algorithm.as_bytes(),
+                tbs,
+                signature,
+            )
+            .is_ok()
+        })
+    };
+    let mut found = std::collections::BTreeSet::new();
+    let (mut certificates_checked, mut crls_checked) = (0, 0);
+    for (name, bytes) in files() {
+        let certificates = match name.rsplit_once('.').map(|(_, ext)| ext) {
+            Some("der") => vec![Certificate::from_der(&bytes).unwrap()],
+            Some("pem") => Certificate::load_pem_chain(&bytes).unwrap(),
+            Some("exe") => {
+                let pe = pe::Pe::parse(&bytes).unwrap();
+                let envelopes = pe.certificates().unwrap();
+                assert_eq!(envelopes.len(), 1, "{name}: one signature");
+                let parsed = crate::parse::SignedData::parse_inner(envelopes[0]).unwrap();
+                assert!(
+                    parsed.revocation_choices_der().is_empty(),
+                    "{name}: CRLs in the CMS"
+                );
+                let sd = cms::SignedData::parse(envelopes[0]).unwrap();
+                assert!(
+                    sd.unverified_certificate_choices.is_empty(),
+                    "{name}: certificate choices that are not X.509 certificates"
+                );
+                // Each signer verifies under one of the certificates checked
+                // below and carries no timestamp or nested signature.
+                assert_eq!(sd.signers.len(), 1, "{name}: one SignerInfo");
+                for node in &sd.signers {
+                    let signer = sd.verify(*node, false).unwrap();
+                    assert!(signer.unsigned.is_empty(), "{name}: unsigned attributes");
+                }
+                sd.certs
+            }
+            Some("crl") => {
+                let crl = CertificateList::from_der(&bytes).unwrap();
+                let signer = signer_of(
+                    &name,
+                    &crl.signature_algorithm.oid,
+                    &crl.tbs_cert_list.to_der().unwrap(),
+                    crl.signature.as_bytes().unwrap(),
+                );
+                found.insert(
+                    signer.unwrap_or_else(|| panic!("{name} is not signed by a key `key` built")),
+                );
+                crls_checked += 1;
+                continue;
+            }
+            other => panic!("{name}: no key check for {other:?} files"),
+        };
+        for cert in certificates {
+            let subject = &cert.tbs_certificate.subject;
+            let spki = &cert.tbs_certificate.subject_public_key_info;
+            // The point decoded, so a recorded key in compressed form still
+            // matches, under the recorded keys' algorithm and curve.
+            let held =
+                p256::ecdsa::VerifyingKey::from_sec1_bytes(spki.subject_public_key.raw_bytes())
+                    .ok()
+                    .and_then(|held| {
+                        recorded.iter().position(|(key, recorded)| {
+                            *key == held && recorded.algorithm == spki.algorithm
+                        })
+                    });
+            found.insert(
+                held.unwrap_or_else(|| panic!("{name}: {subject} holds a key `key` did not build")),
+            );
+            let signer = signer_of(
+                &format!("{name}: {subject}"),
+                &cert.signature_algorithm.oid,
+                &cert.tbs_certificate.to_der().unwrap(),
+                cert.signature.as_bytes().unwrap(),
+            );
+            found.insert(
+                signer.unwrap_or_else(|| {
+                    panic!("{name}: {subject} is not signed by a key `key` built")
+                }),
+            );
+            certificates_checked += 1;
+        }
+    }
+    assert!(certificates_checked > 0, "no certificate checked");
+    assert!(crls_checked > 0, "no CRL checked");
+    let unfound: Vec<u8> = keys
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !found.contains(index))
+        .map(|(_, byte)| *byte)
+        .collect();
+    assert_eq!(unfound, Vec::<u8>::new(), "keys built that no file uses");
+}
+
+/// The comparison rejects a provenance that leaves out or adds a key, and an
+/// attributed artifact that states none, however it names the generator.
+#[test]
+fn a_provenance_that_misstates_the_path_generator_keys_is_found() {
+    let stated = |keys: &[u8]| {
+        serde_json::json!({ "artifacts": [{
+            "file": "path-root.der",
+            "provenance": {
+                "generator": GENERATOR,
+                "keys": keys_provenance(&keys.iter().copied().collect()),
+            },
+        }] })
+    };
+    let used = [40, 47].into();
+    assert_eq!(
+        keys_stated(&stated(&[40, 47]), &used),
+        [("path-root.der", true)]
+    );
+    assert_eq!(
+        keys_stated(&stated(&[40]), &used),
+        [("path-root.der", false)]
+    );
+    assert_eq!(
+        keys_stated(&stated(&[40, 47, 48]), &used),
+        [("path-root.der", false)]
+    );
+    let unstated = serde_json::json!({ "artifacts": [
+        { "file": "a.exe", "generator": GENERATOR },
+        { "file": "b.exe", "generator": format!("{GENERATOR} (a note)") },
+        { "file": "c.exe", "provenance": { "generator": GENERATOR } },
+        { "file": "d.exe", "generator": "g::other" },
+    ] });
+    assert_eq!(
+        keys_stated(&unstated, &used),
+        [("a.exe", false), ("b.exe", false), ("c.exe", false)]
+    );
+}
+
 fn committed(name: &str) -> Vec<u8> {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
-    std::fs::read(dir.join(name)).unwrap()
+    std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap()
 }
 
 fn committed_certificate(name: &str) -> Certificate {
@@ -1971,8 +2185,7 @@ fn crl_distribution_point_forms_decode_as_intended() {
 /// and the check in `TrustStore::chain_report` change together.
 #[test]
 fn a_path_to_a_root_whose_reported_extension_does_not_decode_still_fails() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures");
-    let bytes = std::fs::read(dir.join("good-path-basic.exe")).unwrap();
+    let bytes = committed("good-path-basic.exe");
     let root_key = key(40);
     let verify_with = |root: &Certificate| {
         let mut store = crate::TrustStore::default();

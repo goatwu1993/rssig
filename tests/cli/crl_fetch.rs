@@ -37,6 +37,56 @@ fn crl_fetch_rejects_private_destinations_and_checks_integrity_first() {
 }
 
 #[test]
+fn crl_fetch_builtin_source_says_a_refused_name_is_not_public() {
+    // CRL-037 (CRL-T055): each private-use name is refused by the built-in
+    // source with no cause and its URL, and nothing is retrieved. The cases
+    // pin only the code, source error and URL; this implementation also
+    // says, in the one message every refused host shares, that the host is
+    // not public.
+    let out = run_fixture(
+        "bad-crl-dp-private-use-names.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--time",
+            "1800000000",
+            "--fetch-crls",
+        ],
+    );
+    assert_eq!(out.exit_code, 1);
+    let error = &out.json["results"][0]["error"];
+    assert_eq!(error["code"], "revocation_unknown");
+    let retrieval = &error["details"]["crl_retrieval"];
+    assert_eq!(retrieval["artifacts"], serde_json::json!([]));
+    let failures = retrieval["failures"].as_array().unwrap();
+    let labels = [
+        "intranet",
+        "internal",
+        "private",
+        "corp",
+        "home",
+        "lan",
+        "localdomain",
+    ];
+    assert_eq!(failures.len(), labels.len());
+    for (failure, label) in failures.iter().zip(labels) {
+        assert_eq!(failure["url"], format!("http://crl.{label}/test.crl"));
+        assert_eq!(failure["code"], "crl_fetch_denied");
+        assert_eq!(failure["source_error"], "denied");
+        assert_eq!(failure["causes"], serde_json::json!([]));
+        assert!(
+            failure["message"]
+                .as_str()
+                .unwrap()
+                .contains("host is not public"),
+            "{failure}"
+        );
+    }
+}
+
+#[test]
 fn crl_fetch_injected_bytes_are_authenticated_and_reported() {
     struct Source {
         bytes: Vec<u8>,
@@ -323,9 +373,14 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
             let failures = retrieval["failures"].as_array().unwrap();
             assert_eq!(failures.len(), 1, "{failures:?}");
             assert_eq!(failures[0]["code"], "resource_limit_exceeded");
-            // A limit failure is built directly: `Retrieval` may rewrite its
-            // message only because it carries no causes to go stale.
+            // A limit failure is built directly, so it has no causes, and
+            // its reworded message is its detail too (CRL-T060).
             assert_eq!(failures[0]["causes"], serde_json::json!([]));
+            assert_eq!(
+                failures[0]["message"],
+                "not loaded: the body would take the retained CRLs past their cap"
+            );
+            assert_eq!(failures[0]["detail"], failures[0]["message"]);
             assert_eq!(failures[0]["url"], "http://crl.example.invalid/test.crl");
             let details = &failures[0]["details"];
             assert_eq!(details["resource"], "retrieval_crl_artifacts");
@@ -389,6 +444,12 @@ fn a_store_holding_64_crls_asks_the_source_nothing() {
         assert_eq!(failure["code"], "resource_limit_exceeded");
         assert_eq!(failure["details"]["resource"], "retrieval_crl_artifacts");
         assert_eq!(failure["details"]["used"], 64);
+        // The reworded message is the detail too (CRL-T060).
+        assert_eq!(
+            failure["message"],
+            "not tried: the CRLs this verification retains are at or over their cap"
+        );
+        assert_eq!(failure["detail"], failure["message"]);
     }
 }
 
@@ -1599,7 +1660,14 @@ fn crl_fetch_by_certificate_failures_are_serialized_for_the_listed_point() {
 /// whose failures are the signer's: the chain's other certificates list no
 /// points, which `the_only_failure`'s count checks.
 fn answer_the_signer_with(body: Vec<u8>) -> (u8, serde_json::Value) {
-    struct OneBody(Vec<u8>, bool);
+    answer_the_signer_with_crl(rssig_engine::retrieval::SourcedCrl::new(body))
+}
+
+/// [`answer_the_signer_with`], with the body as the source describes it.
+fn answer_the_signer_with_crl(
+    body: rssig_engine::retrieval::SourcedCrl,
+) -> (u8, serde_json::Value) {
+    struct OneBody(rssig_engine::retrieval::SourcedCrl, bool);
     impl rssig_engine::retrieval::CrlSource for OneBody {
         fn crls(
             &mut self,
@@ -1610,7 +1678,7 @@ fn answer_the_signer_with(body: Vec<u8>) -> (u8, serde_json::Value) {
             let response = rssig_engine::retrieval::CrlResponse::new();
             self.1 |= signer == DISCOVERY_SIGNER;
             Ok(if signer == DISCOVERY_SIGNER {
-                response.with_crl(rssig_engine::retrieval::SourcedCrl::new(self.0.clone()))
+                response.with_crl(self.0.clone())
             } else {
                 response
             })
@@ -1661,6 +1729,25 @@ fn crl_fetch_by_certificate_a_body_that_is_not_a_crl_is_recorded_for_the_point_i
             .starts_with("decoding retrieved CRL"),
         "{failure}"
     );
+}
+
+/// CRL-049: a body naming no URL is recorded without the redirect target
+/// its source reported, so the artifact carries neither `url` nor
+/// `final_url`, whatever the target names (CRL-T058).
+#[test]
+fn crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let body =
+        rssig_engine::retrieval::SourcedCrl::new(std::fs::read(base.join("root.der")).unwrap())
+            .with_final_url("http://other.example.invalid/x.crl");
+    let (status, retrieval) = answer_the_signer_with_crl(body);
+    assert_eq!(status, 1);
+    let artifacts = retrieval["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 1, "{retrieval}");
+    let artifact = artifacts[0].as_object().unwrap();
+    assert!(!artifact.contains_key("url"), "{retrieval}");
+    assert!(!artifact.contains_key("final_url"), "{retrieval}");
+    the_only_failure(&retrieval, "invalid_crl");
 }
 
 /// CRL-045 and CRL-046: a body over the per-CRL cap is rejected as
@@ -1968,4 +2055,84 @@ fn crl_fetch_an_abort_beside_a_revoking_crl_leaves_the_result_unmarked() {
         .iter()
         .any(|f| f["source_error"] == "abort");
     assert!(aborted, "{error}");
+}
+
+/// CRL-052 (owner answer in PR #130): a current CRL that marks its cRLNumber
+/// critical and lists the signer is no definite revocation. Alone it is a
+/// replaceable `invalid_crl`, so `--fetch-crls` asks the source, and the
+/// issuer's newer usable CRL, which leaves the signer out, decides, as
+/// OpenSSL's store lookup and Bouncy Castle's fetch would.
+#[test]
+fn crl_052_a_source_replaces_a_crl_with_a_critical_crl_number_that_lists_the_signer() {
+    struct Source(Vec<u8>, Vec<String>);
+    impl rssig_engine::retrieval::CrlSource for Source {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            Ok(rssig_engine::retrieval::fetch_each(request, |url, _| {
+                self.1.push(url.to_owned());
+                Ok(rssig_engine::retrieval::SourcedCrl::new(self.0.clone()))
+            }))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let args = |crl: &str, fetch: bool| {
+        let mut args = vec![
+            "rssig".to_owned(),
+            "verify".to_owned(),
+            "--no-system-roots".to_owned(),
+            "--roots".to_owned(),
+            path("root.der"),
+            "--crl".to_owned(),
+            path(crl),
+            "--time".to_owned(),
+            "1800000000".to_owned(),
+        ];
+        if fetch {
+            args.push("--fetch-crls".to_owned());
+        }
+        args.push(path("good-crl-discovery.exe"));
+        args
+    };
+    let run = |crl: &str, fetch: bool, source: &mut Source| {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code =
+            rssig::cli::run_with_crl_source(args(crl, fetch), &mut out, &mut err, source).unwrap();
+        (
+            code,
+            serde_json::from_slice::<serde_json::Value>(&out).unwrap(),
+        )
+    };
+    // Each fixture lists the signer (serial 2): the cases rest on the
+    // listing, which revoked definitely before CRL-052.
+    let signer_listed = |name: &str| {
+        let bytes = std::fs::read(base.join(name)).unwrap();
+        let crl =
+            <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(&bytes).unwrap();
+        crl.tbs_cert_list
+            .revoked_certificates
+            .iter()
+            .flatten()
+            .any(|entry| entry.serial_number.as_bytes() == [2])
+    };
+    // With or without nextUpdate (CRL-028), the listing does not revoke alone.
+    for crl in [
+        "crl-root-critical-crl-number-revoked.crl",
+        "crl-root-critical-crl-number-no-next-update-revoked.crl",
+    ] {
+        assert!(signer_listed(crl), "{crl}");
+        let mut source = Source(std::fs::read(base.join("good.crl")).unwrap(), Vec::new());
+        let (code, report) = run(crl, false, &mut source);
+        assert_eq!(code, 1, "{crl}: {report}");
+        let error = &report["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_crl", "{crl}");
+        assert_eq!(error["details"]["reason"], "unknown_critical_extension");
+        assert!(source.1.is_empty());
+        let (code, report) = run(crl, true, &mut source);
+        assert_eq!(code, 0, "{crl}: {report}");
+        assert_eq!(source.1, ["http://crl.example.invalid/test.crl"]);
+    }
 }

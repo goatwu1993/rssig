@@ -1070,6 +1070,24 @@ fn unsigned() {
     );
 }
 
+/// The MSI container context sits above the nested unsigned parser error;
+/// `parse::Error::new` keeps it, so it comes first in `causes` while the
+/// code, stage and message stay the nested error's (CLI-T007).
+#[test]
+fn unsigned_keeps_the_msi_container_context_as_its_first_cause() {
+    let output = run_fixture("msi-unsigned.msi", INTEGRITY);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "unsigned");
+    assert_eq!(error["stage"], "msi");
+    assert_eq!(error["message"], "no embedded MSI signature");
+    assert_eq!(error["details"], json!({}));
+    assert_eq!(
+        error["causes"],
+        json!(["MSI container", "no embedded MSI signature"])
+    );
+}
+
 #[test]
 fn good_sha1() {
     let output = run_fixture("msi-good-sha1.msi", INTEGRITY);

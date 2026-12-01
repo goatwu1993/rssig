@@ -176,7 +176,9 @@
         "rfc9457-invalid-arguments"
       ],
       "causes": [
-        "cli-causes-keep-an-inner-conversions-context"
+        "cli-causes-keep-an-inner-conversions-context",
+        "cli-causes-keep-the-context-above-an-unsigned-msi",
+        "cli-causes-keep-the-context-above-an-unsigned-msp"
       ],
       "exit-codes": [
         "cli-mixed-results",
@@ -187,6 +189,10 @@
         "cli-version",
         "msp-help",
         "parse-help"
+      ],
+      "problem-detail": [
+        "cli-problem-detail-a-body-past-the-retained-crl-cap",
+        "cli-problem-detail-a-certificate-reached-with-the-retained-crls-full"
       ],
       "read-errors": [
         "missing-input",

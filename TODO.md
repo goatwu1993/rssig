@@ -42,7 +42,7 @@ they pin or what they check, never after a task.
 - [x] **LIMIT-T002** fix: Enforce aggregate verification budgets. Done; [record](docs/tasks/done.md#limit-t002-fix-enforce-aggregate-verification-budgets).
 - [x] **LIMIT-T003** fix: Bound host input and report memory. Done; [record](docs/tasks/done.md#limit-t003-fix-bound-host-input-and-report-memory).
 - [x] **LIMIT-T004** fix: Finish with the gathered evidence when an engine limit is reached. Done; [record](docs/tasks/done.md#limit-t004-fix-finish-with-the-gathered-evidence-when-an-engine-limit-is-reached).
-- [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs.
+- [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
 - [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
   The comment in `Retrieval::request` and the "Combined trust evidence" row of
   `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
@@ -93,6 +93,19 @@ they pin or what they check, never after a task.
   `counter-malformed-bc` and `counter-malformed-ku` faults, each with a
   trusted and an `--integrity-only` case, then drop the "no case pins" note in
   PATH-013 and point TSA-003's keyUsage check to it (found in PR #118).
+- [ ] **PATH-T023** test: Pin the path callback's PATH-006 rejection of an intermediate end to end.
+  webpki 0.103.16 rejects such an intermediate before the callback, so only
+  a unit test of `path_error` covers it; with a webpki that keeps the SCT list
+  (0.103.17), make `path-006-bad-ca-critical-sct` pin `reason`, `extension`
+  and `certificate_sha256` and drop its either-branch test. The webpki
+  upgrade that makes it reachable fails the exact-version guard
+  `only_a_certificate_that_can_be_on_the_path_steers_it` (found in PR #124).
+- [ ] **PATH-T025** test: Check that each PATH-006 SCT fixture differs from its pair only by the SCT list.
+  `bad-rdp-critical-sct.rdp`, `tsa-critical-sct.exe`, `tsa-counter-critical-sct.exe`
+  and the path SCT fixtures are described as a good signer plus one critical
+  extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
+  that strip it and compare with the pair (found in PR #124).
+- [x] **PATH-T022** fix: Judge unknown critical extensions in rssig instead of webpki. Done ([PR #124](https://github.com/goatwu1993/rssig/pull/124)); [PATH-006](docs/path.md#path-006-unknown-critical-extensions-are-rejected).
 - [ ] **PATH-T006** fix: Decode certificate names that carry a UniversalString.
   `der` 0.7 has no tag for UniversalString (0x1C), so a certificate or CRL
   whose name carries one does not decode (RFC 5280 section 7.1: optional).
@@ -228,25 +241,48 @@ they pin or what they check, never after a task.
   a request's allowance are not tried, which the two
   `crl-046-a-spent-byte-allowance-` and `-a-byte-short-` cases pin. From CRL-T037.
 - [x] **CRL-T054** fix: Record a refused URL-less body as the answer to the points it left. Done in #121; [record](docs/tasks/done.md#crl-t054-fix-record-a-refused-url-less-body-as-the-answer-to-the-points-it-left).
-- [ ] **CRL-T055** test: Pin the refused CRL URL names in the portable specification.
-  The names `checked_url` refuses before resolving (CRL-037) are covered only
-  by Rust tests; add `tests/cases.json` cases, with fixtures whose
-  distribution points use them, so another implementation inherits the list.
-  From CRL-T018.
+- [x] **CRL-T055** test: Pin the refused CRL URL names in the portable specification. Done ([PR #133](https://github.com/goatwu1993/rssig/pull/133); [CRL-037](docs/crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch)).
 - [ ] **CRL-T056** docs: Decide whether CRL-037's refusals need an acceptance entry.
   CRL-037 pins diagnostics, but a URL it refuses can turn a verified result
   into `revocation_unknown` (its Note, split-horizon names); check the index
-  and reindex if the refusal is an acceptance pin. From CRL-T018.
+  and reindex if the refusal is an acceptance pin. The `crl-037-fetch-*`
+  cases (CRL-T055) pin that result and a verified one under CRL-037.
+  From CRL-T018.
 - [ ] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. A spelling that normalizes to a point but fails screening (a trailing tab or space) answers the point, yet its failure or rejected body is recorded without a URL, so the point has no entry of its own, and a rejected body is counted with the engine's entries about no point (`"about": "no point"`), where one under a URL outside the request is about points since CRL-T049.
-- [ ] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. `Retrieval::load` records a reported redirect target, any hygienic URL, for a body answering by certificate, so an artifact can carry a URL outside the request without a point.
+- [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-049's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
-- [ ] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. `Retrieval` overwrites the `message` of `limit()`'s error at four sites but not `problem.detail`, so the recorded failure's `detail` still says "CRL retrieval budget exhausted" (found in PR #117 review). Change the message through one setter that keeps `detail`, and any causes a conversion already recorded, in step.
+- [x] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. Done ([PR #132](https://github.com/goatwu1993/rssig/pull/132)).
 - [ ] **CRL-T061** fix: Find a usage failure's typed error as `from_internal` does. Detail in [crl-t061.md](docs/tasks/crl-t061.md).
 - [ ] **CRL-T062** fix: Record the held failure naming no URL when the work budget ends a request.
   `Retrieval::request` holds a response's first URL-less failure until its
   bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the
   `?` on `load_all` returns before it is recorded, so the report loses it.
   Record it as it is first, as the held refused body is (found in PR #121 review).
+- [x] **CRL-T063** fix: Treat a CRL that marks its cRLNumber critical as unusable. Done ([PR #130](https://github.com/goatwu1993/rssig/pull/130)); [CRL-052](docs/crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable).
+- [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-049's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
+- [ ] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. CRL-049 is titled for the order of `crl_retrieval.failures`, yet since CRL-T049 and CRL-T058 it also says which `url` and `final_url` an entry records (a URL outside the request, a body naming no URL); a reindex PR moves them, with the owner's approval (found in PR #128 review).
+- [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
+  webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
+  (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
+  critical extension, and RFC 5280 section 5.2.1 requires it non-critical.
+  From CRL-T063, which left it out of CRL-052.
+- [ ] **CRL-T067** fix: Decide whether a CRL with a critical reasonCode or invalidityDate entry extension is usable.
+  webpki accepts both (`crl/types.rs:730-739`); OpenSSL marks the whole CRL
+  unhandled-critical for any critical entry extension but certificateIssuer
+  (`x_crl.c:198-201`); Bouncy Castle rejects only the certificate's own entry
+  with an unsupported critical extension (`checkCRLEntryCriticalExtensions`).
+  Found in the review of PR #130.
+- [ ] **CRL-T068** fix: Reject a CRL that repeats an extension.
+  webpki rejects a repeated issuingDistributionPoint but reads a repeated
+  cRLNumber or authorityKeyIdentifier without complaint, so rssig uses such a
+  CRL; OpenSSL fails a repeated cRLNumber at decode (`x_crl.c:271-276`) and
+  marks a repeated authorityKeyIdentifier invalid, and Bouncy Castle's
+  `Extensions` refuses any repeat. Found in the review of PR #130.
+- [ ] **CRL-T069** fix: Rank an unusable partition for another point below the certificate's own CRL failure.
+  Such a partition (one with a feature webpki rejects, so its scope is not
+  trusted) is reported as a replaceable `invalid_crl`, which outranks the
+  certificate's own expired CRL, so the error describes a CRL that does not
+  cover the certificate (found in the review of PR #130).
 
 ### POLICY
 
@@ -335,11 +371,7 @@ they pin or what they check, never after a task.
   `cms_audit.rs` without changing committed bytes; keep their regeneration commands consistent with
   `regenerate_cli_fixtures`.
 - [x] **TEST-T017** test: Check that committed path fixtures match their generator. Done ([PR #110](https://github.com/goatwu1993/rssig/pull/110)).
-- [ ] **TEST-T018** test: State every key the path fixtures use. Their manifest
-  provenance names P-256 constants `[40..45; 32]`, but
-  `certificate_paths.rs` uses `key(40)` to `key(45)`, `key(47)` and
-  `key(48)`: 47 and 48 are missing, and 45 is too if the range is exclusive.
-  List the keys exactly, or check the text against the generator. Found in the review of PR #110.
+- [x] **TEST-T018** test: State every key the path fixtures use. Done ([PR #131](https://github.com/goatwu1993/rssig/pull/131)).
 - [ ] **TEST-T019** test: Fail when two fixture generators write one name.
   `regenerate_cli_fixtures` runs several generators into one directory, and a
   later one silently overwrites a file an earlier one wrote. Have them return
@@ -349,9 +381,23 @@ they pin or what they check, never after a task.
   case that reads it. `tests/manifest.rs` does not check that the lists are
   complete, so a new case on an existing fixture can be left out silently.
   Found in the review of PR #113.
-- [ ] **TEST-T021** test: Check that committed TSA fixtures match their generator.
-  As TEST-T017 does for path fixtures, compare each `tsa-*.exe` with the
-  bytes `regenerate_tsa_fixtures` would write (found in PR #116).
+- [x] **TEST-T021** test: Check that committed TSA fixtures match their generator. Done ([PR #127](https://github.com/goatwu1993/rssig/pull/127)).
+- [ ] **TEST-T022** test: Check every other fixture generator's committed bytes.
+  After TEST-T019, compare the rest with `assert_committed_files_match` (each
+  needs an ignored `regenerate_*` test to name), so no `crl-` file escapes every
+  comparison, and read fixtures through `fixtures_dir()`. Found in PR #127.
+- [ ] **TEST-T023** test: Check the keys the RDP EKU-retry fixtures' provenance
+  names. Their manifest `source` names a CA key `[46; 32]` beside the root and
+  signer keys, and nothing compares it with `rdp_fixtures.rs`; list the keys
+  exactly and check them as TEST-T018 does. Found in the review of PR #131.
+- [ ] **TEST-T024** test: Count only external provenance as third-party in
+  `tests/manifest.rs`. Any artifact with a `provenance` object is third-party
+  there, synthetic ones included (every path fixture), so a file derived from
+  one must state its own license. Found in the review of PR #131.
+- [ ] **TEST-T025** test: Reject a manifest artifact whose top-level and
+  provenance `generator` disagree. `generated_fixtures::artifacts_of` reads the
+  top-level one first, so such an artifact escapes the other generator's byte
+  and key checks. Found in the review of PR #131.
 
 ### BUILD
 
@@ -464,7 +510,8 @@ they pin or what they check, never after a task.
 - [ ] **LIMIT-T006** test: Pin the CRL response-entry limit in a case. A
   scripted answer can now carry more than 64 bodies and failures
   (`crl_response_entries`), which only a unit test pins; claim the case under a
-  candidate rule until LIMIT-T005 numbers the index. From TEST-T009.
+  candidate rule until LIMIT-T005 numbers the index. From TEST-T009. Pin the
+  failure's `message` and `detail` too (`not used: ...`, CRL-T060).
 
 ### MSI
 
@@ -571,16 +618,23 @@ they pin or what they check, never after a task.
 - [x] **CLI-T004** fix: Keep the causes an inner conversion already reported. Done in #117; [record](docs/tasks/done.md#cli-t004-fix-keep-the-causes-an-inner-conversion-already-reported).
 - [x] **CLI-T005** fix: Recognise every typed layer in `from_internal`. Done in #120; [record](docs/tasks/done.md#cli-t005-fix-recognise-every-typed-layer-in-from_internal).
 - [ ] **CLI-T006** fix: Do not repeat a source's text in `causes` or `message`. Detail in [cli-t006.md](docs/tasks/cli-t006.md).
-- [ ] **CLI-T007** fix: Keep the contexts above a parser error `parse::Error::new` unwraps.
-  It downcasts its inner error by value, so contexts above a nested parser
-  error, and the error a parser error was attached to as a context, leave
-  `causes` and `{:#}`: an unsigned MSI drops `MSI container` (`msi::unsigned`,
-  `msp::unsigned`). Diagnostics only. From CLI-T005.
-- [ ] **CLI-T008** fix: Recognise a `VerificationError` that anyhow holds boxed.
-  An error built from a `Box<dyn Error + Send + Sync>` (`anyhow!` on one, or
-  `anyhow::Error::from_boxed`) hides the typed error from `from_internal`,
-  which then reports the caller's default code. No call site boxes one today.
-  From CLI-T005.
+- [x] **CLI-T007** fix: Keep the contexts above a parser error `parse::Error::new` unwraps. Done ([PR #129](https://github.com/goatwu1993/rssig/pull/129)).
+- [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
+  Detail in [cli-t008.md](docs/tasks/cli-t008.md).
+- [x] **CLI-T009** refactor: Drop the typed-context lookup from `from_internal`. Done ([PR #122](https://github.com/goatwu1993/rssig/pull/122)).
+- [ ] **CLI-T010** fix: Take a parser error's kind from the chain `from_internal` walks.
+  `parse::Error::new` finds a nested parser error through anyhow contexts
+  only, so one that is another error's `source()` decides the JSON `code` but
+  not `kind()`. Older than CLI-T007; found in its review.
+- [ ] **CLI-T011** fix: Print a nested parser error's summary once in `{:#}`.
+  Detail in [cli-t011.md](docs/tasks/cli-t011.md).
+- [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
+  Detail in [cli-t012.md](docs/tasks/cli-t012.md).
+- [ ] **CLI-T013** test: Guard that no code rewords a `VerificationError` without its `detail`.
+  `message` and `problem.detail` are public fields, and `with_message`
+  (CRL-T060) is crate-private behind `retrieval`; an assignment to `message`
+  compiles and only a spec case that reaches it shows the stale `detail`.
+  Found in PR #132's review.
 
 ### DOC
 
