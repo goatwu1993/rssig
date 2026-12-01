@@ -56,11 +56,8 @@ they pin or what they check, never after a task.
 - [x] **CMS-T001** fix: Audit CMS structure and signature binding. Done; [record](docs/tasks/done.md#cms-t001-fix-audit-cms-structure-and-signature-binding).
 - [x] **CMS-T002** fix: Define ambiguous signer-certificate handling. Done; [record](docs/tasks/done.md#cms-t002-fix-define-ambiguous-signer-certificate-handling).
 - [x] **CMS-T003** fix: Narrow CMS-009 to the attributes RFC 5652 limits. Done ([PR #73](https://github.com/goatwu1993/rssig/pull/73)); [CMS-009](docs/cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo).
-- [ ] **CMS-T005** fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute (owner decision).
-  CMS-009 rejects the repeat under both policies
-  (`cms-009-any-keeps-a-repeated-nested-signature-attribute-rejected`);
-  osslsigncode verifies every instance and jsign reads only the first. Asked
-  in POLICY-T001's PR; loosening it is ask-first.
+- [x] **CMS-T005** fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute. Done (PR #143): keep rejecting it under both policies (option A); CMS-009 unchanged.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
 
 ### PATH
 
@@ -80,10 +77,16 @@ they pin or what they check, never after a task.
   octet, so `55 1D 80 0E` would read as an extension other than 2.5.29.14 and
   PATH-014 would not see it as a repeat; OpenSSL is believed to refuse such an
   encoding. Check both first (from the PR #102 review).
-- [ ] **PATH-T016** fix: Decide whether a path may end at a configured root whose basicConstraints, keyUsage or extKeyUsage does not decode (owner decision).
+- [ ] **PATH-T016** fix: Decide whether a path may end at a configured root whose basicConstraints, keyUsage or extKeyUsage does not decode.
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143): a configured root
+  whose basicConstraints or keyUsage does not decode keeps failing the path (OpenSSL 3a3f1356 `v3_purp.c:662-663`,
+  `:691-692`, `x509_vfy.c:505-516`; bc-java e03fee0b `X509CertificateObject.java:311-358`), to be stated in PATH-011.
+  Still the owner's: extKeyUsage (OpenSSL rejects, Bouncy Castle accepts), judging all eight extensions in a root,
+  and letting a clean copy of the same root serve when a malformed copy is also configured (both references do; accepts more).
   It fails today, a leftover of the report that could not be built (found in
   PR #108), while a root with a malformed subjectKeyIdentifier verifies.
   Detail in [path-t016.md](docs/tasks/path-t016.md).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): keep rejecting a root whose extKeyUsage does not decode too, and do not let a clean copy serve beside a malformed one; state the rule in PATH-011.
 - [ ] **PATH-T017** fix: Report `untrusted_root` for an RDP signer with a malformed extKeyUsage when no root is configured.
   `rdp::verify_trust` reads the EKU before `TrustStore::verify` checks for a
   root, so the result is `certificate_chain_invalid` with a decoder message
@@ -115,7 +118,7 @@ they pin or what they check, never after a task.
   `der` 0.7 has no tag for UniversalString (0x1C), so a certificate or CRL
   whose name carries one does not decode (RFC 5280 section 7.1: optional).
   Check how it is reported and whether to read it.
-- [ ] **PATH-T007** fix: Report the keyCertSign rejection per candidate path (owner decision).
+- [ ] **PATH-T007** fix: Report the keyCertSign rejection per candidate path. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
   A keyCertSign flag shared across candidate paths reports a later
   unknown-issuer failure as `invalid_key_usage`. This changes a rule kept in
   TIME-T002: PATH-T009 adds its entry first, and the change needs the owner's
@@ -184,7 +187,14 @@ they pin or what they check, never after a task.
 - [x] **CRL-T003** fix: Select CRLs against the selected chain, not every candidate. Done; [record](docs/tasks/done.md#crl-t003-fix-select-crls-against-the-selected-chain-not-every-candidate).
 - [x] **CRL-T004** fix: Tighten AKI/SKI matching edge cases. Done ([PR #79](https://github.com/goatwu1993/rssig/pull/79)); [CRL-041](docs/crl.md#crl-041-a-crls-issuer-name-matches-by-rfc-5280-name-comparison) to [CRL-044](docs/crl.md#crl-044-a-crl-that-verifies-is-used-whatever-its-authoritykeyidentifier-names-by-issuer-and-serial).
 - [x] **CRL-T005** refactor: Remove repeated CRL name and root work. Done ([PR #80](https://github.com/goatwu1993/rssig/pull/80)); the budgeting and caching it also listed are CRL-T033, and the retrieval re-ask is CRL-T032.
-- [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling (owner decision). Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
+- [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-T077:
+  a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
+  do not revoke beside a full CRL (CRL-T076); a CRL whose signature algorithm is unsupported and whose
+  authorityKeyIdentifier names another key is set aside like a failing CRL naming another key (CRL-T077).
+  Both accept more than today. Still the owner's (the references disagree or have no equivalent): delta-CRL
+  support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): add delta-CRL support (CRL-T079); an indirect CRL that is the only CRL stays unusable; reporting set-aside CRLs is CRL-T002.
 - [ ] **CRL-T007** test: Finish CRL rejection reason coverage. Deliberately skipped in PR #46. Detail in [crl-t007.md](docs/tasks/crl-t007.md).
 - [x] **CRL-T008** fix: Revisit revocation_unknown precedence over path errors. Done; [record](docs/tasks/done.md#crl-t008-fix-revisit-revocation_unknown-precedence-over-path-errors).
 - [x] **CRL-T009** fix: Bind listed-serial revocation to the verified path. Done; [record](docs/tasks/done.md#crl-t009-fix-bind-listed-serial-revocation-to-the-verified-path).
@@ -210,12 +220,11 @@ they pin or what they check, never after a task.
   URL-less failure beside an answer by certificate is recorded without the
   points it concerned.
 - [x] **CRL-T018** fix: Refuse more private-use DNS suffixes before resolving. Done ([PR #111](https://github.com/goatwu1993/rssig/pull/111)); [CRL-037](docs/crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch).
-- [ ] **CRL-T019** fix: Decide case-insensitive distribution-point matching (owner decision). URIs
-  compare byte for byte (webpki's rule), so a scheme or host differing only
-  in case does not match; RFC 5280 section 7.4 compares them without regard
-  to case. A match can let a CRL decide that is now set aside or replaceable,
-  so it may turn a rejection into acceptance: owner's decision.
-- [ ] **CRL-T020** fix: Decide which certificates `unknown_status` names (owner decision). When no
+- [x] **CRL-T019** fix: Decide case-insensitive distribution-point matching. Done (PR #143): keep byte-for-byte URI matching.
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree): both compare
+  a distribution-point URI byte for byte (OpenSSL 3a3f1356 `x509_vfy.c:2073-2079`, `v3_genn.c:136-137`;
+  bc-java e03fee0b `PKIXCRLValidator.java:144`), measured with OpenSSL 3.0.13; nothing changes.
+- [ ] **CRL-T020** fix: Decide which certificates `unknown_status` names. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143). When no
   completable path has a gap, it falls back to every path and names
   certificates on stuck paths too (forged or no-cRLSign CRL), so
   `--fetch-crls` asks about them in vain. Pinned on purpose by
@@ -224,21 +233,13 @@ they pin or what they check, never after a task.
   is decided, make the stuck-path exclusion part of `unknown_status` (today
   its callers, `completable_first` and `revocation_failure`, must do it).
   Since CRL-T071 (PR #135) any configured root without cRLSign reaches it.
-- [ ] **CRL-T021** fix: Decide whether a newer CRL without nextUpdate clears a listing beside a usable CRL (owner decision).
-  It clears an older listing only when no CRL is usable; OpenSSL's newest
-  best-scored CRL would give good status. Clearing would loosen an
-  acceptance pin: owner's decision. See [CRL-T001](docs/tasks/crl-t001.md), "Recorded, not changed".
-- [ ] **CRL-T022** fix: Decide removeFromCRL beside a usable CRL (owner decision). An entry with
-  reasonCode removeFromCRL releases the certificate in a CRL without
-  nextUpdate standing alone (OpenSSL's `cert_crl`), but beside a usable CRL
-  any authenticated listing revokes (PR #60 rule). Releasing it there would
-  turn a revocation into acceptance: owner's decision.
-- [ ] **CRL-T023** fix: Decide whether a CRL missing only nextUpdate is offered to a source (owner decision).
-  It is not (ranked above replaceable), as OpenSSL, BoringSSL and Bouncy
-  Castle would use it and not look again; so beside an expired CRL it keeps
-  `--fetch-crls` from asking (`crl-035-no-next-update-local-asks-nothing`).
-  Offering it would make retrieval fire where the references stay quiet:
-  owner's decision.
+- [x] **CRL-T021** fix: Decide whether a newer CRL without nextUpdate clears a listing beside a usable CRL. Done (PR #143): no, the listing still revokes (OpenSSL clears it, Bouncy Castle depends on order; CRL-002).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
+- [x] **CRL-T022** fix: Decide removeFromCRL beside a usable CRL. Done (PR #143): no, any authenticated listing beside it still revokes (PR #60 rule).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
+- [x] **CRL-T023** fix: Decide whether a CRL missing only nextUpdate is offered to a source. Done (PR #143): it is not offered.
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree): OpenSSL, BoringSSL
+  and Bouncy Castle use such a CRL and do not look again (`crl-035-no-next-update-local-asks-nothing`); nothing changes.
 - [ ] **CRL-T024** feat: Log listings that a newer CRL cleared. Only an accepted
   path's ignored listings reach the logger.
 - [ ] **CRL-T032** fix: Re-ask retrieval about a certificate an earlier answer did not cover.
@@ -253,13 +254,15 @@ they pin or what they check, never after a task.
   A fetched CRL counts as an answer by certificate only by exact issuer bytes.
   Retrieval keeps no asked issuers since CRL-T041, so the asking side is gone.
   Detail in [crl-t034.md](docs/tasks/crl-t034.md).
-- [ ] **CRL-T035** fix: Decide whether CRL-008 compares issuer names canonically (owner decision).
+- [ ] **CRL-T035** fix: Decide whether CRL-008 compares issuer names canonically.
   It compares the path's issuers by exact bytes, as webpki does; OpenSSL
   compares canonically. Detail in [crl-t035.md](docs/tasks/crl-t035.md).
+  References disagree (2026-12-01, PR #143): OpenSSL rejects (canonical names, `x509_vfy.c:1829`, `x509_cmp.c:293-326`); Bouncy Castle has no CRL-008 rule and tries the next CRL; stays the owner's.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): compare canonically, as OpenSSL and BoringSSL do and CRL-041 already does (rejects more).
 - [x] **CRL-T036** test: Express a point shared by certificates of two issuers in the case format. Done ([PR #86](https://github.com/goatwu1993/rssig/pull/86); [CRL-050](docs/crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](docs/crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources)).
 - [x] **CRL-T037** test: Pin a spent byte allowance in a case. Done ([PR #98](https://github.com/goatwu1993/rssig/pull/98)); [CRL-046](docs/crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit).
 - [x] **CRL-T038** test: Express an answer naming a point by its normalized URL. Done ([PR #106](https://github.com/goatwu1993/rssig/pull/106)).
-- [ ] **CRL-T053** refactor: Give the spent-allowance rule an entry that asks its question (owner decision).
+- [ ] **CRL-T053** refactor: Give the spent-allowance rule an entry that asks its question. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
   A reindex. CRL-046's title asks how an over-cap body
   is reported, but it also decides that points left once accepted bodies spend
   a request's allowance are not tried, which the two
@@ -315,13 +318,14 @@ they pin or what they check, never after a task.
   could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
   Only matters once POLICY-T005 lets `any` ask while a signature fails.
 - [x] **CRL-T071** fix: Require cRLSign from a configured root that has KeyUsage. Done ([PR #135](https://github.com/goatwu1993/rssig/pull/135)); [CRL-015](docs/crl.md#crl-015-a-crl-issuer-whose-keyusage-lacks-crlsign-signs-no-usable-crl-a-configured-root-included). Owner decision (2026-12-01, Claude conversation): 2 B.
-- [ ] **CRL-T072** fix: Decide whether a certificate whose issuer lacks cRLSign is offered to a source when no CRL from that issuer was supplied (owner decision).
+- [ ] **CRL-T072** fix: Decide whether a certificate whose issuer lacks cRLSign is offered to a source when no CRL from that issuer was supplied.
   It is offered, though a fetched CRL cannot be usable
   (`crl-015-fetched-root-crl-without-crl-sign-is-not-used`), so the request
   only reveals what is checked. Not offering it would report
   `invalid_key_usage` without a CRL instead of `revocation_unknown` and widen
   Decided CRL-018. Since CRL-T071 a configured root reaches it (found in the
   review of PR #135).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): stop offering such a certificate to a source; report `invalid_key_usage` instead of `revocation_unknown` (changes Decided CRL-018).
 - [ ] **CRL-T073** docs: Give the screening of a URL or redirect target a source returns an entry.
   A returned `url` or `final_url` with credentials, whitespace or control
   characters is withheld from the report (`hygienic_url`), as
@@ -343,24 +347,35 @@ they pin or what they check, never after a task.
 
 ### POLICY
 
+- [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
+  Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1511`, `:1817`, `:1821`, `x_crl.c:495-517`, `:553`
+  and bc-java e03fee0b `PKIXCRLStoreSelector.java:214`, `RFC3280CertPathUtilities.java:1706-1708`,
+  `CertPathValidatorUtilities.java:803-810` agree). Accepts more: a certificate the full CRL leaves good verifies. From CRL-T006.
+- [ ] **CRL-T077** fix: Set aside a CRL with an unsupported signature algorithm whose authorityKeyIdentifier names another key.
+  Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1847`, `:2319-2320` and bc-java e03fee0b
+  `RFC3280CertPathUtilities.java:577-583`, `:1716-1718` agree): treat it like a failing CRL naming another key, so another
+  CRL or a source can decide. Accepts more. From CRL-T006.
+- [ ] **CRL-T078** fix: Release a certificate listed with reason removeFromCRL when that CRL alone decides.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): release it, as OpenSSL (`x509_vfy.c:2345-2346`, measured) and Bouncy Castle
+  (`RFC3280CertPathUtilities.java:1706-1708`) do. Accepts more; rssig treats it as revoked today (`trust.rs` `lists`).
+- [ ] **CRL-T079** feat: Add delta-CRL support following RFC 5280 section 6.3.3.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
+  preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry.
 - [x] **POLICY-T001** feat: Add the signature policy and pin multi-signature semantics. Done ([PR #134](https://github.com/goatwu1993/rssig/pull/134)); [POLICY-001](docs/policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify), detail in [policy-t001.md](docs/tasks/policy-t001.md).
-- [ ] **POLICY-T003** fix: Decide whether `--signatures any` binds a bundle member through any verified signer it shares with the bundle (owner decision).
+- [ ] **POLICY-T003** fix: Decide whether `--signatures any` binds a bundle member through any verified signer it shares with the bundle.
   POLICY-002 compares the first verified signature of each, so a bundle whose
   primary fails (certificate A) and whose nested signature verifies (B) rejects
   a member whose primary (A) and nested signature (B) both verify, as
   `appx_publisher_mismatch`, although B verified on both. Under `all` the rule
   must stay the primaries' (found in the review of PR #134).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): bind a bundle member through any verified signer it shares with the bundle under `any` (option B, accepts more); under `all` the primaries still decide.
 - [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
   It is `invalid_appx` today (an untyped check in `appx::block_map`), a
   container code, so under `any` it fails the file although it is that
   signature's own defect and another signature may verify. A new code moves
   the `all` result too (found in the review of PR #134).
-- [ ] **POLICY-T005** fix: Decide whether `--fetch-crls --signatures any` asks a source while a signature `any` sets aside fails (owner decision).
-  CRL-011 (Decided) verifies every signature without revocation before the
-  first request, so today a nested signature that fails ends the run with no
-  request even under `any`, and a file that would verify with a fetched CRL
-  for its primary is rejected. Relaxing it changes a Decided acceptance rule;
-  asked in PR #134.
+- [x] **POLICY-T005** fix: Decide whether `--fetch-crls --signatures any` asks a source while a signature `any` sets aside fails. Done (PR #143): no request (option A); CRL-011 unchanged.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
 
 ### ALG
 
@@ -478,6 +493,9 @@ they pin or what they check, never after a task.
   a module's own `committed` helper, which the ordering and committed-input
   checks of `generate_each` do not see. Extend `only_write_files_writes_fixtures`
   to the root package's sources too. Found in the review of PR #139.
+- [ ] **TEST-T028** test: Keep an x509-limbo harness runnable on demand.
+  Run every limbo case through `TrustStore::verify` and plain webpki, report agreement and every case rssig
+  accepts that limbo rejects, without committing the suite. Found in the limbo evaluation of 2026-11-29.
 
 ### BUILD
 
@@ -505,6 +523,9 @@ they pin or what they check, never after a task.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
+- [ ] **BUILD-T007** build: Release 0.2.0, tagged on GitHub only.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): scope B, the release foundation (BUILD-T005, DOC-T006, DOC-T008, TEST-T028 and a TEST-T011
+  corpus run); no crates.io publish until DOC-T006's compatibility rules exist.
 
 ### CRL
 
@@ -524,13 +545,16 @@ they pin or what they check, never after a task.
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
 - [x] **CRL-T044** refactor: Give `HttpCrlSource` a per-request point limit. Done in [PR #92](https://github.com/goatwu1993/rssig/pull/92) with CRL-T040; [CRL-039](docs/crl.md#crl-039-fetch-limits-bound-one-verification).
-- [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation (owner decision). Detail in [crl-t045.md](docs/tasks/crl-t045.md).
+- [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
 - [ ] **CRL-T046** refactor: Share a cached CRL body, and its digest, between the requests that repeat it. Detail in [crl-t046.md](docs/tasks/crl-t046.md).
-- [ ] **CRL-T047** fix: Decide whether a URL the built-in source refuses before any network work uses a distinct-URL slot (owner decision). `HttpCrlSource::fetch_one_keyed` counts it toward `MAX_SOURCE_URLS` before its policy check, as `the_built_in_source_aborts_past_its_distinct_url_cap_until_a_new_verification` pins, so private or local names can spend slots a public point needs.
+- [ ] **CRL-T047** fix: Decide whether a URL the built-in source refuses before any network work uses a distinct-URL slot. `HttpCrlSource::fetch_one_keyed` counts it toward `MAX_SOURCE_URLS` before its policy check, as `the_built_in_source_aborts_past_its_distinct_url_cap_until_a_new_verification` pins, so private or local names can spend slots a public point needs.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
 - [x] **CRL-T048** refactor: Drop the always-false `spent_before` argument of `HttpCrlSource::classify`. Done ([PR #103](https://github.com/goatwu1993/rssig/pull/103)).
 - [x] **CRL-T049** fix: Record a response's failure or body naming a URL outside the request without it. Done ([PR #112](https://github.com/goatwu1993/rssig/pull/112)).
 - [ ] **CRL-T050** test: Pin in `tests/cases.json` that a certificate reached once retrieved CRLs fill the 32 MiB the store retains is not asked and its points are recorded as not tried (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `a_certificate_with_no_room_left_is_not_asked_and_the_run_goes_on` pins it: a case needs CRL bodies that load and total near 32 MiB (a large CRL fixture or a generator).
-- [ ] **CRL-T051** fix: Decide how the engine offers a listed spelling that normalizes to another listed point (owner decision). It offers each point once by its normalized URL, so a spelling `HttpCrlSource` refuses before parsing (a backslash, over 2,048 bytes) listed first stands in for the clean URL, which is then not offered. Keying offers by raw text keeps both but must still match answers and report entries by the normalized URL.
+- [ ] **CRL-T051** fix: Decide how the engine offers a listed spelling that normalizes to another listed point. It offers each point once by its normalized URL, so a spelling `HttpCrlSource` refuses before parsing (a backslash, over 2,048 bytes) listed first stands in for the clean URL, which is then not offered. Keying offers by raw text keeps both but must still match answers and report entries by the normalized URL.
+  Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
 ### TIME
