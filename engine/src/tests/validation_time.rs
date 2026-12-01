@@ -685,12 +685,7 @@ fn regenerate_time_fixtures() {
 }
 
 fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .join("tests/fixtures")
-            .join(name),
-    )
-    .unwrap()
+    std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap()
 }
 
 fn verify_certificate(cert: &Certificate, issuer: &Certificate) {

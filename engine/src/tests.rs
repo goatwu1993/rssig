@@ -24,9 +24,7 @@ mod wsh_fixtures;
 
 use super::*;
 use ::der::{Encode, asn1::BitString};
-use generated_fixtures::{
-    Files, Generated, Generator, assert_committed_files_match, generate, put,
-};
+use generated_fixtures::{Files, Generated, Generator, assert_committed_files_match, put};
 use p256::ecdsa::{Signature, SigningKey};
 use signature::Signer;
 use std::{str::FromStr, sync::OnceLock, time::Duration};
@@ -734,27 +732,42 @@ fn regenerate(name: &str) {
     generated_fixtures::write_generated_one(CLI_GENERATORS, name);
 }
 
-/// Each name in `CLI_GENERATORS` is distinct, and each maintenance run of one
-/// generator (`regenerate`) names a listed one, so `cargo test` fails on a
-/// name only an ignored test would otherwise find wrong.
+/// Explicit maintenance run of the PE fixtures, roots and CRLs built here.
 #[test]
-fn every_maintenance_run_names_one_listed_generator() {
-    let listed: Vec<&str> = CLI_GENERATORS.iter().map(|(name, _)| *name).collect();
-    let distinct: std::collections::BTreeSet<&str> = listed.iter().copied().collect();
-    assert_eq!(distinct.len(), listed.len(), "{listed:?}");
-    // Split so this test's own source does not match. The sources are read
-    // as rustfmt lays them out: each maintenance test a top-level function
-    // ending in a `}` at a line start, its attributes on the lines above. A
-    // test laid out otherwise fails here rather than passing unchecked.
+#[ignore = "regenerates committed binary fixtures; run explicitly and review the diff"]
+fn regenerate_core_fixtures() {
+    regenerate("write_core_fixtures");
+}
+
+/// An ignored maintenance test `regenerate_<name>` in the engine's sources:
+/// its source path relative to the package, its `<name>`, and the generator
+/// it runs, none for `regenerate_cli_fixtures`, which runs them all.
+struct MaintenanceTest {
+    path: String,
+    name: String,
+    generator: Option<String>,
+}
+
+/// Every maintenance test in the engine's sources, each checked to be
+/// `#[ignore]`d and to run one generator by a literal name. The sources are
+/// read as rustfmt lays them out: each maintenance test a top-level function
+/// ending in a `}` at a line start, its attributes on the lines above. A test
+/// laid out otherwise fails here rather than passing unchecked. Read once per
+/// test run.
+fn maintenance_tests() -> &'static [MaintenanceTest] {
+    static TESTS: OnceLock<Vec<MaintenanceTest>> = OnceLock::new();
+    TESTS.get_or_init(read_maintenance_tests)
+}
+
+fn read_maintenance_tests() -> Vec<MaintenanceTest> {
+    // Split so this function's own source does not match.
     let (call, test) = (concat!("regenerate", "(\""), concat!("fn regenerate", "_"));
-    let mut tests = Vec::new();
+    let mut found = Vec::new();
     for (path, text) in generated_fixtures::rust_sources() {
-        let mut runs = 0;
         let mut chunks = text.split(test);
         let mut before = chunks.next().unwrap();
         for chunk in chunks {
             let name = &chunk[..chunk.find('(').expect("a parameter list")];
-            tests.push(name.to_owned());
             let end = chunk.find("\n}").unwrap_or_else(|| {
                 panic!("{path}: regenerate_{name} has no closing brace at a line start")
             });
@@ -770,23 +783,67 @@ fn every_maintenance_run_names_one_listed_generator() {
                 .any(|line| line.starts_with("#[ignore"));
             assert!(ignored, "{path}: regenerate_{name} is not #[ignore]d");
             before = chunk;
-            if name == "cli_fixtures" {
+            let generator = if name == "cli_fixtures" {
                 assert!(
                     body.contains(concat!("write_generated", "(CLI_GENERATORS)")),
                     "{body}"
                 );
-                continue;
-            }
-            // Exactly one run, of a listed generator.
-            let runs_in: Vec<&str> = body
-                .split(call)
-                .skip(1)
-                .map(|run| &run[..run.find('"').expect("a closing quote")])
-                .collect();
-            assert_eq!(runs_in.len(), 1, "{path}: regenerate_{name}");
-            assert!(distinct.contains(runs_in[0]), "{path}: {}", runs_in[0]);
-            runs += 1;
+                None
+            } else {
+                // Exactly one run.
+                let runs_in: Vec<&str> = body
+                    .split(call)
+                    .skip(1)
+                    .map(|run| &run[..run.find('"').expect("a closing quote")])
+                    .collect();
+                assert_eq!(runs_in.len(), 1, "{path}: regenerate_{name}");
+                Some(runs_in[0].to_owned())
+            };
+            found.push(MaintenanceTest {
+                path: path.clone(),
+                name: name.to_owned(),
+                generator,
+            });
         }
+    }
+    found
+}
+
+/// Each name in `CLI_GENERATORS` is distinct, and is run by exactly one
+/// maintenance test (`regenerate`), which names a listed generator, so
+/// `cargo test` fails on a name only an ignored test would otherwise find
+/// wrong, and each generator has one test the manifest can name.
+#[test]
+fn every_maintenance_run_names_one_listed_generator() {
+    let listed: Vec<&str> = CLI_GENERATORS.iter().map(|(name, _)| *name).collect();
+    let distinct: std::collections::BTreeSet<&str> = listed.iter().copied().collect();
+    assert_eq!(distinct.len(), listed.len(), "{listed:?}");
+    let tests = maintenance_tests();
+    let mut runs = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    for test in tests {
+        if let Some(generator) = &test.generator {
+            assert!(
+                distinct.contains(generator.as_str()),
+                "{}: {generator}",
+                test.path
+            );
+            runs.entry(generator).or_default().push(&test.name);
+        }
+    }
+    for generator in &listed {
+        assert_eq!(
+            runs.get(generator).map_or(0, Vec::len),
+            1,
+            "maintenance tests of {generator}: {:?}",
+            runs.get(generator)
+        );
+    }
+    let (call, test) = (concat!("regenerate", "(\""), concat!("fn regenerate", "_"));
+    for (path, text) in generated_fixtures::rust_sources() {
+        let runs = tests
+            .iter()
+            .filter(|t| t.path == path && t.generator.is_some())
+            .count();
         // No run outside a maintenance test, nor one whose name is not a
         // literal: every call of `regenerate` is a checked one.
         assert_eq!(text.matches(call).count(), runs, "{path}");
@@ -809,11 +866,11 @@ fn every_maintenance_run_names_one_listed_generator() {
             assert_eq!(text.matches(writer).count(), expected, "{path}: {writer}");
         }
     }
-    assert!(tests.contains(&"cli_fixtures".to_owned()), "{tests:?}");
-    assert!(tests.len() > 1, "{tests:?}");
+    let names: Vec<&str> = tests.iter().map(|t| t.name.as_str()).collect();
+    assert!(names.contains(&"cli_fixtures"), "{names:?}");
     // No source calls a maintenance test: only its definition names it.
     let sources = generated_fixtures::rust_sources();
-    for name in &tests {
+    for name in &names {
         let named = format!("{}{name}(", &test[3..]);
         let count: usize = sources
             .iter()
@@ -823,12 +880,179 @@ fn every_maintenance_run_names_one_listed_generator() {
     }
 }
 
+/// Each generator in `CLI_GENERATORS`, in order, with the files it builds,
+/// built once per test run (`generate_each`) and shared by the tests that
+/// need them.
+fn cli_generator_files() -> &'static [(String, Files)] {
+    static FILES: OnceLock<Vec<(String, Files)>> = OnceLock::new();
+    FILES.get_or_init(|| {
+        let mut each = Vec::new();
+        generated_fixtures::generate_each(CLI_GENERATORS, |generator, files, _| {
+            each.push((generator.to_owned(), files.clone()));
+        });
+        each
+    })
+}
+
 /// Every listed generator builds in the ordinary suite, so a name two of them
 /// build, a file read before a generator builds it, or a committed input a
 /// generator builds fails `cargo test`, not only the next maintenance run.
 #[test]
 fn cli_generators_build_distinct_files() {
-    assert!(!generate(CLI_GENERATORS).is_empty());
+    assert_eq!(cli_generator_files().len(), CLI_GENERATORS.len());
+    assert!(
+        cli_generator_files()
+            .iter()
+            .all(|(_, files)| !files.is_empty())
+    );
+}
+
+/// The fixture-name prefixes a generator owns: every manifest file with one
+/// is that generator's (`assert_committed_files_match`). Generators not
+/// named here own none.
+const OWNED_PREFIXES: &[(&str, &[&str])] = &[
+    ("timestamp_structure::write", &["tsa-"]),
+    ("validation_time::write", &["time-"]),
+    ("signature_policy::write", &["policy-"]),
+    (
+        "certificate_paths::write",
+        &["path-", "good-path-", "bad-path-", "crl-path-"],
+    ),
+];
+
+/// The committed fixtures signed outside the repository, by jsign, signtool
+/// or nfedera/rdpsign, whose bytes no generator can build.
+const SIGNED_OUTSIDE: &[&str] = &[
+    "appx-independent-jsign.msix",
+    "appx-independent-signtool.msix",
+    "appxbundle-independent-jsign.msixbundle",
+    "cab-independent-jsign.cab",
+    "msi-independent-jsign.msi",
+    "msi-independent-signtool.msi",
+    "msp-independent-jsign.msp",
+    "navx-independent-jsign.navx",
+    "powershell-independent-jsign-utf16be.ps1",
+    "powershell-independent-jsign-utf16le.ps1",
+    "powershell-independent-jsign.ps1",
+    "psxml-independent-jsign-ascii.ps1xml",
+    "psxml-independent-jsign-utf16be.ps1xml",
+    "psxml-independent-jsign-utf16le.ps1xml",
+    "psxml-independent-jsign-utf8-bom.ps1xml",
+    "psxml-independent-jsign-windows1252.ps1xml",
+    "rdp-independent-nfedera.rdp",
+    "wsh-independent-jsign-utf8-bom.js",
+    "wsh-independent-jsign-utf8-bom.vbs",
+    "wsh-independent-jsign-utf8-bom.wsf",
+    "wsh-independent-jsign.js",
+    "wsh-independent-jsign.jse",
+    "wsh-independent-jsign.vbe",
+    "wsh-independent-jsign.vbs",
+    "wsh-independent-jsign.wsf",
+];
+
+/// The committed fixtures made by hand, written directly or derived from
+/// generated ones or from those signed outside the repository, which no
+/// listed generator builds yet; TEST-T029 builds each in a generator, as
+/// `msp_fixtures::write_jsign_mutation` builds its mutation.
+const HAND_DERIVED: &[&str] = &[
+    "bad-appx-independent-payload.msix",
+    "bad-appxbundle-independent-payload.msixbundle",
+    "bad-cab-independent-digest.cab",
+    "bad-cms-eoc-parameter.der",
+    "bad-navx-independent-digest.navx",
+    "bad-pe-certificate-range.exe",
+    "bad-pe-gap-overlay-digest.exe",
+    "bad-pe-header-offset.exe",
+    "bad-powershell-independent-digest.ps1",
+    "bad-psxml-independent-digest.ps1xml",
+    "bad-rdp-independent-setting.rdp",
+    "bad-wsh-independent-digest-utf8-bom.js",
+    "bad-wsh-independent-digest-utf8-bom.vbs",
+    "bad-wsh-independent-digest-utf8-bom.wsf",
+    "bad-wsh-independent-digest.js",
+    "bad-wsh-independent-digest.jse",
+    "bad-wsh-independent-digest.vbe",
+    "bad-wsh-independent-digest.vbs",
+    "bad-wsh-independent-digest.wsf",
+    "cli-missing-files.json",
+    "good-rdp-independent-unsigned-change.rdp",
+    "limit-depth-8.exe",
+    "limit-depth-9-malformed.exe",
+    "limit-entries-65.exe",
+    "limit-wide-64.exe",
+    "limit-wide-65.exe",
+];
+
+/// Each committed fixture a listed generator builds holds exactly what it
+/// builds, and the manifest attributes it to that generator's one
+/// maintenance test (`assert_committed_files_match`), so a change to a
+/// generator fails here until its fixtures are regenerated and reviewed. Every
+/// other manifest fixture is listed, in `SIGNED_OUTSIDE` or `HAND_DERIVED`,
+/// so none, a `crl-` file or any other, escapes the comparison by being
+/// attributed to no generator, or to one that does not build it.
+#[test]
+fn committed_fixtures_match_their_generators() {
+    let tests = maintenance_tests();
+    let manifest = generated_fixtures::manifest();
+    let mut built = std::collections::BTreeSet::new();
+    // Every generator is compared, each printing its own failure, so one
+    // run names every generator whose fixtures need regenerating.
+    let mut failed = Vec::new();
+    for (generator, files) in cli_generator_files() {
+        let test = tests
+            .iter()
+            .find(|t| t.generator.as_ref() == Some(generator))
+            .unwrap_or_else(|| panic!("{generator} has no maintenance test"));
+        let owned = OWNED_PREFIXES
+            .iter()
+            .find(|(name, _)| name == generator)
+            .map_or(&[][..], |(_, prefixes)| prefixes);
+        let compared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            assert_committed_files_match(
+                &manifest,
+                &format!("engine/{}::regenerate_{}", test.path, test.name),
+                owned,
+                files,
+            )
+        }));
+        if compared.is_err() {
+            failed.push(generator.as_str());
+        }
+        built.extend(files.keys().map(String::as_str));
+    }
+    assert_eq!(
+        failed,
+        Vec::<&str>::new(),
+        "generators whose committed fixtures do not match, each reported above"
+    );
+    let owners: std::collections::BTreeSet<&str> =
+        OWNED_PREFIXES.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        owners.len(),
+        OWNED_PREFIXES.len(),
+        "a generator listed twice"
+    );
+    for (generator, _) in OWNED_PREFIXES {
+        assert!(
+            CLI_GENERATORS.iter().any(|(name, _)| name == generator),
+            "{generator} is not a listed generator"
+        );
+    }
+    let mut not_built: Vec<&str> = manifest["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(generated_fixtures::file)
+        .filter(|file| !built.contains(file))
+        .collect();
+    not_built.sort_unstable();
+    let mut listed: Vec<&str> = SIGNED_OUTSIDE.iter().chain(HAND_DERIVED).copied().collect();
+    listed.sort_unstable();
+    assert_eq!(
+        not_built, listed,
+        "manifest fixtures no listed generator builds, then those SIGNED_OUTSIDE and \
+         HAND_DERIVED list"
+    );
 }
 
 /// The PE fixtures, roots and CRLs built here rather than in a module.

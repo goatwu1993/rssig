@@ -158,3 +158,9 @@ pub(super) fn write(out: &mut Generated) {
         out.put(name, format!("{BODY}{}", block(&cms)).as_bytes());
     }
 }
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_psxml_fixtures() {
+    regenerate("psxml_fixtures::write");
+}

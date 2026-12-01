@@ -156,12 +156,7 @@ fn cms_structure_fixtures_preserve_signature_math() {
         "bad-cms-value-order.exe",
         "bad-cms-ecdsa-parameters.exe",
     ] {
-        let bytes = std::fs::read(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-                .join("tests/fixtures")
-                .join(name),
-        )
-        .unwrap();
+        let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
         let pe = pe::Pe::parse(&bytes).unwrap();
         let envelopes = pe.certificates().unwrap();
         let sd = crate::parse::SignedData::parse(envelopes[0]).unwrap();

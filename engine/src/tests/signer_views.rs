@@ -48,6 +48,12 @@ pub(super) fn write(out: &mut Generated) {
     }
 }
 
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_signer_view_fixtures() {
+    regenerate("signer_views::write");
+}
+
 // Preserve the original authenticated attributes and signature while extending
 // only unsigned metadata. This isolates unknown-OID handling from cryptography.
 fn write_long_oid(out: &mut Generated) {

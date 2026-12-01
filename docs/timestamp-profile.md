@@ -77,7 +77,7 @@ also pins the GeneralizedTime requirement.
 
 Maintenance: `cargo test --locked regenerate_tsa_fixtures -- --ignored`.
 Ordinary tests consume committed bytes, and
-`committed_tsa_fixtures_match_their_generator` builds the fixtures in memory and
+`committed_fixtures_match_their_generators` builds the fixtures in memory and
 fails while any committed one differs from what the generator writes, so a
 generator change needs a regeneration and a review of the binaries. These
 synthetic fixtures extend security invariant coverage; independent timestamp

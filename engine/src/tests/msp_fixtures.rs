@@ -166,6 +166,12 @@ pub(super) fn write(out: &mut Generated) {
     }
 }
 
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_msp_fixtures() {
+    regenerate("msp_fixtures::write");
+}
+
 /// Explicit maintenance, after signing a copy of msp-unsigned.msp with Jsign.
 #[test]
 #[ignore = "creates the isolated mutation of the independently signed MSP fixture"]
@@ -185,8 +191,7 @@ pub(super) fn write_jsign_mutation(out: &mut Generated) {
 
 #[test]
 fn committed_msp_mutations_preserve_valid_cms_signatures() {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
+    let dir = generated_fixtures::fixtures_dir();
     for (good, bad) in [
         ("msp-good.msp", "msp-bad-transform.msp"),
         ("msp-good.msp", "msp-bad-cab.msp"),
@@ -221,11 +226,7 @@ fn committed_msp_mutations_preserve_valid_cms_signatures() {
 
 #[test]
 fn committed_msp_has_patch_and_transform_class_ids() {
-    let bytes = std::fs::read(concat!(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
-        "/tests/fixtures/msp-good.msp"
-    ))
-    .unwrap();
+    let bytes = std::fs::read(generated_fixtures::fixtures_dir().join("msp-good.msp")).unwrap();
     let cf = cfb::CompoundFile::open_strict(Cursor::new(bytes)).unwrap();
     assert_eq!(cf.root_entry().clsid().to_string(), PATCH);
     for name in ["TransformA", "TransformB"] {

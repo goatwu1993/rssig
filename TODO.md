@@ -464,12 +464,7 @@ they pin or what they check, never after a task.
   complete, so a new case on an existing fixture can be left out silently.
   Found in the review of PR #113.
 - [x] **TEST-T021** test: Check that committed TSA fixtures match their generator. Done ([PR #127](https://github.com/goatwu1993/rssig/pull/127)).
-- [ ] **TEST-T022** test: Check every other fixture generator's committed bytes.
-  After TEST-T019, compare the rest with `assert_committed_files_match` (each
-  needs an ignored `regenerate_*` test to name), so no `crl-` file escapes every
-  comparison, and read fixtures through `fixtures_dir()`. Build every generator
-  once per run, shared with `cli_generators_build_distinct_files` (about 6 s
-  in a debug build). Found in PR #127 and the review of PR #139.
+- [x] **TEST-T022** test: Check every other fixture generator's committed bytes. Done ([PR #142](https://github.com/goatwu1993/rssig/pull/142)).
 - [ ] **TEST-T023** test: Check the keys the RDP EKU-retry fixtures' provenance
   names. Their manifest `source` names a CA key `[46; 32]` beside the root and
   signer keys, and nothing compares it with `rdp_fixtures.rs`; list the keys
@@ -489,13 +484,22 @@ they pin or what they check, never after a task.
   pins only the result, and `crl_fetch_root_crl_without_crl_sign_is_not_used`
   counts the calls (found in the review of PR #135).
 - [ ] **TEST-T027** test: Check that fixture generators read no fixture from
-  disk but through `Generated`. A generator can still call `std::fs::read` or
-  a module's own `committed` helper, which the ordering and committed-input
+  disk but through `Generated`. A generator can still call `std::fs::read`,
+  a module's own `committed` helper or `include_bytes!`, which the ordering and committed-input
   checks of `generate_each` do not see. Extend `only_write_files_writes_fixtures`
   to the root package's sources too. Found in the review of PR #139.
 - [ ] **TEST-T028** test: Keep an x509-limbo harness runnable on demand.
   Run every limbo case through `TrustStore::verify` and plain webpki, report agreement and every case rssig
   accepts that limbo rejects, without committing the suite. Found in the limbo evaluation of 2026-11-29.
+- [ ] **TEST-T029** test: Give the hand-derived fixtures a generator. Build the
+  `HAND_DERIVED` fixtures in generators and record the provenance of those no
+  generator builds. Detail in [test-t029.md](docs/tasks/test-t029.md).
+- [ ] **TEST-T030** test: Read fixtures through one directory helper in the
+  test modules beside the code. The `#[cfg(test)]` modules of
+  `engine/src/rdp.rs`, `appx.rs`, `navx.rs`, `cab.rs`, `wsh.rs`, `der.rs`,
+  `powershell.rs` and `parse/appx/zip.rs` build the fixtures path from
+  `CARGO_MANIFEST_DIR` themselves; `generated_fixtures::fixtures_dir` is
+  private to `engine/src/tests`. Found in the review of TEST-T022.
 
 ### BUILD
 

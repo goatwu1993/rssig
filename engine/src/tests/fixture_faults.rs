@@ -339,13 +339,14 @@ pub(super) fn write(out: &mut Generated) {
     out.put("bad-crl-not-yet-valid.crl", future.to_der().unwrap());
 }
 
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_fault_fixtures() {
+    regenerate("fixture_faults::write");
+}
+
 fn committed(name: &str) -> Vec<u8> {
-    std::fs::read(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .join("tests/fixtures")
-            .join(name),
-    )
-    .unwrap()
+    std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap()
 }
 
 #[test]

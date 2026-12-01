@@ -403,3 +403,9 @@ pub(super) fn write(out: &mut Generated) {
     out.put("bad-wsh-utf8.wsf", &b);
     out.put("wsh-binary-precedence.js", out.read("good-pe64.exe"));
 }
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_wsh_fixtures() {
+    regenerate("wsh_fixtures::write");
+}
