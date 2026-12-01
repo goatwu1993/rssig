@@ -127,6 +127,41 @@ impl Suite {
             if case.crl_errors.is_some() && case.crl_responses.is_none() {
                 return Err(format!("crl_errors requires crl_responses: {}", case.id));
             }
+            // The screen comes first, so an injected error for a URL it
+            // refuses would never be returned.
+            if case.crl_public_http_only == Some(true)
+                && let Some(url) = case
+                    .crl_errors
+                    .iter()
+                    .flat_map(BTreeMap::keys)
+                    .find(|url| rssig::crl::check_public_http_url(url).is_err())
+            {
+                return Err(format!(
+                    "crl_errors names {url}, which crl_public_http_only denies first: {}",
+                    case.id
+                ));
+            }
+            match case.crl_public_http_only {
+                Some(false) => {
+                    return Err(format!(
+                        "crl_public_http_only must be true or absent: {}",
+                        case.id
+                    ));
+                }
+                Some(true) if case.crl_certificate_responses.is_some() => {
+                    return Err(format!(
+                        "crl_public_http_only does not screen crl_certificate_responses: {}",
+                        case.id
+                    ));
+                }
+                Some(true) if case.crl_responses.is_none() => {
+                    return Err(format!(
+                        "crl_public_http_only requires crl_responses: {}",
+                        case.id
+                    ));
+                }
+                _ => {}
+            }
             if let Some(answers) = &case.crl_certificate_responses {
                 if case.crl_responses.is_none() {
                     return Err(format!(
@@ -559,12 +594,34 @@ fn names_a_listed_point(url: &str, points: &[String]) -> bool {
 
 fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> CaseResult {
     let command = argv(case, parent, fixtures, fixture_prefix);
+    // A case with no injected source runs the built-in one, which resolves
+    // and fetches any point its URL policy passes: such a case is not run.
+    let would_resolve = built_in_source_points_it_would_resolve(case, fixtures, fixture_prefix);
+    if !would_resolve.is_empty() {
+        return CaseResult {
+            id: case.id.clone(),
+            command: command
+                .iter()
+                .map(|s| s.to_string_lossy().into_owned())
+                .collect(),
+            exit_code: u8::MAX,
+            output: Value::Null,
+            stdout: String::new(),
+            stderr: String::new(),
+            failures: vec![format!(
+                "not run: the built-in CRL source may resolve a point ({would_resolve:?}); \
+                 inject a source with crl_responses"
+            )],
+        };
+    }
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     struct Source<'a> {
         responses: &'a BTreeMap<String, String>,
         by_certificate: Option<&'a BTreeMap<String, spec_suite::CertificateAnswer>>,
         errors: Option<&'a BTreeMap<String, rssig_engine::domain::CrlSourceErrorKind>>,
+        /// Screen each URL with the built-in source's policy before requesting it.
+        public_http_only: bool,
         fixtures: &'a Path,
         requests: &'a mut Vec<String>,
         /// What is wrong with the case itself, reported as its failures.
@@ -679,6 +736,11 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
             let response = rssig_engine::retrieval::fetch_each(request, |url, max_bytes| {
                 use rssig_engine::domain::CrlSourceErrorKind;
                 use rssig_engine::retrieval::CrlSourceError;
+                // A URL the built-in source refuses before resolving is never
+                // requested (CRL-037).
+                if self.public_http_only {
+                    rssig::crl::check_public_http_url(url)?;
+                }
                 self.requests.push(url.to_owned());
                 if let Some(kind) = self.errors.and_then(|errors| errors.get(url)) {
                     return Err(CrlSourceError::new(*kind, "injected CRL fetch error"));
@@ -706,6 +768,7 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
                 responses,
                 by_certificate: case.crl_certificate_responses.as_ref(),
                 errors: case.crl_errors.as_ref(),
+                public_http_only: case.crl_public_http_only == Some(true),
                 fixtures,
                 requests: &mut requests,
                 problems: &mut problems,
@@ -2225,4 +2288,246 @@ fn decision_index_rejects_malformed_entries() {
     assert!(parse(two).unwrap_err().contains("duplicate"));
     let missing = "### CRL-001: A rule\n\n- **Status:** Decided\n".to_owned();
     assert!(parse(missing).unwrap_err().contains("decided by"));
+}
+
+/// The CRL-037 cases run the built-in source offline only because it refuses
+/// every point they list before resolving it: a case that runs it (no
+/// `crl_responses`) expects every point denied and nothing retrieved, each
+/// URL it expects denied is refused by the URL policy alone, which resolves
+/// nothing, and the names the paired good case requests pass it.
+#[test]
+fn specification_the_crl_037_cases_are_refused_before_resolving() {
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let mut refused = 0;
+    for case in suite
+        .cases
+        .iter()
+        .filter(|c| c.decision.as_deref() == Some("CRL-037"))
+    {
+        let id = &case.id;
+        let json = case.expect.json.as_ref().unwrap();
+        let retrieval = json.pointer("/results/0/error/details/crl_retrieval");
+        if case.crl_responses.is_none() {
+            // The built-in source itself: every point denied, none fetched,
+            // and the points denied are every point the fixture lists, so
+            // none it lists is left to resolve.
+            assert_eq!(case.expect.exit_code, 1, "{id}");
+            let retrieval = retrieval.unwrap_or_else(|| panic!("{id}: no crl_retrieval"));
+            assert_eq!(retrieval["artifacts"], serde_json::json!([]), "{id}");
+            let denied: BTreeSet<&str> = retrieval["failures"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| f["url"].as_str().unwrap())
+                .collect();
+            let input = case.input.as_ref().unwrap();
+            let bytes = std::fs::read(suite_fixtures(&suite).join(input)).unwrap();
+            let listed = listed_uris(&bytes);
+            assert!(!listed.is_empty(), "{id}");
+            assert_eq!(
+                listed.iter().map(String::as_str).collect::<BTreeSet<_>>(),
+                denied,
+                "{id}"
+            );
+        }
+        let failures = retrieval
+            .and_then(|r| r.get("failures"))
+            .and_then(Value::as_array);
+        for failure in failures.into_iter().flatten() {
+            let url = failure["url"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{id}: a failure without a url"));
+            assert_eq!(failure["code"], "crl_fetch_denied", "{id}");
+            assert!(rssig::crl::check_public_http_url(url).is_err(), "{url}");
+            refused += 1;
+        }
+        for url in case.expect.crl_requests.iter().flatten() {
+            rssig::crl::check_public_http_url(url).unwrap();
+        }
+    }
+    // Not vacuous: one https point, 2 single-label, 9 special-use, 7
+    // private-use (twice), 5 addresses, a port and a fragment. A new CRL-037
+    // case with denied points updates this total.
+    assert_eq!(refused, 1 + 2 + 9 + 2 * 7 + 5 + 2);
+}
+
+/// A case that fetches with no `crl_responses` runs the built-in source on
+/// the network, so it is offline only when the source refuses, before
+/// resolving, every point its inputs list: whatever entry the case names.
+#[test]
+fn specification_no_case_runs_the_built_in_source_on_a_point_it_would_resolve() {
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let fixtures = suite_fixtures(&suite);
+    let prefix = Path::new(&suite.fixtures);
+    let mut cases = 0;
+    for case in suite.cases.iter().filter(|c| {
+        c.crl_responses.is_none() && c.command.iter().any(|a| a.starts_with("--fetch-crls"))
+    }) {
+        let problems = built_in_source_points_it_would_resolve(case, &fixtures, prefix);
+        assert!(problems.is_empty(), "{}: {problems:?}", case.id);
+        cases += 1;
+    }
+    // Not vacuous: CRL-026's loopback point, the integrity case and six
+    // CRL-037 cases. A new case that runs the built-in source updates this.
+    assert_eq!(cases, 8);
+    // A file the command names, or no input at all, is not vouched for.
+    let mut case = suite
+        .cases
+        .iter()
+        .find(|c| c.id == "crl-037-fetch-builtin-source-denies-private-use-names")
+        .unwrap()
+        .clone();
+    let input = case.input.take().unwrap();
+    assert_eq!(
+        built_in_source_points_it_would_resolve(&case, &fixtures, prefix),
+        vec!["no input or inputs to scan".to_owned()]
+    );
+    case.command.push(format!("{}/{input}", suite.fixtures));
+    assert!(
+        built_in_source_points_it_would_resolve(&case, &fixtures, prefix)
+            .iter()
+            .any(|p| p.ends_with("a file named in the command"))
+    );
+}
+
+/// Why `case` may not run the built-in CRL source (it fetches with no
+/// `crl_responses`): each point its inputs list that the source's URL policy
+/// passes, which it would resolve, and each input the scan reads no point
+/// from, which it cannot vouch for. Empty when the case may run.
+fn built_in_source_points_it_would_resolve(
+    case: &Case,
+    fixtures: &Path,
+    fixture_prefix: &Path,
+) -> Vec<String> {
+    if case.crl_responses.is_some() || !case.command.iter().any(|a| a.starts_with("--fetch-crls")) {
+        return Vec::new();
+    }
+    let mut problems = Vec::new();
+    // Only `input` and `inputs` are scanned, so a file the command names
+    // to verify (not a `--roots` or `--crl` value) is not vouched for.
+    let arguments = spec_suite::classify(case.command.iter().map(String::as_str), fixture_prefix);
+    let mut previous: Option<&str> = None;
+    for (argument, raw) in arguments.iter().zip(&case.command) {
+        let option_value = previous.is_some_and(|flag| spec_suite::PATH_OPTIONS.contains(&flag));
+        match argument {
+            Argument::Path(path) if !option_value => {
+                problems.push(format!("{path}: a file named in the command"));
+            }
+            Argument::Positional(path) => {
+                problems.push(format!("{path}: a file named in the command"));
+            }
+            _ => {}
+        }
+        previous = Some(raw);
+    }
+    if case.input.is_none() && case.inputs.is_none() {
+        problems.push("no input or inputs to scan".into());
+    }
+    for input in case.input.iter().chain(case.inputs.iter().flatten()) {
+        let listed = std::fs::read(fixture_path(fixtures, input))
+            .map(|bytes| listed_uris(&bytes))
+            .unwrap_or_default();
+        if listed.is_empty() {
+            problems.push(format!("{input}: no point found"));
+        }
+        problems.extend(
+            listed
+                .into_iter()
+                .filter(|url| rssig::crl::check_public_http_url(url).is_ok())
+                .map(|url| format!("{input}: {url} would be resolved")),
+        );
+    }
+    problems
+}
+
+/// The URIs a fixture's certificates name as GeneralNames
+/// (`uniformResourceIdentifier`, `[6]` IA5String with a length of up to two
+/// bytes, as DER encodes any URI under 64 KiB) that parse as an absolute URL
+/// in any scheme, as the engine requires of a point (`http:crl.example.com`
+/// included): their distribution points, and any other URI a certificate
+/// names (an authority information access URI; no CRL-037 fixture has one).
+/// A byte scan of the whole file: where the file holds the certificates' DER
+/// whole, as a PE does, it may report too many, never too few; in a format
+/// that compresses or splits them (MSIX, MSI) it can find none.
+fn listed_uris(bytes: &[u8]) -> BTreeSet<String> {
+    (0..bytes.len())
+        .filter(|&at| bytes[at] == 0x86)
+        .filter_map(|at| {
+            let (start, len) = match *bytes.get(at + 1..at + 4).unwrap_or(&[0xff; 3]) {
+                [len, ..] if len < 0x80 => (at + 2, usize::from(len)),
+                [0x81, len, _] => (at + 3, usize::from(len)),
+                [0x82, high, low] => (at + 4, usize::from(u16::from_be_bytes([high, low]))),
+                _ => return None,
+            };
+            bytes.get(start..start + len)
+        })
+        .filter(|uri| uri.is_ascii())
+        .filter_map(|uri| std::str::from_utf8(uri).ok().map(str::to_owned))
+        .filter(|uri| url::Url::parse(uri).is_ok())
+        .collect()
+}
+
+#[test]
+fn specification_the_public_http_check_is_what_leaves_a_refused_url_unrequested() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let prefix = Path::new(&suite.fixtures);
+    let id = "crl-037-fetch-public-http-check-denies-private-use-names";
+    let case = suite.cases.iter_mut().find(|c| c.id == id).unwrap();
+    // Every point is answered and none is requested.
+    assert_eq!(case.crl_responses.as_ref().unwrap().len(), 7);
+    assert_eq!(case.expect.crl_requests.as_deref(), Some(&[][..]));
+    assert!(
+        execute(case, &parent, &fixtures, prefix)
+            .failures
+            .is_empty()
+    );
+    // Without the check, the injected source requests each of them.
+    case.crl_public_http_only = None;
+    let failures = execute(case, &parent, &fixtures, prefix).failures;
+    assert!(
+        failures.iter().any(|f| f.starts_with("/crl_requests")),
+        "{failures:?}"
+    );
+    // The field is `true` or absent, needs the responses it screens, and goes
+    // with no injected error or answer by certificate it would leave unused.
+    // (Responses for denied URLs are allowed: this case maps them so that,
+    // without the field, they are requested.)
+    let rejected = |change: &dyn Fn(&mut Case)| {
+        let mut broken = suite.clone();
+        let case = broken.cases.iter_mut().find(|c| c.id == id).unwrap();
+        // Restored after the run without it above.
+        case.crl_public_http_only = Some(true);
+        change(case);
+        broken.validate().unwrap_err()
+    };
+    assert!(rejected(&|c| c.crl_public_http_only = Some(false)).contains("must be true or absent"));
+    assert!(
+        rejected(&|c| {
+            c.crl_responses = None;
+            c.expect.crl_requests = None;
+        })
+        .contains("crl_public_http_only requires crl_responses")
+    );
+    // An injected error for a URL the screen denies would never be returned.
+    assert!(
+        rejected(&|c| {
+            c.crl_errors = Some(BTreeMap::from([(
+                "http://crl.lan/test.crl".to_owned(),
+                rssig_engine::domain::CrlSourceErrorKind::Failed,
+            )]))
+        })
+        .contains("which crl_public_http_only denies first")
+    );
+    // Nor does it screen answers by certificate.
+    assert!(
+        rejected(&|c| {
+            c.crl_certificate_responses = Some(BTreeMap::from([(
+                "0".repeat(64),
+                spec_suite::CertificateAnswer::Fixture("good.crl".into()),
+            )]))
+        })
+        .contains("does not screen crl_certificate_responses")
+    );
 }

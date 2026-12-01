@@ -121,6 +121,13 @@ pub struct Case {
     /// CRL without a URL, the way a source keyed by certificate or issuer
     /// does, or with a scripted answer. Requires `crl_responses`.
     pub crl_certificate_responses: Option<BTreeMap<String, CertificateAnswer>>,
+    /// When `true`, the injected source screens each URL it would request with
+    /// the built-in source's URL policy (CRL-037, `check_public_http_url`)
+    /// first, and answers a URL the policy refuses as `denied` without
+    /// requesting it, so a case can show that a name passes the policy
+    /// without resolving it. Requires `crl_responses`; answers by certificate
+    /// request no URL and are not screened.
+    pub crl_public_http_only: Option<bool>,
     /// The decision entry this case pins, such as `CRL-001`, defined in a
     /// decision index under `docs/` (AGENTS.md, "Pinned expectations"). Not
     /// used to run the case.
@@ -230,6 +237,7 @@ impl Case {
             crl_responses,
             crl_errors: _,
             crl_certificate_responses,
+            crl_public_http_only: _,
             decision: _,
             inputs,
             command,
