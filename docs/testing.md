@@ -602,9 +602,9 @@ All of these run on `crl-chain-shared-crl-dp.exe`. A
 URL that went stale or was mistyped therefore cannot turn a case about the point
 into one about a URL outside the request; the engine's handling of one outside it
 is unit-tested
-(`a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`
-and, for one inside a response, the tests CRL-049 lists; a case that names one
-on purpose is CRL-T059).
+(the tests CRL-055 lists, among them
+`a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`;
+a case that names one on purpose is CRL-T059).
 
 The runner also fails a case whose `pad_to` would cut its file, and a case with an
 injected answer, plain or scripted, that nobody requested (a stale certificate
@@ -718,7 +718,7 @@ Named tests in `tests/cli/crl_fetch.rs` check what the cases leave out:
   `rssig_engine::retrieval::MAX_RETAINED_CRLS`.
 - `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target`:
   a body naming no URL, whose source reported a redirect target, serialized
-  without `url` or `final_url` (CRL-049), which no case can express yet: a
+  without `url` or `final_url` (CRL-055), which no case can express yet: a
   scripted body has no `final_url` (CRL-T064).
 
 A refused body naming no URL is recorded for the point it left, in CRL-049's
@@ -790,7 +790,7 @@ them through the CLI, or, where noted, no case pins them yet:
   `retrieval::tests::points_left_when_the_byte_allowance_is_spent_are_not_tried`
   covers several.
 - The redirect target of a body naming no URL, withheld whether it is outside
-  the request or one of its points (CRL-049): no case pins it, since a
+  the request or one of its points (CRL-055): no case pins it, since a
   scripted body has no `final_url` (CRL-T064);
   `retrieval::tests::a_body_naming_no_url_is_recorded_without_its_redirect_target`
   covers both.
