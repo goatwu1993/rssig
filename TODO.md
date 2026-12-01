@@ -268,7 +268,7 @@ they pin or what they check, never after a task.
   From CRL-T018.
 - [ ] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. A spelling that normalizes to a point but fails screening (a trailing tab or space) answers the point, yet its failure or rejected body is recorded without a URL, so the point has no entry of its own, and a rejected body is counted with the engine's entries about no point (`"about": "no point"`), where one under a URL outside the request is about points since CRL-T049.
 - [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
-- [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-049's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
+- [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-055's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
 - [x] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. Done ([PR #132](https://github.com/goatwu1993/rssig/pull/132)).
 - [ ] **CRL-T061** fix: Find a usage failure's typed error as `from_internal` does. Detail in [crl-t061.md](docs/tasks/crl-t061.md).
 - [ ] **CRL-T062** fix: Record the held failure naming no URL when the work budget ends a request.
@@ -277,8 +277,8 @@ they pin or what they check, never after a task.
   `?` on `load_all` returns before it is recorded, so the report loses it.
   Record it as it is first, as the held refused body is (found in PR #121 review).
 - [x] **CRL-T063** fix: Treat a CRL that marks its cRLNumber critical as unusable. Done ([PR #130](https://github.com/goatwu1993/rssig/pull/130)); [CRL-052](docs/crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable).
-- [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-049's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
-- [ ] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. CRL-049 is titled for the order of `crl_retrieval.failures`, yet since CRL-T049 and CRL-T058 it also says which `url` and `final_url` an entry records (a URL outside the request, a body naming no URL); a reindex PR moves them, with the owner's approval (found in PR #128 review).
+- [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-055's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
+- [x] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. Done ([PR #136](https://github.com/goatwu1993/rssig/pull/136)); [CRL-055](docs/crl.md#crl-055-a-url-outside-the-request-is-never-recorded-and-a-body-naming-no-url-keeps-no-redirect-target).
 - [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
   webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
   (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
@@ -308,6 +308,24 @@ they pin or what they check, never after a task.
   beside a SHA-256 nested signature, say); the file fails where a fetched CRL
   could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
   Only matters once POLICY-T005 lets `any` ask while a signature fails.
+- [ ] **CRL-T073** docs: Give the screening of a URL or redirect target a source returns an entry.
+  A returned `url` or `final_url` with credentials, whitespace or control
+  characters is withheld from the report (`hygienic_url`), as
+  docs/crl-retrieval.md and docs/library.md say, but no CRL- entry pins it:
+  CRL-038 screens listed URIs before a source sees them, and CRL-055 covers
+  only URLs outside the request. Relates to CRL-T057 (found in PR #136 review).
+- [ ] **CRL-T074** test: Pin the two conditions under which `fetch_each` keeps a closure's other `url` as a body's `final_url`.
+  `fetched_from` drops it when it is a spelling of the point itself or fails
+  `hygienic_url`, as CRL-055 says, but
+  `fetch_each_records_every_answer_under_the_point_it_was_fetched_for` sets
+  only a distinct, hygienic mirror, so neither branch is guarded (found in PR
+  #136 review).
+- [ ] **CRL-T075** fix: Decide whether `fetch_each` keeps another listed point as a body's `final_url`.
+  `fetched_from` drops a closure's other `url` only when it is a spelling of
+  the point fetched for or fails screening, so a body fetched for A whose
+  closure names listed point B is recorded with `final_url` B beside B's own
+  entry, which CRL-055 rejects for a body naming no URL (found in PR #136
+  review).
 
 ### POLICY
 

@@ -27,6 +27,7 @@ page links to them instead of restating them.
 | What a source is asked, and what its answer means | [CRL-030](crl.md#crl-030-a-partition-for-another-point-is-no-evidence), [CRL-033](crl.md#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl), [CRL-034](crl.md#crl-034-a-source-answering-by-certificate-leaves-no-per-point-failures), [CRL-048](crl.md#crl-048-a-crl-from-a-source-is-evidence-only-when-verification-authenticates-it), [CRL-050](crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources) |
 | The built-in source and its limits | [CRL-037](crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch), [CRL-038](crl.md#crl-038-a-uri-that-is-not-an-absolute-url-is-never-offered-to-a-source), [CRL-039](crl.md#crl-039-fetch-limits-bound-one-verification), [CRL-045](crl.md#crl-045-a-retrieved-crl-over-the-size-cap-is-never-evidence), [CRL-046](crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit) |
 | Order of `crl_retrieval.failures` | [CRL-049](crl.md#crl-049-retrieval-failures-are-reported-in-a-fixed-order) |
+| What a failure or artifact naming a URL outside the request records, a body naming none, and the `final_url` of a body built by `fetch_each` | [CRL-055](crl.md#crl-055-a-url-outside-the-request-is-never-recorded-and-a-body-naming-no-url-keeps-no-redirect-target) |
 
 1. Verify with revocation required, against the supplied CRLs. The path is
    always built first, so integrity and trust failures end the run before
@@ -326,7 +327,7 @@ writes
 | Whether a returned CRL is evidence: authentication, scope, freshness, issuer matching (CRL-048) | Engine |
 | Failing closed: no evidence is `revocation_unknown`, never an acceptance | Engine |
 | What a source's `Abort` means: ask nothing further, report `crl_fetch_aborted` (CRL-047) | Engine |
-| The report: every listed point accounted for, in a fixed order (CRL-049) | Engine |
+| The report: every listed point accounted for, in a fixed order (CRL-049), with only URLs about the request's points (CRL-055) | Engine |
 | Hygiene screening of listed URIs before a source sees them (CRL-038) | Engine |
 | Sizes of what a source returns: 8 MiB a body, 32 MiB combined, 64 entries a response, retained CRLs (CRL-045) | Engine; a source is not trusted to bound them |
 | Which URLs to try, which schemes, destinations, redirects, DNS, TLS, proxies, caches (CRL-023, CRL-037) | Source |
@@ -420,13 +421,14 @@ any, the `final_url` (`url` unless a redirect changed it), the response
 `sha256`, and `bytes`. A `url` is recorded only when it normalizes to one of
 the request's points and passes screening, as the source spelled it (a source
 built on `fetch_each` reports each body under the point as listed, and
-another URL its closure named, such as a mirror, as its `final_url` when it
-gave none). A `final_url`
+another URL its closure named, such as a mirror, as its `final_url` when the
+closure set no `final_url`, the URL passes screening and it does not
+normalize to the point, CRL-055). A `final_url`
 is absent when the body names no `url` or one outside the request, when
 the target the source reported is not fit to record, and when the `url` is
 withheld and no target was reported. An artifact
 without a `url` may be an answer by certificate, a body whose URL was
-withheld, or one naming a URL outside the request (CRL-049): the report tells
+withheld, or one naming a URL outside the request (CRL-055): the report tells
 them apart only when a withheld URL's body keeps a `final_url`, which the
 others never carry.
 The list can be empty when supplied artifacts cover every selected issuer.

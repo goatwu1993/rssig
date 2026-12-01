@@ -150,12 +150,12 @@ pub struct SourcedCrl {
     /// in any spelling that normalizes to it. Provenance only. A URL none of
     /// the request's points normalize to is not recorded, nor is `final_url`
     /// then: the body is reported without them, answers no point and is no
-    /// answer by certificate (CRL-049).
+    /// answer by certificate (CRL-055).
     pub url: Option<String>,
     /// Where it actually came from, when a redirect (or a source's own
     /// choice, such as a mirror) changed `url`. Not recorded for a body
     /// naming no `url`, whatever it names, a mirror the source chose for a
-    /// body it looked up by certificate or issuer too (CRL-049).
+    /// body it looked up by certificate or issuer too (CRL-055).
     pub final_url: Option<String>,
 }
 impl SourcedCrl {
@@ -186,7 +186,7 @@ pub struct CrlSourceError {
     pub message: String,
     /// The request's point it is about, if any. A URL none of the request's
     /// points normalize to is not recorded: the failure is reported as it
-    /// is, without it, and answers no point (CRL-049).
+    /// is, without it, and answers no point (CRL-055).
     pub url: Option<String>,
     /// Optional structured context, reported with the failure.
     pub details: std::collections::BTreeMap<String, serde_json::Value>,
@@ -230,13 +230,14 @@ impl CrlSourceError {
 /// `Abort` or once the request's byte allowance is spent; the points left are
 /// not answered, and the engine records them as not tried. Each answer
 /// becomes a [`SourcedCrl`] or a failure under the point it was fetched
-/// for, as listed, so no answer's `url` is outside the request (CRL-049):
-/// another `url` that `fetch` set on a body becomes its `final_url` when it
-/// set none (beside a `final_url` it is dropped), and one on a failure is
-/// replaced. It tries every point
-/// the request carries: the engine offers every URI a certificate lists
-/// (CRL-024), so a source built on it bounds its own count of points per
-/// request, as the application's `HttpCrlSource` does.
+/// for, as listed, so no answer's `url` is outside the request (CRL-055):
+/// another `url` that `fetch` set on a body becomes its `final_url` when
+/// `fetch` set no `final_url`, the URL passes screening and it does not
+/// normalize to the point (otherwise it is dropped), and one on a failure
+/// is replaced. It tries every point the request carries: the engine offers
+/// every URI a certificate lists (CRL-024), so a source built on it bounds
+/// its own count of points per request, as the application's
+/// `HttpCrlSource` does.
 pub fn fetch_each(
     request: &CrlRequest<'_>,
     mut fetch: impl FnMut(&str, usize) -> Result<SourcedCrl, CrlSourceError>,
@@ -574,7 +575,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
     /// [`Self::skip`] for an entry that is about a point even without a URL
     /// (`body`): a body the source returned under a URL outside the request
     /// is the source's answer about a point, not one of the engine's entries
-    /// about no point (CRL-049).
+    /// about no point (CRL-024).
     fn skip_about(
         &mut self,
         certificate: &str,
@@ -898,7 +899,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 // point of the request is recorded with the same error.
                 // A URL that is none of this request's points is not this
                 // certificate's: it is dropped, and the error stands for the
-                // whole request.
+                // whole request (CRL-055).
                 let mut e = e;
                 if foreign(&e.url, &offered) {
                     e.url = None;
@@ -961,7 +962,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         }
         // A failure naming a URL that is none of this request's points says
         // nothing about this certificate's points: it is recorded as it is,
-        // without that URL, and answers none of them (CRL-049). Unlike a
+        // without that URL, and answers none of them (CRL-055). Unlike a
         // whole-request error, it is not the request's only outcome, so the
         // points left keep their own entries. Every one is recorded, a repeat
         // of one URL too: the report no longer shows the URL, so dropping a
@@ -1000,7 +1001,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // An abort about the whole request (no URL): the points left were
         // not tried, whatever other URL-less failure came with it.
         // An abort under a URL outside the request names no point either: the
-        // points left were not tried.
+        // points left were not tried (CRL-055).
         let whole_abort = failures
             .iter()
             .any(|(f, _)| f.url.is_none() && f.kind == CrlSourceErrorKind::Abort);
@@ -1190,7 +1191,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         let without_url = crl.url.is_none();
         // A body naming a URL that is none of this request's points is
         // recorded without it, and without its redirect target: the source
-        // did not get it from this certificate's point (CRL-049). Rejected
+        // did not get it from this certificate's point (CRL-055). Rejected
         // on load, it is still about a point (CRL-024).
         let outside = foreign(&crl.url, points);
         if outside {
@@ -1200,7 +1201,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // A redirect target is where a named URL led. A body naming none was
         // fetched for no point, so a target it reports, outside the request
         // or one of its points, is no provenance of it and is not recorded
-        // (CRL-049); it is never taken as the body's URL either, which would
+        // (CRL-055); it is never taken as the body's URL either, which would
         // make it that point's answer.
         if without_url {
             crl.final_url = None;
@@ -2571,7 +2572,7 @@ mod tests {
     }
     #[test]
     fn a_body_naming_no_url_is_recorded_without_its_redirect_target() {
-        // CRL-049: a redirect target is where a named URL led. A body naming
+        // CRL-055: a redirect target is where a named URL led. A body naming
         // none was asked for no point, so a target it reports, whether
         // outside the request or one of its points, is not recorded.
         struct Source;
@@ -3490,7 +3491,7 @@ mod tests {
     }
     #[test]
     fn a_failure_or_body_naming_a_foreign_url_in_a_response_is_recorded_without_it() {
-        // CRL-049: a URL outside the request is not this certificate's. Its
+        // CRL-055: a URL outside the request is not this certificate's. Its
         // failure and bodies are recorded without it, and answer no point.
         const FOREIGN: &str = "http://other.example.invalid/x.crl";
         struct Source;
@@ -3552,7 +3553,7 @@ mod tests {
     }
     #[test]
     fn an_abort_naming_a_foreign_url_leaves_the_points_not_tried() {
-        // CRL-049: recorded as it is without the URL, it answers no point but
+        // CRL-055: recorded as it is without the URL, it answers no point but
         // still stops retrieval, so the URL-less failure beside it is recorded
         // as it is and the point left is not tried.
         struct Source;

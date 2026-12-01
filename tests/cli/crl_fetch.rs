@@ -1731,7 +1731,7 @@ fn crl_fetch_by_certificate_a_body_that_is_not_a_crl_is_recorded_for_the_point_i
     );
 }
 
-/// CRL-049: a body naming no URL is recorded without the redirect target
+/// CRL-055: a body naming no URL is recorded without the redirect target
 /// its source reported, so the artifact carries neither `url` nor
 /// `final_url`, whatever the target names (CRL-T058).
 #[test]

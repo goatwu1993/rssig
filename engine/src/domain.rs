@@ -642,13 +642,13 @@ pub struct CrlRetrievalArtifact {
     /// Where the source obtained it, when from a URL that normalizes to one
     /// of the request's points and passes screening, as the source spelled
     /// it (`fetch_each` spells it as listed); a URL outside the request is
-    /// not recorded (CRL-049).
+    /// not recorded (CRL-055).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// Where it actually came from: `url` unless a redirect, or the source's
     /// own choice such as a mirror, changed it. Absent when the source named
     /// no `url` (a mirror it chose for such a body too) or one outside the
-    /// request (CRL-049), when the target it
+    /// request (CRL-055), when the target it
     /// reported fails screening (credentials, whitespace or control
     /// characters), and when `url` itself fails screening and no target was
     /// reported.
@@ -743,12 +743,13 @@ pub struct CrlRetrievalReport {
     /// rest of its order. A whole-request
     /// error naming a listed point is recorded for every other point, in
     /// listed order, then for that one;
-    /// naming no listed point (a URL outside the request counts as none),
+    /// naming no listed point (one outside the request among them,
+    /// CRL-055),
     /// for every point in listed order, or once, without a URL, when the
     /// request lists none. A failure or body in a response naming a URL
-    /// outside the request is recorded in its place, without that URL (a
+    /// outside the request keeps its place, recorded without that URL (a
     /// body without its redirect target too), and answers no point; such a
-    /// body is no answer by certificate. Last,
+    /// body is no answer by certificate (CRL-055). Last,
     /// for a failed retrieval, the points a source answering by certificate
     /// left unused for a certificate still without a usable CRL, in the
     /// order those certificates were asked about.
