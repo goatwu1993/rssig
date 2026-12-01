@@ -164,10 +164,24 @@ pub(super) fn cms(
 /// The CMS an AppX fixture fault starting with `policy-` signs `content`
 /// with, or `None` for any other fault.
 pub(super) fn appx_cms(fault: &str, content: &[u8]) -> Option<Vec<u8>> {
+    if fault == "policy-embeds-other" {
+        // The test publisher signs; the second certificate is only embedded.
+        let body = der::one(content, 0x30).unwrap().body;
+        let si = signer_info(identity(), body, Some(cms::INDIRECT), vec![], vec![]);
+        return Some(signed_data_extra(
+            identity(),
+            content.to_vec(),
+            cms::INDIRECT,
+            si,
+            vec![other_signer().cert.to_der().unwrap()],
+        ));
+    }
     let (primary, nested): (Sig, &[Sig]) = match fault {
         "policy-bad-primary" => (Sig::BadSignature, &[Sig::Good]),
         "policy-both-bad" => (Sig::BadSignature, &[Sig::Malformed]),
-        "policy-other-signer" => (Sig::BadSignature, &[Sig::OtherSigner]),
+        "policy-other-signer" | "policy-shared-nested" => (Sig::BadSignature, &[Sig::OtherSigner]),
+        "policy-good-other-nested" => (Sig::Good, &[Sig::OtherSigner]),
+        "policy-other-alone" => (Sig::OtherSigner, &[]),
         _ => return None,
     };
     Some(cms(&|_| content.to_vec(), primary, nested))
@@ -320,6 +334,22 @@ fn files() -> &'static Files {
             (
                 "policy-appxbundle-other-signer.msixbundle",
                 "policy-other-signer",
+            ),
+            (
+                "policy-appxbundle-shared-nested-signer.msixbundle",
+                "policy-shared-nested",
+            ),
+            (
+                "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+                "policy-good-other-nested",
+            ),
+            (
+                "policy-appxbundle-child-other-signer.msixbundle",
+                "policy-child-other-signer",
+            ),
+            (
+                "policy-appxbundle-member-signed-by-embedded-certificate.msixbundle",
+                "policy-embeds-other",
             ),
         ] {
             put(

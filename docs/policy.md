@@ -49,7 +49,7 @@ the next free number.
 | ID | Decision | Status | Pins |
 |---|---|---|---|
 | [POLICY-001](#policy-001-the-signature-policy-selects-which-signatures-must-verify) | The signature policy selects which signatures must verify | Decided | acceptance |
-| [POLICY-002](#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside) | Under `any`, each primary verifies on its own, and only a typed signature failure is set aside | Observed | acceptance |
+| [POLICY-002](#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside) | Under `any`, each primary verifies on its own, and only a typed signature failure is set aside | Decided | acceptance |
 | [POLICY-003](#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome) | A result names the signature policy and every signature's outcome | Decided | diagnostics |
 | [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
 
@@ -124,12 +124,26 @@ alternative to a failing earlier one. Only a failure with a code that is a
 signature's own is set aside: one exhaustive match over `ErrorCode` in
 `engine/src/verify/authenticode.rs` (`own_failure`) places every code, and an
 error with no typed layer, or a code not placed as a signature's own, fails
-the file. A bundle member is bound to the bundle by the certificate of its
-first verified signature, which must be that of the bundle's first verified
-signature (under `all`, the two primaries, as before).
+the file.
 
-- **Status:** Observed
-- **Decided by:** —
+A bundle member is bound to the bundle through a signing certificate that
+verified on both sides. Under `all`, the signing certificate of the
+member's first primary must be that of the bundle's first primary, the
+first entry of each side's `signatures` (whether every primary of an
+envelope with several SignerInfos must bind is POLICY-T007). Under `any`,
+at least one verified signature of the member, primary or nested, must have
+the signing certificate of a verified signature of the bundle, primary or
+nested. Certificates are compared by `certificate_sha256`, the SHA-256 of
+the signing certificate's DER encoding. Only signatures in `signatures` take
+part: each verified completely on its own side, under the caller's options
+(CMS signature, the AppX Publisher binding, timestamp, path and revocation),
+so a certificate that only appears on a side, embedded in a SignedData
+without signing or carried by a signature that failed there, never binds. Every verified AppX signature's
+subject already matches its own package's manifest Publisher, so a shared
+certificate also means the member and the bundle name the same Publisher.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #143 (POLICY-T003)
 - **Pins:** acceptance
 - **Sources:**
   - Microsoft documents no rule for several certificate-table entries or
@@ -155,16 +169,50 @@ signature (under `all`, the two primaries, as before).
     too. Placing it as the signature's own failure needs its own code,
     which would move results under `all` (POLICY-T004).
   - Written choice: failing the file on an untyped error or an unplaced code
-    keeps `any` fail-closed as codes are added; the bundle binding keeps
-    today's first-signature rule, read over verified signatures (POLICY-T003
-    asks whether a shared verified signer should bind instead).
+    keeps `any` fail-closed as codes are added.
+  - Microsoft,
+    [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
+    (ms.date 2018-09-30, updated 2026-04-20, read 2026-12-01): "When you
+    sign a bundle (.msixbundle or .appxbundle), SignTool recursively signs
+    all packages contained within the bundle." It states no rule binding a
+    bundle's packages to its signer, and nothing for a package or bundle
+    with more than one signature, so the references decide. Read at their
+    commits from GitHub, as no local clone was present: relic 02c54d58
+    `lib/signappx/bundle.go` `verifyBundle` verifies each embedded package
+    and rejects it unless
+    `bytes.Equal(nestedSig.Signature.Certificate.Raw, sig.Signature.Certificate.Raw)`,
+    the one signer certificate of each side, which `all` follows; jsign
+    cf5d2ce `APPXFile.java` and osslsigncode 04c9aa7e `appx.c` verify no
+    embedded package. relic reads no nested signature, so binding under
+    `any` through a nested signer departs from it and accepts more: the
+    owner chose this (PR #143, 2026-12-01, option B), keeping the primaries
+    under `all`.
+  - Written argument for `any`: a member binds only through a certificate
+    whose signature verified completely on both sides, under the same
+    options, so no signature that failed on either side, and no
+    certificate merely present on both, can bind it. Each such signature
+    already passed every check a primary passes under `all`, the
+    certificate's subject matching both manifests' Publisher among them.
+- **Note:** PR #146 (POLICY-T003) changed the bundle binding under `any`:
+  it compared the first verified signature of each side, so a bundle whose
+  primary failed (certificate A) and whose nested signature verified (B)
+  rejected a member whose A and B both verified as `appx_publisher_mismatch`;
+  now B binds. The binding under `all` and the entry's other statements did
+  not change; they were Observed until the owner decided this point, and the
+  entry is Decided with it (POLICY-T006 asks whether to split them out).
+  Which certificates the error's details name is a diagnostic, documented
+  in [appx.md](appx.md#bundles), not pinned here.
 - **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
   `an_untyped_integrity_error_fails_the_file_under_any` and
   `set_aside_signers_are_charged_to_the_signer_budget` in
   `engine/src/tests/signature_policy.rs`;
-  `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`.
+  `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`;
+  `a_bundle_member_binds_through_a_signer_verified_on_both_sides` and, for
+  `signatures` holding only verified signatures,
+  `any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports`
+  in `tests/cli/signature_policy.rs`.
 
 ## Tier 3: result diagnostics
 

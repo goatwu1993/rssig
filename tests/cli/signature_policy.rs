@@ -156,7 +156,7 @@ fn a_failing_any_reports_the_primarys_error_with_every_outcome() {
 }
 
 /// A bundle member applies the policy to its own signatures and reports its
-/// own outcomes; the bundle binds it through its first verified signature.
+/// own outcomes; the bundle binds it through a signer verified on both sides.
 #[test]
 fn a_bundle_member_applies_the_policy_to_its_own_signatures() {
     let output = run_fixture(
@@ -188,6 +188,173 @@ fn a_bundle_member_applies_the_policy_to_its_own_signatures() {
         TRUSTED_CRL,
     ));
     assert_eq!(all.code, ErrorCode::InvalidSignature);
+    assert_eq!(all.details["bundle_package"], "neutral.appx");
+}
+
+/// POLICY-002: under `any` a bundle member binds to the bundle through any
+/// certificate that verified on both sides, compared by its SHA-256; under
+/// `all` through the two primaries. A certificate that appears on both sides
+/// but failed on one never binds.
+#[test]
+fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
+    let any = with(TRUSTED_CRL, &["--signatures", "any"]);
+    let members = |bundle: &rssig_engine::domain::VerificationBundle| {
+        bundle
+            .appx
+            .as_ref()
+            .unwrap()
+            .bundle_packages
+            .as_ref()
+            .unwrap()[0]
+            .verification
+            .signatures
+            .iter()
+            .map(|s| s.certificate_sha256.clone())
+            .collect::<Vec<_>>()
+    };
+    let signers = |bundle: &rssig_engine::domain::VerificationBundle| {
+        bundle
+            .signatures
+            .iter()
+            .map(|s| s.certificate_sha256.clone())
+            .collect::<Vec<_>>()
+    };
+    // The test publisher (A) signs `good.msixbundle`; the second certificate
+    // (B) has its subject and another key.
+    let a = run_fixture("good.msixbundle", &any).success().signatures[0]
+        .certificate_sha256
+        .clone();
+
+    // Bundle: A fails, B verifies. Member: A and B verify. B binds.
+    let output = run_fixture("policy-appxbundle-shared-nested-signer.msixbundle", &any);
+    expect_success(&output);
+    let bundle = output.success();
+    let b = signers(bundle)[0].clone();
+    assert_ne!(a, b);
+    assert_eq!(signers(bundle), std::slice::from_ref(&b));
+    assert!(!bundle.signature_outcomes[0].verified);
+    assert_eq!(members(bundle), [a.clone(), b.clone()]);
+    let all = failure(&run_fixture(
+        "policy-appxbundle-shared-nested-signer.msixbundle",
+        TRUSTED_CRL,
+    ));
+    assert_eq!(
+        (all.code, all.stage),
+        (ErrorCode::InvalidSignature, Stage::Cms)
+    );
+    assert!(!all.details.contains_key("bundle_package"));
+
+    // Bundle: A and B verify. Member: B alone. `any` binds through B; `all`
+    // compares the primaries, A and B, as before.
+    let output = run_fixture(
+        "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+        &any,
+    );
+    expect_success(&output);
+    let bundle = output.success();
+    assert_eq!(signers(bundle), [a.clone(), b.clone()]);
+    let der = |report: &rssig_engine::domain::SignatureReport| {
+        let hex = &report.certificate.der_hex;
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect::<Vec<u8>>()
+    };
+    let (a_der, b_der) = (der(&bundle.signatures[0]), der(&bundle.signatures[1]));
+    // Which of A and B each side's own signature (AppxSignature.p7x, primary
+    // and nested signatures with their certificates) carries, as the cases
+    // below assume: the failed or merely embedded certificate is there.
+    let carries = |input: &str| {
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(input),
+        )
+        .unwrap();
+        let bundle = rssig_engine::parse::Appx::parse(&bytes).unwrap();
+        let packages = bundle.bundle_packages().unwrap();
+        let member = rssig_engine::parse::Appx::parse(packages[0].bytes).unwrap();
+        let holds = |signature: &[u8]| {
+            [&a_der, &b_der].map(|cert| signature.windows(cert.len()).any(|w| w == cert.as_slice()))
+        };
+        (holds(bundle.signature()), holds(member.signature()))
+    };
+    for (input, bundle_carries, member_carries) in [
+        (
+            "policy-appxbundle-shared-nested-signer.msixbundle",
+            [true, true],
+            [true, true],
+        ),
+        (
+            "policy-appxbundle-other-signer.msixbundle",
+            [true, true],
+            [true, false],
+        ),
+        (
+            "policy-appxbundle-child-other-signer.msixbundle",
+            [true, false],
+            [true, true],
+        ),
+        (
+            "policy-appxbundle-member-signed-by-embedded-certificate.msixbundle",
+            [true, true],
+            [false, true],
+        ),
+    ] {
+        assert_eq!(carries(input), (bundle_carries, member_carries), "{input}");
+    }
+    assert_eq!(members(bundle), std::slice::from_ref(&b));
+    let all = failure(&run_fixture(
+        "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+        TRUSTED_CRL,
+    ));
+    assert_eq!(
+        (all.code, all.stage),
+        (ErrorCode::AppxPublisherMismatch, Stage::Appx)
+    );
+    assert_eq!(all.details["bundle_certificate_sha256"], a.as_str());
+    assert_eq!(all.details["package_certificate_sha256"], b.as_str());
+
+    // A appears on both sides but failed on one: in the bundle
+    // (`policy-appxbundle-other-signer`) or in the member
+    // (`policy-appxbundle-child-other-signer`); or B appears in the bundle
+    // only as an embedded certificate. Nothing binds.
+    for (input, bundle_signer, package_signer) in [
+        ("policy-appxbundle-other-signer.msixbundle", &b, &a),
+        ("policy-appxbundle-child-other-signer.msixbundle", &a, &b),
+        // B only embedded beside A's verified bundle signature.
+        (
+            "policy-appxbundle-member-signed-by-embedded-certificate.msixbundle",
+            &a,
+            &b,
+        ),
+    ] {
+        let error = failure(&run_fixture(input, &any));
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::AppxPublisherMismatch, Stage::Appx),
+            "{input}"
+        );
+        assert_eq!(error.details["file_name"], "neutral.appx", "{input}");
+        assert_eq!(
+            error.details["bundle_certificate_sha256"],
+            bundle_signer.as_str(),
+            "{input}"
+        );
+        assert_eq!(
+            error.details["package_certificate_sha256"],
+            package_signer.as_str(),
+            "{input}"
+        );
+    }
+    let all = failure(&run_fixture(
+        "policy-appxbundle-child-other-signer.msixbundle",
+        TRUSTED_CRL,
+    ));
+    assert_eq!(
+        (all.code, all.stage),
+        (ErrorCode::InvalidSignature, Stage::Cms)
+    );
     assert_eq!(all.details["bundle_package"], "neutral.appx");
 }
 

@@ -7,18 +7,35 @@ use crate::{appx::Appx, domain::*, format::Format};
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::{Context, Result};
 
+/// The verified signatures through which a bundle and its member bind
+/// (POLICY-002), or `None` when none verified. `signatures` holds only
+/// signatures that verified completely under the caller's options (path,
+/// revocation, timestamp and the AppX Publisher binding included), so a
+/// signature that failed on either side is never among them. Under `all`
+/// every signature verified and the first is the primary, which alone binds;
+/// under `any`, each binds.
+fn binding_signers(
+    signatures: &[SignatureReport],
+    policy: SignaturePolicy,
+) -> Option<&[SignatureReport]> {
+    match policy {
+        _ if signatures.is_empty() => None,
+        SignaturePolicy::All => Some(&signatures[..1]),
+        SignaturePolicy::Any => Some(signatures),
+    }
+}
+
 pub(super) fn verify_bundle(
     appx: &Appx<'_>,
     verification: &mut VerificationBundle,
     options: &VerifyOptions<'_>,
     budget: &Budget,
 ) -> Result<()> {
-    let bundle_signer = verification
-        .signatures
-        .first()
+    let bundle_signers = binding_signers(&verification.signatures, options.signatures)
         .context("bundle has no verified signing certificate")?
-        .certificate_sha256
-        .clone();
+        .iter()
+        .map(|signature| signature.certificate_sha256.clone())
+        .collect::<Vec<_>>();
     let packages = appx.bundle_packages().map_err(VerificationError::from)?;
     let mut package_reports = Vec::with_capacity(packages.len());
     for package in &packages {
@@ -88,21 +105,31 @@ pub(super) fn verify_bundle(
             .detail("bundle_package", &package.file_name)
             .into());
         }
-        let package_signer = package_verification
-            .signatures
-            .first()
+        let package_signers = binding_signers(&package_verification.signatures, options.signatures)
             .context("bundle package has no verified signing certificate")?;
-        if package_signer.certificate_sha256 != bundle_signer {
+        if !package_signers
+            .iter()
+            .any(|signer| bundle_signers.contains(&signer.certificate_sha256))
+        {
+            // The details name each side's first verified certificate: under
+            // `all` its primary.
             return Err(VerificationError::new(
                 ErrorCode::AppxPublisherMismatch,
                 Stage::Appx,
-                "bundle package and bundle use different signing certificates",
+                match options.signatures {
+                    SignaturePolicy::All => {
+                        "bundle package and bundle use different signing certificates"
+                    }
+                    SignaturePolicy::Any => {
+                        "bundle package and bundle share no verified signing certificate"
+                    }
+                },
             )
             .detail("file_name", &package.file_name)
-            .detail("bundle_certificate_sha256", &bundle_signer)
+            .detail("bundle_certificate_sha256", &bundle_signers[0])
             .detail(
                 "package_certificate_sha256",
-                &package_signer.certificate_sha256,
+                &package_signers[0].certificate_sha256,
             )
             .into());
         }

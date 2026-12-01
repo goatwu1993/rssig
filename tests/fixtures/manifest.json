@@ -12662,7 +12662,7 @@
       "license": "Apache-2.0",
       "cases": [
         "policy-001-all-rejects-a-bundle-signed-by-another-certificate-beside-a-bad-primary",
-        "policy-002-any-binds-a-bundle-member-to-the-bundles-first-verified-signer"
+        "policy-002-any-rejects-a-bundle-member-whose-shared-certificate-failed-in-the-bundle"
       ],
       "paired_good": "good.msixbundle"
     },
@@ -12678,6 +12678,58 @@
         "policy-002-all-requires-each-signer-of-a-primary-envelope"
       ],
       "paired_good": "good-pe64.exe"
+    },
+    {
+      "file": "policy-appxbundle-shared-nested-signer.msixbundle",
+      "sha256": "168d5e5f8683a84650b18a1b5dd03e039d3c7208ce48e38dddfbb6f03306d375",
+      "bytes": 8634,
+      "description": "POLICY-002 signature-policy fixture. Bundle primary signature with a changed signature value and a verifying nested signature by a second certificate with the test publisher's subject and another key; its one member's primary signature is by the test publisher and its nested signature by that second certificate, and both verify. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-001-all-rejects-a-bundle-with-a-bad-primary-whose-member-shares-its-nested-signer",
+        "policy-002-any-binds-a-bundle-member-through-a-nested-signer-verified-on-both-sides"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+      "sha256": "bac612b14dd81bed9290412685cd59b8cb4a54fe027f870ad179867d8d3927a6",
+      "bytes": 7314,
+      "description": "POLICY-002 signature-policy fixture. Bundle primary signature by the test publisher and a verifying nested signature by a second certificate with the test publisher's subject and another key; its one member is signed by that second certificate alone. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer",
+        "policy-002-any-binds-a-bundle-member-through-the-bundles-nested-signer"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "policy-appxbundle-child-other-signer.msixbundle",
+      "sha256": "ae1005a4f9d2480ffef2f3a8a3f0623f68b475630f833775becf92d3fa629224",
+      "bytes": 7314,
+      "description": "POLICY-001/POLICY-002 signature-policy fixture. Bundle signature by the test publisher; its one member's primary signature, by the test publisher, has a changed signature value and its nested signature, by a second certificate with the test publisher's subject and another key, verifies. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-001-all-rejects-a-bundle-member-whose-primary-fails-beside-another-signer",
+        "policy-002-any-rejects-a-bundle-member-whose-shared-certificate-failed-in-the-member"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "policy-appxbundle-member-signed-by-embedded-certificate.msixbundle",
+      "sha256": "3bb24694a348d4c0b4dfbafaf5c2efc7c1fe91649f626fc7c544b034fda5a3f7",
+      "bytes": 6414,
+      "description": "POLICY-002 signature-policy fixture. Bundle signature by the test publisher whose SignedData also embeds, without a signer, a second certificate with the test publisher's subject and another key; its one member is signed by that second certificate alone. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-rejects-a-bundle-member-signed-by-a-certificate-the-bundle-only-embeds",
+        "policy-002-any-rejects-a-bundle-member-signed-by-a-certificate-the-bundle-only-embeds"
+      ],
+      "paired_good": "good.msixbundle"
     }
   ]
 }
