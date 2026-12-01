@@ -5324,6 +5324,66 @@
       }
     },
     {
+      "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
+      "input": "msi-unsigned.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "msi",
+                "message": "no embedded MSI signature",
+                "causes": [
+                  "MSI container",
+                  "no embedded MSI signature"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-causes-keep-the-context-above-an-unsigned-msp",
+      "input": "msp-unsigned.msp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "msi",
+                "message": "no embedded MSI signature",
+                "causes": [
+                  "MSI container",
+                  "no embedded MSI signature"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cli-missing-root",
       "command": [
         "verify",

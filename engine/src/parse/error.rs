@@ -60,15 +60,34 @@ pub struct Error {
 }
 
 impl Error {
+    /// A parser error that is `inner` itself is returned as it is. One below
+    /// contexts stays in the chain, so those contexts stay in `{:#}`, the
+    /// sources and `causes`, and its kind stands in place of `kind`
+    /// (CLI-T007). Only anyhow contexts are looked through, not other errors'
+    /// sources (CLI-T010).
     pub(crate) fn new(kind: ErrorKind, inner: anyhow::Error) -> Self {
-        match inner.downcast::<Self>() {
-            Ok(error) => error,
-            Err(inner) => Self { kind, inner },
+        let kind = inner.downcast_ref::<Self>().map_or(kind, Self::kind);
+        if inner
+            .chain()
+            .next()
+            .is_some_and(<dyn error::Error>::is::<Self>)
+        {
+            // Nothing sits above it. The fallback keeps the chain whole as
+            // below; `an_outermost_nested_parser_error_is_returned_as_it_is`
+            // fails if it ever runs.
+            return inner
+                .downcast::<Self>()
+                .unwrap_or_else(|inner| Self { kind, inner });
         }
+        Self { kind, inner }
     }
 
     /// The unsupported RDP signscope entry, when that caused this error.
     pub fn rdp_scope_entry(&self) -> Option<&str> {
+        // A nested parser error's kind is this error's, so its entry is too.
+        if let Some(nested) = self.inner.downcast_ref::<Self>() {
+            return nested.rdp_scope_entry();
+        }
         self.inner
             .downcast_ref::<super::rdp::UnsupportedScope>()
             .map(|e| e.entry.as_str())
@@ -111,7 +130,8 @@ impl ErrorKind {
 
 /// `{}` names what failed from the typed kind; `{:#}` adds the whole causal
 /// chain. `source()` is that chain, so a reporter walking sources prints each
-/// cause once.
+/// cause once. A nested parser error under contexts is a cause with its own
+/// summary, which repeats this one (CLI-T011).
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.kind.summary())?;
@@ -201,5 +221,54 @@ mod tests {
             assert_eq!(chain, format!("{summary}: outer context: leaf cause"));
             crate::assert_causes_once(&error, &chain);
         }
+    }
+
+    /// A parser error under a context stays in the chain, so the context is
+    /// kept in `{:#}` and in the sources, and the nested error's kind decides
+    /// (CLI-T007). Both parser layers print that kind's summary, so it
+    /// appears twice (CLI-T011).
+    #[test]
+    fn a_context_above_a_nested_parser_error_is_kept() {
+        let nested = Error::new(ErrorKind::UnsignedMsi, anyhow::anyhow!("leaf"));
+        let error = Error::new(
+            ErrorKind::InvalidMsi,
+            anyhow::Error::from(nested).context("container"),
+        );
+        assert_eq!(error.kind(), ErrorKind::UnsignedMsi);
+        assert_eq!(error.to_string(), "unsigned MSI/MSP");
+        let chain = format!("{error:#}");
+        assert_eq!(chain, "unsigned MSI/MSP: container: unsigned MSI/MSP: leaf");
+        crate::assert_causes_once(&error, &chain);
+    }
+
+    /// A parser error that is the outermost entry has nothing above it to
+    /// keep, so it is returned as it is and its summary is not repeated.
+    #[test]
+    fn an_outermost_nested_parser_error_is_returned_as_it_is() {
+        let nested = Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!("leaf"));
+        let error = Error::new(ErrorKind::InvalidCab, nested.into());
+        assert_eq!(error.kind(), ErrorKind::UnsignedCab);
+        let chain = format!("{error:#}");
+        assert_eq!(chain, "unsigned CAB: leaf");
+        crate::assert_causes_once(&error, &chain);
+    }
+
+    /// The unsupported signscope entry of a nested parser error under a
+    /// context is still found, since that error's kind decides.
+    #[test]
+    fn a_context_above_a_nested_scope_error_keeps_its_entry() {
+        let nested = Error::new(
+            ErrorKind::UnsupportedRdpScope,
+            crate::parse::rdp::UnsupportedScope {
+                entry: "Bogus Setting".into(),
+            }
+            .into(),
+        );
+        let error = Error::new(
+            ErrorKind::InvalidRdp,
+            anyhow::Error::from(nested).context("signscope"),
+        );
+        assert_eq!(error.kind(), ErrorKind::UnsupportedRdpScope);
+        assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
     }
 }
