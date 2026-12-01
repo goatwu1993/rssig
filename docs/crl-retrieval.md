@@ -27,7 +27,7 @@ page links to them instead of restating them.
 | What a source is asked, and what its answer means | [CRL-030](crl.md#crl-030-a-partition-for-another-point-is-no-evidence), [CRL-033](crl.md#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl), [CRL-034](crl.md#crl-034-a-source-answering-by-certificate-leaves-no-per-point-failures), [CRL-048](crl.md#crl-048-a-crl-from-a-source-is-evidence-only-when-verification-authenticates-it), [CRL-050](crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources) |
 | The built-in source and its limits | [CRL-037](crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch), [CRL-038](crl.md#crl-038-a-uri-that-is-not-an-absolute-url-is-never-offered-to-a-source), [CRL-039](crl.md#crl-039-fetch-limits-bound-one-verification), [CRL-045](crl.md#crl-045-a-retrieved-crl-over-the-size-cap-is-never-evidence), [CRL-046](crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit) |
 | Order of `crl_retrieval.failures` | [CRL-049](crl.md#crl-049-retrieval-failures-are-reported-in-a-fixed-order) |
-| What a failure or artifact naming a URL outside the request records, a body naming none, and the `final_url` of a body built by `fetch_each` | [CRL-055](crl.md#crl-055-a-url-outside-the-request-is-never-recorded-and-a-body-naming-no-url-keeps-no-redirect-target) |
+| What a failure or artifact naming a URL outside the request records, which spelling of a point it records (a withheld one as listed), a body naming none, and the `final_url` of a body built by `fetch_each` | [CRL-055](crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url) |
 
 1. Verify with revocation required, against the supplied CRLs. The path is
    always built first, so integrity and trust failures end the run before
@@ -135,8 +135,9 @@ page links to them instead of restating them.
    the answer adds a full CRL (no issuingDistributionPoint), verification
    runs again before anything else is asked: its name and syntax do not
    establish authority or freshness, so only verification can tell which of
-   the issuer's certificates it covers. A body whose URL is withheld from
-   the report is not an answer by certificate.
+   the issuer's certificates it covers. A body naming a URL, one outside the
+   request or a spelling of a point that fails screening included, is not an
+   answer by certificate.
    A certificate whose issuer was already asked about is still asked: the
    engine keeps no record of issuers, and a source that stores CRLs by issuer
    answers the repeat itself (CRL-033). A list that is present but empty (a certificate the
@@ -281,7 +282,8 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   `CrlSourceError` for the whole request. A body or failure naming a URL
   answers the listed point it equals once both are normalized as URLs (the
   WHATWG serialization of the `url` crate), so a source may report the
-  normalized form; the report keeps the source's spelling. Every error carries one of the four
+  normalized form; the report keeps the source's spelling when it passes
+  screening, and otherwise records the point as listed (CRL-055). Every error carries one of the four
   kinds above (`CrlSourceErrorKind`), a message, an optional URL and optional
   details. A source never returns a trust verdict.
 - The engine applies no transport rule: every listed URI, of any scheme, is
@@ -422,18 +424,20 @@ Successful retrieval-mode bundles include optional `crl_retrieval.artifacts`:
 the `certificate_sha256` the source was asked about, the `url` it names, if
 any, the `final_url` (`url` unless a redirect changed it), the response
 `sha256`, and `bytes`. A `url` is recorded only when it normalizes to one of
-the request's points and passes screening, as the source spelled it (a source
+the request's points: as the source spelled it when that spelling passes
+screening, and otherwise as the point is listed, never as given (a source
 built on `fetch_each` reports each body under the point as listed, and
 another URL its closure named, such as a mirror, as its `final_url` when the
 closure set no `final_url`, the URL passes screening and it does not
-normalize to the point, CRL-055). A `final_url`
-is absent when the body names no `url` or one outside the request, when
-the target the source reported is not fit to record, and when the `url` is
-withheld and no target was reported. An artifact
-without a `url` may be an answer by certificate, a body whose URL was
-withheld, or one naming a URL outside the request (CRL-055): the report tells
-them apart only when a withheld URL's body keeps a `final_url`, which the
-others never carry.
+normalize to the point, CRL-055). A failure the source names by a spelling of a
+point that fails screening is recorded under the point as listed too. A `final_url`
+is absent when the body names no `url` or one outside the request, and when
+the target the source reported is not fit to record; a target that is a
+withheld spelling of the body's own point is no redirect and is recorded as
+`url`. An artifact
+without a `url` is a body naming no URL (an answer by certificate when it
+loaded a CRL of the issuer, CRL-034) or one naming a URL outside the request
+(CRL-055); neither carries a `final_url`.
 The list can be empty when supplied artifacts cover every selected issuer.
 These are retrieval provenance fields, not individual CRL verification verdicts.
 Existing CRL reports retain `role: "supplied"`; full chain revocation remains

@@ -275,7 +275,7 @@ they pin or what they check, never after a task.
   and reindex if the refusal is an acceptance pin. The `crl-037-fetch-*`
   cases (CRL-T055) pin that result and a verified one under CRL-037.
   From CRL-T018.
-- [ ] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. A spelling that normalizes to a point but fails screening (a trailing tab or space) answers the point, yet its failure or rejected body is recorded without a URL, so the point has no entry of its own, and a rejected body is counted with the engine's entries about no point (`"about": "no point"`), where one under a URL outside the request is about points since CRL-T049.
+- [x] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. Done ([PR #141](https://github.com/goatwu1993/rssig/pull/141)); [CRL-055](docs/crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url).
 - [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-055's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
 - [x] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. Done ([PR #132](https://github.com/goatwu1993/rssig/pull/132)).
@@ -287,7 +287,7 @@ they pin or what they check, never after a task.
   Record it as it is first, as the held refused body is (found in PR #121 review).
 - [x] **CRL-T063** fix: Treat a CRL that marks its cRLNumber critical as unusable. Done ([PR #130](https://github.com/goatwu1993/rssig/pull/130)); [CRL-052](docs/crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable).
 - [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-055's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
-- [x] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. Done ([PR #136](https://github.com/goatwu1993/rssig/pull/136)); [CRL-055](docs/crl.md#crl-055-a-url-outside-the-request-is-never-recorded-and-a-body-naming-no-url-keeps-no-redirect-target).
+- [x] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. Done ([PR #136](https://github.com/goatwu1993/rssig/pull/136)); [CRL-055](docs/crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url).
 - [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
   webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
   (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
@@ -326,12 +326,15 @@ they pin or what they check, never after a task.
   Decided CRL-018. Since CRL-T071 a configured root reaches it (found in the
   review of PR #135).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): stop offering such a certificate to a source; report `invalid_key_usage` instead of `revocation_unknown` (changes Decided CRL-018).
-- [ ] **CRL-T073** docs: Give the screening of a URL or redirect target a source returns an entry.
-  A returned `url` or `final_url` with credentials, whitespace or control
-  characters is withheld from the report (`hygienic_url`), as
-  docs/crl-retrieval.md and docs/library.md say, but no CRL- entry pins it:
-  CRL-038 screens listed URIs before a source sees them, and CRL-055 covers
-  only URLs outside the request. Relates to CRL-T057 (found in PR #136 review).
+- [ ] **CRL-T073** docs: Give the screening of a redirect target a source returns an entry.
+  A returned `final_url` with credentials, whitespace or control characters
+  that is not a spelling of the body's own point (CRL-055 records that one
+  as `url`), one naming another listed point included, is withheld from the
+  report (`hygienic_url`), as docs/crl-retrieval.md and
+  docs/library.md say, but no CRL- entry pins it: CRL-038 screens listed URIs
+  before a source sees them, and CRL-055 covers a returned `url` (outside the
+  request, or since CRL-T057 a point's spelling that fails screening,
+  recorded as listed) (found in PR #136 review).
 - [ ] **CRL-T074** test: Pin the two conditions under which `fetch_each` keeps a closure's other `url` as a body's `final_url`.
   `fetched_from` drops it when it is a spelling of the point itself or fails
   `hygienic_url`, as CRL-055 says, but
@@ -344,6 +347,27 @@ they pin or what they check, never after a task.
   closure names listed point B is recorded with `final_url` B beside B's own
   entry, which CRL-055 rejects for a body naming no URL (found in PR #136
   review).
+- [ ] **CRL-T080** refactor: Reindex the case that names a point by its normalized URL under CRL-055.
+  `crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it`
+  pins which spelling a failure is recorded under, the question CRL-055 has
+  answered since CRL-T057, while it names CRL-026 (the outcome kinds); move
+  and rename it, with its guard test, in a reindex PR (the agent's call
+  before 1.0, AGENTS.md "Pre-1.0 flow"; found in PR #141 review).
+- [ ] **CRL-T082** fix: Decide whether a clean redirect target that respells the body's own point is a redirect.
+  A body naming point P that reports `final_url` as another clean spelling of
+  P (an upper-case host, an explicit default port) keeps that target as
+  given, so `final_url` differs from `url` without a redirect, while a
+  withheld spelling of P is recorded as `url` (CRL-055, CRL-T057). Record it
+  as `url` too, or keep it (found in PR #141 review).
+- [ ] **CRL-T081** fix: Keep a spelling of a point that the URL parser rewrites but screening passes out of the report.
+  `Url::parse` maps the host with IDNA, which drops format characters such as
+  U+00AD and U+200B and folds fullwidth letters, and it drops an empty
+  userinfo (`http://:@host/...`) and reads backslashes as separators, so a
+  returned `url` carrying them names a listed point and passes `hygienic_url`
+  (it screens control and whitespace characters and non-empty credentials):
+  the report records a spelling that looks like the point but differs byte
+  for byte. Record such a spelling as the point as listed, or screen it out
+  (found in PR #141 review; predates CRL-T057).
 
 ### POLICY
 

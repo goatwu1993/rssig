@@ -1507,6 +1507,65 @@ fn specification_a_point_named_by_its_normalized_url_is_spelled_otherwise() {
     }
 }
 
+/// The CRL-055 cases that name their point by a withheld spelling test that
+/// only while the spelling differs from the listed one, normalizes to it and
+/// fails screening (whitespace or a control character): spelled cleanly, the
+/// entry would be recorded under the listed point anyway and the cases would
+/// pass without testing CRL-T057. Each expects every entry under the point
+/// as listed, and runs clean.
+#[test]
+fn specification_a_point_named_by_a_withheld_spelling_fails_screening() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let prefix = Path::new(&suite.fixtures);
+    let listed = "http://crl.example.invalid/test.crl";
+    for id in [
+        "crl-055-a-failure-naming-the-point-by-a-withheld-spelling-is-recorded-under-it-as-listed",
+        "crl-055-a-body-naming-the-point-by-a-withheld-spelling-is-recorded-under-it-as-listed",
+    ] {
+        let case = suite.cases.iter().find(|c| c.id == id).unwrap();
+        let answers = case.crl_certificate_responses.as_ref().unwrap();
+        let Some(spec_suite::CertificateAnswer::Scripted(script)) = answers.values().next() else {
+            panic!("{id} scripts its answer");
+        };
+        let urls: Vec<&str> = script
+            .failures
+            .iter()
+            .flatten()
+            .filter_map(|f| f.url.as_deref())
+            .chain(
+                script
+                    .crls
+                    .iter()
+                    .flatten()
+                    .filter_map(|c| c.url.as_deref()),
+            )
+            .collect();
+        assert_eq!(urls.len(), 1, "{id}: {urls:?}");
+        assert_ne!(urls[0], listed, "{id}");
+        assert!(names_a_listed_point(urls[0], &[listed.to_owned()]), "{id}");
+        assert!(
+            urls[0].chars().any(|c| c.is_whitespace() || c.is_control()),
+            "{id}: {:?}",
+            urls[0]
+        );
+        let retrieval =
+            &case.expect.json.as_ref().unwrap()["results"][0]["error"]["details"]["crl_retrieval"];
+        let expected: Vec<&Value> = ["failures", "artifacts"]
+            .iter()
+            .filter_map(|list| retrieval[list].as_array())
+            .flatten()
+            .collect();
+        assert!(!expected.is_empty(), "{id}");
+        for entry in expected {
+            assert_eq!(entry["url"], listed, "{id}: {entry}");
+        }
+        let result = execute(case, &parent, &fixtures, prefix);
+        assert!(result.failures.is_empty(), "{id}: {:?}", result.failures);
+    }
+}
+
 /// The per-body limit is stated twice, in the schema and in the runner.
 #[test]
 fn specification_the_schema_and_the_runner_agree_on_the_pad_to_limit() {

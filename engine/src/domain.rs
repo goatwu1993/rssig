@@ -645,18 +645,19 @@ pub struct CrlRetrievalArtifact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub certificate_sha256: Option<String>,
     /// Where the source obtained it, when from a URL that normalizes to one
-    /// of the request's points and passes screening, as the source spelled
-    /// it (`fetch_each` spells it as listed); a URL outside the request is
-    /// not recorded (CRL-055).
+    /// of the request's points: as the source spelled it when that spelling
+    /// passes screening, otherwise as the point is listed (`fetch_each`
+    /// always spells it as listed); a URL outside the request is not
+    /// recorded (CRL-055).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// Where it actually came from: `url` unless a redirect, or the source's
     /// own choice such as a mirror, changed it. Absent when the source named
     /// no `url` (a mirror it chose for such a body too) or one outside the
-    /// request (CRL-055), when the target it
-    /// reported fails screening (credentials, whitespace or control
-    /// characters), and when `url` itself fails screening and no target was
-    /// reported.
+    /// request (CRL-055), and when the target it reported fails screening
+    /// (credentials, whitespace or control characters), unless it is a
+    /// withheld spelling of `url`'s own point: then it is no redirect and is
+    /// recorded as `url` (CRL-055).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_url: Option<String>,
     pub sha256: String,
@@ -717,6 +718,9 @@ pub struct CrlRetrievalFailure {
     pub problem: Box<ProblemDetails>,
     /// SHA-256 of the certificate that lists the point.
     pub certificate_sha256: String,
+    /// The point the entry is about: as the source spelled it when that
+    /// spelling passes screening, otherwise the point as listed; absent for
+    /// an entry about no point or about a URL outside the request (CRL-055).
     pub url: Option<String>,
     pub code: ErrorCode,
     pub stage: Stage,
