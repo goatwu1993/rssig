@@ -7182,7 +7182,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-bad-ca-critical"
@@ -7198,7 +7198,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-bad-ca-critical-sct"
@@ -7214,7 +7214,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-bc",
@@ -7232,7 +7232,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-ku",
@@ -7249,7 +7249,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-eku",
@@ -7266,7 +7266,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-san"
@@ -7282,7 +7282,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-nc"
@@ -7298,7 +7298,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-crldp"
@@ -7314,7 +7314,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-ski",
@@ -7331,7 +7331,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-malformed-aki"
@@ -7347,7 +7347,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-bc",
@@ -7364,7 +7364,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-san-not-a-sequence"
@@ -7380,7 +7380,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-ku",
@@ -7397,7 +7397,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-eku",
@@ -7414,7 +7414,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-san"
@@ -7430,7 +7430,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-nc"
@@ -7446,7 +7446,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-crldp"
@@ -7462,7 +7462,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-ski",
@@ -7480,7 +7480,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-malformed-aki"
@@ -7496,7 +7496,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-good-ca-malformed-first",
@@ -7513,7 +7513,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-ca-ku-and-malformed-reports-the-extension"
@@ -7529,7 +7529,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-good-ca-malformed-bc-first"
@@ -7545,7 +7545,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-leaf-san-non-ascii"
@@ -7561,7 +7561,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-013-bad-unrelated-malformed-issuer-is-not-blamed"
@@ -7577,7 +7577,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-leaf-repeated-ski",
@@ -7594,7 +7594,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-leaf-repeated-eku",
@@ -7611,7 +7611,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-leaf-repeated-unfamiliar"
@@ -7627,7 +7627,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-ca-repeated-ski"
@@ -7643,7 +7643,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-ca-repeated-bc",
@@ -7660,7 +7660,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-ca-repeated-san"
@@ -7676,7 +7676,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-good-ca-repeated-san-first",
@@ -7693,7 +7693,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45, 47, 48; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-bad-unrelated-repeated-issuer-fails-in-webpki"
@@ -7709,7 +7709,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-leaf-repeated-and-malformed-reports-the-repeat"
@@ -7725,7 +7725,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-bad-ca-repeated-and-malformed-reports-the-repeat"
@@ -7741,7 +7741,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-014-good-ca-repeated-first",
@@ -7758,7 +7758,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-007-bad-ca-eku"
@@ -7774,7 +7774,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-bad-ca-false"
@@ -7790,7 +7790,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-029-fetch-path-failing-key-usage-with-unusable-crl-keeps-the-crl-failure",
@@ -7809,7 +7809,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-bad-ca-missing-bc"
@@ -7825,7 +7825,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-001-bad-cross-untrusted"
@@ -7841,7 +7841,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-001-bad-cycle-reversed"
@@ -7857,7 +7857,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-001-bad-cycle"
@@ -7873,7 +7873,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-bad-leaf-ca"
@@ -7889,7 +7889,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-bad-leaf-critical"
@@ -7905,7 +7905,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-bad-leaf-critical-sct",
@@ -7922,7 +7922,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-bad-leaf-critical-no-eku-reports-the-extension"
@@ -7938,7 +7938,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-bad-leaf-critical-no-ds-reports-the-extension"
@@ -7954,7 +7954,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-007-bad-leaf-no-eku"
@@ -7970,7 +7970,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-bad-name-excluded"
@@ -7986,7 +7986,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-bad-name-outside"
@@ -8002,7 +8002,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-004-bad-pathlen"
@@ -8018,7 +8018,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-002-bad-wrong-key"
@@ -8034,7 +8034,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-basic",
@@ -8062,7 +8062,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-007-good-ca-good-eku"
@@ -8078,7 +8078,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-009-good-ca-ku-first"
@@ -8094,7 +8094,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-009-good-ca-ku-last"
@@ -8110,7 +8110,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-008-good-ca-no-ku"
@@ -8126,7 +8126,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-good-ca-noncritical"
@@ -8142,7 +8142,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
@@ -8165,7 +8165,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-007-self-issued-rollover-without-revocation-verifies",
@@ -8183,7 +8183,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-010-good-cross-last"
@@ -8199,7 +8199,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-010-good-cycle-escape-reversed"
@@ -8215,7 +8215,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-010-good-cycle-escape"
@@ -8231,7 +8231,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-leaf-no-bc"
@@ -8247,7 +8247,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-008-good-leaf-no-ku"
@@ -8263,7 +8263,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-good-leaf-noncritical"
@@ -8279,7 +8279,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-good-name-good"
@@ -8295,7 +8295,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-004-good-pathlen"
@@ -8311,7 +8311,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-good-root-name",
@@ -8329,7 +8329,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-002-good-wrong-key-first"
@@ -8345,7 +8345,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-002-good-wrong-key-last"
@@ -8361,7 +8361,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-007-good-ca-good-eku"
@@ -8377,7 +8377,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-008-good-ca-no-ku"
@@ -8393,7 +8393,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-good-ca-noncritical"
@@ -8409,7 +8409,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-good-name-good"
@@ -8425,7 +8425,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-010-good-cross-other-root"
@@ -8441,7 +8441,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-good-name-good",
@@ -8459,7 +8459,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
@@ -8549,7 +8549,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-basic",
@@ -8580,7 +8580,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-leaf-no-bc"
@@ -8596,7 +8596,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-008-good-leaf-no-ku"
@@ -8612,7 +8612,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-006-good-leaf-noncritical"
@@ -8628,7 +8628,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-basic",
@@ -8659,7 +8659,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-004-good-pathlen"
@@ -8675,7 +8675,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-basic",
@@ -8728,7 +8728,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
@@ -8750,7 +8750,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-good-root-name",
@@ -8767,7 +8767,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-005-bad-root-name"
@@ -8783,7 +8783,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-011-good-root-expired"
@@ -8799,7 +8799,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-011-good-root-profile"
@@ -8815,7 +8815,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-022-fetch-refreshes-the-path-with-an-expired-crl-beside-a-revoked-path",
@@ -8936,7 +8936,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
@@ -9063,7 +9063,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-012-good-root-selection"
@@ -9079,7 +9079,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-003-good-basic",
@@ -9132,7 +9132,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-008-self-issued-rollover-with-both-crls-is-rejected"
@@ -9148,7 +9148,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected"
@@ -9164,7 +9164,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
@@ -9181,7 +9181,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
@@ -9200,7 +9200,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
@@ -9217,7 +9217,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
@@ -9234,7 +9234,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "crl-007-self-issued-rollover-revoked-by-key-identified-crl-is-rejected"
@@ -9250,7 +9250,7 @@
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
         "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
         "license": "Apache-2.0",
-        "keys": "Public test-only P-256 constants [40..45; 32]; deterministic RustCrypto signatures. No external verifier or Windows oracle."
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
         "path-004-good-pathlen"
@@ -11109,8 +11109,13 @@
       "sha256": "68deb4f76146716589efed0ea8b5d36447653f3ffb30c95d3f62eb53893e1989",
       "bytes": 2200,
       "description": "CRL-T001: Inert PE signed by the PATH-T001 leaf; its issuer candidate has a critical KeyUsage with keyCertSign but not cRLSign, so the issuer's CRL (path-issuer.crl) cannot be used. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-ca-no-crl-sign"
       ]
@@ -11120,8 +11125,13 @@
       "sha256": "4fe6d2d91b24de6ad1202dfb8cf229f67e4e46131a1d371601df119580a0d674",
       "bytes": 2200,
       "description": "CRL-T001: Paired good PE; the issuer candidate's critical KeyUsage has keyCertSign and cRLSign. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-ca-crl-sign"
       ]
@@ -11131,8 +11141,13 @@
       "sha256": "d5f94de933b84101b3e6f29c2a37f25b1bdf6d16ce23c64c23de1dfc3c1081ab",
       "bytes": 2592,
       "description": "CRL-T001: Inert PE embedding both issuer candidates, the one without cRLSign first; path building must fall back to the candidate with cRLSign. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-ca-crl-sign-fallback"
       ]
@@ -11202,8 +11217,13 @@
       "sha256": "fb83f8902d84788e4a13c83e25f2974b28fec21a6288d1ee3a377e34a5e381f0",
       "bytes": 386,
       "description": "CRL-T001: Trust anchor with the PATH-T001 root's name and key whose critical KeyUsage has keyCertSign but not cRLSign. Configured anchors are keys, so CRLs it signs remain usable. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-015-root-no-crl-sign-accepted"
       ]
@@ -11213,8 +11233,13 @@
       "sha256": "fe672939a8507db27ac21072a8f14418f565ccebc2ae99cebb79408aa7fdff92",
       "bytes": 2248,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 leaf with its own serial (121) whose cRLDistributionPoints lists one fullName URI (http://crl.invalid/sec10-a.crl); issuer candidate is the PATH-T001 issuer. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-matching-idp",
         "crl-030-dp-other-idp-unknown",
@@ -11249,8 +11274,13 @@
       "sha256": "56bc91fce1fcde688ec42916496004e0234cd3db239bcc78b02660eb4eea6a7f",
       "bytes": 233,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint names http://crl.invalid/sec10-a.crl, the point the crl-leaf-crl-dp signer lists. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-matching-idp",
         "crl-dp-other-idp-first",
@@ -11280,8 +11310,13 @@
       "sha256": "f538f815d11ab48b72d20de0ce26f7e01225513b96e51448cea19be95a511fd7",
       "bytes": 258,
       "description": "CRL-T001: As crl-issuer-idp-match.crl, but revoking serial 121, which only the crl-leaf-crl-dp signer has. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-matching-idp-revoked",
         "crl-fetch-other-idp-fetched-revoked"
@@ -11292,8 +11327,13 @@
       "sha256": "2cefb7b9ee82b6378dc6eb750dca47522a1c62a301bc4c045d907790e33e9bb7",
       "bytes": 234,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint names http://crl.invalid/sec10-b.crl, a point the signer does not list; not authoritative for it. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-030-dp-other-idp-unknown",
         "crl-dp-other-idp-first",
@@ -11311,8 +11351,13 @@
       "sha256": "b2e3aaa8744c3beffca0da753bd46d65357cdc80ea1e052ffcb267023131d461",
       "bytes": 233,
       "description": "CRL-T001: Correctly signed CRL from the PATH-T001 issuer, expired, whose critical issuingDistributionPoint names http://crl.invalid/sec10-b.crl, a point the crl-leaf-crl-dp signer does not list. Not authoritative for that signer, so its age does not decide it. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-030-expired-partition-for-another-point-leaves-status-unknown",
         "crl-030-fetch-expired-partition-for-another-point-still-fetches"
@@ -11323,8 +11368,13 @@
       "sha256": "04ce40d26b3f3025fbfd306a13bf784f548106c6de37c915553a179ed3f7a050",
       "bytes": 256,
       "description": "CRL-T001: As crl-issuer-idp-other.crl, but revoking serial 121, which only the crl-leaf-crl-dp signer has. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
@@ -11336,8 +11386,13 @@
       "sha256": "2ff1d4c6d45a4f0414f5f9886273d3b5453a2ab22ebc919c891c3ebd640b8229",
       "bytes": 234,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint names HTTP://CRL.INVALID/sec10-a.crl, the signer's listed point with scheme and host in upper case; URIs are compared byte-exactly, so it is not authoritative. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-case-variant-idp-unknown"
       ]
@@ -11347,8 +11402,13 @@
       "sha256": "c477222bbc572a7b594eaaa6e2184161c638bc5f588ae73311c8d598b60c2269",
       "bytes": 2320,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose cRLDistributionPoints lists two points: one naming http://crl.invalid/sec10-c.crl and one naming both sec10-d.crl and sec10-e.crl; serial 122. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-multi-second-point-matches",
         "crl-dp-multi-unlisted-point-unknown",
@@ -11361,8 +11421,13 @@
       "sha256": "efb05fb4d9bcbd1ef50dd0b72e9eb53f45d9b2656d18b58e7aee6a67490f3289",
       "bytes": 2232,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose cRLDistributionPoints names only a dNSName (crl.invalid), not a URI; serial 123. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-dns-name-unknown",
         "crl-dp-dns-full-crl",
@@ -11374,8 +11439,13 @@
       "sha256": "48dcab237ebc87ef8b4cd96a9c046f120bddbddd6aeec4d56b8a5241a95419e1",
       "bytes": 2232,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose cRLDistributionPoints uses nameRelativeToCRLIssuer (CN=sec10); serial 124. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-relative-idp-unsupported",
         "crl-dp-relative-expanded-name-unknown",
@@ -11387,8 +11457,13 @@
       "sha256": "7df2d2b0361704d66aa657967c0b4bb037bd95bc3098960e6db54e293a13b0be",
       "bytes": 2256,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose cRLDistributionPoints names http://crl.invalid/sec10-a.crl with a reasons field (keyCompromise); serial 125. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-reasons-point-unknown",
         "crl-dp-reasons-full-crl",
@@ -11400,8 +11475,13 @@
       "sha256": "25df07c6d83110ce0924c6f721324b6d36aad110ab6860c650f70b795297897d",
       "bytes": 2280,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose cRLDistributionPoints names http://crl.invalid/sec10-a.crl with a cRLIssuer (CN=SEC-06 upper); serial 126. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-crl-issuer-point-unknown",
         "crl-dp-crl-issuer-full-crl",
@@ -11413,8 +11493,13 @@
       "sha256": "e3fc096b982386c2cfb42ae25e7f14408327caf19a6cd9b6c9a16f256e959a45",
       "bytes": 2296,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 publisher variant (serial 127) whose cRLDistributionPoints lists a reason-partitioned point (http://crl.invalid/sec10-c.crl, keyCompromise) and then http://crl.invalid/sec10-a.crl as a plain point. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-014-leaf-crl-dp-mixed-full-crl",
         "crl-033-fetch-mixed-point-requests-plain-uri"
@@ -11425,8 +11510,13 @@
       "sha256": "0e6efbf1f5056074d3efab81f19183fb9f0f12a587b9c67712748a6a566a1421",
       "bytes": 2256,
       "description": "CRL-T001: Inert PE signed by a PATH-T001 publisher variant (serial 128) whose cRLDistributionPoints names https://crl.invalid/sec10-a.crl. The engine passes it to the CRL source; the built-in HTTP source refuses it. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-014-leaf-crl-dp-https-full-crl",
         "crl-023-fetch-source-is-asked-for-any-scheme",
@@ -11438,8 +11528,13 @@
       "sha256": "88efc22e200f6819c1be90582945da132e29712b1a922a1f72daa81b5ac8f2d8",
       "bytes": 2256,
       "description": "CRL-T001: Inert PE signed by the base PATH-T001 leaf; its issuer candidate is a PATH-T001 issuer variant (serial 110) whose cRLDistributionPoints names http://crl.invalid/sec10-issuer.crl. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-ca-crl-dp-ca-scope-covers-issuer",
         "crl-ca-crl-dp-user-scope-excludes-issuer",
@@ -11452,8 +11547,13 @@
       "sha256": "d6bc19962ae073701b65f095457ae87f347de994130c03145e35acdede113ed2",
       "bytes": 2312,
       "description": "CRL-T001: Inert PE signed by the crl-leaf-crl-dp signer (serial 121, cRLDistributionPoints names http://crl.invalid/sec10-a.crl); its issuer candidate is the PATH-T001 issuer variant (serial 110) whose cRLDistributionPoints names http://crl.invalid/sec10-issuer.crl, so both selected certificates list a point. Never execute. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-014-chain-crl-dp-full-crls",
         "crl-033-fetch-covered-signer-point-not-requested",
@@ -11471,8 +11571,13 @@
       "sha256": "fcb4a3647f3d2963ec145969d922ee933b745b10c155a7f95233823cda09fb15",
       "bytes": 2304,
       "description": "CRL-050 and CRL-051: Inert PE signed by the crl-leaf-crl-dp signer (serial 121, cRLDistributionPoints names http://crl.invalid/sec10-a.crl); its issuer candidate is the PATH-T001 issuer variant (serial 110) whose cRLDistributionPoints names the same http://crl.invalid/sec10-a.crl, so two certificates of two issuers (the PATH-T001 issuer and root) list one point. Never execute. The signer's certificate SHA-256 (as rssig re-encodes it) is 53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1 and its issuer certificate's is a8f2c1e6c33cad7e4fc99f4b85a85ce10436ee3ffc0091063b58c089fffb0975, the two hashes the cases name. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-050-a-point-left-unused-is-offered-for-a-certificate-of-another-issuer",
         "crl-050-a-certificate-whose-point-another-used-is-still-asked",
@@ -11485,8 +11590,13 @@
       "sha256": "993f0d528b7f965f097f756eab8a84756386d9a1f406140a7adc9236b73ea446",
       "bytes": 235,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint names http://crl.invalid/sec10-a.crl with onlyContainsUserCerts TRUE. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-user-scope-covers-signer",
         "crl-fetch-user-scope-idp-not-fetched"
@@ -11497,8 +11607,13 @@
       "sha256": "98c8265f27f3c639045eaa42f2be2012ee34e9ecef13052ad27a760300bc9cbf",
       "bytes": 235,
       "description": "CRL-T001: As crl-issuer-idp-match-user.crl, but with onlyContainsCACerts TRUE; not authoritative for an end-entity signer. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-ca-scope-excludes-signer",
         "crl-fetch-ca-scope-idp-fetches-listed-point",
@@ -11511,8 +11626,13 @@
       "sha256": "27c22f2761c99791430e03b1ca87f51c7183d52d1681a0927b8a408c1c85c848",
       "bytes": 266,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName lists http://crl.invalid/sec10-b.crl and then http://crl.invalid/sec10-a.crl. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-idp-second-name-matches"
       ]
@@ -11522,8 +11642,13 @@
       "sha256": "228cc78f5751145b4d5555106fcd1368459f5d3556c893b68f3fa817de3061c7",
       "bytes": 232,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint names http://crl.invalid/sec10-e.crl, the second name of the crl-leaf-crl-dp-multi signer's second point. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-multi-second-point-matches",
         "crl-033-fetch-bad-response-is-no-evidence-beside-another-point"
@@ -11534,8 +11659,13 @@
       "sha256": "da1f60f8471c913d5dd7612baeda84a6f02b56d54012a71d655a14ccc8963079",
       "bytes": 213,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is only a dNSName (crl.invalid). Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-dns-name-unknown",
         "crl-026-fetch-dns-name-point-denied"
@@ -11546,8 +11676,13 @@
       "sha256": "c86e2c5ba3f049aead69efaeb92ee4fefd482951f329cafa1124c9619ee93d76",
       "bytes": 214,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint uses nameRelativeToCRLIssuer (CN=sec10); unsupported, so it must fail closed. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-relative-idp-unsupported",
         "crl-partition-crl-relative-no-listed-point",
@@ -11560,8 +11695,13 @@
       "sha256": "7449402a8b071aae56f6adeadffe41afa351a7557dd1917c250c92c358705f6c",
       "bytes": 240,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 root whose critical issuingDistributionPoint names http://crl.invalid/sec10-issuer.crl with onlyContainsCACerts TRUE. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-ca-crl-dp-ca-scope-covers-issuer",
         "crl-fetch-ca-user-scope-idp-fetches-listed-point",
@@ -11574,8 +11714,13 @@
       "sha256": "4c3fb765004d20286ed6dca24d712b110fd4c17738b3b3a562bc010b2d11f20d",
       "bytes": 240,
       "description": "CRL-T001: As crl-path-root-idp-ca.crl, but with onlyContainsUserCerts TRUE; not authoritative for an intermediate. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-029-fetch-path-failing-key-usage-with-unusable-crl-keeps-the-crl-failure",
         "crl-ca-crl-dp-user-scope-excludes-issuer",
@@ -11588,8 +11733,13 @@
       "sha256": "9ecc7636c6365c1cce8f7920f5e8deda7602727e5930462531969824019284ab",
       "bytes": 204,
       "description": "CRL-T001: Correctly signed, fresh, full CRL from the PATH-T001 root (no issuingDistributionPoint) revoking serial 110, the PATH-T001 issuer certificate and its variants. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-029-fetch-path-failing-key-usage-with-revoked-issuer-is-revoked",
         "crl-revoked-issuer",
@@ -11605,8 +11755,13 @@
       "sha256": "fb97e26855f42eb9735347fcd8723e24e8b8343a8c2d3d5d4a7700ec5ba16e04",
       "bytes": 209,
       "description": "CRL-T001: Correctly signed, fresh, full CRL from the PATH-T001 other root (no issuingDistributionPoint) revoking serial 110, the cross certificate (the PATH-T001 issuer re-signed by the other root). Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
         "crl-022-fetch-refreshes-the-path-with-an-expired-crl-beside-a-revoked-path",
@@ -11623,8 +11778,13 @@
       "sha256": "3a82bed7c92c1a5bccf4763ae6352f5f2e79816c21b2e130cab6e354d57f7c4c",
       "bytes": 2960,
       "description": "CRL-T001 signed inert PE: the PATH-T001 signer with a cross certificate (the issuer re-signed by the other root) whose KeyUsage has cRLSign but lacks keyCertSign, embedded first, then the other root and the issuer. Its cross path fails the path checks whatever its CRLs say. Image, CMS, and certificate signatures are valid. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-027-cross-revoked-path-beside-path-failing-key-usage-is-revoked",
         "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage"
@@ -11635,8 +11795,13 @@
       "sha256": "2918f55141fe79bba16639cc2e642249b5701d4fd204b9c3747acd3a3e79bfdf",
       "bytes": 2968,
       "description": "CRL-T001 signed inert PE: the PATH-T001 signer with an expired cross certificate (the issuer re-signed by the other root, notAfter one second before 1800000000) embedded first, then the other root and the issuer. webpki's highest-ranked error comes from the expired path, while the issuer's path only lacks a root CRL. Image, CMS, and certificate signatures are valid. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-027-cross-expired-path-beside-path-without-crl-names-the-gap",
         "crl-017-fetch-completes-the-path-beside-an-expired-path"
@@ -11647,8 +11812,13 @@
       "sha256": "7abe814aef630857f23d5be49d7c2ca4d0b2e7f2d248283680f75aafcc26429d",
       "bytes": 244,
       "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is the directoryName CN=SEC-06 issuer, CN=sec10: what the crl-leaf-crl-dp-relative signer's issuer-relative name expands to under RFC 5280 6.3.3. Relative names are not expanded, so it is not authoritative. Deterministic public test keys.",
-      "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
-      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
       "cases": [
         "crl-dp-relative-expanded-name-unknown"
       ]

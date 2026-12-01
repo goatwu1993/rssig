@@ -47,8 +47,6 @@ Left from the PR #107 review, to do with this task:
 - `tests/fixtures/manifest.json` labels `bad-path-unrelated-repeated-issuer.exe`
   and `good-path-ca-repeated-san-first.exe` "PATH-014"; relabel the off-path
   outcome with the new entry.
-- The manifest entry of `bad-path-unrelated-malformed-issuer.exe` lists keys
-  `[40..45; 32]`, but its generator also uses 47 and 48.
 - The stranger and dangling certificates are built twice in
   `engine/src/tests/certificate_paths.rs` (PATH-013 and here); share a helper
   so the two fixtures stay comparable, and add a control without the defect

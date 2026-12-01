@@ -43,26 +43,34 @@ pub(super) fn manifest() -> serde_json::Value {
 }
 
 /// A manifest artifact's `file`, naming the artifact when it has none.
-fn file(artifact: &serde_json::Value) -> &str {
+pub(super) fn file(artifact: &serde_json::Value) -> &str {
     artifact["file"]
         .as_str()
         .unwrap_or_else(|| panic!("manifest artifact without a string file: {artifact}"))
 }
 
-/// The files `manifest` attributes to `generator` (`<source>::<test>`),
+/// The artifacts `manifest` attributes to `generator` (`<source>::<test>`),
 /// whether it names it at the top of an artifact or in its provenance.
-fn attributed_to(manifest: &serde_json::Value, generator: &str) -> BTreeSet<String> {
+pub(super) fn artifacts_of<'a>(
+    manifest: &'a serde_json::Value,
+    generator: &'a str,
+) -> impl Iterator<Item = &'a serde_json::Value> {
     manifest["artifacts"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|artifact| {
+        .filter(move |artifact| {
             let named = artifact["generator"]
                 .as_str()
                 .or_else(|| artifact["provenance"]["generator"].as_str());
             // A generator may be followed by whitespace and a note.
             named.and_then(|g| g.split_whitespace().next()) == Some(generator)
         })
+}
+
+/// The files `manifest` attributes to `generator`.
+fn attributed_to(manifest: &serde_json::Value, generator: &str) -> BTreeSet<String> {
+    artifacts_of(manifest, generator)
         .map(|artifact| file(artifact).to_owned())
         .collect()
 }
