@@ -92,78 +92,101 @@ pub(crate) fn verify_budget(
         Stage::Cms,
     )?;
     let mut signatures = Vec::new();
+    let mut outcomes = Vec::new();
     for si in &sd.signers {
-        budget.report(sd.certs.len() + 1)?;
-        budget.certificate_bytes(&sd.certs)?;
-        for choice in &sd.unverified_certificate_choices {
-            budget.decoded_bytes.charge(choice.der.len())?;
-        }
-        budget.signer()?;
-        budget.hash_bytes.charge(si.full.len())?;
-        budget.crypto.charge(1)?;
-        budget.hash_bytes.charge(rdp.canonical.len())?;
-        let signer = at(
-            sd.verify(*si, &rdp.canonical, options.allow_sha1),
-            ErrorCode::InvalidSignature,
-            Stage::Cms,
-        )?;
-        if signer.unsigned.iter().any(|(id, _)| id == cms::NESTED) {
-            return Err(VerificationError::new(
-                ErrorCode::MalformedCms,
+        // Every signer is a primary with no nested signatures, so it must
+        // verify on its own under either policy (POLICY-002).
+        let report = (|| -> Result<SignatureReport> {
+            budget.report(sd.certs.len() + 1)?;
+            budget.certificate_bytes(&sd.certs)?;
+            for choice in &sd.unverified_certificate_choices {
+                budget.decoded_bytes.charge(choice.der.len())?;
+            }
+            budget.signer()?;
+            budget.hash_bytes.charge(si.full.len())?;
+            budget.crypto.charge(1)?;
+            budget.hash_bytes.charge(rdp.canonical.len())?;
+            let signer = at(
+                sd.verify(*si, &rdp.canonical, options.allow_sha1),
+                ErrorCode::InvalidSignature,
                 Stage::Cms,
-                "nested RDP signatures are unsupported",
-            )
-            .into());
+            )?;
+            if signer.unsigned.iter().any(|(id, _)| id == cms::NESTED) {
+                return Err(VerificationError::new(
+                    ErrorCode::MalformedCms,
+                    Stage::Cms,
+                    "nested RDP signatures are unsupported",
+                )
+                .into());
+            }
+            let timestamp_verification = at(
+                verify_timestamp(&sd.certs, &signer, options, budget),
+                ErrorCode::InvalidTimestamp,
+                Stage::Timestamp,
+            )?;
+            let timestamp = timestamp_verification.as_ref().map(|t| t.signing_time);
+            let trust = if let Some(store) = options.trust {
+                Some(at(
+                    verify_trust(
+                        store,
+                        signer.cert,
+                        &sd.certs,
+                        timestamp_verification
+                            .as_ref()
+                            .map(crate::trust::SigningTime::of),
+                        options,
+                        budget,
+                    ),
+                    ErrorCode::CertificateChainInvalid,
+                    Stage::CertificateChain,
+                )?)
+            } else {
+                None
+            };
+            let certificate = CertificateReport::parse(signer.cert)?;
+            crate::verify::log_signer(budget, &certificate, timestamp, trust.as_ref());
+            Ok(SignatureReport {
+                unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
+                subject: certificate.subject.display.clone(),
+                digest_algorithm: format!("{:?}", signer.hash),
+                certificate_sha256: certificate.sha256.clone(),
+                timestamp,
+                chain_trusted: options.trust.is_some(),
+                revocation_checked: options.trust.is_some() && options.check_revocation,
+                nested_depth: 0,
+                certificate,
+                embedded_certificates: sd
+                    .certs
+                    .iter()
+                    .map(CertificateReport::parse)
+                    .collect::<Result<_>>()?,
+                image_digest: None,
+                package_digest: None,
+                script_digest: None,
+                extended_digest: None,
+                page_hashes: None,
+                trust,
+                timestamp_verification,
+            })
+        })();
+        match report {
+            Ok(report) => {
+                outcomes.push(SignatureOutcome {
+                    nested_depth: 0,
+                    parent: None,
+                    verified: true,
+                    error: None,
+                });
+                signatures.push(report);
+            }
+            Err(error) => {
+                return Err(crate::verify::primary_signer_failure(
+                    error,
+                    options.signatures,
+                    outcomes,
+                ));
+            }
         }
-        let timestamp_verification = at(
-            verify_timestamp(&sd.certs, &signer, options, budget),
-            ErrorCode::InvalidTimestamp,
-            Stage::Timestamp,
-        )?;
-        let timestamp = timestamp_verification.as_ref().map(|t| t.signing_time);
-        let trust = if let Some(store) = options.trust {
-            Some(at(
-                verify_trust(
-                    store,
-                    signer.cert,
-                    &sd.certs,
-                    timestamp_verification
-                        .as_ref()
-                        .map(crate::trust::SigningTime::of),
-                    options,
-                    budget,
-                ),
-                ErrorCode::CertificateChainInvalid,
-                Stage::CertificateChain,
-            )?)
-        } else {
-            None
-        };
-        let certificate = CertificateReport::parse(signer.cert)?;
-        crate::verify::log_signer(budget, &certificate, timestamp, trust.as_ref());
-        signatures.push(SignatureReport {
-            unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
-            subject: certificate.subject.display.clone(),
-            digest_algorithm: format!("{:?}", signer.hash),
-            certificate_sha256: certificate.sha256.clone(),
-            timestamp,
-            chain_trusted: options.trust.is_some(),
-            revocation_checked: options.trust.is_some() && options.check_revocation,
-            nested_depth: 0,
-            certificate,
-            embedded_certificates: sd
-                .certs
-                .iter()
-                .map(CertificateReport::parse)
-                .collect::<Result<_>>()?,
-            image_digest: None,
-            package_digest: None,
-            script_digest: None,
-            extended_digest: None,
-            page_hashes: None,
-            trust,
-            timestamp_verification,
-        });
     }
     budget.hash_bytes.charge(bytes.len())?;
     Ok(VerificationBundle {
@@ -171,6 +194,8 @@ pub(crate) fn verify_budget(
         format: "rdp_signed_settings".into(),
         validation_time: options.now,
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
+        signature_policy: options.signatures,
+        signature_outcomes: outcomes,
         signatures,
         rdp: Some(rdp.coverage),
         appx: None,
@@ -1267,6 +1292,7 @@ mod tests {
             check_revocation: true,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: crate::domain::SignaturePolicy::All,
         };
         let error = verify(&fixture("good-rdp-eku-retry-ca.rdp"), &options).unwrap_err();
         let error = error.downcast_ref::<VerificationError>().unwrap();
@@ -1283,6 +1309,7 @@ mod tests {
             check_revocation: true,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: crate::domain::SignaturePolicy::All,
         };
         for (name, usage) in [
             ("good.rdp", "1.3.6.1.5.5.7.3.3"),

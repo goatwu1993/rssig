@@ -12,6 +12,7 @@ fn parser_header_truncations_and_extreme_fields_do_not_panic() {
         check_revocation: false,
         allow_sha1: false,
         now: 1800000000,
+        signatures: rssig_engine::domain::SignaturePolicy::All,
     };
     let inputs: &[(&[u8], Verify)] = &[
         (

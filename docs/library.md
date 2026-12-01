@@ -89,7 +89,7 @@ DTDs and external entities remain forbidden.
 
 ```rust
 # #[cfg(all(feature = "appx", feature = "verify"))] {
-use rssig_engine::{parse::{Appx, BlockMap}, verify::{verify_parsed_appx, VerifyOptions}};
+use rssig_engine::{parse::{Appx, BlockMap}, verify::{verify_parsed_appx, SignaturePolicy, VerifyOptions}};
 # let bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/good.msix"));
 let package = Appx::parse(bytes)?;
 let xml = package.block_map_bytes()?;
@@ -97,6 +97,7 @@ let map = BlockMap::parse(&xml)?;
 assert!(!map.files().is_empty()); // Untrusted structure only.
 let options = VerifyOptions {
     trust: None, check_revocation: false, allow_sha1: false, now: 1800000000,
+    signatures: SignaturePolicy::All,
 };
 let report = verify_parsed_appx(&package, &options)?;
 assert!(!report.signatures[0].chain_trusted);
@@ -547,6 +548,45 @@ CLI integrity-only flags continue to conflict with roots, CRLs, and revocation
 flags. The existing `--no-revocation --crl` combination still loads supplied
 artifacts but does not claim that their revocation evidence was checked.
 
+## Signature policy (POLICY-001)
+
+`VerifyOptions::signatures` selects which of a file's signatures must verify.
+Every constructor sets `SignaturePolicy::All`: every primary and nested
+signature must verify, and the first failure in file order is the error.
+`SignaturePolicy::Any` accepts a primary signature when it, or one of its
+nested signatures, verifies completely; each signature is still checked with
+every rule (CMS-013), so this never accepts a signature that fails on its own.
+A primary envelope that does not parse, a container or format error and an
+exhausted budget fail the file under both. Each PE certificate-table entry and
+each bundle member applies the policy on its own.
+
+```rust
+# #[cfg(feature = "verify")] {
+use rssig_engine::verify::{SignaturePolicy, VerifyOptions};
+# let bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/policy-bad-primary-good-nested.exe"));
+let options = VerifyOptions {
+    signatures: SignaturePolicy::Any,
+    ..VerifyOptions::integrity_only(1800000000)
+};
+let report = rssig_engine::verify(bytes, &options)?;
+assert_eq!(report.signature_policy, SignaturePolicy::Any);
+assert!(!report.signature_outcomes[0].verified); // the primary failed
+assert_eq!(report.signatures[0].nested_depth, 1); // the nested one verified
+# }
+# Ok::<(), rssig_engine::VerificationError>(())
+```
+
+A `VerificationBundle` names the policy in `signature_policy` and lists every
+signature in `signature_outcomes`, in file order (a primary, then its nested
+signatures depth first): `nested_depth`, `parent` (the position of the
+signature that carries it, absent for a primary), `verified`, and the
+signature's own `error` when it failed. `signatures` holds the verified ones,
+in the same order. A `VerificationError` that is a signature's failure carries
+the same `signature_policy` and `signature_outcomes`; under `any` it is the
+primary's failure (POLICY-003). A fatal error carries neither, unless under
+`any` it follows a primary that failed alone: then the primary's failure is
+reported and the fatal error is only an outcome (POLICY-004).
+
 ## Ownership, reuse, and API stability (LIB-T008)
 
 Input bytes must remain alive and immutable for the lifetime of a parser view.
@@ -656,6 +696,20 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### Reports name the signature policy and every signature's outcome
+
+`VerifyOptions` has a new public field, `signatures: SignaturePolicy`; a
+struct literal must set it (`SignaturePolicy::All` keeps the earlier
+behavior), and the constructors set `All`. `VerificationBundle` gains
+`signature_policy` and `signature_outcomes`, and `VerificationError` gains the
+optional `signature_policy` and `signature_outcomes`, present when the error is
+a signature's failure (POLICY-004). Under `all` no verdict, code, stage,
+message, detail or cause moved; a failing signature's error now also lists the
+outcomes up to it. Under `any`, `signatures` holds only the verified
+signatures, so `signatures[0]` may be a nested one: read `nested_depth`, or
+`signature_outcomes`, rather than assuming the first entry is the primary
+(POLICY-T001).
 
 #### A parser error keeps the contexts above a nested parser error
 

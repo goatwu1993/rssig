@@ -33,8 +33,9 @@ page links to them instead of restating them.
    any request (`crl-011-fetch-untrusted-chain-requests-nothing`). That
    verification stops at the first signer without a CRL, so before the
    first request the whole input (every signature, nested signature,
-   timestamp and bundle member) is verified once without revocation; a
-   failure there is the result and nothing is asked
+   timestamp and bundle member, under `--signatures any` too) is verified
+   once without revocation; a failure there is the result and nothing is
+   asked
    (`crl-011-fetch-invalid-nested-signature-requests-nothing`). A good result,
    or any failure but `revocation_unknown`, is final, with the exceptions
    below (a revocation naming another path's gap, and an expired or

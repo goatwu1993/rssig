@@ -18,6 +18,7 @@ use crate::appx::Appx;
 #[cfg(feature = "msi")]
 use crate::msi::Msi;
 
+pub use crate::domain::SignaturePolicy;
 use crate::domain::*;
 use crate::{
     cab::Cab,
@@ -29,8 +30,8 @@ use crate::{
     wsh::{Kind, Wsh},
 };
 use anyhow::Result;
-pub(crate) use authenticode::log_signer;
 use authenticode::verify_container;
+pub(crate) use authenticode::{log_signer, primary_signer_failure};
 use budget::Budget;
 use container::Container;
 
@@ -46,6 +47,9 @@ pub struct VerifyOptions<'a> {
     pub allow_sha1: bool,
     /// Caller-supplied validation time in Unix seconds.
     pub now: u64,
+    /// Which of a file's signatures must verify (POLICY-001). Every
+    /// constructor selects [`SignaturePolicy::All`].
+    pub signatures: SignaturePolicy,
 }
 
 /// Explicit revocation policy for configured-root verification.
@@ -77,6 +81,7 @@ impl<'a> VerifyOptions<'a> {
             check_revocation: revocation == RevocationPolicy::Required,
             allow_sha1: false,
             now,
+            signatures: SignaturePolicy::All,
         }
     }
 
@@ -88,6 +93,7 @@ impl<'a> VerifyOptions<'a> {
             check_revocation: false,
             allow_sha1: false,
             now,
+            signatures: SignaturePolicy::All,
         }
     }
 }
@@ -206,6 +212,14 @@ pub(crate) fn logged(
         log.warn(
             Stage::Configuration,
             format_args!("SHA-1 content digests are permitted by policy"),
+        );
+    }
+    if options.signatures == SignaturePolicy::Any {
+        log.warn(
+            Stage::Configuration,
+            format_args!(
+                "signature policy `any`: a primary verifies through itself or one nested signature"
+            ),
         );
     }
     run()
@@ -442,7 +456,14 @@ pub(crate) fn verify_inner_budget(
         Format::Navx => Container::Navx(Navx::parse(bytes).map_err(VerificationError::from)?),
         Format::Cab => Container::Cab(Cab::parse(bytes).map_err(VerificationError::from)?),
     };
-    authenticode::verify_container_budget(bytes, options, format, container, budget)
+    authenticode::verify_container_budget(
+        bytes,
+        options,
+        format,
+        container,
+        budget,
+        authenticode::TOP_LEVEL,
+    )
 }
 
 /// Verify a parsed PE without reparsing its headers. All hashes, CMS signatures,
@@ -452,12 +473,13 @@ pub(crate) fn verify_inner_budget(
 /// cannot substitute altered bytes or caller-supplied verification assertions.
 ///
 /// ```
-/// use rssig_engine::{parse::Pe, verify::{VerifyOptions, verify_parsed_pe}};
+/// use rssig_engine::{parse::Pe, verify::{SignaturePolicy, VerifyOptions, verify_parsed_pe}};
 /// # let bytes = include_bytes!(concat!(concat!(env!("CARGO_MANIFEST_DIR"), "/.."), "/tests/fixtures/good-pe64.exe"));
 /// let pe = Pe::parse(bytes)?;
 /// // Explicit integrity-only policy. Supply a TrustStore for trusted verification.
 /// let options = VerifyOptions {
 ///     trust: None, check_revocation: false, allow_sha1: false, now: 1800000000,
+///     signatures: SignaturePolicy::All,
 /// };
 /// let report = verify_parsed_pe(pe, &options)?;
 /// assert!(!report.signatures[0].chain_trusted);

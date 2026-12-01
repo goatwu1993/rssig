@@ -17,7 +17,7 @@ section; a skeleton index has only the latter.
 | `ALG-` | [alg.md](alg.md) (skeleton) | Algorithm acceptance, SHA-1 opt-in |
 | `TRUST-` | [trust.md](trust.md) (skeleton) | Loading roots and CRLs |
 | `LIMIT-` | [limit.md](limit.md) (skeleton) | Verification budgets, nesting depth, host input limits |
-| `POLICY-` | [policy.md](policy.md) (skeleton) | Verification modes: trusted, integrity-only, no revocation |
+| `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy |
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
 | `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
@@ -54,7 +54,7 @@ The usual error codes are a hint, not the rule.
 | Is this algorithm acceptable here? | `ALG-` | `unsupported_algorithm`, `weak_algorithm` |
 | What becomes a configured root or CRL? | `TRUST-` | configuration errors (exit 2) for trust inputs |
 | When does rssig stop work? | `LIMIT-` | `resource_limit_exceeded` |
-| Which checks does this verification mode run? | `POLICY-` | results of integrity-only and no-revocation runs |
+| Which checks does this verification mode run? | `POLICY-` | results of integrity-only and no-revocation runs; which signatures must verify (`--signatures`) |
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |

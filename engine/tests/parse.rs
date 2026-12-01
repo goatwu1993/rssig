@@ -16,6 +16,7 @@ fn options() -> VerifyOptions<'static> {
         check_revocation: false,
         allow_sha1: false,
         now: 1800000000,
+        signatures: rssig_engine::domain::SignaturePolicy::All,
     }
 }
 

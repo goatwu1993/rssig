@@ -2,7 +2,7 @@
 use super::batch;
 use anyhow::{Context, Result, ensure};
 use rssig_engine::{
-    TrustStore, VerifyOptions,
+    SignaturePolicy, TrustStore, VerifyOptions,
     domain::{FileResult, FileSuccess},
 };
 use serde_json::Value;
@@ -10,6 +10,15 @@ use std::{
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
+
+/// `--signatures`: the CLI spelling of [`SignaturePolicy`] (POLICY-001).
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Signatures {
+    /// Every signature, primary and nested, must verify.
+    All,
+    /// Each primary must verify through itself or one of its nested signatures.
+    Any,
+}
 
 #[derive(clap::Args)]
 pub(super) struct Args {
@@ -37,6 +46,15 @@ pub(super) struct Args {
     /// Permit legacy SHA-1 CMS/image digests (not SHA-1 certificate chains).
     #[arg(long)]
     allow_sha1: bool,
+    /// Which signatures must verify: `all` (default) requires every primary
+    /// and nested signature; `any` requires each primary signature (each
+    /// signer of each certificate-table entry, each bundle member's) to verify
+    /// through itself or one of its nested signatures. A primary envelope
+    /// that cannot be parsed, container errors, the nesting and resource
+    /// limits, and errors with no code of their own still fail the file.
+    /// Reported in output.
+    #[arg(long, value_enum, default_value_t = Signatures::All)]
+    signatures: Signatures,
     /// Validation time as Unix seconds. Defaults to the current time.
     #[arg(long = "time")]
     at: Option<u64>,
@@ -60,6 +78,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         fetch_crls,
         no_revocation,
         allow_sha1,
+        signatures,
         at,
         json: _,
     } = args;
@@ -124,6 +143,10 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         )
     };
     options.allow_sha1 = allow_sha1;
+    options.signatures = match signatures {
+        Signatures::All => SignaturePolicy::All,
+        Signatures::Any => SignaturePolicy::Any,
+    };
     let mut http = crate::crl::HttpCrlSource::new();
     let source = source.unwrap_or(&mut http);
     batch::execute(

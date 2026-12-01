@@ -39,8 +39,15 @@ causes, without its summary). All of these causes are kept when the error is con
 does not contain. With no typed error in the chain, `causes` are every message
 in the chain and `message` joins them with `: `. An error built directly
 rather than converted, such as `read_failed` or a `crl_retrieval.failures`
-entry for a denied request or an undecodable body, has no causes. Consumers
-must ignore unknown extension members.
+entry for a denied request or an undecodable body, has no causes. An error
+that is one signature's failure also carries `signature_policy` and
+`signature_outcomes`, every signature checked with its own outcome
+([POLICY-004](policy.md#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none));
+a fatal error, such as a container error or an exhausted limit, carries
+neither, except under `any` when it follows a primary that failed with none of
+its nested signatures verified: then the error is that primary's failure, and
+the fatal error, `resource_limit_exceeded` say, appears only as the outcome of
+the signature it stopped. Consumers must ignore unknown extension members.
 
 The root document retains `schema_version`, `command`, `ok`, and `results`.
 Historical command-level JSON failures contain the full error in `error` and

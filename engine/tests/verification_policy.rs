@@ -61,3 +61,45 @@ fn integrity_only_is_explicit_and_cannot_claim_revocation() {
     let empty = TrustStore::default();
     assert!(rssig_engine::verify(FILE, &VerifyOptions::trusted(&empty, NOW)).is_err());
 }
+/// POLICY-001 through the library: every constructor selects `All`, and
+/// `Any` is a field the caller sets; the bundle names the policy it was
+/// verified under and every signature's outcome.
+#[test]
+fn constructors_require_every_signature_and_any_is_explicit() {
+    use rssig_engine::verify::SignaturePolicy;
+    let trust = TrustStore::default();
+    for options in [
+        VerifyOptions::integrity_only(NOW),
+        VerifyOptions::trusted(&trust, NOW),
+        VerifyOptions::trusted_with_revocation(&trust, NOW, RevocationPolicy::Disabled),
+    ] {
+        assert_eq!(options.signatures, SignaturePolicy::All);
+    }
+    assert_eq!(SignaturePolicy::default(), SignaturePolicy::All);
+    let file = include_bytes!("../../tests/fixtures/policy-bad-primary-good-nested.exe");
+    let all = VerifyOptions::integrity_only(NOW);
+    let error = rssig_engine::verify(file, &all).unwrap_err();
+    assert_eq!(
+        error.code,
+        rssig_engine::domain::ErrorCode::InvalidSignature
+    );
+    assert_eq!(error.signature_policy, Some(SignaturePolicy::All));
+    let any = VerifyOptions {
+        signatures: SignaturePolicy::Any,
+        ..VerifyOptions::integrity_only(NOW)
+    };
+    let report = rssig_engine::verify(file, &any).unwrap();
+    assert_eq!(report.signature_policy, SignaturePolicy::Any);
+    assert_eq!(report.signatures.len(), 1);
+    assert_eq!(report.signatures[0].nested_depth, 1);
+    let outcomes: Vec<_> = report
+        .signature_outcomes
+        .iter()
+        .map(|o| (o.nested_depth, o.parent, o.verified))
+        .collect();
+    assert_eq!(outcomes, [(0, None, false), (1, Some(0), true)]);
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(json["signature_policy"], "any");
+    assert!(json["signature_outcomes"][0].get("parent").is_none());
+    assert_eq!(json["signature_outcomes"][1]["parent"], 0);
+}

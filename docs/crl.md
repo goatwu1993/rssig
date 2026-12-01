@@ -218,6 +218,7 @@ Before the first request the whole input is verified once without revocation, so
 - **Sources:**
   - OpenSSL crypto/x509/x509_vfy.c:266-284 (verify_chain): build_chain, which requires a trust anchor, runs before check_revocation (:276), so no CRL is looked up for a chain that does not reach a trusted root.
   - Verifying the whole input (nested signatures, later signers, bundle members) before any request has no reference equivalent; it is a written privacy argument in docs/crl-retrieval.md: an input that cannot verify must not cause network requests.
+- **Note:** under `--signatures any` the rule is unchanged: a signature that `any` would set aside still stops the run before any request, and its failure is the result (`crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy` in `engine/src/tests/signature_policy.rs`). Whether it should is the owner question POLICY-T005.
 
 ## Tier 2: availability
 

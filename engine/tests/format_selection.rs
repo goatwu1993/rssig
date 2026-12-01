@@ -22,6 +22,7 @@ fn public_selection_preserves_magic_hints_and_explicit_dispatch() {
         check_revocation: false,
         allow_sha1: false,
         now: 1800000000,
+        signatures: rssig_engine::domain::SignaturePolicy::All,
     };
     assert!(rssig_engine::verify::verify_as(bytes, Format::Powershell, &options).is_ok());
     assert!(rssig_engine::verify::verify_as(bytes, Format::Pe, &options).is_err());
@@ -41,6 +42,7 @@ fn library_dispatch_uses_the_msi_family_without_a_filename() {
         check_revocation: true,
         allow_sha1: false,
         now: 1800000000,
+        signatures: rssig_engine::domain::SignaturePolicy::All,
     };
     let auto = rssig_engine::verify(bytes, &options).unwrap();
     let explicit = rssig_engine::verify_msi(bytes, &options).unwrap();

@@ -49,6 +49,9 @@ pub(super) fn verify_bundle(
             Format::Appx,
             Container::Appx(&nested),
             budget,
+            // As the conversion below, so a member's outcomes hold the
+            // errors the member reports.
+            (ErrorCode::InvalidAppx, Stage::Appx),
         )
         .map_err(|error| {
             VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx)

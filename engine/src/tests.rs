@@ -14,6 +14,7 @@ mod parser_boundaries;
 mod powershell_fixtures;
 mod psxml_fixtures;
 mod rdp_fixtures;
+mod signature_policy;
 mod signer_selection;
 mod signer_views;
 mod timestamp_structure;
@@ -311,6 +312,7 @@ fn opts(trust: Option<&TrustStore>, revocation: bool) -> VerifyOptions<'_> {
         check_revocation: revocation,
         allow_sha1: false,
         now: NOW,
+        signatures: crate::domain::SignaturePolicy::All,
     }
 }
 fn trust() -> TrustStore {
@@ -817,6 +819,7 @@ fn regenerate_cli_fixtures() {
     psxml_fixtures::write(&dir);
     rdp_fixtures::write(&dir);
     appx_fixtures::write(&dir);
+    signature_policy::write(&dir);
     wsh_fixtures::write(&dir);
     trust_loading::write(&dir);
 }

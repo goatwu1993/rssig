@@ -251,6 +251,7 @@ mod verification {
                     check_revocation: true,
                     allow_sha1: false,
                     now: 1_800_000_000,
+                    signatures: rssig_engine::domain::SignaturePolicy::All,
                 };
                 let actual = verify_parsed_msi(&mut package, &options).unwrap();
                 assert_eq!(
@@ -290,6 +291,7 @@ mod verification {
                     check_revocation: true,
                     allow_sha1: false,
                     now: 1_800_000_000,
+                    signatures: rssig_engine::domain::SignaturePolicy::All,
                 };
                 let actual = verify_parsed_appx(&package, &options).unwrap();
                 assert_eq!(
@@ -311,6 +313,7 @@ mod verification {
             check_revocation: false,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: rssig_engine::domain::SignaturePolicy::All,
         };
         for bytes in [
             include_bytes!("../../tests/fixtures/msi-independent-jsign.msi").as_slice(),
@@ -333,6 +336,7 @@ mod verification {
             check_revocation: false,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: rssig_engine::domain::SignaturePolicy::All,
         };
         for bytes in [
             include_bytes!("../../tests/fixtures/msi-bad-empty-extended.msi").as_slice(),

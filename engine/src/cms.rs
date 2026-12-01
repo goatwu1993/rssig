@@ -590,6 +590,30 @@ fn verify_signer_inner<'a, 'c>(
     })
 }
 
+/// The nested signatures (SpcNestedSignature values) in a SignerInfo's
+/// unsigned attributes, in attribute order, read without verifying the
+/// SignerInfo. Only the field framing and the attribute rules are shared
+/// with `verify_signer_inner` (CMS-009 included); its other structural
+/// checks, such as the version and the required signed attributes, are not
+/// applied, as they decide that signer's own failure and not whether its
+/// nested signatures are checked. An error means the unsigned attributes
+/// could not be read, so no nested signature can be found. POLICY-001 reads
+/// them here for a signature that failed, whose nested signatures `any`
+/// still checks.
+pub(crate) fn nested_signatures(signer: Node<'_>) -> Result<Vec<Node<'_>>> {
+    let si = crate::parse::signer::signer_fields(signer)?;
+    let has_attributes = si.get(3).is_some_and(|n| n.tag == 0xa0);
+    let fields = crate::parse::signer::signer_field_count(&si, has_attributes)?;
+    if si.len() != fields + 1 {
+        return Ok(Vec::new());
+    }
+    Ok(attributes(si[fields].expect(0xa1)?)?
+        .into_iter()
+        .filter(|(oid, _)| oid == NESTED)
+        .flat_map(|(_, values)| values)
+        .collect())
+}
+
 pub(crate) fn verify_countersigner<'a, 'c>(
     certificates: &'c [Certificate],
     signer: Node<'a>,

@@ -357,8 +357,9 @@ fn package(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
         bundle[8 + index * (4 + hash.digest(b"").len())] ^= 1;
     }
     let content = content(hash, &bundle, false);
-    let mut cms = if ["nested", "rfc3161", "countersignature", "timestamp-imprint"].contains(&fault)
-    {
+    let mut cms = if let Some(cms) = signature_policy::appx_cms(fault, &content) {
+        cms
+    } else if ["nested", "rfc3161", "countersignature", "timestamp-imprint"].contains(&fault) {
         let name = match fault {
             "nested" => "good-nested.exe",
             "rfc3161" => "good-rfc3161.exe",
@@ -404,8 +405,12 @@ fn package(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     zip(&p, z64, dd).0
 }
 
-fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
+pub(super) fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     let mut child = match fault {
+        // A child signed as the `policy-` package fault after the prefix.
+        f if f.starts_with("policy-child-") => {
+            package(dir, &f.replacen("policy-child-", "policy-", 1), hash)
+        }
         "rfc3161" | "countersignature" => package(dir, fault, hash),
         "child-timestamp" => package(dir, "timestamp-imprint", hash),
         "child-signature" => package(dir, "cms-signature", hash),
@@ -574,7 +579,9 @@ fn bundle(dir: &std::path::Path, fault: &str, hash: crypto::Hash) -> Vec<u8> {
         vec![],
         vec![],
     );
-    let cms = if ["rfc3161", "countersignature"].contains(&fault) {
+    let cms = if let Some(cms) = signature_policy::appx_cms(fault, &signed_content) {
+        cms
+    } else if ["rfc3161", "countersignature"].contains(&fault) {
         let name = if fault == "rfc3161" {
             "good-rfc3161.exe"
         } else {

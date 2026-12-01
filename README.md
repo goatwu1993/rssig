@@ -177,6 +177,10 @@ rssig verify application.exe --no-system-roots --roots roots.pem --no-revocation
 # Mathematical signature and image integrity; certificate trust is not claimed.
 rssig verify application.exe --integrity-only
 
+# Accept a dual-signed file when its primary or a nested signature verifies;
+# by default every signature must. The JSON names the policy and each outcome.
+rssig verify application.exe --crl issuer.crl --signatures any
+
 # MSI packages use the same trust and revocation policy.
 rssig verify installer.msi --no-system-roots --roots roots.pem --crl issuer.crl
 

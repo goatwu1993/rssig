@@ -19,7 +19,7 @@ use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use anyhow::{Context, Result};
 use core::time::Duration;
-use error::webpki_error;
+pub(crate) use error::webpki_error;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;

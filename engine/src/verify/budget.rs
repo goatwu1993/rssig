@@ -14,7 +14,7 @@ pub(crate) struct Counter {
     failed_requested: AtomicUsize,
 }
 impl Counter {
-    const fn new(name: &'static str, limit: usize) -> Self {
+    pub(crate) const fn new(name: &'static str, limit: usize) -> Self {
         Self {
             name,
             limit,

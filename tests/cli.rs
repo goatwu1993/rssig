@@ -39,6 +39,9 @@ mod package_parsing;
 #[path = "cli/policy.rs"]
 mod policy;
 
+#[path = "cli/signature_policy.rs"]
+mod signature_policy;
+
 #[path = "cli/budgets.rs"]
 mod budgets;
 
