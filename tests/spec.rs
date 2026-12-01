@@ -467,6 +467,66 @@ fn check_absent(pointers: &[String], actual: &Value, failures: &mut Vec<String>)
     }
 }
 
+/// Every error object in the output (one with a `code` or a `message`), a
+/// per-file error or a `crl_retrieval.failures` entry, has a `detail` equal
+/// to its `message`, as docs/problems.md states for emitted errors (CLI
+/// candidate rule `problem-detail`, CRL-T060). A command document's own
+/// `type`, `title` and `detail` carry no `code` and are not error objects.
+fn check_detail_is_message(actual: &Value, pointer: &str, failures: &mut Vec<String>) {
+    match actual {
+        Value::Object(object) => {
+            let detail = object.get("detail").and_then(Value::as_str);
+            if (object.contains_key("code") || object.contains_key("message"))
+                && (detail.is_none() || detail != object.get("message").and_then(Value::as_str))
+            {
+                failures.push(format!(
+                    "{pointer}: detail {:?} differs from message {:?}",
+                    object.get("detail"),
+                    object.get("message")
+                ));
+            }
+            for (key, value) in object {
+                let key = key.replace('~', "~0").replace('/', "~1");
+                check_detail_is_message(value, &format!("{pointer}/{key}"), failures);
+            }
+        }
+        Value::Array(items) => {
+            for (i, value) in items.iter().enumerate() {
+                check_detail_is_message(value, &format!("{pointer}/{i}"), failures);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A failed command document, or one with a root `detail`, repeats the
+/// Problem Details members of its `error`, or of its first failed input's
+/// (docs/problems.md).
+fn check_root_problem(actual: &Value, failures: &mut Vec<String>) {
+    let Some(root) = actual
+        .as_object()
+        .filter(|o| o.contains_key("detail") || o.get("ok") == Some(&Value::Bool(false)))
+    else {
+        return;
+    };
+    let error = root.get("error").or_else(|| {
+        root.get("results")?
+            .as_array()?
+            .iter()
+            .find(|r| r["ok"] == false)
+            .map(|r| &r["error"])
+    });
+    for member in ["type", "title", "detail"] {
+        let repeated = error.and_then(|e| e.get(member));
+        if repeated.is_none() || root.get(member) != repeated {
+            failures.push(format!(
+                "/{member}: root {:?} does not repeat the failed input's {repeated:?}",
+                root.get(member)
+            ));
+        }
+    }
+}
+
 fn argv(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> Vec<OsString> {
     let mut args = vec![OsString::from("rssig")];
     for argument in spec_suite::classify(case.command.iter().map(String::as_str), fixture_prefix) {
@@ -741,6 +801,8 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
             case.expect.exit_code
         ));
     }
+    check_detail_is_message(&output, "", &mut failures);
+    check_root_problem(&output, &mut failures);
     for (pointer, fragment) in &case.expect.contains {
         if !output
             .pointer(pointer)
@@ -902,6 +964,94 @@ fn specification_comparison_requires_exact_scalars_and_arrays() {
         &mut failures,
     );
     assert!(failures.is_empty());
+}
+
+#[test]
+fn specification_a_problem_whose_detail_differs_from_its_message_fails() {
+    let mut failures = Vec::new();
+    let failure = |detail: &str| {
+        serde_json::json!({
+            "type": "t", "code": "c", "detail": detail, "message": "not tried"
+        })
+    };
+    let output = serde_json::json!({
+        "error": failure("not tried"),
+        "results": [{"error": {"details": {"crl_retrieval": {"failures": [
+            failure("not tried"),
+            failure("CRL retrieval budget exhausted"),
+        ]}}}}],
+    });
+    check_detail_is_message(&output, "", &mut failures);
+    // A command document's own members are not an error object.
+    check_detail_is_message(
+        &serde_json::json!({"type": "t", "title": "x", "detail": "summary"}),
+        "",
+        &mut failures,
+    );
+    assert_eq!(
+        failures,
+        ["/results/0/error/details/crl_retrieval/failures/1: detail \
+             Some(String(\"CRL retrieval budget exhausted\")) differs from message \
+             Some(String(\"not tried\"))"]
+    );
+    // An error object without a message, without a detail or without
+    // either is one too, with or without its `type`.
+    for object in [
+        serde_json::json!({"type": "t", "code": "c", "detail": "d"}),
+        serde_json::json!({"type": "t", "code": "c"}),
+        serde_json::json!({"code": "c", "message": "m"}),
+    ] {
+        failures.clear();
+        check_detail_is_message(&object, "", &mut failures);
+        assert_eq!(failures.len(), 1, "{object}");
+    }
+}
+
+#[test]
+fn specification_a_root_problem_repeats_the_first_failed_input() {
+    let error = |detail: &str| serde_json::json!({"type": "t", "title": "x", "detail": detail});
+    let document = |root: &str| {
+        let mut document = error(root);
+        document["results"] = serde_json::json!([
+            {"ok": true},
+            {"ok": false, "error": error("first")},
+            {"ok": false, "error": error("second")},
+        ]);
+        document
+    };
+    let mut failures = Vec::new();
+    check_root_problem(&document("first"), &mut failures);
+    assert!(failures.is_empty(), "{failures:?}");
+    check_root_problem(&document("second"), &mut failures);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    // A command-level error is the one the root repeats.
+    failures.clear();
+    let mut command = error("usage");
+    command["error"] = error("usage");
+    check_root_problem(&command, &mut failures);
+    assert!(failures.is_empty(), "{failures:?}");
+    command["error"] = error("other");
+    check_root_problem(&command, &mut failures);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    // A root problem with nothing failed to repeat is one too.
+    failures.clear();
+    check_root_problem(&error("orphan"), &mut failures);
+    assert_eq!(failures.len(), 3, "{failures:?}");
+    // So is a failed document without root members; a passing one has none.
+    failures.clear();
+    let mut failed = document("first");
+    for member in ["type", "title", "detail"] {
+        failed.as_object_mut().unwrap().remove(member);
+    }
+    failed["ok"] = false.into();
+    check_root_problem(&failed, &mut failures);
+    assert_eq!(failures.len(), 3, "{failures:?}");
+    failures.clear();
+    check_root_problem(
+        &serde_json::json!({"ok": true, "results": [{"ok": true}]}),
+        &mut failures,
+    );
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[test]

@@ -323,9 +323,14 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
             let failures = retrieval["failures"].as_array().unwrap();
             assert_eq!(failures.len(), 1, "{failures:?}");
             assert_eq!(failures[0]["code"], "resource_limit_exceeded");
-            // A limit failure is built directly: `Retrieval` may rewrite its
-            // message only because it carries no causes to go stale.
+            // A limit failure is built directly, so it has no causes, and
+            // its reworded message is its detail too (CRL-T060).
             assert_eq!(failures[0]["causes"], serde_json::json!([]));
+            assert_eq!(
+                failures[0]["message"],
+                "not loaded: the body would take the retained CRLs past their cap"
+            );
+            assert_eq!(failures[0]["detail"], failures[0]["message"]);
             assert_eq!(failures[0]["url"], "http://crl.example.invalid/test.crl");
             let details = &failures[0]["details"];
             assert_eq!(details["resource"], "retrieval_crl_artifacts");
@@ -389,6 +394,12 @@ fn a_store_holding_64_crls_asks_the_source_nothing() {
         assert_eq!(failure["code"], "resource_limit_exceeded");
         assert_eq!(failure["details"]["resource"], "retrieval_crl_artifacts");
         assert_eq!(failure["details"]["used"], 64);
+        // The reworded message is the detail too (CRL-T060).
+        assert_eq!(
+            failure["message"],
+            "not tried: the CRLs this verification retains are at or over their cap"
+        );
+        assert_eq!(failure["detail"], failure["message"]);
     }
 }
 

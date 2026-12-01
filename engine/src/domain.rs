@@ -210,6 +210,21 @@ impl VerificationError {
         );
         self
     }
+    /// Reword the error: `message` and `problem.detail` both become
+    /// `message`, and so does a last cause with the old message's text. A
+    /// conversion records the message there when the error has no causes of
+    /// its own; a kept cause with that same text says what the message said,
+    /// so it follows the message too (CRL-T060).
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn with_message(mut self, message: impl Into<String>) -> Self {
+        let message = message.into();
+        if let Some(cause) = self.causes.last_mut().filter(|c| **c == self.message) {
+            cause.clone_from(&message);
+        }
+        self.problem.detail.clone_from(&message);
+        self.message = message;
+        self
+    }
     /// Convert an internal error, keeping the code of its typed chain entry
     /// and the messages of the contexts above it as causes.
     ///

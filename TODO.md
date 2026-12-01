@@ -42,7 +42,7 @@ they pin or what they check, never after a task.
 - [x] **LIMIT-T002** fix: Enforce aggregate verification budgets. Done; [record](docs/tasks/done.md#limit-t002-fix-enforce-aggregate-verification-budgets).
 - [x] **LIMIT-T003** fix: Bound host input and report memory. Done; [record](docs/tasks/done.md#limit-t003-fix-bound-host-input-and-report-memory).
 - [x] **LIMIT-T004** fix: Finish with the gathered evidence when an engine limit is reached. Done; [record](docs/tasks/done.md#limit-t004-fix-finish-with-the-gathered-evidence-when-an-engine-limit-is-reached).
-- [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs.
+- [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
 - [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
   The comment in `Retrieval::request` and the "Combined trust evidence" row of
   `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
@@ -247,7 +247,7 @@ they pin or what they check, never after a task.
 - [ ] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. A spelling that normalizes to a point but fails screening (a trailing tab or space) answers the point, yet its failure or rejected body is recorded without a URL, so the point has no entry of its own, and a rejected body is counted with the engine's entries about no point (`"about": "no point"`), where one under a URL outside the request is about points since CRL-T049.
 - [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-049's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
-- [ ] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. `Retrieval` overwrites the `message` of `limit()`'s error at four sites but not `problem.detail`, so the recorded failure's `detail` still says "CRL retrieval budget exhausted" (found in PR #117 review). Change the message through one setter that keeps `detail`, and any causes a conversion already recorded, in step.
+- [x] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. Done ([PR #132](https://github.com/goatwu1993/rssig/pull/132)).
 - [ ] **CRL-T061** fix: Find a usage failure's typed error as `from_internal` does. Detail in [crl-t061.md](docs/tasks/crl-t061.md).
 - [ ] **CRL-T062** fix: Record the held failure naming no URL when the work budget ends a request.
   `Retrieval::request` holds a response's first URL-less failure until its
@@ -498,7 +498,8 @@ they pin or what they check, never after a task.
 - [ ] **LIMIT-T006** test: Pin the CRL response-entry limit in a case. A
   scripted answer can now carry more than 64 bodies and failures
   (`crl_response_entries`), which only a unit test pins; claim the case under a
-  candidate rule until LIMIT-T005 numbers the index. From TEST-T009.
+  candidate rule until LIMIT-T005 numbers the index. From TEST-T009. Pin the
+  failure's `message` and `detail` too (`not used: ...`, CRL-T060).
 
 ### MSI
 
@@ -617,6 +618,11 @@ they pin or what they check, never after a task.
   Detail in [cli-t011.md](docs/tasks/cli-t011.md).
 - [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
   Detail in [cli-t012.md](docs/tasks/cli-t012.md).
+- [ ] **CLI-T013** test: Guard that no code rewords a `VerificationError` without its `detail`.
+  `message` and `problem.detail` are public fields, and `with_message`
+  (CRL-T060) is crate-private behind `retrieval`; an assignment to `message`
+  compiles and only a spec case that reaches it shows the stale `detail`.
+  Found in PR #132's review.
 
 ### DOC
 

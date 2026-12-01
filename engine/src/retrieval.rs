@@ -857,16 +857,17 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         let max_bytes = self.max_total.saturating_sub(used);
         let held = self.store.crl_count();
         let full = if max_bytes == 0 {
-            let mut e = limit("retrieval_trust_bytes", self.max_total, used, 1);
-            e.message =
-                "not tried: the CRL bytes this verification retains are at or over their cap"
-                    .into();
-            Some(e)
+            Some(
+                limit("retrieval_trust_bytes", self.max_total, used, 1).with_message(
+                    "not tried: the CRL bytes this verification retains are at or over their cap",
+                ),
+            )
         } else if held >= MAX_RETAINED_CRLS {
-            let mut e = limit("retrieval_crl_artifacts", MAX_RETAINED_CRLS, held, 1);
-            e.message =
-                "not tried: the CRLs this verification retains are at or over their cap".into();
-            Some(e)
+            Some(
+                limit("retrieval_crl_artifacts", MAX_RETAINED_CRLS, held, 1).with_message(
+                    "not tried: the CRLs this verification retains are at or over their cap",
+                ),
+            )
         } else {
             None
         };
@@ -936,9 +937,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         } else {
             None
         };
-        if let Some(mut e) = over {
-            e.message =
-                "not used: the CRL source's response carried more entries than allowed".into();
+        if let Some(e) = over {
+            let e = e.with_message(
+                "not used: the CRL source's response carried more entries than allowed",
+            );
             if points.is_empty() {
                 self.skip(sha256, None, e.clone(), None);
             }
@@ -1289,13 +1291,13 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         let loaded = self.store.crl_count();
         if loaded > MAX_RETAINED_CRLS {
             self.store.truncate_crls(prior);
-            let mut e = limit(
+            let e = limit(
                 "retrieval_crl_artifacts",
                 MAX_RETAINED_CRLS,
                 prior,
                 loaded - prior,
-            );
-            e.message = "not loaded: the body would take the retained CRLs past their cap".into();
+            )
+            .with_message("not loaded: the body would take the retained CRLs past their cap");
             refuse(self, e);
             return Ok((None, false));
         }
@@ -2940,6 +2942,12 @@ mod tests {
             assert_eq!(failure["details"]["resource"], "retrieval_trust_bytes");
             assert_eq!(failure["details"]["limit"], cap);
             assert_eq!(failure["details"]["used"], store.encoded_len());
+            // The reworded message is the detail too (CRL-T060).
+            assert_eq!(
+                failure["message"],
+                "not tried: the CRL bytes this verification retains are at or over their cap"
+            );
+            assert_eq!(failure["detail"], failure["message"]);
         }
     }
     #[test]
@@ -2982,8 +2990,45 @@ mod tests {
                 assert_eq!(failure.details["resource"], "retrieval_crl_artifacts");
                 assert_eq!(failure.details["limit"], MAX_RETAINED_CRLS);
                 assert_eq!(failure.details["used"], held);
+                // The reworded message is the detail too (CRL-T060).
+                assert_eq!(
+                    failure.message,
+                    "not tried: the CRLs this verification retains are at or over their cap"
+                );
+                assert_eq!(failure.problem.detail, failure.message);
             }
         }
+    }
+    #[test]
+    fn a_body_past_the_retained_crl_cap_is_recorded_with_its_reworded_message() {
+        // A body that would take the store past the retained-CRL cap is not
+        // loaded and is recorded with the limit; the reworded message is the
+        // detail too (CRL-T060).
+        struct Bundle;
+        impl CrlSource for Bundle {
+            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                Ok(fetch_each(request, |_url, _max_bytes| {
+                    Ok(SourcedCrl::new(
+                        include_bytes!("../../tests/fixtures/limit-fetch-65-crls.pem").to_vec(),
+                    ))
+                }))
+            }
+        }
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        assert!(!ask(&mut state, "a", &signer_with_points("a", 1), &mut Bundle).unwrap());
+        let [failure] = state.report.failures.as_slice() else {
+            panic!("{:?}", state.report.failures)
+        };
+        assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
+        assert_eq!(failure.details["resource"], "retrieval_crl_artifacts");
+        assert_eq!(failure.details["requested"], MAX_RETAINED_CRLS + 1);
+        assert_eq!(
+            failure.message,
+            "not loaded: the body would take the retained CRLs past their cap"
+        );
+        assert_eq!(failure.problem.detail, failure.message);
     }
     #[test]
     fn an_abort_in_a_response_past_the_entry_bound_still_stops_retrieval() {
@@ -4280,6 +4325,12 @@ mod tests {
                 assert!(failure.url.is_some());
                 assert_eq!(failure.details["resource"], "crl_response_entries");
                 assert_eq!(failure.details["limit"], bound);
+                // The reworded message is the detail too (CRL-T060).
+                assert_eq!(
+                    failure.message,
+                    "not used: the CRL source's response carried more entries than allowed"
+                );
+                assert_eq!(failure.problem.detail, failure.message);
             }
         }
         // At the limit, every entry is taken.

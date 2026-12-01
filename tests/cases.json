@@ -5384,6 +5384,124 @@
       }
     },
     {
+      "id": "cli-problem-detail-a-body-past-the-retained-crl-cap",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "limit-fetch-65-crls.pem"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "code": "resource_limit_exceeded",
+                        "url": "http://crl.example.invalid/test.crl",
+                        "details": {
+                          "resource": "retrieval_crl_artifacts",
+                          "limit": 64,
+                          "used": 0,
+                          "requested": 65
+                        },
+                        "message": "not loaded: the body would take the retained CRLs past their cap",
+                        "detail": "not loaded: the body would take the retained CRLs past their cap"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "cli-problem-detail-a-certificate-reached-with-the-retained-crls-full",
+      "input": "crl-chain-crl-dp.exe",
+      "crl_responses": {
+        "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl",
+        "http://crl.invalid/sec10-issuer.crl": "path-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--crl",
+        "fixtures/limit-fetch-64-crls.pem",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "code": "resource_limit_exceeded",
+                        "url": "http://crl.invalid/sec10-a.crl",
+                        "details": {
+                          "resource": "retrieval_crl_artifacts",
+                          "limit": 64,
+                          "used": 64,
+                          "requested": 1
+                        },
+                        "message": "not tried: the CRLs this verification retains are at or over their cap",
+                        "detail": "not tried: the CRLs this verification retains are at or over their cap"
+                      },
+                      {
+                        "code": "resource_limit_exceeded",
+                        "url": "http://crl.invalid/sec10-issuer.crl",
+                        "details": {
+                          "resource": "retrieval_crl_artifacts",
+                          "limit": 64,
+                          "used": 64,
+                          "requested": 1
+                        },
+                        "message": "not tried: the CRLs this verification retains are at or over their cap",
+                        "detail": "not tried: the CRLs this verification retains are at or over their cap"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "cli-missing-root",
       "command": [
         "verify",
