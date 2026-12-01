@@ -4,7 +4,9 @@ Task detail for **CLI-T011** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. Found in the review of PR #129 (CLI-T007).
 
 Since CLI-T007 a parser error raised under contexts inside another parser
-stays in the outer error's chain, and the outer error takes its kind. Both
+stays in the outer error's chain, and the outer error takes its kind; since
+CLI-T010 so does one that is another error's `source()`, which no parser
+builds today. Both
 layers print that kind's summary, so `{:#}` and a walk of `source()` repeat
 it: an unsigned MSI or MSP prints
 `unsigned MSI/MSP: MSI container: unsigned MSI/MSP: no embedded MSI signature`.

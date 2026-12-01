@@ -22,7 +22,8 @@ extern crate std;
 
 /// Error formatting contract: `{}` is the summary, `source()` walks the causes,
 /// and `{:#}` is exactly the summary followed by each cause once. A nested
-/// parser error under contexts is itself a cause, with its summary (CLI-T011).
+/// parser error below contexts or another error is itself a cause, with its
+/// summary (CLI-T011).
 #[cfg(test)]
 pub(crate) fn assert_causes_once(error: &dyn core::error::Error, alternate: &str) {
     use alloc::string::ToString;

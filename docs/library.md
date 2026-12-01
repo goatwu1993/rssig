@@ -670,7 +670,10 @@ adds the causes once, and `source()` walks them. A parser error raised under
 contexts inside another parser keeps those contexts in the chain and its own
 summary after them, and the outer error takes its kind
 (`unsigned MSI/MSP: MSI container: unsigned MSI/MSP: no embedded MSI signature`;
-CLI-T011 tracks the repeated summary). Parser
+CLI-T011 tracks the repeated summary). The same holds for a parser error that
+is another error's `source()`: `kind()` is the kind of the first parser error
+in the chain, the one whose code and stage a `verify_*` error reports unless a
+`VerificationError` in its own chain decides (no rssig parser builds one). Parser
 errors are not JSON verification errors; the verifier maps them at its existing
 stage boundaries into `domain::VerificationError` with stable code, stage,
 details and causes. No JSON schema fields or verification claims change in LIB-T008.
@@ -696,6 +699,20 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A parser error takes its kind from a nested one that is a source
+
+A parser error whose chain held another parser error as the `source()` of a
+non-context error kept its own `kind()`, while a `verify_*` error built from
+it already reported the nested error's code and stage. `kind()` now returns
+the nested error's kind there too, as it did below contexts, and
+`rdp_scope_entry()` returns that error's entry. A parser error attached as an
+anyhow context value, which anyhow's downcast used to find, no longer sets
+`kind()` or `rdp_scope_entry()`, as it no longer sets the code (CLI-T009).
+No rssig parser built either chain when this changed: no engine error type
+holds a parser error as its source, and a repository check keeps every context
+text. So no `kind()` a parser returns, and no code, stage, message, detail,
+cause or verdict, moved (CLI-T010).
 
 #### Reports name the signature policy and every signature's outcome
 
