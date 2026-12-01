@@ -1599,7 +1599,14 @@ fn crl_fetch_by_certificate_failures_are_serialized_for_the_listed_point() {
 /// whose failures are the signer's: the chain's other certificates list no
 /// points, which `the_only_failure`'s count checks.
 fn answer_the_signer_with(body: Vec<u8>) -> (u8, serde_json::Value) {
-    struct OneBody(Vec<u8>, bool);
+    answer_the_signer_with_crl(rssig_engine::retrieval::SourcedCrl::new(body))
+}
+
+/// [`answer_the_signer_with`], with the body as the source describes it.
+fn answer_the_signer_with_crl(
+    body: rssig_engine::retrieval::SourcedCrl,
+) -> (u8, serde_json::Value) {
+    struct OneBody(rssig_engine::retrieval::SourcedCrl, bool);
     impl rssig_engine::retrieval::CrlSource for OneBody {
         fn crls(
             &mut self,
@@ -1610,7 +1617,7 @@ fn answer_the_signer_with(body: Vec<u8>) -> (u8, serde_json::Value) {
             let response = rssig_engine::retrieval::CrlResponse::new();
             self.1 |= signer == DISCOVERY_SIGNER;
             Ok(if signer == DISCOVERY_SIGNER {
-                response.with_crl(rssig_engine::retrieval::SourcedCrl::new(self.0.clone()))
+                response.with_crl(self.0.clone())
             } else {
                 response
             })
@@ -1661,6 +1668,25 @@ fn crl_fetch_by_certificate_a_body_that_is_not_a_crl_is_recorded_for_the_point_i
             .starts_with("decoding retrieved CRL"),
         "{failure}"
     );
+}
+
+/// CRL-049: a body naming no URL is recorded without the redirect target
+/// its source reported, so the artifact carries neither `url` nor
+/// `final_url`, whatever the target names (CRL-T058).
+#[test]
+fn crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let body =
+        rssig_engine::retrieval::SourcedCrl::new(std::fs::read(base.join("root.der")).unwrap())
+            .with_final_url("http://other.example.invalid/x.crl");
+    let (status, retrieval) = answer_the_signer_with_crl(body);
+    assert_eq!(status, 1);
+    let artifacts = retrieval["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 1, "{retrieval}");
+    let artifact = artifacts[0].as_object().unwrap();
+    assert!(!artifact.contains_key("url"), "{retrieval}");
+    assert!(!artifact.contains_key("final_url"), "{retrieval}");
+    the_only_failure(&retrieval, "invalid_crl");
 }
 
 /// CRL-045 and CRL-046: a body over the per-CRL cap is rejected as

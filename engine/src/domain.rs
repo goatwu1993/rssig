@@ -591,7 +591,12 @@ pub struct CrlRetrievalArtifact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// Where it actually came from: `url` unless a redirect, or the source's
-    /// own choice such as a mirror, changed it.
+    /// own choice such as a mirror, changed it. Absent when the source named
+    /// no `url` (a mirror it chose for such a body too) or one outside the
+    /// request (CRL-049), when the target it
+    /// reported fails screening (credentials, whitespace or control
+    /// characters), and when `url` itself fails screening and no target was
+    /// reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_url: Option<String>,
     pub sha256: String,

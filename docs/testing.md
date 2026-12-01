@@ -615,6 +615,10 @@ Named tests in `tests/cli/crl_fetch.rs` check what the cases leave out:
 - `crl_fetch_by_certificate_a_body_past_the_retained_crl_cap_is_recorded_for_the_point_it_left`:
   the same for a body of 65 CRLs, with the cap read from
   `rssig_engine::retrieval::MAX_RETAINED_CRLS`.
+- `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target`:
+  a body naming no URL, whose source reported a redirect target, serialized
+  without `url` or `final_url` (CRL-049), which no case can express yet: a
+  scripted body has no `final_url` (CRL-T064).
 
 A refused body naming no URL is recorded for the point it left, in CRL-049's
 order (since CRL-T054; before it, once without a URL and the point as
@@ -684,6 +688,11 @@ them through the CLI, or, where noted, no case pins them yet:
   them, since the input of the CRL-046 allowance cases lists one point;
   `retrieval::tests::points_left_when_the_byte_allowance_is_spent_are_not_tried`
   covers several.
+- The redirect target of a body naming no URL, withheld whether it is outside
+  the request or one of its points (CRL-049): no case pins it, since a
+  scripted body has no `final_url` (CRL-T064);
+  `retrieval::tests::a_body_naming_no_url_is_recorded_without_its_redirect_target`
+  covers both.
 - The built-in HTTP source's kinds (a last request keeping its own failure,
   aborts when spent). Tests never use the network, so these are unit tests
   in `src/crl.rs`.
