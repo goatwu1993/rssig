@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn write(dir: &std::path::Path) {
+pub(super) fn write(out: &mut Generated) {
     let id = identity();
     for (name, sd_version, si_version, values, null_signature) in [
         ("good-cms-structure.exe", 1, 1, vec![1, 2], false),
@@ -50,7 +50,7 @@ pub(super) fn write(dir: &std::path::Path) {
             .collect();
         fields[0] = tlv(2, &[sd_version]);
         let cms = seq(&[outer[0].full.to_vec(), tlv(0xa0, &seq(&fields))]);
-        std::fs::write(dir.join(name), attach(base, &cms, true)).unwrap();
+        out.put(name, attach(base, &cms, true));
     }
 }
 const SIGNING_TIME: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 5];
@@ -76,11 +76,10 @@ fn signed_pe(extra: Vec<Vec<u8>>, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
 /// CMS-009 attribute multiplicity: RFC 5652 limits contentType, messageDigest
 /// and signingTime to one instance; repeats of other attributes pass the CMS
 /// layer, except the nested-signature attribute, which stays rejected.
-pub(super) fn write_attribute_multiplicity(dir: &std::path::Path) {
+pub(super) fn write_attribute_multiplicity(out: &mut Generated) {
     let id = identity();
-    let write = |name: &str, bytes: Vec<u8>| std::fs::write(dir.join(name), bytes).unwrap();
     let time = |text: &[u8]| attr(SIGNING_TIME, tlv(0x17, text));
-    write(
+    out.put(
         "bad-cms-duplicate-content-type.exe",
         signed_pe(
             vec![attr(
@@ -90,7 +89,7 @@ pub(super) fn write_attribute_multiplicity(dir: &std::path::Path) {
             vec![],
         ),
     );
-    write(
+    out.put(
         "bad-cms-duplicate-message-digest.exe",
         signed_pe(
             vec![attr(
@@ -100,22 +99,22 @@ pub(super) fn write_attribute_multiplicity(dir: &std::path::Path) {
             vec![],
         ),
     );
-    write(
+    out.put(
         "bad-cms-duplicate-signing-time.exe",
         signed_pe(vec![time(b"260101000000Z"), time(b"260101000001Z")], vec![]),
     );
-    write(
+    out.put(
         "bad-cms-empty-attribute-value.exe",
         signed_pe(vec![seq(&[oid(UNKNOWN), tlv(0x31, &[])])], vec![]),
     );
-    write(
+    out.put(
         "good-cms-duplicate-unknown-signed.exe",
         signed_pe(
             vec![attr(UNKNOWN, tlv(2, &[1])), attr(UNKNOWN, tlv(2, &[2]))],
             vec![],
         ),
     );
-    write(
+    out.put(
         "good-cms-duplicate-unknown-unsigned.exe",
         signed_pe(
             vec![],
@@ -127,7 +126,7 @@ pub(super) fn write_attribute_multiplicity(dir: &std::path::Path) {
     let body = der::one(&content, 0x30).unwrap().body;
     let inner = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
     let nested = signed_data(id, content.clone(), cms::INDIRECT, inner);
-    write(
+    out.put(
         "bad-cms-duplicate-nested.exe",
         signed_pe(
             vec![],
@@ -139,15 +138,13 @@ pub(super) fn write_attribute_multiplicity(dir: &std::path::Path) {
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_cms_attribute_multiplicity_fixtures() {
-    write_attribute_multiplicity(
-        &std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"),
-    );
+    regenerate("cms_audit::write_attribute_multiplicity");
 }
 
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_cms_structure_fixtures() {
-    write(&std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"));
+    regenerate("cms_audit::write");
 }
 
 #[test]

@@ -296,66 +296,65 @@ fn patch_directory(bytes: &[u8], name: &str, offset: usize, data: &[u8]) -> Vec<
     bytes
 }
 
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+pub(super) fn write(out: &mut Generated) {
     let (digest, prehash) = recipe(true, crypto::Hash::Sha256);
     let package = content(&digest, crypto::Hash::Sha256);
     // Port each committed PE CMS/trust fault while preserving its specific fault.
     for name in PORTED {
-        let pe_bytes = std::fs::read(dir.join(format!("{name}.exe"))).unwrap();
+        let pe_bytes = out.read(&format!("{name}.exe"));
         let pe = pe::Pe::parse(&pe_bytes).unwrap();
         let sig = convert_cms(pe.certificates().unwrap()[0], &package);
-        write(
-            &format!("msi-{name}.msi"),
-            &container(Some(&sig), Some(&prehash), cfb::Version::V3),
+        out.put(
+            format!("msi-{name}.msi"),
+            container(Some(&sig), Some(&prehash), cfb::Version::V3),
         );
     }
-    let good = std::fs::read(dir.join("msi-good-pe64.msi")).unwrap();
-    write(
+    let good = out.read("msi-good-pe64.msi");
+    out.put(
         "msi-bad-stream-content.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream("Data")
                 .unwrap()
                 .write_all(&vec![0xac; 6000])
                 .unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-extended-digest.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream(EX).unwrap().write_all(&[0; 32]).unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-extended-size.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream(EX).unwrap().write_all(&[0; 31]).unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-metadata-flags.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.set_state_bits("A", 1).unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-metadata-time.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.set_modified_time("Nested", std::time::UNIX_EPOCH + Duration::from_secs(1))
                 .unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-metadata-name.msi",
-        &patch_directory(&good, "AB", 0, &utf16("AC")),
+        patch_directory(&good, "AB", 0, &utf16("AC")),
     );
-    write(
+    out.put(
         "msi-bad-stream-size.msi",
-        &patch_directory(&good, "Data", 120, &5999u64.to_le_bytes()),
+        patch_directory(&good, "Data", 120, &5999u64.to_le_bytes()),
     );
-    write(
+    out.put(
         "msi-bad-storage-clsid.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.set_storage_clsid(
                 "Nested",
                 "00000000-0000-0000-0000-000000000000".parse().unwrap(),
@@ -373,16 +372,16 @@ pub(super) fn write(dir: &std::path::Path) {
     );
     let cms = signed_data(identity(), noex, cms::INDIRECT, sig);
     let legacy = container(Some(&cms), None, cfb::Version::V3);
-    write("msi-good-legacy.msi", &legacy);
-    write(
+    out.put("msi-good-legacy.msi", &legacy);
+    out.put(
         "msi-bad-legacy-stream.msi",
-        &edit(&legacy, |cf| {
+        edit(&legacy, |cf| {
             cf.create_stream("A").unwrap().write_all(b"tamper").unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-legacy-clsid.msi",
-        &edit(&legacy, |cf| {
+        edit(&legacy, |cf| {
             cf.set_storage_clsid("/", "00000000-0000-0000-0000-000000000000".parse().unwrap())
                 .unwrap();
         }),
@@ -394,58 +393,58 @@ pub(super) fn write(dir: &std::path::Path) {
         .bytes()
         .collect::<std::io::Result<Vec<_>>>()
         .unwrap();
-    write(
+    out.put(
         "msi-good-v4.msi",
-        &container(Some(&sig), Some(&prehash), cfb::Version::V4),
+        container(Some(&sig), Some(&prehash), cfb::Version::V4),
     );
-    write("msi-unsigned.msi", &container(None, None, cfb::Version::V3));
-    write(
+    out.put("msi-unsigned.msi", container(None, None, cfb::Version::V3));
+    out.put(
         "msi-bad-empty-signature.msi",
-        &container(Some(&[]), None, cfb::Version::V3),
+        container(Some(&[]), None, cfb::Version::V3),
     );
-    write(
+    out.put(
         "msi-bad-malformed-cms.msi",
-        &container(Some(&[0x30, 0]), None, cfb::Version::V3),
+        container(Some(&[0x30, 0]), None, cfb::Version::V3),
     );
     let mut payload = sig.clone();
     payload.push(1);
-    write(
+    out.put(
         "msi-bad-cms-trailer.msi",
-        &container(Some(&payload), Some(&prehash), cfb::Version::V3),
+        container(Some(&payload), Some(&prehash), cfb::Version::V3),
     );
-    write(
+    out.put(
         "msi-bad-signature-storage.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.remove_stream(SIG).unwrap();
             cf.create_storage(SIG).unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-extended-storage.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.remove_stream(EX).unwrap();
             cf.create_storage(EX).unwrap();
         }),
     );
-    write("msi-bad-truncated.msi", &good[..300]);
+    out.put("msi-bad-truncated.msi", &good[..300]);
     let mut bad = good.clone();
     bad[30..32].copy_from_slice(&8u16.to_le_bytes());
-    write("msi-bad-sector-size.msi", &bad);
-    write(
+    out.put("msi-bad-sector-size.msi", &bad);
+    out.put(
         "msi-bad-directory-cycle.msi",
-        &patch_directory(&good, "Root Entry", 76, &0u32.to_le_bytes()),
+        patch_directory(&good, "Root Entry", 76, &0u32.to_le_bytes()),
     );
-    write(
+    out.put(
         "msi-bad-stream-chain.msi",
-        &patch_directory(&good, "Data", 116, &0xfffffff0u32.to_le_bytes()),
+        patch_directory(&good, "Data", 116, &0xfffffff0u32.to_le_bytes()),
     );
-    write(
+    out.put(
         "msi-bad-stream-overflow.msi",
-        &patch_directory(&good, "Data", 120, &u64::MAX.to_le_bytes()),
+        patch_directory(&good, "Data", 120, &u64::MAX.to_le_bytes()),
     );
-    write(
+    out.put(
         "msi-bad-name-length.msi",
-        &patch_directory(&good, "Data", 64, &65u16.to_le_bytes()),
+        patch_directory(&good, "Data", 64, &65u16.to_le_bytes()),
     );
     let wrong = image_content(&base_pe(true), true, None);
     let si = signer_info(
@@ -455,32 +454,32 @@ pub(super) fn write(dir: &std::path::Path) {
         vec![],
         vec![],
     );
-    write(
+    out.put(
         "msi-bad-sip-type.msi",
-        &container(
+        container(
             Some(&signed_data(identity(), wrong, cms::INDIRECT, si)),
             Some(&prehash),
             cfb::Version::V3,
         ),
     );
-    write(
+    out.put(
         "msi-bad-empty-extended.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream(EX).unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-nested-signature-stream.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream(format!("Nested/{SIG}"))
                 .unwrap()
                 .write_all(b"reserved")
                 .unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-signature-name-case.msi",
-        &patch_directory(&good, SIG, 2, &utf16("d")),
+        patch_directory(&good, SIG, 2, &utf16("d")),
     );
     for (name, field, value) in [
         ("uuid", 1, tlv(4, &[0; 16])),
@@ -501,9 +500,9 @@ pub(super) fn write(dir: &std::path::Path) {
             vec![],
             vec![],
         );
-        write(
-            &format!("msi-bad-sip-{name}.msi"),
-            &container(
+        out.put(
+            format!("msi-bad-sip-{name}.msi"),
+            container(
                 Some(&signed_data(identity(), content, cms::INDIRECT, si)),
                 Some(&prehash),
                 cfb::Version::V3,
@@ -512,23 +511,23 @@ pub(super) fn write(dir: &std::path::Path) {
     }
     let mut trailing = good.clone();
     trailing.push(1);
-    write("msi-bad-trailing-data.msi", &trailing);
-    write(
+    out.put("msi-bad-trailing-data.msi", &trailing);
+    out.put(
         "msi-bad-oversized-extended.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream(EX).unwrap().write_all(&[0; 65]).unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-storage-depth.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_storage_all(std::iter::repeat_n("N", 66).collect::<Vec<_>>().join("/"))
                 .unwrap();
         }),
     );
-    write(
+    out.put(
         "msi-bad-total-stream-size.msi",
-        &patch_directory(&good, "A", 120, &9000u64.to_le_bytes()),
+        patch_directory(&good, "A", 120, &9000u64.to_le_bytes()),
     );
     let alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._";
     let mut alias = String::from("\u{5}");
@@ -544,9 +543,9 @@ pub(super) fn write(dir: &std::path::Path) {
             .unwrap(),
         );
     }
-    write(
+    out.put(
         "msi-bad-encoded-signature.msi",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.create_stream(alias)
                 .unwrap()
                 .write_all(b"reserved")
@@ -571,9 +570,9 @@ pub(super) fn write(dir: &std::path::Path) {
     for (name, count) in [("empty-signer-set", 0), ("signer-count", 65)] {
         sd[i] = tlv(0x31, &basic.repeat(count));
         oversized[1] = tlv(0xa0, &seq(&sd));
-        write(
-            &format!("msi-bad-{name}.msi"),
-            &container(Some(&seq(&oversized)), Some(&prehash), cfb::Version::V3),
+        out.put(
+            format!("msi-bad-{name}.msi"),
+            container(Some(&seq(&oversized)), Some(&prehash), cfb::Version::V3),
         );
     }
     let mut nested = signed_data(identity(), package.clone(), cms::INDIRECT, basic);
@@ -587,9 +586,9 @@ pub(super) fn write(dir: &std::path::Path) {
         );
         nested = signed_data(identity(), package.clone(), cms::INDIRECT, si);
     }
-    write(
+    out.put(
         "msi-bad-nested-depth.msi",
-        &container(Some(&nested), Some(&prehash), cfb::Version::V3),
+        container(Some(&nested), Some(&prehash), cfb::Version::V3),
     );
     for (name, hash) in [
         ("sha384", crypto::Hash::Sha384),
@@ -605,9 +604,9 @@ pub(super) fn write(dir: &std::path::Path) {
             vec![],
             vec![],
         );
-        write(
-            &format!("msi-good-{name}.msi"),
-            &container(
+        out.put(
+            format!("msi-good-{name}.msi"),
+            container(
                 Some(&signed_data(identity(), content, cms::INDIRECT, si)),
                 Some(&ex),
                 cfb::Version::V3,

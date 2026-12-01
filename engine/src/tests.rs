@@ -24,7 +24,9 @@ mod wsh_fixtures;
 
 use super::*;
 use ::der::{Encode, asn1::BitString};
-use generated_fixtures::{Files, assert_committed_files_match, put, write_files};
+use generated_fixtures::{
+    Files, Generated, Generator, assert_committed_files_match, generate, put,
+};
 use p256::ecdsa::{Signature, SigningKey};
 use signature::Signer;
 use std::{str::FromStr, sync::OnceLock, time::Duration};
@@ -673,21 +675,165 @@ fn rsa_pkcs1_signature_and_chain_use_rustcrypto() {
     }
 }
 
-/// Explicit maintenance command; never runs during ordinary tests.
+/// The fixture generators `regenerate_cli_fixtures` runs, in order, each
+/// named; each reads only the files of those before it (`generate`). A
+/// maintenance run of one (`regenerate`) builds those before it first.
+const CLI_GENERATORS: &[(&str, Generator)] = &[
+    ("timestamp_structure::write", timestamp_structure::write),
+    ("validation_time::write", validation_time::write),
+    ("fixture_faults::write", fixture_faults::write),
+    ("crl_fetch_fixtures::write", crl_fetch_fixtures::write),
+    ("cms_audit::write", cms_audit::write),
+    (
+        "cms_audit::write_attribute_multiplicity",
+        cms_audit::write_attribute_multiplicity,
+    ),
+    ("signer_selection::write", signer_selection::write),
+    ("crl_applicability::write", crl_applicability::write),
+    ("signature_policy::write", signature_policy::write),
+    (
+        "rdp_fixtures::write_eku_retry_fixtures",
+        rdp_fixtures::write_eku_retry_fixtures,
+    ),
+    ("certificate_paths::write", certificate_paths::write),
+    ("write_core_fixtures", write_core_fixtures),
+    ("certificate_choices::write", certificate_choices::write),
+    ("msi_fixtures::write", msi_fixtures::write),
+    ("cab_fixtures::write", cab_fixtures::write),
+    ("signer_views::write", signer_views::write),
+    ("msp_fixtures::write", msp_fixtures::write),
+    ("navx_fixtures::write", navx_fixtures::write),
+    ("powershell_fixtures::write", powershell_fixtures::write),
+    ("psxml_fixtures::write", psxml_fixtures::write),
+    ("rdp_fixtures::write", rdp_fixtures::write),
+    ("wsh_fixtures::write", wsh_fixtures::write),
+    ("trust_loading::write", trust_loading::write),
+    // Last, as they read committed jsign-signed fixtures, so that a run of a
+    // generator before them does not need those (a run of the AppX one still
+    // builds the MSP mutation first).
+    (
+        "msp_fixtures::write_jsign_mutation",
+        msp_fixtures::write_jsign_mutation,
+    ),
+    ("appx_fixtures::write", appx_fixtures::write),
+];
+
+/// Explicit maintenance command; never runs during ordinary tests. It writes
+/// every generator's files, and fails before writing any when two
+/// generators build one name.
 #[test]
 #[ignore = "regenerates committed binary fixtures; run explicitly and review the diff"]
 fn regenerate_cli_fixtures() {
-    let dir = generated_fixtures::fixtures_dir();
-    std::fs::create_dir_all(&dir).unwrap();
-    timestamp_structure::write(&dir);
-    validation_time::write(&dir);
-    fixture_faults::write(&dir);
-    crl_fetch_fixtures::write(&dir);
-    cms_audit::write(&dir);
-    cms_audit::write_attribute_multiplicity(&dir);
-    signer_selection::write(&dir);
-    certificate_paths::write(&dir);
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+    generated_fixtures::write_generated(CLI_GENERATORS);
+}
+
+/// Explicit maintenance run of the generator `name` in `CLI_GENERATORS`: it
+/// writes that generator's files only, after building those of the
+/// generators before it, which it may read.
+fn regenerate(name: &str) {
+    generated_fixtures::write_generated_one(CLI_GENERATORS, name);
+}
+
+/// Each name in `CLI_GENERATORS` is distinct, and each maintenance run of one
+/// generator (`regenerate`) names a listed one, so `cargo test` fails on a
+/// name only an ignored test would otherwise find wrong.
+#[test]
+fn every_maintenance_run_names_one_listed_generator() {
+    let listed: Vec<&str> = CLI_GENERATORS.iter().map(|(name, _)| *name).collect();
+    let distinct: std::collections::BTreeSet<&str> = listed.iter().copied().collect();
+    assert_eq!(distinct.len(), listed.len(), "{listed:?}");
+    // Split so this test's own source does not match. The sources are read
+    // as rustfmt lays them out: each maintenance test a top-level function
+    // ending in a `}` at a line start, its attributes on the lines above. A
+    // test laid out otherwise fails here rather than passing unchecked.
+    let (call, test) = (concat!("regenerate", "(\""), concat!("fn regenerate", "_"));
+    let mut tests = Vec::new();
+    for (path, text) in generated_fixtures::rust_sources() {
+        let mut runs = 0;
+        let mut chunks = text.split(test);
+        let mut before = chunks.next().unwrap();
+        for chunk in chunks {
+            let name = &chunk[..chunk.find('(').expect("a parameter list")];
+            tests.push(name.to_owned());
+            let end = chunk.find("\n}").unwrap_or_else(|| {
+                panic!("{path}: regenerate_{name} has no closing brace at a line start")
+            });
+            let body = &chunk[..end];
+            // Ignored, so the ordinary suite never writes fixtures: one of the
+            // attributes and comments right above it is `#[ignore`.
+            let ignored = before
+                .trim_end()
+                .lines()
+                .rev()
+                .map(str::trim_start)
+                .take_while(|line| line.starts_with("#[") || line.starts_with("//"))
+                .any(|line| line.starts_with("#[ignore"));
+            assert!(ignored, "{path}: regenerate_{name} is not #[ignore]d");
+            before = chunk;
+            if name == "cli_fixtures" {
+                assert!(
+                    body.contains(concat!("write_generated", "(CLI_GENERATORS)")),
+                    "{body}"
+                );
+                continue;
+            }
+            // Exactly one run, of a listed generator.
+            let runs_in: Vec<&str> = body
+                .split(call)
+                .skip(1)
+                .map(|run| &run[..run.find('"').expect("a closing quote")])
+                .collect();
+            assert_eq!(runs_in.len(), 1, "{path}: regenerate_{name}");
+            assert!(distinct.contains(runs_in[0]), "{path}: {}", runs_in[0]);
+            runs += 1;
+        }
+        // No run outside a maintenance test, nor one whose name is not a
+        // literal: every call of `regenerate` is a checked one.
+        assert_eq!(text.matches(call).count(), runs, "{path}");
+        let definition = usize::from(path == "src/tests.rs");
+        assert_eq!(
+            text.matches(concat!("regenerate", "(")).count(),
+            runs + definition,
+            "{path}"
+        );
+        // Nor a write but through `regenerate` and `regenerate_cli_fixtures`.
+        for writer in [
+            concat!("write_generated_one", "("),
+            concat!("write_generated", "("),
+        ] {
+            let expected = match path.as_str() {
+                // The definition, and the one call.
+                "src/tests/generated_fixtures.rs" | "src/tests.rs" => 1,
+                _ => 0,
+            };
+            assert_eq!(text.matches(writer).count(), expected, "{path}: {writer}");
+        }
+    }
+    assert!(tests.contains(&"cli_fixtures".to_owned()), "{tests:?}");
+    assert!(tests.len() > 1, "{tests:?}");
+    // No source calls a maintenance test: only its definition names it.
+    let sources = generated_fixtures::rust_sources();
+    for name in &tests {
+        let named = format!("{}{name}(", &test[3..]);
+        let count: usize = sources
+            .iter()
+            .map(|(_, text)| text.matches(&named).count())
+            .sum();
+        assert_eq!(count, 1, "regenerate_{name}");
+    }
+}
+
+/// Every listed generator builds in the ordinary suite, so a name two of them
+/// build, a file read before a generator builds it, or a committed input a
+/// generator builds fails `cargo test`, not only the next maintenance run.
+#[test]
+fn cli_generators_build_distinct_files() {
+    assert!(!generate(CLI_GENERATORS).is_empty());
+}
+
+/// The PE fixtures, roots and CRLs built here rather than in a module.
+fn write_core_fixtures(out: &mut Generated) {
+    let mut write = |name: &str, bytes: &[u8]| out.put(name, bytes);
     let good = make_pe(true, false, false);
     let mutate_oid = |needle: &[u8]| {
         let mut bytes = good.clone();
@@ -770,7 +916,6 @@ fn regenerate_cli_fixtures() {
     write("not-pe.bin", b"not a Windows executable\n");
     write("root.der", &identity().root.to_der().unwrap());
     write("good.crl", &crl(false, false));
-    certificate_choices::write(&dir);
     write("revoked.crl", &crl(true, false));
     write("expired.crl", &crl(false, true));
     let mut forged = crl(false, false);
@@ -810,18 +955,6 @@ fn regenerate_cli_fixtures() {
             true,
         ),
     );
-    msi_fixtures::write(&dir);
-    cab_fixtures::write(&dir);
-    signer_views::write(&dir);
-    msp_fixtures::write(&dir);
-    navx_fixtures::write(&dir);
-    powershell_fixtures::write(&dir);
-    psxml_fixtures::write(&dir);
-    rdp_fixtures::write(&dir);
-    appx_fixtures::write(&dir);
-    signature_policy::write(&dir);
-    wsh_fixtures::write(&dir);
-    trust_loading::write(&dir);
 }
 
 fn intermediate_pe(bad_key_usage: bool) -> Vec<u8> {

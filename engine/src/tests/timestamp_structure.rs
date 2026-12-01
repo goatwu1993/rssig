@@ -293,9 +293,9 @@ fn artifact(fault: &str) -> Vec<u8> {
 /// The good fixtures `write` adds to `FAULTS`.
 const GOOD: [&str; 3] = ["good", "good-optional", "good-counter"];
 
-/// Writes every TSA fixture into `dir`.
-pub(super) fn write(dir: &std::path::Path) {
-    write_files(dir, files().clone());
+/// Builds every TSA fixture.
+pub(super) fn write(out: &mut Generated) {
+    out.extend(files().clone());
 }
 
 /// Every TSA fixture, generated in memory once per test run:
@@ -347,7 +347,7 @@ fn every_tsa_fault_builds() {
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_tsa_fixtures() {
-    write(&generated_fixtures::fixtures_dir());
+    regenerate("timestamp_structure::write");
 }
 
 /// The committed TSA fixtures are exactly the files `files` generates, each

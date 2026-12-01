@@ -262,6 +262,17 @@ The explicit maintenance command is:
 cargo test --locked regenerate_cli_fixtures -- --ignored
 ```
 
+It runs every fixture generator in `CLI_GENERATORS` (`engine/src/tests.rs`)
+in order. Each one builds its files in memory and reads, through `Generated`,
+only its own files, the files of the generators before it, or a committed
+fixture no generator builds; a read of another file through `Generated` fails, though a
+direct disk read is not yet caught (TEST-T027). It writes nothing if two
+generators build one name, which on disk would leave only the later file.
+Each other ignored `regenerate_*` test writes one listed generator's files
+after building those of the generators before it, and writes nothing if an
+earlier file it reads differs from the committed one. Run one maintenance test
+per command: run together, one could read a file another is rewriting.
+
 After intentional regeneration, review all binary changes and update the
 manifest. Add independent jsign/relic-produced or publicly redistributable
 fixtures with source/version/license information when extending interoperability.

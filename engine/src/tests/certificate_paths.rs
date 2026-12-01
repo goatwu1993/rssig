@@ -518,9 +518,9 @@ fn write_scoped_crl(
 fn write_cert(out: &mut Files, label: &str, cert: &Certificate) {
     put(out, format!("path-{label}.der"), cert.to_der().unwrap());
 }
-/// Writes every path fixture into `dir`.
-pub(super) fn write(dir: &std::path::Path) {
-    write_files(dir, files());
+/// Builds every path fixture.
+pub(super) fn write(out: &mut Generated) {
+    out.extend(files());
 }
 /// Every path fixture, generated in memory. `generated_keys` records the keys
 /// it builds, so it builds them afresh on the calling thread, uncached.
@@ -1290,7 +1290,7 @@ fn generate(out: &mut Files) {
 #[test]
 #[ignore = "explicit fixture maintenance; review binaries and update manifest"]
 fn regenerate_path_fixtures() {
-    write(&generated_fixtures::fixtures_dir());
+    regenerate("certificate_paths::write");
 }
 
 #[test]

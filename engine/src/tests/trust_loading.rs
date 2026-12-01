@@ -1,10 +1,10 @@
-//! TRUST-T001 explicit maintenance only: PEM wrapping and narrow loading mutations.
-use std::path::Path;
+//! TRUST-T001 fixture generator: PEM wrapping and narrow loading mutations.
+use super::generated_fixtures::Generated;
 
-pub(super) fn write(dir: &Path) {
-    let root = std::fs::read(dir.join("root.der")).unwrap();
-    let crl = std::fs::read(dir.join("good.crl")).unwrap();
-    let forged = std::fs::read(dir.join("forged.crl")).unwrap();
+pub(super) fn write(out: &mut Generated) {
+    let root = out.read("root.der");
+    let crl = out.read("good.crl");
+    let forged = out.read("forged.crl");
     let pem = |label, bytes: &[u8]| {
         ::der::pem::encode_string(label, ::der::pem::LineEnding::LF, bytes)
             .unwrap()
@@ -20,54 +20,53 @@ pub(super) fn write(dir: &Path) {
     unsupported[at + 4] = 1;
     let bad_root = pem("CERTIFICATE", &[0x30, 0]);
     let bad_crl = pem("X509 CRL", &[0x30, 0]);
-    let write = |name, bytes| std::fs::write(dir.join(name), bytes).unwrap();
-    write("root-unsupported.der", unsupported.clone());
-    write("root-bundle-good.pem", root_pem.clone());
-    write(
+    out.put("root-unsupported.der", unsupported.clone());
+    out.put("root-bundle-good.pem", root_pem.clone());
+    out.put(
         "root-bundle-duplicate.pem",
         [root_pem.as_slice(), &root_pem].concat(),
     );
-    write(
+    out.put(
         "root-bundle-unsupported.pem",
         [root_pem.as_slice(), &pem("CERTIFICATE", &unsupported)].concat(),
     );
-    write(
+    out.put(
         "root-bundle-invalid.pem",
         [root_pem.as_slice(), &bad_root].concat(),
     );
-    write(
+    out.put(
         "root-bundle-invalid-first.pem",
         [bad_root.as_slice(), &root_pem].concat(),
     );
-    write(
+    out.put(
         "root-bundle-trailing.pem",
         [root_pem.as_slice(), b"!"].concat(),
     );
-    write(
+    out.put(
         "root-bundle-truncated.pem",
         [root_pem.as_slice(), &root_pem[..root_pem.len() - 28]].concat(),
     );
-    write(
+    out.put(
         "root-bundle-whitespace.pem",
         [b" \t\r\n".as_slice(), &root_pem, b" \t\r\n"].concat(),
     );
-    write("crl-bundle-good.pem", crl_pem.clone());
-    write(
+    out.put("crl-bundle-good.pem", crl_pem.clone());
+    out.put(
         "crl-bundle-duplicate.pem",
         [crl_pem.as_slice(), &crl_pem].concat(),
     );
-    write(
+    out.put(
         "crl-bundle-invalid.pem",
         [crl_pem.as_slice(), &bad_crl].concat(),
     );
-    write(
+    out.put(
         "crl-bundle-invalid-first.pem",
         [bad_crl.as_slice(), &crl_pem].concat(),
     );
-    write(
+    out.put(
         "crl-bundle-trailing.pem",
         [crl_pem.as_slice(), b"!"].concat(),
     );
-    write("crl-bundle-forged.pem", pem("X509 CRL", &forged));
-    write("trust-empty.pem", Vec::new());
+    out.put("crl-bundle-forged.pem", pem("X509 CRL", &forged));
+    out.put("trust-empty.pem", Vec::new());
 }

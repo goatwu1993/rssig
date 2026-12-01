@@ -17,7 +17,7 @@ fn conflict(same_key: bool) -> Certificate {
     cert
 }
 
-pub(super) fn write(dir: &std::path::Path) {
+pub(super) fn write(out: &mut Generated) {
     let id = identity();
     for (name, certs) in [
         (
@@ -72,13 +72,13 @@ pub(super) fn write(dir: &std::path::Path) {
                 .collect::<Vec<_>>(),
         );
         let cms = seq(&[outer[0].full.to_vec(), tlv(0xa0, &seq(&fields))]);
-        std::fs::write(dir.join(name), attach(base, &cms, true)).unwrap();
+        out.put(name, attach(base, &cms, true));
     }
 }
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_cms_signer_fixtures() {
-    write(&std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures"));
+    regenerate("signer_selection::write");
 }
 
 #[test]

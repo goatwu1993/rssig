@@ -120,7 +120,7 @@ fn content(body: &str, style: Style, hash: crypto::Hash, fault: &str) -> Vec<u8>
     ])
 }
 fn signature(
-    dir: &std::path::Path,
+    out: &Generated,
     body: &str,
     style: Style,
     hash: crypto::Hash,
@@ -136,7 +136,7 @@ fn signature(
         _ => None,
     };
     let mut cms = if let Some(source) = source {
-        let bytes = std::fs::read(dir.join(source)).unwrap();
+        let bytes = out.read(source);
         let pe = pe::Pe::parse(&bytes).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
     } else {
@@ -172,43 +172,36 @@ fn block(style: Style, cms: &[u8]) -> String {
     out.push_str("\r\n");
     out
 }
-fn signed(
-    dir: &std::path::Path,
-    body: &str,
-    style: Style,
-    hash: crypto::Hash,
-    fault: &str,
-) -> String {
+fn signed(out: &Generated, body: &str, style: Style, hash: crypto::Hash, fault: &str) -> String {
     let at = position(body, style);
     format!(
         "{}{}{}",
         &body[..at],
-        block(style, &signature(dir, body, style, hash, fault)),
+        block(style, &signature(out, body, style, hash, fault)),
         &body[at..]
     )
 }
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+pub(super) fn write(out: &mut Generated) {
     let h = crypto::Hash::Sha256;
     for style in [Style::Vb, Style::Js, Style::Wsf] {
         let ext = style.ext();
         let basic = body(style, false);
-        let good = signed(dir, &basic, style, h, "");
-        write(&format!("good-wsh.{ext}"), good.as_bytes());
-        write(&format!("unsigned-wsh.{ext}"), basic.as_bytes());
-        write(&format!("wsh-jsign-input.{ext}"), basic.as_bytes());
-        write(
-            &format!("bad-wsh-digest.{ext}"),
+        let good = signed(out, &basic, style, h, "");
+        out.put(format!("good-wsh.{ext}"), good.as_bytes());
+        out.put(format!("unsigned-wsh.{ext}"), basic.as_bytes());
+        out.put(format!("wsh-jsign-input.{ext}"), basic.as_bytes());
+        out.put(
+            format!("bad-wsh-digest.{ext}"),
             good.replacen("test-only", "Test-only", 1).as_bytes(),
         );
-        write(&format!("wsh-misnamed-{ext}.bin"), good.as_bytes());
-        let unicode = signed(dir, &body(style, true), style, h, "");
-        write(
-            &format!("good-wsh-utf8-bom.{ext}"),
+        out.put(format!("wsh-misnamed-{ext}.bin"), good.as_bytes());
+        let unicode = signed(out, &body(style, true), style, h, "");
+        out.put(
+            format!("good-wsh-utf8-bom.{ext}"),
             format!("\u{feff}{unicode}").as_bytes(),
         );
-        write(
-            &format!("wsh-jsign-utf8-bom-input.{ext}"),
+        out.put(
+            format!("wsh-jsign-utf8-bom-input.{ext}"),
             format!("\u{feff}{}", body(style, true)).as_bytes(),
         );
         for (name, little) in [("utf16le", true), ("utf16be", false)] {
@@ -222,16 +215,16 @@ pub(super) fn write(dir: &std::path::Path) {
                     }
                 })
                 .collect();
-            write(&format!("good-wsh-{name}.{ext}"), &bytes);
+            out.put(format!("good-wsh-{name}.{ext}"), &bytes);
         }
         for (name, hash) in [
             ("sha384", crypto::Hash::Sha384),
             ("sha512", crypto::Hash::Sha512),
             ("sha1", crypto::Hash::Sha1),
         ] {
-            write(
-                &format!("good-wsh-{name}.{ext}"),
-                signed(dir, &basic, style, hash, "").as_bytes(),
+            out.put(
+                format!("good-wsh-{name}.{ext}"),
+                signed(out, &basic, style, hash, "").as_bytes(),
             );
         }
         for fault in [
@@ -248,9 +241,9 @@ pub(super) fn write(dir: &std::path::Path) {
             "timestamp-imprint",
             "bad-nested",
         ] {
-            write(
-                &format!("bad-wsh-{fault}.{ext}"),
-                signed(dir, &basic, style, h, fault).as_bytes(),
+            out.put(
+                format!("bad-wsh-{fault}.{ext}"),
+                signed(out, &basic, style, h, fault).as_bytes(),
             );
         }
         let prefix = style.markers().2;
@@ -261,14 +254,14 @@ pub(super) fn write(dir: &std::path::Path) {
             .unwrap();
         let next = lines.remove(at + 1);
         lines[at].push_str(&next[prefix.len()..]);
-        write(
-            &format!("bad-wsh-long-line.{ext}"),
+        out.put(
+            format!("bad-wsh-long-line.{ext}"),
             lines.join("\r\n").as_bytes(),
         );
         for fault in ["nested", "rfc3161", "countersignature"] {
-            write(
-                &format!("good-wsh-{fault}.{ext}"),
-                signed(dir, &basic, style, h, fault).as_bytes(),
+            out.put(
+                format!("good-wsh-{fault}.{ext}"),
+                signed(out, &basic, style, h, fault).as_bytes(),
             );
         }
         let (begin, end, prefix) = style.markers();
@@ -279,7 +272,7 @@ pub(super) fn write(dir: &std::path::Path) {
                 "duplicate",
                 format!(
                     "{good}{}",
-                    block(style, &signature(dir, &basic, style, h, ""))
+                    block(style, &signature(out, &basic, style, h, ""))
                 ),
             ),
             (
@@ -295,83 +288,83 @@ pub(super) fn write(dir: &std::path::Path) {
                 format!("{}{}{}", &basic[..at], block(style, &[]), &basic[at..])
             }),
         ] {
-            write(&format!("bad-wsh-{name}.{ext}"), text.as_bytes());
+            out.put(format!("bad-wsh-{name}.{ext}"), text.as_bytes());
         }
     }
     for (ext, style) in [("vbe", Style::Vb), ("jse", Style::Js)] {
         let empty = "#@~^AAAAAA==AAAAAA==^#~@\r\n";
-        let good = signed(dir, empty, style, h, "");
-        write(&format!("good-wsh.{ext}"), good.as_bytes());
-        write(&format!("wsh-jsign-input.{ext}"), empty.as_bytes());
-        write(
-            &format!("bad-wsh-digest.{ext}"),
+        let good = signed(out, empty, style, h, "");
+        out.put(format!("good-wsh.{ext}"), good.as_bytes());
+        out.put(format!("wsh-jsign-input.{ext}"), empty.as_bytes());
+        out.put(
+            format!("bad-wsh-digest.{ext}"),
             good.replacen("AAAAAA==", "BAAAAA==", 1).as_bytes(),
         );
     }
     let vb = body(Style::Vb, false);
-    let vb_good = signed(dir, &vb, Style::Vb, h, "");
+    let vb_good = signed(out, &vb, Style::Vb, h, "");
     let js = body(Style::Js, false);
-    let js_good = signed(dir, &js, Style::Js, h, "");
-    write(
+    let js_good = signed(out, &js, Style::Js, h, "");
+    out.put(
         "bad-wsh-trailing.vbs",
         format!("{vb_good}' appended\r\n").as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-trailing.js",
         format!("{js_good}// appended\r\n").as_bytes(),
     );
-    write("bad-wsh-wrong-style.js", vb_good.as_bytes());
-    write(
+    out.put("bad-wsh-wrong-style.js", vb_good.as_bytes());
+    out.put(
         "bad-wsh-mixed.vbs",
         format!("{vb_good}{js_good}").as_bytes(),
     );
     for style in [Style::Vb, Style::Js] {
-        let text = signed(dir, &body(style, true), style, h, "");
-        write(
-            &format!("bad-wsh-bomless-unicode.{}", style.ext()),
+        let text = signed(out, &body(style, true), style, h, "");
+        out.put(
+            format!("bad-wsh-bomless-unicode.{}", style.ext()),
             text.as_bytes(),
         );
     }
     let wsf = body(Style::Wsf, false);
-    let wsf_good = signed(dir, &wsf, Style::Wsf, h, "");
-    write(
+    let wsf_good = signed(out, &wsf, Style::Wsf, h, "");
+    out.put(
         "bad-wsh-cdata.wsf",
         format!("<job><script><![CDATA[{wsf_good}]]></script></job>").as_bytes(),
     );
-    write(
+    out.put(
         "good-wsh-bomless-unicode.wsf",
-        signed(dir, &body(Style::Wsf, true), Style::Wsf, h, "").as_bytes(),
+        signed(out, &body(Style::Wsf, true), Style::Wsf, h, "").as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-xml.wsf",
         wsf_good.replacen("<job", "<jobs", 1).as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-dtd.wsf",
         format!("<!DOCTYPE job SYSTEM \"file:///rssig-must-not-read\">{wsf_good}").as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-placement.wsf",
         format!(
             "{wsf}{}",
-            block(Style::Wsf, &signature(dir, &wsf, Style::Wsf, h, ""))
+            block(Style::Wsf, &signature(out, &wsf, Style::Wsf, h, ""))
         )
         .as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-tail.wsf",
         wsf_good.replace("</job>\r\n", "</job>\n").as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-attributes.wsf",
         wsf_good
             .replace("<signature>", "<signature id=\"x\">")
             .as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-nested-job.wsf",
         signed(
-            dir,
+            out,
             "<job><job/><!-- rssig --></job>\r\n",
             Style::Wsf,
             h,
@@ -379,10 +372,10 @@ pub(super) fn write(dir: &std::path::Path) {
         )
         .as_bytes(),
     );
-    write(
+    out.put(
         "bad-wsh-multijob.wsf",
         signed(
-            dir,
+            out,
             "<package><job/><!-- rssig --><job></job></package>\r\n",
             Style::Wsf,
             h,
@@ -392,24 +385,21 @@ pub(super) fn write(dir: &std::path::Path) {
     );
     let mut b = vb_good.as_bytes().to_vec();
     b.insert(0, 0);
-    write("bad-wsh-nul.vbs", &b);
+    out.put("bad-wsh-nul.vbs", &b);
     let mut b: Vec<_> = format!("\u{feff}{vb_good}")
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
     b.pop();
-    write("bad-wsh-odd-utf16.vbs", &b);
+    out.put("bad-wsh-odd-utf16.vbs", &b);
     let mut b: Vec<_> = format!("\u{feff}{js_good}")
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
     b[2..4].copy_from_slice(&0xd800u16.to_le_bytes());
-    write("bad-wsh-surrogate.js", &b);
+    out.put("bad-wsh-surrogate.js", &b);
     let mut b = wsf_good.as_bytes().to_vec();
     b[0] = 255;
-    write("bad-wsh-utf8.wsf", &b);
-    write(
-        "wsh-binary-precedence.js",
-        &std::fs::read(dir.join("good-pe64.exe")).unwrap(),
-    );
+    out.put("bad-wsh-utf8.wsf", &b);
+    out.put("wsh-binary-precedence.js", out.read("good-pe64.exe"));
 }

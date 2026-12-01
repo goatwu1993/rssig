@@ -443,11 +443,7 @@ they pin or what they check, never after a task.
   `regenerate_cli_fixtures`.
 - [x] **TEST-T017** test: Check that committed path fixtures match their generator. Done ([PR #110](https://github.com/goatwu1993/rssig/pull/110)).
 - [x] **TEST-T018** test: State every key the path fixtures use. Done ([PR #131](https://github.com/goatwu1993/rssig/pull/131)).
-- [ ] **TEST-T019** test: Fail when two fixture generators write one name.
-  `regenerate_cli_fixtures` runs several generators into one directory, and a
-  later one silently overwrites a file an earlier one wrote. Have them return
-  their files and merge them, failing on a repeated name. Found in the review
-  of PR #110.
+- [x] **TEST-T019** test: Fail when two fixture generators write one name. Done ([PR #139](https://github.com/goatwu1993/rssig/pull/139)).
 - [ ] **TEST-T020** test: Require each fixture's manifest `cases` to list every
   case that reads it. `tests/manifest.rs` does not check that the lists are
   complete, so a new case on an existing fixture can be left out silently.
@@ -456,7 +452,9 @@ they pin or what they check, never after a task.
 - [ ] **TEST-T022** test: Check every other fixture generator's committed bytes.
   After TEST-T019, compare the rest with `assert_committed_files_match` (each
   needs an ignored `regenerate_*` test to name), so no `crl-` file escapes every
-  comparison, and read fixtures through `fixtures_dir()`. Found in PR #127.
+  comparison, and read fixtures through `fixtures_dir()`. Build every generator
+  once per run, shared with `cli_generators_build_distinct_files` (about 6 s
+  in a debug build). Found in PR #127 and the review of PR #139.
 - [ ] **TEST-T023** test: Check the keys the RDP EKU-retry fixtures' provenance
   names. Their manifest `source` names a CA key `[46; 32]` beside the root and
   signer keys, and nothing compares it with `rdp_fixtures.rs`; list the keys
@@ -475,6 +473,11 @@ they pin or what they check, never after a task.
   points adds nothing to it. So `crl-018-supplied-root-crl-without-crl-sign-asks-nothing`
   pins only the result, and `crl_fetch_root_crl_without_crl_sign_is_not_used`
   counts the calls (found in the review of PR #135).
+- [ ] **TEST-T027** test: Check that fixture generators read no fixture from
+  disk but through `Generated`. A generator can still call `std::fs::read` or
+  a module's own `committed` helper, which the ordering and committed-input
+  checks of `generate_each` do not see. Extend `only_write_files_writes_fixtures`
+  to the root package's sources too. Found in the review of PR #139.
 
 ### BUILD
 

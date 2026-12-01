@@ -746,25 +746,22 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_crl_fixtures() {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
+    regenerate("crl_applicability::write");
+}
+
+/// Every CRL applicability fixture.
+pub(super) fn write(out: &mut Generated) {
     for (name, bytes) in crls() {
-        std::fs::write(dir.join(name), bytes).unwrap();
+        out.put(name, bytes);
     }
-    std::fs::write(
-        dir.join("crl-root-other-ski.der"),
+    out.put(
+        "crl-root-other-ski.der",
         root_with_other_ski().to_der().unwrap(),
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("crl-root-no-ski.der"),
-        root_with_ski(None).to_der().unwrap(),
-    )
-    .unwrap();
+    );
+    out.put("crl-root-no-ski.der", root_with_ski(None).to_der().unwrap());
     // An empty SEQUENCE where the OCTET STRING key identifier belongs.
-    std::fs::write(
-        dir.join("crl-root-malformed-ski.der"),
+    out.put(
+        "crl-root-malformed-ski.der",
         root_with_ski(Some(vec![0x30, 0x00])).to_der().unwrap(),
-    )
-    .unwrap();
+    );
 }

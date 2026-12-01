@@ -75,11 +75,10 @@ fn edit(bytes: &[u8], change: impl FnOnce(&mut cfb::CompoundFile<Cursor<Vec<u8>>
     change(&mut cf);
     cf.into_inner().into_inner()
 }
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
-    let cab = std::fs::read(dir.join("unsigned.cab")).unwrap();
+pub(super) fn write(out: &mut Generated) {
+    let cab = out.read("unsigned.cab");
     let unsigned = container(&cab, cfb::Version::V3);
-    write("msp-unsigned.msp", &unsigned);
+    out.put("msp-unsigned.msp", &unsigned);
     for (name, extended, version) in [
         ("msp-good.msp", true, cfb::Version::V3),
         ("msp-good-legacy.msp", false, cfb::Version::V3),
@@ -95,9 +94,9 @@ pub(super) fn write(dir: &std::path::Path) {
             vec![],
         );
         let cms = signed_data(identity(), content, cms::INDIRECT, si);
-        write(
+        out.put(
             name,
-            &edit(&container(&cab, version), |cf| {
+            edit(&container(&cab, version), |cf| {
                 cf.create_stream(SIG).unwrap().write_all(&cms).unwrap();
                 if extended {
                     cf.create_stream(EX).unwrap().write_all(&prehash).unwrap();
@@ -105,15 +104,15 @@ pub(super) fn write(dir: &std::path::Path) {
             }),
         );
     }
-    let good = std::fs::read(dir.join("msp-good.msp")).unwrap();
-    let legacy = std::fs::read(dir.join("msp-good-legacy.msp")).unwrap();
+    let good = out.read("msp-good.msp");
+    let legacy = out.read("msp-good-legacy.msp");
     for (name, base, path) in [
         ("msp-bad-transform.msp", &good, "TransformA/Data"),
         ("msp-bad-cab.msp", &good, "PatchCab"),
     ] {
-        write(
+        out.put(
             name,
-            &edit(base, |cf| {
+            edit(base, |cf| {
                 let mut bytes = vec![];
                 cf.open_stream(path)
                     .unwrap()
@@ -124,22 +123,22 @@ pub(super) fn write(dir: &std::path::Path) {
             }),
         );
     }
-    write(
+    out.put(
         "msp-bad-clsid.msp",
-        &edit(&legacy, |cf| {
+        edit(&legacy, |cf| {
             cf.set_storage_clsid("/", "000c1084-0000-0000-c000-000000000046".parse().unwrap())
                 .unwrap();
         }),
     );
-    write(
+    out.put(
         "msp-bad-metadata.msp",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             cf.set_state_bits("TransformA", 1).unwrap();
         }),
     );
-    write(
+    out.put(
         "msp-bad-cms.msp",
-        &edit(&good, |cf| {
+        edit(&good, |cf| {
             let mut bytes = vec![];
             cf.open_stream(SIG)
                 .unwrap()
@@ -155,30 +154,33 @@ pub(super) fn write(dir: &std::path::Path) {
         ("msp-good-rfc3161.msp", "good-rfc3161.exe"),
         ("msp-good-nested.msp", "good-nested.exe"),
     ] {
-        let bytes = std::fs::read(dir.join(source)).unwrap();
+        let bytes = out.read(source);
         let pe = pe::Pe::parse(&bytes).unwrap();
         let cms = msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content);
-        write(
+        out.put(
             name,
-            &edit(&good, |cf| {
+            edit(&good, |cf| {
                 cf.create_stream(SIG).unwrap().write_all(&cms).unwrap();
             }),
         );
     }
 }
 
-/// Explicit maintenance only, after signing a copy of msp-unsigned.msp with Jsign.
+/// Explicit maintenance, after signing a copy of msp-unsigned.msp with Jsign.
 #[test]
 #[ignore = "creates the isolated mutation of the independently signed MSP fixture"]
 fn regenerate_msp_jsign_mutation() {
-    let dir =
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).join("tests/fixtures");
-    let bytes = std::fs::read(dir.join("msp-independent-jsign.msp")).unwrap();
+    regenerate("msp_fixtures::write_jsign_mutation");
+}
+
+/// The isolated mutation of the independently signed MSP fixture.
+pub(super) fn write_jsign_mutation(out: &mut Generated) {
+    let bytes = out.committed("msp-independent-jsign.msp");
     let changed = edit(&bytes, |cf| {
         let mut stream = cf.open_stream("TransformA/Data").unwrap();
         stream.write_all(b"X").unwrap();
     });
-    std::fs::write(dir.join("msp-independent-jsign-tampered.msp"), changed).unwrap();
+    out.put("msp-independent-jsign-tampered.msp", changed);
 }
 
 #[test]

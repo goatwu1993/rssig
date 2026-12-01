@@ -49,8 +49,7 @@ fn attach(signature: &[u8]) -> Vec<u8> {
     b.resize(98 + len, 0);
     b
 }
-pub(super) fn write(dir: &std::path::Path) {
-    let write = |name: &str, b: &[u8]| std::fs::write(dir.join(name), b).unwrap();
+pub(super) fn write(out: &mut Generated) {
     let data = content(crypto::Hash::Sha256);
     let signer = signer_info(
         identity(),
@@ -65,11 +64,11 @@ pub(super) fn write(dir: &std::path::Path) {
         cms::INDIRECT,
         signer,
     ));
-    write("good.cab", &good);
+    out.put("good.cab", &good);
     let mut framing_and_digest = good.clone();
     framing_and_digest[96] ^= 1;
     *framing_and_digest.last_mut().unwrap() = 1;
-    write("bad-cab-framing-and-digest.cab", &framing_and_digest);
+    out.put("bad-cab-framing-and-digest.cab", &framing_and_digest);
     for (name, at) in [
         ("bad-cab-digest.cab", 96),
         (
@@ -79,7 +78,7 @@ pub(super) fn write(dir: &std::path::Path) {
     ] {
         let mut b = good.clone();
         b[at] ^= 1;
-        write(name, &b);
+        out.put(name, &b);
     }
     for (name, hash) in [
         ("good-cab-sha384.cab", crypto::Hash::Sha384),
@@ -94,9 +93,9 @@ pub(super) fn write(dir: &std::path::Path) {
             vec![],
             vec![],
         );
-        write(
+        out.put(
             name,
-            &attach(&signed_data(identity(), data, cms::INDIRECT, signer)),
+            attach(&signed_data(identity(), data, cms::INDIRECT, signer)),
         );
     }
     for (name, source) in [
@@ -105,11 +104,11 @@ pub(super) fn write(dir: &std::path::Path) {
         ("good-cab-countersignature.cab", "good-countersignature.exe"),
         ("bad-cab-timestamp-imprint.cab", "bad-timestamp-imprint.exe"),
     ] {
-        let pe = std::fs::read(dir.join(source)).unwrap();
+        let pe = out.read(source);
         let pe = pe::Pe::parse(&pe).unwrap();
-        write(
+        out.put(
             name,
-            &attach(&msi_fixtures::convert_cms(
+            attach(&msi_fixtures::convert_cms(
                 pe.certificates().unwrap()[0],
                 &data,
             )),
@@ -123,28 +122,28 @@ pub(super) fn write(dir: &std::path::Path) {
     ] {
         let mut b = good.clone();
         b[at] = value;
-        write(name, &b);
+        out.put(name, &b);
     }
     let mut b = good.clone();
     b.push(0);
-    write("bad-cab-trailing.cab", &b);
-    write("bad-cab-truncated.cab", &good[..50]);
+    out.put("bad-cab-trailing.cab", &b);
+    out.put("bad-cab-truncated.cab", &good[..50]);
     let mut b = base();
     b[48..52].fill(0);
-    write("unsigned.cab", &b);
+    out.put("unsigned.cab", &b);
     let mut no_reserve = base();
     no_reserve.drain(36..60);
     no_reserve[8..12].copy_from_slice(&74u32.to_le_bytes());
     no_reserve[16..20].copy_from_slice(&44u32.to_le_bytes());
     no_reserve[30..32].fill(0);
     no_reserve[36..40].copy_from_slice(&62u32.to_le_bytes());
-    write("unsigned-cab-no-reserve.cab", &no_reserve);
+    out.put("unsigned-cab-no-reserve.cab", &no_reserve);
     no_reserve.push(0);
-    write("bad-cab-no-reserve-trailing.cab", &no_reserve);
+    out.put("bad-cab-no-reserve-trailing.cab", &no_reserve);
     let mut b = good.clone();
     b[98..].fill(0);
-    write("bad-cab-malformed-cms.cab", &b);
-    let pe = std::fs::read(dir.join("good-pe64.exe")).unwrap();
+    out.put("bad-cab-malformed-cms.cab", &b);
+    let pe = out.read("good-pe64.exe");
     let pe = pe::Pe::parse(&pe).unwrap();
-    write("bad-cab-sip.cab", &attach(pe.certificates().unwrap()[0]));
+    out.put("bad-cab-sip.cab", attach(pe.certificates().unwrap()[0]));
 }
