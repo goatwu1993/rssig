@@ -91,12 +91,7 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
         "bad-cms-signer-policy-first.exe",
         "bad-cms-signer-policy-last.exe",
     ] {
-        let bytes = std::fs::read(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-                .join("tests/fixtures")
-                .join(name),
-        )
-        .unwrap();
+        let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
         let pe = pe::Pe::parse(&bytes).unwrap();
         let cms_bytes = pe.certificates().unwrap();
         let original = cms::SignedData::parse(cms_bytes[0]).unwrap();

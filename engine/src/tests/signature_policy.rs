@@ -348,14 +348,11 @@ fn regenerate_policy_fixtures() {
     regenerate("signature_policy::write");
 }
 
-/// The committed policy fixtures hold exactly what this generator builds
-/// (`assert_committed_files_match`); it owns the `policy-` prefix.
+/// Each policy fixture pins something no other fixture does: none repeats
+/// the bytes of another committed fixture, which could then drift apart from
+/// it. `committed_fixtures_match_their_generators` compares their bytes.
 #[test]
-fn committed_policy_fixtures_match_their_generator() {
-    let generator = "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures";
-    assert_committed_files_match(generator, &["policy-"], files());
-    // Each pins something no other fixture does: none repeats the bytes of
-    // another committed fixture, which could then drift apart from it.
+fn no_policy_fixture_repeats_another() {
     let manifest = generated_fixtures::manifest();
     for (name, bytes) in files() {
         let digest = crate::domain::hex(&crypto::Hash::Sha256.digest(bytes));

@@ -243,3 +243,9 @@ pub(super) fn write(out: &mut Generated) {
             .collect::<Vec<_>>(),
     );
 }
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_powershell_fixtures() {
+    regenerate("powershell_fixtures::write");
+}

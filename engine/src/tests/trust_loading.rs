@@ -1,5 +1,5 @@
 //! TRUST-T001 fixture generator: PEM wrapping and narrow loading mutations.
-use super::generated_fixtures::Generated;
+use super::{generated_fixtures::Generated, regenerate};
 
 pub(super) fn write(out: &mut Generated) {
     let root = out.read("root.der");
@@ -69,4 +69,10 @@ pub(super) fn write(out: &mut Generated) {
     );
     out.put("crl-bundle-forged.pem", pem("X509 CRL", &forged));
     out.put("trust-empty.pem", Vec::new());
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_trust_loading_fixtures() {
+    regenerate("trust_loading::write");
 }

@@ -453,6 +453,12 @@ pub(super) fn write(out: &mut Generated) {
     out.put("bad-rdp-odd-utf16.rdp", &b);
 }
 
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_rdp_fixtures() {
+    regenerate("rdp_fixtures::write");
+}
+
 /// The EKU-retry fixtures, signed by the RDP root and by a CA under it.
 pub(super) fn write_eku_retry_fixtures(out: &mut Generated) {
     write_eku_retry_fixture(out);

@@ -147,3 +147,9 @@ pub(super) fn write(out: &mut Generated) {
     let pe = pe::Pe::parse(&pe).unwrap();
     out.put("bad-cab-sip.cab", attach(pe.certificates().unwrap()[0]));
 }
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_cab_fixtures() {
+    regenerate("cab_fixtures::write");
+}

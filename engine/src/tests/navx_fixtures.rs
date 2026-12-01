@@ -133,3 +133,9 @@ pub(super) fn write(out: &mut Generated) {
     out.put("bad-navx-truncated.navx", &good[..39]);
     out.put("navx-misnamed.ps1", &good);
 }
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_navx_fixtures() {
+    regenerate("navx_fixtures::write");
+}

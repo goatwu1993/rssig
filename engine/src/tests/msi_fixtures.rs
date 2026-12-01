@@ -615,6 +615,12 @@ pub(super) fn write(out: &mut Generated) {
     }
 }
 
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_msi_fixtures() {
+    regenerate("msi_fixtures::write");
+}
+
 /// Optional interoperability maintenance helper. These public test constants
 /// are never used outside fixtures; no private key is committed.
 #[test]
@@ -657,12 +663,7 @@ fn export_msi_test_identity() {
 }
 
 fn committed(name: &str) -> Vec<u8> {
-    std::fs::read(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .join("tests/fixtures")
-            .join(name),
-    )
-    .unwrap()
+    std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap()
 }
 
 #[test]

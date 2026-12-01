@@ -734,3 +734,9 @@ pub(super) fn write(out: &mut Generated) {
         &zip(&parts("external", crypto::Hash::Sha256), false, false).0,
     );
 }
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_appx_fixtures() {
+    regenerate("appx_fixtures::write");
+}
