@@ -190,6 +190,10 @@
         "msp-help",
         "parse-help"
       ],
+      "problem-detail": [
+        "cli-problem-detail-a-body-past-the-retained-crl-cap",
+        "cli-problem-detail-a-certificate-reached-with-the-retained-crls-full"
+      ],
       "read-errors": [
         "missing-input",
         "parse-missing-files"
