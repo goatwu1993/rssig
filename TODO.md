@@ -115,12 +115,25 @@ they pin or what they check, never after a task.
   unknown-issuer failure as `invalid_key_usage`. This changes a rule kept in
   TIME-T002: PATH-T009 adds its entry first, and the change needs the owner's
   approval.
-- [x] **PATH-T023** docs: Evaluate certval as the path and CMS layer. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [evaluation](docs/tasks/path-t023.md).
-- [ ] **PATH-T024** refactor: Decide whether certval replaces webpki as the path validator (owner decision).
-  certval 0.2.0-rc.4 accepts 24 path and CRL cases rssig rejects, and
-  certval-cms cannot parse Authenticode. The options (stay, replace with a
-  validator composed from certval's checks, test-only cross-check) are in
-  [path-t023.md](docs/tasks/path-t023.md#owner-question).
+- [x] **PATH-T026** docs: Evaluate certval as the path and CMS layer. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [evaluation](docs/tasks/path-t026.md).
+- [x] **PATH-T024** refactor: Decide whether certval replaces webpki as the path validator. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [question](docs/tasks/path-t026.md#owner-question).
+  Owner decision (PR #123): 1 A, stay on webpki; then a seam, an rssig path
+  builder behind a differential check, and the switch before 1.0.
+- [ ] **PATH-T027** refactor: Put path building behind an internal seam with webpki as its only implementation.
+  No behavior change: every case and fuzz target gives the same result.
+  The seam returns typed per-path results that rssig ranks itself, so the
+  MALFORMED_INTERMEDIATE sentinel and webpki's error ranking stay inside the
+  webpki implementation (PATH-T011, PATH-T019, PATH-T007).
+- [ ] **PATH-T028** feat: Build rssig's own path builder behind the seam, checked against webpki.
+  Run both on every `tests/cases.json` case and every fuzz input and fail on
+  any difference; x509-limbo and NIST PKITS are gates too. It needs a
+  caller-controlled budget (LIMIT-T002). The certval evaluation
+  ([path-t026.md](docs/tasks/path-t026.md)) lists where an RFC 5280
+  validator and rssig's profile differ.
+- [ ] **PATH-T029** refactor: Switch path building to rssig's builder and keep webpki as a dev-only cross-check.
+  Only when PATH-T028's differential check is clean, before 1.0. webpki moves
+  to a dev-dependency, as `revocation-crosscheck` uses it, and the PATH- and
+  CRL- entries that cite webpki 0.103.16 cite rssig's rule instead.
 
 ### TRUST
 
@@ -766,6 +779,8 @@ they pin or what they check, never after a task.
   unknown/revoked/error behavior. Define interaction with CRLs, caches, offline
   operation, and timestamped verification. Network failure must not silently
   become good revocation status.
+  OCSP follows the path-builder switch (PATH-T029), per the owner's PATH-T024
+  decision (PR #123).
 
 ### PATH
 

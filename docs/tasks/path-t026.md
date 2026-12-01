@@ -1,12 +1,16 @@
-# PATH-T023 docs: Evaluate certval as the path and CMS layer
+# PATH-T026 docs: Evaluate certval as the path and CMS layer
 
-Task detail for **PATH-T023** in [TODO.md](../../TODO.md). This evaluates
+Task detail for **PATH-T026** in [TODO.md](../../TODO.md). It was planned as
+PATH-T023, but PR #124 took that number first. This evaluates
 whether rssig should use the pure-Rust `certval` crate (RFC 5280 path
 building and validation) and its sibling `certval-cms` instead of
 rustls-webpki =0.103.16 and rssig's own CMS code (engine/src/cms.rs), or
 alongside them. It is an evaluation only: no package depends on either crate,
 and nothing in `Cargo.toml` or `Cargo.lock` changed. The decision it leads to
-is the owner's ([the question](#owner-question)), tracked as PATH-T024.
+was the owner's ([the question](#owner-question)), tracked as PATH-T024.
+**The owner answered "1 A" (stay on webpki) on 2026-12-01**, with a follow-on
+plan: a path-builder seam, then rssig's own builder behind a differential
+check, then a switch before 1.0 (PATH-T027 to PATH-T029).
 
 **Recommendation: stay on webpki.** certval is a careful RFC 5280 validator
 with typed per-path results, and in places it is closer to RFC 5280 than
@@ -506,10 +510,9 @@ and the 66 second-set runs (18 cases, TSA fixtures also in `tsa-` modes).
   the dependency review of both packages.
 - **Tasks it would close or make moot:** PATH-T011, PATH-T019 and PATH-T007
   (ranking becomes rssig's own), CRL-T035 in part (certval's name comparison),
-  and the PATH-006 hardening in PATH-T022 (PR #124). That task was still
-  open in PR #124 and not yet on `main` when this was written; it was opened
-  because webpki 0.103.17 is reported to accept a critical SCT-list
-  extension, which this evaluation did not check.
+  and the PATH-006 hardening in PATH-T022 (PR #124, merged). That work moved
+  the rule into rssig because webpki 0.103.17 accepts a critical SCT-list
+  extension, as PR #124 measured.
 - **Tasks it would create:**
   - the validator of rssig's own above;
   - a no_std build check;
@@ -540,7 +543,7 @@ and the 66 second-set runs (18 cases, TSA fixtures also in `tsa-` modes).
 - The engine moves to der 0.8 / x509-cert 0.3 for other reasons, which
   removes the two-stack cost.
 - webpki keeps moving in ways that loosen rssig's acceptance (PATH-T022,
-  PR #124, is the first such report, for 0.103.17), so that wrapping it costs more than
+  PR #124, is the first such case, for 0.103.17), so that wrapping it costs more than
   composing a validator from certval.
 - rssig needs certificate-policy processing, which certval has and webpki
   lacks.
@@ -553,7 +556,7 @@ retrieval boundary would carry it in either case.
 
 ### Question 1: Should certval replace webpki as rssig's path validator?
 
-Entry or task: PATH-T024 (Open, owner decision, pins acceptance). It
+Entry or task: PATH-T024 (answered, pins acceptance). It
 touches 43 acceptance entries, mostly Decided: PATH-001 to PATH-011, PATH-013
 and PATH-014, and the 30 CRL- acceptance entries listed in section 7.
 
@@ -639,6 +642,21 @@ extension gaps above and the engine moves to der 0.8 for its own reasons.
 
 **Reply with:** "1 A", in the Claude conversation (AGENTS.md "Pre-1.0
 flow": nothing on GitHub is an approval).
+
+**Owner's answer (2026-12-01, in the Claude conversation):** "1 A", stay on
+webpki. The owner also agreed the follow-on plan:
+
+1. Keep moving path rules into rssig, as PATH-T022 did for PATH-006.
+2. Add an internal path-builder seam with webpki as its only implementation,
+   with no behavior change (PATH-T027).
+3. Build rssig's own path builder behind that seam. Check it against webpki
+   on every case and fuzz input, with x509-limbo and PKITS as gates
+   (PATH-T028).
+4. Switch only when that differential check is clean, before 1.0, and keep
+   webpki as a dev-only cross-check (PATH-T029).
+5. OCSP (CRL-T031) comes after the switch.
+
+certval stays out of both packages.
 
 ## Appendix: the harness
 
