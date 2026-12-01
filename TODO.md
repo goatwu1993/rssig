@@ -616,7 +616,8 @@ they pin or what they check, never after a task.
 - [ ] **DOC-T012** docs: Hold the 1.0 gate for decisions (owner decision). Detail in [doc-t012.md](docs/tasks/doc-t012.md).
 - [x] **DOC-T013** test: Check the frontmatter of the project skills. Done ([PR #114](https://github.com/goatwu1993/rssig/pull/114)); [Repository checks](docs/testing.md#repository-checks).
 - [x] **DOC-T014** docs: Let Claude start `/review-loop` itself, with up to ten rounds. Done ([PR #104](https://github.com/goatwu1993/rssig/pull/104)); [review-loop](.claude/skills/review-loop/SKILL.md).
-- [ ] **DOC-T015** test: Check the format of each project skill's `name` and the length of `name` and `description`, against the limits Claude Code documents for skills; `tests/repository.rs` checks only that they are present (DOC-T013).
+- [x] **DOC-T015** test: Check each project skill's `name` format and the length of `name` and `description`. Done ([PR #137](https://github.com/goatwu1993/rssig/pull/137)); [Skill field limits](docs/testing.md#skill-field-limits).
+- [ ] **DOC-T016** test: Decide what counts as an XML tag in a project skill's `description`, which the Agent Skills field requirements forbid without defining, and check it in `tests/repository.rs`; Claude Code shows a description's angle brackets escaped ([Skill field limits](docs/testing.md#skill-field-limits)).
 
 ### ALG
 
