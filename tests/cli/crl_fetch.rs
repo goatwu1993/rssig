@@ -37,6 +37,56 @@ fn crl_fetch_rejects_private_destinations_and_checks_integrity_first() {
 }
 
 #[test]
+fn crl_fetch_builtin_source_says_a_refused_name_is_not_public() {
+    // CRL-037 (CRL-T055): each private-use name is refused by the built-in
+    // source with no cause and its URL, and nothing is retrieved. The cases
+    // pin only the code, source error and URL; this implementation also
+    // says, in the one message every refused host shares, that the host is
+    // not public.
+    let out = run_fixture(
+        "bad-crl-dp-private-use-names.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--time",
+            "1800000000",
+            "--fetch-crls",
+        ],
+    );
+    assert_eq!(out.exit_code, 1);
+    let error = &out.json["results"][0]["error"];
+    assert_eq!(error["code"], "revocation_unknown");
+    let retrieval = &error["details"]["crl_retrieval"];
+    assert_eq!(retrieval["artifacts"], serde_json::json!([]));
+    let failures = retrieval["failures"].as_array().unwrap();
+    let labels = [
+        "intranet",
+        "internal",
+        "private",
+        "corp",
+        "home",
+        "lan",
+        "localdomain",
+    ];
+    assert_eq!(failures.len(), labels.len());
+    for (failure, label) in failures.iter().zip(labels) {
+        assert_eq!(failure["url"], format!("http://crl.{label}/test.crl"));
+        assert_eq!(failure["code"], "crl_fetch_denied");
+        assert_eq!(failure["source_error"], "denied");
+        assert_eq!(failure["causes"], serde_json::json!([]));
+        assert!(
+            failure["message"]
+                .as_str()
+                .unwrap()
+                .contains("host is not public"),
+            "{failure}"
+        );
+    }
+}
+
+#[test]
 fn crl_fetch_injected_bytes_are_authenticated_and_reported() {
     struct Source {
         bytes: Vec<u8>,

@@ -179,6 +179,10 @@
             },
             "description": "Offline injected CRL source: map the SHA-256 (lowercase hex of the DER) of a certificate the engine asks about to its answer: a DER/PEM response file, returned alone as a CRL without a URL, as a source keyed by certificate or issuer does, or a scripted answer. None of that certificate's listed URLs is requested. Requires crl_responses. Such answers are not listed in expect.crl_requests."
           },
+          "crl_public_http_only": {
+            "const": true,
+            "description": "Offline injected CRL source: screen each URL the source would request with the built-in source's URL policy (CRL-037 in docs/crl.md; rssig::crl::check_public_http_url) before answering, and answer a URL it refuses as denied without requesting it. Models the policy only, not the built-in source's caps on requests, URLs or points per request. Resolves no name, so a case can show a name passes the policy offline. Requires crl_responses; not allowed with crl_certificate_responses, whose answers request no URL to screen, nor with a crl_errors URL the screen denies, which would never be returned."
+          },
           "decision": {
             "type": "string",
             "pattern": "^[A-Z]+-[0-9]{3}$",
@@ -197,7 +201,19 @@
           ],
           "crl_certificate_responses": [
             "crl_responses"
+          ],
+          "crl_public_http_only": [
+            "crl_responses"
           ]
+        },
+        "dependentSchemas": {
+          "crl_public_http_only": {
+            "not": {
+              "required": [
+                "crl_certificate_responses"
+              ]
+            }
+          }
         }
       }
     }

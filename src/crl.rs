@@ -912,6 +912,38 @@ mod tests {
         receive(cap, |buf| reader.read(buf).map_err(io_error))
     }
     #[test]
+    fn a_refused_url_is_denied_before_any_dns_or_request() {
+        // The portable CRL-037 cases run this source offline because it
+        // refuses their points before resolving (CRL-T055). Resolving needs
+        // the deadline clock (`remaining`), so a clock that never started
+        // means no resolver ran.
+        for url in [
+            "http://crl/test.crl",
+            "http://crl.localhost/test.crl",
+            "http://crl.local./test.crl",
+            "http://crl.corp/test.crl",
+            "http://127.0.0.1/test.crl",
+            "http://10.0.0.1/test.crl",
+            "http://[::1]/test.crl",
+            "http://crl.onion/test.crl",
+            "http://crl.lan/test.crl",
+            "http://crl.localdomain/test.crl",
+            "http://169.254.169.254/test.crl",
+            "http://[fd00::1]/test.crl",
+            "http://crl.example.com:8080/test.crl",
+            "http://crl.example.com/test.crl#a",
+        ] {
+            // The policy first, so a URL it stopped refusing fails here and
+            // is never sent.
+            assert!(checked_url(url).is_err(), "{url}");
+            let mut source = HttpCrlSource::new();
+            let denied = source.fetch_one(url, 1024).unwrap_err();
+            assert_eq!(denied.kind, CrlSourceErrorKind::Denied, "{url}");
+            assert!(source.started.is_none(), "{url}");
+            assert_eq!(source.requests, 0, "{url}");
+        }
+    }
+    #[test]
     fn denies_nonpublic_ambiguous_or_unsupported_destinations() {
         for url in [
             "http://127.0.0.1/x",

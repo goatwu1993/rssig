@@ -6981,6 +6981,91 @@
       ]
     },
     {
+      "file": "bad-crl-dp-single-label.exe",
+      "sha256": "041edabd29cefe42ab9f14a69c77b94da6a9ddd1463f87eef82e782031f70a38",
+      "bytes": 2248,
+      "description": "CRL-T055: deterministic test-only PE like bad-crl-private-url.exe. Its signed leaf CRLDistributionPoints names, one point each, single-label hosts (crl, crl.); the built-in source refuses every point before resolving (CRL-037), so no case reaches the network. Never execute.",
+      "provenance": {
+        "generator": "engine/src/tests/crl_fetch_fixtures.rs",
+        "command": "cargo test --locked regenerate_crl_discovery_fixtures -- --ignored",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "crl-037-fetch-builtin-source-denies-single-label-names"
+      ]
+    },
+    {
+      "file": "bad-crl-dp-special-use-names.exe",
+      "sha256": "4ecd8461fc41751b58d437a37c5e2707f6e688b6be0230a23d8f53eb294273c5",
+      "bytes": 2504,
+      "description": "CRL-T055: deterministic test-only PE like bad-crl-private-url.exe. Its signed leaf CRLDistributionPoints names, one point each, one host per special-use label (localhost, local, home.arpa, invalid, test, example, onion, alt) and crl.local. with a trailing dot; the built-in source refuses every point before resolving (CRL-037), so no case reaches the network. Never execute.",
+      "provenance": {
+        "generator": "engine/src/tests/crl_fetch_fixtures.rs",
+        "command": "cargo test --locked regenerate_crl_discovery_fixtures -- --ignored",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "crl-037-fetch-builtin-source-denies-special-use-names"
+      ]
+    },
+    {
+      "file": "bad-crl-dp-private-use-names.exe",
+      "sha256": "6575c65e11019e58f3d14b2621d92e6228e18917ef21a495b0b2fb8e601f1d95",
+      "bytes": 2440,
+      "description": "CRL-T055: deterministic test-only PE like bad-crl-private-url.exe. Its signed leaf CRLDistributionPoints names, one point each, one host per private-use label (intranet, internal, private, corp, home, lan, localdomain); the built-in source refuses every point before resolving (CRL-037), so no case reaches the network. Never execute.",
+      "provenance": {
+        "generator": "engine/src/tests/crl_fetch_fixtures.rs",
+        "command": "cargo test --locked regenerate_crl_discovery_fixtures -- --ignored",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "crl-037-fetch-builtin-source-denies-private-use-names",
+        "crl-037-fetch-public-http-check-denies-private-use-names"
+      ]
+    },
+    {
+      "file": "bad-crl-dp-nonpublic-addresses.exe",
+      "sha256": "7451231c7d76c4f414730a03ed8ab9e8496d2986e39c9a9aabe1c9a39c4fd09b",
+      "bytes": 2368,
+      "description": "CRL-T055: deterministic test-only PE like bad-crl-private-url.exe. Its signed leaf CRLDistributionPoints names, one point each, literal private, link-local, loopback and unique-local addresses (10.0.0.1, 192.168.0.1, 169.254.169.254, [::1], [fd00::1]); the built-in source refuses every point before resolving (CRL-037), so no case reaches the network. Never execute.",
+      "provenance": {
+        "generator": "engine/src/tests/crl_fetch_fixtures.rs",
+        "command": "cargo test --locked regenerate_crl_discovery_fixtures -- --ignored",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "crl-037-fetch-builtin-source-denies-nonpublic-addresses"
+      ]
+    },
+    {
+      "file": "bad-crl-dp-url-shape.exe",
+      "sha256": "87b6a882e95520775c8cd43013846641646e2fc3603403c333f1d6538f0a5492",
+      "bytes": 2280,
+      "description": "CRL-T055: deterministic test-only PE like bad-crl-private-url.exe. Its signed leaf CRLDistributionPoints names, one point each, public names on port 8080 and with a fragment; the built-in source refuses every point before resolving (CRL-037), so no case reaches the network. Never execute.",
+      "provenance": {
+        "generator": "engine/src/tests/crl_fetch_fixtures.rs",
+        "command": "cargo test --locked regenerate_crl_discovery_fixtures -- --ignored",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "crl-037-fetch-builtin-source-denies-other-ports-and-fragments"
+      ]
+    },
+    {
+      "file": "good-crl-dp-public-name.exe",
+      "sha256": "bc7142809b003de5439c0dda94e6f5670ebb3412c46d571b904f8d0836570327",
+      "bytes": 2272,
+      "description": "CRL-T055: deterministic test-only PE like bad-crl-private-url.exe. Good counterpart: its signed leaf CRLDistributionPoints names crl.corp.example.com (a corp label that is not the last) and crl.mycorp (a last label that only ends in corp); the built-in source's URL policy (CRL-037) passes both, so its case runs the injected source with crl_public_http_only, which answers both from good.crl after the policy screen and never resolves them. Never execute.",
+      "provenance": {
+        "generator": "engine/src/tests/crl_fetch_fixtures.rs",
+        "command": "cargo test --locked regenerate_crl_discovery_fixtures -- --ignored",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "crl-037-fetch-public-http-check-passes-names-with-corp-not-a-whole-last-label"
+      ]
+    },
+    {
       "file": "bad-crl-discovery-image.exe",
       "sha256": "36f9571b1f0ea7787de26101e7f333a76e7fa478a0be647e1cd3494a0cc71522",
       "bytes": 2232,

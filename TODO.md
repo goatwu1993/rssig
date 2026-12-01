@@ -235,15 +235,13 @@ they pin or what they check, never after a task.
   a request's allowance are not tried, which the two
   `crl-046-a-spent-byte-allowance-` and `-a-byte-short-` cases pin. From CRL-T037.
 - [x] **CRL-T054** fix: Record a refused URL-less body as the answer to the points it left. Done in #121; [record](docs/tasks/done.md#crl-t054-fix-record-a-refused-url-less-body-as-the-answer-to-the-points-it-left).
-- [ ] **CRL-T055** test: Pin the refused CRL URL names in the portable specification.
-  The names `checked_url` refuses before resolving (CRL-037) are covered only
-  by Rust tests; add `tests/cases.json` cases, with fixtures whose
-  distribution points use them, so another implementation inherits the list.
-  From CRL-T018.
+- [x] **CRL-T055** test: Pin the refused CRL URL names in the portable specification. Done ([PR #133](https://github.com/goatwu1993/rssig/pull/133); [CRL-037](docs/crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch)).
 - [ ] **CRL-T056** docs: Decide whether CRL-037's refusals need an acceptance entry.
   CRL-037 pins diagnostics, but a URL it refuses can turn a verified result
   into `revocation_unknown` (its Note, split-horizon names); check the index
-  and reindex if the refusal is an acceptance pin. From CRL-T018.
+  and reindex if the refusal is an acceptance pin. The `crl-037-fetch-*`
+  cases (CRL-T055) pin that result and a verified one under CRL-037.
+  From CRL-T018.
 - [ ] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. A spelling that normalizes to a point but fails screening (a trailing tab or space) answers the point, yet its failure or rejected body is recorded without a URL, so the point has no entry of its own, and a rejected body is counted with the engine's entries about no point (`"about": "no point"`), where one under a URL outside the request is about points since CRL-T049.
 - [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-049's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.

@@ -434,6 +434,25 @@ Retrieval cases can provide `crl_responses` (URL to fixture filename),
 `denied`, `failed`, `abort` or `unknown`; it reads no file and requires
 `crl_responses`; an unmapped URL is `failed`) and `expect.crl_requests`
 (exact ordered URL array, including failed requests).
+`crl_public_http_only: true` (requires `crl_responses`; not allowed with
+`crl_certificate_responses`, whose answers request no URL, nor with a
+`crl_errors` URL the screen denies) makes the injected source screen each URL
+with the built-in source's URL policy (`rssig::crl::check_public_http_url`,
+CRL-037) before requesting it, and answer one it refuses as `denied` without
+requesting it. It models the policy only, not the built-in source's caps on
+requests, URLs or points per request, and resolves no name, so a case can
+show offline that a name passes the policy
+(`crl-037-fetch-public-http-check-passes-names-with-corp-not-a-whole-last-label`).
+A case without `crl_responses` runs the built-in source itself, which is
+offline only when it refuses every point before resolving: the runner does
+not run such a case when its `input` or `inputs` fixtures list a point the
+policy passes, when it reads no point from one, or when the case names a
+file to verify in its command instead, and fails it instead.
+`specification_no_case_runs_the_built_in_source_on_a_point_it_would_resolve`
+checks that the policy refuses every point the fixtures of each such case
+list, and `specification_the_crl_037_cases_are_refused_before_resolving` that
+each CRL-037 case among them (`crl-037-fetch-builtin-source-denies-*`) expects
+exactly those points denied.
 An empty request array asserts no calls. The request expectation requires an
 injected response map and never triggers real network requests itself.
 `crl_certificate_responses` (lowercase SHA-256 of a certificate's DER, as

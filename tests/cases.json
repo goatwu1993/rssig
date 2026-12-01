@@ -42479,6 +42479,449 @@
       }
     },
     {
+      "id": "crl-037-fetch-builtin-source-denies-single-label-names",
+      "input": "bad-crl-dp-single-label.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl./test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-special-use-names",
+      "input": "bad-crl-dp-special-use-names.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.localhost/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.local/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.home.arpa/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.invalid/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.test/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.example/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.onion/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.alt/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.local./test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-private-use-names",
+      "input": "bad-crl-dp-private-use-names.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.intranet/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.internal/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.private/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.corp/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.home/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.lan/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.localdomain/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-nonpublic-addresses",
+      "input": "bad-crl-dp-nonpublic-addresses.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://10.0.0.1/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://192.168.0.1/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://169.254.169.254/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://[::1]/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://[fd00::1]/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-builtin-source-denies-other-ports-and-fragments",
+      "input": "bad-crl-dp-url-shape.exe",
+      "decision": "CRL-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.example.com:8080/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.example.com/test.crl#a",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-037-fetch-public-http-check-denies-private-use-names",
+      "input": "bad-crl-dp-private-use-names.exe",
+      "decision": "CRL-037",
+      "crl_responses": {
+        "http://crl.intranet/test.crl": "good.crl",
+        "http://crl.internal/test.crl": "good.crl",
+        "http://crl.private/test.crl": "good.crl",
+        "http://crl.corp/test.crl": "good.crl",
+        "http://crl.home/test.crl": "good.crl",
+        "http://crl.lan/test.crl": "good.crl",
+        "http://crl.localdomain/test.crl": "good.crl"
+      },
+      "crl_public_http_only": true,
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "artifacts": [],
+                    "failures": [
+                      {
+                        "url": "http://crl.intranet/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.internal/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.private/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.corp/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.home/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.lan/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      },
+                      {
+                        "url": "http://crl.localdomain/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-037-fetch-public-http-check-passes-names-with-corp-not-a-whole-last-label",
+      "input": "good-crl-dp-public-name.exe",
+      "decision": "CRL-037",
+      "crl_responses": {
+        "http://crl.corp.example.com/test.crl": "good.crl",
+        "http://crl.mycorp/test.crl": "good.crl"
+      },
+      "crl_public_http_only": true,
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "url": "http://crl.corp.example.com/test.crl",
+                    "final_url": "http://crl.corp.example.com/test.crl",
+                    "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                    "bytes": 183
+                  },
+                  {
+                    "url": "http://crl.mycorp/test.crl",
+                    "final_url": "http://crl.mycorp/test.crl",
+                    "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                    "bytes": 183
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.corp.example.com/test.crl",
+          "http://crl.mycorp/test.crl"
+        ]
+      }
+    },
+    {
       "id": "crl-012-root-crl-no-next-update-beside-good-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",
