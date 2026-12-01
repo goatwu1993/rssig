@@ -245,7 +245,7 @@ they pin or what they check, never after a task.
   into `revocation_unknown` (its Note, split-horizon names); check the index
   and reindex if the refusal is an acceptance pin. From CRL-T018.
 - [ ] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. A spelling that normalizes to a point but fails screening (a trailing tab or space) answers the point, yet its failure or rejected body is recorded without a URL, so the point has no entry of its own, and a rejected body is counted with the engine's entries about no point (`"about": "no point"`), where one under a URL outside the request is about points since CRL-T049.
-- [ ] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. `Retrieval::load` records a reported redirect target, any hygienic URL, for a body answering by certificate, so an artifact can carry a URL outside the request without a point.
+- [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-049's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
 - [ ] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. `Retrieval` overwrites the `message` of `limit()`'s error at four sites but not `problem.detail`, so the recorded failure's `detail` still says "CRL retrieval budget exhausted" (found in PR #117 review). Change the message through one setter that keeps `detail`, and any causes a conversion already recorded, in step.
 - [ ] **CRL-T061** fix: Find a usage failure's typed error as `from_internal` does. Detail in [crl-t061.md](docs/tasks/crl-t061.md).
@@ -254,6 +254,8 @@ they pin or what they check, never after a task.
   bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the
   `?` on `load_all` returns before it is recorded, so the report loses it.
   Record it as it is first, as the held refused body is (found in PR #121 review).
+- [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-049's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
+- [ ] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. CRL-049 is titled for the order of `crl_retrieval.failures`, yet since CRL-T049 and CRL-T058 it also says which `url` and `final_url` an entry records (a URL outside the request, a body naming no URL); a reindex PR moves them, with the owner's approval (found in PR #128 review).
 
 ### POLICY
 

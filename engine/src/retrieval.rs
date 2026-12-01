@@ -153,7 +153,9 @@ pub struct SourcedCrl {
     /// answer by certificate (CRL-049).
     pub url: Option<String>,
     /// Where it actually came from, when a redirect (or a source's own
-    /// choice, such as a mirror) changed `url`.
+    /// choice, such as a mirror) changed `url`. Not recorded for a body
+    /// naming no `url`, whatever it names, a mirror the source chose for a
+    /// body it looked up by certificate or issuer too (CRL-049).
     pub final_url: Option<String>,
 }
 impl SourcedCrl {
@@ -1191,6 +1193,14 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         let outside = foreign(&crl.url, points);
         if outside {
             crl.url = None;
+            crl.final_url = None;
+        }
+        // A redirect target is where a named URL led. A body naming none was
+        // fetched for no point, so a target it reports, outside the request
+        // or one of its points, is no provenance of it and is not recorded
+        // (CRL-049); it is never taken as the body's URL either, which would
+        // make it that point's answer.
+        if without_url {
             crl.final_url = None;
         }
         // The URL as the source gave it: the failure recorded for it is
@@ -2519,6 +2529,47 @@ mod tests {
         let artifact = &state.report.artifacts[0];
         assert!(artifact.url.is_some());
         assert_eq!(artifact.final_url, None);
+    }
+    #[test]
+    fn a_body_naming_no_url_is_recorded_without_its_redirect_target() {
+        // CRL-049: a redirect target is where a named URL led. A body naming
+        // none was asked for no point, so a target it reports, whether
+        // outside the request or one of its points, is not recorded.
+        struct Source;
+        impl CrlSource for Source {
+            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                Ok(CrlResponse::new()
+                    .with_crl(
+                        SourcedCrl::new(include_bytes!("../../tests/fixtures/good.crl").to_vec())
+                            .with_final_url("http://other.example.invalid/x.crl"),
+                    )
+                    .with_crl(
+                        SourcedCrl::new(b"not a crl".to_vec())
+                            .with_final_url(request.distribution_points[0].clone()),
+                    ))
+            }
+        }
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        ask(&mut state, "a", &signer_with_points("a", 1), &mut Source).unwrap();
+        let artifacts: Vec<_> = state
+            .report
+            .artifacts
+            .iter()
+            .map(|a| (a.url.as_deref(), a.final_url.as_deref()))
+            .collect();
+        assert_eq!(artifacts, [(None, None), (None, None)]);
+        let failures: Vec<_> = state
+            .report
+            .failures
+            .iter()
+            .map(|f| (f.url.as_deref(), f.code))
+            .collect();
+        // The first body answers by certificate, so no point is left; the
+        // second, whose target is the point, stays a body naming no URL: its
+        // refusal is recorded as it is, never under the point.
+        assert_eq!(failures, [(None, ErrorCode::InvalidCrl)]);
     }
     #[test]
     fn points_not_tried_after_an_abort_stay_in_the_report() {
