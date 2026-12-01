@@ -164,6 +164,7 @@ mod tests {
             check_revocation: false,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: crate::domain::SignaturePolicy::All,
         };
         for (name, format) in [
             ("good-wsh.vbs", "vbscript_authenticode"),

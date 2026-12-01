@@ -19,8 +19,8 @@ of RFC 5652 is in [rfc/rfc5652.txt](rfc/rfc5652.txt).
 - Nesting depth limits are `LIMIT-`.
 - A format's own embedding of the CMS blob is that format's index.
 - Whether every signature of a file must verify, and which failure is
-  reported first, is the open task POLICY-T001; CMS-013 pins only that a nested
-  signature is checked like the primary one.
+  reported, is the signature policy, `POLICY-` (POLICY-001 to POLICY-004);
+  CMS-013 pins only that a nested signature is checked like the primary one.
 
 ## Order
 
@@ -53,7 +53,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-010](#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions) | SignedData and SignerInfo must be well-formed with supported versions | Decided | acceptance |
 | [CMS-011](#cms-011-unknown-attributes-stay-opaque-and-their-oids-must-be-minimally-encoded) | Unknown attributes stay opaque, and their OIDs must be minimally encoded | Decided | acceptance |
 | [CMS-012](#cms-012-non-x509-certificatechoices-stay-opaque-and-cannot-supply-a-signer) | Non-X.509 CertificateChoices stay opaque and cannot supply a signer | Decided | acceptance |
-| [CMS-013](#cms-013-a-nested-signature-is-verified-like-the-primary-one) | A nested signature is verified like the primary one | Observed | acceptance |
+| [CMS-013](#cms-013-a-nested-signature-is-verified-like-the-primary-one) | A nested signature is verified like the primary one | Decided | acceptance |
 | [CMS-014](#cms-014-an-ambiguous-signer-reports-the-number-of-matching-certificates) | An ambiguous signer reports the number of matching certificates | Decided | diagnostics |
 | [CMS-015](#cms-015-envelope-defects-are-malformed_cms-signerinfo-defects-invalid_signature) | Envelope defects are malformed_cms, SignerInfo defects invalid_signature | Observed | diagnostics |
 
@@ -373,14 +373,16 @@ TSA-002.
 
 ### CMS-013: A nested signature is verified like the primary one
 
-Every nested Authenticode signature (SpcNestedSignature) is verified with the
+Every nested Authenticode signature (SpcNestedSignature) is checked with the
 same CMS, signer, timestamp, path and revocation rules as the primary
-signature, in every format that carries one; a nested signature that fails is
-the file's result (`invalid_signature` at `cms` for a corrupted nested
-signature), even when the primary one verifies.
+signature, under the same verification mode and options, in every format that
+carries one; a corrupted nested signature fails as `invalid_signature` at
+`cms`. Whether that failure fails the file is the signature policy: under the
+default `all` it does, even when the primary one verifies
+([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)).
 
-- **Status:** Observed
-- **Decided by:** —
+- **Status:** Decided
+- **Decided by:** owner, PR #72 (POLICY-T001)
 - **Pins:** acceptance
 - **Sources:**
   - Microsoft Authenticode PE format (SpcNestedSignature, OID
@@ -392,10 +394,10 @@ signature), even when the primary one verifies.
     collects every nested signature and `:3319-3346` verifies each, but it
     succeeds when any one is valid; jsign 7.6 `SignatureUtils.java:91-112`
     lists them. rssig requiring all of them is its own, stricter rule.
-- **Note:** only "checked with the same rules" is meant to stay fixed.
-  Whether every signature must verify has no RFC, OpenSSL or Bouncy Castle
-  answer; [POLICY-T001](tasks/policy-t001.md) records the decision to make it a
-  policy (default all, opt-in any).
+- **Note:** only "checked with the same rules" is fixed here. Whether every
+  signature must verify has no RFC, OpenSSL or Bouncy Castle answer; it is the
+  policy POLICY-001 ([POLICY-T001](tasks/policy-t001.md)), default `all`,
+  opt-in `any`.
 
 ## Tier 3: result diagnostics
 

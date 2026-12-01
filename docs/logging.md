@@ -39,15 +39,18 @@ let report = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
   injects a logger into the in-process CLI. `Host` also carries the optional
   `CrlSource`, so both can be supplied together.
 
-`VerifyOptions` is unchanged: its public fields and struct literals stay
-source-compatible, and every existing free function keeps its signature and
-logs nothing.
+Every existing free function keeps its signature and logs nothing.
+`VerifyOptions` gained the public field `signatures` (POLICY-T001), so a
+struct literal sets it; see the
+[migration notes](library.md#reports-name-the-signature-policy-and-every-signatures-outcome).
 
 ## What is logged
 
 | Level | Stage | Event |
 | --- | --- | --- |
-| `Warn` | `configuration` | Integrity-only policy, disabled revocation, or permitted SHA-1 content digests; once per verification |
+| `Warn` | `configuration` | Integrity-only policy, disabled revocation, permitted SHA-1 content digests, or the signature policy `any`; once per verification |
+| `Warn` | the failure's stage | Under `--signatures any`, each signature whose own failure is set aside, with its nesting depth, code and message |
+| `Warn` | `cms` | Under `--signatures any`, a failed signature whose unsigned attributes cannot be read, so its nested signatures are not checked |
 | `Warn` | the error's stage | The typed failure that ended verification, with its code and message |
 | `Warn` | `revocation` | A certificate on the accepted path with good status is listed by an authenticated CRL that did not count (not current, older than the deciding CRL, or not covering it); once per such certificate |
 | `Info` | `cms` | Each verified signer: subject and certificate SHA-256 |

@@ -659,3 +659,59 @@ fn committed_skills_reports_a_directory_without_a_skill_and_a_stray_file() {
         format!("{SKILLS}/stray.md is not a skill directory")
     );
 }
+
+/// POLICY-002: verification never meets the parser's inspection limit, which
+/// `tagged` would convert to a `malformed_cms` that `--signatures any` sets
+/// aside as a nested signature's own failure. Only the `parse` command
+/// (`engine/src/inspect.rs`) and the parser that defines the CMS inspector
+/// use it; `domain.rs` only maps its kind.
+#[test]
+fn only_the_parse_command_uses_the_cms_inspector() {
+    fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("engine/src"), &mut files);
+    let allowed = [
+        "engine/src/inspect.rs",
+        "engine/src/domain.rs",
+        "engine/src/parse/mod.rs",
+        "engine/src/parse/nested.rs",
+        "engine/src/parse/error.rs",
+    ];
+    let mut users = Vec::new();
+    for path in &files {
+        let relative = path
+            .strip_prefix(root)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(path).unwrap();
+        let uses = ["InspectedCms", "InspectionBudget", "InspectionLimit"]
+            .iter()
+            .any(|name| text.contains(name));
+        if uses && !allowed.contains(&relative.as_str()) {
+            users.push(relative);
+        }
+    }
+    assert_eq!(
+        users,
+        Vec::<String>::new(),
+        "verification uses the CMS inspector"
+    );
+    // A scan that read nothing would pass above.
+    assert!(
+        std::fs::read_to_string(root.join("engine/src/inspect.rs"))
+            .unwrap()
+            .contains("InspectedCms")
+    );
+}

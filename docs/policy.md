@@ -1,22 +1,223 @@
 # Verification-mode decisions
 
-**Skeleton.** This index is not numbered yet. It answers one question: **Which checks does this verification mode run?** Its format and the rule for placing a decision are in [Decision indexes](decisions.md#which-index).
+Numbered decisions that answer one question: **which checks does this
+verification mode run?** The entry format and the rule for placing a decision
+are in [Decision indexes](decisions.md#which-index). The index is numbered in
+part: the signature policy has entries, and the verification modes are still
+candidate rules (POLICY-T002 in `TODO.md`).
 
 ## Scope
 
-Trusted, integrity-only and revocation-disabled modes, and their reflection in JSON; repeatable verification.
+Trusted, integrity-only and revocation-disabled modes, and their reflection in
+JSON; which of a file's signatures must verify (the signature policy);
+repeatable verification.
 
 ## Boundaries
 
-- What each check decides is its own index.
+- What each check decides is its own index. How one signature, primary or
+  nested, is checked is [CMS-013](cms.md#cms-013-a-nested-signature-is-verified-like-the-primary-one)
+  and the indexes it names; this index says which signatures must pass.
+- Timestamps are not alternative signatures: how many a signer may carry is
+  [TSA-004](tsa.md#tsa-004-a-signer-has-at-most-one-timestamp).
+- Whether a SignerInfo may repeat the nested-signature attribute is
+  [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
+  under either policy.
+- Budgets and the nesting depth are `LIMIT-`.
 
 ## Sources
 
 - [library.md](library.md)
+- [POLICY-T001](tasks/policy-t001.md): the owner's decision (PR #72), with
+  Microsoft's documentation and the references.
 
 ## Order
 
-When numbered, entries follow the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics.
+Entries are numbered from most to least important, in the tiers of
+[CRL decisions](crl.md#order): fail-open, availability, result diagnostics.
+Within a tier, Decided entries come before Observed ones. A new entry takes
+the next free number.
+
+1. **Fail-open:** a broken rule could accept a file that the selected policy
+   rejects.
+2. **Availability:** a broken rule would reject a file the selected policy
+   accepts. No entry is in this tier at present.
+3. **Result diagnostics:** the error code, stage or outcomes a consumer
+   matches; both outcomes reject.
+
+## Index
+
+| ID | Decision | Status | Pins |
+|---|---|---|---|
+| [POLICY-001](#policy-001-the-signature-policy-selects-which-signatures-must-verify) | The signature policy selects which signatures must verify | Decided | acceptance |
+| [POLICY-002](#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside) | Under `any`, each primary verifies on its own, and only a typed signature failure is set aside | Observed | acceptance |
+| [POLICY-003](#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome) | A result names the signature policy and every signature's outcome | Decided | diagnostics |
+| [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
+
+## Tier 1: fail-open
+
+### POLICY-001: The signature policy selects which signatures must verify
+
+A file's signatures are its primary signatures and the nested signatures
+(SpcNestedSignature) in a signature's unsigned attributes, each a SignerInfo,
+taken in file order: a primary, then its nested signatures depth first in
+attribute order. Each is checked on its own, with the same rules (CMS-013).
+The caller selects which must pass, `--signatures all|any` on the CLI and
+`VerifyOptions::signatures` (`SignaturePolicy`) in the library:
+
+- `all`, the default: every signature must verify.
+- `any`: the file verifies when at least one signature, primary or nested,
+  verifies completely. A signature that fails for a reason of its own (a
+  malformed nested SignedData, a weak or unsupported algorithm, a digest
+  mismatch, an invalid signature or timestamp, an untrusted or revoked path)
+  counts as failed, and the others are still checked. For a file with
+  several primaries, POLICY-002 applies this to each primary on its own,
+  which rejects more.
+
+Under both policies these fail the file and stop verification: a primary
+envelope that cannot be framed or parsed (`malformed_cms` at `cms`, where the
+nested signatures live), a container or format error, and an exhausted
+verification budget (`resource_limit_exceeded`, and the nesting limit). Each member of an
+MSIX/AppX bundle applies the policy to its own signatures, and every member
+must verify. Timestamps are not alternatives (TSA-004).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #72 (POLICY-T001)
+- **Pins:** acceptance
+- **Sources:**
+  - No RFC defines nested Authenticode signatures, and OpenSSL and Bouncy
+    Castle verify only the primary SignerInfo
+    ([POLICY-T001](tasks/policy-t001.md)).
+  - Microsoft,
+    [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+    (page dated 2026-10-28, read 2026-12-01; source
+    `desktop-src/SecCrypto/signtool.md` in MicrosoftDocs `win32` at
+    bc82a65f), "Verify command options": `/all` "Verifies all signatures in a
+    file with multiple signatures"; `/ms` "Uses multiple verification
+    semantics. This behavior is the default of a WinVerifyTrust call."
+    [WINTRUST_SIGNATURE_SETTINGS structure (wintrust.h)](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_signature_settings)
+    (page dated 2018-12-05, read 2026-12-01; source in `sdk-api` at
+    656e9656): `dwVerifiedSigIndex` is "The index used for verification. This
+    member is set on return from Wintrust." `all` corresponds to `/all`;
+    `any` is the closest to the documented default.
+    That the default accepts the first passing signature is an inference, not
+    a quoted statement; no Windows policy equivalence is claimed.
+  - osslsigncode 2.16 `osslsigncode.c:3319-3346` succeeds when any one
+    signature is valid ("success if at least one valid signature is found")
+    and collects every nested signature at `:3387-3411`; jsign 7.6
+    `SignatureUtils.java:91-112` lists them.
+  - Written argument for `any`: every signature still passes every check on
+    its own, so a file passes only through a signature by a trusted
+    code-signing certificate; adding a failing signature cannot make a file
+    pass. The default stays `all`, stricter than Windows' default, because
+    rssig fails closed unless the caller opts out.
+- **Unit tests:** the named tests in `tests/cli/signature_policy.rs`;
+  `constructors_require_every_signature_and_any_is_explicit` in
+  `engine/tests/verification_policy.rs`.
+
+### POLICY-002: Under `any`, each primary verifies on its own, and only a typed signature failure is set aside
+
+What POLICY-001 calls a primary is every SignerInfo of an envelope a format
+embeds: each SignerInfo of each PE certificate-table entry, and each signer
+of an RDP file, which has no nested signatures. Each primary must verify
+through itself or its nested signatures; a later primary is not an
+alternative to a failing earlier one. Only a failure with a code that is a
+signature's own is set aside: one exhaustive match over `ErrorCode` in
+`engine/src/verify/authenticode.rs` (`own_failure`) places every code, and an
+error with no typed layer, or a code not placed as a signature's own, fails
+the file. A bundle member is bound to the bundle by the certificate of its
+first verified signature, which must be that of the bundle's first verified
+signature (under `all`, the two primaries, as before).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft documents no rule for several certificate-table entries or
+    SignerInfos, so the Windows-format references decide, as
+    [PE-004](pe-decisions.md#pe-004-every-win_certificate-is-a-revision-20-pkcs7-entry-holding-one-der-object-and-zero-padding)
+    records them: osslsigncode `pe.c:609-631` and jsign
+    `PEFile.java:360-373` read only the first entry. relic 02c54d58
+    `lib/authenticode/peverify.go:91-107` walks every entry and fails the
+    file when any one fails `checkSignature` (`:146-158`, which verifies its
+    signature); read at that commit from GitHub, as no local clone was
+    present. Accepting a file through a later entry or signer when an
+    earlier one fails would accept what osslsigncode and jsign never verify
+    and relic rejects; requiring each rejects more and agrees with relic.
+  - webpki's own per-search limits (`MaximumPathBuildCallsExceeded` and the
+    like) end one signature's path search and are its
+    `certificate_chain_invalid`, set aside like any path failure; they are
+    not rssig's shared verification budget, which POLICY-001 makes fatal.
+    The parser's inspection limit (`InspectionLimit`) is raised only by the
+    `parse` command's CMS inspector, which verification never calls.
+  - Some signature-specific defects carry a container code and so fail the
+    file: an MSIX/AppX signature whose digest algorithm differs from the
+    block map's is `invalid_appx` (`engine/src/appx.rs`), fatal under `any`
+    too. Placing it as the signature's own failure needs its own code,
+    which would move results under `all` (POLICY-T004).
+  - Written choice: failing the file on an untyped error or an unplaced code
+    keeps `any` fail-closed as codes are added; the bundle binding keeps
+    today's first-signature rule, read over verified signatures (POLICY-T003
+    asks whether a shared verified signer should bind instead).
+- **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
+  and `an_untyped_error_is_never_set_aside` in
+  `engine/src/verify/authenticode.rs`;
+  `an_untyped_integrity_error_fails_the_file_under_any` and
+  `set_aside_signers_are_charged_to_the_signer_budget` in
+  `engine/src/tests/signature_policy.rs`;
+  `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`.
+
+## Tier 3: result diagnostics
+
+### POLICY-003: A result names the signature policy and every signature's outcome
+
+A verification result names the policy in `signature_policy` (`all` or
+`any`) and lists in `signature_outcomes` one entry per signature, in file
+order: its `nested_depth`, the position in the list of the signature whose
+attribute carries it (`parent`, absent for a primary), `verified`, and, when
+it failed, its own `error`. Verified outcomes are, in order, the entries of
+`signatures`; a bundle member's result names its own. Under `all` the file's
+error is the first failure in file order, primary first and then its nested
+signatures. Under `any`, when a primary and all its nested signatures fail,
+the file's error is that primary's own failure, so a later parsing failure
+never masks an earlier cryptographic one.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #72 (POLICY-T001)
+- **Pins:** diagnostics
+- **Sources:**
+  - Microsoft `WINTRUST_SIGNATURE_SETTINGS`: `dwVerifiedSigIndex` reports the
+    signature used; `signature_outcomes` reports every signature instead.
+  - [POLICY-T001](tasks/policy-t001.md): the owner's decision on the report.
+
+### POLICY-004: A signature's failure carries the outcomes checked so far, and a fatal error carries none
+
+A file's error that is one signature's failure carries `signature_policy` and
+the `signature_outcomes` of every signature checked until verification
+stopped: under `all` they end at the failing signature. A fatal error
+(POLICY-001, POLICY-002) carries neither, except under `any` when the current
+primary has failed and none of its nested signatures has verified yet: then
+the file's error is that primary's failure with the outcomes, and the fatal
+error is the outcome of the signature it stopped. An error from a bundle
+member carries the member's own policy and outcomes; the file's error adds
+`details.bundle_package` (or `details.file_name`), which the outcomes, as the
+member reported them, do not. Under `--fetch-crls`, an error rewritten as
+`crl_fetch_aborted` keeps them, and so does the failure that ends retrieval
+before any request (CRL-011), which under `any` is the first signature that
+failed in file order.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice: under `all` nothing after the first failure is checked,
+    so no outcome can be listed for it; a fatal error is no signature's
+    failure. Once a nested signature has verified, the primary's failure no
+    longer decides the file, so the fatal error is reported.
+- **Unit tests:** `a_fatal_error_after_a_failed_primary_reports_the_primary`
+  and `a_fatal_error_after_a_verified_primary_is_the_files_error` in
+  `engine/src/verify/authenticode.rs`;
+  `a_fatal_error_after_a_verified_nested_signature_is_the_files_error` in
+  `engine/src/tests/signature_policy.rs`.
 
 ## Candidate rules
 

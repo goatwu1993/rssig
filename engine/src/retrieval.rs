@@ -1470,8 +1470,11 @@ fn retrieve_capped(
                     "the CRL source stopped retrieval before revocation status was known",
                 );
                 // Keep the verifier's structured details, such as the
-                // certificates still without a CRL, and its result.
+                // certificates still without a CRL, its result, and the
+                // signature outcomes it reported (POLICY-004).
                 aborted.details.extend(e.details);
+                aborted.signature_policy = e.signature_policy;
+                aborted.signature_outcomes = e.signature_outcomes;
                 Err(aborted.detail("revocation_unknown", e.message))
             }
             result => result,
@@ -1619,7 +1622,10 @@ fn decode_report(
 
 /// Verify the whole input without revocation: every signature, nested
 /// signature, timestamp and bundle member must pass integrity and trust
-/// checks before a CRL source is asked about any of it.
+/// checks before a CRL source is asked about any of it (CRL-011). Under
+/// `--signatures any` a failure the policy sets aside still stops the run:
+/// the first failed outcome, in file order, is the result (POLICY-T005 asks
+/// whether it should not).
 fn authenticate(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
@@ -1638,11 +1644,42 @@ fn authenticate(
         check_revocation: false,
         ..*options
     };
-    verify_inner_budget(bytes, &options, format, budget)
-        .map(|_| ())
-        .map_err(|e| {
-            VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-        })
+    let verification = verify_inner_budget(bytes, &options, format, budget).map_err(|e| {
+        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
+    })?;
+    match first_set_aside(&verification) {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+/// The first signature `any` set aside in `verification` or, after its own
+/// signatures, in a bundle member's, as the error CRL-011 makes the result:
+/// that signature's failure with the policy and the outcomes of the report
+/// it came from, and a member's name as a bundle member's error carries it.
+fn first_set_aside(verification: &VerificationBundle) -> Option<VerificationError> {
+    let failed = |verification: &VerificationBundle| {
+        verification
+            .signature_outcomes
+            .iter()
+            .find_map(|outcome| outcome.error.clone())
+            .map(|mut error| {
+                error.signature_policy = Some(verification.signature_policy);
+                error.signature_outcomes = Some(verification.signature_outcomes.clone());
+                error
+            })
+    };
+    failed(verification).or_else(|| {
+        verification
+            .appx
+            .as_ref()?
+            .bundle_packages
+            .as_ref()?
+            .iter()
+            .find_map(|member| {
+                failed(&member.verification).map(|e| e.detail("bundle_package", &member.file_name))
+            })
+    })
 }
 
 fn verify_with(

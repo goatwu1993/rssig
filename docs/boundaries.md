@@ -7,6 +7,18 @@ Embedded PE32/PE32+, MSI/MSP CFB v3/v4, and standard-reserve single-volume CAB s
 ECDSA P-256/SHA-256 and P-384/SHA-384, nested signatures, page hashes, RFC 3161,
 and PKCS#9 countersignatures are supported. SHA-1 image/CMS/timestamp digests
 require `--allow-sha1`; SHA-1 certificate/CRL chains are not supported.
+By default every signature, primary and nested, must verify;
+`--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
+verifies completely, each primary signer (of each PE certificate-table entry,
+of each bundle member) on its own, while a primary envelope that cannot be parsed, a container error
+and an exhausted verification budget still fail it
+([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)).
+Reports name the policy and list every checked signature's outcome
+([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
+There is no mode that verifies one chosen signature (SignTool `/ds`), and
+`any` is not claimed to match Windows' default. With `--fetch-crls`, every
+signature must still pass integrity and trust before a source is asked, under
+`any` too (CRL-011; POLICY-T005 asks whether it should).
 MSI package/extended metadata hashes and limits are documented in `docs/msi.md`.
 MSP patches use the same MSI SIP, `verify_msi` entry point, error codes, and
 `msi_authenticode` JSON format. Verification needs no original MSI; patch

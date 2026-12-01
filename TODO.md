@@ -56,6 +56,11 @@ they pin or what they check, never after a task.
 - [x] **CMS-T001** fix: Audit CMS structure and signature binding. Done; [record](docs/tasks/done.md#cms-t001-fix-audit-cms-structure-and-signature-binding).
 - [x] **CMS-T002** fix: Define ambiguous signer-certificate handling. Done; [record](docs/tasks/done.md#cms-t002-fix-define-ambiguous-signer-certificate-handling).
 - [x] **CMS-T003** fix: Narrow CMS-009 to the attributes RFC 5652 limits. Done ([PR #73](https://github.com/goatwu1993/rssig/pull/73)); [CMS-009](docs/cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo).
+- [ ] **CMS-T005** fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute (owner decision).
+  CMS-009 rejects the repeat under both policies
+  (`cms-009-any-keeps-a-repeated-nested-signature-attribute-rejected`);
+  osslsigncode verifies every instance and jsign reads only the first. Asked
+  in POLICY-T001's PR; loosening it is ask-first.
 
 ### PATH
 
@@ -296,13 +301,34 @@ they pin or what they check, never after a task.
   trusted) is reported as a replaceable `invalid_crl`, which outranks the
   certificate's own expired CRL, so the error describes a CRL that does not
   cover the certificate (found in the review of PR #130).
+- [ ] **CRL-T070** fix: Ask a source about every failing signature's certificates under `--signatures any`.
+  Retrieval reads the file's error, which under `any` is the primary's
+  (POLICY-002), so a nested signature that fails only for want of a CRL is not
+  asked about when the primary fails for another reason (a SHA-1 primary
+  beside a SHA-256 nested signature, say); the file fails where a fetched CRL
+  could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
+  Only matters once POLICY-T005 lets `any` ask while a signature fails.
 
 ### POLICY
 
-- [ ] **POLICY-T001** feat: Add the signature policy and pin multi-signature semantics.
-  Decided: `--signatures all|any`, default `all`; pin ordering, first-failure
-  precedence and bundle/child binding. Detail in
-  [policy-t001.md](docs/tasks/policy-t001.md).
+- [x] **POLICY-T001** feat: Add the signature policy and pin multi-signature semantics. Done ([PR #134](https://github.com/goatwu1993/rssig/pull/134)); [POLICY-001](docs/policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify), detail in [policy-t001.md](docs/tasks/policy-t001.md).
+- [ ] **POLICY-T003** fix: Decide whether `--signatures any` binds a bundle member through any verified signer it shares with the bundle (owner decision).
+  POLICY-002 compares the first verified signature of each, so a bundle whose
+  primary fails (certificate A) and whose nested signature verifies (B) rejects
+  a member whose primary (A) and nested signature (B) both verify, as
+  `appx_publisher_mismatch`, although B verified on both. Under `all` the rule
+  must stay the primaries' (found in the review of PR #134).
+- [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
+  It is `invalid_appx` today (an untyped check in `appx::block_map`), a
+  container code, so under `any` it fails the file although it is that
+  signature's own defect and another signature may verify. A new code moves
+  the `all` result too (found in the review of PR #134).
+- [ ] **POLICY-T005** fix: Decide whether `--fetch-crls --signatures any` asks a source while a signature `any` sets aside fails (owner decision).
+  CRL-011 (Decided) verifies every signature without revocation before the
+  first request, so today a nested signature that fails ends the run with no
+  request even under `any`, and a file that would verify with a fetched CRL
+  for its primary is rejected. Relaxing it changes a Decided acceptance rule;
+  asked in PR #134.
 
 ### ALG
 

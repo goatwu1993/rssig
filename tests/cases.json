@@ -44580,6 +44580,1628 @@
           ]
         }
       }
+    },
+    {
+      "id": "policy-001-all-rejects-a-bad-nested-signature",
+      "decision": "POLICY-001",
+      "input": "bad-nested-signature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-accepts-a-good-primary-beside-a-bad-nested-signature",
+      "decision": "POLICY-001",
+      "input": "bad-nested-signature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0,
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-bad-primary-beside-a-good-nested-signature",
+      "decision": "POLICY-001",
+      "input": "policy-bad-primary-good-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-accepts-a-good-nested-signature-beside-a-bad-primary",
+      "decision": "POLICY-001",
+      "input": "policy-bad-primary-good-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 1,
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-applies-under-integrity-only",
+      "decision": "POLICY-001",
+      "input": "policy-bad-primary-good-nested.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 1,
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-rejects-when-every-signature-fails",
+      "decision": "POLICY-001",
+      "input": "policy-bad-primary-untrusted-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-malformed-nested-signature",
+      "decision": "POLICY-001",
+      "input": "policy-good-primary-malformed-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-counts-a-malformed-nested-signature-as-failed",
+      "decision": "POLICY-001",
+      "input": "policy-good-primary-malformed-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-sha1-primary-without-allow-sha1",
+      "decision": "POLICY-001",
+      "input": "policy-sha1-primary-sha256-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "weak_algorithm",
+                "stage": "image_digest"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-accepts-a-sha1-primary-with-allow-sha1",
+      "decision": "POLICY-001",
+      "input": "policy-sha1-primary-sha256-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--allow-sha1",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0,
+                  "digest_algorithm": "Sha1"
+                },
+                {
+                  "nested_depth": 1,
+                  "digest_algorithm": "Sha256"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-accepts-a-sha256-nested-signature-beside-a-sha1-primary",
+      "decision": "POLICY-001",
+      "input": "policy-sha1-primary-sha256-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 1,
+                  "digest_algorithm": "Sha256"
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "weak_algorithm",
+                    "stage": "image_digest"
+                  }
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": true,
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-keeps-a-malformed-primary-envelope-fatal",
+      "decision": "POLICY-001",
+      "input": "policy-good-then-malformed-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-malformed-primary-envelope",
+      "decision": "POLICY-001",
+      "input": "policy-good-then-malformed-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-keeps-a-certificate-table-error-fatal",
+      "decision": "POLICY-001",
+      "input": "policy-good-then-trailing-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table",
+                "stage": "certificate_table",
+                "details": {
+                  "trailing_bytes": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-certificate-table-error",
+      "decision": "POLICY-001",
+      "input": "policy-good-then-trailing-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table",
+                "stage": "certificate_table",
+                "details": {
+                  "trailing_bytes": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-keeps-a-resource-limit-fatal",
+      "decision": "POLICY-001",
+      "input": "limit-wide-65.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "cms",
+                "details": {
+                  "resource": "reports",
+                  "limit": 64,
+                  "used": 64,
+                  "requested": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-keeps-the-nesting-limit-fatal",
+      "decision": "POLICY-001",
+      "input": "limit-depth-9-malformed.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "resource": "nesting",
+                  "limit": 8
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-any-requires-each-certificate-table-entry",
+      "decision": "POLICY-002",
+      "input": "policy-bad-then-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-all-requires-each-certificate-table-entry",
+      "decision": "POLICY-002",
+      "input": "policy-bad-then-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-009-any-keeps-a-repeated-nested-signature-attribute-rejected",
+      "decision": "CMS-009",
+      "input": "bad-cms-duplicate-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-bundle-member-with-a-bad-primary",
+      "decision": "POLICY-001",
+      "input": "policy-appxbundle-child-bad-primary.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-accepts-a-bundle-member-whose-nested-signature-verifies",
+      "decision": "POLICY-001",
+      "input": "policy-appxbundle-child-bad-primary.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_policy": "any",
+              "appx": {
+                "bundle_packages": [
+                  {
+                    "file_name": "neutral.appx",
+                    "verification": {
+                      "signature_policy": "any",
+                      "signatures": [
+                        {
+                          "nested_depth": 1
+                        }
+                      ],
+                      "signature_outcomes": [
+                        {
+                          "nested_depth": 0,
+                          "verified": false,
+                          "error": {
+                            "code": "invalid_signature",
+                            "stage": "cms"
+                          }
+                        },
+                        {
+                          "nested_depth": 1,
+                          "verified": true,
+                          "parent": 0
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-rejects-a-bundle-member-whose-signatures-all-fail",
+      "decision": "POLICY-001",
+      "input": "policy-appxbundle-child-both-bad.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-bundle-with-a-bad-primary",
+      "decision": "POLICY-001",
+      "input": "policy-appxbundle-bad-primary.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-any-accepts-a-bundle-whose-nested-signature-verifies",
+      "decision": "POLICY-001",
+      "input": "policy-appxbundle-bad-primary.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 1
+                }
+              ],
+              "appx": {
+                "bundle_packages": [
+                  {
+                    "file_name": "neutral.appx",
+                    "verification": {
+                      "signatures": [
+                        {
+                          "nested_depth": 0
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-001-all-rejects-a-bundle-signed-by-another-certificate-beside-a-bad-primary",
+      "decision": "POLICY-001",
+      "input": "policy-appxbundle-other-signer.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-any-binds-a-bundle-member-to-the-bundles-first-verified-signer",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-other-signer.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "appx_publisher_mismatch",
+                "stage": "appx",
+                "details": {
+                  "file_name": "neutral.appx"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-the-report-names-the-default-policy",
+      "decision": "POLICY-003",
+      "input": "good-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "all",
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": true,
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-any-lists-every-signature-with-its-outcome",
+      "decision": "POLICY-003",
+      "input": "bad-nested-signature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  },
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-004-all-lists-outcomes-up-to-the-first-failure",
+      "decision": "POLICY-004",
+      "input": "policy-bad-primary-untrusted-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_policy": "all",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-any-reports-the-primarys-failure",
+      "decision": "POLICY-003",
+      "input": "policy-bad-primary-untrusted-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_policy": "any",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  },
+                  {
+                    "nested_depth": 1,
+                    "verified": false,
+                    "error": {
+                      "code": "untrusted_root",
+                      "stage": "certificate_chain"
+                    },
+                    "parent": 0
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-all-reports-the-first-failing-nested-signature-in-file-order",
+      "decision": "POLICY-003",
+      "input": "policy-good-primary-untrusted-then-bad-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "signature_policy": "all",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": true
+                  },
+                  {
+                    "nested_depth": 1,
+                    "verified": false,
+                    "error": {
+                      "code": "untrusted_root",
+                      "stage": "certificate_chain"
+                    },
+                    "parent": 0
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-any-lists-nested-signatures-in-file-order",
+      "decision": "POLICY-003",
+      "input": "policy-good-primary-untrusted-then-bad-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "error": {
+                    "code": "untrusted_root",
+                    "stage": "certificate_chain"
+                  },
+                  "parent": 0
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  },
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-all-a-malformed-nested-signature-does-not-mask-the-primarys-failure",
+      "decision": "POLICY-003",
+      "input": "policy-bad-primary-malformed-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-003-any-a-malformed-nested-signature-does-not-mask-the-primarys-failure",
+      "decision": "POLICY-003",
+      "input": "policy-bad-primary-malformed-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  },
+                  {
+                    "nested_depth": 1,
+                    "verified": false,
+                    "error": {
+                      "code": "malformed_cms",
+                      "stage": "cms"
+                    },
+                    "parent": 0
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-004-any-reports-the-failing-entrys-primary",
+      "decision": "POLICY-004",
+      "input": "policy-bad-then-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-004-a-fatal-error-lists-no-outcome",
+      "decision": "POLICY-004",
+      "input": "policy-good-then-trailing-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "policy-003-rdp-lists-each-signer-as-a-primary",
+      "decision": "POLICY-003",
+      "input": "good-rdp-lf.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-any-requires-each-signer-of-a-primary-envelope",
+      "decision": "POLICY-002",
+      "input": "policy-good-then-bad-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_policy": "any",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": true
+                  },
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-all-requires-each-signer-of-a-primary-envelope",
+      "decision": "POLICY-002",
+      "input": "policy-good-then-bad-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-004-an-rdp-signer-failure-carries-the-outcomes",
+      "decision": "POLICY-004",
+      "input": "bad-rdp-nested.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "signature_policy": "any",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "malformed_cms",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-004-an-aborted-retrieval-keeps-the-outcomes",
+      "decision": "POLICY-004",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {},
+      "crl_errors": {
+        "http://crl.example.invalid/test.crl": "abort"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ],
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_fetch_aborted",
+                "stage": "revocation",
+                "signature_policy": "any",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "revocation_unknown",
+                      "stage": "revocation"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
     }
   ]
 }

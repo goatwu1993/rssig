@@ -96,6 +96,7 @@ mod tests {
             check_revocation: false,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: crate::domain::SignaturePolicy::All,
         };
         let b = fixture("good.cab");
         let result = crate::verify_cab(&b, &options).unwrap();

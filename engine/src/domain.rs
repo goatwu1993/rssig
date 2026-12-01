@@ -181,6 +181,36 @@ impl ErrorCode {
     }
 }
 
+/// Which of a file's signatures must verify (POLICY-001).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SignaturePolicy {
+    /// Every signature, primary and nested, must verify. The default.
+    #[default]
+    All,
+    /// A primary signature with its nested signatures verifies when at least
+    /// one of them verifies completely. Fatal errors still fail the file.
+    Any,
+}
+
+/// One signature's own result, in file order (POLICY-003).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SignatureOutcome {
+    /// 0 for a primary signature, one more for each nesting level.
+    pub nested_depth: usize,
+    /// The position, in the same outcome list, of the signature whose
+    /// nested-signature attribute carries this one; absent for a primary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<usize>,
+    /// Whether this signature verified completely. The verified outcomes are,
+    /// in order, the entries of `VerificationBundle::signatures`.
+    pub verified: bool,
+    /// Why this signature failed; absent when it verified. It never carries
+    /// outcomes of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<VerificationError>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VerificationError {
     #[serde(flatten)]
@@ -190,6 +220,14 @@ pub struct VerificationError {
     pub message: String,
     pub details: BTreeMap<String, Value>,
     pub causes: Vec<String>,
+    /// The signature policy, when this error is a signature's failure
+    /// (POLICY-004); absent for a fatal error or one before any signature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_policy: Option<SignaturePolicy>,
+    /// Every signature checked before verification stopped, with its own
+    /// outcome; present exactly when `signature_policy` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_outcomes: Option<Vec<SignatureOutcome>>,
 }
 impl VerificationError {
     pub fn new(code: ErrorCode, stage: Stage, message: impl Into<String>) -> Self {
@@ -201,6 +239,8 @@ impl VerificationError {
             message,
             details: BTreeMap::new(),
             causes: Vec::new(),
+            signature_policy: None,
+            signature_outcomes: None,
         }
     }
     pub fn detail(mut self, key: &str, value: impl Serialize) -> Self {
@@ -722,6 +762,12 @@ pub struct VerificationBundle {
     pub format: String,
     pub validation_time: u64,
     pub file_sha256: String,
+    /// The signature policy this result was verified under (POLICY-001).
+    pub signature_policy: SignaturePolicy,
+    /// Every signature, primary and nested, in file order, with its own
+    /// outcome (POLICY-003).
+    pub signature_outcomes: Vec<SignatureOutcome>,
+    /// The verified signatures, in file order.
     pub signatures: Vec<SignatureReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rdp: Option<RdpCoverage>,

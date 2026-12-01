@@ -105,6 +105,7 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
             check_revocation: false,
             allow_sha1: false,
             now: 1800000000,
+            signatures: rssig_engine::domain::SignaturePolicy::All,
         };
         assert_eq!(
             rssig_engine::verify_pe(&bytes, &options)
@@ -161,6 +162,7 @@ fn parse_preserves_unknown_algorithms_and_opaque_certificate_choices() {
         check_revocation: false,
         allow_sha1: false,
         now: 1800000000,
+        signatures: rssig_engine::domain::SignaturePolicy::All,
     };
     assert_eq!(
         rssig_engine::verify_pe(&bad, &options).unwrap_err().code,

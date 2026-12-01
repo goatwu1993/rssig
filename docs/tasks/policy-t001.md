@@ -97,3 +97,16 @@ code-signing certificate.
   cryptographic failures.
 - Update the JSON schema, `docs/boundaries.md` and the library documentation;
   add the policy to the glossary's list of policies.
+
+## Outcome
+
+Done in POLICY-T001's PR: the policy is
+[POLICY-001](../policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)
+and its report
+[POLICY-003](../policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome),
+with [POLICY-002](../policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)
+and [POLICY-004](../policy.md#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) for the choices made in its PR;
+[CMS-013](../cms.md#cms-013-a-nested-signature-is-verified-like-the-primary-one)
+is Decided. CMS-009 is unchanged under both policies; whether `any` should
+accept a repeated nested-signature attribute is the owner question CMS-T005.
+Retrieval under `any` is CRL-T070.

@@ -232,3 +232,73 @@ fn logging_keeps_verification_shareable_across_threads() {
         2
     );
 }
+
+/// POLICY-001 under a logger: the policy `any` is announced, and the primary
+/// failure it sets aside is logged with its stage, code and depth; under
+/// `all` neither appears.
+#[test]
+fn the_signature_policy_any_and_each_set_aside_failure_are_logged() {
+    use rssig_engine::verify::SignaturePolicy;
+    let file = include_bytes!("../../tests/fixtures/policy-bad-primary-good-nested.exe");
+    for (policy, logged) in [(SignaturePolicy::Any, true), (SignaturePolicy::All, false)] {
+        let options = VerifyOptions {
+            signatures: policy,
+            ..VerifyOptions::integrity_only(NOW)
+        };
+        let capture = Capture::new(Level::Warn);
+        let _ = Verifier::new(&options).with_logger(&capture).verify(file);
+        assert_eq!(
+            capture.has(Level::Warn, Stage::Configuration, "signature policy `any`"),
+            logged
+        );
+        assert_eq!(
+            capture.has(
+                Level::Warn,
+                Stage::Cms,
+                "nested depth 0 set aside under `any` (InvalidSignature)"
+            ),
+            logged
+        );
+    }
+}
+
+/// A nested SignedData that does not parse is set aside under `any` with a
+/// record too, like a nested signature that fails its checks.
+#[test]
+fn a_malformed_nested_signature_set_aside_under_any_is_logged() {
+    let file = include_bytes!("../../tests/fixtures/policy-good-primary-malformed-nested.exe");
+    let options = VerifyOptions {
+        signatures: rssig_engine::verify::SignaturePolicy::Any,
+        ..VerifyOptions::integrity_only(NOW)
+    };
+    let capture = Capture::new(Level::Warn);
+    Verifier::new(&options)
+        .with_logger(&capture)
+        .verify(file)
+        .unwrap();
+    assert!(capture.has(
+        Level::Warn,
+        Stage::Cms,
+        "nested depth 1 set aside under `any` (MalformedCms)"
+    ));
+}
+
+/// Under `any`, a failed signature whose unsigned attributes cannot be read
+/// (here two nested-signature attributes, which CMS-009 rejects) has no
+/// nested signature to check, and a record says so.
+#[test]
+fn unreadable_unsigned_attributes_of_a_failed_signature_are_logged_under_any() {
+    let file = include_bytes!("../../tests/fixtures/bad-cms-duplicate-nested.exe");
+    let options = VerifyOptions {
+        signatures: rssig_engine::verify::SignaturePolicy::Any,
+        ..VerifyOptions::integrity_only(NOW)
+    };
+    let capture = Capture::new(Level::Warn);
+    let error = Verifier::new(&options)
+        .with_logger(&capture)
+        .verify(file)
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidSignature);
+    assert_eq!(error.signature_outcomes.unwrap().len(), 1);
+    assert!(capture.has(Level::Warn, Stage::Cms, "nested signatures are not checked"));
+}

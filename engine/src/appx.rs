@@ -390,6 +390,7 @@ mod tests {
             check_revocation: true,
             allow_sha1: false,
             now: 1_800_000_000,
+            signatures: crate::domain::SignaturePolicy::All,
         };
         let bytes = fixture("good.msix");
         for report in [
