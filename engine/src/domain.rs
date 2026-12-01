@@ -273,11 +273,13 @@ impl VerificationError {
     /// of its kind (CLI candidate rule `typed-layer`). A typed layer is a
     /// chain entry, the error itself or another error's `source()`. A parser
     /// error's kind is only the default for its own chain: a typed layer in it
-    /// decides instead, as `parse::Error::new` lets a nested parser error's
-    /// kind stand. `code` and `stage` are used only when the chain has no
-    /// typed layer. A typed value attached as an anyhow context or message is
-    /// not a chain entry, so it is not seen here; every one the engine and the CLI
-    /// attach is text, which the repository check
+    /// decides instead. A parser layer is found by `parse::Error::nested`,
+    /// which `parse::Error::new` takes the nested kind from, so when a parser
+    /// error decides, `kind()` names its code (CLI-T010). `code` and
+    /// `stage` are used only when the chain has no typed layer. A typed value
+    /// attached as an anyhow context or message is not a chain entry, so it
+    /// is not seen here; every one the engine and the CLI attach is text,
+    /// which the repository check
     /// `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps true.
     pub(crate) fn from_internal(error: anyhow::Error, code: ErrorCode, stage: Stage) -> Self {
         Self::from_chain(&error, code, stage, Vec::new(), None)
@@ -297,7 +299,10 @@ impl VerificationError {
         mut causes: Vec<String>,
         scope: Option<&str>,
     ) -> Self {
-        for cause in error.chain() {
+        // The parser error `parse::Error::new` takes a kind from (CLI-T010).
+        let parser = crate::parse::Error::nested(error);
+        let above = parser.map_or(usize::MAX, |(above, _)| above);
+        for cause in error.chain().take(above) {
             if let Some(typed) = cause.downcast_ref::<Self>() {
                 let mut typed = typed.clone();
                 if typed.causes.is_empty() {
@@ -308,11 +313,11 @@ impl VerificationError {
                 typed.causes = causes;
                 return typed;
             }
-            // Its source is its own chain, which converting it walks.
-            if let Some(parser) = cause.downcast_ref::<crate::parse::Error>() {
-                return Self::from_parser(parser, causes);
-            }
             causes.push(cause.to_string());
+        }
+        // Its source is its own chain, which converting it walks.
+        if let Some((_, parser)) = parser {
+            return Self::from_parser(parser, causes);
         }
         let mut result = Self::new(code, stage, format!("{error:#}"));
         result.causes = causes;
@@ -934,7 +939,7 @@ pub struct ParsedTstInfo {
 #[cfg(test)]
 mod tests {
     use super::{ErrorCode, Stage, VerificationError};
-    use crate::parse::{Error, ErrorKind};
+    use crate::parse::{Error, ErrorKind, Outer};
     use alloc::{borrow::ToOwned, vec};
 
     /// A parser error under contexts reports those contexts in front of its own
@@ -1024,18 +1029,6 @@ mod tests {
     /// parser error's own causes (CLI candidate rule `typed-layer`, CLI-T005).
     #[test]
     fn a_parser_error_that_is_another_errors_source_keeps_its_code_and_scope() {
-        #[derive(Debug)]
-        struct Outer(Error);
-        impl core::fmt::Display for Outer {
-            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.write_str("outer")
-            }
-        }
-        impl std::error::Error for Outer {
-            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                Some(&self.0)
-            }
-        }
         let scope = || {
             Error::new(
                 ErrorKind::UnsupportedRdpScope,
@@ -1061,26 +1054,66 @@ mod tests {
         assert_eq!(error.causes, causes);
     }
 
+    /// A parser error's `kind()` names the code it converts to, wherever the
+    /// parser error that decides sits in its chain: the error itself, below
+    /// contexts, another error's `source()`, or a source below contexts in a
+    /// source. `parse::Error::new` and `from_internal` find it with the same
+    /// walk (CLI-T010). Only a `VerificationError` inside that parser error's
+    /// chain decides a code that `kind()` need not name.
+    #[test]
+    fn a_parser_errors_kind_names_the_code_it_converts_to() {
+        let leaf = || Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!("leaf"));
+        let shapes: [fn(Error) -> anyhow::Error; 4] = [
+            anyhow::Error::from,
+            |nested| anyhow::Error::from(nested).context("context"),
+            |nested| anyhow::Error::new(Outer(nested)),
+            |nested| {
+                let middle = Error::new(
+                    ErrorKind::InvalidNavx,
+                    anyhow::Error::new(Outer(nested)).context("inner context"),
+                );
+                anyhow::Error::new(Outer(middle)).context("context")
+            },
+        ];
+        for shape in shapes {
+            let error = Error::new(ErrorKind::InvalidMsi, shape(leaf()));
+            let kind = error.kind();
+            let alone = VerificationError::from(Error::new(kind, anyhow::anyhow!("alone")));
+            let converted = VerificationError::from(error);
+            assert_eq!(kind, ErrorKind::UnsignedCab);
+            assert_eq!((converted.code, converted.stage), (alone.code, alone.stage));
+            let internal = VerificationError::from_internal(
+                Error::new(ErrorKind::InvalidMsi, shape(leaf())).into(),
+                ErrorCode::InternalError,
+                Stage::Input,
+            );
+            assert_eq!((internal.code, internal.stage), (alone.code, alone.stage));
+        }
+        // A `VerificationError` ends any chain it is in, so none sits above
+        // the parser error whose kind decides.
+        let typed = || VerificationError::new(ErrorCode::InvalidSignature, Stage::Cms, "typed");
+        assert!(core::error::Error::source(&typed()).is_none());
+        // One inside that parser error's own chain decides a code that the
+        // kind need not name; the kind stays that parser error's.
+        let nested = Error::new(ErrorKind::InvalidCab, anyhow::Error::new(typed()));
+        let error = Error::new(ErrorKind::InvalidMsi, anyhow::Error::new(Outer(nested)));
+        assert_eq!(error.kind(), ErrorKind::InvalidCab);
+        let converted = VerificationError::from(error);
+        assert_eq!(
+            (converted.code, converted.stage),
+            (ErrorCode::InvalidSignature, Stage::Cms)
+        );
+    }
+
     /// A parser error's kind is the default for its own chain: a typed layer in
     /// it, a `VerificationError` or a parser error that is a source there,
     /// decides instead, as `parse::Error::new` lets a nested parser error's
     /// kind stand (CLI candidate rule `typed-layer`).
     #[test]
     fn a_typed_layer_inside_a_parser_errors_chain_decides() {
-        #[derive(Debug)]
-        struct Outer(Error);
-        impl core::fmt::Display for Outer {
-            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.write_str("outer")
-            }
-        }
-        impl std::error::Error for Outer {
-            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                Some(&self.0)
-            }
-        }
         let nested = Error::new(ErrorKind::InvalidCab, anyhow::anyhow!("cab leaf"));
         let msi = Error::new(ErrorKind::InvalidMsi, anyhow::Error::new(Outer(nested)));
+        assert_eq!(msi.kind(), ErrorKind::InvalidCab);
         let error = VerificationError::from(msi);
         assert_eq!(error.code, ErrorCode::InvalidCab);
         assert_eq!(error.stage, Stage::Cab);
@@ -1105,12 +1138,14 @@ mod tests {
         assert!(error.details.is_empty());
         // No typed layer can sit in an unsupported signscope's chain, so its
         // `scope` never meets one: `rdp_scope_entry` finds the entry as the
-        // chain's root, which has no source, or as a context, which the
-        // repository check `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps
-        // out of the sources. Through a nested parser error under contexts
-        // (CLI-T007) it reads that error's entry, and that error decides and
-        // supplies `scope` itself
-        // (`the_contexts_above_a_nested_parser_error_come_first_in_its_causes`).
+        // chain's root, below contexts or not, which has no source. It would
+        // also find one attached as a context value, but the repository check
+        // `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps every
+        // context text, so none is. Through a nested parser error below contexts or
+        // as another error's source (CLI-T007, CLI-T010) it reads that error's
+        // entry, and that error decides and supplies `scope` itself
+        // (`the_contexts_above_a_nested_parser_error_come_first_in_its_causes`,
+        // `a_parser_error_that_is_another_errors_source_keeps_its_code_and_scope`).
         let entry = crate::parse::rdp::UnsupportedScope {
             entry: "Bogus Setting".into(),
         };

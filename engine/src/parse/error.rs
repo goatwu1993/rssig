@@ -60,18 +60,19 @@ pub struct Error {
 }
 
 impl Error {
-    /// A parser error that is `inner` itself is returned as it is. One below
-    /// contexts stays in the chain, so those contexts stay in `{:#}`, the
-    /// sources and `causes`, and its kind stands in place of `kind`
-    /// (CLI-T007). Only anyhow contexts are looked through, not other errors'
-    /// sources (CLI-T010).
+    /// A parser error that is `inner` itself is returned as it is. One
+    /// further down the chain, below contexts or as another error's
+    /// `source()`, stays in it, so those layers stay in `{:#}`, the sources
+    /// and `causes`, and its kind stands in place of `kind` (CLI-T007,
+    /// CLI-T010). A parser error attached as an anyhow context is not a chain
+    /// entry, so it is not seen, as in `VerificationError::from_internal`;
+    /// the repository check
+    /// `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps every
+    /// context text.
     pub(crate) fn new(kind: ErrorKind, inner: anyhow::Error) -> Self {
-        let kind = inner.downcast_ref::<Self>().map_or(kind, Self::kind);
-        if inner
-            .chain()
-            .next()
-            .is_some_and(<dyn error::Error>::is::<Self>)
-        {
+        let (above, kind) =
+            Self::nested(&inner).map_or((None, kind), |(above, nested)| (Some(above), nested.kind));
+        if above == Some(0) {
             // Nothing sits above it. The fallback keeps the chain whole as
             // below; `an_outermost_nested_parser_error_is_returned_as_it_is`
             // fails if it ever runs.
@@ -82,10 +83,24 @@ impl Error {
         Self { kind, inner }
     }
 
+    /// The first parser error in `error`'s chain, with the number of entries
+    /// above it. Its kind is the kind of a parser error built on `error`, and
+    /// `VerificationError::from_internal` converts the same entry, so `kind()`
+    /// names the code that conversion reports, unless a `VerificationError`
+    /// decides inside that entry's own chain, with a code `kind()` need not
+    /// name (CLI-T010). A `VerificationError` has no source, so it never sits
+    /// above the entry.
+    pub(crate) fn nested(error: &anyhow::Error) -> Option<(usize, &Self)> {
+        error
+            .chain()
+            .enumerate()
+            .find_map(|(above, entry)| entry.downcast_ref::<Self>().map(|nested| (above, nested)))
+    }
+
     /// The unsupported RDP signscope entry, when that caused this error.
     pub fn rdp_scope_entry(&self) -> Option<&str> {
         // A nested parser error's kind is this error's, so its entry is too.
-        if let Some(nested) = self.inner.downcast_ref::<Self>() {
+        if let Some((_, nested)) = Self::nested(&self.inner) {
             return nested.rdp_scope_entry();
         }
         self.inner
@@ -94,6 +109,8 @@ impl Error {
     }
 
     /// Stable classification; callers should not match diagnostic prose.
+    /// It is the kind of the first parser error below this one in its chain,
+    /// below contexts or as another error's `source()`, or else its own.
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }
@@ -130,8 +147,8 @@ impl ErrorKind {
 
 /// `{}` names what failed from the typed kind; `{:#}` adds the whole causal
 /// chain. `source()` is that chain, so a reporter walking sources prints each
-/// cause once. A nested parser error under contexts is a cause with its own
-/// summary, which repeats this one (CLI-T011).
+/// cause once. A nested parser error below contexts or another error is a
+/// cause with its own summary, which repeats this one (CLI-T011).
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.kind.summary())?;
@@ -161,9 +178,29 @@ impl fmt::Display for DecodeError {
 
 impl error::Error for DecodeError {}
 
+/// For tests: an error that is not a parser error but whose `source()` is
+/// one, so a chain can hold a parser error below another error.
+#[cfg(test)]
+#[derive(Debug)]
+pub(crate) struct Outer(pub(crate) Error);
+
+#[cfg(test)]
+impl fmt::Display for Outer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("outer")
+    }
+}
+
+#[cfg(test)]
+impl error::Error for Outer {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Error, ErrorKind};
+    use super::{Error, ErrorKind, Outer};
     use alloc::{format, string::ToString};
 
     // One list generates both an exhaustive match and the rows it tests, so a
@@ -251,6 +288,35 @@ mod tests {
         let chain = format!("{error:#}");
         assert_eq!(chain, "unsigned CAB: leaf");
         crate::assert_causes_once(&error, &chain);
+    }
+
+    /// A parser error that is another error's `source()` is a chain entry, so
+    /// its kind stands, as it does below a context, and its entry is found;
+    /// `VerificationError::from_internal` takes its code from the same entry
+    /// (CLI-T010). The chain keeps every layer.
+    #[test]
+    fn a_parser_error_that_is_another_errors_source_decides_the_kind() {
+        let nested = Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!("leaf"));
+        let error = Error::new(
+            ErrorKind::InvalidMsi,
+            anyhow::Error::new(Outer(nested)).context("container"),
+        );
+        assert_eq!(error.kind(), ErrorKind::UnsignedCab);
+        assert_eq!(error.to_string(), "unsigned CAB");
+        let chain = format!("{error:#}");
+        assert_eq!(chain, "unsigned CAB: container: outer: unsigned CAB: leaf");
+        crate::assert_causes_once(&error, &chain);
+
+        let scope = Error::new(
+            ErrorKind::UnsupportedRdpScope,
+            crate::parse::rdp::UnsupportedScope {
+                entry: "Bogus Setting".into(),
+            }
+            .into(),
+        );
+        let error = Error::new(ErrorKind::InvalidRdp, anyhow::Error::new(Outer(scope)));
+        assert_eq!(error.kind(), ErrorKind::UnsupportedRdpScope);
+        assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
     }
 
     /// The unsupported signscope entry of a nested parser error under a

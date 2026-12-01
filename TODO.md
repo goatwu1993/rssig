@@ -706,10 +706,7 @@ they pin or what they check, never after a task.
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
 - [x] **CLI-T009** refactor: Drop the typed-context lookup from `from_internal`. Done ([PR #122](https://github.com/goatwu1993/rssig/pull/122)).
-- [ ] **CLI-T010** fix: Take a parser error's kind from the chain `from_internal` walks.
-  `parse::Error::new` finds a nested parser error through anyhow contexts
-  only, so one that is another error's `source()` decides the JSON `code` but
-  not `kind()`. Older than CLI-T007; found in its review.
+- [x] **CLI-T010** fix: Take a parser error's kind from the chain `from_internal` walks. Done ([PR #138](https://github.com/goatwu1993/rssig/pull/138)).
 - [ ] **CLI-T011** fix: Print a nested parser error's summary once in `{:#}`.
   Detail in [cli-t011.md](docs/tasks/cli-t011.md).
 - [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
@@ -719,6 +716,12 @@ they pin or what they check, never after a task.
   (CRL-T060) is crate-private behind `retrieval`; an assignment to `message`
   compiles and only a spec case that reaches it shows the stale `detail`.
   Found in PR #132's review.
+- [ ] **CLI-T014** fix: Find an unsupported signscope entry that is another error's `source()`.
+  `parse::Error::rdp_scope_entry` finds `UnsupportedScope` with anyhow's
+  `downcast_ref`: as the chain root, below contexts or not, or as a context
+  value. One that is another error's `source()` is missed, so it reports
+  `unsupported_rdp_scope` without `details.scope`; walk the chain entries as
+  `parse::Error::nested` does. No parser builds either chain. Found in PR #138's review.
 
 ### DOC
 
