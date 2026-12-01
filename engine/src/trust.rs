@@ -157,10 +157,12 @@ impl TrustStore {
         } else {
             Vec::new()
         };
+        let anchor_crl_sign = roots.iter().map(RootCrlSign::of).collect();
         let evaluator = PathEvaluator {
             signer: leaf,
             anchors: &anchors,
             anchor_certificates: roots,
+            anchor_crl_sign,
             crls: &crls,
             now,
             revocation,
@@ -641,6 +643,9 @@ struct PathEvaluator<'a, 'b> {
     anchors: &'a [rustls_pki_types::TrustAnchor<'a>],
     /// The configured root behind each anchor; empty without revocation.
     anchor_certificates: Vec<Certificate>,
+    /// Whether each configured root permits cRLSign, read once per
+    /// verification; empty without revocation (CRL-015, CRL-053).
+    anchor_crl_sign: Vec<RootCrlSign>,
     crls: &'a [LoadedCrl],
     now: u64,
     revocation: bool,
@@ -666,6 +671,7 @@ pub(crate) fn path_checks_hold_no_usage() {
             signer: _,
             anchors: _,
             anchor_certificates: _,
+            anchor_crl_sign: _,
             crls: _,
             now: _,
             revocation: _,
@@ -792,7 +798,8 @@ impl PathEvaluator<'_, '_> {
 
     /// The anchor's key. Configured roots that are this anchor to webpki
     /// (one key, name and constraints) may carry different key identifiers:
-    /// a CRL naming any of them is this anchor's.
+    /// a CRL naming any of them is this anchor's. They may also carry
+    /// different KeyUsage: the key may sign CRLs only if all of them permit it.
     fn anchor_key(
         &self,
         anchor: &rustls_pki_types::TrustAnchor<'_>,
@@ -814,6 +821,33 @@ impl PathEvaluator<'_, '_> {
                 Some(id) => anchor_key.other_key_ids.push(id),
                 // One that names no key cannot disprove a match.
                 None => anchor_key.undisprovable = true,
+            }
+        }
+        // Every configured root with this name and key must permit cRLSign
+        // for the key to sign CRLs, whatever its name constraints: those
+        // make another anchor to webpki, not another key (CRL-053). Names
+        // compare as a CRL's issuer does (CRL-041), so a root that spells
+        // the name another way is the same issuer of the same CRLs.
+        let name = ComparableName::new(
+            first
+                .tbs_certificate
+                .subject
+                .to_der()
+                .map_err(|_| webpki::Error::BadDer)?,
+        );
+        for (index, root) in self.anchor_certificates.iter().enumerate() {
+            if root.tbs_certificate.subject_public_key_info
+                != first.tbs_certificate.subject_public_key_info
+            {
+                continue;
+            }
+            let same_name = root
+                .tbs_certificate
+                .subject
+                .to_der()
+                .is_ok_and(|der| name.matches(&ComparableName::new(der)));
+            if let (true, Some(permission)) = (same_name, self.anchor_crl_sign.get(index)) {
+                anchor_key.restrict_crl_sign_by(*permission, root);
             }
         }
         Ok(anchor_key)
@@ -1289,29 +1323,100 @@ struct IssuerKey {
     /// Another configured root that is this same anchor names no key, so a
     /// CRL naming a different one cannot be disproved.
     undisprovable: bool,
-    /// Configured anchors are keys: their KeyUsage does not restrict CRL
-    /// signing (webpki does not track anchor KeyUsage either).
+    /// Whether the key may sign CRLs: its certificate's KeyUsage, when
+    /// present, includes cRLSign (CRL-015). For an anchor, every configured
+    /// root that is this same anchor must permit it (CRL-053); webpki does
+    /// not track anchor KeyUsage, so rssig reads it from the configured roots.
     crl_sign: bool,
+    /// The first configured root that is this anchor and whose KeyUsage
+    /// does not decode, so it does not permit cRLSign (CRL-053). Named with
+    /// the failure when no root's KeyUsage decodes and omits cRLSign
+    /// (`key_usage_omits`, CRL-054).
+    key_usage_malformed: Option<Certificate>,
+    /// A configured root that is this anchor has a KeyUsage that decodes and
+    /// omits cRLSign: that, not a malformed one, is then the failure.
+    key_usage_omits: bool,
+}
+
+/// What a configured root's KeyUsage says about cRLSign (CRL-015, CRL-053).
+/// A KeyUsage that does not decode cannot show cRLSign, so it does not
+/// permit it: a root's extensions are otherwise not judged (PATH-011,
+/// PATH-T016), and its CRLs fail closed.
+#[derive(Clone, Copy)]
+enum RootCrlSign {
+    /// No KeyUsage, or one that includes cRLSign.
+    Permits,
+    /// A KeyUsage that decodes and omits cRLSign.
+    Omits,
+    /// A KeyUsage that does not decode.
+    Malformed,
+}
+
+impl RootCrlSign {
+    fn of(root: &Certificate) -> Self {
+        match permits_crl_sign(root) {
+            Ok(true) => Self::Permits,
+            Ok(false) => Self::Omits,
+            Err(_) => Self::Malformed,
+        }
+    }
+}
+
+/// Whether a certificate's KeyUsage, when present, includes cRLSign
+/// (RFC 5280 section 4.2.1.3).
+fn permits_crl_sign(cert: &Certificate) -> Result<bool> {
+    use x509_cert::ext::pkix::KeyUsage;
+    Ok(cert
+        .tbs_certificate
+        .get::<KeyUsage>()
+        .map_err(crate::compat_error)?
+        .is_none_or(|(_, ku)| ku.crl_sign()))
 }
 
 impl IssuerKey {
     fn of(cert: &Certificate, anchor: bool) -> Result<Self> {
-        use x509_cert::ext::pkix::KeyUsage;
         let identity = issuer_identity(cert)?;
-        let crl_sign = anchor
-            || cert
-                .tbs_certificate
-                .get::<KeyUsage>()
-                .map_err(crate::compat_error)?
-                .is_none_or(|(_, ku)| ku.crl_sign());
-        Ok(Self {
+        let mut key = Self {
             spki: identity.spki,
             key_id: identity.key_id,
             certificates: vec![CertificateName::of(cert)?],
             other_key_ids: Vec::new(),
             undisprovable: false,
-            crl_sign,
-        })
+            crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
+        };
+        // An anchor's permission is set by every configured root for its
+        // key (`PathEvaluator::anchor_key`).
+        if !anchor {
+            key.crl_sign = permits_crl_sign(cert)?;
+        }
+        Ok(key)
+    }
+    /// Let a configured root with this anchor's name and key forbid cRLSign
+    /// (CRL-015, CRL-053): one whose KeyUsage omits it, or does not decode
+    /// and so cannot show it.
+    fn restrict_crl_sign_by(&mut self, permission: RootCrlSign, root: &Certificate) {
+        match permission {
+            RootCrlSign::Permits => {}
+            RootCrlSign::Omits => {
+                self.crl_sign = false;
+                self.key_usage_omits = true;
+            }
+            RootCrlSign::Malformed => {
+                self.crl_sign = false;
+                if self.key_usage_malformed.is_none() {
+                    self.key_usage_malformed = Some(root.clone());
+                }
+            }
+        }
+    }
+    /// The root whose KeyUsage does not decode, when that is why the anchor
+    /// may not sign CRLs (CRL-054).
+    fn malformed_key_usage(&self) -> Option<&Certificate> {
+        self.key_usage_malformed
+            .as_ref()
+            .filter(|_| !self.crl_sign && !self.key_usage_omits)
     }
     /// Whether `identifier` names this key.
     fn names(&self, identifier: &[u8]) -> bool {
@@ -1486,11 +1591,21 @@ fn extension_defect_error(cert: &Certificate, defect: ExtensionDefect) -> Verifi
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
         message,
-    )
-    .detail("reason", reason)
-    .detail("extension", oid.to_string());
-    // Hashed as the certificate report hashes it, so it matches that report's
-    // `sha256`; left out for one that does not re-encode.
+    );
+    with_extension_defect(error, cert, reason, &oid.to_string())
+}
+
+/// PATH-013's names for a certificate's extension defect: `reason`,
+/// `extension` and `certificate_sha256`, hashed as the certificate report
+/// hashes it so it matches that report's `sha256`, and left out for one that
+/// does not re-encode. CRL-054 names a root's KeyUsage the same way.
+fn with_extension_defect(
+    error: VerificationError,
+    cert: &Certificate,
+    reason: &str,
+    oid: &str,
+) -> VerificationError {
+    let error = error.detail("reason", reason).detail("extension", oid);
     match cert.to_der() {
         Ok(der) => error.detail(
             "certificate_sha256",
@@ -1817,10 +1932,15 @@ fn evaluate_crls(
         // not offered to a source.
         if !issuer.crl_sign {
             fail(NO_CRL_SIGN, &|| {
-                with_crl(webpki_revocation_error(
-                    &sha256,
-                    webpki::Error::IssuerNotCrlSigner,
-                ))
+                let error = webpki_revocation_error(&sha256, webpki::Error::IssuerNotCrlSigner);
+                // A root's KeyUsage that does not decode, not one that omits
+                // cRLSign, as PATH-013 reports a path certificate's (CRL-054).
+                with_crl(match issuer.malformed_key_usage() {
+                    Some(root) => {
+                        with_extension_defect(error, root, "malformed_extension", "2.5.29.15")
+                    }
+                    None => error,
+                })
             });
             continue;
         }
@@ -3229,6 +3349,8 @@ mod revocation_reporting {
             other_key_ids: Vec::new(),
             undisprovable: false,
             crl_sign,
+            key_usage_malformed: None,
+            key_usage_omits: false,
         };
         evaluate_crls(cert, true, &issuer, crls, AT, &mut |_, _| Ok(Some(true)))
             .unwrap()
@@ -3280,6 +3402,8 @@ mod revocation_reporting {
             other_key_ids: Vec::new(),
             undisprovable: false,
             crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
         };
         let outcome = |bytes: &[u8]| {
             let crls = [LoadedCrl::load(bytes).unwrap()];
@@ -3763,6 +3887,8 @@ mod revocation_reporting {
             other_key_ids: others,
             undisprovable: false,
             crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
         };
         assert!(names_another_key(
             Some(&named),
@@ -3816,6 +3942,8 @@ mod revocation_reporting {
             other_key_ids: Vec::new(),
             undisprovable: false,
             crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
         };
         let names = |issuer: Option<ComparableName>, serial: Option<Vec<u8>>| AuthorityCert {
             issuers: issuer.into_iter().collect(),

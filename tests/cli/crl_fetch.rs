@@ -1196,6 +1196,99 @@ fn crl_fetch_never_asks_about_a_path_failing_key_usage() {
     assert_eq!(error["stage"], "certificate_chain");
 }
 
+/// CRL-015: a CRL a source returns for a configured root whose KeyUsage lacks
+/// cRLSign is not used, as a supplied one is not. With none supplied the
+/// issuer is still asked about (CRL-T072); with one supplied it is not
+/// (CRL-018).
+#[test]
+fn crl_fetch_root_crl_without_crl_sign_is_not_used() {
+    struct Answers(usize, Vec<u8>);
+    impl rssig_engine::retrieval::CrlSource for Answers {
+        fn crls(
+            &mut self,
+            _: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            use rssig_engine::retrieval::{CrlResponse, SourcedCrl};
+            self.0 += 1;
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(self.1.clone())))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let with_root_crl = |root: &str| {
+        let mut args = vec![
+            "rssig".to_owned(),
+            "verify".to_owned(),
+            "--no-system-roots".to_owned(),
+            "--roots".to_owned(),
+            path(root),
+            "--time".to_owned(),
+            "1800000000".to_owned(),
+            "--crl".to_owned(),
+            path("path-issuer.crl"),
+            "--fetch-crls".to_owned(),
+            path("good-path-basic.exe"),
+        ];
+        args.splice(7..7, ["--crl".to_owned(), path("path-root.crl")]);
+        args
+    };
+    let args = |root: &str| {
+        let mut args = with_root_crl(root);
+        args.drain(7..9);
+        args
+    };
+    let root_crl = std::fs::read(base.join("path-root.crl")).unwrap();
+    // With a root that permits cRLSign, the same answer verifies the file.
+    let mut source = Answers(0, root_crl.clone());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code =
+        rssig::cli::run_with_crl_source(args("path-root.der"), &mut out, &mut err, &mut source)
+            .unwrap();
+    assert_eq!((code, source.0), (0, 1));
+    let mut source = Answers(0, root_crl);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rssig::cli::run_with_crl_source(
+        args("crl-root-no-crl-sign.der"),
+        &mut out,
+        &mut err,
+        &mut source,
+    )
+    .unwrap();
+    assert_eq!((code, source.0), (1, 1));
+    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let error = &report["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_key_usage");
+    assert_eq!(error["stage"], "revocation");
+    assert_eq!(
+        error["details"]["affected_certificate"],
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+    );
+    // The CRL that fails is the one the source returned for the issuer.
+    let artifacts = error["details"]["crl_retrieval"]["artifacts"]
+        .as_array()
+        .unwrap();
+    assert_eq!(artifacts.len(), 1);
+    assert_eq!(
+        artifacts[0]["certificate_sha256"],
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+    );
+    // With the root's CRL supplied, nothing is asked: a fetched CRL would
+    // have the same issuer (CRL-018).
+    let mut source = Answers(0, Vec::new());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rssig::cli::run_with_crl_source(
+        with_root_crl("crl-root-no-crl-sign.der"),
+        &mut out,
+        &mut err,
+        &mut source,
+    )
+    .unwrap();
+    assert_eq!((code, source.0), (1, 0));
+    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(report["results"][0]["error"]["code"], "invalid_key_usage");
+}
+
 /// CRL-T001: the source answers the issuer's request with its CRL and then
 /// aborts; the signer was asked first and its point failed. What is still
 /// missing (the signer's CRL) was asked about before the abort, so the result

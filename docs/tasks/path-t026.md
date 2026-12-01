@@ -216,8 +216,10 @@ Measured differences:
 - On the self-issued rollover path, certval accepts what CRL-008 rejects as
   ambiguous issuer keys (two cases).
 - certval requires cRLSign on a configured root that signs a CRL. CRL-015
-  exempts a configured root, so `crl-015-root-no-crl-sign-accepted` fails
-  in certval with `RevocationStatusNotDetermined`.
+  exempted a configured root until PR #135, so
+  `crl-015-root-without-crl-sign-is-not-a-crl-issuer`, which then accepted,
+  failed in certval with `RevocationStatusNotDetermined`; since PR #135 rssig
+  rejects it too.
 
 **Retrieval.** rssig's split (docs/crl-retrieval.md, CRL-023, CRL-039), in
 which the engine judges evidence and the application's `HttpCrlSource`
@@ -435,7 +437,11 @@ Cases certval rejects and rssig accepts:
   gives up PATH-007 for CAs.
 - `path-011-good-root-expired` (PATH-011): `InvalidNotAfterDate` at the
   anchor, unless trust-anchor validity is off.
-- `crl-015-root-no-crl-sign-accepted` (CRL-015): `RevocationStatusNotDetermined`.
+
+Since PR #135 both reject `crl-015-root-without-crl-sign-is-not-a-crl-issuer`
+(CRL-015): certval with `RevocationStatusNotDetermined`, rssig with
+`invalid_key_usage`. When this evaluation ran, rssig accepted it, so it was
+counted among the cases above.
 
 No setting combination reproduces PATH-005, PATH-007 and PATH-011 together.
 
@@ -484,8 +490,9 @@ and the 66 second-set runs (18 cases, TSA fixtures also in `tsa-` modes).
     - the LIMIT-T002 budget extended to certval's path builder.
     The alternative is a fork of certval, or patches upstream.
   - rssig's own CRL evaluation (`evaluate_crls`, `:1540`) must stay.
-    certval's revocation rejects CRL-015's configured root without cRLSign
-    and accepts what CRL-008 rejects (section 3).
+    certval's revocation rejected CRL-015's configured root without cRLSign,
+    which rssig then accepted (it rejects since PR #135), and accepts what
+    CRL-008 rejects (section 3).
 - **engine/src/rdp.rs**: the usage search and its webpki-version audit
   (`:218,284-311,916-935`, LIMIT-T007) are re-argued against certval.
 - **The rest of the trust module:**
@@ -562,8 +569,9 @@ and PATH-014, and the 30 CRL- acceptance entries listed in section 7.
 
 Cases: the 24 in section 6's two accept tables, plus:
 - `path-008-good-ca-no-ku`, `path-011-good-root-profile`,
-  `path-011-good-root-expired` and `crl-015-root-no-crl-sign-accepted`
-  (certval rejects);
+  `path-011-good-root-expired` and
+  `crl-015-root-without-crl-sign-is-not-a-crl-issuer` (certval rejects; the
+  last also in rssig since PR #135);
 - `path-005-bad-root-name`, `path-007-bad-ca-eku`,
   `path-013-bad-ca-malformed-ski-revoked-reports-the-extension`,
   `path-008-bad-signer-key-usage` and `path-008-msi-bad-signer-key-usage`

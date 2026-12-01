@@ -399,10 +399,194 @@ fn run_path_root(root: &str) -> Output {
     run_path_with(root, "good-path-basic.exe", &["path-issuer.crl"])
 }
 
+/// The PATH-T001 issuer, whose status the root's CRL decides.
+const PATH_ISSUER: &str = "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea";
+/// `path-root.crl`, the root's CRL for that issuer.
+const PATH_ROOT_CRL: &str = "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514";
+
 #[test]
-fn crl_from_a_root_without_crl_sign_is_used() {
-    // Configured anchors are keys: their KeyUsage does not restrict CRL signing.
-    revocation_good(&run_path_root("crl-root-no-crl-sign.der"));
+fn crl_from_a_root_whose_key_usage_lacks_crl_sign_is_invalid_key_usage() {
+    // CRL-015: a configured root's KeyUsage, when present, must include
+    // cRLSign, as an intermediate's must.
+    let output = run_path_root("crl-root-no-crl-sign.der");
+    expect_failure(
+        &output,
+        1,
+        "invalid_key_usage",
+        "Invalid key usage",
+        Some("revocation"),
+        Some("IssuerNotCrlSigner"),
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["affected_certificate"], PATH_ISSUER);
+    assert_eq!(details["crl"]["sha256"], PATH_ROOT_CRL);
+    assert!(details.get("reason").is_none());
+}
+
+#[test]
+fn crl_from_a_root_whose_key_usage_does_not_decode_is_invalid_key_usage() {
+    // CRL-053: such a KeyUsage cannot grant cRLSign; CRL-054: the failure says
+    // why, as PATH-013 does for a path certificate.
+    let output = run_path_root("crl-root-malformed-key-usage.der");
+    expect_failure(
+        &output,
+        1,
+        "invalid_key_usage",
+        "Invalid key usage",
+        Some("revocation"),
+        Some("IssuerNotCrlSigner"),
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["affected_certificate"], PATH_ISSUER);
+    assert_eq!(details["crl"]["sha256"], PATH_ROOT_CRL);
+    assert_eq!(details["reason"], "malformed_extension");
+    assert_eq!(details["extension"], "2.5.29.15");
+    assert_eq!(
+        details["certificate_sha256"],
+        "a9885fa6f6967b533b4733e22e43e65c85bb0d9232caeb137c34372ceaaba74b"
+    );
+    let root = fixture_certificate("crl-root-malformed-key-usage.der").tbs_certificate;
+    assert!(root.get::<x509_cert::ext::pkix::KeyUsage>().is_err());
+}
+
+#[test]
+fn crl_from_a_root_without_key_usage_is_used() {
+    let output = run_path_root("crl-root-no-key-usage.der");
+    revocation_good(&output);
+    // The case rests on the fixture having no KeyUsage at all.
+    let chain = &output.json["results"][0]["signatures"][0]["trust"]["chain"];
+    let root = &chain[chain.as_array().unwrap().len() - 1];
+    assert_eq!(
+        root["sha256"],
+        "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253"
+    );
+    assert!(root["key_usage"].is_null());
+    assert!(
+        root["undecoded_extensions"]
+            .as_array()
+            .is_none_or(|undecoded| undecoded.is_empty())
+    );
+}
+
+#[test]
+fn crl_from_an_anchor_is_not_used_when_any_root_for_it_forbids_crl_sign() {
+    // Two configured roots are one anchor (name and key); the one whose
+    // KeyUsage omits cRLSign forbids the CRL whichever comes first (CRL-053).
+    let without = fixture_certificate("crl-root-no-crl-sign.der").tbs_certificate;
+    let bare = fixture_certificate("crl-root-no-key-usage.der").tbs_certificate;
+    assert_eq!(without.subject, bare.subject);
+    assert_eq!(
+        without.subject_public_key_info,
+        bare.subject_public_key_info
+    );
+    for root in [&without, &bare] {
+        assert!(
+            root.get::<x509_cert::ext::pkix::NameConstraints>()
+                .unwrap()
+                .is_none()
+        );
+    }
+    use x509_cert::ext::pkix::{KeyUsage, KeyUsages};
+    let (_, usage) = without.get::<KeyUsage>().unwrap().unwrap();
+    assert!(!usage.0.contains(KeyUsages::CRLSign));
+    assert!(bare.get::<KeyUsage>().unwrap().is_none());
+    for roots in [
+        ["crl-root-no-crl-sign.der", "crl-root-no-key-usage.der"],
+        ["crl-root-no-key-usage.der", "crl-root-no-crl-sign.der"],
+        ["path-root.der", "crl-root-malformed-key-usage.der"],
+        ["crl-root-malformed-key-usage.der", "path-root.der"],
+        // The same name spelled as a PrintableString: the same issuer of
+        // the same CRLs (CRL-041), though the path ends at path-root.der.
+        ["path-root.der", "crl-root-printable-no-crl-sign.der"],
+        ["crl-root-printable-no-crl-sign.der", "path-root.der"],
+    ] {
+        let output = run_fixture(
+            "good-path-basic.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                &format!("fixtures/{}", roots[0]),
+                "--roots",
+                &format!("fixtures/{}", roots[1]),
+                "--time",
+                T,
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+            ],
+        );
+        expect_failure(
+            &output,
+            1,
+            "invalid_key_usage",
+            "Invalid key usage",
+            Some("revocation"),
+            Some("IssuerNotCrlSigner"),
+        );
+        let details = &output.json["results"][0]["error"]["details"];
+        assert_eq!(details["affected_certificate"], PATH_ISSUER, "{roots:?}");
+        assert_eq!(details["crl"]["sha256"], PATH_ROOT_CRL, "{roots:?}");
+    }
+}
+
+#[test]
+fn crl_from_a_key_is_not_used_when_a_root_for_it_with_other_name_constraints_forbids_it() {
+    // CRL-053: name constraints make another anchor to webpki, not another
+    // key; a root for the same name and key that omits cRLSign forbids the
+    // CRL in either order. The constrained root alone permits it.
+    let run = |roots: &[&str]| {
+        let mut args = vec!["verify", "--no-system-roots"];
+        for root in roots {
+            args.extend(["--roots", root]);
+        }
+        args.extend([
+            "--time",
+            T,
+            "--crl",
+            "fixtures/path-root.crl",
+            "--crl",
+            "fixtures/path-issuer.crl",
+        ]);
+        run_fixture("good-path-root-name.exe", &args)
+    };
+    revocation_good(&run(&["fixtures/path-root-constrained.der"]));
+    let without = fixture_certificate("crl-root-no-crl-sign.der").tbs_certificate;
+    let constrained = fixture_certificate("path-root-constrained.der").tbs_certificate;
+    assert_eq!(without.subject, constrained.subject);
+    assert_eq!(
+        without.subject_public_key_info,
+        constrained.subject_public_key_info
+    );
+    assert!(
+        constrained
+            .get::<x509_cert::ext::pkix::NameConstraints>()
+            .unwrap()
+            .is_some()
+    );
+    for roots in [
+        [
+            "fixtures/crl-root-no-crl-sign.der",
+            "fixtures/path-root-constrained.der",
+        ],
+        [
+            "fixtures/path-root-constrained.der",
+            "fixtures/crl-root-no-crl-sign.der",
+        ],
+    ] {
+        let output = run(&roots);
+        expect_failure(
+            &output,
+            1,
+            "invalid_key_usage",
+            "Invalid key usage",
+            Some("revocation"),
+            Some("IssuerNotCrlSigner"),
+        );
+        let details = &output.json["results"][0]["error"]["details"];
+        assert_eq!(details["affected_certificate"], PATH_ISSUER, "{roots:?}");
+    }
 }
 
 #[test]

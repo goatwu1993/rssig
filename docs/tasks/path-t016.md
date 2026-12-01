@@ -37,6 +37,14 @@ Its message names the first undecoded extension in report order
 (basicConstraints, keyUsage, extKeyUsage), where the old decoder message was
 for the first to fail in the order extKeyUsage, keyUsage, basicConstraints.
 
+With revocation on and a CRL from such a root with a keyUsage that does not
+decode, the path is rejected before this check, whatever other roots for the
+anchor carry: its KeyUsage cannot show cRLSign, so its CRLs are not usable (CRL-053, `invalid_key_usage` at `revocation`, pinned by the unit
+test `a_root_whose_key_usage_does_not_decode_issues_no_usable_crl`). Accepting
+the root here would not by itself make its CRLs usable; the answer should say
+whether it does. CRL-053 already answers "every matching root counts" for
+cRLSign, rejecting the most until this is decided.
+
 The kept rejection is deliberately not in `tests/cases.json` yet: it is a
 leftover awaiting this answer, pinned only by that unit test, and a case
 would present it as a rule. Whichever is chosen, add a root fixture and cases. A root that repeats

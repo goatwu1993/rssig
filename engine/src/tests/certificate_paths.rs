@@ -647,12 +647,45 @@ fn generate(out: &mut Files) {
     }
     // The candidate without cRLSign comes first; path building must fall back.
     write_pe(out, "crl-ca-crl-sign-fallback", &leaf, &usages);
-    // CRL-T001: the same root key and name as a configured anchor whose KeyUsage
-    // lacks cRLSign; anchors are keys, so path-root.crl is still usable.
+    // CRL-015: the same root key and name as a configured anchor whose KeyUsage
+    // lacks cRLSign, so path-root.crl is not usable, and as one with no
+    // KeyUsage, so it is.
     let mut anchor = root.clone();
     extension(&mut anchor, "2.5.29.15", true, Some(tlv(3, &[2, 0x04])));
     sign(&mut anchor, &root_key);
     put(out, "crl-root-no-crl-sign.der", anchor.to_der().unwrap());
+    let mut anchor = root.clone();
+    extension(&mut anchor, "2.5.29.15", true, None);
+    sign(&mut anchor, &root_key);
+    put(out, "crl-root-no-key-usage.der", anchor.to_der().unwrap());
+    // CRL-053: one whose KeyUsage does not decode, so it cannot grant cRLSign.
+    let mut anchor = root.clone();
+    extension(
+        &mut anchor,
+        "2.5.29.15",
+        true,
+        Some(MALFORMED_VALUE.to_vec()),
+    );
+    sign(&mut anchor, &root_key);
+    put(
+        out,
+        "crl-root-malformed-key-usage.der",
+        anchor.to_der().unwrap(),
+    );
+    // CRL-053: one whose name is the root's spelled as a PrintableString and
+    // whose KeyUsage omits cRLSign: the same issuer of the same CRLs
+    // (CRL-041), though webpki ends the path at the root that matches the
+    // issuer's bytes.
+    let mut anchor = root.clone();
+    anchor.tbs_certificate.subject = printable_name(&root.tbs_certificate.subject);
+    anchor.tbs_certificate.issuer = printable_name(&root.tbs_certificate.issuer);
+    extension(&mut anchor, "2.5.29.15", true, Some(tlv(3, &[2, 0x04])));
+    sign(&mut anchor, &root_key);
+    put(
+        out,
+        "crl-root-printable-no-crl-sign.der",
+        anchor.to_der().unwrap(),
+    );
     // CRL-T001: a leaf with its own serial that lists one CRL distribution point,
     // and issuer CRLs partitioned by issuingDistributionPoint.
     let mut scoped = certificate(
@@ -1219,7 +1252,9 @@ fn generate(out: &mut Files) {
     write_cert(out, "root-expired", &expired);
     let mut profile = root.clone();
     bc(&mut profile, false, Some(0));
-    extension(&mut profile, "2.5.29.15", true, Some(tlv(3, &[7, 128])));
+    // digitalSignature and cRLSign but not keyCertSign: not a CA profile, yet
+    // its CRLs are usable (CRL-015), so only PATH-011 decides the case.
+    extension(&mut profile, "2.5.29.15", true, Some(tlv(3, &[1, 0x82])));
     extension(
         &mut profile,
         "2.5.29.37",
@@ -2234,6 +2269,90 @@ fn a_path_to_a_root_whose_reported_extension_does_not_decode_still_fails() {
     );
     sign(&mut changed, &root_key);
     verify_with(&changed).unwrap();
+}
+
+/// CRL-053, CRL-054: a configured root whose KeyUsage does not decode cannot show
+/// cRLSign, so with revocation its CRLs are not usable (`invalid_key_usage` at
+/// `revocation`), before PATH-T016's kept rejection is reached. When the owner
+/// decides PATH-T016, this test is read with it.
+#[test]
+fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
+    let bytes = committed("good-path-basic.exe");
+    let root_key = key(40);
+    let verify_with = |roots: &[&Certificate]| {
+        let mut store = crate::TrustStore::default();
+        for root in roots {
+            store.add_roots(&root.to_der().unwrap()).unwrap();
+        }
+        for crl in ["path-root.crl", "path-issuer.crl"] {
+            store.add_crl(&committed(crl)).unwrap();
+        }
+        verify::verify_pe(&bytes, &verify::VerifyOptions::trusted(&store, NOW))
+    };
+    let root = certificate("root", 100, &root_key, "root", &root_key, true);
+    verify_with(&[&root]).unwrap();
+    let hash = |cert: &Certificate| {
+        serde_json::Value::from(crate::domain::hex(
+            &crate::crypto::Hash::Sha256.digest(&cert.to_der().unwrap()),
+        ))
+    };
+    for critical in [false, true] {
+        let mut changed = root.clone();
+        extension(
+            &mut changed,
+            "2.5.29.15",
+            critical,
+            Some(MALFORMED_VALUE.to_vec()),
+        );
+        sign(&mut changed, &root_key);
+        let error = verify_with(&[&changed]).unwrap_err();
+        assert_eq!(
+            error.code,
+            crate::domain::ErrorCode::InvalidKeyUsage,
+            "critical {critical}"
+        );
+        assert_ne!(hash(&changed), hash(&root));
+        assert_eq!(
+            error.stage,
+            crate::domain::Stage::Revocation,
+            "critical {critical}"
+        );
+        assert_eq!(error.details["reason"], "malformed_extension");
+        assert_eq!(error.details["extension"], "2.5.29.15");
+        // A root that omits cRLSign is reported without that reason.
+        let mut omits = root.clone();
+        extension(&mut omits, "2.5.29.15", true, Some(vec![3, 2, 2, 0x04]));
+        sign(&mut omits, &root_key);
+        let error = verify_with(&[&omits]).unwrap_err();
+        assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
+        assert!(!error.details.contains_key("reason"));
+        // Beside one that omits it, in either order, the omission is the
+        // failure, not the malformed KeyUsage.
+        for roots in [[&omits, &changed], [&changed, &omits]] {
+            let error = verify_with(&roots).unwrap_err();
+            assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
+            assert!(!error.details.contains_key("reason"));
+        }
+        // Beside a root for the same anchor that permits cRLSign, it still
+        // forbids the CRL, in either order (CRL-053), and is named (CRL-054).
+        for roots in [[&root, &changed], [&changed, &root]] {
+            let error = verify_with(&roots).unwrap_err();
+            assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
+            assert_eq!(error.stage, crate::domain::Stage::Revocation);
+            assert_eq!(error.details["reason"], "malformed_extension");
+            assert_eq!(error.details["certificate_sha256"], hash(&changed));
+        }
+        // Of two roots whose KeyUsage does not decode, the first loaded is
+        // named, in either order.
+        let mut other = root.clone();
+        extension(&mut other, "2.5.29.15", critical, Some(vec![0x04, 0x00]));
+        sign(&mut other, &root_key);
+        for (first, second) in [(&changed, &other), (&other, &changed)] {
+            let error = verify_with(&[first, second]).unwrap_err();
+            assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
+            assert_eq!(error.details["certificate_sha256"], hash(first));
+        }
+    }
 }
 
 /// A certificate with two defects lists them in the report's own order.

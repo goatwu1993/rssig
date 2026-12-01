@@ -369,7 +369,10 @@ a byte above 0x7F does not decode.
   not decode fails as it did when that root's report could not be built
   (a root that repeats one of them is refused when the roots are loaded, by
   webpki): `certificate_chain_invalid` at `certificate_chain` for a
-  signer, with a message that names the extension and no details. Whether it should
+  signer, with a message that names the extension and no details. With
+  revocation on, a CRL from a root whose keyUsage does not decode fails first:
+  that keyUsage cannot show cRLSign (CRL-053), so the CRL is
+  `invalid_key_usage` at `revocation`. Whether it should
   verify is the owner's to decide (PATH-T016).
 
 - **Status:** Decided
@@ -445,7 +448,9 @@ a byte above 0x7F does not decode.
   nameConstraints from an intermediate, with a message from the decoder and no
   `details.reason`; the others, and nameConstraints in the leaf, read as
   absent and the path stood. The configured root is exempt as every anchor
-  rule is (PATH-011); OpenSSL also judges a root it finds in its store.
+  rule is (PATH-011); OpenSSL also judges a root it finds in its store. With
+  revocation on, a root whose keyUsage does not decode signs no usable CRL
+  (CRL-053), which is a CRL rule, not this one.
 
 ### PATH-014: A path certificate that repeats an extension fails the path
 
@@ -551,12 +556,16 @@ Only subject, public key and name constraints are taken from a configured
 root. Its expiry, self-signature, BasicConstraints, path length, KeyUsage and
 EKU are not checked as path rules, at the validation time or at a lifetime
 signing time, so a lifetime path through a root re-issued after the signing
-time is accepted.
+time is accepted. One CRL rule reads its KeyUsage: a root whose KeyUsage is
+present and lacks cRLSign, or does not decode, signs no usable CRL, nor does
+any root for the same anchor (CRL-015, CRL-053).
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #40 (PATH-T001), and kept as a decision for
-  lifetime signing in the PR #43 review (TIME-T002). CRL-015 applies the same
-  rule to CRL signing
+  lifetime signing in the PR #43 review (TIME-T002). Since PR #135 a root's
+  KeyUsage is read for one CRL rule, CRL-015 (a root whose KeyUsage lacks
+  cRLSign signs no usable CRL; CRL-053 for several roots or one that does not
+  decode); it is not a path rule
 - **Pins:** acceptance
 - **Sources:**
   - webpki `anchor_from_trusted_cert`: an anchor is subject, key and name

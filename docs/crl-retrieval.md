@@ -96,7 +96,10 @@ page links to them instead of restating them.
    certificate with a CRL that cannot be replaced is not offered: a bad
    signature (`crl-018-forged-local-asks-nothing`; OpenSSL and BoringSSL report
    it without another lookup), an unsupported signature algorithm, an issuer
-   without cRLSign, or one whose only defect is a missing nextUpdate
+   that may not sign CRLs (its KeyUsage lacks cRLSign, a configured root
+   included, CRL-015; for a root, any configured root with its name and key
+   that omits cRLSign or whose KeyUsage does not decode, CRL-053), or one
+   whose only defect is a missing nextUpdate
    (`crl-035-no-next-update-local-asks-nothing`; the references would use such a
    CRL and not look again). A CRL without nextUpdate that has another,
    replaceable defect is offered for that defect, as it would be with

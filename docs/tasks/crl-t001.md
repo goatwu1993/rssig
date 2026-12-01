@@ -41,9 +41,10 @@ One box per item in the scope above.
   `crl-012-root-aki-issuer-serial-crl-name-matched`. Limits: CRL-T004.
 - [x] **cRLSign usage.** An intermediate issuer without cRLSign cannot issue a
   usable CRL (`invalid_key_usage` at `revocation`), and path building falls back
-  to a candidate that has it. A configured root is exempt by decision.
+  to a candidate that has it. A configured root was exempt by decision until
+  PR #135, which made it follow the same rule (CRL-015).
   `crl-ca-no-crl-sign`, `crl-ca-crl-sign`, `crl-ca-crl-sign-fallback`,
-  `crl-015-root-no-crl-sign-accepted`.
+  `crl-015-root-without-crl-sign-is-not-a-crl-issuer`.
 - [x] **Revoked intermediates.** `certificate_revoked` in four `--crl` orders.
   `crl-revoked-issuer`, `crl-revoked-issuer-after-good-root-crl`,
   `crl-revoked-issuer-before-good-root-crl`,
@@ -189,7 +190,8 @@ Change these only with a new decision and paired fixtures.
   #46](https://github.com/goatwu1993/rssig/pull/46)).
 - Configured anchors are keys: a root whose KeyUsage lacks cRLSign still issues
   usable CRLs ([PR #48](https://github.com/goatwu1993/rssig/pull/48); webpki
-  0.103 does not track anchor KeyUsage).
+  0.103 does not track anchor KeyUsage). The owner reversed this in
+  [PR #135](https://github.com/goatwu1993/rssig/pull/135) (CRL-015).
 - A CRL that names a distribution point is `invalid_crl`
   (`distribution_point_scope`) when a certificate it would cover lists no
   cRLDistributionPoints, because webpki would treat it as authoritative ([PR

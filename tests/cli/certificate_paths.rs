@@ -1296,6 +1296,14 @@ fn good_path_root_profile() {
         "fixtures/path-root-profile.der",
         &["leaf", "issuer", "root-profile"],
     );
+    // The case rests on a non-CA profile that still permits cRLSign, so that
+    // only PATH-011 decides it (CRL-015).
+    use x509_cert::ext::pkix::{BasicConstraints, KeyUsage, KeyUsages};
+    let root = fixture_certificate("path-root-profile.der").tbs_certificate;
+    let (_, constraints) = root.get::<BasicConstraints>().unwrap().unwrap();
+    assert!(!constraints.ca);
+    let (_, usage) = root.get::<KeyUsage>().unwrap().unwrap();
+    assert_eq!(usage.0, KeyUsages::DigitalSignature | KeyUsages::CRLSign);
 }
 
 #[test]
