@@ -213,6 +213,9 @@ make coverage
 ```
 
 Verification results are JSON on stdout, including per-file verification errors.
+The [compatibility conventions](docs/compatibility.md) say how to tell parse-only,
+integrity-only, revocation-disabled and trusted results apart, how to read the
+JSON across versions, and what 1.0 freezes; before 1.0 nothing is frozen.
 Argument and configuration errors are plain text on stderr; help and version
 are plain text on stdout. Exit codes are 0 for success, 1 for failed verification,
 and 2 for invalid configuration or arguments. `verify` accepts multiple files.

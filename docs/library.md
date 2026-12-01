@@ -700,6 +700,16 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### Report enums are `#[non_exhaustive]`
+
+`ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType`
+and `AppxKind` in `rssig_engine::domain` are now `#[non_exhaustive]`, as
+`UndecodedReason` and `CrlSourceErrorKind` already were: a new code, stage or
+other value is an additive change ([compatibility conventions](compatibility.md#vocabularies)).
+A `match` on one of them outside the engine needs a wildcard arm, for example
+`_ => "unknown"`. Serialized values and verification results are unchanged;
+`FileResult` and `ParseFileResult` stay exhaustive (DOC-T006).
+
 #### An unsupported signscope entry is found wherever it sits in the chain
 
 `rdp_scope_entry()` followed a nested parser error, then found an
@@ -990,7 +1000,9 @@ A consumer that read `artifact.url` as a string handles its absence:
 `artifact.url.as_deref().unwrap_or("(by certificate)")`.
 
 These pre-1.0 APIs may evolve in future releases; future breaking changes must
-include migration notes. Do not depend on private adapter layout, exact
+include migration notes. The [compatibility conventions](compatibility.md) say which
+changes are additive, how to read report JSON and enums across versions, and
+what 1.0 freezes. Do not depend on private adapter layout, exact
 allocation counts beyond the documented measurement, enum numeric values, or
 human-readable error strings.
 

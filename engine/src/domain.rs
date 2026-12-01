@@ -1,4 +1,6 @@
 //! Serializable public results. Machine consumers match codes, never error prose.
+//! How these types and their JSON may change, and how to read them, is in
+//! `docs/compatibility.md`.
 use alloc::collections::BTreeMap;
 use alloc::{
     boxed::Box,
@@ -13,6 +15,7 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ErrorCode {
     InvalidPe,
     InvalidMsi,
@@ -71,6 +74,7 @@ pub enum ErrorCode {
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Stage {
     Input,
     Pe,
@@ -184,6 +188,7 @@ impl ErrorCode {
 /// Which of a file's signatures must verify (POLICY-001).
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum SignaturePolicy {
     /// Every signature, primary and nested, must verify. The default.
     #[default]
@@ -488,6 +493,7 @@ pub struct CrlReport {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RevocationStatus {
     Good,
     NotChecked,
@@ -560,6 +566,7 @@ pub struct SignatureReport {
     pub timestamp_verification: Option<TimestampReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum RdpValueType {
     #[serde(rename = "s")]
     String,
@@ -584,6 +591,7 @@ pub struct RdpCoverage {
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum AppxKind {
     #[default]
     Package,
@@ -713,7 +721,7 @@ impl CrlSourceErrorKind {
 /// still decides whether the missing evidence mattered.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CrlRetrievalFailure {
-    /// RFC 7807 `type`, `title` and `detail`, as on every serialized error.
+    /// RFC 9457 `type`, `title` and `detail`, as on every serialized error.
     #[serde(flatten)]
     pub problem: Box<ProblemDetails>,
     /// SHA-256 of the certificate that lists the point.

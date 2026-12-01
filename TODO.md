@@ -435,6 +435,12 @@ they pin or what they check, never after a task.
 - [x] **LIB-T009** feat: Evaluate a `no_std` shared verification core. Done; [record](docs/tasks/done.md#lib-t009-feat-evaluate-a-no_std-shared-verification-core).
 - [x] **LIB-T010** docs: Reassess shared interfaces and crate extraction after reuse. Done; [record](docs/tasks/done.md#lib-t010-docs-reassess-shared-interfaces-and-crate-extraction-after-reuse).
 - [x] **LIB-T011** refactor: Remove the hidden public `cli::command()`. Done ([PR #115](https://github.com/goatwu1993/rssig/pull/115)).
+- [ ] **LIB-T014** refactor: Mark the report structs `#[non_exhaustive]`.
+  Give the application constructors for the report structs it builds as literals. From DOC-T006.
+- [ ] **LIB-T016** refactor: Type the closed string vocabularies as enums.
+  The plain-string list in [vocabularies](docs/compatibility.md#vocabularies): an enum each, same JSON, or a reason it stays a string. From DOC-T006.
+- [ ] **LIB-T017** refactor: Retire the report members kept only for historical reports.
+  The `LIB-T017` rows of [inconsistencies](docs/compatibility.md#inconsistencies-found), with `docs/problems.md`. From DOC-T006.
 
 ## P1 — Tests, portable specification, and engineering checks
 
@@ -727,6 +733,8 @@ they pin or what they check, never after a task.
 
 - [ ] **POLICY-T002** refactor: Number the `POLICY-` index. Fill [docs/policy.md](docs/policy.md):
   every format's integrity-only case and the library policy cases.
+- [ ] **POLICY-T006** test: Pin every cell of the verification-state table in cases.
+  The cells [states](docs/compatibility.md#verification-states) names as pinned by no case yet. From DOC-T006.
 
 ### CLI
 
@@ -775,11 +783,7 @@ they pin or what they check, never after a task.
 
 ### DOC
 
-- [ ] **DOC-T006** docs: Document result and schema evolution. Define compatibility
-  rules for new fields, enum variants, optional values, raw DER, and schema
-  versions. Make parse-only, integrity-only, trusted, revocation-disabled, and
-  package-hashed-but-not-independently-verified catalog states unambiguous.
-  Keep supplied artifacts distinct from selected evidence.
+- [x] **DOC-T006** docs: Document result and schema evolution. Done ([PR #148](https://github.com/goatwu1993/rssig/pull/148)); [compatibility conventions](docs/compatibility.md).
 - [ ] **DOC-T007** docs: Keep public API and decision documentation current. Add
   compiling examples for parse-only and explicit trusted verification, feature
   combinations, and error handling. Update stale source paths in the comparison
@@ -799,9 +803,8 @@ they pin or what they check, never after a task.
 ### CRL
 
 - [ ] **CRL-T029** fix: Serialize absent retrieval URLs one way.
-  `CrlRetrievalArtifact.url` and `final_url` are omitted when absent while
-  `CrlRetrievalFailure.url` serializes as `null`; pick one under DOC-T006's
-  rules.
+  Omit `CrlRetrievalFailure.url` when absent, as `CrlRetrievalArtifact.url` is
+  (DOC-T006, [absent versus null](docs/compatibility.md#absent-versus-null)); an output change with cases.
 
 ### BUILD
 
@@ -812,6 +815,33 @@ they pin or what they check, never after a task.
   migration before publishing. Prepare reproducible Linux/macOS artifacts and
   checksums when distribution is requested; fixture signing keys and read-only
   reference clones must not enter release artifacts.
+
+### LIB
+
+- [ ] **LIB-T012** fix: Omit absent certificate and CRL report values instead of writing `null`.
+  The `LIB-T012` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today): an output change with cases that deletes them. From DOC-T006.
+- [ ] **LIB-T013** fix: Omit absent signature, timestamp and revocation report values instead of writing `null`.
+  The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012. From DOC-T006.
+- [ ] **LIB-T015** fix: Report digest algorithms and ASN.1 tags as documented values, not Rust `Debug` text.
+  See [inconsistencies](docs/compatibility.md#inconsistencies-found); AppX publisher matching formats `asn1_tag` too, so keep its result. From DOC-T006.
+- [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
+  Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
+
+### RDP
+
+- [ ] **RDP-T006** fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null`.
+  `engine/src/rdp.rs` writes `CertificateReport::parse(leaf).ok()`; an output change with a case. From DOC-T006.
+
+### APPX
+
+- [ ] **APPX-T004** fix: Omit absent AppX architectures instead of writing `null`.
+  The `APPX-T004` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012. From DOC-T006.
+
+### INSPECT
+
+- [ ] **INSPECT-T002** fix: Omit absent parse-report values instead of writing `null`.
+  The `INSPECT-T002` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012, and the parse command's
+  "Absent values are `null`" in `docs/library.md`. From DOC-T006.
 
 ## P2 — Interoperability and existing-format coverage
 

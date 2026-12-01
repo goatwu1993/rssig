@@ -47,7 +47,10 @@ a fatal error, such as a container error or an exhausted limit, carries
 neither, except under `any` when it follows a primary that failed with none of
 its nested signatures verified: then the error is that primary's failure, and
 the fatal error, `resource_limit_exceeded` say, appears only as the outcome of
-the signature it stopped. Consumers must ignore unknown extension members.
+the signature it stopped. Consumers must ignore unknown extension members and
+treat an unknown `code` or `stage` as unknown, never as success; the
+[compatibility conventions](compatibility.md#reading-conventions) say how codes, stages and
+members are added.
 
 The root document retains `schema_version`, `command`, `ok`, and `results`.
 Historical command-level JSON failures contain the full error in `error` and
