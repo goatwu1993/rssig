@@ -700,6 +700,20 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An unsupported signscope entry is found wherever it sits in the chain
+
+`rdp_scope_entry()` followed a nested parser error, then found an
+`UnsupportedScope` only where anyhow's downcast looks: the error anyhow
+holds, below contexts or not, or a context value. One that was another
+error's `source()`, with no parser error between them, was missed, so a
+`verify_*` error reported `unsupported_rdp_scope` without `details.scope`. It
+now walks the chain entries the way `kind()` finds a parser error, so that
+entry is found and the detail is kept. A context value is not a chain entry,
+so it no longer sets `rdp_scope_entry()` (CLI-T014), as it already set neither
+`kind()` (CLI-T010) nor the code (CLI-T009). No rssig parser builds either
+chain, so no entry a parser returns, and no code, stage, message, detail,
+cause or verdict, moved.
+
 #### A parser error takes its kind from a nested one that is a source
 
 A parser error whose chain held another parser error as the `source()` of a

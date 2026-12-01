@@ -1054,6 +1054,40 @@ mod tests {
         assert_eq!(error.causes, causes);
     }
 
+    /// An unsupported signscope entry that is another error's `source()`, not
+    /// the root anyhow holds, still gives the error its `scope` detail, as
+    /// converting the error with the entry at the root does (CLI-T014).
+    #[test]
+    fn an_unsupported_scope_that_is_another_errors_source_keeps_its_scope() {
+        let entry = || crate::parse::rdp::UnsupportedScope {
+            entry: "Bogus Setting".into(),
+        };
+        let direct = VerificationError::from(Error::new(
+            ErrorKind::UnsupportedRdpScope,
+            anyhow::Error::from(entry()),
+        ));
+        let error = Error::new(
+            ErrorKind::UnsupportedRdpScope,
+            anyhow::Error::new(Outer(entry())).context("signscope"),
+        );
+        let converted = VerificationError::from(error);
+        let internal = VerificationError::from_internal(
+            Error::new(
+                ErrorKind::UnsupportedRdpScope,
+                anyhow::Error::new(Outer(entry())).context("signscope"),
+            )
+            .into(),
+            ErrorCode::InternalError,
+            Stage::Input,
+        );
+        for error in [converted, internal] {
+            assert_eq!(error.code, ErrorCode::UnsupportedRdpScope);
+            assert_eq!(error.stage, Stage::Rdp);
+            assert_eq!(error.details["scope"], "Bogus Setting");
+            assert_eq!(error.details, direct.details);
+        }
+    }
+
     /// A parser error's `kind()` names the code it converts to, wherever the
     /// parser error that decides sits in its chain: the error itself, below
     /// contexts, another error's `source()`, or a source below contexts in a
@@ -1126,24 +1160,26 @@ mod tests {
         let error = VerificationError::from(msi);
         assert_eq!(error.code, ErrorCode::InvalidSignature);
         assert_eq!(error.causes, vec!["msi", "typed"]);
-        // `scope` belongs to an unsupported signscope, not to another kind.
+        // `scope` belongs to an unsupported signscope, not to another kind,
+        // though `rdp_scope_entry` finds the entry whatever the kind.
         let invalid = Error::new(
             ErrorKind::InvalidRdp,
             anyhow::Error::from(crate::parse::rdp::UnsupportedScope {
                 entry: "Bogus Setting".into(),
             }),
         );
+        assert_eq!(invalid.rdp_scope_entry(), Some("Bogus Setting"));
         let error = VerificationError::from(invalid);
         assert_eq!(error.code, ErrorCode::InvalidRdp);
         assert!(error.details.is_empty());
         // No typed layer can sit in an unsupported signscope's chain, so its
-        // `scope` never meets one: `rdp_scope_entry` finds the entry as the
-        // chain's root, below contexts or not, which has no source. It would
-        // also find one attached as a context value, but the repository check
-        // `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps every
-        // context text, so none is. Through a nested parser error below contexts or
-        // as another error's source (CLI-T007, CLI-T010) it reads that error's
-        // entry, and that error decides and supplies `scope` itself
+        // `scope` never meets one: `rdp_scope_entry` finds the entry as a
+        // chain entry, which has no source and so ends the chain: the root,
+        // below contexts or not, or another error's source (CLI-T014,
+        // `an_unsupported_scope_that_is_another_errors_source_keeps_its_scope`).
+        // Through a nested parser error below contexts or as another error's
+        // source (CLI-T007, CLI-T010) it reads that error's entry, and that
+        // error decides and supplies `scope` itself
         // (`the_contexts_above_a_nested_parser_error_come_first_in_its_causes`,
         // `a_parser_error_that_is_another_errors_source_keeps_its_code_and_scope`).
         let entry = crate::parse::rdp::UnsupportedScope {
