@@ -582,14 +582,18 @@ they pin or what they check, never after a task.
 - [x] **CLI-T004** fix: Keep the causes an inner conversion already reported. Done in #117; [record](docs/tasks/done.md#cli-t004-fix-keep-the-causes-an-inner-conversion-already-reported).
 - [x] **CLI-T005** fix: Recognise every typed layer in `from_internal`. Done in #120; [record](docs/tasks/done.md#cli-t005-fix-recognise-every-typed-layer-in-from_internal).
 - [ ] **CLI-T006** fix: Do not repeat a source's text in `causes` or `message`. Detail in [cli-t006.md](docs/tasks/cli-t006.md).
-- [ ] **CLI-T007** fix: Keep the contexts above a parser error `parse::Error::new` unwraps.
-  It downcasts its inner error by value, so contexts above a nested parser
-  error, and the error a parser error was attached to as a context, leave
-  `causes` and `{:#}`: an unsigned MSI drops `MSI container` (`msi::unsigned`,
-  `msp::unsigned`). Diagnostics only. From CLI-T005.
+- [x] **CLI-T007** fix: Keep the contexts above a parser error `parse::Error::new` unwraps. Done ([PR #129](https://github.com/goatwu1993/rssig/pull/129)).
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
 - [x] **CLI-T009** refactor: Drop the typed-context lookup from `from_internal`. Done ([PR #122](https://github.com/goatwu1993/rssig/pull/122)).
+- [ ] **CLI-T010** fix: Take a parser error's kind from the chain `from_internal` walks.
+  `parse::Error::new` finds a nested parser error through anyhow contexts
+  only, so one that is another error's `source()` decides the JSON `code` but
+  not `kind()`. Older than CLI-T007; found in its review.
+- [ ] **CLI-T011** fix: Print a nested parser error's summary once in `{:#}`.
+  Detail in [cli-t011.md](docs/tasks/cli-t011.md).
+- [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
+  Detail in [cli-t012.md](docs/tasks/cli-t012.md).
 
 ### DOC
 

@@ -911,6 +911,51 @@ mod tests {
         }
     }
 
+    /// The contexts above a parser error nested in another come first in its
+    /// causes, outermost first, above any added to the outer error; code,
+    /// stage, message and details stay the nested error's (CLI candidate rule
+    /// `causes`, CLI-T007).
+    #[test]
+    fn the_contexts_above_a_nested_parser_error_come_first_in_its_causes() {
+        let nested = || {
+            Error::new(
+                ErrorKind::UnsupportedRdpScope,
+                crate::parse::rdp::UnsupportedScope {
+                    entry: "Bogus Setting".into(),
+                }
+                .into(),
+            )
+        };
+        let direct = VerificationError::from(nested());
+        let outer = || {
+            Error::new(
+                ErrorKind::InvalidRdp,
+                anyhow::Error::from(nested())
+                    .context("signscope")
+                    .context("settings"),
+            )
+        };
+        let converted = VerificationError::from(outer());
+        let internal = VerificationError::from_internal(
+            anyhow::Error::from(outer()).context("file"),
+            ErrorCode::InternalError,
+            Stage::Input,
+        );
+        for (error, above) in [
+            (converted, vec!["settings", "signscope"]),
+            (internal, vec!["file", "settings", "signscope"]),
+        ] {
+            assert_eq!(error.code, ErrorCode::UnsupportedRdpScope);
+            assert_eq!(error.stage, Stage::Rdp);
+            assert_eq!(error.message, direct.message);
+            assert_eq!(error.details, direct.details);
+            assert_eq!(error.details["scope"], "Bogus Setting");
+            let mut causes: alloc::vec::Vec<_> = above.into_iter().map(ToOwned::to_owned).collect();
+            causes.extend(direct.causes.clone());
+            assert_eq!(error.causes, causes);
+        }
+    }
+
     /// A parser error that is another error's `source()` keeps the code and
     /// stage of its kind and its `scope` detail, instead of taking the caller's
     /// defaults; the outer error's message comes first in `causes`, then the
@@ -1000,7 +1045,10 @@ mod tests {
         // `scope` never meets one: `rdp_scope_entry` finds the entry as the
         // chain's root, which has no source, or as a context, which the
         // repository check `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps
-        // out of the sources.
+        // out of the sources. Through a nested parser error under contexts
+        // (CLI-T007) it reads that error's entry, and that error decides and
+        // supplies `scope` itself
+        // (`the_contexts_above_a_nested_parser_error_come_first_in_its_causes`).
         let entry = crate::parse::rdp::UnsupportedScope {
             entry: "Bogus Setting".into(),
         };

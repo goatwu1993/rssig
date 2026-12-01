@@ -100,6 +100,22 @@ fn unsigned() {
         None,
     );
 }
+/// An MSP shares the MSI container parser, so its unsigned error keeps the
+/// same container context as its first cause (CLI-T007).
+#[test]
+fn unsigned_keeps_the_msi_container_context_as_its_first_cause() {
+    let output = run_fixture("msp-unsigned.msp", INTEGRITY);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "unsigned");
+    assert_eq!(error["stage"], "msi");
+    assert_eq!(error["message"], "no embedded MSI signature");
+    assert_eq!(error["details"], serde_json::json!({}));
+    assert_eq!(
+        error["causes"],
+        serde_json::json!(["MSI container", "no embedded MSI signature"])
+    );
+}
 #[test]
 fn revoked() {
     let output = run_fixture("msp-good.msp", REVOKED);

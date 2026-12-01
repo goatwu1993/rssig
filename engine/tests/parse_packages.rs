@@ -41,6 +41,30 @@ mod msi {
             ErrorKind::UnsignedMsi
         );
     }
+
+    /// An unsigned MSI or MSP keeps the `MSI container` context above the
+    /// nested unsigned error in `{:#}` and in the sources, with that error's
+    /// kind (CLI-T007), as docs/library.md shows.
+    #[test]
+    fn an_unsigned_package_keeps_the_container_context() {
+        for bytes in [
+            &include_bytes!("../../tests/fixtures/msi-unsigned.msi")[..],
+            &include_bytes!("../../tests/fixtures/msp-unsigned.msp")[..],
+        ] {
+            let error = Msi::parse(bytes).err().unwrap();
+            assert_eq!(error.kind(), ErrorKind::UnsignedMsi);
+            let chain =
+                "unsigned MSI/MSP: MSI container: unsigned MSI/MSP: no embedded MSI signature";
+            assert_eq!(format!("{error:#}"), chain);
+            let mut walked = error.to_string();
+            let mut cause = std::error::Error::source(&error);
+            while let Some(next) = cause {
+                walked.push_str(&format!(": {next}"));
+                cause = next.source();
+            }
+            assert_eq!(walked, chain);
+        }
+    }
 }
 
 #[cfg(any(feature = "verify", feature = "appx"))]
