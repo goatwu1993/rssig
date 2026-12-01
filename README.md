@@ -293,6 +293,16 @@ Opt-in [CRL retrieval](docs/crl-retrieval.md) discovers distribution points afte
 signature/trust checks and authenticates fetched evidence in the Rust verifier.
 The initial built-in transport supports bounded public HTTP, not HTTPS or LDAP.
 
+## Security
+
+rssig is pre-release, AI-assisted and has had no independent security review;
+its tests and coverage are not an audit or certification, and it does not
+reproduce Windows trust policy. Report a vulnerability as
+[SECURITY.md](SECURITY.md) says, which also lists the supported versions and
+what counts. The [security review](docs/security-review.md) records the
+evidence that exists, what does not, and where an independent reviewer should
+start.
+
 ## License
 
 rssig is licensed under the [Apache License, Version 2.0](LICENSE). Third-party

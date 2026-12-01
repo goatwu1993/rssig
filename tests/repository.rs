@@ -940,3 +940,502 @@ fn only_the_parse_command_uses_the_cms_inspector() {
             .contains("InspectedCms")
     );
 }
+
+/// The security documents (DOC-T008) and the files that must link each, by
+/// path from the repository root, so neither can be dropped or unlinked
+/// silently: GitHub shows `SECURITY.md` as the repository's security policy,
+/// and the README and the boundaries are where a reader looks for it.
+const SECURITY_LINKS: [(&str, &[&str]); 3] = [
+    ("README.md", &["SECURITY.md", "docs/security-review.md"]),
+    (
+        "SECURITY.md",
+        &["docs/security-review.md", "docs/boundaries.md"],
+    ),
+    (
+        "docs/boundaries.md",
+        &["docs/security-review.md", "SECURITY.md"],
+    ),
+];
+
+/// The repository paths that the Markdown links of the file at `from` point
+/// to, parsed with `pulldown-cmark` as CommonMark with GitHub's tables,
+/// strikethrough, task lists and footnotes, so what a reader sees as code, an
+/// HTML comment, an image or a footnote is no link, and a reference-style
+/// link is one. A link inside a footnote's text does not count either, even
+/// in a referenced footnote: GitHub drops a footnote that nothing
+/// references, and this check does not match references to definitions. A link with no visible text (`[](target)`, or only spaces or
+/// invisible characters) is skipped, since a reader sees nothing to follow;
+/// text counts once it has a `visible` character, and an image with a
+/// source inside the link is visible. A link inside an image's alt text
+/// is not one: a reader sees only the image. Each
+/// target, before any `?` query or `#` fragment, is resolved from `from`'s
+/// directory, or from the repository root when it starts with `/`, as GitHub
+/// resolves it. A URL with a scheme (letters, digits, `+`, `-` or `.` after a
+/// letter, then `:`, before any `/`), an autolink or email link, a
+/// fragment-only link, an empty path segment (`a//b`, a trailing `/`), a
+/// last segment of `.` or `..`, and a
+/// target that climbs above the repository root are skipped, so a link that
+/// opens something else does not count. Percent-encoded targets, raw HTML
+/// links and whether the fragment names a heading are not handled (DOC-T018).
+fn linked_paths(from: &str, text: &str) -> BTreeSet<String> {
+    use pulldown_cmark::{Event, LinkType, Parser, Tag, TagEnd};
+    let mut paths = BTreeSet::new();
+    // The resolved path of the link being read, until its text shows.
+    let mut open: Option<Option<String>> = None;
+    // How many images the parser is inside: their alt text is not shown.
+    let mut images = 0usize;
+    // How many footnote definitions the parser is inside: GitHub drops one
+    // that nothing references, so a link in one is not counted.
+    let mut footnotes = 0usize;
+    for event in Parser::new_ext(text, markdown_options()) {
+        match event {
+            Event::Start(Tag::FootnoteDefinition(_)) => footnotes += 1,
+            Event::End(TagEnd::FootnoteDefinition) => footnotes -= 1,
+            _ if footnotes > 0 => {}
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                // An image with no source shows nothing.
+                if images == 0
+                    && !dest_url.trim().is_empty()
+                    && let Some(Some(path)) = open.take()
+                {
+                    paths.insert(path);
+                }
+                images += 1;
+            }
+            Event::End(TagEnd::Image) => images -= 1,
+            _ if images > 0 => {}
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            }) => {
+                let path = (!matches!(link_type, LinkType::Autolink | LinkType::Email))
+                    .then(|| resolve_link(from, &dest_url))
+                    .flatten();
+                open = Some(path);
+            }
+            Event::Text(text) | Event::Code(text) if text.chars().any(visible) => {
+                if let Some(Some(path)) = open.take() {
+                    paths.insert(path);
+                }
+            }
+            Event::End(TagEnd::Link) => open = None,
+            _ => {}
+        }
+    }
+    paths
+}
+
+/// The Markdown the repository checks read: CommonMark with GitHub's
+/// tables, strikethrough, task lists and footnotes.
+fn markdown_options() -> pulldown_cmark::Options {
+    use pulldown_cmark::Options;
+    Options::ENABLE_TABLES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_FOOTNOTES
+}
+
+/// Whether a reader sees `c`: not whitespace, not a Unicode
+/// Default_Ignorable_Code_Point (Unicode 16.0 `DerivedCoreProperties.txt`:
+/// soft hyphen, joiners, zero-width, directional and variation characters,
+/// Hangul fillers, tags and the rest), which Rust's standard library does not
+/// classify, and not the braille blank U+2800, which shows as a space.
+fn visible(c: char) -> bool {
+    !c.is_whitespace()
+        && !matches!(
+            c,
+            '\u{AD}'
+                | '\u{34F}'
+                | '\u{61C}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF0}'..='\u{FFF8}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0000}'..='\u{E0FFF}'
+        )
+}
+
+/// The repository path a link target opens from the file at `from`, as
+/// `linked_paths` resolves it, or `None` when it skips the target.
+fn resolve_link(from: &str, target: &str) -> Option<String> {
+    let target = target.split(['?', '#']).next().unwrap_or("");
+    let first = target.split('/').next().unwrap_or("");
+    let scheme = first.split_once(':').is_some_and(|(name, _)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    if target.is_empty() || scheme {
+        return None;
+    }
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    let relative = match target.strip_prefix('/') {
+        Some(rest) => {
+            parts.clear();
+            rest
+        }
+        None => target,
+    };
+    // The last segment names the file: `a/.` and `a/` open a directory.
+    if matches!(relative.rsplit('/').next(), Some("." | "..")) {
+        return None;
+    }
+    for part in relative.split('/') {
+        match part {
+            "" => return None,
+            "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// What `from`'s text lacks of the links `SECURITY_LINKS` requires of it.
+fn missing_links(from: &str, text: &str, targets: &[&str]) -> Vec<String> {
+    let linked = linked_paths(from, text);
+    targets
+        .iter()
+        .filter(|target| !linked.contains(**target))
+        .map(|target| format!("{from} does not link {target}"))
+        .collect()
+}
+
+/// The first problem of the file at `path` under `root`, or `None`: each
+/// name on its path must be listed exactly by its directory (so a
+/// differently cased name fails on a case-insensitive file system too, as a
+/// GitHub link would), no name may be a symbolic link, and the file must be a
+/// regular file.
+fn document_problem(root: &Path, path: &str) -> Option<String> {
+    entry_problem(root, path, false)
+}
+
+/// `document_problem` for a regular file, or for a directory when
+/// `directory` is set.
+fn entry_problem(root: &Path, path: &str, directory: bool) -> Option<String> {
+    let mut walked = root.to_path_buf();
+    let mut shown = String::new();
+    for part in path.split('/') {
+        let names: Result<Vec<_>, _> = std::fs::read_dir(&walked).and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect()
+        });
+        let names = match names {
+            Ok(names) => names,
+            Err(error) => return Some(format!("{}/: {error}", walked.display())),
+        };
+        walked.push(part);
+        if !shown.is_empty() {
+            shown.push('/');
+        }
+        shown.push_str(part);
+        if !names.iter().any(|name| name == part) {
+            return Some(format!("{shown} does not exist"));
+        }
+        match std::fs::symlink_metadata(&walked) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Some(format!("{shown} is a symbolic link"));
+            }
+            Ok(meta) if shown == path && !directory && !meta.is_file() => {
+                return Some(format!("{path} is not a regular file"));
+            }
+            Ok(meta) if shown == path && directory && !meta.is_dir() => {
+                return Some(format!("{path} is not a directory"));
+            }
+            Ok(_) => {}
+            Err(error) => return Some(format!("{shown}: {error}")),
+        }
+    }
+    None
+}
+
+/// The problems of `SECURITY_LINKS` in the repository at `root`: each
+/// file's `document_problem`, a linking file that cannot be read as UTF-8,
+/// and a missing link. A linking file with a problem is not read: through a
+/// symbolic link its text is not the repository's.
+fn security_link_problems(root: &Path) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (from, targets) in SECURITY_LINKS {
+        problems.extend(
+            targets
+                .iter()
+                .filter_map(|path| document_problem(root, path)),
+        );
+        match document_problem(root, from) {
+            Some(problem) => problems.push(problem),
+            None => match std::fs::read_to_string(root.join(from)) {
+                Ok(text) => problems.extend(missing_links(from, &text, targets)),
+                Err(error) => problems.push(format!("{from}: {error}")),
+            },
+        }
+    }
+    problems.sort();
+    problems.dedup();
+    problems
+}
+
+#[test]
+fn security_policy_and_review_exist_and_are_linked() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert_eq!(security_link_problems(root), Vec::<String>::new());
+}
+
+#[test]
+fn security_documents_must_be_regular_files_reached_without_a_link() {
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-security-{}", std::process::id()));
+    let _remove = Scratch::new(&scratch);
+    let linked =
+        |names: &[&str]| -> String { names.iter().map(|name| format!("[x](/{name}) ")).collect() };
+    let write = |path: &str, text: &str| std::fs::write(scratch.join(path), text).unwrap();
+    std::fs::create_dir_all(scratch.join("docs")).unwrap();
+    write(
+        "README.md",
+        &linked(&["SECURITY.md", "docs/security-review.md"]),
+    );
+    write(
+        "SECURITY.md",
+        &linked(&["docs/security-review.md", "docs/boundaries.md"]),
+    );
+    write(
+        "docs/boundaries.md",
+        &linked(&["docs/security-review.md", "SECURITY.md"]),
+    );
+    // Every document there but the review.
+    assert_eq!(
+        security_link_problems(&scratch),
+        ["docs/security-review.md does not exist"]
+    );
+    // A directory where the review should be.
+    std::fs::create_dir_all(scratch.join("docs/security-review.md")).unwrap();
+    assert_eq!(
+        security_link_problems(&scratch),
+        ["docs/security-review.md is not a regular file"]
+    );
+    std::fs::remove_dir(scratch.join("docs/security-review.md")).unwrap();
+    write("docs/security-review.md", "");
+    assert_eq!(security_link_problems(&scratch), Vec::<String>::new());
+    // A linking file that is not UTF-8 is reported, never passed unread.
+    let readme = std::fs::read(scratch.join("README.md")).unwrap();
+    std::fs::write(scratch.join("README.md"), b"caf\xe9").unwrap();
+    let problems = security_link_problems(&scratch);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].starts_with("README.md: "), "{problems:?}");
+    std::fs::write(scratch.join("README.md"), readme).unwrap();
+    // A differently cased name is another file to GitHub, on any file system.
+    std::fs::rename(scratch.join("SECURITY.md"), scratch.join("Security.md")).unwrap();
+    assert_eq!(
+        security_link_problems(&scratch),
+        ["SECURITY.md does not exist"]
+    );
+    std::fs::rename(scratch.join("Security.md"), scratch.join("SECURITY.md")).unwrap();
+    assert_eq!(security_link_problems(&scratch), Vec::<String>::new());
+    #[cfg(unix)]
+    {
+        // The policy as a symbolic link, then `docs` as one. What a link
+        // leads to is not read: the policy it leads to links nothing, and
+        // the boundaries behind a linked `docs` link nothing either.
+        let real = scratch.join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("SECURITY.md"), "").unwrap();
+        std::fs::rename(scratch.join("SECURITY.md"), scratch.join("kept.md")).unwrap();
+        std::os::unix::fs::symlink(real.join("SECURITY.md"), scratch.join("SECURITY.md")).unwrap();
+        assert_eq!(
+            security_link_problems(&scratch),
+            ["SECURITY.md is a symbolic link"]
+        );
+        std::fs::remove_file(scratch.join("SECURITY.md")).unwrap();
+        std::fs::rename(scratch.join("kept.md"), scratch.join("SECURITY.md")).unwrap();
+        std::fs::rename(scratch.join("docs"), real.join("docs")).unwrap();
+        write("real/docs/boundaries.md", "");
+        std::os::unix::fs::symlink(real.join("docs"), scratch.join("docs")).unwrap();
+        assert_eq!(
+            security_link_problems(&scratch),
+            ["docs is a symbolic link"]
+        );
+    }
+}
+
+#[test]
+fn a_security_link_counts_only_when_it_resolves_to_the_file() {
+    let wanted = ["SECURITY.md", "docs/security-review.md"];
+    // Relative to the linking file, with or without a fragment or title, and
+    // as a reference-style link.
+    let good = "See [policy](SECURITY.md#reporting) and [review][r].\n\n\
+                [r]: ./docs/security-review.md \"title\"\n";
+    assert_eq!(
+        missing_links("README.md", good, &wanted),
+        Vec::<String>::new()
+    );
+    // From a subdirectory, relative or from the root (GitHub resolves a
+    // leading `/` from the repository root), around a badge image, with
+    // code or emphasis as its text, and with a query.
+    for nested in [
+        "[policy](../SECURITY.md) [review](security-review.md)",
+        "[policy](/SECURITY.md) [review](/docs/security-review.md)",
+        "[![badge](badge.svg)](../SECURITY.md) `x` [review](<security-review.md>)",
+        "[`policy`](./../SECURITY.md?plain=1) [**review**](security-review.md?a=b#c)",
+        "[policy](../SECURITY.md) [review](./x:y/../security-review.md)",
+        "[§](../SECURITY.md) [→](security-review.md)",
+    ] {
+        assert_eq!(
+            missing_links("docs/boundaries.md", nested, &wanted),
+            Vec::<String>::new(),
+            "{nested}"
+        );
+    }
+    // The same targets from the wrong directory, from the root where the
+    // file is not, above the root, as an external URL or autolink, as plain
+    // text, only as link text, as an image, where a reader sees no link (a
+    // code span, a fenced or indented code block, an HTML comment, a link
+    // with no visible text or only an image with no source, a footnote,
+    // referenced or not), or with an empty path
+    // segment, which
+    // GitHub does not open as the file, do not count.
+    for bad in [
+        "[policy](../SECURITY.md) [review](security-review.md)",
+        "[policy](/docs/SECURITY.md) [review](/security-review.md)",
+        "[policy](../../SECURITY.md) [review](../docs/security-review.md)",
+        "[policy](https://example.invalid/SECURITY.md) \
+         <https://example.invalid/docs/security-review.md>",
+        "SECURITY.md and docs/security-review.md",
+        "[SECURITY.md](#security) [docs/security-review.md](#review)",
+        "![policy](SECURITY.md) ![review](docs/security-review.md)",
+        "`[policy](SECURITY.md)` ``[review](docs/security-review.md)``",
+        "````md\n```\n[policy](SECURITY.md)\n```\n[review](docs/security-review.md)\n````",
+        "Text.\n\n    [policy](SECURITY.md)\n\n<!--\n[review](docs/security-review.md)\n-->",
+        "a <!-- [policy](SECURITY.md) [review](docs/security-review.md) --> b",
+        "[](SECURITY.md) [ ](docs/security-review.md)",
+        "[policy](SECURITY.md/) [review](docs//security-review.md)",
+        "[policy](SECURITY.md/.) [review](docs/security-review.md/x/..)",
+        "[^1] [^2]\n\n[^1]: SECURITY.md\n[^2]: docs/security-review.md\n",
+        "See[^1].\n\n[^1]: The [policy](SECURITY.md).\n[^2]: [review](docs/security-review.md)\n",
+        "[![]()](SECURITY.md) [![alt]( )](docs/security-review.md)",
+        "![see [policy](SECURITY.md)](a.png) ![![x](b.png) [review](docs/security-review.md)](c.png)",
+        "[\u{200B}\u{AD}\u{3164}](SECURITY.md) [\u{FEFF}\u{2060} \u{202E}\u{2800}\u{E0041}](docs/security-review.md)",
+        "[policy](file:SECURITY.md) [review](a+b.c-d:docs/security-review.md)",
+        // Not decoded or parsed: these fail loudly (docs/testing.md).
+        "[policy](SECURITY%2Emd) [review](docs%2Fsecurity-review.md)",
+        "<a href=\"SECURITY.md\">policy</a> <a href=\"docs/security-review.md\">review</a>",
+    ] {
+        assert_eq!(
+            missing_links("README.md", bad, &wanted),
+            vec![
+                "README.md does not link SECURITY.md".to_string(),
+                "README.md does not link docs/security-review.md".to_string(),
+            ],
+            "{bad}"
+        );
+    }
+}
+
+/// The problems of the code spans in `text`, docs/security-review.md at
+/// `root` (DOC-T008), so its review priorities never send a reviewer to a
+/// file that moved: a span that names a repository path (starting with
+/// `engine/`, `src/`, `fuzz/`, `tests/` or `docs/`) must name an existing
+/// file, or directory when it ends with `/`, reached as `document_problem`
+/// requires (exact names, no symbolic link, no `..`); a bare `.rs` name,
+/// which no check could find, is reported; and a span that is a Rust name
+/// with an underscore or an uppercase letter (`evaluate_crls`,
+/// `HttpCrlSource`, `Logger`) must occur as a whole word in one of the `.rs`
+/// files the text names. A word in a comment or string counts too.
+fn security_review_problems(root: &Path, text: &str) -> Vec<String> {
+    use pulldown_cmark::{Event, Parser};
+    const PREFIXES: [&str; 5] = ["engine/", "src/", "fuzz/", "tests/", "docs/"];
+    let spans: Vec<String> = Parser::new_ext(text, markdown_options())
+        .filter_map(|event| match event {
+            Event::Code(code) => Some(code.into_string()),
+            _ => None,
+        })
+        .collect();
+    let mut problems = Vec::new();
+    let mut sources = String::new();
+    for span in &spans {
+        if PREFIXES.iter().any(|prefix| span.starts_with(prefix)) {
+            let (path, directory) = match span.strip_suffix('/') {
+                Some(path) => (path, true),
+                None => (span.as_str(), false),
+            };
+            if let Some(problem) = entry_problem(root, path, directory) {
+                problems.push(format!("`{span}`: {problem}"));
+            } else if span.ends_with(".rs") {
+                match std::fs::read_to_string(root.join(path)) {
+                    Ok(text) => {
+                        sources.push_str(&text);
+                        sources.push('\n');
+                    }
+                    Err(error) => problems.push(format!("`{span}`: {error}")),
+                }
+            }
+        } else if span.ends_with(".rs") {
+            problems.push(format!("`{span}` is not a path from the repository root"));
+        }
+    }
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    for span in &spans {
+        let name = span.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && span.chars().all(word)
+            && (span.contains('_') || span.chars().any(|c| c.is_ascii_uppercase()));
+        // A whole word of the sources, not part of a longer name.
+        let found = sources.match_indices(span.as_str()).any(|(at, _)| {
+            !sources[..at].ends_with(word) && !sources[at + span.len()..].starts_with(word)
+        });
+        if name && !found {
+            problems.push(format!("`{span}` is in none of the files named"));
+        }
+    }
+    problems.sort();
+    problems.dedup();
+    problems
+}
+
+#[test]
+fn the_security_review_cites_paths_and_names_that_exist() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(root.join("docs/security-review.md")).unwrap();
+    assert_eq!(security_review_problems(root, &text), Vec::<String>::new());
+    // A scan that checked nothing would pass above.
+    assert!(text.contains("`engine/src/trust.rs`") && text.contains("`evaluate_crls`"));
+}
+
+#[test]
+fn a_moved_file_or_renamed_name_in_the_security_review_is_reported() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = "`engine/src/trust.rs` (`evaluate_crls`), `src/crl.rs` \
+                (`HttpCrlSource`), `engine/src/trust/` and `cargo test --locked`.";
+    assert_eq!(security_review_problems(root, text), Vec::<String>::new());
+    let broken = "`engine/src/gone.rs`, `engine/src/trust.rs/`, `engine/src/cms.rs` \
+                  (`evaluate_crls_renamed`, `NoSuchType`, `Nosuch`, `evaluate`), \
+                  `names.rs`, `engine/src/../src/crl.rs`, `engine/src/Trust.rs`, \
+                  and ``evaluate_crls`` in a file not named.";
+    assert_eq!(
+        security_review_problems(root, broken),
+        [
+            "`NoSuchType` is in none of the files named",
+            "`Nosuch` is in none of the files named",
+            "`engine/src/../src/crl.rs`: engine/src/.. does not exist",
+            "`engine/src/Trust.rs`: engine/src/Trust.rs does not exist",
+            "`engine/src/gone.rs`: engine/src/gone.rs does not exist",
+            "`engine/src/trust.rs/`: engine/src/trust.rs is not a directory",
+            "`evaluate_crls_renamed` is in none of the files named",
+            "`evaluate_crls` is in none of the files named",
+            "`names.rs` is not a path from the repository root",
+        ]
+    );
+}
