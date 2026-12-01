@@ -1,4 +1,5 @@
 use alloc::{
+    boxed::Box,
     format,
     string::{String, ToString},
     vec,
@@ -9,7 +10,9 @@ mod crosscheck;
 mod error;
 mod loading;
 mod names;
-use crate::crypto::{ALGORITHMS, BudgetedAlgorithm};
+mod path;
+mod webpki_path;
+use crate::crypto::ALGORITHMS;
 use crate::domain::{
     CertificateReport, CrlReport, ErrorCode, OidReport, RevocationReport, RevocationStatus, Stage,
     TrustReport, VerificationError,
@@ -24,12 +27,21 @@ pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;
 use names::ComparableName;
-use rustls_pki_types::{CertificateDer, UnixTime};
+use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
+use rustls_pki_types::CertificateDer;
+#[cfg(test)]
+pub(crate) use webpki_path::anchors_hold_no_usage;
 use x509_cert::{
     Certificate,
     crl::CertificateList,
     ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier, name::GeneralName},
 };
+
+/// The path builder behind the seam (`path.rs`), webpki for now (PATH-T027).
+type Builder = webpki_path::Webpki;
+/// The path work one search reserves: the per-verification `path_work`
+/// limit is a number of these.
+pub(crate) const SEARCH_WORK: usize = <Builder as PathBuilder>::SEARCH_WORK;
 
 pub(crate) const CODE_SIGNING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 3];
 pub(crate) const TIME_STAMPING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 8];
@@ -103,9 +115,9 @@ impl TrustStore {
             now,
             revocation,
         } = request;
-        // webpki exposes no caller-owned search budget. Reserve its entire
-        // 200,000-call path-search allowance before starting each invocation.
-        budget.path_work.charge(200_000)?;
+        // The builder's whole search allowance is reserved before anything
+        // else is judged.
+        budget.path_work.charge(SEARCH_WORK)?;
         budget.certificate_bytes(certificates)?;
         budget
             .report_certificates
@@ -121,17 +133,9 @@ impl TrustStore {
         }
         let leaf_report = CertificateReport::parse(leaf)?;
         let leaf_der = CertificateDer::from(leaf.to_der().map_err(crate::compat_error)?);
-        let end_entity = webpki::EndEntityCert::try_from(&leaf_der)
-            .map_err(|e| anyhow::anyhow!("invalid signer certificate: {e:?}"))?;
+        let signer = Builder::signer(&leaf_der)?;
         self.charge_loaded(budget)?;
-        let anchors: Vec<_> = self
-            .roots
-            .iter()
-            .map(|c| {
-                webpki::anchor_from_trusted_cert(c)
-                    .map_err(|e| anyhow::anyhow!("unsupported configured trust anchor: {e:?}"))
-            })
-            .collect::<Result<_>>()?;
+        let anchors = Builder::anchors(&self.roots)?;
         let intermediates: Vec<_> = certificates
             .iter()
             .map(|c| c.to_der().map(CertificateDer::from))
@@ -141,7 +145,8 @@ impl TrustStore {
         // candidate path, as OpenSSL's check_cert_crl and Bouncy Castle's
         // X509RevocationChecker do: each certificate's CRLs are authenticated
         // under that path's real issuer key, and the best usable one decides.
-        // This is the only revocation check; webpki builds paths without one.
+        // This is the only revocation check; the builder builds paths
+        // without one.
         // With no applicable CRL at all, the path is still built: an
         // untrusted chain fails as such, and a trusted one reports every
         // certificate on it as without a CRL.
@@ -160,7 +165,6 @@ impl TrustStore {
         let anchor_crl_sign = roots.iter().map(RootCrlSign::of).collect();
         let evaluator = PathEvaluator {
             signer: leaf,
-            anchors: &anchors,
             anchor_certificates: roots,
             anchor_crl_sign,
             crls: &crls,
@@ -171,37 +175,29 @@ impl TrustStore {
             budget,
             state: Default::default(),
         };
-        // An absent EKU in a CA is unrestricted. The leaf is required to have
-        // the requested EKU above; any CA EKU that is present must permit it.
-        let algorithms: Vec<_> = ALGORITHMS
-            .iter()
-            .map(|algorithm| BudgetedAlgorithm {
-                algorithm: *algorithm,
-                budget,
-            })
-            .collect();
-        let algorithm_refs: Vec<&dyn rustls_pki_types::SignatureVerificationAlgorithm> = algorithms
-            .iter()
-            .map(|a| a as &dyn rustls_pki_types::SignatureVerificationAlgorithm)
-            .collect();
-        let path = {
-            let check_path = |path: &webpki::VerifiedPath<'_>| evaluator.check(path);
-            end_entity.verify_for_usage(
-                &algorithm_refs,
-                &anchors,
-                &intermediates,
-                UnixTime::since_unix_epoch(Duration::from_secs(requirements.validation_time)),
-                webpki::KeyUsage::required_if_present(eku),
-                None,
-                Some(&check_path),
-            )
+        let request = path::PathRequest {
+            candidates: &intermediates,
+            time: requirements.validation_time,
+            usage: eku,
+            budget,
         };
+        let path = Builder::search(&signer, &anchors, &request, &|candidate| {
+            evaluator.check(candidate)
+        });
         budget.crypto.check()?;
         budget.hash_bytes.check()?;
         budget.decoded_bytes.check()?;
         let state = evaluator.state.into_inner();
-        let path = path
-            .map_err(|e| path_error(e, &state, &crls, &requirements, signing_time, &leaf_report))?;
+        let path = path.map_err(|failure| {
+            path_error(
+                &failure,
+                &state,
+                &crls,
+                &requirements,
+                signing_time,
+                &leaf_report,
+            )
+        })?;
         // rssig's per-certificate check above is the only revocation
         // decision. Issuers of one name with different keys on the accepted
         // path are rejected here when their CRLs cannot be told apart by key,
@@ -211,8 +207,9 @@ impl TrustStore {
             // Test builds only: webpki's own revocation check must agree.
             #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
             crosscheck::confirm(
-                &end_entity,
+                &leaf_der,
                 &path,
+                &self.roots,
                 requirements.validation_time,
                 eku,
                 &state.chosen,
@@ -236,7 +233,7 @@ impl TrustStore {
         Ok(TrustReport {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
-            chain: self.chain_report(leaf_report, &anchors, &path)?,
+            chain: self.chain_report(leaf_report, &path)?,
             required_eku: OidReport::new(requirements.eku_oid),
             revocation: self.revocation_report(revocation)?,
         })
@@ -313,39 +310,39 @@ impl TrustStore {
     fn chain_report(
         &self,
         leaf_report: CertificateReport,
-        anchors: &[rustls_pki_types::TrustAnchor<'_>],
-        path: &webpki::VerifiedPath<'_>,
+        path: &AcceptedPath,
     ) -> Result<Vec<CertificateReport>> {
         let mut chain = vec![leaf_report];
-        for intermediate in path.intermediate_certificates() {
+        for intermediate in &path.intermediates {
             chain.push(CertificateReport::parse(
-                &Certificate::from_der(intermediate.der().as_ref()).map_err(crate::compat_error)?,
+                &Certificate::from_der(intermediate.as_ref()).map_err(crate::compat_error)?,
             )?);
         }
-        // Equal subject/key pairs may carry different anchor constraints.
-        if let Some((root, _)) = self
-            .roots
-            .iter()
-            .zip(anchors)
-            .find(|(_, anchor)| same_anchor(anchor, path.anchor()))
-        {
-            let root = CertificateReport::parse(
-                &Certificate::from_der(root.as_ref()).map_err(crate::compat_error)?,
-            )?;
-            // A root is a key and is not judged (PATH-011), but until
-            // PATH-T010 a path to a root whose report could not be built
-            // failed here. Accepting it is the owner's call (PATH-T016), so
-            // the rejection stays.
-            // It is untyped, as the report failure was, so each caller
-            // still gives it its own code and stage.
-            if let Some(undecoded) = root.undecoded_extensions.first() {
-                anyhow::bail!(
-                    "configured root extension {} cannot be decoded for its report",
-                    undecoded.oid
-                );
-            }
-            chain.push(root);
+        // The first configured root the anchor stands for: equal
+        // subject/key pairs may carry different anchor constraints. An
+        // anchor that stands for none fails closed; webpki's never does
+        // (`webpki_keeps_a_ranked_rejection_and_its_default_otherwise`).
+        let root = path
+            .anchor_roots
+            .first()
+            .and_then(|index| self.roots.get(*index))
+            .context("the accepted path's anchor stands for no configured root")?;
+        let root = CertificateReport::parse(
+            &Certificate::from_der(root.as_ref()).map_err(crate::compat_error)?,
+        )?;
+        // A root is a key and is not judged (PATH-011), but until
+        // PATH-T010 a path to a root whose report could not be built
+        // failed here. Accepting it is the owner's call (PATH-T016), so
+        // the rejection stays.
+        // It is untyped, as the report failure was, so each caller
+        // still gives it its own code and stage.
+        if let Some(undecoded) = root.undecoded_extensions.first() {
+            anyhow::bail!(
+                "configured root extension {} cannot be decoded for its report",
+                undecoded.oid
+            );
         }
+        chain.push(root);
         Ok(chain)
     }
 
@@ -456,23 +453,12 @@ impl<'a> SigningTime<'a> {
     }
 }
 
-/// Whether two anchors are the same one to webpki: one key, name and
-/// name constraints.
-fn same_anchor(
-    a: &rustls_pki_types::TrustAnchor<'_>,
-    b: &rustls_pki_types::TrustAnchor<'_>,
-) -> bool {
-    a.subject == b.subject
-        && a.subject_public_key_info == b.subject_public_key_info
-        && a.name_constraints == b.name_constraints
-}
-
 /// The signer's own key usage and EKU, and the times its chain is judged at.
 struct SignerRequirements {
     eku_oid: ::der::asn1::ObjectIdentifier,
     /// Whether the signer has the Microsoft lifetime-signing EKU.
     lifetime_signing: bool,
-    /// The time webpki validates the path at.
+    /// The time the builder validates the path at.
     validation_time: u64,
     /// The signing time, only for a lifetime-signing signer.
     lifetime_signed_at: Option<u64>,
@@ -585,7 +571,9 @@ impl SignerRequirements {
     }
 }
 
-/// What the path callback recorded across every candidate path webpki tried.
+/// What rssig's check recorded across every candidate path the builder
+/// offered it. Why each candidate was rejected is the builder's to return
+/// (`SearchFailure::rejections`).
 #[derive(Default)]
 struct PathState {
     /// CRL signature results by (CRL, issuer key), shared by every candidate
@@ -598,18 +586,6 @@ struct PathState {
     paths_evaluated: usize,
     /// The last path whose revocation passed: the accepted one on success.
     accepted_path: Option<usize>,
-    /// A path was rejected for a CA without keyCertSign.
-    invalid_ca_usage: bool,
-    /// The first CA found issued after the lifetime signing time.
-    issued_after_signing: Option<Certificate>,
-    /// The first certificate found that expires within the whole second of
-    /// a fractional signing time.
-    expired_at_fraction: Option<Certificate>,
-    /// The first intermediate found on a candidate path that repeats an
-    /// extension (PATH-014), has one that does not decode (PATH-013) or has a
-    /// critical one rssig does not process (PATH-006), and what is wrong with
-    /// it.
-    extension_defect: Option<(Certificate, ExtensionDefect)>,
 }
 
 impl PathState {
@@ -633,15 +609,15 @@ impl PathState {
     }
 }
 
-/// The path checks webpki calls back into for each candidate path.
+/// rssig's checks of each candidate path the builder offers (`path.rs`).
 ///
-/// Rejecting a candidate path is non-fatal: webpki tries other issuers and
-/// reports the most specific rejection by its error rank. What each path
-/// established is kept in `state` for the final report or error.
+/// Rejecting a candidate path is non-fatal: the builder tries other issuers,
+/// and keeps one failure across every candidate by its own ranking. What
+/// each path established is kept in `state` for the final report or error.
 struct PathEvaluator<'a, 'b> {
     signer: &'a Certificate,
-    anchors: &'a [rustls_pki_types::TrustAnchor<'a>],
-    /// The configured root behind each anchor; empty without revocation.
+    /// Every configured root, decoded, by index in configuration order;
+    /// empty without revocation.
     anchor_certificates: Vec<Certificate>,
     /// Whether each configured root permits cRLSign, read once per
     /// verification; empty without revocation (CRL-015, CRL-053).
@@ -657,19 +633,18 @@ struct PathEvaluator<'a, 'b> {
 }
 
 /// RDP's usage search (LIMIT-T007) rests on the path checks never reading the
-/// usage: this stops compiling if `PathEvaluator` gains a field, so whoever
-/// adds one decides whether it is the usage. It covers the path callback
-/// only; `path_error` and `SignerRequirements` hold the usage to name it in
-/// `required_eku`, and RDP's
-/// `without_a_steering_certificate_every_usage_has_the_same_result` fails if
-/// any other result comes to depend on it.
+/// usage: this stops compiling if `PathEvaluator` or the `CandidatePath` the
+/// builder hands it gains a field, so whoever adds one decides whether it is
+/// the usage. It covers the path checks only; `path_error` and
+/// `SignerRequirements` hold the usage to name it in `required_eku`, and
+/// RDP's `without_a_steering_certificate_every_usage_has_the_same_result`
+/// fails if any other result comes to depend on it.
 #[cfg(test)]
 pub(crate) fn path_checks_hold_no_usage() {
     #[allow(dead_code)]
     fn fields(evaluator: PathEvaluator<'_, '_>) {
         let PathEvaluator {
             signer: _,
-            anchors: _,
             anchor_certificates: _,
             anchor_crl_sign: _,
             crls: _,
@@ -681,18 +656,25 @@ pub(crate) fn path_checks_hold_no_usage() {
             state: _,
         } = evaluator;
     }
+    #[allow(dead_code)]
+    fn candidate(path: CandidatePath<'_>) {
+        let CandidatePath {
+            intermediates: _,
+            anchor_roots: _,
+        } = path;
+    }
 }
 
 impl PathEvaluator<'_, '_> {
-    fn check(&self, path: &webpki::VerifiedPath<'_>) -> core::result::Result<(), webpki::Error> {
+    fn check(&self, path: &CandidatePath<'_>) -> core::result::Result<(), PathRejection> {
         let path_certificates = self.path_certificates(path)?;
-        // PATH-013, PATH-014 and PATH-006: webpki has linked this path to a
-        // configured root, so an intermediate that repeats an extension,
+        // PATH-013, PATH-014 and PATH-006: the builder has linked this path
+        // to a configured root, so an intermediate that repeats an extension,
         // whose extension does not decode, or that has a critical extension
         // rssig does not process, is what rejects it. The signer was judged
         // before any path was built.
         for cert in &path_certificates[1..] {
-            charge_extensions(cert, self.budget).map_err(|_| webpki::Error::BadDer)?;
+            charge_extensions(cert, self.budget).map_err(|_| PathRejection::Unreadable)?;
         }
         if let Some((cert, defect)) = path_certificates[1..]
             .iter()
@@ -712,11 +694,10 @@ impl PathEvaluator<'_, '_> {
                     }
                 ),
             );
-            self.state
-                .borrow_mut()
-                .extension_defect
-                .get_or_insert_with(|| (cert.clone(), defect));
-            return Err(MALFORMED_INTERMEDIATE);
+            return Err(PathRejection::ExtensionDefect(
+                Box::new(cert.clone()),
+                defect,
+            ));
         }
         // The other path checks are judged first but applied after
         // revocation, as webpki checked revocation while verifying the
@@ -733,17 +714,10 @@ impl PathEvaluator<'_, '_> {
         match other_failure {
             None => Ok(()),
             Some(PathCheckFailure::IssuedAfterSigning(cert, at)) => {
-                // Ranked like webpki's own validity errors. Keep the first
-                // rejection, which webpki also keeps among equal ranks.
-                let error = webpki::Error::CertNotValidYet {
-                    time: UnixTime::since_unix_epoch(Duration::from_secs(at)),
-                    not_before: UnixTime::since_unix_epoch(not_before(cert)),
-                };
-                self.state
-                    .borrow_mut()
-                    .issued_after_signing
-                    .get_or_insert_with(|| cert.clone());
-                Err(error)
+                Err(PathRejection::IssuedAfterSigning {
+                    certificate: Box::new(cert.clone()),
+                    at,
+                })
             }
             Some(PathCheckFailure::ExpiredAtFraction(cert, at)) => {
                 self.budget.log.debug(
@@ -755,68 +729,55 @@ impl PathEvaluator<'_, '_> {
                         not_after(cert).as_secs()
                     ),
                 );
-                // TIME-005: webpki accepted this path at the whole second.
-                // Rejecting it here, ranked like webpki's own expiry, lets
-                // webpki try another issuer of the same name and key.
-                let error = webpki::Error::CertExpired {
-                    time: UnixTime::since_unix_epoch(Duration::from_secs(at)),
-                    not_after: UnixTime::since_unix_epoch(not_after(cert)),
-                };
-                self.state
-                    .borrow_mut()
-                    .expired_at_fraction
-                    .get_or_insert_with(|| cert.clone());
-                Err(error)
+                // TIME-005: the builder accepted this path at the whole
+                // second. Rejecting it here lets the builder try another
+                // issuer of the same name and key.
+                Err(PathRejection::ExpiredAtFraction {
+                    certificate: Box::new(cert.clone()),
+                    at,
+                })
             }
-            Some(PathCheckFailure::LacksCertSign) => {
-                self.state.borrow_mut().invalid_ca_usage = true;
-                Err(webpki::Error::UnknownIssuer)
-            }
+            Some(PathCheckFailure::LacksCertSign) => Err(PathRejection::LacksCertSign),
         }
     }
 
     /// The signer and the path's intermediates, decoded under the budget.
     fn path_certificates(
         &self,
-        path: &webpki::VerifiedPath<'_>,
-    ) -> core::result::Result<Vec<Certificate>, webpki::Error> {
+        path: &CandidatePath<'_>,
+    ) -> core::result::Result<Vec<Certificate>, PathRejection> {
         let mut path_certificates = vec![self.signer.clone()];
-        for intermediate in path.intermediate_certificates() {
+        for intermediate in &path.intermediates {
             for _ in 0..8 {
                 self.budget
                     .decoded_bytes
-                    .charge(intermediate.der().as_ref().len())
-                    .map_err(|_| webpki::Error::BadDer)?;
+                    .charge(intermediate.as_ref().len())
+                    .map_err(|_| PathRejection::Unreadable)?;
             }
             path_certificates.push(
-                Certificate::from_der(intermediate.der().as_ref())
-                    .map_err(|_| webpki::Error::BadDer)?,
+                Certificate::from_der(intermediate.as_ref())
+                    .map_err(|_| PathRejection::Unreadable)?,
             );
         }
         Ok(path_certificates)
     }
 
-    /// The anchor's key. Configured roots that are this anchor to webpki
-    /// (one key, name and constraints) may carry different key identifiers:
-    /// a CRL naming any of them is this anchor's. They may also carry
-    /// different KeyUsage: the key may sign CRLs only if all of them permit it.
-    fn anchor_key(
-        &self,
-        anchor: &rustls_pki_types::TrustAnchor<'_>,
-    ) -> core::result::Result<IssuerKey, webpki::Error> {
-        let mut anchors = self
-            .anchors
+    /// The anchor's key. Configured roots that are this anchor to the
+    /// builder (one key, name and constraints: `anchor_roots`) may carry
+    /// different key identifiers: a CRL naming any of them is this anchor's.
+    /// They may also carry different KeyUsage: the key may sign CRLs only if
+    /// all of them permit it.
+    fn anchor_key(&self, anchor_roots: &[usize]) -> core::result::Result<IssuerKey, PathRejection> {
+        let mut anchors = anchor_roots
             .iter()
-            .enumerate()
-            .filter(|(_, root)| same_anchor(root, anchor))
-            .filter_map(|(index, _)| self.anchor_certificates.get(index));
-        let first = anchors.next().ok_or(webpki::Error::UnknownIssuer)?;
-        let mut anchor_key = IssuerKey::of(first, true).map_err(|_| webpki::Error::BadDer)?;
+            .filter_map(|index| self.anchor_certificates.get(*index));
+        let first = anchors.next().ok_or(PathRejection::AnchorWithoutRoot)?;
+        let mut anchor_key = IssuerKey::of(first, true).map_err(|_| PathRejection::Unreadable)?;
         for same_key in anchors {
-            let identity = issuer_identity(same_key).map_err(|_| webpki::Error::BadDer)?;
+            let identity = issuer_identity(same_key).map_err(|_| PathRejection::Unreadable)?;
             anchor_key
                 .certificates
-                .push(CertificateName::of(same_key).map_err(|_| webpki::Error::BadDer)?);
+                .push(CertificateName::of(same_key).map_err(|_| PathRejection::Unreadable)?);
             match identity.key_id {
                 Some(id) => anchor_key.other_key_ids.push(id),
                 // One that names no key cannot disprove a match.
@@ -825,7 +786,7 @@ impl PathEvaluator<'_, '_> {
         }
         // Every configured root with this name and key must permit cRLSign
         // for the key to sign CRLs, whatever its name constraints: those
-        // make another anchor to webpki, not another key (CRL-053). Names
+        // make another anchor to the builder, not another key (CRL-053). Names
         // compare as a CRL's issuer does (CRL-041), so a root that spells
         // the name another way is the same issuer of the same CRLs.
         let name = ComparableName::new(
@@ -833,7 +794,7 @@ impl PathEvaluator<'_, '_> {
                 .tbs_certificate
                 .subject
                 .to_der()
-                .map_err(|_| webpki::Error::BadDer)?,
+                .map_err(|_| PathRejection::Unreadable)?,
         );
         for (index, root) in self.anchor_certificates.iter().enumerate() {
             if root.tbs_certificate.subject_public_key_info
@@ -858,13 +819,13 @@ impl PathEvaluator<'_, '_> {
     /// at once.
     fn check_revocation(
         &self,
-        path: &webpki::VerifiedPath<'_>,
+        path: &CandidatePath<'_>,
         path_certificates: &[Certificate],
         path_viable: bool,
-    ) -> core::result::Result<(), webpki::Error> {
+    ) -> core::result::Result<(), PathRejection> {
         // Each certificate's issuer on this path: the next certificate, or
         // the configured root behind the anchor.
-        let anchor_key = self.anchor_key(path.anchor())?;
+        let anchor_key = self.anchor_key(&path.anchor_roots)?;
         let path_index = {
             let mut state = self.state.borrow_mut();
             state.paths_evaluated += 1;
@@ -874,7 +835,7 @@ impl PathEvaluator<'_, '_> {
         let mut rejected = None;
         for (depth, cert) in path_certificates.iter().enumerate() {
             let issuer = match path_certificates.get(depth + 1) {
-                Some(next) => IssuerKey::of(next, false).map_err(|_| webpki::Error::BadDer)?,
+                Some(next) => IssuerKey::of(next, false).map_err(|_| PathRejection::Unreadable)?,
                 None => anchor_key.clone(),
             };
             let mut evidence = evaluate_crls(
@@ -885,7 +846,7 @@ impl PathEvaluator<'_, '_> {
                 self.now,
                 &mut |index, crl: &LoadedCrl| self.crl_signature(index, crl, &issuer),
             )
-            .ok_or(webpki::Error::BadDer)?;
+            .ok_or(PathRejection::Unreadable)?;
             evidence.path = path_index;
             evidence.path_viable = path_viable;
             match &evidence.outcome {
@@ -904,12 +865,12 @@ impl PathEvaluator<'_, '_> {
                             .tbs_certificate
                             .issuer
                             .to_der()
-                            .map_err(|_| webpki::Error::BadDer)?,
+                            .map_err(|_| PathRejection::Unreadable)?,
                     });
                 }
-                Outcome::Revoked(_) => rejected = Some(webpki::Error::CertRevoked),
+                Outcome::Revoked(_) => rejected = Some(PathRejection::Revoked),
                 Outcome::Missing(_) => {
-                    rejected.get_or_insert(webpki::Error::UnknownRevocationStatus);
+                    rejected.get_or_insert(PathRejection::RevocationUnknown);
                 }
             }
             self.state.borrow_mut().outcomes.push(evidence);
@@ -951,70 +912,79 @@ impl PathEvaluator<'_, '_> {
     }
 }
 
-/// Map webpki's final path-building error, with what the path callback
-/// recorded, to the reported verification error.
+/// Rank a search's failure, with what rssig's check recorded, into the
+/// reported verification error. The builder's ranking chose
+/// `failure.decisive`; rssig's rules below may replace it.
 fn path_error(
-    e: webpki::Error,
+    failure: &SearchFailure,
     state: &PathState,
     crls: &[LoadedCrl],
     requirements: &SignerRequirements,
     signing_time: Option<SigningTime<'_>>,
     leaf_report: &CertificateReport,
 ) -> VerificationError {
-    // Only the path callback returns MALFORMED_INTERMEDIATE, and it records
-    // why first; webpki cannot, as paths are built without revocation.
-    debug_assert!(
-        e != MALFORMED_INTERMEDIATE || state.extension_defect.is_some(),
-        "MALFORMED_INTERMEDIATE without a recorded intermediate"
-    );
-    // webpki ranks another path's validity error above unknown revocation
-    // status, but a path that passes every path check and only lacks CRLs
-    // is the one a CRL could complete: it outranks every other path's error,
-    // including a CA issued after the lifetime signing time. A definite
-    // revocation does not: a higher-ranked error on another path still
-    // decides, as pinned by `time-011-lifetime-rollover-revoked-issuer` (TIME-011).
+    let decisive = failure.decisive_rejection();
+    // The builder ranks another path's validity error above unknown
+    // revocation status, but a path that passes every path check and only
+    // lacks CRLs is the one a CRL could complete: it outranks every other
+    // path's error, including a CA issued after the lifetime signing time. A
+    // definite revocation does not: a higher-ranked error on another path
+    // still decides, as pinned by `time-011-lifetime-rollover-revoked-issuer`
+    // (TIME-011).
     let revocation_rejected = matches!(
-        e,
-        webpki::Error::CertRevoked | webpki::Error::UnknownRevocationStatus
+        decisive,
+        Some(PathRejection::Revoked | PathRejection::RevocationUnknown)
     );
-    // webpki's own search limits are never replaced: the search did not
-    // finish, so no other path's status is final.
-    let viable = if revocation_rejected || search_limit(&e) {
+    // The builder's own search limits are never replaced: the search did
+    // not finish, so no other path's status is final.
+    let search_limit = failure.decisive == Decisive::SearchLimit;
+    let viable = if revocation_rejected || search_limit {
         None
     } else {
         completable_path(&state.outcomes)
     };
-    // Only the callback reports a validity error at the signing time;
-    // webpki's own checks use the (later) validation time. Also require the
-    // stored certificate to be the one behind the surviving error.
+    // Only rssig's check rejects a CA issued after the lifetime signing
+    // time; the builder's own checks use the (later) validation time. The
+    // first such CA is reported, and only when its rejection is the one kept.
+    // The decisive rejection is read back by value (`Decisive::Rejection`), so
+    // it may be a later one equal to the builder's own error: the comparisons
+    // below keep that case reported as before PATH-T027.
+    let issued_after_signing = failure.rejections.iter().find_map(|r| match r {
+        PathRejection::IssuedAfterSigning { certificate, .. } => Some(certificate),
+        _ => None,
+    });
     if let (
-        webpki::Error::CertNotValidYet {
-            time,
-            not_before: rejected,
-        },
+        Some(PathRejection::IssuedAfterSigning {
+            certificate: rejected,
+            at: time,
+        }),
         Some(at),
         Some(cert),
     ) = (
-        &e,
+        decisive,
         requirements.lifetime_signed_at,
-        state.issued_after_signing.as_ref(),
+        issued_after_signing,
     ) && viable.is_none()
-        && time.as_secs() == at
-        && rejected.as_secs() == not_before(cert).as_secs()
+        && *time == at
+        && not_before(rejected).as_secs() == not_before(cert).as_secs()
     {
         // Every candidate path failed; report the issuer that postdates signing.
         return requirements.not_valid_at_signing(cert, at);
     }
-    // TIME-014: a path that failed only the fractional comparison passed
-    // webpki's checks, every other path check and revocation. Its expiry is
-    // reported whatever validity error of another candidate webpki kept (an
-    // issuer expired at the whole second ranks equally and may come first),
-    // unless the search did not finish or CRL-027 decides: a revocation on
-    // another path, or a path a CRL could still complete.
-    let fraction_expiry = state
-        .expired_at_fraction
-        .as_ref()
-        .filter(|_| viable.is_none() && !search_limit(&e));
+    // TIME-014: a path that failed only the fractional comparison passed the
+    // builder's checks, every other path check and revocation. Its expiry is
+    // reported whatever validity error of another candidate the builder kept
+    // (an issuer expired at the whole second ranks equally and may come
+    // first), unless the search did not finish or CRL-027 decides: a
+    // revocation on another path, or a path a CRL could still complete.
+    let fraction_expiry = failure
+        .rejections
+        .iter()
+        .find_map(|r| match r {
+            PathRejection::ExpiredAtFraction { certificate, .. } => Some(certificate),
+            _ => None,
+        })
+        .filter(|_| viable.is_none() && !search_limit);
     let revoked_elsewhere = fraction_expiry.is_some()
         && state
             .outcomes
@@ -1047,27 +1017,29 @@ fn path_error(
     } else {
         viable
     };
+    let lacks_cert_sign = failure
+        .rejections
+        .iter()
+        .any(|r| matches!(r, PathRejection::LacksCertSign));
     let mut error = if let Some(mut error) = revocation_error {
         report_crls(&mut error, crls);
         error
-    } else if state.invalid_ca_usage && e == webpki::Error::UnknownIssuer {
+    } else if lacks_cert_sign && failure.decisive == Decisive::UnknownIssuer {
+        // Some path was rejected for a CA without keyCertSign, and no
+        // candidate failed for a reason the builder ranks (PATH-T007).
         VerificationError::new(
             ErrorCode::InvalidKeyUsage,
             Stage::CertificateChain,
             "intermediate certificate KeyUsage lacks keyCertSign",
         )
-    } else if let (&MALFORMED_INTERMEDIATE, Some((cert, defect))) = (&e, &state.extension_defect) {
-        // The path callback rejected a path through an intermediate that
-        // repeats an extension (PATH-014), whose extension does not decode
+    } else if let Some(PathRejection::ExtensionDefect(cert, defect)) = decisive {
+        // rssig's check rejected a path through an intermediate that repeats
+        // an extension (PATH-014), whose extension does not decode
         // (PATH-013) or that has a critical extension rssig does not process
         // (PATH-006).
         extension_defect_error(cert, *defect)
-    } else if e == MALFORMED_INTERMEDIATE {
-        // Not reached (see the assertion above); never reported as a CRL
-        // error if it is.
-        webpki_error(webpki::Error::UnknownIssuer)
     } else {
-        webpki_error(e)
+        failure.report.clone()
     };
     error = error
         .detail("certificate", leaf_report)
@@ -1437,17 +1409,6 @@ fn crl_may_apply(bytes: &[u8], issuer_names: &[ComparableName]) -> bool {
         .is_none_or(|issuer| issuer_names.iter().any(|name| name.matches(&issuer)))
 }
 
-/// The error the path callback rejects a path with for an intermediate that
-/// repeats an extension (PATH-014), whose extension does not decode
-/// (PATH-013) or that has a critical extension rssig does not process
-/// (PATH-006). webpki returns trailing data in a
-/// revoked-certificate entry only while parsing a CRL (`crl/types.rs`), never
-/// while building a path, so it names only the callback's rejection. webpki
-/// ranks it (40) below its search limits, so an unfinished search is still
-/// reported as one, and above `BadDer` and the callback's `UnknownIssuer`.
-const MALFORMED_INTERMEDIATE: webpki::Error =
-    webpki::Error::TrailingData(webpki::DerTypeId::RevokedCertEntry);
-
 /// What makes a path certificate's extensions fail the path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ExtensionDefect {
@@ -1633,13 +1594,13 @@ enum PathCheckFailure<'c> {
 /// it ran after path selection (TIME-014), the signer or a CA that expires
 /// within the second of a fractional signing time (`fractional_at`,
 /// TIME-005). The path's anchor is not among `path_certificates`, so it is
-/// never compared; an embedded certificate that webpki uses as an
+/// never compared; an embedded certificate that the builder uses as an
 /// intermediate is, whatever it shares with a configured root.
 fn path_check_failure(
     path_certificates: &[Certificate],
     lifetime_signed_at: Option<u64>,
     fractional_at: Option<u64>,
-) -> core::result::Result<Option<PathCheckFailure<'_>>, webpki::Error> {
+) -> core::result::Result<Option<PathCheckFailure<'_>>, PathRejection> {
     let mut lacks_cert_sign = false;
     for cert in &path_certificates[1..] {
         if let Some(at) = issued_after(cert, lifetime_signed_at) {
@@ -1648,7 +1609,7 @@ fn path_check_failure(
         if let Some((_, ku)) = cert
             .tbs_certificate
             .get::<x509_cert::ext::pkix::KeyUsage>()
-            .map_err(|_| webpki::Error::BadDer)?
+            .map_err(|_| PathRejection::Unreadable)?
             && !ku.key_cert_sign()
         {
             if lifetime_signed_at.is_none() {
@@ -1676,7 +1637,8 @@ struct ChosenCrl {
     names_issuer: bool,
     /// That issuer's subjectPublicKeyInfo.
     issuer_spki: Vec<u8>,
-    /// The certificate's issuer name, as webpki matched it to that issuer.
+    /// The certificate's issuer name, as the path builder matched it to that
+    /// issuer (webpki: exact bytes).
     issuer_name: Vec<u8>,
 }
 
@@ -1713,8 +1675,9 @@ fn same_name_different_keys(
                     // One CRL cannot verify under two keys; skipped as the
                     // former rule did.
                     first.index != second.index
-                        // The issuers' names on the path, compared as webpki
-                        // built it (exact bytes), not the CRLs' issuer fields,
+                        // The issuers' names on the path, compared as the
+                        // builder linked them (webpki: exact bytes), not the
+                        // CRLs' issuer fields,
                         // which CRL-041 lets differ in encoding: a CRL cannot
                         // escape this rule by spelling its issuer differently.
                         && first.issuer_name == second.issuer_name
@@ -1726,7 +1689,8 @@ fn same_name_different_keys(
 
 /// What one certificate's CRLs established on one candidate path.
 struct CertificateEvidence {
-    /// The candidate path it was evaluated on, in the order webpki tried them.
+    /// The candidate path it was evaluated on, in the order the path builder
+    /// offered them.
     path: usize,
     /// Whether that path passes every path check but revocation, so that a
     /// CRL for it could still make it verify.
@@ -2301,17 +2265,6 @@ fn first_revocation(outcomes: &[&CertificateEvidence]) -> Option<VerificationErr
     })
 }
 
-/// Whether webpki stopped the path search at one of its own limits.
-fn search_limit(e: &webpki::Error) -> bool {
-    matches!(
-        e,
-        webpki::Error::MaximumPathBuildCallsExceeded
-            | webpki::Error::MaximumSignatureChecksExceeded
-            | webpki::Error::MaximumPathDepthExceeded
-            | webpki::Error::MaximumNameConstraintComparisonsExceeded
-    )
-}
-
 /// The status of a path that passes every path check, has no revocation
 /// and only lacks CRLs or has only ones a source's CRL could replace
 /// (expired, not yet valid, or another replaceable failure), if any path is
@@ -2851,6 +2804,45 @@ mod revocation_reporting {
         Outcome::Missing(Some((rank, revocation_error("x", code, "test"))))
     }
 
+    /// A search the builder stopped at one of its limits is reported as that
+    /// limit, even beside a path a CRL could complete: the search did not
+    /// finish, so no other path's status is final. The same evidence with
+    /// the builder's own failure reports the completable path.
+    #[test]
+    fn a_search_limit_is_never_replaced_by_a_completable_path() {
+        let state = PathState {
+            outcomes: vec![evidence("a", Outcome::Missing(None))],
+            ..PathState::default()
+        };
+        let requirements = SignerRequirements {
+            eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
+            lifetime_signing: false,
+            validation_time: 1_800_000_000,
+            lifetime_signed_at: None,
+            now: 1_800_000_000,
+        };
+        let leaf =
+            Certificate::from_der(include_bytes!("../../tests/fixtures/path-leaf.der")).unwrap();
+        let leaf_report = CertificateReport::parse(&leaf).unwrap();
+        let reported = |decisive| {
+            let failure = SearchFailure {
+                rejections: Vec::new(),
+                decisive,
+                report: VerificationError::new(
+                    ErrorCode::CertificateChainInvalid,
+                    Stage::CertificateChain,
+                    "the builder's report",
+                ),
+            };
+            path_error(&failure, &state, &[], &requirements, None, &leaf_report)
+        };
+        let limit = reported(Decisive::SearchLimit);
+        assert_eq!(limit.code, ErrorCode::CertificateChainInvalid);
+        assert_eq!(limit.message, "the builder's report");
+        let finished = reported(Decisive::Builder);
+        assert_eq!(finished.code, ErrorCode::RevocationUnknown);
+    }
+
     /// A CRL lacking only nextUpdate revokes under webpki's other rules and
     /// CRL-052: not when it is a delta, indirect or reason-partitioned CRL,
     /// carries another critical extension or a critical cRLNumber, or its
@@ -3290,17 +3282,6 @@ mod revocation_reporting {
             &crl,
             &[ComparableName::new(b"other".to_vec())]
         ));
-    }
-
-    #[test]
-    fn a_search_limit_is_never_replaced_by_a_completable_path() {
-        assert!(search_limit(&webpki::Error::MaximumPathBuildCallsExceeded));
-        assert!(search_limit(&webpki::Error::MaximumSignatureChecksExceeded));
-        assert!(!search_limit(&webpki::Error::CertExpired {
-            time: UnixTime::since_unix_epoch(Duration::from_secs(2)),
-            not_after: UnixTime::since_unix_epoch(Duration::from_secs(1)),
-        }));
-        assert!(!search_limit(&webpki::Error::UnknownIssuer));
     }
 
     /// The signer of a committed PE fixture.
@@ -4283,8 +4264,8 @@ mod malformed_extensions {
         );
     }
 
-    /// PATH-006 for an intermediate: the path callback records an
-    /// intermediate with a critical extension rssig does not process through
+    /// PATH-006 for an intermediate: rssig's check rejects an intermediate
+    /// with a critical extension rssig does not process through
     /// `extension_defect`, as PATH-013's, and `path_error` names it. webpki
     /// 0.103.16 rejects such an intermediate itself before the callback, so
     /// no fixture reaches this branch with the locked webpki; 0.103.17 does
@@ -4310,9 +4291,13 @@ mod malformed_extensions {
             });
         let defect = extension_defect(&intermediate).unwrap();
         assert_eq!(defect, ExtensionDefect::UnknownCritical(oid));
-        let state = PathState {
-            extension_defect: Some((intermediate.clone(), defect)),
-            ..PathState::default()
+        let failure = SearchFailure {
+            rejections: vec![PathRejection::ExtensionDefect(
+                Box::new(intermediate.clone()),
+                defect,
+            )],
+            decisive: Decisive::Rejection(0),
+            report: VerificationError::new(ErrorCode::UntrustedRoot, Stage::CertificateChain, "x"),
         };
         let requirements = SignerRequirements {
             eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
@@ -4323,8 +4308,8 @@ mod malformed_extensions {
         };
         let leaf_report = CertificateReport::parse(&leaf).unwrap();
         let error = path_error(
-            MALFORMED_INTERMEDIATE,
-            &state,
+            &failure,
+            &PathState::default(),
             &[],
             &requirements,
             None,

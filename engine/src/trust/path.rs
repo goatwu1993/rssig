@@ -1,0 +1,164 @@
+//! The path-building seam (PATH-T027).
+//!
+//! A path builder finds candidate paths from the signer through untrusted
+//! certificates to a configured root, applies its own checks to each, and
+//! hands every candidate that passes them to rssig's check
+//! (`PathEvaluator::check` in `trust.rs`). rssig's rules (PATH-003 to
+//! PATH-014 where rssig judges them, CRL-015, CRL-053, revocation, lifetime
+//! signing and the fractional signing time) live in that check and in
+//! `path_error`, which ranks the typed results this seam returns. Nothing
+//! here names a builder's own types: webpki's live in `webpki_path.rs`, its
+//! only implementation, and PATH-T028's builder implements the same trait.
+use super::Certificate;
+use crate::domain::VerificationError;
+use crate::verify::budget::Budget;
+use alloc::{boxed::Box, vec::Vec};
+use anyhow::Result;
+use rustls_pki_types::CertificateDer;
+
+/// A path builder.
+///
+/// `signer` and `anchors` are separate steps so that each fails where
+/// `TrustStore::verify` has always asked for it: the signer before the
+/// loaded roots and CRLs are charged, the anchors after.
+pub(super) trait PathBuilder {
+    /// The signer, read the way the builder needs it.
+    type Signer<'a>;
+    /// The configured roots, read as anchors.
+    type Anchors<'a>;
+    /// The path work one search may spend, reserved from `Budget::path_work`
+    /// before anything else is judged.
+    const SEARCH_WORK: usize;
+    /// Read the signer (DER, re-encoded); fails for one the builder cannot
+    /// read.
+    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>>;
+    /// Read the configured roots, in configuration order; fails for one the
+    /// builder cannot use as an anchor.
+    fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>>;
+    /// Search for a path from `signer` to one of `anchors` that passes the
+    /// builder's checks and `check`. Every candidate that passes the
+    /// builder's checks is offered to `check`, in the order the builder tries
+    /// them, until one passes.
+    fn search(
+        signer: &Self::Signer<'_>,
+        anchors: &Self::Anchors<'_>,
+        request: &PathRequest<'_>,
+        check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
+    ) -> core::result::Result<AcceptedPath, Box<SearchFailure>>;
+}
+
+/// What a search needs besides the signer and the anchors.
+pub(super) struct PathRequest<'a> {
+    /// The untrusted certificates a path may use as issuers (DER,
+    /// re-encoded): chain candidates only, never anchors.
+    pub(super) candidates: &'a [CertificateDer<'static>],
+    /// The time every certificate on a path must be valid at, in seconds.
+    pub(super) time: u64,
+    /// The extended key usage the path must permit: a certificate on it that
+    /// carries an extKeyUsage must list it. The signer's own is judged before
+    /// any search (`SignerRequirements`).
+    pub(super) usage: &'static [u8],
+    /// The work budget: the builder charges its signature checks to it.
+    pub(super) budget: &'a Budget<'a>,
+}
+
+/// A candidate path the builder's own checks accept, offered to rssig's.
+pub(super) struct CandidatePath<'p> {
+    /// The issuers between the signer and the anchor, the signer's issuer
+    /// first.
+    pub(super) intermediates: Vec<CertificateDer<'p>>,
+    /// The anchor, as the configured roots it stands for: every root that is
+    /// the same anchor to the builder (one name, key and name constraints),
+    /// by index in configuration order. Never empty.
+    pub(super) anchor_roots: Vec<usize>,
+}
+
+/// The path a search accepted: the candidate rssig's check passed, where the
+/// search stops.
+pub(super) struct AcceptedPath {
+    /// The issuers between the signer and the anchor, the signer's issuer
+    /// first.
+    pub(super) intermediates: Vec<CertificateDer<'static>>,
+    /// As in [`CandidatePath::anchor_roots`].
+    pub(super) anchor_roots: Vec<usize>,
+}
+
+/// Why rssig's check rejected one candidate path.
+#[derive(Clone, Debug)]
+pub(super) enum PathRejection {
+    /// A certificate on the path could not be read, or did not re-encode, or
+    /// a budget ran out while it was judged.
+    Unreadable,
+    /// The anchor stands for no configured root rssig holds.
+    AnchorWithoutRoot,
+    /// PATH-013, PATH-014 or PATH-006: an intermediate's extensions.
+    ExtensionDefect(Box<Certificate>, super::ExtensionDefect),
+    /// A CA certificate issued after the lifetime signing time `at`.
+    IssuedAfterSigning {
+        certificate: Box<Certificate>,
+        at: u64,
+    },
+    /// TIME-005: the signer or a CA expires within the whole second `at` of
+    /// a fractional signing time.
+    ExpiredAtFraction {
+        certificate: Box<Certificate>,
+        at: u64,
+    },
+    /// PATH-008: a CA certificate whose KeyUsage lacks keyCertSign.
+    LacksCertSign,
+    /// A certificate on the path is revoked.
+    Revoked,
+    /// A certificate on the path has no usable CRL.
+    RevocationUnknown,
+}
+
+/// Why a search found no path.
+pub(super) struct SearchFailure {
+    /// Every candidate rssig's check rejected, in the order tried.
+    pub(super) rejections: Vec<PathRejection>,
+    /// What the builder's own ranking of every candidate's failure kept.
+    pub(super) decisive: Decisive,
+    /// The builder's report of that failure, for when rssig's ranking
+    /// (`path_error`) has nothing more specific.
+    pub(super) report: VerificationError,
+}
+
+/// The failure a builder's ranking kept across every candidate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Decisive {
+    /// The rejection at this index of [`SearchFailure::rejections`], which
+    /// the builder keeps in range. A
+    /// builder that ranks rejections as its own errors reads its own error
+    /// equal to one a rejection is ranked as as that rejection, as rssig
+    /// always read webpki's (webpki's own `BadDer` as `Unreadable`, say); the
+    /// builder's `report` of the two is the same.
+    Rejection(usize),
+    /// One of the builder's own search limits decides, and no other
+    /// candidate's status is final. For webpki that is a limit that stops the
+    /// search (calls, signature checks, name-constraint comparisons), or the
+    /// depth limit, which does not stop it and decides only when no other
+    /// candidate's failure ranks higher.
+    SearchLimit,
+    /// No candidate failed for a reason the builder ranks: no issuer was
+    /// found, or every one found was rejected without a rank (as
+    /// [`PathRejection::LacksCertSign`] is).
+    UnknownIssuer,
+    /// A failure of the builder's own checks.
+    Builder,
+}
+
+impl SearchFailure {
+    /// The rejection the builder's ranking kept, if one did.
+    pub(super) fn decisive_rejection(&self) -> Option<&PathRejection> {
+        match self.decisive {
+            Decisive::Rejection(index) => {
+                debug_assert!(
+                    index < self.rejections.len(),
+                    "a decisive rejection the builder did not return"
+                );
+                self.rejections.get(index)
+            }
+            _ => None,
+        }
+    }
+}

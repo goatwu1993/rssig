@@ -17,9 +17,11 @@ So an embedded certificate on no path that repeats an extension webpki keeps
   `path-bad-ca-repeated-san-first-under-another-root`. PATH-013's callback
   rejection of a malformed intermediate on no path is not blamed
   (`path-013-bad-unrelated-malformed-issuer-is-not-blamed`).
-- **A CA lacking keyCertSign (PATH-008).** The path callback rejects it with
-  `UnknownIssuer` and sets `invalid_ca_usage`. `path_error` (`engine/src/trust.rs`)
-  reports `invalid_key_usage` only while webpki's error is `UnknownIssuer`, so
+- **A CA lacking keyCertSign (PATH-008).** rssig's check rejects it with
+  `PathRejection::LacksCertSign`, which the webpki builder ranks as
+  `UnknownIssuer` (`engine/src/trust/webpki_path.rs`, since PATH-T027).
+  `path_error` (`engine/src/trust.rs`) reports `invalid_key_usage` only while
+  the search's `Decisive` is `UnknownIssuer`, webpki's default, so
   such an off-path certificate hides the key-usage diagnosis too. No case
   pins this yet; add one (a PE embedding the issuer without keyCertSign and
   an unrelated CA that repeats its subjectAltName).

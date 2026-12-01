@@ -329,7 +329,8 @@ a byte above 0x7F does not decode.
 - When one candidate lacks keyCertSign and another is rejected for a
   malformed extension, the malformed extension is reported: webpki ranks the
   callback's rejection above the unknown issuer a missing keyCertSign is
-  reported through (PATH-T007 tracks that shared flag).
+  reported through. PATH-T007 tracks that `path_error` asks whether any
+  candidate's rejection is `LacksCertSign`, across candidates.
 - The rule holds for a timestamp signer's chain too, with the same code and
   stage, and with `details.certificate_sha256` and `details.certificate`
   naming the TSA certificate (`path-013-bad-tsa-malformed-{ski,bc,ku,eku}`).
