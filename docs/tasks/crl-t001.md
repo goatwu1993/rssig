@@ -998,7 +998,7 @@ authorityKeyIdentifier it does not revoke alone, exactly as the same CRL
 with nextUpdate does not; that defect is reported and is replaceable.
 (Beside a usable CRL a listing in a CRL with a malformed
 authorityKeyIdentifier still counts, as the owner decided in PR #60.) An
-earlier revision of this branch let it revoke alone. Unit test `a_crl_without_next_update_revokes_only_under_webpki_rules`.
+earlier revision of this branch let it revoke alone. Unit test `a_crl_without_next_update_revokes_only_when_usable`.
 A newer such CRL that leaves the signer out clears the listing
 (`crl-028-no-next-update-crl-revocation-cleared-by-newer-crl`, Decided,
 diagnostics: the result is `invalid_crl`, as for the CRL without nextUpdate

@@ -25548,6 +25548,118 @@
       }
     },
     {
+      "id": "crl-052-critical-crl-number-listing-alone-is-replaceable",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unknown_critical_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-critical-crl-number-no-next-update-listing-alone-is-replaceable",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number-no-next-update-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unknown_critical_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-critical-crl-number-listing-replaced-by-newer-provider-crl",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number-revoked.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ],
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "url": "http://crl.example.invalid/test.crl"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-020-malformed-aki-local-refreshed-by-provider",
       "input": "good-crl-discovery.exe",
       "decision": "CRL-020",
@@ -35835,6 +35947,39 @@
       }
     },
     {
+      "id": "crl-052-root-critical-crl-number-crl-unsupported",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unknown_critical_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-delta-crl-unsupported",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",
@@ -42444,6 +42589,44 @@
       }
     },
     {
+      "id": "crl-012-root-critical-crl-number-crl-unsupported-beside-good-crl",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-012",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-delta-crl-unsupported-beside-good-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",
@@ -43026,6 +43209,38 @@
         "fixtures/root.der",
         "--time",
         "1800000000",
+        "--crl",
+        "fixtures/crl-root-superseded-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-critical-crl-number.crl",
         "--crl",
         "fixtures/crl-root-superseded-revoked.crl"
       ],

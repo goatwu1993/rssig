@@ -1084,6 +1084,27 @@ struct LoadedCrl {
     stand_in: Option<core::result::Result<(), webpki::Error>>,
 }
 
+/// The cRLNumber CRL extension (RFC 5280 section 5.2.3).
+const CRL_NUMBER: ::der::asn1::ObjectIdentifier =
+    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20");
+
+/// CRL-052 test inputs: marks the CRL's one cRLNumber critical. Shared by the
+/// unit tests and the fixture generator so both build the same shape.
+#[cfg(test)]
+pub(crate) fn mark_crl_number_critical(tbs: &mut x509_cert::crl::TbsCertList) {
+    let extensions = tbs.crl_extensions.as_mut().unwrap();
+    assert_eq!(
+        extensions
+            .iter()
+            .filter(|e| e.extn_id == CRL_NUMBER)
+            .count(),
+        1
+    );
+    for extension in extensions.iter_mut().filter(|e| e.extn_id == CRL_NUMBER) {
+        extension.critical = true;
+    }
+}
+
 /// Why a CRL is rejected apart from a missing nextUpdate.
 enum Rejection<'a> {
     /// webpki's own rejection.
@@ -1091,18 +1112,29 @@ enum Rejection<'a> {
     /// A CRL without nextUpdate whose encoding is not canonical, so webpki
     /// was not asked.
     NotJudged,
+    /// CRL-052: a cRLNumber marked critical, which webpki accepts.
+    CriticalCrlNumber,
 }
 
 impl LoadedCrl {
-    /// Whether webpki accepts the CRL, or would if only its missing
-    /// nextUpdate were present: such a CRL counts under webpki's rules.
-    fn webpki_admits(&self) -> bool {
-        self.webpki.is_ok() || matches!(self.stand_in, Some(Ok(())))
+    /// Whether the CRL is usable but for a possibly missing nextUpdate:
+    /// webpki accepts it, or would if only its missing nextUpdate were
+    /// present, and rssig's own rule (CRL-052) does not reject it.
+    fn admits(&self) -> bool {
+        self.rejection().is_none()
     }
 
-    /// What webpki rejects the CRL for, other than a missing nextUpdate.
+    /// Whether webpki admits the CRL apart from a missing nextUpdate, so its
+    /// issuingDistributionPoint can be trusted to set it aside: CRL-052's
+    /// rule is about the cRLNumber, not scope.
+    fn scope_trusted(&self) -> bool {
+        matches!(self.rejection(), None | Some(Rejection::CriticalCrlNumber))
+    }
+
+    /// Why the CRL is unusable, other than a missing nextUpdate: webpki's
+    /// rejection first, then rssig's own (CRL-052).
     fn rejection(&self) -> Option<Rejection<'_>> {
-        match (&self.stand_in, &self.webpki) {
+        let webpki = match (&self.stand_in, &self.webpki) {
             (Some(verdict), _) => verdict.as_ref().err().map(Rejection::Webpki),
             (None, Err(e)) if self.tbs.next_update.is_some() => Some(Rejection::Webpki(e)),
             // A CRL without nextUpdate that could not be judged (it does not
@@ -1110,7 +1142,22 @@ impl LoadedCrl {
             // would on a normalized copy it must not see; replaceable.
             (None, _) if self.tbs.next_update.is_none() => Some(Rejection::NotJudged),
             _ => None,
-        }
+        };
+        webpki.or_else(|| {
+            self.marks_crl_number_critical()
+                .then_some(Rejection::CriticalCrlNumber)
+        })
+    }
+
+    /// CRL-052: whether the CRL marks its cRLNumber critical, which RFC 5280
+    /// section 5.2.3 forbids. webpki reads the number whatever the flag;
+    /// OpenSSL and Bouncy Castle find an unhandled critical extension.
+    fn marks_crl_number_critical(&self) -> bool {
+        self.tbs
+            .crl_extensions
+            .iter()
+            .flatten()
+            .any(|e| e.critical && e.extn_id == CRL_NUMBER)
     }
 
     fn load(bytes: &[u8]) -> Result<Self> {
@@ -1729,12 +1776,12 @@ fn evaluate_crls(
         // is right for counting a listing beside a usable CRL but not here;
         // `authority` alone admits a point-scoped CRL for a certificate that
         // lists none), has a well-formed authorityKeyIdentifier, comes from an
-        // issuer with cRLSign, and webpki accepts it apart from a missing
-        // nextUpdate.
+        // issuer with cRLSign, and it is usable apart from a missing
+        // nextUpdate (`admits`: webpki's rules and CRL-052).
         let complete = authority == Some(true)
             && covers
             && current
-            && crl.webpki_admits()
+            && crl.admits()
             && crl.authority_key.is_ok()
             && issuer.crl_sign;
         // The newest complete CRL decides, as OpenSSL and BoringSSL keep
@@ -1756,8 +1803,8 @@ fn evaluate_crls(
         // Beside a usable CRL, any authenticated, current, covering listing
         // counts, whatever else is wrong with its CRL: rejecting is the safe
         // side (decided in PR #60). Alone, a CRL without nextUpdate revokes
-        // only under webpki's other rules (above), since the alternative is
-        // a CRL failure that also rejects.
+        // only under webpki's other rules and CRL-052 (above), since the
+        // alternative is a CRL failure that also rejects.
         if current
             && covers
             && lists
@@ -1811,14 +1858,17 @@ fn evaluate_crls(
         }
         // A CRL that webpki can use (apart from a missing nextUpdate) and
         // whose scope is known not to cover this certificate (another point
-        // or role) is set aside, whatever its age. One that webpki cannot use
-        // is reported below: its scope is not trusted enough to set it aside
-        // silently.
-        if crl.webpki_admits() && authority == Some(false) {
+        // or role) is set aside, whatever its age, even one CRL-052 rejects:
+        // a critical cRLNumber says nothing about scope, and OpenSSL scores
+        // such a partition below the certificate's own CRL. One that webpki
+        // cannot use is reported below: its scope is not trusted enough to
+        // set it aside silently.
+        if crl.scope_trusted() && authority == Some(false) {
             continue;
         }
-        // Feature support is reported before freshness. Whatever webpki
-        // rejects, unsupported or malformed, a source's CRL can replace.
+        // Feature support is reported before freshness. Whatever webpki or
+        // CRL-052 rejects, unsupported or malformed, a source's CRL can
+        // replace.
         if let Some(rejection) = crl.rejection() {
             fail(REPLACEABLE, &|| {
                 let (message, reason) = match &rejection {
@@ -1832,6 +1882,15 @@ fn evaluate_crls(
                              it cannot be judged",
                         ),
                         "unsupported_or_malformed",
+                    ),
+                    Rejection::CriticalCrlNumber => (
+                        String::from(
+                            "CRL marks its cRLNumber extension (2.5.29.20) critical, which \
+                             RFC 5280 section 5.2.3 forbids",
+                        ),
+                        // Reported as webpki reports an unknown critical
+                        // extension, through the same mapping.
+                        crl_rejection_reason(&webpki::Error::UnsupportedCriticalExtension),
                     ),
                 };
                 with_crl(
@@ -2672,11 +2731,12 @@ mod revocation_reporting {
         Outcome::Missing(Some((rank, revocation_error("x", code, "test"))))
     }
 
-    /// A CRL lacking only nextUpdate revokes under webpki's other rules: not
-    /// when it is a delta, indirect or reason-partitioned CRL, carries
-    /// another critical extension, or its entry is critical or removeFromCRL.
+    /// A CRL lacking only nextUpdate revokes under webpki's other rules and
+    /// CRL-052: not when it is a delta, indirect or reason-partitioned CRL,
+    /// carries another critical extension or a critical cRLNumber, or its
+    /// entry is critical or removeFromCRL.
     #[test]
-    fn a_crl_without_next_update_revokes_only_under_webpki_rules() {
+    fn a_crl_without_next_update_revokes_only_when_usable() {
         use ::der::Decode;
         let crl = x509_cert::crl::CertificateList::from_der(include_bytes!(
             "../../tests/fixtures/crl-root-no-next-update-revoked.crl"
@@ -2698,10 +2758,10 @@ mod revocation_reporting {
                 Outcome::Revoked(_)
             )
         };
-        // Whether webpki would accept the CRL apart from the missing
-        // nextUpdate. A scoped CRL is judged this way: the signer lists no
+        // Whether the CRL is usable apart from the missing nextUpdate
+        // (webpki's rules and CRL-052). A scoped CRL is judged this way: the signer lists no
         // point, so it would be a scope miss before it could revoke.
-        let admitted = |tbs: &x509_cert::crl::TbsCertList| load(tbs).webpki_admits();
+        let admitted = |tbs: &x509_cert::crl::TbsCertList| load(tbs).admits();
         assert!(revokes_without_next_update(&base));
         let extension = |oid: &str, critical: bool, value: &[u8]| x509_cert::ext::Extension {
             extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
@@ -2757,6 +2817,11 @@ mod revocation_reporting {
             }
         }
         assert!(!revokes_without_next_update(&number));
+        // A well-formed cRLNumber marked critical, which webpki accepts
+        // (CRL-052).
+        let mut critical_number = base.clone();
+        mark_crl_number_critical(&mut critical_number);
+        assert!(!revokes_without_next_update(&critical_number));
         // Another entry webpki rejects makes the whole CRL unusable.
         let mut other = base.clone();
         let mut indirect_entry = other.revoked_certificates.as_ref().unwrap()[0].clone();
@@ -3430,6 +3495,87 @@ mod revocation_reporting {
         assert_eq!(unusable(&delta), (REPLACEABLE, "delta_crl".into()));
     }
 
+    /// CRL-052: a CRL that marks its cRLNumber critical is unusable, though
+    /// webpki accepts it: alone it is replaceable `unknown_critical_extension`
+    /// whatever its nextUpdate, its listing does not revoke alone, it does
+    /// not clear an older listing as a newer usable CRL would, and a
+    /// partition for another point is still set aside.
+    #[test]
+    fn a_crl_marking_its_crl_number_critical_is_unusable() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let critical_number =
+            |crl: &mut CertificateList| mark_crl_number_critical(&mut crl.tbs_cert_list);
+        let current = |crl: &mut CertificateList| {
+            crl.tbs_cert_list.next_update = Some(at(AT + 1000));
+        };
+        // webpki accepts both forms, with or without nextUpdate: the
+        // rejection is rssig's own.
+        let listing = edited(REVOKING, |crl| {
+            current(crl);
+            critical_number(crl);
+        });
+        assert!(listing.webpki.is_ok());
+        assert!(!listing.admits());
+        let without_next_update = edited(REVOKING, critical_number);
+        assert!(matches!(without_next_update.stand_in, Some(Ok(()))));
+        assert!(!without_next_update.admits());
+        let reason = (REPLACEABLE, String::from("unknown_critical_extension"));
+        assert_eq!(unusable(&evaluated(&cert, true, &[listing])), reason);
+        assert_eq!(
+            unusable(&evaluated(&cert, true, &[without_next_update])),
+            reason
+        );
+        // A newer CRL that does not list the certificate clears an older
+        // listing only when it is usable.
+        let older = || edited(REVOKING, current);
+        let newer = |critical: bool| {
+            edited(REVOKING, |crl| {
+                current(crl);
+                crl.tbs_cert_list.this_update = at(AT - 10);
+                crl.tbs_cert_list.revoked_certificates = None;
+                if critical {
+                    critical_number(crl);
+                }
+            })
+        };
+        assert!(matches!(
+            evaluated(&cert, true, &[older(), newer(false)]),
+            Outcome::Good(_)
+        ));
+        assert!(matches!(
+            evaluated(&cert, true, &[older(), newer(true)]),
+            Outcome::Revoked(_)
+        ));
+        // The same for an older listing without nextUpdate (CRL-028).
+        let older_without_next_update = || edited(REVOKING, |_| {});
+        assert!(matches!(
+            evaluated(&cert, true, &[older_without_next_update(), newer(false)]),
+            Outcome::Good(_)
+        ));
+        assert!(matches!(
+            evaluated(&cert, true, &[older_without_next_update(), newer(true)]),
+            Outcome::Revoked(_)
+        ));
+        // A partition for another point is set aside, as a usable one is: a
+        // critical cRLNumber does not make its scope untrusted. One with an
+        // unknown critical extension, which webpki rejects, is reported.
+        let leaf = signer(include_bytes!("../../tests/fixtures/crl-leaf-crl-dp.exe"));
+        let partition = include_bytes!("../../tests/fixtures/crl-issuer-idp-other.crl");
+        let other_point = |edit: &dyn Fn(&mut CertificateList)| {
+            evaluated(&leaf, true, &[edited(partition, |crl| edit(crl))])
+        };
+        assert!(matches!(other_point(&|_| {}), Outcome::Missing(None)));
+        assert!(matches!(
+            other_point(&critical_number),
+            Outcome::Missing(None)
+        ));
+        let unknown = other_point(&|crl| {
+            let extensions = crl.tbs_cert_list.crl_extensions.as_mut().unwrap();
+            extensions.push(crl_extension("1.2.3.4", true, &[5, 0]));
+        });
+        assert_eq!(unusable(&unknown), reason);
+    }
+
     /// webpki judges a CRL without nextUpdate on a re-encoded copy, so one
     /// that does not re-encode to its own bytes is not judged: here a
     /// cRLNumber extension with an explicitly encoded `critical FALSE`,
@@ -3475,7 +3621,7 @@ mod revocation_reporting {
 
         let crl = LoadedCrl::load(&bytes).unwrap();
         assert!(crl.stand_in.is_none());
-        assert!(!crl.webpki_admits());
+        assert!(!crl.admits());
         // The canonical CRL is judged and revokes; this one does neither, and
         // is reported as malformed (replaceable), as it would be with
         // nextUpdate.
