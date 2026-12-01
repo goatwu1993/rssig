@@ -254,8 +254,31 @@ they pin or what they check, never after a task.
   bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the
   `?` on `load_all` returns before it is recorded, so the report loses it.
   Record it as it is first, as the held refused body is (found in PR #121 review).
+- [x] **CRL-T063** fix: Treat a CRL that marks its cRLNumber critical as unusable. Done ([PR #130](https://github.com/goatwu1993/rssig/pull/130)); [CRL-052](docs/crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable).
 - [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-049's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
 - [ ] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. CRL-049 is titled for the order of `crl_retrieval.failures`, yet since CRL-T049 and CRL-T058 it also says which `url` and `final_url` an entry records (a URL outside the request, a body naming no URL); a reindex PR moves them, with the owner's approval (found in PR #128 review).
+- [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
+  webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
+  (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
+  critical extension, and RFC 5280 section 5.2.1 requires it non-critical.
+  From CRL-T063, which left it out of CRL-052.
+- [ ] **CRL-T067** fix: Decide whether a CRL with a critical reasonCode or invalidityDate entry extension is usable.
+  webpki accepts both (`crl/types.rs:730-739`); OpenSSL marks the whole CRL
+  unhandled-critical for any critical entry extension but certificateIssuer
+  (`x_crl.c:198-201`); Bouncy Castle rejects only the certificate's own entry
+  with an unsupported critical extension (`checkCRLEntryCriticalExtensions`).
+  Found in the review of PR #130.
+- [ ] **CRL-T068** fix: Reject a CRL that repeats an extension.
+  webpki rejects a repeated issuingDistributionPoint but reads a repeated
+  cRLNumber or authorityKeyIdentifier without complaint, so rssig uses such a
+  CRL; OpenSSL fails a repeated cRLNumber at decode (`x_crl.c:271-276`) and
+  marks a repeated authorityKeyIdentifier invalid, and Bouncy Castle's
+  `Extensions` refuses any repeat. Found in the review of PR #130.
+- [ ] **CRL-T069** fix: Rank an unusable partition for another point below the certificate's own CRL failure.
+  Such a partition (one with a feature webpki rejects, so its scope is not
+  trusted) is reported as a replaceable `invalid_crl`, which outranks the
+  certificate's own expired CRL, so the error describes a CRL that does not
+  cover the certificate (found in the review of PR #130).
 
 ### POLICY
 

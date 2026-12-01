@@ -39,6 +39,28 @@ fn crl_with_extension(oid: &str, critical: bool, value: &[u8]) -> Vec<u8> {
     )
 }
 
+/// A fresh root CRL whose cRLNumber, its only one, is marked critical, which
+/// RFC 5280 section 5.2.3 forbids (CRL-052), issued at `this_update`, next
+/// updated at `next_update` and listing `revoked`.
+fn crl_with_critical_crl_number(
+    this_update: u64,
+    next_update: Option<u64>,
+    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+) -> Vec<u8> {
+    let mut crl = <CertificateList as ::der::Decode>::from_der(&crl_full(
+        "CN=rssig test root",
+        &identity().root_key,
+        this_update,
+        next_update,
+        None,
+        vec![],
+        revoked,
+    ))
+    .unwrap();
+    crate::trust::mark_crl_number_critical(&mut crl.tbs_cert_list);
+    signed(crl.tbs_cert_list, &identity().root_key)
+}
+
 /// A fresh root CRL revoking an unrelated serial through an entry that carries
 /// an unknown critical extension.
 fn crl_with_entry_extension() -> Vec<u8> {
@@ -112,10 +134,9 @@ pub(super) fn crl_full_named(
     extra: Vec<x509_cert::ext::Extension>,
     revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
 ) -> Vec<u8> {
-    let algorithm = identity().root.signature_algorithm.clone();
     let tbs = TbsCertList {
         version: Version::V2,
-        signature: algorithm.clone(),
+        signature: identity().root.signature_algorithm.clone(),
         issuer,
         this_update: tm(this_update),
         next_update: next_update.map(tm),
@@ -136,10 +157,15 @@ pub(super) fn crl_full_named(
             .collect(),
         ),
     };
+    signed(tbs, key)
+}
+
+/// The CRL of `tbs`, signed by `key` under the tbsCertList's algorithm.
+fn signed(tbs: TbsCertList, key: &SigningKey) -> Vec<u8> {
     let sig: Signature = key.sign(&tbs.to_der().unwrap());
     CertificateList {
+        signature_algorithm: tbs.signature.clone(),
         tbs_cert_list: tbs,
-        signature_algorithm: algorithm,
         signature: BitString::from_bytes(sig.to_der().as_bytes()).unwrap(),
     }
     .to_der()
@@ -486,6 +512,39 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         (
             "crl-root-unknown-critical-extension.crl",
             crl_with_extension("1.2.3.4", true, &[5, 0]),
+        ),
+        // A critical cRLNumber: an unhandled critical extension (CRL-052).
+        (
+            "crl-root-critical-crl-number.crl",
+            crl_with_critical_crl_number(NOW - 100, Some(NOW + 1000), None),
+        ),
+        // The same, older than good.crl and listing the test signer (serial
+        // 2): a source's newer usable CRL decides (CRL-052, CRL-020).
+        (
+            "crl-root-critical-crl-number-revoked.crl",
+            crl_with_critical_crl_number(
+                NOW - 200,
+                Some(NOW + 1000),
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 250),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        ),
+        // The same without nextUpdate: CRL-052 is a defect beside the missing
+        // nextUpdate, so its listing does not revoke alone (CRL-028).
+        (
+            "crl-root-critical-crl-number-no-next-update-revoked.crl",
+            crl_with_critical_crl_number(
+                NOW - 200,
+                None,
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 250),
+                    crl_entry_extensions: None,
+                }]),
+            ),
         ),
         // The same unknown extension, non-critical: ignorable, so accepted.
         (

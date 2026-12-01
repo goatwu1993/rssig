@@ -55,6 +55,7 @@ fn crl_an_unusable_chain_issuer_crl_is_set_aside_beside_a_usable_one() {
         "crl-root-malformed-aki.crl",
         "crl-root-signed-other-aki-expired.crl",
         "crl-root-unknown-critical-extension.crl",
+        "crl-root-critical-crl-number.crl",
         "crl-root-delta.crl",
         "crl-root-indirect.crl",
         "crl-root-entry-critical-extension.crl",
@@ -226,6 +227,102 @@ fn crl_unsupported_crl_features_from_a_chain_issuer_are_typed() {
         let details = &output.json["results"][0]["error"]["details"];
         assert_eq!(details["reason"], reason, "{file}");
         assert!(details["crl"]["der_hex"].is_string(), "{file}");
+    }
+}
+
+/// CRL-052: a CRL that marks its cRLNumber critical, which RFC 5280 section
+/// 5.2.3 forbids, is unusable as OpenSSL and Bouncy Castle find it: an
+/// unhandled critical extension, though webpki reads the number and accepts
+/// it. Alone it fails closed and a source may replace it (CRL-020); beside a
+/// usable CRL it is set aside (above).
+#[test]
+fn crl_052_a_crl_with_a_critical_crl_number_is_unusable() {
+    let output = run_alone("crl-root-critical-crl-number.crl");
+    expect_failure(
+        &output,
+        1,
+        "invalid_crl",
+        "Invalid CRL",
+        Some("revocation"),
+        None,
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["reason"], "unknown_critical_extension");
+    assert_eq!(details["crl"]["extensions"][0]["oid"], "2.5.29.20");
+    assert_eq!(details["crl"]["extensions"][0]["critical"], true);
+    // Treated exactly as an unknown critical extension: the same failure
+    // names the same certificates, replaceable, apart from the CRL itself.
+    let unknown = run_alone("crl-root-unknown-critical-extension.crl");
+    let without_crl = |details: &serde_json::Value| {
+        let mut details = details.clone();
+        details.as_object_mut().unwrap().remove("crl");
+        details
+    };
+    assert_eq!(
+        without_crl(details),
+        without_crl(&unknown.json["results"][0]["error"]["details"])
+    );
+    assert!(
+        details["certificates_with_replaceable_crl"]
+            .as_array()
+            .is_some_and(|certificates| !certificates.is_empty())
+    );
+}
+
+/// CRL-052: a newer CRL that marks its cRLNumber critical and does not list
+/// the signer no longer clears an older CRL's listing, as the usable
+/// `good.crl` of the same thisUpdate does (CRL-016).
+#[test]
+fn crl_052_a_newer_crl_with_a_critical_crl_number_does_not_clear_a_listing() {
+    // The case rests on the critical CRL being newer than the listing and
+    // as new as good.crl, the usable CRL that does clear it.
+    let this_update = |name: &str| {
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name),
+        )
+        .unwrap();
+        <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(&bytes)
+            .unwrap()
+            .tbs_cert_list
+            .this_update
+            .to_unix_duration()
+    };
+    let critical = this_update("crl-root-critical-crl-number.crl");
+    assert!(critical > this_update("crl-root-superseded-revoked.crl"));
+    assert_eq!(critical, this_update("good.crl"));
+    for (newer, revoked) in [
+        ("good.crl", false),
+        ("crl-root-critical-crl-number.crl", true),
+    ] {
+        let output = run_fixture(
+            "good-countersignature.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--crl",
+                &format!("fixtures/{newer}"),
+                "--crl",
+                "fixtures/crl-root-superseded-revoked.crl",
+                "--time",
+                T,
+            ],
+        );
+        if revoked {
+            expect_failure(
+                &output,
+                1,
+                "certificate_revoked",
+                "Certificate revoked",
+                Some("revocation"),
+                None,
+            );
+        } else {
+            expect_success(&output);
+        }
     }
 }
 

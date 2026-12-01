@@ -10701,7 +10701,8 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
-        "crl-016-superseded-crl-revocation-alone-revokes"
+        "crl-016-superseded-crl-revocation-alone-revokes",
+        "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes"
       ]
     },
     {
@@ -11006,6 +11007,42 @@
         "crl-012-root-unknown-critical-extension-crl-unsupported-beside-good-crl",
         "crl-020-unknown-critical-extension-local-refreshed-by-provider",
         "crl-036-unknown-critical-extension-local-source-abort-is-marked"
+      ]
+    },
+    {
+      "file": "crl-root-critical-crl-number.crl",
+      "sha256": "d29bbecf77b0c548fb188e51f1890874e551ba92031798a5997159af5d7b5530",
+      "bytes": 186,
+      "description": "CRL-T063: Correctly signed, fresh CRL from the test root whose only cRLNumber extension is marked critical, which RFC 5280 section 5.2.3 forbids; an unhandled critical extension to OpenSSL and Bouncy Castle, so it must fail closed alone (CRL-052). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-012-root-critical-crl-number-crl-unsupported-beside-good-crl",
+        "crl-052-root-critical-crl-number-crl-unsupported",
+        "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-critical-crl-number-revoked.crl",
+      "sha256": "c0db4657ad42f6d56505525e238047f716251a3d3f2c96662cfc5adb25d369ef",
+      "bytes": 210,
+      "description": "CRL-T063: Correctly signed, current CRL from the test root, older than good.crl, whose only cRLNumber extension is marked critical and which lists the test signer (serial 2): unusable, so alone it is a replaceable invalid_crl and a source's newer usable CRL decides (CRL-052, owner answer in PR #130). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-052-critical-crl-number-listing-alone-is-replaceable",
+        "crl-052-critical-crl-number-listing-replaced-by-newer-provider-crl"
+      ]
+    },
+    {
+      "file": "crl-root-critical-crl-number-no-next-update-revoked.crl",
+      "sha256": "fe783c7f5912072d2a2935dde07540a2eebf62eb91e22d4ae0428edb49732fd9",
+      "bytes": 195,
+      "description": "CRL-T063: Correctly signed CRL from the test root without nextUpdate, whose only cRLNumber extension is marked critical and which lists the test signer (serial 2): CRL-052 is a defect beside the missing nextUpdate, so the listing does not revoke alone (CRL-028) and the CRL is a replaceable invalid_crl. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-052-critical-crl-number-no-next-update-listing-alone-is-replaceable"
       ]
     },
     {
