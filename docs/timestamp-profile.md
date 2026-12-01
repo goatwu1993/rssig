@@ -58,13 +58,14 @@ boundaries and lifetime signing are documented in [validation time](validation-t
 
 ## Evidence and maintenance
 
-35 committed deterministic test-only PE fixtures have portable specification
-cases and individually named in-process CLI tests. They include trusted good
-RFC 3161/countersignature controls and a good optional-field control; malformed
-structure, unsupported fields, duplicate/mixed timestamps, parent substitution,
-malformed signingTime, and TSA EKU/KeyUsage faults have isolated counterparts.
-Native assertions independently verify every parent/TSA signature and issuer
-signature and the unchanged PE image hash, including malformed TSTInfo cases.
+The committed deterministic test-only PE fixtures (`tsa-*.exe`) have portable
+specification cases and individually named in-process CLI tests. They include
+trusted good RFC 3161/countersignature controls and a good optional-field
+control; malformed structure, unsupported fields, duplicate/mixed timestamps,
+parent substitution, malformed signingTime, and TSA EKU/KeyUsage faults have
+isolated counterparts. Native assertions independently verify every parent/TSA
+signature and issuer signature and the unchanged PE image hash, including
+malformed TSTInfo cases.
 Parser tests cover accuracy integer boundaries and every truncated prefix.
 
 Before the production change, the focused CLI suite accepted malformed version,
@@ -75,5 +76,9 @@ CMS rejection, preserving failure precedence. A corrected UTCTime-tag mutation
 also pins the GeneralizedTime requirement.
 
 Maintenance: `cargo test --locked regenerate_tsa_fixtures -- --ignored`.
-Ordinary tests consume committed bytes. These synthetic fixtures extend security
-invariant coverage; independent timestamp producer diversity remains TEST-T011.
+Ordinary tests consume committed bytes, and
+`committed_tsa_fixtures_match_their_generator` builds the fixtures in memory and
+fails while any committed one differs from what the generator writes, so a
+generator change needs a regeneration and a review of the binaries. These
+synthetic fixtures extend security invariant coverage; independent timestamp
+producer diversity remains TEST-T011.
