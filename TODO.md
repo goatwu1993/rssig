@@ -367,11 +367,7 @@ they pin or what they check, never after a task.
   `cms_audit.rs` without changing committed bytes; keep their regeneration commands consistent with
   `regenerate_cli_fixtures`.
 - [x] **TEST-T017** test: Check that committed path fixtures match their generator. Done ([PR #110](https://github.com/goatwu1993/rssig/pull/110)).
-- [ ] **TEST-T018** test: State every key the path fixtures use. Their manifest
-  provenance names P-256 constants `[40..45; 32]`, but
-  `certificate_paths.rs` uses `key(40)` to `key(45)`, `key(47)` and
-  `key(48)`: 47 and 48 are missing, and 45 is too if the range is exclusive.
-  List the keys exactly, or check the text against the generator. Found in the review of PR #110.
+- [x] **TEST-T018** test: State every key the path fixtures use. Done ([PR #131](https://github.com/goatwu1993/rssig/pull/131)).
 - [ ] **TEST-T019** test: Fail when two fixture generators write one name.
   `regenerate_cli_fixtures` runs several generators into one directory, and a
   later one silently overwrites a file an earlier one wrote. Have them return
@@ -386,6 +382,18 @@ they pin or what they check, never after a task.
   After TEST-T019, compare the rest with `assert_committed_files_match` (each
   needs an ignored `regenerate_*` test to name), so no `crl-` file escapes every
   comparison, and read fixtures through `fixtures_dir()`. Found in PR #127.
+- [ ] **TEST-T023** test: Check the keys the RDP EKU-retry fixtures' provenance
+  names. Their manifest `source` names a CA key `[46; 32]` beside the root and
+  signer keys, and nothing compares it with `rdp_fixtures.rs`; list the keys
+  exactly and check them as TEST-T018 does. Found in the review of PR #131.
+- [ ] **TEST-T024** test: Count only external provenance as third-party in
+  `tests/manifest.rs`. Any artifact with a `provenance` object is third-party
+  there, synthetic ones included (every path fixture), so a file derived from
+  one must state its own license. Found in the review of PR #131.
+- [ ] **TEST-T025** test: Reject a manifest artifact whose top-level and
+  provenance `generator` disagree. `generated_fixtures::artifacts_of` reads the
+  top-level one first, so such an artifact escapes the other generator's byte
+  and key checks. Found in the review of PR #131.
 
 ### BUILD
 

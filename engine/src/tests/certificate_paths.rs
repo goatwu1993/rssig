@@ -197,7 +197,15 @@ fn root_scope_forms() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+thread_local! {
+    /// The bytes `key` has been called with on this thread, so
+    /// `generated_keys` can tell which keys `files` uses.
+    static KEYS_USED: std::cell::RefCell<std::collections::BTreeSet<u8>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+/// The public test-only P-256 key `[byte; 32]`.
 fn key(byte: u8) -> SigningKey {
+    KEYS_USED.with(|used| used.borrow_mut().insert(byte));
     SigningKey::from_bytes((&[byte; 32]).into()).unwrap()
 }
 fn name(value: &str) -> Name {
@@ -514,7 +522,8 @@ fn write_cert(out: &mut Files, label: &str, cert: &Certificate) {
 pub(super) fn write(dir: &std::path::Path) {
     write_files(dir, files());
 }
-/// Every path fixture, generated in memory.
+/// Every path fixture, generated in memory. `generated_keys` records the keys
+/// it builds, so it builds them afresh on the calling thread, uncached.
 fn files() -> Files {
     let mut out = Files::new();
     generate(&mut out);
@@ -1262,7 +1271,7 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
     // prefixes; its other crl- files share theirs with other generators, so
     // only the attribution check guards them.
     assert_committed_files_match(
-        "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        GENERATOR,
         &["path-", "good-path-", "bad-path-", "crl-path-"],
         &generated,
     );
@@ -1316,6 +1325,243 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
             );
         }
     }
+}
+
+/// The bytes of every key `files` builds through `key`, each key being
+/// `[byte; 32]`. It relies on `files` building its keys on the calling thread;
+/// `every_path_certificate_and_crl_uses_recorded_keys` fails on a key in or
+/// signing a certificate or CRL that it did not record, however it was built.
+fn generated_keys() -> std::collections::BTreeSet<u8> {
+    KEYS_USED.with(|used| used.borrow_mut().clear());
+    files();
+    KEYS_USED.with(|used| used.take())
+}
+
+/// The `keys` provenance of a file the generator writes, naming each key it
+/// uses for any of its files.
+fn keys_provenance(keys: &std::collections::BTreeSet<u8>) -> String {
+    let bytes: Vec<String> = keys.iter().map(u8::to_string).collect();
+    format!(
+        "Public test-only P-256 keys [b; 32] for b in {}, the generator's whole set (a file \
+         need not use each); deterministic RustCrypto signatures. No external verifier or \
+         Windows oracle.",
+        bytes.join(", ")
+    )
+}
+
+/// The generator the manifest attributes the path fixtures to.
+const GENERATOR: &str = "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures";
+
+/// The artifacts `manifest` attributes to this generator, as
+/// `assert_committed_files_match` finds them, each with whether its provenance
+/// `keys` states exactly `keys`.
+fn keys_stated<'a>(
+    manifest: &'a serde_json::Value,
+    keys: &std::collections::BTreeSet<u8>,
+) -> Vec<(&'a str, bool)> {
+    let expected = keys_provenance(keys);
+    generated_fixtures::artifacts_of(manifest, GENERATOR)
+        .map(|artifact| {
+            (
+                generated_fixtures::file(artifact),
+                artifact["provenance"]["keys"].as_str() == Some(expected.as_str()),
+            )
+        })
+        .collect()
+}
+
+/// TEST-T018: the manifest names every key the generator uses and no other,
+/// so a key added to or dropped from the generator, or a provenance that
+/// misstates them, fails here.
+#[test]
+fn the_manifest_states_exactly_the_keys_the_path_generator_uses() {
+    let keys = generated_keys();
+    assert_eq!(
+        keys,
+        [40, 41, 42, 43, 44, 45, 47, 48].into(),
+        "the keys changed: update this list and the manifest's provenance"
+    );
+    let manifest = generated_fixtures::manifest();
+    let stated = keys_stated(&manifest, &keys);
+    assert!(
+        !stated.is_empty(),
+        "no manifest artifact is attributed to the path generator"
+    );
+    let wrong: Vec<&str> = stated
+        .iter()
+        .filter(|(_, exact)| !exact)
+        .map(|(file, _)| *file)
+        .collect();
+    assert_eq!(
+        wrong,
+        Vec::<&str>::new(),
+        "artifacts whose provenance keys are not \"{}\"",
+        keys_provenance(&keys)
+    );
+}
+
+/// Every certificate the generator writes, as a `.der` or `.pem` file or in a
+/// PE's CMS, holds a key `generated_keys` recorded and is signed by one, and
+/// so is every CRL, so a key built without `key` (`identity()` in another
+/// module builds `[7; 32]` and `[9; 32]`) that ends up in a file, or signs
+/// one of them, shows here. Each PE holds one signature, verified here under
+/// one of the certificates checked, and no certificate this test cannot read,
+/// CRL or unsigned attribute to carry others. Every recorded key is found
+/// this way, so none is listed that no file uses.
+#[test]
+fn every_path_certificate_and_crl_uses_recorded_keys() {
+    use ::der::{Decode, Encode};
+    use x509_cert::crl::CertificateList;
+    let keys = generated_keys();
+    let recorded: Vec<(p256::ecdsa::VerifyingKey, SubjectPublicKeyInfoOwned)> = keys
+        .iter()
+        .map(|byte| {
+            let verifying = *key(*byte).verifying_key();
+            (
+                verifying,
+                SubjectPublicKeyInfoOwned::from_key(verifying).unwrap(),
+            )
+        })
+        .collect();
+    // The generator signs with ecdsa-with-SHA256 only; another algorithm
+    // needs its hash here before its signer can be told apart.
+    let ecdsa_sha256 = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
+    // The recorded key that signed `tbs`, by its index.
+    let signer_of = |what: &str, algorithm: &ObjectIdentifier, tbs: &[u8], signature: &[u8]| {
+        assert_eq!(*algorithm, ecdsa_sha256, "{what}: not ecdsa-with-SHA256");
+        recorded.iter().position(|(_, spki)| {
+            crypto::verify_spki(
+                &spki.to_der().unwrap(),
+                crypto::Hash::Sha256,
+                algorithm.as_bytes(),
+                tbs,
+                signature,
+            )
+            .is_ok()
+        })
+    };
+    let mut found = std::collections::BTreeSet::new();
+    let (mut certificates_checked, mut crls_checked) = (0, 0);
+    for (name, bytes) in files() {
+        let certificates = match name.rsplit_once('.').map(|(_, ext)| ext) {
+            Some("der") => vec![Certificate::from_der(&bytes).unwrap()],
+            Some("pem") => Certificate::load_pem_chain(&bytes).unwrap(),
+            Some("exe") => {
+                let pe = pe::Pe::parse(&bytes).unwrap();
+                let envelopes = pe.certificates().unwrap();
+                assert_eq!(envelopes.len(), 1, "{name}: one signature");
+                let parsed = crate::parse::SignedData::parse_inner(envelopes[0]).unwrap();
+                assert!(
+                    parsed.revocation_choices_der().is_empty(),
+                    "{name}: CRLs in the CMS"
+                );
+                let sd = cms::SignedData::parse(envelopes[0]).unwrap();
+                assert!(
+                    sd.unverified_certificate_choices.is_empty(),
+                    "{name}: certificate choices that are not X.509 certificates"
+                );
+                // Each signer verifies under one of the certificates checked
+                // below and carries no timestamp or nested signature.
+                assert_eq!(sd.signers.len(), 1, "{name}: one SignerInfo");
+                for node in &sd.signers {
+                    let signer = sd.verify(*node, false).unwrap();
+                    assert!(signer.unsigned.is_empty(), "{name}: unsigned attributes");
+                }
+                sd.certs
+            }
+            Some("crl") => {
+                let crl = CertificateList::from_der(&bytes).unwrap();
+                let signer = signer_of(
+                    &name,
+                    &crl.signature_algorithm.oid,
+                    &crl.tbs_cert_list.to_der().unwrap(),
+                    crl.signature.as_bytes().unwrap(),
+                );
+                found.insert(
+                    signer.unwrap_or_else(|| panic!("{name} is not signed by a key `key` built")),
+                );
+                crls_checked += 1;
+                continue;
+            }
+            other => panic!("{name}: no key check for {other:?} files"),
+        };
+        for cert in certificates {
+            let subject = &cert.tbs_certificate.subject;
+            let spki = &cert.tbs_certificate.subject_public_key_info;
+            // The point decoded, so a recorded key in compressed form still
+            // matches, under the recorded keys' algorithm and curve.
+            let held =
+                p256::ecdsa::VerifyingKey::from_sec1_bytes(spki.subject_public_key.raw_bytes())
+                    .ok()
+                    .and_then(|held| {
+                        recorded.iter().position(|(key, recorded)| {
+                            *key == held && recorded.algorithm == spki.algorithm
+                        })
+                    });
+            found.insert(
+                held.unwrap_or_else(|| panic!("{name}: {subject} holds a key `key` did not build")),
+            );
+            let signer = signer_of(
+                &format!("{name}: {subject}"),
+                &cert.signature_algorithm.oid,
+                &cert.tbs_certificate.to_der().unwrap(),
+                cert.signature.as_bytes().unwrap(),
+            );
+            found.insert(
+                signer.unwrap_or_else(|| {
+                    panic!("{name}: {subject} is not signed by a key `key` built")
+                }),
+            );
+            certificates_checked += 1;
+        }
+    }
+    assert!(certificates_checked > 0, "no certificate checked");
+    assert!(crls_checked > 0, "no CRL checked");
+    let unfound: Vec<u8> = keys
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !found.contains(index))
+        .map(|(_, byte)| *byte)
+        .collect();
+    assert_eq!(unfound, Vec::<u8>::new(), "keys built that no file uses");
+}
+
+/// The comparison rejects a provenance that leaves out or adds a key, and an
+/// attributed artifact that states none, however it names the generator.
+#[test]
+fn a_provenance_that_misstates_the_path_generator_keys_is_found() {
+    let stated = |keys: &[u8]| {
+        serde_json::json!({ "artifacts": [{
+            "file": "path-root.der",
+            "provenance": {
+                "generator": GENERATOR,
+                "keys": keys_provenance(&keys.iter().copied().collect()),
+            },
+        }] })
+    };
+    let used = [40, 47].into();
+    assert_eq!(
+        keys_stated(&stated(&[40, 47]), &used),
+        [("path-root.der", true)]
+    );
+    assert_eq!(
+        keys_stated(&stated(&[40]), &used),
+        [("path-root.der", false)]
+    );
+    assert_eq!(
+        keys_stated(&stated(&[40, 47, 48]), &used),
+        [("path-root.der", false)]
+    );
+    let unstated = serde_json::json!({ "artifacts": [
+        { "file": "a.exe", "generator": GENERATOR },
+        { "file": "b.exe", "generator": format!("{GENERATOR} (a note)") },
+        { "file": "c.exe", "provenance": { "generator": GENERATOR } },
+        { "file": "d.exe", "generator": "g::other" },
+    ] });
+    assert_eq!(
+        keys_stated(&unstated, &used),
+        [("a.exe", false), ("b.exe", false), ("c.exe", false)]
+    );
 }
 
 fn committed(name: &str) -> Vec<u8> {

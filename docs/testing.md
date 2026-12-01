@@ -338,6 +338,20 @@ path generator's other `crl-` files share their prefix with other generators
 and are guarded only by their attribution.
 These generators are deterministic (fixed keys, RFC 6979 ECDSA), so a change to
 one fails its test until the fixtures are regenerated and reviewed.
+`the_manifest_states_exactly_the_keys_the_path_generator_uses` records the keys
+`regenerate_path_fixtures` builds and requires the `keys` provenance of each
+artifact attributed to it, found as the comparison above finds them, to list
+exactly those, so a key added or dropped fails until the manifest, and the
+list the test pins, say so. The text is `keys_provenance`'s, word for word, and
+the failure prints it. The
+list is the generator's whole set, not each file's, since the generator reuses
+its keys across files. `every_path_certificate_and_crl_uses_recorded_keys`
+keeps every key it uses recorded: each certificate it writes holds a recorded
+key, each certificate and CRL is signed by one, each PE's one signature
+verifies under such a certificate with no unsigned attribute or CRL beside it,
+and every recorded key is found this way. Of the other generators, only the RDP
+EKU-retry fixtures' manifest entries name a key constant, unchecked
+(TEST-T023).
 
 ### Manifest consistency
 
