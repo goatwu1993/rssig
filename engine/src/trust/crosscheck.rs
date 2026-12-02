@@ -11,7 +11,7 @@
 //! It never changes a result: the unbudgeted algorithms are used so budgets
 //! are not charged, and nothing is logged.
 use super::path::AcceptedPath;
-use super::{ChosenCrl, LoadedCrl, same_name_different_keys};
+use super::{ChosenCrl, LoadedCrl, lists_releasing, same_name_different_keys};
 use crate::crypto::ALGORITHMS;
 use alloc::vec::Vec;
 use core::time::Duration;
@@ -57,11 +57,17 @@ pub(super) fn confirm(
     // webpki is asked to allow an unknown status, so every certificate whose
     // CRL it can find is still checked (serial, signature, scope, expiry).
     let issuers = core::iter::once(leaf.issuer()).chain(intermediates.iter().map(|c| c.issuer()));
-    let lenient = chosen.iter().zip(issuers).any(|(choice, issuer)| {
-        crls[choice.index].webpki.as_ref().map_or(true, |crl| {
-            webpki::CertRevocationList::from(crl.clone()).issuer() != issuer
+    let matched: Vec<bool> = chosen
+        .iter()
+        .zip(issuers)
+        .map(|(choice, issuer)| {
+            crls[choice.index]
+                .webpki
+                .as_ref()
+                .is_ok_and(|crl| webpki::CertRevocationList::from(crl.clone()).issuer() == issuer)
         })
-    });
+        .collect();
+    let lenient = matched.iter().any(|&matched| !matched);
     // webpki picks a CRL by issuer name alone. On a self-issued key rollover
     // whose CRLs each name their issuer's key (two issuers of one name with
     // different keys), rssig gives each certificate its own key's CRL; webpki
@@ -123,6 +129,38 @@ pub(super) fn confirm(
         Some(options),
         None,
     );
+    // webpki revokes on any entry for the serial; rssig releases a listing
+    // whose entries are all removeFromCRL when its CRL alone decides
+    // (CRL-016, CRL-T078). Read from the CRL data, not from `rejects`: on a
+    // path where a chosen CRL lists its certificate that way, webpki cannot
+    // judge the path. Where it finds that CRL for a certificate it checks
+    // (by exact issuer bytes; with a key rollover, the signer alone), it must
+    // see the listing, so serial lookup is still checked. The rest of such a
+    // path is not cross-checked (TEST-T033).
+    let released: Vec<bool> = chosen
+        .iter()
+        .zip(core::iter::once(signer).chain(path.intermediates.iter()))
+        .map(|(choice, der)| {
+            let certificate = <x509_cert::Certificate as ::der::Decode>::from_der(der)
+                .expect("a path certificate");
+            let serial = certificate.tbs_certificate.serial_number.as_bytes();
+            let crl = &crls[choice.index];
+            lists_releasing(&crl.tbs, serial)
+        })
+        .collect();
+    if released.iter().any(|&released| released) {
+        let seen =
+            (0..released.len()).any(|at| released[at] && matched[at] && (!key_rollover || at == 0));
+        if seen {
+            assert!(
+                matches!(confirmed, Err(webpki::Error::CertRevoked)),
+                "CRL-T011 revocation cross-check: webpki did not see a removeFromCRL listing, \
+                 returned {:?}",
+                confirmed.err(),
+            );
+        }
+        return;
+    }
     // When lenient, webpki accepting a path rssig rejects proves nothing: the
     // rejection may be for the certificate webpki found no CRL for. Every
     // other outcome is still compared.

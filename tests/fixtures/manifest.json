@@ -11324,6 +11324,85 @@
       ]
     },
     {
+      "file": "crl-root-remove-from-crl.crl",
+      "sha256": "5aafa75931dd33eb5fcc1e766ff216b4c13b0f86bf77c497b6d9e76da7120e81",
+      "bytes": 223,
+      "description": "CRL-T078: Correctly signed, current root CRL (thisUpdate 50 seconds before the pinned time, newer than good.crl and revoked.crl; nextUpdate 1000 after) whose one entry lists serial 2, the test signer, with a non-critical reasonCode removeFromCRL (8). Alone it releases the signer, as OpenSSL and Bouncy Castle do; beside another usable CRL its listing still revokes (CRL-T022). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-remove-from-crl-listing-alone-releases",
+        "crl-016-remove-from-crl-listing-beside-revoking-crl-revokes",
+        "crl-016-remove-from-crl-listing-beside-good-crl-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-issuer-case-space-remove-from-crl.crl",
+      "sha256": "6931d4a7fd0d978780d3ff46e27773eb0aa3c33501a00d54d6c354abc4982af6",
+      "bytes": 228,
+      "description": "CRL-T078: crl-root-remove-from-crl.crl's content under the root's name in another case and spacing (UTF8String \"  RSSIG   Test  Root \"), signed by the root: CRL-041 matches it to the signer's issuer, webpki (exact bytes) does not. Alone it releases the signer, listed with reasonCode removeFromCRL (8). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-remove-from-crl-listing-in-a-crl-named-another-way-alone-releases"
+      ]
+    },
+    {
+      "file": "crl-root-remove-from-crl-other-serial-revoked.crl",
+      "sha256": "804f5c496fcbbec3f5ba8084d73da7c5c1c65888551cf87c0af47d899ef193d0",
+      "bytes": 244,
+      "description": "CRL-T078: The same root CRL listing serial 2, the test signer, with no reason code, and serial 3 with reasonCode removeFromCRL (8): an entry for another serial releases nothing, so alone it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-remove-from-crl-entry-for-another-serial-releases-nothing"
+      ]
+    },
+    {
+      "file": "crl-root-remove-from-crl-critical.crl",
+      "sha256": "7de7203140fcfbafab0817c938019a42e6b5ed402ff4d8d6d4c9b87f743af682",
+      "bytes": 225,
+      "description": "CRL-T078: crl-root-remove-from-crl.crl with its entry's reasonCode removeFromCRL (8) marked critical. OpenSSL fails a CRL with a critical entry extension (other than certificateIssuer), so the entry does not release the signer: alone it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-remove-from-crl-listing-marked-critical-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-remove-from-crl-beside-critical-entry.crl",
+      "sha256": "dfc834395090ad984aa672fbeb463a62911107ce4cceebbb01678a1036a6dc78",
+      "bytes": 277,
+      "description": "CRL-T078: crl-root-remove-from-crl.crl's entry for serial 2 (the test signer, non-critical reasonCode removeFromCRL) beside an entry for serial 3 carrying a critical invalidityDate, which webpki accepts. OpenSSL fails a CRL with any critical entry extension but certificateIssuer, so the signer is not released: alone it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-remove-from-crl-listing-beside-a-critical-entry-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-no-next-update-remove-from-crl.crl",
+      "sha256": "faa51d1b63f39b15b1e6a8a63acafa6b113f0266eb85009fa3ffa1222e01ff05",
+      "bytes": 205,
+      "description": "CRL-T078: Correctly signed root CRL without nextUpdate (thisUpdate 50 seconds before the pinned time) listing serial 2, the test signer, with a non-critical reasonCode removeFromCRL (8). The listing releases (CRL-016), so alone the missing nextUpdate is reported: invalid_crl (missing_next_update), CRL-028. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-028-no-next-update-crl-remove-from-crl-listing-alone-is-invalid"
+      ]
+    },
+    {
+      "file": "crl-root-no-next-update-remove-from-crl-critical.crl",
+      "sha256": "5843f58b6b6b2e1514e6e0cc43951730d83ffedf5fb130b29ad87b21d82fc222",
+      "bytes": 207,
+      "description": "CRL-T078: The same with the reasonCode marked critical: the listing does not release (OpenSSL fails such a CRL), so alone it revokes (CRL-028). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-028-no-next-update-crl-critical-remove-from-crl-listing-alone-revokes"
+      ]
+    },
+    {
       "file": "crl-root-idp-user-certs-revoked.crl",
       "sha256": "67bd57d7c7775f5bcd06d256e4b7eac5068304fa3aa8e7d7b64bd427d483485f",
       "bytes": 226,

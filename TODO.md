@@ -302,7 +302,9 @@ they pin or what they check, never after a task.
   unhandled-critical for any critical entry extension but certificateIssuer
   (`x_crl.c:198-201`); Bouncy Castle rejects only the certificate's own entry
   with an unsupported critical extension (`checkCRLEntryCriticalExtensions`).
-  Found in the review of PR #130.
+  Found in the review of PR #130. CRL-016's removeFromCRL release (PR #150) does not apply in a CRL with a critical
+  entry extension (`lists_releasing`): the CRL is still used and its listing revokes. The answer here must keep CRL-016
+  consistent with it.
 - [ ] **CRL-T068** fix: Reject a CRL that repeats an extension.
   webpki rejects a repeated issuingDistributionPoint but reads a repeated
   cRLNumber or authorityKeyIdentifier without complaint, so rssig uses such a
@@ -384,6 +386,10 @@ they pin or what they check, never after a task.
   `crl_rejection_reason` and the webpki errors `webpki_revocation_error`
   takes its message from. PATH-T029 cannot make webpki dev-only while rssig's
   CRL rules read them; no behavior change.
+- [ ] **CRL-T085** feat: Report a certificate released by removeFromCRL in the revocation report.
+  A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-016) with revocation status
+  `good`; the release is visible only in a warn log line and in the CRL entry's raw extension bytes. Add a typed field
+  (spec case and serialized-field assertions first). Found in the review of PR #150.
 
 ### POLICY
 
@@ -395,9 +401,7 @@ they pin or what they check, never after a task.
   Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1847`, `:2319-2320` and bc-java e03fee0b
   `RFC3280CertPathUtilities.java:577-583`, `:1716-1718` agree): treat it like a failing CRL naming another key, so another
   CRL or a source can decide. Accepts more. From CRL-T006.
-- [ ] **CRL-T078** fix: Release a certificate listed with reason removeFromCRL when that CRL alone decides.
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation): release it, as OpenSSL (`x509_vfy.c:2345-2346`, measured) and Bouncy Castle
-  (`RFC3280CertPathUtilities.java:1706-1708`) do. Accepts more; rssig treats it as revoked today (`trust.rs` `lists`).
+- [x] **CRL-T078** fix: Release a certificate listed with reason removeFromCRL when that CRL alone decides. Done ([PR #150](https://github.com/goatwu1993/rssig/pull/150)); [CRL-016](docs/crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides).
 - [ ] **CRL-T079** feat: Add delta-CRL support following RFC 5280 section 6.3.3.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
   preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry.
@@ -566,6 +570,13 @@ they pin or what they check, never after a task.
   never under `all`, `all` cases never under `any`). Add those passes, and a self-test of
   `scripts/verdict-report.sh`'s fallback and skip paths.
   Found in the review of PR #149.
+- [ ] **TEST-T033** test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases.
+  The test-only webpki cross-check (CRL-T011, `engine/src/trust/crosscheck.rs`) stops at a path whose chosen CRL
+  releases a certificate (CRL-016), after checking that webpki sees the listing; the other certificates' CRLs on that
+  path are not compared. Re-run webpki without the releasing CRLs, unknown status allowed, and add an intermediate-path
+  fixture whose signer is released so the re-run executes. Also skip its `CertRevoked` assertion where webpki may pick
+  another CRL of the same issuer name first (an ambiguous-key rollover path, which rssig rejects), with a fixture for it.
+  Found in the review of PR #150.
 
 ### BUILD
 

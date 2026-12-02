@@ -589,22 +589,35 @@ struct PathState {
 }
 
 impl PathState {
-    /// Once, for the accepted path only: a listing that was set aside is
-    /// never dropped silently.
+    /// Once, for the accepted path only: a listing that did not count, or
+    /// that removeFromCRL released, is never dropped silently.
     fn warn_ignored_listings(&self, budget: &Budget) {
         for evidence in self
             .outcomes
             .iter()
-            .filter(|o| Some(o.path) == self.accepted_path && o.ignored_listings > 0)
+            .filter(|o| Some(o.path) == self.accepted_path)
         {
-            budget.log.warn(
-                Stage::Revocation,
-                format_args!(
-                    "certificate {} is listed by {} authenticated CRL(s) that do not \
-                     decide (not current, superseded or out of scope); not counted",
-                    evidence.sha256, evidence.ignored_listings
-                ),
-            );
+            if evidence.released {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is listed only with reasonCode removeFromCRL by the \
+                         only usable CRL (byte-identical copies count as one), which \
+                         releases it; not revoked",
+                        evidence.sha256
+                    ),
+                );
+            }
+            if evidence.ignored_listings > 0 {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is listed by {} authenticated CRL(s) that do not \
+                         decide (not current, superseded or out of scope); not counted",
+                        evidence.sha256, evidence.ignored_listings
+                    ),
+                );
+            }
         }
     }
 }
@@ -1698,6 +1711,9 @@ struct CertificateEvidence {
     /// Authenticated CRLs that list the certificate but did not count: not
     /// current, older than the deciding CRL, or not covering it.
     ignored_listings: usize,
+    /// Whether the deciding CRL listed the certificate only with reasonCode
+    /// removeFromCRL and released it (CRL-016).
+    released: bool,
     sha256: String,
     der: Vec<u8>,
     outcome: Outcome,
@@ -1739,9 +1755,16 @@ fn evaluate_crls(
         .get::<x509_cert::ext::pkix::CrlDistributionPoints>()
         .is_err();
     let mut usable = None;
+    // Every usable CRL: the deciding one releases a removeFromCRL listing
+    // only when no other is usable (CRL-016, CRL-T022).
+    let mut usable_crls: Vec<usize> = Vec::new();
     // Each with its thisUpdate: the newest usable CRL decides, and a listing
     // counts only from a CRL at least as new.
     let mut authenticated_listing: Option<(usize, u64)> = None;
+    // Every listing that would count beside a usable CRL (current and
+    // covering), with its CRL's thisUpdate: compared with the deciding CRL
+    // once it is known, whatever the order of the CRLs.
+    let mut counting_listings: Vec<(usize, u64)> = Vec::new();
     // Authenticated CRLs that list the serial, whether or not they count:
     // one that does not is logged, never dropped silently.
     let mut listings: Vec<usize> = Vec::new();
@@ -1871,7 +1894,7 @@ fn evaluate_crls(
         // A complete CRL from an issuer with cRLSign is usable (below)
         // unless it lacks nextUpdate, so one recorded here and used when no
         // CRL is usable has that as its sole defect. Its listing then
-        // revokes alone, unless the entry is removeFromCRL.
+        // revokes alone, unless the listing releases (CRL-016).
         if complete
             && crl.tbs.next_update.is_none()
             && lists_revoking(&crl.tbs, serial)
@@ -1881,15 +1904,16 @@ fn evaluate_crls(
         }
         // Beside a usable CRL, any authenticated, current, covering listing
         // counts, whatever else is wrong with its CRL: rejecting is the safe
-        // side (decided in PR #60). Alone, a CRL without nextUpdate revokes
-        // only under webpki's other rules and CRL-052 (above), since the
+        // side (decided in PR #60), a removeFromCRL entry included (CRL-T022).
+        // Only the usable CRL that alone decides releases such an entry
+        // (below, CRL-016). Alone, a CRL without nextUpdate revokes only
+        // under webpki's other rules and CRL-052 (above), since the
         // alternative is a CRL failure that also rejects.
-        if current
-            && covers
-            && lists
-            && authenticated_listing.is_none_or(|(_, newest)| this_update > newest)
-        {
-            authenticated_listing = Some((index, this_update));
+        if current && covers && lists {
+            counting_listings.push((index, this_update));
+            if authenticated_listing.is_none_or(|(_, newest)| this_update > newest) {
+                authenticated_listing = Some((index, this_update));
+            }
         }
         // An issuer without cRLSign signs no usable CRL, whatever else is
         // wrong with this one: recorded first, so that the certificate is
@@ -2017,6 +2041,7 @@ fn evaluate_crls(
             // The newest usable CRL decides, as OpenSSL prefers the latest
             // lastUpdate among equally good CRLs.
             Some(true) if next_update.is_some() => {
+                usable_crls.push(index);
                 if usable.is_none_or(|(_, newest): (usize, u64)| this_update > newest) {
                     usable = Some((index, this_update));
                 }
@@ -2056,14 +2081,39 @@ fn evaluate_crls(
             }),
         }
     }
+    let mut released = false;
     let outcome = match (usable, authenticated_listing) {
         // A current authoritative CRL makes the status known; a listing in
         // a current CRL authenticated by this issuer key that covers the
         // certificate then revokes, unless the deciding CRL is newer: a
-        // superseded CRL's entry may be a hold that was since released.
-        (Some((_, decided)), Some((listing, listed))) if listed >= decided => Outcome::Revoked(
-            webpki_revocation_error(&sha256, webpki::Error::CertRevoked).detail(CRL_INDEX, listing),
-        ),
+        // superseded CRL's entry may be a hold that was since released. The
+        // one exception: the deciding CRL alone lists the certificate, only
+        // with removeFromCRL, and no other CRL is usable (CRL-016).
+        (Some((index, decided)), Some((listing, listed))) if listed >= decided => {
+            let other = |j: usize| crls[j].bytes != crls[index].bytes;
+            let alone = !usable_crls.iter().any(|&j| other(j))
+                && !counting_listings
+                    .iter()
+                    .any(|&(j, listed)| other(j) && listed >= decided);
+            if alone && lists_releasing(&crls[index].tbs, serial) {
+                released = true;
+                Outcome::Good(index)
+            } else {
+                // The newest counting listing that revokes is named, if
+                // any: beside it, a removeFromCRL listing is not the cause.
+                let revoking = counting_listings
+                    .iter()
+                    .filter(|&&(j, listed)| {
+                        listed >= decided && lists_revoking(&crls[j].tbs, serial)
+                    })
+                    .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(j)))
+                    .map_or(listing, |&(j, _)| j);
+                Outcome::Revoked(
+                    webpki_revocation_error(&sha256, webpki::Error::CertRevoked)
+                        .detail(CRL_INDEX, revoking),
+                )
+            }
+        }
         (Some((index, _)), _) => Outcome::Good(index),
         // Without one, a listing revokes only from a CRL whose sole defect
         // is a missing nextUpdate; otherwise the status is unknown, even if
@@ -2080,15 +2130,20 @@ fn evaluate_crls(
             _ => Outcome::Missing(failure),
         },
     };
-    // With a good status, every listing was set aside.
+    // With a good status, no listing counted; the deciding CRL's own is
+    // reported apart when it released the certificate.
     let ignored_listings = match outcome {
-        Outcome::Good(_) => listings.len(),
+        Outcome::Good(index) => listings
+            .iter()
+            .filter(|&&j| !(released && crls[j].bytes == crls[index].bytes))
+            .count(),
         _ => 0,
     };
     Some(CertificateEvidence {
         path: 0,
         path_viable: true,
         ignored_listings,
+        released,
         sha256,
         der,
         outcome,
@@ -2730,26 +2785,54 @@ fn stand_in_verdict(
     )
 }
 
-/// Whether the CRL lists `serial` with an entry that revokes: as OpenSSL
-/// (`cert_crl`) and Bouncy Castle (step k), which agree, an entry with
-/// reasonCode removeFromCRL (8) releases the certificate; webpki and
-/// BoringSSL revoke on any entry.
-fn lists_revoking(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
-    // Any entry for the serial that revokes counts, as the listing does.
-    tbs.revoked_certificates
-        .iter()
-        .flatten()
+/// reasonCode (2.5.29.21): compared as an OID, without allocating.
+const REASON_CODE: ::der::asn1::ObjectIdentifier =
+    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21");
+
+/// Whether the CRL lists `serial` and its listing releases the certificate
+/// rather than revoking it: every entry for the serial carries reasonCode
+/// removeFromCRL (8), as OpenSSL (`cert_crl`) and Bouncy Castle (step k)
+/// agree, and no entry of the CRL carries a critical extension. OpenSSL
+/// fails a CRL with a critical entry extension as unhandled (3a3f1356
+/// `x_crl.c:198-201`, then `cert_crl`) unless it is certificateIssuer, which
+/// it matches per entry and rssig does not (CRL-T076); Bouncy Castle checks
+/// only the matched entry. Failing closed, the listing then revokes. webpki and
+/// BoringSSL revoke on any entry. Used where a usable CRL decides alone
+/// (CRL-016) or a CRL lacks only nextUpdate (CRL-028), and by the test-only
+/// cross-check.
+fn lists_releasing(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
+    let entries = || tbs.revoked_certificates.iter().flatten();
+    let critical = entries().any(|entry| {
+        entry
+            .crl_entry_extensions
+            .iter()
+            .flatten()
+            .any(|e| e.critical)
+    });
+    let mut listed = entries()
         .filter(|r| r.serial_number.as_bytes() == serial)
-        .any(|entry| {
-            // reasonCode (2.5.29.21): compared as an OID, without allocating.
-            const REASON_CODE: ::der::asn1::ObjectIdentifier =
-                ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21");
-            !entry
+        .peekable();
+    !critical
+        && listed.peek().is_some()
+        && listed.all(|entry| {
+            entry
                 .crl_entry_extensions
                 .iter()
                 .flatten()
                 .any(|e| e.extn_id == REASON_CODE && e.extn_value.as_bytes() == [0x0a, 1, 8])
         })
+}
+
+/// Whether the CRL lists `serial` and its listing revokes: every listing
+/// that does not release (`lists_releasing`). Used for a CRL lacking only
+/// nextUpdate (CRL-028), and to name the CRL whose listing revokes when a
+/// release does not apply (CRL-016).
+fn lists_revoking(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
+    tbs.revoked_certificates
+        .iter()
+        .flatten()
+        .any(|r| r.serial_number.as_bytes() == serial)
+        && !lists_releasing(tbs, serial)
 }
 
 fn has_extension(cert: &Certificate, oid: &str) -> bool {
@@ -2795,6 +2878,7 @@ mod revocation_reporting {
             path,
             path_viable: true,
             ignored_listings: 0,
+            released: false,
             sha256: sha.into(),
             der,
             outcome,
@@ -2841,6 +2925,158 @@ mod revocation_reporting {
         assert_eq!(limit.message, "the builder's report");
         let finished = reported(Decisive::Builder);
         assert_eq!(finished.code, ErrorCode::RevocationUnknown);
+    }
+
+    /// CRL-016 (CRL-T078): a usable CRL whose entries for the certificate are
+    /// all removeFromCRL releases it when no other CRL is usable and no other
+    /// listing counts, whatever the order of the CRLs; any revoking entry for
+    /// the serial, another usable CRL, or a counting listing elsewhere keeps
+    /// it revoked (CRL-T022).
+    #[test]
+    fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        const REMOVED: &[u8] = include_bytes!("../../tests/fixtures/crl-root-remove-from-crl.crl");
+        let removed = || LoadedCrl::load(REMOVED).unwrap();
+        let good = |crls: &[LoadedCrl]| matches!(evaluated(&cert, true, crls), Outcome::Good(0));
+        let revoked =
+            |crls: &[LoadedCrl]| matches!(evaluated(&cert, true, crls), Outcome::Revoked(_));
+        // The fixtures' ages, which the cases below rest on.
+        let this_update = |crl: &LoadedCrl| crl.tbs.this_update.to_unix_duration();
+        let listing = LoadedCrl::load(REVOKING).unwrap();
+        assert_eq!(this_update(&removed()), this_update(&listing));
+        assert!(listing.tbs.next_update.is_none());
+        assert!(good(&[removed()]));
+        // The same CRL loaded twice is not another CRL.
+        assert!(good(&[removed(), removed()]));
+        // A reason other than removeFromCRL revokes.
+        let held = edited(REMOVED, |crl| {
+            crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 6])]);
+        });
+        assert!(revoked(&[held]));
+        // A critical extension on the entry, the reasonCode itself or
+        // another, keeps it revoking: OpenSSL fails such a CRL.
+        let critical = edited(REMOVED, |crl| {
+            crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 8])]);
+        });
+        assert!(revoked(&[critical]));
+        let invalidity = edited(REMOVED, |crl| {
+            crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0]
+                .crl_entry_extensions
+                .as_mut()
+                .unwrap()
+                .push(crl_extension(
+                    "2.5.29.24",
+                    true,
+                    &[
+                        0x18, 15, b'2', b'0', b'2', b'7', b'0', b'1', b'0', b'1', b'0', b'0', b'0',
+                        b'0', b'0', b'0', b'Z',
+                    ],
+                ));
+        });
+        assert!(revoked(&[invalidity]));
+        // Any critical entry extension blocks a release, certificateIssuer
+        // included: rssig matches entries by serial alone (CRL-T076).
+        let mut issuer_entry = tbs(REMOVED);
+        let entries = issuer_entry.revoked_certificates.as_mut().unwrap();
+        let mut other = entries[0].clone();
+        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.29", true, &[0x30, 0])]);
+        entries.insert(0, other);
+        let serial = cert.tbs_certificate.serial_number.as_bytes();
+        assert!(lists_releasing(&tbs(REMOVED), serial));
+        assert!(!lists_releasing(&issuer_entry, serial));
+        assert!(lists_revoking(&issuer_entry, serial));
+        // So does a critical extension on another serial's entry: OpenSSL
+        // fails the whole CRL.
+        let beside_critical = edited(REMOVED, |crl| {
+            let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+            let mut other = entries[0].clone();
+            other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+            other.crl_entry_extensions = Some(vec![crl_extension(
+                "2.5.29.24",
+                true,
+                &[
+                    0x18, 15, b'2', b'0', b'2', b'7', b'0', b'1', b'0', b'1', b'0', b'0', b'0',
+                    b'0', b'0', b'0', b'Z',
+                ],
+            )]);
+            entries.push(other);
+        });
+        assert!(revoked(&[beside_critical]));
+        // A second entry for the serial that revokes counts.
+        let twice = edited(REMOVED, |crl| {
+            let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+            let mut plain = entries[0].clone();
+            plain.crl_entry_extensions = None;
+            entries.push(plain);
+        });
+        assert!(revoked(&[twice]));
+        // A listing as new in a CRL lacking only nextUpdate counts beside it
+        // (CRL-004), in either order.
+        assert!(revoked(&[removed(), LoadedCrl::load(REVOKING).unwrap()]));
+        assert!(revoked(&[LoadedCrl::load(REVOKING).unwrap(), removed()]));
+        // An older one is superseded (CRL-016): the removeFromCRL CRL decides.
+        let older = || edited(REVOKING, |crl| crl.tbs_cert_list.this_update = at(AT - 80));
+        assert!(good(&[removed(), older()]));
+        assert!(matches!(
+            evaluated(&cert, true, &[older(), removed()]),
+            Outcome::Good(1)
+        ));
+        // Another usable CRL, listing the certificate or not, keeps the
+        // listing counting (CRL-T022).
+        for beside in [
+            include_bytes!("../../tests/fixtures/good.crl").as_slice(),
+            include_bytes!("../../tests/fixtures/revoked.crl").as_slice(),
+        ] {
+            assert!(revoked(&[removed(), LoadedCrl::load(beside).unwrap()]));
+            assert!(revoked(&[LoadedCrl::load(beside).unwrap(), removed()]));
+        }
+        // The error names the newest counting listing, preferring one that
+        // revokes to a removeFromCRL one as new, in either order.
+        let named = |crls: &[LoadedCrl]| match evaluated(&cert, true, crls) {
+            Outcome::Revoked(error) => error.details[CRL_INDEX].as_u64(),
+            _ => None,
+        };
+        let as_new = || LoadedCrl::load(REVOKING).unwrap();
+        assert_eq!(named(&[removed(), as_new()]), Some(1));
+        assert_eq!(named(&[as_new(), removed()]), Some(0));
+        // A critical removeFromCRL listing as new revokes, so it is named.
+        let critical_as_new = || {
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                    Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 8])]);
+            })
+        };
+        assert_eq!(named(&[removed(), critical_as_new()]), Some(1));
+        assert_eq!(named(&[critical_as_new(), removed()]), Some(0));
+        // An older usable CRL's listing is superseded (CRL-016), so the
+        // removeFromCRL listing, counting beside it, is the cause.
+        let older = || LoadedCrl::load(include_bytes!("../../tests/fixtures/revoked.crl")).unwrap();
+        assert_eq!(named(&[removed(), older()]), Some(0));
+        assert_eq!(named(&[older(), removed()]), Some(1));
+        // A newer usable CRL decides on its own (CRL-016): good when it
+        // leaves the certificate out, revoked when it lists it.
+        let newer = |base: &[u8]| edited(base, |crl| crl.tbs_cert_list.this_update = at(AT - 10));
+        assert!(matches!(
+            evaluated(
+                &cert,
+                true,
+                &[
+                    removed(),
+                    newer(include_bytes!("../../tests/fixtures/good.crl"))
+                ]
+            ),
+            Outcome::Good(1)
+        ));
+        assert!(revoked(&[
+            removed(),
+            newer(include_bytes!("../../tests/fixtures/revoked.crl"))
+        ]));
+        // An unusable CRL beside it is not used (CRL-012).
+        let expired = LoadedCrl::load(include_bytes!("../../tests/fixtures/expired.crl")).unwrap();
+        assert!(good(&[removed(), expired]));
     }
 
     /// A CRL lacking only nextUpdate revokes under webpki's other rules and
@@ -3432,6 +3668,36 @@ mod revocation_reporting {
             unusable(&released),
             (UNUSABLE, "missing_next_update".into())
         );
+        // A critical removeFromCRL, or a critical extension on another
+        // entry, does not release (CRL-016): the listing revokes.
+        let critical = alone(&|crl| {
+            crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 8])]);
+        });
+        assert!(matches!(critical, Outcome::Revoked(_)));
+        let beside_critical = alone(&|crl| {
+            let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+            entries[0].crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 8])]);
+            let mut other = entries[0].clone();
+            other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+            other.crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 1])]);
+            entries.push(other);
+        });
+        assert!(matches!(beside_critical, Outcome::Revoked(_)));
+        // Beside another CRL lacking only nextUpdate, as new and revoking,
+        // the released listing does not stop the revocation, in either order.
+        let releasing = || {
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                    Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 8])]);
+            })
+        };
+        let revoking = || LoadedCrl::load(REVOKING).unwrap();
+        for crls in [[releasing(), revoking()], [revoking(), releasing()]] {
+            assert!(matches!(evaluated(&cert, true, &crls), Outcome::Revoked(_)));
+        }
         // Not yet valid.
         let early = alone(&|crl| crl.tbs_cert_list.this_update = at(AT + 100));
         assert_eq!(

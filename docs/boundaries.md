@@ -66,7 +66,17 @@ extension, including a cRLNumber that webpki would accept, makes it unusable
 ([CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable));
 Bouncy Castle also rejects a critical authorityKeyIdentifier (CRL-T066). A
 CRL entry may mark reasonCode and invalidityDate critical, which OpenSSL
-rejects (CRL-T067).
+rejects (CRL-T067). A listing whose every entry for the certificate has reasonCode
+removeFromCRL makes the certificate's revocation status good only in a usable
+CRL that alone decides and has no critical entry extension, although RFC 5280
+section 5.3.1 allows that reason only in a delta CRL. Beside another usable CRL
+no newer than it, the listing still revokes, where OpenSSL and Bouncy Castle,
+which read one CRL, would release it beside a CRL that does not list the
+certificate, with no critical entry extension in either
+([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+When no CRL is usable, a listing in a CRL lacking only nextUpdate releases the
+same way, though another such CRL's revoking listing at least as new still
+revokes (CRL-028).
 A leaf or intermediate whose basicConstraints, keyUsage, extKeyUsage,
 subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
 authorityKeyIdentifier does not decode fails the path
