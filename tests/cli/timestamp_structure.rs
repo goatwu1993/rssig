@@ -119,13 +119,149 @@ fn tsa_accuracy_unknown() {
     assert_eq!(error["stage"], "timestamp");
 }
 
+/// TSA-006: a `tsa` name the TSA certificate does not carry is
+/// `invalid_timestamp`, with the name and the certificate in the details.
+fn expect_tsa_name_mismatch(fixture: &str, tsa_name: &str) {
+    let output = run_fixture(fixture, TRUSTED);
+    assert_eq!(output.exit_code, 1, "{fixture}");
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_timestamp", "{fixture}");
+    assert_eq!(error["stage"], "timestamp", "{fixture}");
+    assert_eq!(error["details"]["reason"], "tsa_name_mismatch", "{fixture}");
+    assert_eq!(error["details"]["tsa_name"], tsa_name, "{fixture}");
+    assert_eq!(
+        error["details"]["certificate"]["subject"]["display"], "CN=rssig test TSA",
+        "{fixture}"
+    );
+}
+
+/// The hex DER of a short TLV whose body is `body` in hex.
+fn tlv_hex(tag: u8, body: &str) -> String {
+    assert!(body.len() / 2 < 128, "short form only");
+    format!("{tag:02x}{:02x}{body}", body.len() / 2)
+}
+
+/// The hex DER of a dNSName GeneralName.
+fn dns_name(name: &str) -> String {
+    tlv_hex(0x82, &hex(name.as_bytes()))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 #[test]
 fn tsa_tsa() {
-    let output = run_fixture("tsa-tsa.exe", TRUSTED);
+    // A dNSName, and the TSA certificate has no subjectAltName.
+    expect_tsa_name_mismatch("tsa-tsa.exe", &dns_name("tsa.example.invalid"));
+}
+
+#[test]
+fn tsa_name_mismatch() {
+    // A directoryName ([4] EXPLICIT Name) naming another TSA: SEQUENCE {
+    // SET { SEQUENCE { commonName, UTF8String "rssig other TSA" } } }.
+    let attribute = tlv_hex(
+        0x30,
+        &(tlv_hex(0x06, "550403") + &tlv_hex(0x0c, &hex(b"rssig other TSA"))),
+    );
+    let name = tlv_hex(0xa4, &tlv_hex(0x30, &tlv_hex(0x31, &attribute)));
+    expect_tsa_name_mismatch("tsa-name-mismatch.exe", &name);
+}
+
+/// TSA-006 needs no trust: integrity-only verification matches the name too.
+#[test]
+fn tsa_name_mismatch_integrity_only() {
+    let output = run_fixture("tsa-name-mismatch.exe", INTEGRITY);
     assert_eq!(output.exit_code, 1);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_timestamp");
-    assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["details"]["reason"], "tsa_name_mismatch");
+    let output = run_fixture("tsa-good-name.exe", INTEGRITY);
+    assert_eq!(output.exit_code, 0);
+}
+
+/// TSA-008: the name is matched before any certificate path is built, so a
+/// mismatch is reported though the configured root trusts neither the TSA
+/// nor the signer.
+#[test]
+fn tsa_name_mismatch_before_any_path() {
+    let output = run_fixture(
+        "tsa-name-mismatch.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/unrelated-root.der",
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+    );
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["details"]["reason"], "tsa_name_mismatch", "{error}");
+    // The same root fails the path of the good pair.
+    let output = run_fixture(
+        "tsa-good-name.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/unrelated-root.der",
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+    );
+    assert_eq!(output.json["results"][0]["error"]["code"], "untrusted_root");
+}
+
+/// TSA-006 after TSA-002: the name is matched against the certificate whose
+/// signature verified the token, so a token that fails its own verification
+/// reports that, not a name mismatch.
+#[test]
+fn tsa_name_mismatch_bad_signature() {
+    let output = run_fixture("tsa-name-mismatch-bad-signature.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "content_digest_mismatch");
+    assert_eq!(error["stage"], "cms");
+    assert!(error["details"].get("reason").is_none(), "{error}");
+}
+
+#[test]
+fn tsa_san_mismatch() {
+    expect_tsa_name_mismatch("tsa-san-mismatch.exe", &dns_name("other.example.invalid"));
+}
+
+/// TSA-006: a `tsa` name the TSA certificate carries verifies like
+/// `tsa-good.exe`.
+fn expect_tsa_name_match(fixture: &str) {
+    let output = run_fixture(fixture, TRUSTED);
+    expect_success(&output);
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["signing_time"], 1800000000u64, "{fixture}");
+    assert_eq!(ts["kind"], "rfc3161", "{fixture}");
+    assert_eq!(
+        ts["certificate"]["subject"]["display"], "CN=rssig test TSA",
+        "{fixture}"
+    );
+    assert_eq!(ts["trust"]["revocation"]["status"], "good", "{fixture}");
+}
+
+#[test]
+fn tsa_good_name() {
+    expect_tsa_name_match("tsa-good-name.exe");
+}
+
+#[test]
+fn tsa_good_name_case() {
+    expect_tsa_name_match("tsa-good-name-case.exe");
+}
+
+#[test]
+fn tsa_good_san() {
+    expect_tsa_name_match("tsa-good-san.exe");
 }
 
 #[test]

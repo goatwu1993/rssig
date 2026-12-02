@@ -57,6 +57,17 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
   `invalid_cab`; reserve sizes past `cbCabinet` are reported as such (#155).
 - A certificate listed with reason removeFromCRL in the only usable CRL is
   released, not revoked (CRL-016, #150).
+- An RFC 3161 timestamp whose TSTInfo carries the optional `tsa` name is
+  accepted when that name is the TSA certificate's subject (by RFC 5280 name
+  comparison) or one of its subjectAltName entries, as in every Microsoft
+  RFC 3161 timestamp, and rejected otherwise with `details.reason`
+  `tsa_name_mismatch`; a malformed `tsa` field, or a subjectAltName that has
+  to be searched and does not decode, is rejected without that reason. Before,
+  any `tsa` name was rejected at once, so a broken token carrying one now
+  reports its own failure (`timestamp_imprint_mismatch`,
+  `timestamp_in_future`, `content_digest_mismatch` at `cms`) instead of
+  `invalid_timestamp`. TSTInfo extensions are still rejected (TSA-006,
+  TSA-008, #153).
 - A configured root whose KeyUsage is present without cRLSign no longer issues
   usable CRLs; a root with no KeyUsage still does (CRL-015, #135).
 - A signing leaf or intermediate fails the path when an extension rssig or

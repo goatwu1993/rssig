@@ -16,6 +16,13 @@ pub(super) const FAULTS: &[&str] = &[
     "accuracy-order",
     "accuracy-unknown",
     "tsa",
+    // TSA-006: a directoryName that is not the TSA certificate's subject, and
+    // a dNSName that is not in its subjectAltName.
+    "name-mismatch",
+    "san-mismatch",
+    // TSA-006 after TSA-002: name-mismatch whose TSA signature covers another
+    // TSTInfo, so the token fails before its name is matched.
+    "name-mismatch-bad-signature",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -95,6 +102,8 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "accuracy-order",
     "accuracy-unknown",
     "tsa",
+    "name-mismatch",
+    "name-mismatch-bad-signature",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -107,6 +116,8 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "good",
     "good-optional",
     "good-counter",
+    "good-name",
+    "good-name-case",
 ];
 
 fn artifact(fault: &str) -> Vec<u8> {
@@ -172,6 +183,15 @@ fn artifact(fault: &str) -> Vec<u8> {
             .unwrap();
         }),
         "eku-noncritical" => Some(|exts| extension(exts, "2.5.29.37").critical = false),
+        // TSA-006: a subjectAltName with the one dNSName the `tsa` field of
+        // these tokens names or misses.
+        "good-san" | "san-mismatch" => Some(|exts| {
+            exts.push(x509_cert::ext::Extension {
+                extn_id: "2.5.29.17".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x82, TSA_DNS_NAME)])).unwrap(),
+            });
+        }),
         "eku-mixed" => Some(|exts| {
             extension(exts, "2.5.29.37").extn_value = ::der::asn1::OctetString::new(seq(&[
                 oid(trust::TIME_STAMPING),
@@ -225,7 +245,42 @@ fn artifact(fault: &str) -> Vec<u8> {
         "accuracy-range" => info.push(seq(&[tlv(0x80, &[0])])),
         "accuracy-order" => info.push(seq(&[tlv(0x81, &[1]), tlv(0x80, &[1])])),
         "accuracy-unknown" => info.push(seq(&[tlv(5, &[])])),
-        "tsa" => info.push(tlv(0xa0, &tlv(0x82, b"tsa.example.invalid"))),
+        // TSA-006: the `tsa` field is [0] EXPLICIT GeneralName; a
+        // directoryName is [4] EXPLICIT Name.
+        "tsa" => info.push(tlv(0xa0, &tlv(0x82, TSA_DNS_NAME))),
+        "good-name" => info.push(tlv(
+            0xa0,
+            &tlv(0xa4, &tsa.cert.tbs_certificate.subject.to_der().unwrap()),
+        )),
+        // The subject's CN in another case and string type (PrintableString,
+        // where the certificate has UTF8String): equal by RFC 5280 name
+        // comparison, not by bytes.
+        "good-name-case" => {
+            let name = seq(&[tlv(
+                0x31,
+                &seq(&[oid(&[85, 4, 3]), tlv(0x13, b"RSSIG TEST TSA")]),
+            )]);
+            // The case tests RFC 5280 name comparison only while the bytes
+            // differ from the subject's.
+            assert_ne!(
+                name,
+                tsa.cert.tbs_certificate.subject.to_der().unwrap(),
+                "good-name-case must not equal the TSA subject byte for byte"
+            );
+            info.push(tlv(0xa0, &tlv(0xa4, &name)))
+        }
+        "name-mismatch" | "name-mismatch-bad-signature" => info.push(tlv(
+            0xa0,
+            &tlv(
+                0xa4,
+                &Name::from_str("CN=rssig other TSA")
+                    .unwrap()
+                    .to_der()
+                    .unwrap(),
+            ),
+        )),
+        "good-san" => info.push(tlv(0xa0, &tlv(0x82, TSA_DNS_NAME))),
+        "san-mismatch" => info.push(tlv(0xa0, &tlv(0x82, b"other.example.invalid"))),
         "extensions" => info.push(tlv(0xa1, &seq(&[oid(&[42, 3, 4]), tlv(4, &[])]))),
         "good-optional" => info.extend([
             seq(&[tlv(2, &[1]), tlv(0x80, &[3]), tlv(0x81, &[1])]),
@@ -234,12 +289,19 @@ fn artifact(fault: &str) -> Vec<u8> {
         ]),
         _ => {}
     }
+    // The TSTInfo the TSA signs: the embedded one, except that
+    // name-mismatch-bad-signature signs it without its tsa field.
+    let signed = if fault == "name-mismatch-bad-signature" {
+        seq(&info[..info.len() - 1])
+    } else {
+        seq(&info)
+    };
     let info = seq(&info);
     let token = signed_data(
         &tsa,
         tlv(4, &info),
         cms::TST_INFO,
-        signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]),
+        signer_info(&tsa, &signed, Some(cms::TST_INFO), vec![], vec![]),
     );
     let rfc = attr(cms::RFC3161, token.clone());
     let counter = attr(
@@ -290,8 +352,19 @@ fn artifact(fault: &str) -> Vec<u8> {
     )
 }
 
+/// The dNSName of the `tsa` field in `tsa-tsa.exe` and `tsa-good-san.exe`,
+/// and of the subjectAltName of the latter's TSA certificate.
+const TSA_DNS_NAME: &[u8] = b"tsa.example.invalid";
+
 /// The good fixtures `write` adds to `FAULTS`.
-const GOOD: [&str; 3] = ["good", "good-optional", "good-counter"];
+const GOOD: [&str; 6] = [
+    "good",
+    "good-optional",
+    "good-counter",
+    "good-name",
+    "good-name-case",
+    "good-san",
+];
 
 /// Builds every TSA fixture.
 pub(super) fn write(out: &mut Generated) {
@@ -562,8 +635,15 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
                 } else {
                     let token = cms::SignedData::parse(value.full).unwrap();
                     // Includes the TSTInfo messageDigest binding; malformed fields
-                    // are deliberately signed, rather than signature corruptions.
-                    token.verify(token.signers[0], false).unwrap();
+                    // are deliberately signed, rather than signature corruptions,
+                    // except in the one fault whose token must fail its own
+                    // verification (TSA-006 after TSA-002).
+                    let verified = token.verify(token.signers[0], false);
+                    if *fault == "name-mismatch-bad-signature" {
+                        assert!(verified.is_err(), "{fault}");
+                    } else {
+                        verified.unwrap();
+                    }
                 }
             }
         }
@@ -582,5 +662,384 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
             )
             .unwrap();
         }
+    }
+}
+
+/// TSA-006 at the matcher: what a `tsa` GeneralName must equal in the TSA
+/// certificate, for the GeneralNames the fixtures do not cover.
+mod tsa_name {
+    use super::*;
+    use crate::domain::{ErrorCode, Stage};
+    use crate::verify::budget::{Budget, Counter};
+    use crate::verify::timestamp::check_tsa_name;
+
+    /// `tsa_identity()`'s certificate, with a subjectAltName holding `names`
+    /// when given. The signature is left as it is: the matcher reads names
+    /// only.
+    fn certificate(names: Option<&[Vec<u8>]>) -> x509_cert::Certificate {
+        let mut cert = tsa_identity().cert;
+        if let Some(names) = names {
+            cert.tbs_certificate
+                .extensions
+                .as_mut()
+                .unwrap()
+                .push(x509_cert::ext::Extension {
+                    extn_id: "2.5.29.17".parse().unwrap(),
+                    critical: false,
+                    extn_value: ::der::asn1::OctetString::new(seq(names)).unwrap(),
+                });
+        }
+        cert
+    }
+
+    /// Adds a subjectAltName extension whose value is `value`, decodable or
+    /// not.
+    fn with_alt_name_value(
+        mut cert: x509_cert::Certificate,
+        value: Vec<u8>,
+    ) -> x509_cert::Certificate {
+        cert.tbs_certificate
+            .extensions
+            .as_mut()
+            .unwrap()
+            .push(x509_cert::ext::Extension {
+                extn_id: "2.5.29.17".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+            });
+        cert
+    }
+
+    fn directory_name(name: &str) -> Vec<u8> {
+        tlv(0xa4, &Name::from_str(name).unwrap().to_der().unwrap())
+    }
+
+    fn check(general_names: &[u8], cert: &x509_cert::Certificate) -> anyhow::Result<()> {
+        check_tsa_name(&tlv(0xa0, general_names), cert, &Budget::default())
+    }
+
+    /// A directoryName with one commonName of string type `tag`.
+    fn common_name(tag: u8, value: &str) -> Vec<u8> {
+        tlv(
+            0xa4,
+            &seq(&[tlv(
+                0x31,
+                &seq(&[oid(&[85, 4, 3]), tlv(tag, value.as_bytes())]),
+            )]),
+        )
+    }
+
+    /// The `details.reason` of a rejection, if it is a TSA-006 mismatch.
+    fn reason(result: anyhow::Result<()>) -> Option<String> {
+        let error = result.unwrap_err();
+        let error = error.downcast_ref::<VerificationError>()?;
+        assert_eq!(error.code, ErrorCode::InvalidTimestamp);
+        assert_eq!(error.stage, Stage::Timestamp);
+        error.details["reason"].as_str().map(Into::into)
+    }
+
+    const MISMATCH: Option<&str> = Some("tsa_name_mismatch");
+
+    #[test]
+    fn a_directory_name_matches_the_subject() {
+        check(&directory_name("CN=rssig test TSA"), &certificate(None)).unwrap();
+        // By RFC 5280 name comparison: case does not count, nor does the
+        // string type (the subject's CN is a UTF8String).
+        check(&directory_name("CN=RSSIG Test tsa"), &certificate(None)).unwrap();
+        check(&common_name(0x13, "RSSIG TEST TSA"), &certificate(None)).unwrap();
+        check(&common_name(0x0c, "rssig test TSA"), &certificate(None)).unwrap();
+        // Beyond OpenSSL, as TSA-006 records: non-ASCII case and white space.
+        let cert = with_alt_name_value(
+            certificate(None),
+            seq(&[common_name(0x0c, "rssig\u{a0}TSA \u{c9}"), tlv(0x82, b"x")]),
+        );
+        check(&common_name(0x0c, "rssig TSA \u{e9}"), &cert).unwrap();
+        assert_eq!(
+            reason(check(
+                &directory_name("CN=rssig other TSA"),
+                &certificate(None)
+            ))
+            .as_deref(),
+            MISMATCH
+        );
+    }
+
+    #[test]
+    fn a_directory_name_also_matches_one_in_the_subject_alt_name() {
+        let cert = certificate(Some(&[
+            tlv(0x82, b"tsa.example.invalid"),
+            directory_name("CN=rssig alternative TSA"),
+        ]));
+        check(&directory_name("CN=rssig alternative TSA"), &cert).unwrap();
+        check(&directory_name("CN=RSSIG ALTERNATIVE TSA"), &cert).unwrap();
+        check(&directory_name("CN=rssig test TSA"), &cert).unwrap();
+        assert_eq!(
+            reason(check(&directory_name("CN=rssig other TSA"), &cert)).as_deref(),
+            MISMATCH
+        );
+    }
+
+    #[test]
+    fn any_other_general_name_matches_a_subject_alt_name_entry_by_its_der() {
+        let cert = certificate(Some(&[tlv(0x82, b"tsa.example.invalid")]));
+        check(&tlv(0x82, b"tsa.example.invalid"), &cert).unwrap();
+        // Exact bytes, as OpenSSL's GENERAL_NAME_cmp compares a dNSName:
+        // another case is another name.
+        assert_eq!(
+            reason(check(&tlv(0x82, b"TSA.example.invalid"), &cert)).as_deref(),
+            MISMATCH
+        );
+        // The same bytes as another kind of name do not match.
+        assert_eq!(
+            reason(check(&tlv(0x81, b"tsa.example.invalid"), &cert)).as_deref(),
+            MISMATCH
+        );
+        // The subject is not a dNSName, and a certificate without a
+        // subjectAltName has nothing else to match.
+        assert_eq!(
+            reason(check(&tlv(0x82, b"rssig test TSA"), &certificate(None))).as_deref(),
+            MISMATCH
+        );
+    }
+
+    /// The names PATH-013 finds malformed in a path certificate's
+    /// subjectAltName (an x400Address, which x509-cert does not decode, and a
+    /// dNSName that is not IA5) are malformed here too, in the `tsa` field and
+    /// in the subjectAltName, so integrity-only verification does not accept
+    /// what trusted verification rejects; OpenSSL would compare them by bytes.
+    #[test]
+    fn names_path_013_finds_malformed_are_rejected() {
+        let x400 = tlv(0xa3, &seq(&[tlv(0x61, &[])]));
+        let latin = tlv(0x82, b"t\xe9sa.example.invalid");
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        for name in [x400, latin] {
+            let cert = certificate(Some(&[name.clone(), dns.clone()]));
+            assert!(
+                !crate::trust::subject_alt_name_decodes(&seq(&[name.clone(), dns.clone()])),
+                "{name:02x?}"
+            );
+            assert_eq!(reason(check(&name, &cert)), None, "{name:02x?}");
+            assert_eq!(reason(check(&dns, &cert)), None, "{name:02x?}");
+            assert_eq!(
+                reason(check(&name, &certificate(None))),
+                None,
+                "{name:02x?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tsa_field_that_is_not_one_general_name_is_rejected_before_matching() {
+        let cert = certificate(None);
+        let name = directory_name("CN=rssig test TSA");
+        // Two GeneralNames, a SEQUENCE, a tag outside GeneralName, a
+        // directoryName holding no Name and nothing at all are malformed, not
+        // mismatches.
+        assert_eq!(reason(check(&[name.clone(), name].concat(), &cert)), None);
+        assert_eq!(reason(check(&seq(&[]), &cert)), None);
+        assert_eq!(reason(check(&tlv(0x89, &[]), &cert)), None);
+        assert_eq!(reason(check(&tlv(0xa4, &[]), &cert)), None);
+        assert_eq!(reason(check(&tlv(0xa4, &tlv(4, &[])), &cert)), None);
+        // A SEQUENCE that is not a Name is malformed, not compared by bytes,
+        // even against a subjectAltName entry with the same bytes.
+        let not_a_name = tlv(0xa4, &seq(&[tlv(2, &[0])]));
+        assert_eq!(reason(check(&not_a_name, &cert)), None);
+        assert_eq!(
+            reason(check(
+                &not_a_name,
+                &with_alt_name_value(certificate(None), seq(std::slice::from_ref(&not_a_name)))
+            )),
+            None
+        );
+        assert_eq!(reason(check(&[], &cert)), None);
+    }
+
+    /// The alternatives OpenSSL decodes by structure (otherName,
+    /// ediPartyName, registeredID) must decode, in the `tsa` field and in the
+    /// subjectAltName, even when the bytes are equal; well-formed ones compare
+    /// by DER.
+    #[test]
+    fn structured_general_names_must_decode() {
+        let other_name = tlv(
+            0xa0,
+            &[oid(&[42, 3, 4]), tlv(0xa0, &tlv(0x0c, b"tsa"))].concat(),
+        );
+        let registered_id = tlv(0x88, &[42, 3, 4]);
+        let cert = certificate(Some(&[other_name.clone(), registered_id.clone()]));
+        check(&other_name, &cert).unwrap();
+        check(&registered_id, &cert).unwrap();
+        // An otherName without its value, a registeredID that is not an OID
+        // and an ediPartyName without its partyName.
+        for malformed in [
+            tlv(0xa0, &oid(&[42, 3, 4])),
+            tlv(0x88, &[0x80]),
+            tlv(0xa5, &tlv(0xa0, &tlv(0x0c, b"x"))),
+        ] {
+            let cert = certificate(Some(std::slice::from_ref(&malformed)));
+            assert_eq!(reason(check(&malformed, &cert)), None, "{malformed:02x?}");
+            // In the subjectAltName only, too, before or after the entry
+            // that matches: the whole extension decodes first.
+            let dns = tlv(0x82, b"tsa.example.invalid");
+            for names in [
+                [malformed.clone(), dns.clone()],
+                [dns.clone(), malformed.clone()],
+            ] {
+                let cert = certificate(Some(&names));
+                assert_eq!(reason(check(&dns, &cert)), None, "{malformed:02x?}");
+            }
+        }
+    }
+
+    /// x509-cert decodes these alternatives more strictly than OpenSSL, so
+    /// rssig rejects well-formed values OpenSSL would compare: an
+    /// ediPartyName whose partyName is a BMPString, a registeredID longer
+    /// than 39 bytes, an OID with an arc above 2^32-1 (registeredID and
+    /// otherName type-id) and an RDN that repeats an attribute. TSA-006
+    /// records the departure; a change that accepts them fails here. A multi-valued RDN out of DER order is not one of
+    /// them: it decodes, as in OpenSSL.
+    #[test]
+    fn stricter_than_openssl_decoding_rejects() {
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        let long_oid: Vec<u8> = [42].into_iter().chain([1; 40]).collect();
+        let attribute =
+            |oid_bytes: &[u8], value: &str| seq(&[oid(oid_bytes), tlv(0x0c, value.as_bytes())]);
+        // DER sorts a SET OF by encoding; the longer O attribute first is out
+        // of order.
+        let unsorted = tlv(
+            0xa4,
+            &seq(&[tlv(
+                0x31,
+                &[
+                    attribute(&[85, 4, 10], "rssig organization"),
+                    attribute(&[85, 4, 3], "x"),
+                ]
+                .concat(),
+            )]),
+        );
+        let cert = certificate(Some(&[unsorted.clone(), dns.clone()]));
+        check(&unsorted, &cert).unwrap();
+        check(&dns, &cert).unwrap();
+        // 2.25.<a 128-bit UUID>: one arc above 2^32-1.
+        let uuid_oid: Vec<u8> = [0x69].into_iter().chain([0xff; 18]).chain([0x7f]).collect();
+        let repeated = tlv(
+            0xa4,
+            &seq(&[tlv(
+                0x31,
+                &[attribute(&[85, 4, 3], "x"), attribute(&[85, 4, 3], "x")].concat(),
+            )]),
+        );
+        for name in [
+            tlv(0xa5, &tlv(0xa1, &tlv(0x1e, &[0, b't', 0, b's', 0, b'a']))),
+            tlv(0x88, &long_oid),
+            tlv(0x88, &uuid_oid),
+            tlv(
+                0xa0,
+                &[tlv(6, &uuid_oid), tlv(0xa0, &tlv(0x0c, b"x"))].concat(),
+            ),
+            repeated,
+        ] {
+            let cert = certificate(Some(&[name.clone(), dns.clone()]));
+            assert_eq!(reason(check(&name, &cert)), None, "{name:02x?}");
+            assert_eq!(reason(check(&dns, &cert)), None, "{name:02x?}");
+        }
+    }
+
+    /// Every subjectAltName is searched, as OpenSSL does: a name the second
+    /// one holds matches.
+    #[test]
+    fn every_subject_alt_name_is_searched() {
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        let cert = with_alt_name_value(
+            certificate(Some(&[tlv(0x82, b"other.example.invalid")])),
+            seq(std::slice::from_ref(&dns)),
+        );
+        check(&dns, &cert).unwrap();
+    }
+
+    /// A subjectAltName that has to be searched and does not decode fails
+    /// the token, as OpenSSL's `X509_get_ext_d2i` does, even when a later
+    /// one would match; a subject that matches first needs no search.
+    #[test]
+    fn a_subject_alt_name_that_does_not_decode_fails_closed() {
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        for garbage in [
+            vec![0x05, 0x00],
+            seq(&[tlv(0x89, &[])]),
+            seq(&[tlv(0xa4, &seq(&[tlv(2, &[0])]))]),
+        ] {
+            let cert = with_alt_name_value(
+                with_alt_name_value(certificate(None), garbage.clone()),
+                seq(std::slice::from_ref(&dns)),
+            );
+            assert_eq!(reason(check(&dns, &cert)), None, "{garbage:02x?}");
+            check(&directory_name("CN=rssig test TSA"), &cert).unwrap();
+        }
+    }
+
+    /// Every name comparison is charged to the budget, so many directoryNames
+    /// in the subjectAltName cannot make a large `tsa` Name cost unbounded
+    /// work.
+    #[test]
+    fn name_comparisons_are_charged_to_the_budget() {
+        let wanted = directory_name("CN=rssig alternative TSA");
+        let others: Vec<Vec<u8>> = (0..64)
+            .map(|i| directory_name(&format!("CN=rssig TSA {i}")))
+            .chain([wanted.clone()])
+            .collect();
+        let cert = certificate(Some(&others));
+        check(&wanted, &cert).unwrap();
+        let budget = Budget {
+            decoded_bytes: Counter::new("decoded_bytes", 64 * wanted.len()),
+            ..Budget::default()
+        };
+        let error = check_tsa_name(&tlv(0xa0, &wanted), &cert, &budget).unwrap_err();
+        let error = error.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+    }
+
+    /// The mismatch report's hex `tsa_name` is charged too: a budget that
+    /// covers the certificate's report but not the hex is exceeded.
+    #[test]
+    fn a_mismatch_charges_the_reported_name_to_the_budget() {
+        use ::der::Encode;
+        let cert = certificate(None);
+        let name = tlv(0x82, &[b'a'; 100]);
+        let certificate_charge = 8 * cert.to_der().unwrap().len();
+        let run = |limit| {
+            let budget = Budget {
+                decoded_bytes: Counter::new("decoded_bytes", limit),
+                ..Budget::default()
+            };
+            let error = check_tsa_name(&tlv(0xa0, &name), &cert, &budget).unwrap_err();
+            error.downcast_ref::<VerificationError>().unwrap().code
+        };
+        assert_eq!(
+            run(certificate_charge + 2 * name.len()),
+            ErrorCode::InvalidTimestamp
+        );
+        assert_eq!(
+            run(certificate_charge + 2 * name.len() - 1),
+            ErrorCode::ResourceLimitExceeded
+        );
+    }
+
+    /// The mismatch error reports the TSA certificate, so it charges the
+    /// certificate's bytes as the success path does; a match reports nothing
+    /// and a dNSName compares nothing it charges.
+    #[test]
+    fn a_mismatch_charges_the_reported_certificate_to_the_budget() {
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        let cert = certificate(Some(std::slice::from_ref(&dns)));
+        let budget = |limit| Budget {
+            decoded_bytes: Counter::new("decoded_bytes", limit),
+            ..Budget::default()
+        };
+        check_tsa_name(&tlv(0xa0, &dns), &cert, &budget(0)).unwrap();
+        // Enough for the hex name, not for the certificate.
+        let other = tlv(0x82, b"other.example.invalid");
+        let error =
+            check_tsa_name(&tlv(0xa0, &other), &cert, &budget(2 * other.len())).unwrap_err();
+        let error = error.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
     }
 }

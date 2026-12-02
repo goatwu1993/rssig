@@ -10390,11 +10390,12 @@
       "file": "tsa-tsa.exe",
       "sha256": "25a0ee1d7b470457acb1dd1b21e3e5b7dd65bd4a1776ca79e2c59d6476d7113c",
       "bytes": 3784,
-      "description": "TSA-T001: tsa. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
+      "description": "TSA-T001: tsa; since TSA-T004, a TSTInfo tsa dNSName with no subjectAltName in the TSA certificate to match it. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "tsa-006-tsa"
+        "tsa-006-tsa",
+        "tsa-008-a-dns-name-without-a-subject-alt-name-reports-the-name-and-the-certificate"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -10409,6 +10410,78 @@
         "tsa-006-extensions"
       ],
       "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-good-name.exe",
+      "sha256": "3929c01f130ebca04c451f978c590d392532c1831319c5f872592abbab5172d6",
+      "bytes": 3792,
+      "description": "TSA-T004: the TSTInfo tsa field is a directoryName whose Name DER is the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-equal-to-the-subject-verifies"
+      ]
+    },
+    {
+      "file": "tsa-good-name-case.exe",
+      "sha256": "4f4cd597caeb890b45105b63fadcefe8d043517242284195d5013f746223c419",
+      "bytes": 3792,
+      "description": "TSA-T004: the TSTInfo tsa field is a directoryName with the TSA certificate's subject CN in upper case and as a PrintableString (the certificate has a UTF8String): equal by RFC 5280 name comparison only. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-matching-the-subject-by-name-comparison-verifies"
+      ]
+    },
+    {
+      "file": "tsa-good-san.exe",
+      "sha256": "27f02a85e7d4f62c39ea2417e850af5ae05202a2505d987742cc22b2b27d5f96",
+      "bytes": 3856,
+      "description": "TSA-T004: the TSTInfo tsa field is the dNSName tsa.example.invalid, and the TSA certificate carries a subjectAltName with that dNSName. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-dns-name-in-the-subject-alt-name-verifies"
+      ]
+    },
+    {
+      "file": "tsa-name-mismatch.exe",
+      "sha256": "8a32965696f0407612c66258aea8ec3e553fe1e9e602ef16f61e2d2a7eeda7a2",
+      "bytes": 3792,
+      "description": "TSA-T004: tsa-good-name.exe with the tsa directoryName CN=rssig other TSA, which is not the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-other-than-the-subject-is-rejected",
+        "tsa-008-a-directory-name-mismatch-reports-the-name-and-the-certificate",
+        "tsa-008-a-name-mismatch-is-reported-before-any-path-is-built"
+      ],
+      "paired_good": "tsa-good-name.exe"
+    },
+    {
+      "file": "tsa-san-mismatch.exe",
+      "sha256": "830e9ed1e44780ca2cad5087c4f6047283f66c1b9db55ee529392ee30eece8d2",
+      "bytes": 3856,
+      "description": "TSA-T004: tsa-good-san.exe with the tsa dNSName other.example.invalid, which is not in the TSA certificate's subjectAltName. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-dns-name-not-in-the-subject-alt-name-is-rejected",
+        "tsa-008-a-dns-name-mismatch-reports-the-name-and-the-certificate"
+      ],
+      "paired_good": "tsa-good-san.exe"
+    },
+    {
+      "file": "tsa-name-mismatch-bad-signature.exe",
+      "sha256": "49191c0fd2b21db2420a3d1366744051d83f99490d4700b768fe1bcb3b7a3cd1",
+      "bytes": 3792,
+      "description": "TSA-T004: tsa-name-mismatch.exe whose TSA signature covers the TSTInfo without its tsa field, so the token fails its own verification before its name is matched. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected content_digest_mismatch at cms, without the tsa_name_mismatch reason.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-008-a-token-that-fails-its-own-verification-reports-that-not-a-name-mismatch"
+      ],
+      "paired_good": "tsa-good-name.exe"
     },
     {
       "file": "tsa-duplicate-rfc.exe",

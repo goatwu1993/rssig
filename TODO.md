@@ -65,7 +65,7 @@ that.
 | `CRL` | `CRL-T090` | CRL-T089 test: Fuzz the built-in source's HTTP response parser |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T031` | PATH-T030 fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in |
-| `TSA` | `TSA-T004` | TSA-T003 refactor: Attach the claimed `TSA-` cases |
+| `TSA` | `TSA-T008` | TSA-T007 test: Pin a malformed tsa field and TSA subjectAltName in the portable spec |
 | `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
 | `ALG` | `ALG-T004` | ALG-T003 feat: Add RSA-PSS where interoperability justifies it |
 | `TRUST` | `TRUST-T003` | TRUST-T002 refactor: Number the `TRUST-` index |
@@ -629,6 +629,23 @@ that.
 
 - [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
   entries for the cases claimed under `attach`.
+- [ ] **TSA-T005** test: Fuzz the TSTInfo tsa name matcher. TSA-006's
+  `check_tsa_name` decodes attacker-chosen GeneralNames and subjectAltNames,
+  but runs only after a token's signature verifies, so no `verify_*` target
+  reaches it with mutated input; a target needs a fuzz-only engine hook
+  (found in PR #153).
+- [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
+  check. Iterate the decoded `SubjectAltName` instead of re-reading it with
+  the DER reader, whose 16,384-element cap rejects a larger well-formed one,
+  and report PATH-013's `malformed_extension` details for one that does not
+  decode, which TSA-006's check now reports as a bare `invalid_timestamp`
+  (found in PR #153).
+- [ ] **TSA-T007** test: Pin a malformed tsa field and TSA subjectAltName in
+  the portable spec. Only unit tests pin TSA-006's rejection of a `tsa`
+  field that is not one GeneralName and of an undecodable subjectAltName
+  before a matching one; add fixtures, cases and CLI tests asserting
+  `invalid_timestamp` at `timestamp` without `details.reason` (found in
+  PR #153).
 
 ### TRUST
 

@@ -9,7 +9,10 @@ nothing is published yet ([release support](release.md)).
 
 Embedded PE32/PE32+, MSI/MSP CFB v3/v4, and standard-reserve single-volume CAB signatures, SHA-256/384/512, RSA PKCS#1 v1.5 (2048+ bits),
 ECDSA P-256/SHA-256 and P-384/SHA-384, nested signatures, page hashes, RFC 3161,
-and PKCS#9 countersignatures are supported. SHA-1 image/CMS/timestamp digests
+and PKCS#9 countersignatures are supported. An RFC 3161 token's optional tsa
+name must name its TSA certificate, and TSTInfo extensions are rejected
+([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected)).
+SHA-1 image/CMS/timestamp digests
 require `--allow-sha1`; SHA-1 certificate/CRL chains are not supported.
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them

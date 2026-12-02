@@ -26,7 +26,9 @@ pub(crate) use error::webpki_error;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;
-use names::ComparableName;
+/// RFC 5280 name comparison: CRL-041 matches a CRL's issuer with it, and
+/// TSA-006 a timestamp's `tsa` name.
+pub(crate) use names::ComparableName;
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
 use rustls_pki_types::CertificateDer;
 #[cfg(test)]
@@ -1512,7 +1514,7 @@ fn malformed_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifi
             BasicConstraints::OID => as_type::<BasicConstraints>(value),
             KeyUsage::OID => as_type::<KeyUsage>(value),
             ExtendedKeyUsage::OID => as_type::<ExtendedKeyUsage>(value),
-            SubjectAltName::OID => as_type::<SubjectAltName>(value),
+            SubjectAltName::OID => Some(subject_alt_name_decodes(value)),
             NameConstraints::OID => as_type::<NameConstraints>(value),
             CrlDistributionPoints::OID => as_type::<CrlDistributionPoints>(value),
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
@@ -1526,6 +1528,14 @@ fn malformed_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifi
         .flatten()
         .find(|e| decodes(e.extn_id, e.extn_value.as_bytes()) == Some(false))
         .map(|e| e.extn_id)
+}
+
+/// Whether a subjectAltName extension value decodes as GeneralNames: the one
+/// decoder PATH-013 applies to a path certificate's subjectAltName and
+/// TSA-006 to the TSA certificate's when it matches a timestamp's `tsa` name.
+pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
+    use ::der::Decode;
+    x509_cert::ext::pkix::SubjectAltName::from_der(value).is_ok()
 }
 
 /// Charge the decode of `cert`'s extension values to the decode budget.
