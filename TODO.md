@@ -43,6 +43,12 @@ they pin or what they check, never after a task.
 - [x] **LIMIT-T003** fix: Bound host input and report memory. Done; [record](docs/tasks/done.md#limit-t003-fix-bound-host-input-and-report-memory).
 - [x] **LIMIT-T004** fix: Finish with the gathered evidence when an engine limit is reached. Done; [record](docs/tasks/done.md#limit-t004-fix-finish-with-the-gathered-evidence-when-an-engine-limit-is-reached).
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
+- [ ] **LIMIT-T013** test: Pin how many candidate paths one search offers rssig's check, and what each keeps.
+  A candidate rejected as `ExtensionDefect`, `IssuedAfterSigning` or
+  `ExpiredAtFraction` keeps a certificate in `SearchFailure::rejections`
+  (PATH-T027), and each revocation-checked one every certificate's DER in
+  `PathState::outcomes`, uncharged; webpki's signature-check limit is the only
+  bound, and no test pins it (found in PR #144 review).
 - [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
   The comment in `Retrieval::request` and the "Combined trust evidence" row of
   `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
@@ -119,29 +125,27 @@ they pin or what they check, never after a task.
   whose name carries one does not decode (RFC 5280 section 7.1: optional).
   Check how it is reported and whether to read it.
 - [ ] **PATH-T007** fix: Report the keyCertSign rejection per candidate path. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
-  A keyCertSign flag shared across candidate paths reports a later
-  unknown-issuer failure as `invalid_key_usage`. This changes a rule kept in
-  TIME-T002: PATH-T009 adds its entry first, and the change needs the owner's
-  approval.
+  `path_error` asks whether any candidate's rejection is `LacksCertSign`
+  (once a shared flag), so a later unknown-issuer failure is reported as
+  `invalid_key_usage`. This changes a rule kept in
+  TIME-T002: PATH-T009 adds its entry first.
 - [x] **PATH-T026** docs: Evaluate certval as the path and CMS layer. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [evaluation](docs/tasks/path-t026.md).
 - [x] **PATH-T024** refactor: Decide whether certval replaces webpki as the path validator. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [question](docs/tasks/path-t026.md#owner-question).
   Owner decision (PR #123): 1 A, stay on webpki; then a seam, an rssig path
   builder behind a differential check, and the switch before 1.0.
-- [ ] **PATH-T027** refactor: Put path building behind an internal seam with webpki as its only implementation.
-  No behavior change: every case and fuzz target gives the same result.
-  The seam returns typed per-path results that rssig ranks itself, so the
-  MALFORMED_INTERMEDIATE sentinel and webpki's error ranking stay inside the
-  webpki implementation (PATH-T011, PATH-T019, PATH-T007).
+- [x] **PATH-T027** refactor: Put path building behind an internal seam with webpki as its only implementation. Done ([PR #144](https://github.com/goatwu1993/rssig/pull/144)); [architecture](docs/architecture.md).
 - [ ] **PATH-T028** feat: Build rssig's own path builder behind the seam, checked against webpki.
   Run both on every `tests/cases.json` case and every fuzz input and fail on
   any difference; x509-limbo and NIST PKITS are gates too. It needs a
   caller-controlled budget (LIMIT-T002). The certval evaluation
   ([path-t026.md](docs/tasks/path-t026.md)) lists where an RFC 5280
-  validator and rssig's profile differ.
+  validator and rssig's profile differ. Detail in
+  [path-t028.md](docs/tasks/path-t028.md).
 - [ ] **PATH-T029** refactor: Switch path building to rssig's builder and keep webpki as a dev-only cross-check.
   Only when PATH-T028's differential check is clean, before 1.0. webpki moves
   to a dev-dependency, as `revocation-crosscheck` uses it, and the PATH- and
-  CRL- entries that cite webpki 0.103.16 cite rssig's rule instead.
+  CRL- entries that cite webpki 0.103.16 cite rssig's rule instead. Detail
+  in [path-t029.md](docs/tasks/path-t029.md).
 - [ ] **PATH-T030** fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in.
   PATH-013 and CRL-054 hash the certificate re-encoded (`with_extension_defect`),
   so a configured root or certificate whose DER is not canonical is named by a
@@ -368,6 +372,18 @@ they pin or what they check, never after a task.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
+- [ ] **CRL-T084** docs: Reword the retrieval comment that says webpki rejected a path rssig accepted.
+  `Retrieval` (`engine/src/retrieval.rs`, `uncovered`) explains a result that
+  names no certificate as webpki rejecting a path rssig's evaluation accepted;
+  since CRL-T011 webpki checks no revocation outside the test-only
+  cross-check, so only "no path passes the path checks" remains (found in PR
+  #144 review).
+- [ ] **CRL-T083** refactor: Put webpki's CRL parse and revocation messages behind the webpki adapter.
+  After PATH-T027 every `webpki::` use left in `engine/src/trust.rs`
+  outside tests is CRL glue: `LoadedCrl::webpki`, `stand_in_verdict`,
+  `crl_rejection_reason` and the webpki errors `webpki_revocation_error`
+  takes its message from. PATH-T029 cannot make webpki dev-only while rssig's
+  CRL rules read them; no behavior change.
 
 ### POLICY
 

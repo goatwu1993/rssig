@@ -34,7 +34,7 @@ clock depends on `rssig-engine` alone.
 | `verify/timestamp.rs` | RFC 3161/PKCS#9 binding, TSA validation and canonical time decoding. Shared with RDP verification. |
 | `verify/budget.rs` | Aggregate per-verification work budgets. |
 | `cms` / `crypto` | Authenticode/CMS interpretation and signature verification using RustCrypto primitives. |
-| `trust` | Configured trust anchors (explicit DER/PEM, or roots an OS adapter hands to `TrustStore::from_system_roots`), webpki path building, rssig's per-certificate CRL evaluation (the only revocation check); `trust/error.rs` maps adapter errors. |
+| `trust` | Configured trust anchors (explicit DER/PEM, or roots an OS adapter hands to `TrustStore::from_system_roots`), rssig's path checks, rssig's per-certificate CRL evaluation (the only revocation check), and `path_error`, which may replace the failure the builder's ranking kept. Path building sits behind a crate-internal seam (`trust/path.rs`): a builder offers each candidate path to rssig's check and returns typed results, with the failure its own ranking kept across candidates. webpki is its only implementation (`trust/webpki_path.rs`, PATH-T027), and the only place webpki's path errors are ranked (the test-only revocation cross-check, `trust/crosscheck.rs`, rebuilds the accepted path with webpki); `trust/error.rs` maps adapter errors. |
 | `retrieval` | Optional (`retrieval` feature): the `CrlSource` interface, distribution-point discovery and the retrieval loop that asks the injected source and verifies again. No transport. |
 | `log` | The injected `Logger` interface and its per-verification sink. |
 | `domain` | Public Serde result/error declarations and stable diagnostics. |

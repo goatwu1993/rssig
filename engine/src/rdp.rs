@@ -778,7 +778,7 @@ mod tests {
         let budget = Budget::default();
         budget
             .path_work
-            .charge(budget.path_work.limit() - 200_000)
+            .charge(budget.path_work.limit() - crate::trust::SEARCH_WORK)
             .unwrap();
         budget
     }
@@ -806,7 +806,7 @@ mod tests {
         let error = json(verify_budget(&bytes, &options, &budget).unwrap_err());
         assert_eq!(error["code"], "untrusted_root");
         assert_eq!(error["details"]["required_eku"], "1.3.6.1.5.5.7.3.3");
-        assert_eq!(budget.path_work.used(), 200_000);
+        assert_eq!(budget.path_work.used(), crate::trust::SEARCH_WORK);
         // One reservation is enough, and the result is the same.
         let limited = json(verify_budget(&bytes, &options, &one_search_left()).unwrap_err());
         assert_eq!(limited, error);
@@ -951,16 +951,8 @@ mod tests {
         assert_eq!(versions, ["version = \"0.103.16\""]);
         crate::trust::path_checks_hold_no_usage();
         // webpki keeps no extension of a configured anchor, so a root's
-        // extKeyUsage cannot steer: this stops compiling if `TrustAnchor`
-        // gains a field.
-        let rustls_pki_types::TrustAnchor {
-            subject: _,
-            subject_public_key_info: _,
-            name_constraints: _,
-        } = webpki::anchor_from_trusted_cert(&rustls_pki_types::CertificateDer::from(fixture(
-            "root.der",
-        )))
-        .unwrap();
+        // extKeyUsage cannot steer.
+        crate::trust::anchors_hold_no_usage(&fixture("root.der"));
     }
     /// Only the signer's own KeyUsage and lifetime failures count as the
     /// signer alone; an intermediate's KeyUsage, or a validity failure that is
@@ -1063,7 +1055,7 @@ mod tests {
             let budget = Budget::default();
             let error = json(run(&budget));
             assert_eq!(error["code"], code);
-            assert_eq!(budget.path_work.used(), 200_000);
+            assert_eq!(budget.path_work.used(), crate::trust::SEARCH_WORK);
             assert_eq!(json(run(&one_search_left())), error);
         }
     }
@@ -1086,7 +1078,7 @@ mod tests {
         let report = verify_budget(&bytes, &options, &budget).unwrap();
         let trust = report.signatures[0].trust.as_ref().unwrap();
         assert_eq!(trust.required_eku.oid, "1.3.6.1.5.5.7.3.1");
-        assert_eq!(budget.path_work.used(), 400_000);
+        assert_eq!(budget.path_work.used(), 2 * crate::trust::SEARCH_WORK);
 
         // The first accepted EKU fails on its path; the second must
         // propagate budget exhaustion.
@@ -1099,8 +1091,8 @@ mod tests {
         assert_eq!(
             json["details"],
             serde_json::json!({
-                "resource": "path_work", "limit": 12_800_000,
-                "used": 12_800_000, "requested": 200_000,
+                "resource": "path_work", "limit": 64 * crate::trust::SEARCH_WORK,
+                "used": 64 * crate::trust::SEARCH_WORK, "requested": crate::trust::SEARCH_WORK,
             })
         );
     }

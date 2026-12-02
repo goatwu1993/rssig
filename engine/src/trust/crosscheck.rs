@@ -10,6 +10,7 @@
 //!
 //! It never changes a result: the unbudgeted algorithms are used so budgets
 //! are not charged, and nothing is logged.
+use super::path::AcceptedPath;
 use super::{ChosenCrl, LoadedCrl, same_name_different_keys};
 use crate::crypto::ALGORITHMS;
 use alloc::vec::Vec;
@@ -18,22 +19,36 @@ use rustls_pki_types::{CertificateDer, UnixTime};
 
 /// Panic unless webpki rejects the accepted path exactly when rssig does.
 /// `rejects` is rssig's decision for the path after its per-certificate
-/// evaluation accepted every certificate on it.
+/// evaluation accepted every certificate on it. The path is the seam's
+/// (`path.rs`): the signer, its intermediates, and the configured roots its
+/// anchor stands for, the first of which is the anchor webpki is given.
 ///
 /// webpki judges CRL freshness at `validation_time`, rssig at `now`. They
 /// cannot disagree on freshness: a timestamp later than `now` is rejected
 /// (`timestamp_in_future`, pinned in `tests/cases.json`), so
 /// `validation_time <= now`, and a CRL current at `now` is current at any
 /// earlier time.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn confirm(
-    leaf: &webpki::EndEntityCert<'_>,
-    path: &webpki::VerifiedPath<'_>,
+    signer: &CertificateDer<'_>,
+    path: &AcceptedPath,
+    roots: &[CertificateDer<'static>],
     validation_time: u64,
     eku: &'static [u8],
     chosen: &[ChosenCrl],
     crls: &[LoadedCrl],
     rejects: bool,
 ) {
+    let leaf = webpki::EndEntityCert::try_from(signer).expect("the signer the search accepted");
+    // Read as webpki reads every certificate, for its raw issuer bytes.
+    // `EndEntityCert::try_from` is `Cert::from_der` alone in webpki 0.103.16
+    // (`end_entity.rs`, `try_from`), with no end-entity rule, so a CA reads
+    // as it does on a path; the webpki builder already parsed each of these.
+    let intermediates: Vec<webpki::EndEntityCert<'_>> = path
+        .intermediates
+        .iter()
+        .map(|der| webpki::EndEntityCert::try_from(der).expect("a path certificate"))
+        .collect();
     // webpki matches a CRL to a certificate by exact raw issuer bytes. rssig
     // also matches one by RFC 5280 name comparison (CRL-041), which webpki
     // cannot judge: it finds no CRL for that certificate. Whether that
@@ -41,8 +56,7 @@ pub(super) fn confirm(
     // path's certificates in the order their CRLs were chosen. On such a path
     // webpki is asked to allow an unknown status, so every certificate whose
     // CRL it can find is still checked (serial, signature, scope, expiry).
-    let issuers =
-        core::iter::once(leaf.issuer()).chain(path.intermediate_certificates().map(|c| c.issuer()));
+    let issuers = core::iter::once(leaf.issuer()).chain(intermediates.iter().map(|c| c.issuer()));
     let lenient = chosen.iter().zip(issuers).any(|(choice, issuer)| {
         crls[choice.index].webpki.as_ref().map_or(true, |crl| {
             webpki::CertRevocationList::from(crl.clone()).issuer() != issuer
@@ -93,15 +107,17 @@ pub(super) fn confirm(
         })
         .with_expiration_policy(webpki::ExpirationPolicy::Enforce)
         .build();
-    let intermediates: Vec<CertificateDer<'static>> = path
-        .intermediate_certificates()
-        .map(|c| c.der().clone().into_owned())
-        .collect();
-    let anchor = [path.anchor().clone()];
+    let anchor = [webpki::anchor_from_trusted_cert(
+        path.anchor_roots
+            .first()
+            .and_then(|index| roots.get(*index))
+            .expect("the accepted path's anchor stands for a configured root"),
+    )
+    .expect("a configured root loads as an anchor")];
     let confirmed = leaf.verify_for_usage(
         ALGORITHMS,
         &anchor,
-        &intermediates,
+        &path.intermediates,
         UnixTime::since_unix_epoch(Duration::from_secs(validation_time)),
         webpki::KeyUsage::required_if_present(eku),
         Some(options),

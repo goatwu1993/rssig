@@ -122,7 +122,7 @@ impl Default for Budget<'_> {
             decoded_bytes: Counter::new("decoded_bytes", 512 * 1024 * 1024),
             hash_bytes: Counter::new("hash_bytes", 1024 * 1024 * 1024),
             containers: Counter::new("containers", 64),
-            path_work: Counter::new("path_work", 64 * 200_000),
+            path_work: Counter::new("path_work", 64 * crate::trust::SEARCH_WORK),
             crypto: Counter::new("crypto_operations", 1024),
         }
     }
@@ -359,7 +359,7 @@ mod tests {
             .add_roots(include_bytes!("../../../tests/fixtures/root.der"))
             .unwrap();
         let budget = Budget {
-            path_work: Counter::new("path_work", 200_000),
+            path_work: Counter::new("path_work", crate::trust::SEARCH_WORK),
             ..Budget::default()
         };
         let options = VerifyOptions::trusted_with_revocation(

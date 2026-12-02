@@ -23,6 +23,9 @@ same change.
 | **check** | The code or verification step that enforces a rule ("path checks", "signature checks"). | |
 | **profile** | The supported subset of an external format or standard, for example the [timestamp profile](timestamp-profile.md) of RFC 3161. | |
 | **verification mode** | One of the selectable policies above: trusted, integrity-only or revocation disabled. | |
+| **path builder** | What finds certificate paths from a signer through the untrusted candidates to a configured root, behind the crate-internal seam in `engine/src/trust/path.rs` (`PathBuilder`, PATH-T027). webpki is the only one (`trust/webpki_path.rs`). It applies its own checks to each candidate path and ranks the failures across candidates. | rssig's **path checks**, which the builder offers each candidate to. |
+| **candidate path** | One path a path builder offers rssig's path checks: the signer's issuers up to an anchor, and the configured roots that anchor stands for (`CandidatePath`). rssig's checks accept it or reject it with a typed `PathRejection`. | The accepted path, the candidate the checks passed, where the search stops. |
+| **decisive failure** | The failure a path builder's ranking keeps across every candidate of a search that found no path (`Decisive`): one of rssig's rejections, a search limit, an unknown issuer, or one of its own. `path_error` reports it unless one of rssig's rules replaces it. | |
 | **fail closed** / **fail open** | How a rule treats missing, malformed or unsupported evidence: failing closed rejects there; failing open would accept there. rssig fails closed ([AGENTS.md](../AGENTS.md#architecture-and-constraints)). An explicit integrity-only or no-revocation mode is a policy the caller selects, not failing open. | |
 
 External policies keep their own names: Windows trust and code-integrity
