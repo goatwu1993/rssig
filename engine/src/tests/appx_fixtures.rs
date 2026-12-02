@@ -411,6 +411,15 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         f if f.starts_with("policy-child-") => {
             package(out, &f.replacen("policy-child-", "policy-", 1), hash)
         }
+        // POLICY-002: a bundle and a member whose only certificate verified
+        // on both sides is the bundle's nested signer, the test publisher's
+        // second certificate (B); the test publisher (A) signs on both sides
+        // but fails in the bundle (`policy-shared-nested`), or B signs the
+        // member alone (`policy-good-other-nested`, `policy-embeds-other`).
+        "policy-shared-nested" => package(out, "policy-good-other-nested", hash),
+        "policy-good-other-nested" | "policy-embeds-other" => {
+            package(out, "policy-other-alone", hash)
+        }
         "rfc3161" | "countersignature" => package(out, fault, hash),
         "child-timestamp" => package(out, "timestamp-imprint", hash),
         "child-signature" => package(out, "cms-signature", hash),

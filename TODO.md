@@ -402,13 +402,7 @@ they pin or what they check, never after a task.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
   preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry.
 - [x] **POLICY-T001** feat: Add the signature policy and pin multi-signature semantics. Done ([PR #134](https://github.com/goatwu1993/rssig/pull/134)); [POLICY-001](docs/policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify), detail in [policy-t001.md](docs/tasks/policy-t001.md).
-- [ ] **POLICY-T003** fix: Decide whether `--signatures any` binds a bundle member through any verified signer it shares with the bundle.
-  POLICY-002 compares the first verified signature of each, so a bundle whose
-  primary fails (certificate A) and whose nested signature verifies (B) rejects
-  a member whose primary (A) and nested signature (B) both verify, as
-  `appx_publisher_mismatch`, although B verified on both. Under `all` the rule
-  must stay the primaries' (found in the review of PR #134).
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation): bind a bundle member through any verified signer it shares with the bundle under `any` (option B, accepts more); under `all` the primaries still decide.
+- [x] **POLICY-T003** fix: Decide whether `--signatures any` binds a bundle member through any verified signer it shares with the bundle. Done ([PR #146](https://github.com/goatwu1993/rssig/pull/146)): owner chose option B (PR #143); POLICY-002 Decided.
 - [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
   It is `invalid_appx` today (an untyped check in `appx::block_map`), a
   container code, so under `any` it fails the file although it is that
@@ -416,6 +410,23 @@ they pin or what they check, never after a task.
   the `all` result too (found in the review of PR #134).
 - [x] **POLICY-T005** fix: Decide whether `--fetch-crls --signatures any` asks a source while a signature `any` sets aside fails. Done (PR #143): no request (option A); CRL-011 unchanged.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation).
+- [ ] **POLICY-T006** refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed.
+  PR #146 made the whole entry Decided with the owner's bundle-binding point
+  (PR #143); the `own_failure` placement and the untyped-error rule were never
+  decided. A reindex: needs the owner's approval (found in the review of PR #146).
+- [ ] **POLICY-T007** fix: Decide whether every primary SignerInfo of a bundle or member binds under `--signatures all`.
+  Binding compares only the first primary of each side, so a second
+  SignerInfo by another certificate is never compared with the other side
+  (found in the review of PR #146).
+- [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
+  The error is raised after the bundle's walk ended, so it carries neither,
+  and POLICY-004 does not place it; under `any` a consumer cannot see which
+  bundle signatures verified (found in the review of PR #146).
+- [ ] **POLICY-T009** refactor: Settle the one index for the bundle binding under `all`.
+  POLICY-002 states it, while `tests/decision-claims.json` gives
+  `appxbundle-different-signer` to the APPX `publisher` candidate rule. Point
+  the case at POLICY-002 (renaming it) or keep the rule in `APPX-`; a reindex
+  needs the owner (found in the review of PR #146).
 
 ### ALG
 

@@ -194,7 +194,10 @@ pub enum SignaturePolicy {
     #[default]
     All,
     /// A primary signature with its nested signatures verifies when at least
-    /// one of them verifies completely. Fatal errors still fail the file.
+    /// one of them verifies completely. Fatal errors still fail the file. A
+    /// bundle member binds to the bundle through any signing certificate
+    /// verified on both sides, where `All` compares the first primary of
+    /// each side (POLICY-002).
     Any,
 }
 

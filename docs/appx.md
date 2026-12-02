@@ -100,9 +100,18 @@ signed. A bundle cannot contain another bundle.
 
 Each package's Name must match the bundle Name. Its Version, effective architecture
 (defaulting to neutral), ResourceId, and ResourcePackage flag must match its package
-entry. The primary signing certificate must be identical to the bundle's primary
-signing certificate. Every selected package signature and timestamp is verified
-with the same configured trust roots, CRLs, time, and algorithm options as the bundle.
+entry. Each package binds to the bundle through a signing certificate that
+verified on both sides, compared by the SHA-256 of its DER encoding
+([POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)):
+under `--signatures all`, the default, the signing certificate of the
+package's first primary signature must be that of the bundle's; under
+`--signatures any`, one verified signature of the package, primary or nested,
+must share its signing certificate with one verified signature of the bundle.
+A certificate that only appears on a side, or whose signature failed there,
+never binds. Otherwise the result is `appx_publisher_mismatch`, whose details
+name the first verified signing certificate of each side. Every selected
+package signature and timestamp is verified with the same configured trust
+roots, CRLs, time, signature policy and algorithm options as the bundle.
 Bundle Version may differ from the per-package versions.
 
 Resources qualifiers and base/2018 TargetDeviceFamily dependency metadata are
@@ -180,7 +189,7 @@ New stable error codes are:
 | `unsupported_appx` | `appx` | Nested bundle or unsupported ZIP/package profile. |
 | `appx_digest_mismatch` | `package_digest` | Signed package components differ; `details.component` identifies the differing component where possible, and `details.digest` preserves expected/computed evidence. |
 | `block_hash_mismatch` | `block_map` | Payload differs from a signed block hash; details include file, zero-based block index, and digest evidence. |
-| `appx_publisher_mismatch` | `appx` | Manifest Publisher differs from the signing certificate subject. |
+| `appx_publisher_mismatch` | `appx` | Manifest Publisher differs from the signing certificate subject, or a bundle package shares no binding signing certificate with the bundle (`details.file_name`, `bundle_certificate_sha256`, `package_certificate_sha256`). |
 
 Missing embedded signatures return `unsigned` at `appx`. Unsupported algorithms,
 CMS/SIP, timestamps, certificates, and revocation retain shared typed errors.

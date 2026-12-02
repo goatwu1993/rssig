@@ -558,7 +558,10 @@ nested signatures, verifies completely; each signature is still checked with
 every rule (CMS-013), so this never accepts a signature that fails on its own.
 A primary envelope that does not parse, a container or format error and an
 exhausted budget fail the file under both. Each PE certificate-table entry and
-each bundle member applies the policy on its own.
+each bundle member applies the policy on its own. A bundle member binds to the
+bundle through a signing certificate verified on both sides (POLICY-002),
+compared by `certificate_sha256`: the first primary of each side under `All`,
+any of the `signatures` of each under `Any`.
 
 ```rust
 # #[cfg(feature = "verify")] {
@@ -699,6 +702,19 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### Under `SignaturePolicy::Any` a bundle member binds through any signer verified on both sides
+
+Under `Any`, a bundle member was bound to the bundle by the first verified
+signature of each side, so a bundle whose primary failed and whose nested
+signature verified rejected, with `appx_publisher_mismatch`, a member that
+carried that nested signer's certificate beside another. A member now binds
+when one of its verified signatures has the signing certificate
+(`certificate_sha256`) of one of the bundle's verified signatures, so such
+bundles verify (POLICY-002, POLICY-T003). The error that remains names the
+first verified certificate of each side as before, with the message "bundle
+package and bundle share no verified signing certificate". Under `All`
+nothing changed.
 
 #### Report enums are `#[non_exhaustive]`
 
