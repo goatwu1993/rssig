@@ -54,10 +54,15 @@ pub(crate) fn verify_timestamp(
                 parsed.version_der == [2, 1, 1],
                 "unsupported TSTInfo version"
             );
-            // These fields need separate identity/extension rules before support.
+            // TSA-006: extensions have no rules yet and are rejected; the tsa
+            // name is matched against the TSA certificate once the token's
+            // signature has identified it.
+            let mut tsa_name = None;
             for field in &parsed.optional_fields {
-                ensure!(field[0] != 0xa0, "TSTInfo tsa identity is unsupported");
                 ensure!(field[0] != 0xa1, "TSTInfo extensions are unsupported");
+                if field[0] == 0xa0 {
+                    tsa_name = Some(*field);
+                }
             }
             let info = token.content.children()?;
             let imprint = der::fields(info[2].expect(0x30)?, 2)?;
@@ -99,6 +104,9 @@ pub(crate) fn verify_timestamp(
             budget.hash_bytes.charge(token.content.full.len())?;
             budget.hash_bytes.charge(token.signers[0].full.len())?;
             let tsa = token.verify(token.signers[0], options.allow_sha1)?;
+            if let Some(field) = tsa_name {
+                check_tsa_name(field, tsa.cert, budget)?;
+            }
             let trust_report = if let Some(trust) = options.trust {
                 Some(trust.verify(
                     trust::ChainRequest {
@@ -188,6 +196,115 @@ pub(crate) fn verify_timestamp(
         }
     }
     Ok(timestamp)
+}
+
+/// TSA-006: the TSTInfo `tsa` field (`[0] EXPLICIT GeneralName`) must name
+/// the certificate that verified the token (RFC 3161 section 2.4.2). A
+/// directoryName matches the subject or a directoryName in the
+/// subjectAltName by RFC 5280 name comparison (CRL-041's); any other
+/// GeneralName matches a subjectAltName entry with the same DER. This is
+/// OpenSSL's `ts_check_signer_name`. The field must decode as a GeneralName,
+/// and each subjectAltName searched as GeneralNames, with the decoder PATH-013
+/// applies to a path certificate's subjectAltName
+/// (`trust::subject_alt_name_decodes`), so trusted and integrity-only
+/// verification agree on which names are malformed. A malformed field or
+/// subjectAltName fails closed without a mismatch reason (TSA-008).
+pub(crate) fn check_tsa_name(
+    field: &[u8],
+    cert: &x509_cert::Certificate,
+    budget: &Budget,
+) -> Result<()> {
+    use ::der::{Encode, oid::AssociatedOid};
+    let mut body = der::one(field, 0xa0)?.body;
+    let name = der::take(&mut body)?;
+    ensure!(
+        body.is_empty(),
+        "TSTInfo tsa holds more than one GeneralName"
+    );
+    let wanted = general_name(name).context("TSTInfo tsa is not a GeneralName")?;
+    // The wanted Name is prepared once, however many names it meets.
+    let wanted = wanted.map(|name| trust::ComparableName::new(name.into()));
+    // Each comparison prepares the other name and may compare the wanted one
+    // in full: charge both.
+    let compare = |wanted: &trust::ComparableName, other: &[u8]| -> Result<bool> {
+        budget.decoded_bytes.charge(wanted.der().len())?;
+        budget.decoded_bytes.charge(other.len())?;
+        Ok(wanted.matches(&trust::ComparableName::new(other.into())))
+    };
+    if let Some(wanted) = &wanted
+        && compare(
+            wanted,
+            &cert
+                .tbs_certificate
+                .subject
+                .to_der()
+                .map_err(crate::compat_error)?,
+        )?
+    {
+        return Ok(());
+    }
+    // Every subjectAltName, as OpenSSL reads them; a repeated one fails the
+    // TSA's path (PATH-014) in trusted verification.
+    for extension in cert
+        .tbs_certificate
+        .extensions
+        .iter()
+        .flatten()
+        .filter(|extension| {
+            extension.extn_id == <x509_cert::ext::pkix::SubjectAltName as AssociatedOid>::OID
+        })
+    {
+        // The whole extension decodes before any entry compares, so a
+        // malformed entry after the matching one still fails the token.
+        let value = extension.extn_value.as_bytes();
+        ensure!(
+            trust::subject_alt_name_decodes(value),
+            "TSA certificate subjectAltName does not decode"
+        );
+        for alt_name in der::one(value, 0x30)?.children()? {
+            let found = match (&wanted, directory_name(alt_name)) {
+                (Some(wanted), Some(alt_name)) => compare(wanted, alt_name)?,
+                _ => alt_name.full == name.full,
+            };
+            if found {
+                return Ok(());
+            }
+        }
+    }
+    // The report copies the field, in hex, and the certificate, as on the
+    // success path.
+    budget
+        .decoded_bytes
+        .charge(name.full.len().saturating_mul(2))?;
+    budget.certificate_bytes(core::slice::from_ref(cert))?;
+    Err(VerificationError::new(
+        ErrorCode::InvalidTimestamp,
+        Stage::Timestamp,
+        "TSTInfo tsa does not name the TSA certificate",
+    )
+    .detail("reason", "tsa_name_mismatch")
+    .detail("tsa_name", hex(name.full))
+    .detail("certificate", CertificateReport::parse(cert)?)
+    .into())
+}
+
+/// Decodes a GeneralName as x509-cert does, the decoder PATH-013 applies
+/// to a subjectAltName, and returns the Name a directoryName holds, or
+/// `None` for any other alternative.
+fn general_name(node: Node<'_>) -> Result<Option<&[u8]>> {
+    use ::der::Decode;
+    x509_cert::ext::pkix::name::GeneralName::from_der(node.full)
+        .map_err(|_| anyhow::anyhow!("GeneralName {:#x} does not decode", node.tag))?;
+    Ok(directory_name(node))
+}
+
+/// The Name a directoryName (`[4] EXPLICIT Name`) holds, or `None` for any
+/// other GeneralName. Only called on a GeneralName that decodes.
+fn directory_name(node: Node<'_>) -> Option<&[u8]> {
+    if node.tag != 0xa4 {
+        return None;
+    }
+    der::one(node.body, 0x30).ok().map(|name| name.full)
 }
 
 fn parse_time(node: Node<'_>) -> Result<(u64, Option<String>)> {

@@ -34,11 +34,22 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
   accuracy is allowed by the ASN.1 shape. Accuracy is authenticated metadata;
   it does not widen certificate validity or future-time checks. Ordering may be
   omitted (default false) or encoded as DER TRUE; explicit FALSE is noncanonical.
-- Optional tsa identity and extensions are currently unsupported in verification,
-  including noncritical extensions. They fail with `invalid_timestamp` at
-  `timestamp` rather than being ignored. Inspection retains their framed DER
-  without authenticating or interpreting it. Identity matching and extension
-  rules require separately scoped work.
+- An optional tsa name must name the TSA certificate that verified the token:
+  a directoryName its subject or a directoryName in its subjectAltName (RFC
+  5280 name comparison), any other GeneralName a subjectAltName entry with the
+  same DER, once the field and each subjectAltName searched decode with the
+  decoder PATH-013 applies to a subjectAltName. A name that
+  matches nothing is `invalid_timestamp` at `timestamp` with
+  `details.reason` `tsa_name_mismatch`; a malformed tsa field, or a
+  subjectAltName that must be searched and does not decode, is
+  `invalid_timestamp` without that reason
+  ([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected),
+  [TSA-008](tsa.md#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies)).
+- TSTInfo extensions are unsupported in verification, including noncritical
+  ones. They fail with `invalid_timestamp` at `timestamp` rather than being
+  ignored; extension rules require separately scoped work. Inspection retains
+  the framed DER of the tsa name and the extensions without authenticating or
+  interpreting it.
 
 The field layout and accuracy bounds follow
 [RFC 3161 section 2.4.2](https://www.rfc-editor.org/rfc/rfc3161.html#section-2.4.2).
@@ -65,12 +76,16 @@ control; malformed structure, unsupported fields, duplicate/mixed timestamps,
 parent substitution, malformed signingTime, and TSA EKU/KeyUsage faults have
 isolated counterparts. Native assertions independently verify every parent/TSA
 signature and issuer signature and the unchanged PE image hash, including
-malformed TSTInfo cases.
+malformed TSTInfo cases, except the TSA signature of
+`tsa-name-mismatch-bad-signature.exe`, which is built to fail its own
+verification and is asserted to (TSA-008).
 Parser tests cover accuracy integer boundaries and every truncated prefix.
 
 Before the production change, the focused CLI suite accepted malformed version,
 policy, serial, optional ordering, accuracy and unknown-field tokens, as well
-as the now explicitly unsupported tsa/extensions fields. Duplicate attribute
+as the tsa and extensions fields, then explicitly unsupported; since TSA-T004 a
+tsa name is matched against the TSA certificate (TSA-006), and only
+extensions stay unsupported. Duplicate attribute
 and countersignature digest expectations were aligned with their existing typed
 CMS rejection, preserving failure precedence. A corrected UTCTime-tag mutation
 also pins the GeneralizedTime requirement.

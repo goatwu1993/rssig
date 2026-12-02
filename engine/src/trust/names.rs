@@ -1,5 +1,10 @@
 //! RFC 5280 section 7.1 comparison of distinguished names, used to match a
-//! CRL's issuer to a certificate's issuer.
+//! CRL's issuer to a certificate's issuer (CRL-041) and a timestamp's TSTInfo
+//! `tsa` directoryName to its TSA certificate's names (TSA-006). For a CRL, a
+//! name it misses leaves the CRL unused; for a timestamp, a missed name is a
+//! `tsa_name_mismatch` rejection, and a name it matches beyond OpenSSL (by
+//! the non-ASCII case folding CRL-041 describes, or by non-ASCII white space,
+//! which OpenSSL also leaves as it is) accepts the token.
 //!
 //! Two names match when they have the same RDNs in the same order, an RDN's
 //! attributes match as a set, and two attributes match when their types are

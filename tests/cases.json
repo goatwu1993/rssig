@@ -33034,6 +33034,368 @@
       }
     },
     {
+      "id": "tsa-006-directory-name-equal-to-the-subject-verifies",
+      "input": "tsa-good-name.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-directory-name-matching-the-subject-by-name-comparison-verifies",
+      "input": "tsa-good-name-case.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-dns-name-in-the-subject-alt-name-verifies",
+      "input": "tsa-good-san.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-directory-name-other-than-the-subject-is-rejected",
+      "input": "tsa-name-mismatch.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-dns-name-not-in-the-subject-alt-name-is-rejected",
+      "input": "tsa-san-mismatch.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-008-a-directory-name-mismatch-reports-the-name-and-the-certificate",
+      "input": "tsa-name-mismatch.exe",
+      "decision": "TSA-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch",
+                  "tsa_name": "a41c301a3118301606035504030c0f7273736967206f7468657220545341",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-008-a-dns-name-mismatch-reports-the-name-and-the-certificate",
+      "input": "tsa-san-mismatch.exe",
+      "decision": "TSA-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch",
+                  "tsa_name": "82156f746865722e6578616d706c652e696e76616c6964",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-008-a-dns-name-without-a-subject-alt-name-reports-the-name-and-the-certificate",
+      "input": "tsa-tsa.exe",
+      "decision": "TSA-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch",
+                  "tsa_name": "82137473612e6578616d706c652e696e76616c6964",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-008-a-name-mismatch-is-reported-before-any-path-is-built",
+      "input": "tsa-name-mismatch.exe",
+      "decision": "TSA-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/unrelated-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-008-a-token-that-fails-its-own-verification-reports-that-not-a-name-mismatch",
+      "input": "tsa-name-mismatch-bad-signature.exe",
+      "decision": "TSA-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "content_digest_mismatch",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "tsa-004-duplicate-rfc",
       "input": "tsa-duplicate-rfc.exe",
       "decision": "TSA-004",

@@ -18,6 +18,8 @@ Observed ones. A new entry takes the next free number.
 1. **Fail-open:** a broken rule could let a timestamp vouch for a signature
    it does not cover, or accept a token outside the supported profile.
 2. **Availability:** a broken rule would reject a valid timestamp.
+3. **Result diagnostics:** the error code, stage or details a consumer
+   matches; both outcomes reject.
 
 ## Index
 
@@ -28,8 +30,9 @@ Observed ones. A new entry takes the next free number.
 | [TSA-003](#tsa-003-the-tsa-certificate-needs-a-critical-exclusive-timestamping-eku) | The TSA certificate needs a critical, exclusive timeStamping EKU | Decided | acceptance |
 | [TSA-004](#tsa-004-a-signer-has-at-most-one-timestamp) | A signer has at most one timestamp | Decided | acceptance |
 | [TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly) | TSTInfo must follow the RFC 3161 profile exactly | Decided | acceptance |
-| [TSA-006](#tsa-006-tsa-identity-and-tstinfo-extensions-are-rejected) | TSA identity and TSTInfo extensions are rejected | Decided | acceptance |
+| [TSA-006](#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected) | A TSTInfo tsa name must name the TSA certificate, and extensions are rejected | Decided | acceptance |
 | [TSA-007](#tsa-007-a-well-formed-timestamp-within-the-profile-verifies) | A well-formed timestamp within the profile verifies | Decided | acceptance |
+| [TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies) | A tsa name mismatch reports the name and the certificate, after the token verifies | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -122,26 +125,110 @@ TRUE. Anything else is `invalid_timestamp` at `timestamp`.
   - RFC 3161 section 2.4.2 (TSTInfo fields and accuracy bounds).
   - X.690 DER rules for canonical encodings.
 
-### TSA-006: TSA identity and TSTInfo extensions are rejected
+### TSA-006: A TSTInfo tsa name must name the TSA certificate, and extensions are rejected
 
-The optional `tsa` field and `extensions`, even noncritical ones, are
-`invalid_timestamp` in verification instead of being ignored. Inspection keeps
-their framed DER without authenticating or interpreting it.
+The optional `tsa` field must name the certificate whose signature verified
+the token, not any other certificate the token or signature carries. TSTInfo
+`extensions`, even noncritical ones, stay `invalid_timestamp` instead of being
+ignored. Inspection keeps both fields' framed DER without authenticating or
+interpreting it.
+
+A directoryName matches that certificate's subject, or a directoryName in its
+subjectAltName, by RFC 5280 name comparison (the comparison
+[CRL-041](crl.md#crl-041-a-crls-issuer-name-matches-by-rfc-5280-name-comparison)
+defines for a CRL's issuer), not by encoded bytes: the field is the TSA's own
+claim about itself, inside the content the TSA signed, so it authorizes
+nothing, and RFC 3161 asks only that it "correspond to" a subject name, which
+OpenSSL also decides by canonical comparison (`X509_NAME_cmp`); byte equality
+would reject names OpenSSL accepts and gain nothing. The comparison is
+CRL-041's, not OpenSSL's exactly: it folds the case of non-ASCII letters and
+treats non-ASCII white space (U+00A0, U+3000 and the like) as space, which
+OpenSSL does not, so it matches a few names OpenSSL would not (CRL-041 names
+the case difference, `engine/src/trust/names.rs` the white space).
+
+Any other GeneralName matches a subjectAltName entry whose DER is the same (a
+dNSName in another case does not match), as OpenSSL's `GENERAL_NAME_cmp`
+compares them. The `tsa` field must decode as a GeneralName, and each
+subjectAltName searched as GeneralNames, with x509-cert: the decoder
+[PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)
+applies to a path certificate's subjectAltName (one function,
+`trust::subject_alt_name_decodes`), so integrity-only verification does not
+accept a subjectAltName that trusted verification rejects. Every
+subjectAltName is searched, and each decodes whole before any of its entries
+compares, so a malformed entry after the matching one still fails. This
+decoding is stricter than OpenSSL's in ways that only reject more (and a
+subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
+them:
+an x400Address does not decode at all; a dNSName, rfc822Name or URI must be
+IA5; an ediPartyName's DirectoryString has no BMPString or UniversalString; an
+OID (an otherName's type-id, a registeredID) has at most 39 bytes and no arc
+above 2^32-1 (so a `2.25.<UUID>` OID fails); and an RDN cannot repeat an
+attribute. The unit tests pin these; the list is not exhaustive.
+
+A name that matches nothing is `invalid_timestamp` at `timestamp`, reported as
+[TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies)
+states. A field that is not exactly one GeneralName or whose GeneralName does
+not decode as above, and a subjectAltName that has to be searched (the subject
+did not match) and does not decode so, are `invalid_timestamp` too, even when
+a later subjectAltName would match. Each directoryName comparison is charged
+to the verification budget's decoded bytes; the byte comparisons of the other
+alternatives are not, as their cost is bounded by the certificate's and the
+token's size, both already charged. The name is matched against the
+certificate the token's own verification selected, before the TSA's path is
+built, so integrity-only mode checks it too.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #42 (TSA-T001)
+- **Decided by:** written choice, PR #42 (TSA-T001), which rejected both
+  fields; the `tsa` rule, owner, PR #153 (2026-12-02, in the Claude
+  conversation, TSA-T004, option B)
 - **Pins:** acceptance
 - **Sources:**
-  - Written argument: identity matching and extension rules are not
-    implemented, so accepting these fields would vouch for content rssig has
-    not evaluated.
+  - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines
+    575-578): "The purpose of the tsa field is to give a hint in identifying
+    the name of the TSA. If present, it MUST correspond to one of the subject
+    names included in the certificate that is to be used to verify the
+    token."
+  - OpenSSL `crypto/ts/ts_rsp_verify.c:364-368` (`int_ts_RESP_verify_token`
+    under `TS_VFY_SIGNER`, which `TS_VFY_ALL_IMPRINT` and `TS_VFY_ALL_DATA`
+    include, `include/openssl/ts.h:391-404`) fails a token whose `tsa` does
+    not match the signer with `TS_R_TSA_NAME_MISMATCH`, after the signature
+    verifies (`:341-343`); `ts_check_signer_name` (`:567-591`) accepts a
+    directoryName equal to the signer's subject by `X509_NAME_cmp`, otherwise
+    looks for the GeneralName in every subjectAltName extension through
+    `ts_find_name` (`:594-602`) and `GENERAL_NAME_cmp`
+    (`crypto/x509/v3_genn.c:115-153`: `X509_NAME_cmp` for a directoryName,
+    `ASN1_STRING_cmp`, exact bytes, for an rfc822Name, dNSName or URI). rssig
+    follows it, with CRL-041's name comparison for a directoryName. (`TS_VFY_TSA_NAME`, `:369-373`, is a different check: the
+    signer against a name the caller expects.)
+  - Bouncy Castle has no equivalent: `TimeStampTokenInfo.getTsa`
+    (`pkix/src/main/java/org/bouncycastle/tsp/TimeStampTokenInfo.java:96-99`)
+    returns the field, and `TimeStampToken.validate`
+    (`pkix/src/main/java/org/bouncycastle/tsp/TimeStampToken.java:352-441`)
+    checks the imprint algorithm, the ESS certID, the certificate and the
+    signature, never the `tsa` name.
+  - Extensions, written argument: no extension rules are implemented, so
+    accepting them would vouch for content rssig has not evaluated.
+- **Unit tests:** `tests::timestamp_structure::tsa_name` in
+  `engine/src/tests/timestamp_structure.rs` (a directoryName in another
+  string type or in the subjectAltName, a dNSName in another case or as
+  another kind of name, an x400Address and a non-IA5 dNSName rejected as
+  PATH-013 rejects them,
+  a field that is not one GeneralName, a malformed otherName, ediPartyName or
+  registeredID before or after the matching entry, the stricter-than-OpenSSL
+  decoding, every subjectAltName searched, one that does not decode, the
+  budget charge of comparisons).
+- **Note:** Before PR #153 any `tsa` field was rejected, and every
+  Microsoft RFC 3161 timestamp carries one (a directoryName equal to the TSA
+  certificate's subject), so no file with a Microsoft RFC 3161 timestamp
+  verified. PKCS#9 countersignatures carry no TSTInfo and are unaffected.
 
 ## Tier 2: availability
 
 ### TSA-007: A well-formed timestamp within the profile verifies
 
 Trusted RFC 3161 tokens and countersignatures verify, including tokens with
-every optional field the profile allows. Unknown policy OIDs are accepted as
+every optional field the profile allows. Whether a token with a `tsa` name
+verifies is TSA-006's, both ways. Unknown policy OIDs are accepted as
 identifiers; no policy allowlist is applied.
 
 - **Status:** Decided
@@ -150,6 +237,51 @@ identifiers; no policy allowlist is applied.
 - **Sources:**
   - RFC 3161 section 2.4.2; TSA policy documents are out of scope (see
     [timestamp profile](timestamp-profile.md)).
+
+## Tier 3: result diagnostics
+
+### TSA-008: A tsa name mismatch reports the name and the certificate, after the token verifies
+
+A `tsa` name that names nothing in the TSA certificate
+([TSA-006](#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected))
+is `invalid_timestamp` at `timestamp` with `details.reason`
+`tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex and
+`details.certificate` the TSA certificate's report, both charged to the
+verification budget as a timestamp report's certificate is. A malformed `tsa`
+field, or a subjectAltName that does not decode, is `invalid_timestamp`
+without that reason and without naming the extension or certificate
+(TSA-T006 tracks reporting PATH-013's details). OpenSSL rejects such a
+token too, but differently by chain: it marks a certificate whose
+subjectAltName does not decode invalid (`EXFLAG_INVALID`,
+`crypto/x509/v3_purp.c:807-809` and `:896-899`), which can fail the TSA's path
+in `ts_verify_cert` before the name is checked (for a TSA certificate a trust
+anchor issues directly, `X509_V_ERR_UNSPECIFIED`,
+`crypto/x509/x509_vfy.c:4054-4058` and `:4256-4260`); where the path does not
+fail, `X509_get_ext_d2i` returns nothing, the search ends unmatched and it
+reports `TS_R_TSA_NAME_MISMATCH`. The name is matched only after the token's own
+verification (its content digest and TSA signature) has selected the
+certificate, so a token that fails that verification reports its own failure
+(`content_digest_mismatch` at `cms` for a broken digest) and never a name
+mismatch. Within a signature, it is matched before that signature's paths
+are built, the TSA's or the signer's, so a mismatch is reported even when one
+of them would fail too (an untrusted root, say); a failure of an earlier
+signature, such as a primary signature's path before a nested signature's
+timestamp, is still reported first. OpenSSL orders it otherwise: `TS_RESP_verify_signature`
+builds and validates the TSA's path (`ts_verify_cert`, `:159`) before the name
+check; both outcomes reject.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Current behavior, chosen in PR #153 (TSA-T004). OpenSSL checks the name
+    after `TS_RESP_verify_signature` (`crypto/ts/ts_rsp_verify.c:341-343`,
+    which verifies the signature and the TSA's path, `:112-159`, then
+    `:364-368`) and reports `TS_R_TSA_NAME_MISMATCH`; the codes, details and
+    the order against the path are rssig's own.
+- **Unit tests:** `a_mismatch_charges_the_reported_certificate_to_the_budget`
+  and `a_mismatch_charges_the_reported_name_to_the_budget` in
+  `engine/src/tests/timestamp_structure.rs`.
 
 ## Candidate rules
 
