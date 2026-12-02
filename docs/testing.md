@@ -82,7 +82,7 @@ WSH insertion positions, untrusted RDP coverage, truncations, and XML gating
 in both parser-only and XML-enabled builds. The default suite continues to run every CLI, domain, crypto, and spec test.
 
 Every fixture regression is an individually named Rust test. `tests/cli/pe.rs`
-and `tests/cli/msi.rs` contain the 142 migrated cases, with their exit codes,
+and `tests/cli/msi.rs` contain the migrated cases, with their exit codes,
 error identities, diagnostics, exact array lengths, and serialized domain fields
 preserved. Rust/Cargo reports each named test directly. Separately, `tests/spec.rs` uses
 Serde to load `tests/cases.json` and invokes the same CLI library for every

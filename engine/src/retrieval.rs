@@ -499,7 +499,11 @@ pub fn verify_with_crl_source(
     options: &VerifyOptions<'_>,
     source: &mut dyn CrlSource,
 ) -> Result<VerificationBundle, VerificationError> {
-    retrieve(bytes, filename, options, source, &Budget::default())
+    // The same as `Verifier::verify_with_crl_source` with no logger, so every
+    // error, one raised before verification (configuration or detection) or
+    // after it (such as `crl_fetch_aborted`), reports the same `causes` either
+    // way (CAT-T002).
+    crate::verify::Verifier::new(options).verify_with_crl_source(bytes, filename, source)
 }
 
 impl crate::verify::Verifier<'_> {
@@ -1794,6 +1798,32 @@ mod tests {
                 .code,
             ErrorCode::Configuration
         );
+    }
+    /// An error raised before verification, a configuration or a detection
+    /// error, is the same from the free function as from `Verifier`, which
+    /// the CLI uses: the same code, details and `causes` (CAT-T002).
+    #[test]
+    fn errors_before_verification_match_the_verifiers() {
+        let store = store();
+        let trusted = VerifyOptions::trusted(&store, 1800000000);
+        let integrity = VerifyOptions::integrity_only(1800000000);
+        let catalog = include_bytes!("../../tests/fixtures/unsupported-format-catalog.cat");
+        let good = include_bytes!("../../tests/fixtures/good-crl-discovery.exe");
+        for (bytes, options, code) in [
+            (&catalog[..], &trusted, ErrorCode::UnsupportedFormat),
+            (&good[..], &integrity, ErrorCode::Configuration),
+        ] {
+            let plain = verify_with_crl_source(bytes, None, options, &mut Never).unwrap_err();
+            let verifier = crate::verify::Verifier::new(options)
+                .verify_with_crl_source(bytes, None, &mut Never)
+                .unwrap_err();
+            assert_eq!(plain.code, code);
+            assert_eq!(plain.causes, vec![plain.message.clone()]);
+            assert_eq!(
+                serde_json::to_value(&plain).unwrap(),
+                serde_json::to_value(&verifier).unwrap()
+            );
+        }
     }
     #[test]
     fn provider_overflow_is_rejected_without_loading_or_trusting_the_artifact() {

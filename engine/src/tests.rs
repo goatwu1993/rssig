@@ -1,5 +1,6 @@
 mod appx_fixtures;
 mod cab_fixtures;
+mod catalog_fixtures;
 mod certificate_choices;
 mod certificate_paths;
 mod cms_audit;
@@ -706,6 +707,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("rdp_fixtures::write", rdp_fixtures::write),
     ("wsh_fixtures::write", wsh_fixtures::write),
     ("trust_loading::write", trust_loading::write),
+    ("catalog_fixtures::write", catalog_fixtures::write),
     // Last, as they read committed jsign-signed fixtures, so that a run of a
     // generator before them does not need those (a run of the AppX one still
     // builds the MSP mutation first).

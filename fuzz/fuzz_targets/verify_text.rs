@@ -1,5 +1,6 @@
 //! Complete integrity-only verification of the text formats. Each input is
-//! offered to every text verifier so no format depends on a filename hint.
+//! offered to every text verifier so no format depends on a filename hint,
+//! and to `verify`, whose detection also reports input of no supported format.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

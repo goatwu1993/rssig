@@ -505,8 +505,7 @@
       }
     },
     {
-      "id": "pe-005-not-pe",
-      "decision": "PE-005",
+      "id": "cli-unsupported-format-plain-text",
       "input": "not-pe.bin",
       "command": [
         "verify",
@@ -522,22 +521,139 @@
           "ok": false,
           "results": [
             {
+              "ok": false,
               "error": {
-                "code": "invalid_pe",
-                "stage": "pe",
-                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_pe",
-                "title": "Invalid PE image"
+                "code": "unsupported_format",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+                "title": "Unsupported input format",
+                "details": {}
               }
             }
           ],
-          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_pe",
-          "title": "Invalid PE image"
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+          "title": "Unsupported input format"
         },
         "contains": {
-          "/results/0/error/message": "missing MZ",
-          "/results/0/error/detail": "missing MZ",
-          "/detail": "missing MZ"
+          "/results/0/error/message": "matches no supported format",
+          "/detail": "matches no supported format"
+        },
+        "json_absent": [
+          "/results/0/error/details/recognized_format"
+        ]
+      }
+    },
+    {
+      "id": "cli-unsupported-format-mof",
+      "input": "unsupported-format.mof",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_format",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+                "title": "Unsupported input format",
+                "details": {}
+              }
+            }
+          ],
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+          "title": "Unsupported input format"
+        },
+        "contains": {
+          "/results/0/error/message": "matches no supported format"
+        },
+        "json_absent": [
+          "/results/0/error/details/recognized_format"
+        ]
+      }
+    },
+    {
+      "id": "cli-unsupported-format-catalog",
+      "input": "unsupported-format-catalog.cat",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_format",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+                "title": "Unsupported input format",
+                "details": {
+                  "recognized_format": "security_catalog"
+                }
+              }
+            }
+          ],
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+          "title": "Unsupported input format"
+        },
+        "contains": {
+          "/results/0/error/message": "security catalog"
         }
+      }
+    },
+    {
+      "id": "cli-unsupported-format-root-list-ctl",
+      "input": "unsupported-format-root-list.stl",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_format",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+                "title": "Unsupported input format",
+                "details": {}
+              }
+            }
+          ],
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+          "title": "Unsupported input format"
+        },
+        "contains": {
+          "/results/0/error/message": "matches no supported format"
+        },
+        "json_absent": [
+          "/results/0/error/details/recognized_format"
+        ]
       }
     },
     {
@@ -5285,10 +5401,10 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_pe",
-                "stage": "pe",
-                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_pe",
-                "title": "Invalid PE image"
+                "code": "unsupported_format",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+                "title": "Unsupported input format"
               }
             }
           ]
@@ -22760,6 +22876,37 @@
       "input": "parse-attached-cms.der"
     },
     {
+      "id": "parse-cms-catalog-content-type",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "cms",
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "version_der": "020101",
+                  "content_type": "1.3.6.1.4.1.311.10.1"
+                }
+              ]
+            }
+          ]
+        },
+        "stderr": ""
+      },
+      "input": "unsupported-format-catalog.cat"
+    },
+    {
       "id": "parse-explicit-pe",
       "command": [
         "parse",
@@ -22870,6 +23017,34 @@
         "stderr": ""
       },
       "input": "bad-truncated.exe"
+    },
+    {
+      "id": "parse-pe-catalog",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_pe",
+                "stage": "pe"
+              }
+            }
+          ]
+        },
+        "stderr": "",
+        "contains": {
+          "/results/0/error/message": "missing MZ"
+        }
+      },
+      "input": "unsupported-format-catalog.cat"
     },
     {
       "id": "parse-pe-unsigned",

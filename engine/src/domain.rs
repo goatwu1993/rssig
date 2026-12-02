@@ -35,6 +35,7 @@ pub enum ErrorCode {
     CabDigestMismatch,
     PackageDigestMismatch,
     ExtendedDigestMismatch,
+    UnsupportedFormat,
     Unsigned,
     InvalidCertificateTable,
     MalformedCms,
@@ -127,6 +128,7 @@ impl ProblemDetails {
 impl ErrorCode {
     pub fn title(self) -> &'static str {
         match self {
+            Self::UnsupportedFormat => "Unsupported input format",
             Self::InvalidAppx => "Invalid MSIX/AppX package",
             Self::UnsupportedAppx => "Unsupported MSIX/AppX package",
             Self::AppxDigestMismatch => "MSIX/AppX package digest mismatch",

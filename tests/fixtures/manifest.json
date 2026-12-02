@@ -329,7 +329,40 @@
       "cases": [
         "cli-malformed-crl",
         "cli-malformed-root",
-        "cli-mixed-results"
+        "cli-mixed-results",
+        "cli-unsupported-format-plain-text"
+      ]
+    },
+    {
+      "file": "unsupported-format-catalog.cat",
+      "sha256": "c2ad4a2809e0b0978455e05831ddeeec88e878f698239107615faf83f82f512f",
+      "bytes": 1128,
+      "description": "Synthetic security-catalog-shaped DER: ContentInfo SignedData whose eContentType is szOID_CTL, holding a minimal certificate trust list whose subjectUsage is szOID_CATALOG_LIST, with no members, signed by the test publisher key. Not a Microsoft or third-party catalog. rssig does not verify catalogs (CAT-T001); verify reports unsupported_format naming security_catalog.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cli-unsupported-format-catalog",
+        "parse-cms-catalog-content-type",
+        "parse-pe-catalog"
+      ]
+    },
+    {
+      "file": "unsupported-format-root-list.stl",
+      "sha256": "1d5f02cce0321555b924cb6063ad47803d37ab3b235355b4d70679e54aaac2a3",
+      "bytes": 1130,
+      "description": "Counterpart of unsupported-format-catalog.cat whose CTL subjectUsage is szOID_ROOT_LIST_SIGNER (1.3.6.1.4.1.311.10.3.9), as in a root-list STL, instead of szOID_CATALOG_LIST. Not a Microsoft file. verify reports unsupported_format without a format name.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cli-unsupported-format-root-list-ctl"
+      ]
+    },
+    {
+      "file": "unsupported-format.mof",
+      "sha256": "953eb502e7bcbf0755d048f7504c4db49bd6dabfdd61a95244f85214251b59fd",
+      "bytes": 99,
+      "description": "Synthetic inert MOF-shaped text with no signature; never compile it. Matches no supported format, so verify reports unsupported_format without a format name.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cli-unsupported-format-mof"
       ]
     },
     {

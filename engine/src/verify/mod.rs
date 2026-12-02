@@ -155,7 +155,8 @@ impl<'a> Verifier<'a> {
         self.verify_with_hint(bytes, None)
     }
 
-    /// Detect using bytes and an optional filename hint; see [`verify_with_hint`].
+    /// [`verify_with_hint`], which describes detection, with this verifier's
+    /// logger.
     pub fn verify_with_hint(
         &self,
         bytes: &[u8],
@@ -251,13 +252,17 @@ pub fn verify(
     verify_with_hint(bytes, None, options)
 }
 
-/// Detect using bytes and an optional filename hint, without filesystem access.
+/// Detect using bytes and an optional filename hint, without filesystem access,
+/// then verify as [`verify_as`] does; input that matches no supported format is
+/// `unsupported_format` ([`format::detect`]). It runs
+/// [`Verifier::verify_with_hint`] with no logger, so every error reports the
+/// same `causes` either way.
 pub fn verify_with_hint(
     bytes: &[u8],
     filename: Option<&str>,
     options: &VerifyOptions<'_>,
 ) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_as(bytes, format::detect(bytes, filename)?, options)
+    Verifier::new(options).verify_with_hint(bytes, filename)
 }
 
 /// Select an explicit container format, bypassing detection and filename hints.

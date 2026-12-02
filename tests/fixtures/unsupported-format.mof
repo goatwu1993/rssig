@@ -1,0 +1,5 @@
+#pragma namespace("\\\\.\\root\\cimv2")
+instance of __Namespace
+{
+    Name = "rssig_test";
+};

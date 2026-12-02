@@ -467,19 +467,6 @@ fn unsigned() {
 }
 
 #[test]
-fn not_pe() {
-    let output = run_fixture("not-pe.bin", INTEGRITY);
-    expect_failure(
-        &output,
-        1,
-        "invalid_pe",
-        "Invalid PE image",
-        Some("pe"),
-        Some("missing MZ"),
-    );
-}
-
-#[test]
 fn truncated() {
     let output = run_fixture("bad-truncated.exe", INTEGRITY);
     expect_failure(

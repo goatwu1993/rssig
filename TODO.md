@@ -69,10 +69,10 @@ that.
 | `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
 | `ALG` | `ALG-T004` | ALG-T003 feat: Add RSA-PSS where interoperability justifies it |
 | `TRUST` | `TRUST-T003` | TRUST-T002 refactor: Number the `TRUST-` index |
-| `LIMIT` | `LIMIT-T014` | LIMIT-T013 test: Pin how many candidate paths one search offers rssig's check, and what each keeps |
+| `LIMIT` | `LIMIT-T015` | LIMIT-T014 fix: Bound or budget the text-marker scans of format detection |
 | `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
 | `CLI` | `CLI-T015` | CLI-T014 fix: Find an unsupported signscope entry that is another error's `source()` |
-| `INSPECT` | `INSPECT-T003` | INSPECT-T002 fix: Omit absent parse-report values instead of writing `null` |
+| `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T006` | CAB-T005 fix: Check an unsigned CAB's folder, file and data tables before reporting it unsigned |
@@ -81,10 +81,10 @@ that.
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
 | `APPX` | `APPX-T005` | APPX-T004 fix: Omit absent AppX architectures instead of writing `null` |
-| `CAT` | `CAT-T002` | CAT-T001 feat: Add catalog signature and membership verification |
+| `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T034` | TEST-T033 test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases |
-| `LIB` | `LIB-T019` | LIB-T018 fix: Report a certificate's DER and fingerprints from the bytes it was decoded from |
+| `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
 | `BUILD` | `BUILD-T010` | BUILD-T009 build: Build reproducible release artifacts in CI |
 
@@ -105,6 +105,13 @@ that.
   LIMIT-T004 a library store over it is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
+- [ ] **LIMIT-T014** fix: Bound or budget the text-marker scans of format detection.
+  `format::detect` scans the whole input for every WSH, PowerShell and RDP
+  marker in three encodings before the verification budget is built, so a
+  library caller's 128 MiB of unknown bytes takes about 50 s in a debug build
+  before `unsupported_format`. Charge the scans to LIMIT-T002's budget or bound
+  them, and pin which result wins for input over the container reservation.
+  From CAT-T002 (PR #157 review).
 
 ### PATH
 
@@ -824,6 +831,12 @@ that.
 - [ ] **INSPECT-T002** fix: Omit absent parse-report values instead of writing `null`.
   The `INSPECT-T002` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012, and the parse command's
   "Absent values are `null`" in `docs/library.md`. From DOC-T006.
+- [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
+  Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
+  "missing MZ" where `verify` reports `unsupported_format` (`parse-pe-catalog`,
+  CLI `format-detection`). Detecting could turn a rejection into a successful
+  inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md
+  "Pre-1.0 flow" item 1). From CAT-T002.
 
 ## P2 — Interoperability and existing-format coverage
 
@@ -954,7 +967,9 @@ that.
   trusted catalog signatures and target membership separately. Design standalone
   catalogs first, then explicitly wire AppX CodeIntegrity catalogs into reports
   if supported. Until then retain `signature_verified: false` for package-hashed
-  embedded catalogs.
+  embedded catalogs. `verify` already names a standalone catalog
+  (`unsupported_format`, `details.recognized_format: security_catalog`, CLI
+  `format-detection`); this task replaces that rejection.
 
 ### P7S
 

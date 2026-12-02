@@ -384,8 +384,15 @@ it.
   page says PointerToRawData and SizeOfRawData "must be a multiple of
   FileAlignment" for executable images. The image digest covers every byte
   either way, so an unaligned section admits no unsigned bytes; PE-T003
-  decides whether to enforce it. The committed cases pin a missing `MZ`, a
-  truncated optional header and an out-of-range `e_lfanew`. No case yet pins a
+  decides whether to enforce it. The committed cases pin a truncated optional
+  header and an out-of-range `e_lfanew`. A missing `MZ` is reached only when
+  the PE parser is selected, explicitly or as the default of `parse`, since
+  `verify`'s detection reports such input as `unsupported_format`
+  ([CLI `format-detection`](cli.md#candidate-rules)). No case names PE-005
+  for it: `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser`
+  in `engine/tests/format_selection.rs` pins it through `verify_pe`, and the
+  case `parse-pe-catalog`, claimed by the `INSPECT-` candidate rule
+  `malformed`, through the default of `parse`. No case yet pins a
   truncated COFF header, an unsupported magic, NumberOfRvaAndSizes below 5, a
   bad SizeOfHeaders, a section gap or overlap, or a section running into the
   certificate table; PE-T003 in `TODO.md` adds that layout evidence.

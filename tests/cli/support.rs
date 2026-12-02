@@ -1,5 +1,5 @@
 use rssig::cli;
-use rssig_engine::domain::{CommandReport, FileResult, VerificationBundle};
+use rssig_engine::domain::{CommandReport, FileResult, VerificationBundle, VerificationError};
 use serde_json::Value;
 use std::{
     ffi::OsString,
@@ -19,6 +19,14 @@ impl Output {
             FileResult::Failure(failure) => {
                 panic!("expected verification success: {}", failure.error)
             }
+        }
+    }
+
+    /// The first file's typed error, read back through the public domain types.
+    pub fn failure(&self) -> &VerificationError {
+        match &self.report.results[0] {
+            FileResult::Failure(failure) => &failure.error,
+            FileResult::Success(_) => panic!("expected verification failure"),
         }
     }
 }

@@ -9,6 +9,8 @@ mod cab;
 mod compatibility;
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "cli/format_detection.rs"]
+mod format_detection;
 #[path = "cli/msi.rs"]
 mod msi;
 #[path = "cli/msp.rs"]

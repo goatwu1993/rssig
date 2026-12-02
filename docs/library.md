@@ -498,7 +498,12 @@ With `verify` enabled, `format::Format` and `format::detect(bytes, filename)`
 expose the verifier's classification rules without filesystem paths or reads.
 The optional hint is a filename string. Binary magic wins over filename hints;
 recognized text/package extensions win over signature markers. WSH mixed-style
-errors remain typed, and unknown bytes retain the historical PE fallback.
+errors remain typed. Bytes that match no format are `ErrorCode::UnsupportedFormat`
+at `Stage::Input`; a security catalog (SignedData whose eContentType is
+szOID_CTL and whose trust list's subjectUsage lists szOID_CATALOG_LIST) is named in `details.recognized_format` as `security_catalog`, and anything else
+carries no name ([CLI candidate rule `format-detection`](cli.md#candidate-rules)).
+Bytes that start with `MZ` are a PE however broken. Before CAT-T002 unknown
+bytes fell back to the PE parser and reported `invalid_pe`.
 Detection only selects a parser; it does not validate or authenticate input.
 
 `verify::verify_with_hint(bytes, filename, options)` uses those rules with explicit
@@ -512,7 +517,9 @@ The inspection CLI additionally accepts `--format cab` and `--format navx`.
 It reports their embedded CMS using the existing unverified inspection contract,
 including nested signatures and timestamps. CAB zero padding is checked before
 CMS inspection. Container digest checks and trust are not performed. The default
-remains PE; CMS still requires explicit selection. MSI/AppX and text/RDP CLI
+remains PE; CMS still requires explicit selection. `parse` never detects a
+format, so a security catalog is `invalid_pe` by default and, with
+`--format cms`, reports its szOID_CTL content type (INSPECT-T003). MSI/AppX and text/RDP CLI
 inspection remain deferred until their format-specific report contracts are
 specified; their structural library APIs remain available.
 
@@ -702,6 +709,23 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### Input of no supported format is `unsupported_format`, not a PE
+
+`format::detect` returned `Ok(Format::Pe)` for bytes that matched no format,
+so `verify`, `verify_with_hint` and `verify_with_crl_source` reported them as
+`invalid_pe` at `pe`. It now returns `Err` with `ErrorCode::UnsupportedFormat`
+at `Stage::Input`, which those functions report; a security catalog carries
+`details.recognized_format: "security_catalog"`. Bytes that start with `MZ` are still a PE;
+bytes without it are not one whatever their name, so an empty or zero-filled
+`.exe` is now `unsupported_format`.
+A caller that wants the PE parser's diagnosis of any bytes selects it:
+`verify_as(bytes, Format::Pe, options)` or `verify_pe`. The free `verify`,
+`verify_with_hint` and `verify_with_crl_source` now run the `Verifier` methods,
+so every error has the same `causes` either way; this changes only the free
+`verify_with_crl_source`, whose retrieval configuration errors and
+`crl_fetch_aborted` had none ([CLI candidate rule
+`format-detection`](cli.md#candidate-rules), CAT-T002).
 
 #### A CAB with the reserve flag and no per-cabinet reserve is unsigned
 
