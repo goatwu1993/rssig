@@ -1350,7 +1350,7 @@ fn a_security_link_counts_only_when_it_resolves_to_the_file() {
 /// The problems of the code spans in `text`, docs/security-review.md at
 /// `root` (DOC-T008), so its review priorities never send a reviewer to a
 /// file that moved: a span that names a repository path (starting with
-/// `engine/`, `src/`, `fuzz/`, `tests/` or `docs/`) must name an existing
+/// `engine/`, `src/`, `fuzz/`, `limbo/`, `tests/` or `docs/`) must name an existing
 /// file, or directory when it ends with `/`, reached as `document_problem`
 /// requires (exact names, no symbolic link, no `..`); a bare `.rs` name,
 /// which no check could find, is reported; and a span that is a Rust name
@@ -1359,7 +1359,7 @@ fn a_security_link_counts_only_when_it_resolves_to_the_file() {
 /// files the text names. A word in a comment or string counts too.
 fn security_review_problems(root: &Path, text: &str) -> Vec<String> {
     use pulldown_cmark::{Event, Parser};
-    const PREFIXES: [&str; 5] = ["engine/", "src/", "fuzz/", "tests/", "docs/"];
+    const PREFIXES: [&str; 6] = ["engine/", "src/", "fuzz/", "limbo/", "tests/", "docs/"];
     let spans: Vec<String> = Parser::new_ext(text, markdown_options())
         .filter_map(|event| match event {
             Event::Code(code) => Some(code.into_string()),

@@ -219,6 +219,86 @@ input.
 The comparison itself is unit-tested by
 `verdict_changes_list_a_newly_accepted_case_first` in `tests/spec.rs`.
 
+## x509-limbo harness
+
+`make limbo` (TEST-T028) runs every case of the
+[x509-limbo](https://github.com/C2SP/x509-limbo) corpus through rssig's path
+validation and through plain webpki, and reports agreement with limbo's
+expected results. It needs the network or a downloaded corpus, so it is never
+part of `cargo test --locked` or `make test`; the `x509-limbo` workflow runs it
+in CI (below). What
+each side is asked, how a case is judged, and the triage of the latest run are
+in [x509-limbo harness](limbo.md).
+
+```sh
+make limbo                                   # download the pinned corpus
+make limbo LIMBO_CORPUS=path/to/limbo.json   # or a local file
+make limbo LIMBO_CORPUS=path/to/x509-limbo   # or a checkout's limbo.json
+```
+
+`limbo/run.sh` pins the corpus: the C2SP/x509-limbo commit it downloads
+(`LIMBO_COMMIT`) and the SHA-256 the file must have (`LIMBO_SHA256`), checked
+for a downloaded and a local corpus alike; a different file fails with exit
+2. To run another revision on purpose, set both, and move the pins in
+`limbo/run.sh` with the triage that reviews it. The download is kept in
+`target/limbo/` and reused while its digest matches.
+
+The run writes `target/limbo/summary.md` (totals, agreement per group for
+rssig and for webpki, then the full fail-open, fail-closed, not-read,
+not-judged, rssig-and-webpki and panic lists, a not-read or panicking case with
+its reason) and `target/limbo/results.jsonl` (one JSON object per case:
+`id`, `group`, `expected`, `features`, `max_chain_depth`, `rssig` and
+`webpki` verdicts with rssig's error code, and the `class`), and prints the
+totals. It exits 1 if either side panicked on a case, or a case could not be
+read (an unknown `expected_result`, `validation_kind` or time format, a PEM it
+cannot decode, or a panic in the harness itself). An unread case and an rssig
+panic have no verdict and are listed, never judged; so is a case rssig
+accepts and limbo rejects on which webpki panicked. A release build takes about 15
+seconds. Nothing it writes is committed.
+
+The harness is the detached crate `limbo/`, like `fuzz/` outside the
+workspace, with its own `Cargo.lock`. It reads rssig through the engine's
+test-only `chain-harness` feature (`harness::verify_chain`), which no product
+build enables; `engine/tests/chain_harness.rs` checks that it gives a signed file's chain
+the trust report the file's signature gets, and the `verify_chain` fuzz target
+covers it.
+`make lint` runs `make limbo-lint`: `scripts/lockfile-drift.sh limbo` (the
+check `fuzz/check.sh` makes for `fuzz/`), rustfmt and Clippy on the
+crate, then its unit tests (`cargo test`, no corpus needed), so an engine change that breaks the harness, or a
+change to how it classifies a case, fails Lint without the corpus. Resynchronize `limbo/Cargo.lock` after changing the root lockfile as
+[fuzzing](fuzzing.md#maintenance) describes for `fuzz/`, with `limbo` in
+place of `fuzz`. `make limbo` runs the crate's unit tests too.
+
+`limbo/triaged.txt` lists every case of the triage in
+[x509-limbo harness](limbo.md#fail-open) with its class (case IDs only, no
+corpus data): the fail-open cases, and the cases outside `bettertls` that
+webpki rejects only for the peer name. A test of the crate fails when it and
+the two tables of docs/limbo.md disagree. `make limbo` compares the run with
+it (`LIMBO_TRIAGED`, set empty to skip), and the list is exact. Each of these
+fails the run and is printed as a `triage problem:` line:
+
+- rssig accepts a case limbo rejects that the list does not name;
+- a listed case no longer needs triage (rssig rejects it now, say), or is
+  not in the corpus: its line would otherwise stay as a standing allowance;
+- webpki's path check no longer accepts a listed case, which makes it an
+  rssig-only acceptance;
+- webpki's name check no longer rejects a case listed as name-only.
+
+A change that moves any of these therefore updates the triage in the same PR:
+the row in docs/limbo.md (a fixed case becomes class 1 there) and the line in
+`limbo/triaged.txt`.
+
+The `x509-limbo` workflow (`.github/workflows/limbo.yml`, TEST-T034) runs
+`make limbo` on a pull request or a push to `main` that touches `engine/`,
+`limbo/`, the root `Cargo.toml` or `Cargo.lock`, the `Makefile`,
+`scripts/lockfile-drift.sh` or the workflow, weekly (Mondays 04:41 UTC), and
+by manual dispatch. It keeps the pinned corpus in the Actions cache, keyed by
+its commit (`limbo/run.sh` checks the digest of the cached copy too, and
+names a download only once its digest matches), and uploads `summary.md` and
+`results.jsonl` as the `limbo-report` artifact for 14 days. It fails on a
+panic, an unread case or a triage problem, and when the report has no triage
+section (the comparison did not run).
+
 ## Coverage reports
 
 Install the optional development tool and matching LLVM tools. For Homebrew Rust:
@@ -280,6 +360,9 @@ The report step is skipped for fork PRs because their token cannot write PR
 comments or checks. It does not enforce a coverage threshold.
 The ordinary test jobs require no coverage tool. No job regenerates fixtures or
 needs Java, Go, external signing tools, system trust contents, or network CRLs.
+The separate `x509-limbo` workflow runs the [x509-limbo harness](#x509-limbo-harness)
+on the pull requests that touch the engine or the harness, weekly and by
+manual dispatch; it is the only job that downloads test data.
 
 ## Fixtures
 

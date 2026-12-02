@@ -35,6 +35,7 @@ separate work.
 | `verify_trusted` | `verify` against the committed test root and CRLs, with revocation required and disabled, each then with `allow_sha1`, then with both `allow_sha1` and the critical-TSA-EKU policy (`require_critical_tsa_eku`) | container, script and `rdp` fixtures |
 | `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `trust_loading` | `TrustStore::add_roots`/`add_crl`/`from_system_roots`, then `verify_pe` of one fixed valid image | `der`, `crl`, `pem` |
+| `verify_chain` | The test-only `harness::verify_chain` (feature `chain-harness`, TEST-T028): a run of DER objects as a signer and candidate intermediates, beside a fixed CA, against the committed test roots (`root.der`, `path-root.der`) and their CRLs, for each usage, with revocation required and disabled | `der` |
 
 `verify_binary` and `verify_text` use `VerifyOptions::integrity_only`.
 `verify_binary` repeats every format, including CAB and NAVX, with `allow_sha1`
@@ -94,7 +95,7 @@ one build:
 | Pull request | 60 seconds | Restored, never saved |
 | Push to `main` | 60 seconds | Restored, minimized, saved |
 | Weekly schedule | 900 seconds | Restored, minimized, saved |
-| Manual dispatch | `seconds` input, at most 16,200 divided by the number of targets (1,157 for 14): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
+| Manual dispatch | `seconds` input, at most 16,200 divided by the number of targets (1,080 for 15): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
 
 The scheduled and push durations shrink to 16,200 seconds divided by the
 number of targets when they would exceed it, so adding targets never fails

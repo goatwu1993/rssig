@@ -49,6 +49,12 @@ mod der;
 pub mod domain;
 #[cfg(feature = "verify-core")]
 pub mod format;
+/// Testing only (TEST-T028): chain validation for the x509-limbo harness.
+/// Exists only with the test-only `chain-harness` feature, so product builds
+/// never export it. Not a supported interface.
+#[cfg(all(feature = "chain-harness", feature = "verify-core"))]
+#[doc(hidden)]
+pub mod harness;
 #[cfg(feature = "verify-core")]
 pub mod inspect;
 #[cfg(feature = "verify-core")]

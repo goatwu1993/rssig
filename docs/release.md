@@ -85,9 +85,12 @@ unify into it:
 | `rssig` | none | **not built**: a library with neither default collaborator compiles in principle but no job builds it |
 
 Every test target enables the engine's test-only `revocation-crosscheck`
-through a dev-dependency; no product build does. `fuzz/` builds the engine
-with `verify,retrieval,fuzzing` and `rssig` with `crl-fetch`, on nightly; no
-other build enables the engine's fuzzing-only `fuzzing`.
+through a dev-dependency, and the engine's test targets its test-only
+`chain-harness` too; no product build does. `fuzz/` builds the engine
+with `verify,retrieval,fuzzing,chain-harness` and `rssig` with `crl-fetch`,
+on nightly; no other build enables the engine's fuzzing-only `fuzzing`.
+`limbo/` builds the engine with `verify,chain-harness`, on stable
+(`make limbo-lint`, part of `make lint`).
 
 ## Packaged crates
 
