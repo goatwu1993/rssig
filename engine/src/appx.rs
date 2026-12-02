@@ -8,7 +8,6 @@ use crate::{
 use anyhow::{Result, ensure};
 #[cfg(test)]
 use std::path::Path;
-use std::str::FromStr;
 use x509_cert::{Certificate, name::Name};
 #[cfg(test)]
 pub(crate) fn has_extension(path: &Path) -> bool {
@@ -110,7 +109,9 @@ pub(crate) fn validate(
 }
 pub(crate) fn publisher(report: &AppxReport, cert: &Certificate) -> Result<()> {
     let publisher = &report.identity.publisher;
-    let name = Name::from_str(publisher)?;
+    // Parsing the manifest already admitted the Publisher by its schema.
+    let name =
+        crate::parse::appx::publisher_name(publisher, crate::parse::appx::Keywords::Admitted)?;
     fn canonical(name: &Name) -> Vec<Vec<(String, String)>> {
         DistinguishedName::parse(name)
             .rdns

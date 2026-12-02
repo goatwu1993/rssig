@@ -1,12 +1,13 @@
 //! Untrusted MSIX/AppX archive/XML adapter. Never extracts or installs files.
+mod publisher;
 pub(crate) mod zip;
 use super::{Error, ErrorKind};
 use anyhow::{Context, Result, ensure};
 use base64ct::{Base64, Encoding};
+pub(crate) use publisher::{Keywords, publisher_name};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::borrow::Cow;
-use std::{collections::BTreeMap, str::FromStr};
-use x509_cert::name::Name;
+use std::collections::BTreeMap;
 const SIG: &str = "AppxSignature.p7x";
 const CT: &str = "[Content_Types].xml";
 const BM: &str = "AppxBlockMap.xml";
@@ -74,6 +75,7 @@ fn validate_version(version: &str) -> Result<()> {
 fn identity(
     name: &str,
     publisher: &str,
+    keywords: Keywords,
     version: &str,
     architecture: Option<&str>,
     resource_id: Option<&str>,
@@ -86,7 +88,7 @@ fn identity(
         "unsupported package identity name"
     );
     ensure!(!publisher.is_empty(), "empty package publisher");
-    Name::from_str(publisher).context("unsupported manifest publisher DN")?;
+    publisher_name(publisher, keywords).context("unsupported manifest publisher DN")?;
     validate_version(version)?;
     ensure!(
         architecture.is_none_or(|a| ["neutral", "x86", "x64", "arm", "arm64"].contains(&a)),
@@ -336,6 +338,11 @@ impl<'a> Appx<'a> {
         identity(
             attr(id, "Name")?,
             attr(id, "Publisher")?,
+            if ns == "http://schemas.microsoft.com/appx/2010/manifest" {
+                Keywords::Windows8
+            } else {
+                Keywords::Extended
+            },
             attr(id, "Version")?,
             architecture,
             id.attribute("ResourceId"),
@@ -425,6 +432,7 @@ impl<'a> Appx<'a> {
         let identity = identity(
             attr(identity_node, "Name")?,
             attr(identity_node, "Publisher")?,
+            Keywords::Extended,
             attr(identity_node, "Version")?,
             None,
             identity_node.attribute("ResourceId"),

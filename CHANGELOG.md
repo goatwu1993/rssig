@@ -46,6 +46,11 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
   `verify_with_crl_source` reports every error with the `causes` the CLI
   reports, as `Verifier` does: before, a retrieval configuration error or
   `crl_fetch_aborted` it raised itself had none (CAT-T002, #157).
+- An MSIX/AppX manifest Publisher fails as `invalid_appx` when a keyword's
+  value is empty or in the `#` hex form (`CN=#0c…`), when a value ends inside
+  an escape (`CN=a\`, which read as `CN=a`), and when a Windows 8
+  (2010) package manifest names `Description`, `PostalCode` or `dnQualifier`
+  by keyword instead of `OID.<oid>` (APPX-T005, #156).
 - Revocation is checked per certificate on each candidate path, and the best
   CRL of an issuer decides: a stale, delta, indirect, unsupported or
   out-of-scope CRL is set aside beside a usable one (#60, #64, #65).
@@ -104,6 +109,11 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
   and interim 1xx responses, stay refused; another refused status, in a head
   that parses within the header limits, is reported as `crl_fetch_failed`
   with its `http_status` whatever its framing.
+- An MSIX/AppX manifest Publisher may name its attributes by the keywords of
+  its schema's Identity Publisher pattern; `S`, `T`, `E`, `G`, `I` and
+  `OID.<oid>`, and in a Windows 10 package or bundle `POBox`, `Phone` and
+  `X21Address`, failed as `invalid_appx` before. The comparison with the
+  signer's subject is unchanged (APPX-T005, #156).
 - PE hashing covers the gaps between sections and excludes the certificate
   table, and digest layouts are validated (#21, #22).
 - Aggregate verification budgets and CLI input and report memory are bounded
