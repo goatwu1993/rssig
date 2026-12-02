@@ -158,6 +158,24 @@ fn integrity_only_conflicts_with_trust_policy_flags() {
     assert!(stderr.contains("cannot be used with"));
 }
 
+/// TSA-003's critical-TSA-EKU policy judges a TSA certificate, which integrity-only
+/// verification never does: asking for both is an argument error, not a
+/// flag silently ignored.
+#[test]
+fn integrity_only_conflicts_with_the_critical_tsa_eku_requirement() {
+    let (code, stdout, stderr) = invoke_raw(&[
+        "rssig".into(),
+        "verify".into(),
+        "--integrity-only".into(),
+        "--require-critical-tsa-eku".into(),
+        fixture("good-pe64.exe").into_os_string(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(stdout.is_empty());
+    assert!(stderr.contains("cannot be used with"), "{stderr}");
+    assert!(stderr.contains("--require-critical-tsa-eku"), "{stderr}");
+}
+
 fn configuration_problem(flag: &str, file: &str) {
     let mut args: Vec<std::ffi::OsString> = [
         "rssig",

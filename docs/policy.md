@@ -1,15 +1,18 @@
 # Verification-mode decisions
 
 Numbered decisions that answer one question: **which checks does this
-verification mode run?** The entry format and the rule for placing a decision
+verification mode run, and how does a result report the critical-TSA-EKU
+policy?** (POLICY-005; what that policy checks is TSA-003's.) The entry format and the rule for placing a decision
 are in [Decision indexes](decisions.md#which-index). The index is numbered in
-part: the signature policy has entries, and the verification modes are still
+part: the signature policy and how a result reports the critical-TSA-EKU
+policy (POLICY-005) have entries, and the verification modes are still
 candidate rules (POLICY-T002 in `TODO.md`).
 
 ## Scope
 
 Trusted, integrity-only and revocation-disabled modes, and their reflection in
-JSON; which of a file's signatures must verify (the signature policy);
+JSON; which of a file's signatures must verify (the signature policy); how a
+result reports the critical-TSA-EKU policy, whose check is TSA-003's;
 repeatable verification.
 
 ## Boundaries
@@ -23,6 +26,10 @@ repeatable verification.
   [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
   under either policy.
 - Budgets and the nesting depth are `LIMIT-`.
+- What a TSA certificate's EKU must hold, with or without the
+  critical-TSA-EKU policy, is
+  [TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request);
+  this index says how a result reports that policy (POLICY-005).
 
 ## Sources
 
@@ -32,8 +39,9 @@ repeatable verification.
 
 ## Order
 
-Entries are numbered from most to least important, in the tiers of
-[CRL decisions](crl.md#order): fail-open, availability, result diagnostics.
+Entries are numbered from most to least important, in tiers like those of
+[CRL decisions](crl.md#order): fail-open, availability, result diagnostics,
+the last also covering members of accepted results.
 Within a tier, Decided entries come before Observed ones. A new entry takes
 the next free number.
 
@@ -41,8 +49,10 @@ the next free number.
    rejects.
 2. **Availability:** a broken rule would reject a file the selected policy
    accepts. No entry is in this tier at present.
-3. **Result diagnostics:** the error code, stage or outcomes a consumer
-   matches; both outcomes reject.
+3. **Result diagnostics:** the error code, stage, outcomes or reported
+   policy a consumer matches; the verdict does not depend on them (both
+   outcomes reject, or, for a field of an accepted result such as POLICY-005's,
+   both accept).
 
 ## Index
 
@@ -52,6 +62,7 @@ the next free number.
 | [POLICY-002](#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside) | Under `any`, each primary verifies on its own, and only a typed signature failure is set aside | Decided | acceptance |
 | [POLICY-003](#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome) | A result names the signature policy and every signature's outcome | Decided | diagnostics |
 | [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
+| [POLICY-005](#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical) | A result reports whether the TSA EKU had to be critical | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -266,6 +277,34 @@ failed in file order.
   `engine/src/verify/authenticode.rs`;
   `a_fatal_error_after_a_verified_nested_signature_is_the_files_error` in
   `engine/src/tests/signature_policy.rs`.
+
+### POLICY-005: A result reports whether the TSA EKU had to be critical
+
+Every successful `verify` result carries `require_critical_tsa_eku`: `true` when
+TSA-003's critical-TSA-EKU policy was in force (`--require-critical-tsa-eku`), so that any
+TSA certificate the verification judged had to carry a critical extKeyUsage,
+and `false` otherwise. It is the requirement in force, not a claim that a
+timestamp was present: a trusted run with the flag reports `true` for a file
+with no timestamp. Integrity-only verification judges no TSA certificate, so
+no requirement is in force and it reports `false` even when a library caller
+set `VerifyOptions::require_critical_tsa_eku`, as `revocation_checked` stays
+`false` there whatever `check_revocation` says. A failure does not carry it;
+a TSA EKU failure names what it failed in `details.reason` (TSA-009).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice (TSA-T008), by analogy with AGENTS.md's "Any
+    integrity-only or revocation-disabled mode must be explicit and
+    reflected in JSON": a consumer reading an accepted result can tell
+    whether its timestamp had to meet RFC 3161's critical requirement or
+    only rssig's default. It sits beside `signature_policy` (POLICY-003) on
+    the result, and reports the requirement in force, not the option given.
+- **Unit tests:** `constructors_leave_the_critical_tsa_eku_off_and_the_bundle_reports_it`
+  in `engine/tests/verification_policy.rs`; `tsa_strict_good` and
+  `tsa_strict_good_counter` in `tests/cli/timestamp_structure.rs`;
+  `rdp_reports_the_critical_tsa_eku_requirement` in `tests/cli/rdp.rs`.
 
 ## Candidate rules
 

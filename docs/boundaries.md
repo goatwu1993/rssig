@@ -14,6 +14,11 @@ name must name its TSA certificate, and TSTInfo extensions are rejected
 ([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected)).
 SHA-1 image/CMS/timestamp digests
 require `--allow-sha1`; SHA-1 certificate/CRL chains are not supported.
+A TSA certificate needs an EKU holding only timeStamping; by default it need
+not be critical, a departure from RFC 3161 section 2.3 that matches TSA
+certificates Microsoft issued, and the `--require-critical-tsa-eku` policy
+restores the RFC's requirement
+([TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request)).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each PE certificate-table entry,

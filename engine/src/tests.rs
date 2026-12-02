@@ -312,6 +312,7 @@ fn opts(trust: Option<&TrustStore>, revocation: bool) -> VerifyOptions<'_> {
         trust,
         check_revocation: revocation,
         allow_sha1: false,
+        require_critical_tsa_eku: false,
         now: NOW,
         signatures: crate::domain::SignaturePolicy::All,
     }

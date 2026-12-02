@@ -97,7 +97,7 @@ let map = BlockMap::parse(&xml)?;
 assert!(!map.files().is_empty()); // Untrusted structure only.
 let options = VerifyOptions {
     trust: None, check_revocation: false, allow_sha1: false, now: 1800000000,
-    signatures: SignaturePolicy::All,
+    signatures: SignaturePolicy::All, require_critical_tsa_eku: false,
 };
 let report = verify_parsed_appx(&package, &options)?;
 assert!(!report.signatures[0].chain_trusted);
@@ -540,6 +540,12 @@ Successful reports reflect this decision in `chain_trusted` and
 without configured-root or revocation claims. Every constructor requires time
 and disables SHA-1 by default. A caller may explicitly set `allow_sha1 = true`
 for legacy content signatures; this never enables SHA-1 certificate/CRL chains.
+Every constructor also leaves `require_critical_tsa_eku` false: a TSA
+certificate then needs an extKeyUsage holding only timeStamping, critical or
+not. A caller may set it true to require the extension to be critical as well,
+as RFC 3161 does (the critical-TSA-EKU policy); it applies to RFC 3161 tokens
+and countersignatures, is ignored without `trust`, and the bundle reports the
+requirement in force in `require_critical_tsa_eku` (TSA-003, POLICY-005).
 Constructors perform no I/O, load no roots, fetch no revocation data, and read no
 clock. The CLI remains responsible for root/CRL loading and its documented
 current-time default, and constructs the same explicit library policies.
@@ -709,6 +715,25 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A non-critical TSA EKU verifies by default, and the critical requirement is opt-in
+
+A TSA certificate whose extKeyUsage holds only timeStamping but is not
+critical failed `invalid_eku` at `timestamp`; it now verifies unless
+`VerifyOptions::require_critical_tsa_eku` (CLI `--require-critical-tsa-eku`)
+is set. A TSA extKeyUsage that holds any other usage, or is missing, still
+fails, and so does the keyUsage rule. `VerifyOptions` has the new public field
+`require_critical_tsa_eku: bool`, so a struct literal must set it (`true`
+keeps the earlier behavior); the constructors set `false`.
+`VerificationBundle` gains `require_critical_tsa_eku`, on every successful
+result. A TSA EKU failure (`invalid_eku` at `timestamp`) now names what it
+failed in `details.reason`: `tsa_eku_missing`, `tsa_eku_not_exclusive` or
+`tsa_eku_not_critical` (TSA-009); match it rather than the message, which
+reads `TSA EKU must contain only timeStamping` or `TSA EKU must be critical
+under --require-critical-tsa-eku` where it was `TSA EKU must be critical and
+exclusively timeStamping`
+([TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request),
+TSA-T008).
 
 #### Input of no supported format is `unsupported_format`, not a PE
 

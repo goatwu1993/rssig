@@ -59,9 +59,13 @@ validated. It does not establish Windows policy equivalence.
 
 ## TSA and trust
 
-Trusted verification requires a critical, exclusively timeStamping EKU and,
-when KeyUsage is present, digitalSignature. These checks already existed and
-apply to both timestamp kinds. Integrity-only mode authenticates the signature
+Trusted verification requires an EKU holding only timeStamping, critical or
+not, and, when KeyUsage is present, digitalSignature;
+`--require-critical-tsa-eku` also requires the EKU to be critical, as RFC 3161
+section 2.3 does
+([TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request)). These checks
+apply to both timestamp kinds; until TSA-T008 the critical requirement was
+the default. Integrity-only mode authenticates the signature
 and parent binding but explicitly omits certificate-path, EKU/KeyUsage and
 revocation policy. Embedded TSA certificates remain untrusted candidates;
 configured roots and current local CRLs determine trust. Certificate/time
@@ -74,7 +78,10 @@ specification cases and individually named in-process CLI tests. They include
 trusted good RFC 3161/countersignature controls and a good optional-field
 control; malformed structure, unsupported fields, duplicate/mixed timestamps,
 parent substitution, malformed signingTime, and TSA EKU/KeyUsage faults have
-isolated counterparts. Native assertions independently verify every parent/TSA
+isolated counterparts. The non-critical TSA EKU fixtures
+(`tsa-eku-noncritical.exe`, `tsa-counter-eku-noncritical.exe`) are not faults
+by default: they verify, and fail only under the critical-TSA-EKU policy
+(`--require-critical-tsa-eku`, TSA-003). Native assertions independently verify every parent/TSA
 signature and issuer signature and the unchanged PE image hash, including
 malformed TSTInfo cases, except the TSA signature of
 `tsa-name-mismatch-bad-signature.exe`, which is built to fail its own

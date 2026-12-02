@@ -116,6 +116,7 @@ impl TrustStore {
             signing_time,
             now,
             revocation,
+            critical_tsa_eku,
         } = request;
         // The builder's whole search allowance is reserved before anything
         // else is judged.
@@ -128,8 +129,13 @@ impl TrustStore {
             return Err(no_trust_anchors().into());
         }
         self.check_signer(leaf, budget)?;
-        let requirements =
-            SignerRequirements::check(leaf, eku, signing_time.map(|at| at.seconds), now)?;
+        let requirements = SignerRequirements::check(
+            leaf,
+            eku,
+            critical_tsa_eku,
+            signing_time.map(|at| at.seconds),
+            now,
+        )?;
         if let Some(at) = issued_after(leaf, requirements.lifetime_signed_at) {
             return Err(requirements.not_valid_at_signing(leaf, at).into());
         }
@@ -428,6 +434,9 @@ pub(crate) struct ChainRequest<'a> {
     pub(crate) now: u64,
     /// Whether to check revocation against CRLs.
     pub(crate) revocation: bool,
+    /// Whether a timeStamping signer's extKeyUsage must also be critical
+    /// (TSA-003's critical-TSA-EKU policy); ignored for any other usage.
+    pub(crate) critical_tsa_eku: bool,
 }
 
 /// A verified timestamp's time: whole seconds and, when it has one, the exact
@@ -471,6 +480,7 @@ impl SignerRequirements {
     fn check(
         leaf: &Certificate,
         eku: &'static [u8],
+        critical_tsa_eku: bool,
         signing_time: Option<u64>,
         now: u64,
     ) -> Result<Self> {
@@ -487,13 +497,30 @@ impl SignerRequirements {
                         Stage::Timestamp,
                         "TSA certificate needs timeStamping EKU",
                     )
+                    .detail("reason", "tsa_eku_missing")
                 })?;
-            if !(critical && usage.0.len() == 1 && usage.0[0].as_bytes() == TIME_STAMPING) {
+            // TSA-003: exclusivity always, then the critical bit only when
+            // the caller asks for RFC 3161's requirement (TSA-009 orders them).
+            let failure = if !(usage.0.len() == 1 && usage.0[0].as_bytes() == TIME_STAMPING) {
+                Some((
+                    "TSA EKU must contain only timeStamping",
+                    "tsa_eku_not_exclusive",
+                ))
+            } else if critical_tsa_eku && !critical {
+                Some((
+                    "TSA EKU must be critical under --require-critical-tsa-eku",
+                    "tsa_eku_not_critical",
+                ))
+            } else {
+                None
+            };
+            if let Some((message, reason)) = failure {
                 return Err(VerificationError::new(
                     ErrorCode::InvalidEku,
                     Stage::Timestamp,
-                    "TSA EKU must be critical and exclusively timeStamping",
+                    message,
                 )
+                .detail("reason", reason)
                 .detail("certificate", CertificateReport::parse(leaf)?)
                 .into());
             }

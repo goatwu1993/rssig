@@ -23,7 +23,10 @@ were decided without asking under [AGENTS.md, "Pre-1.0 flow"](../AGENTS.md#pre-1
 item 2 and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
 them. Which members reflect each verification mode is the `POLICY-` candidate
 rule `modes`, which POLICY-T002 numbers; the
-[state table](#verification-states) documents what that rule's cases pin.
+[state table](#verification-states) documents what that rule's cases pin,
+and its `require_critical_tsa_eku` row what
+[POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)'s
+cases pin.
 
 ## Today: pre-1.0, nothing is frozen
 
@@ -284,12 +287,17 @@ absent or `null` (reading convention 2), `present` means present and not `null`.
 package that has a catalog. Each signature carries its own `chain_trusted`
 and `revocation_checked`; one verification uses one mode, so every signature
 in one result shows the same state, and `timestamp_verification.trust`
-follows it.
+follows it. `require_critical_tsa_eku` is written on every successful `verify`
+result; it is `true` only when the critical-TSA-EKU policy was in force
+(`--require-critical-tsa-eku` or `VerifyOptions::require_critical_tsa_eku`)
+outside integrity-only verification
+([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
 
 | Member | parse-only | integrity-only | revocation-disabled | trusted |
 | --- | --- | --- | --- | --- |
 | `/command` | `"parse"` | `"verify"` | `"verify"` | `"verify"` |
 | `/results/0/verification_performed` | `false` | absent | absent | absent |
+| `/results/0/require_critical_tsa_eku` | absent | `false` | `false` | `false` |
 | `/results/0/signatures/0/chain_trusted` | absent | `false` | `true` | `true` |
 | `/results/0/signatures/0/revocation_checked` | absent | `false` | `false` | `true` |
 | `/results/0/signatures/0/trust` | absent | absent | present | present |
@@ -328,8 +336,13 @@ Cases pin most cells, each under its claim in `tests/decision-claims.json`:
 `good` and `method` `crl` (`CRL-` claim `attach`);
 `time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
 `trust-good` pins `role` (`TRUST-` claim `accepted-input`); and `appx-catalog`
-pins `signature_verified: false` in trusted mode (`APPX-` claim `support`).
+pins `signature_verified: false` in trusted mode (`APPX-` claim `support`);
+`policy-005-integrity-only-reports-no-critical-tsa-eku-requirement` and
+`policy-005-the-default-reports-no-critical-tsa-eku-requirement` pin
+`require_critical_tsa_eku` `false` in integrity-only and trusted mode
+(POLICY-005), on `tsa-good.exe`.
 No case yet pins `trust` absent under integrity-only, `method` absent without
+revocation, `require_critical_tsa_eku` absent from `parse` or `false` without
 revocation, or the catalog in the other two modes; until POLICY-T006 adds
 them, only the check below does, for the reasons in this document. The fixtures are `good-pe64.exe` for parse-only and
 `good-appx-catalog.msix`, with `root.der` and `good.crl`, for the rest. Check:

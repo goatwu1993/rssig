@@ -46,6 +46,11 @@ pub(super) struct Args {
     /// Permit legacy SHA-1 CMS/image digests (not SHA-1 certificate chains).
     #[arg(long)]
     allow_sha1: bool,
+    /// Require a TSA certificate's extKeyUsage to be critical, as RFC 3161
+    /// requires. By default it needs only to hold timeStamping alone.
+    /// Reported in output.
+    #[arg(long, conflicts_with = "integrity_only")]
+    require_critical_tsa_eku: bool,
     /// Which signatures must verify: `all` (default) requires every primary
     /// and nested signature; `any` requires each primary signature (each
     /// signer of each certificate-table entry, each bundle member's) to verify
@@ -78,6 +83,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         fetch_crls,
         no_revocation,
         allow_sha1,
+        require_critical_tsa_eku,
         signatures,
         at,
         json: _,
@@ -143,6 +149,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         )
     };
     options.allow_sha1 = allow_sha1;
+    options.require_critical_tsa_eku = require_critical_tsa_eku;
     options.signatures = match signatures {
         Signatures::All => SignaturePolicy::All,
         Signatures::Any => SignaturePolicy::Any,

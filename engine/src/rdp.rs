@@ -195,6 +195,7 @@ pub(crate) fn verify_budget(
         validation_time: options.now,
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
         signature_policy: options.signatures,
+        require_critical_tsa_eku: options.trust.is_some() && options.require_critical_tsa_eku,
         signature_outcomes: outcomes,
         signatures,
         rdp: Some(rdp.coverage),
@@ -229,6 +230,7 @@ fn verify_trust(
                 signing_time,
                 now: options.now,
                 revocation: options.check_revocation,
+                critical_tsa_eku: false,
             },
             budget,
         );
@@ -268,6 +270,7 @@ fn verify_trust(
                 signing_time,
                 now: options.now,
                 revocation: options.check_revocation,
+                critical_tsa_eku: false,
             },
             budget,
         ) {
@@ -886,6 +889,7 @@ mod tests {
                                 signing_time: None,
                                 now: 1_800_000_000,
                                 revocation,
+                                critical_tsa_eku: false,
                             },
                             &Budget::default(),
                         );
@@ -1283,6 +1287,7 @@ mod tests {
             trust: Some(&trust),
             check_revocation: true,
             allow_sha1: false,
+            require_critical_tsa_eku: false,
             now: 1_800_000_000,
             signatures: crate::domain::SignaturePolicy::All,
         };
@@ -1300,6 +1305,7 @@ mod tests {
             trust: Some(&trust),
             check_revocation: true,
             allow_sha1: false,
+            require_critical_tsa_eku: false,
             now: 1_800_000_000,
             signatures: crate::domain::SignaturePolicy::All,
         };

@@ -1546,3 +1546,71 @@ fn rdp_multiple_accepted_ekus_preserves_certificate_metadata() {
         "1.3.6.1.5.5.7.3.1"
     );
 }
+
+/// POLICY-005 for RDP: a timestamped RDP signature reports the
+/// critical-TSA-EKU requirement in force, off by default and on under
+/// `--require-critical-tsa-eku`, whose TSA-003 check its critical, exclusive
+/// TSA EKUs pass.
+#[test]
+fn rdp_reports_the_critical_tsa_eku_requirement() {
+    for input in ["good-rdp-rfc3161.rdp", "good-rdp-countersignature.rdp"] {
+        for (flag, required) in [(None, false), (Some("--require-critical-tsa-eku"), true)] {
+            let output = run_fixture(input, &rdp_tsa_args(flag));
+            expect_rdp_success(&output);
+            let result = &output.json["results"][0];
+            assert_eq!(result["require_critical_tsa_eku"], required, "{input}");
+            let eku = &result["signatures"][0]["timestamp_verification"]["certificate"]["extended_key_usage"];
+            assert_eq!(eku["critical"], true, "{input}");
+        }
+    }
+}
+
+/// TSA-003 in RDP, through the same timestamp check as every format: a TSA
+/// extKeyUsage holding only timeStamping verifies when it is not critical,
+/// and fails `tsa_eku_not_critical` under `--require-critical-tsa-eku`. The
+/// report shows the fixture's assumption: the EKU is timeStamping alone and
+/// not critical.
+#[test]
+fn rdp_tsa_eku_noncritical_follows_the_critical_tsa_eku_policy() {
+    for (input, kind) in [
+        ("good-rdp-rfc3161-tsa-eku-noncritical.rdp", "rfc3161"),
+        (
+            "good-rdp-countersignature-tsa-eku-noncritical.rdp",
+            "pkcs9_countersignature",
+        ),
+    ] {
+        let output = run_fixture(input, &rdp_tsa_args(None));
+        expect_rdp_success(&output);
+        let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+        assert_eq!(ts["kind"], kind, "{input}");
+        let eku = &ts["certificate"]["extended_key_usage"];
+        assert_eq!(eku["critical"], false, "{input}");
+        assert_eq!(eku["usages"].as_array().unwrap().len(), 1, "{input}");
+        assert_eq!(eku["usages"][0]["oid"], "1.3.6.1.5.5.7.3.8", "{input}");
+        let output = run_fixture(input, &rdp_tsa_args(Some("--require-critical-tsa-eku")));
+        assert_eq!(output.exit_code, 1, "{input}");
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_eku", "{input}");
+        assert_eq!(error["stage"], "timestamp", "{input}");
+        assert_eq!(
+            error["details"]["reason"], "tsa_eku_not_critical",
+            "{input}"
+        );
+    }
+}
+
+/// Trusted verification with the test root and CRL, plus `flag`.
+fn rdp_tsa_args(flag: Option<&'static str>) -> Vec<&'static str> {
+    let mut args = vec![
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    args.extend(flag);
+    args
+}

@@ -17,7 +17,7 @@ section; a skeleton index has only the latter.
 | `ALG-` | [alg.md](alg.md) (skeleton) | Algorithm acceptance, SHA-1 opt-in |
 | `TRUST-` | [trust.md](trust.md) (skeleton) | Loading roots and CRLs |
 | `LIMIT-` | [limit.md](limit.md) (skeleton) | Verification budgets, nesting depth, host input limits |
-| `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy |
+| `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; how a result reports the critical-TSA-EKU policy |
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
 | `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
@@ -54,7 +54,7 @@ The usual error codes are a hint, not the rule.
 | Is this algorithm acceptable here? | `ALG-` | `unsupported_algorithm`, `weak_algorithm` |
 | What becomes a configured root or CRL? | `TRUST-` | configuration errors (exit 2) for trust inputs |
 | When does rssig stop work? | `LIMIT-` | `resource_limit_exceeded` |
-| Which checks does this verification mode run? | `POLICY-` | results of integrity-only and no-revocation runs; which signatures must verify (`--signatures`) |
+| Which checks does this verification mode run, and how does a result report the critical-TSA-EKU policy? | `POLICY-` | results of integrity-only and no-revocation runs; which signatures must verify (`--signatures`); `require_critical_tsa_eku` (what that policy checks is TSA-003's) |
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |
@@ -113,7 +113,8 @@ of the rule, and these fields as list items:
   `written argument` or `written choice` (no reference equivalent), or `—`
   for an Observed entry.
 - **Pins:** exactly one of `acceptance` (verifies or rejects: security) or
-  `diagnostics` (which code, stage, detail or request). A rule with both
+  `diagnostics` (which code, stage, detail or request, or which member an
+  accepted result reports). A rule with both
   sides is two entries. An acceptance pin is never loosened without a Decided
   entry.
 - **Sources:** reference locations, RFC sections or the written argument.

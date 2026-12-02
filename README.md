@@ -181,6 +181,10 @@ rssig verify application.exe --integrity-only
 # by default every signature must. The JSON names the policy and each outcome.
 rssig verify application.exe --crl issuer.crl --signatures any
 
+# Also require a timestamp certificate's EKU to be critical, as RFC 3161 does;
+# by default it needs only to hold timeStamping alone.
+rssig verify application.exe --crl issuer.crl --require-critical-tsa-eku
+
 # MSI packages use the same trust and revocation policy.
 rssig verify installer.msi --no-system-roots --roots roots.pem --crl issuer.crl
 

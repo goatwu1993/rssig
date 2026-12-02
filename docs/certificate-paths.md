@@ -73,8 +73,8 @@ interoperability evidence.
   absent CA EKU is unrestricted. rssig separately checks digitalSignature on
   the leaf and keyCertSign on the selected intermediate path, because webpki's
   TLS-oriented checks do not supply those CMS requirements. Timestamp EKU also
-  has rssig's critical/exclusive timeStamping checks; further TSA combinations
-  remain TSA-T001.
+  has rssig's exclusive timeStamping check, and its critical check under
+  `--require-critical-tsa-eku` (TSA-003).
 - webpki checks non-anchor validity, certificate signatures, BasicConstraints,
   path length and applicable name constraints. Its profile is not a general
   certificate-policy tree processor: certificatePolicies/policyMappings and
