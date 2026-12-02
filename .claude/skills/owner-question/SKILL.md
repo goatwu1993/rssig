@@ -64,7 +64,11 @@ It would change to B if <condition>.
 - Record it in the PR description with its date. An entry the answer makes or
   keeps Decided names `owner, PR #N` in "Decided by".
 - An "(owner decision)" task that is answered drops the marker and gains a
-  line "Owner decision (PR #N): <the answer>"; it is marked done by the PR
-  that carries the answer out.
+  line "Owner decision (PR #N): <the answer>"; the PR that carries the answer
+  out removes it (AGENTS.md, "Task tracking"). An answer that keeps today's
+  behavior leaves nothing to carry out: the PR that records it writes the
+  answer into the decision entry where the rule lives and removes the task,
+  and its commit body names every task it removes, so `git log --grep <ID>`
+  finds it.
 - With no answer, the change waits, the rest of the work goes on, and the
   question stays in `TODO.md` as an "(owner decision)" task.

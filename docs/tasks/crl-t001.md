@@ -1,13 +1,15 @@
 # CRL-T001 fix: Audit CRL applicability and competing evidence
 
-Task detail for **CRL-T001** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Other IDs below (CRL-T002, CRL-T003 to CRL-T009, CRL-T025,
-DOC-T007, TEST-T011, TEST-T013) are items in that file.
+Record of **CRL-T001**, finished in
+[PR #55](https://github.com/goatwu1993/rssig/pull/55) as SEC-10 (before the
+task reindex of PR #81, so no commit names this ID). Other IDs below (CRL-T002, CRL-T003 to
+CRL-T009, CRL-T025, DOC-T007, TEST-T011, TEST-T013) are tasks; the open ones
+are in [TODO.md](../../TODO.md).
 
 The decisions this task made are indexed in [CRL decisions](../crl.md).
 
-**Status:** complete. Every box in the audit checklist is checked, as is the
-box in `TODO.md`. The limitations below stay open under their own IDs.
+**Status:** complete. Every box in the audit checklist is checked. The
+limitations below became tasks under their own IDs.
 
 ## Scope
 
@@ -251,8 +253,8 @@ Change these only with a new decision and paired fixtures.
 
 ## Known limitations tracked elsewhere
 
-The review of PR #60 is concluded; everything it left open is a task in
-`TODO.md` (CRL-T014 to CRL-T024, TEST-T010, CRL-T037, CRL-T038, LIMIT-T006, LIB-T011 and CRL-T029),
+The review of PR #60 is concluded; everything it left open became a task
+(CRL-T014 to CRL-T024, TEST-T010, CRL-T037, CRL-T038, LIMIT-T006, LIB-T011 and CRL-T029),
 with CRL-T002, CRL-T006, CRL-T010 and CRL-T033 for the larger items.
 
 - **CRL-T002:** excluded CRLs are still reported as supplied.
@@ -896,7 +898,8 @@ path is not one a source could complete.
   `crl-036-not-yet-valid-local-asks-provider`: the point is requested, and
   without an answer the original error stands, naming the certificate.
   `crl-035-no-next-update-local-asks-nothing`: `invalid_crl`
-  (`missing_next_update`) asks nothing, pending CRL-T023.
+  (`missing_next_update`) asks nothing, as the owner kept in PR #143
+  (CRL-T023, CRL-035).
 
 - **Decided, acceptance:** a CRL scoped to a distribution point, for a
   certificate that lists none, is replaceable: the certificate is still asked
@@ -1066,7 +1069,8 @@ Recorded, not changed:
 - Beside a usable CRL, a newer complete CRL without nextUpdate that leaves
   the certificate out does not clear an older listing, though it does when
   no CRL is usable. Clearing it there would turn a revocation into
-  acceptance, which needs the owner's decision (CRL-T021).
+  acceptance; the owner kept the listing revoking in PR #143 (CRL-T021,
+  recorded in CRL-002).
 
 Kept, stricter than the references: the same CRL without a listing is not
 evidence of good status. It stays `invalid_crl` (`missing_next_update`), as

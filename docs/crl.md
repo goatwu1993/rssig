@@ -104,7 +104,7 @@ A CRL that does not apply to the chain is excluded whatever its fault. When no s
 Without a listing, a chain issuer's CRL that lacks nextUpdate is `invalid_crl` (`missing_next_update`). RFC 5280 section 5.1.2.5 requires nextUpdate, and a CRL that never expires cannot show that the status is still current. Its listing still counts, beside an older CRL (CRL-004) or alone (CRL-028), so the rule fails closed.
 
 - **Status:** Decided
-- **Decided by:** written argument (stricter than the references, which would accept it)
+- **Decided by:** written argument (stricter than the references, which would accept it); owner, PR #143 (2026-12-01, in the Claude conversation, CRL-T021), kept: a newer CRL without nextUpdate does not clear a listing in an older usable CRL, which still revokes (OpenSSL clears it; Bouncy Castle depends on its set's order)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 5.1.2.5.
@@ -204,10 +204,11 @@ A CRL that names a distribution point (including a CA-only one) is `invalid_crl`
 A named partition's listing counts only on a positive match with a fullName URI the certificate lists; an issuer-relative or non-URI name is no match. A certificate whose own cRLDistributionPoints cannot be read fails closed: the partition is not set aside and its listing counts.
 
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL `crl_crldp_check`, Bouncy Castle processCRLB2); refined after review of PR #60
+- **Decided by:** references agree (OpenSSL `crl_crldp_check`, Bouncy Castle processCRLB2); refined after review of PR #60; owner, PR #143 (2026-12-01, CRL-T019, delegated to the references where they agree), kept: a match is the same URI byte for byte
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL `crl_crldp_check`; Bouncy Castle processCRLB2.
+  - Byte-for-byte URI comparison: OpenSSL 3a3f1356 `crypto/x509/x509_vfy.c:2073-2079` and `crypto/x509/v3_genn.c:136-137`, bc-java e03fee0b `PKIXCRLValidator.java:144` (measured with OpenSSL 3.0.13).
 - **Note:** no spec case: since PATH-013 (PR #97) a path certificate whose cRLDistributionPoints does not decode fails the path before revocation is checked, so this rule, and the `certificate_distribution_points` reason, stay as a guard the unit tests pin.
 - **Unit tests:** `a_listing_counts_only_on_a_positive_scope_match`, `unreadable_certificate_points_never_discard_a_partition` in `engine/src/trust.rs`.
 
@@ -216,12 +217,12 @@ A named partition's listing counts only on a positive match with a fullName URI 
 Before the first request the whole input is verified once without revocation, so an untrusted chain, an invalid nested signature, later signer or bundle member is the result and no source is asked.
 
 - **Status:** Decided
-- **Decided by:** OpenSSL followed for an untrusted chain; written argument (privacy) for the rest of the input
+- **Decided by:** OpenSSL followed for an untrusted chain; written argument (privacy) for the rest of the input; owner, PR #143 (2026-12-01, in the Claude conversation, POLICY-T005, option A), for `--signatures any`: no source is asked while a signature `any` would set aside fails
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL crypto/x509/x509_vfy.c:266-284 (verify_chain): build_chain, which requires a trust anchor, runs before check_revocation (:276), so no CRL is looked up for a chain that does not reach a trusted root.
   - Verifying the whole input (nested signatures, later signers, bundle members) before any request has no reference equivalent; it is a written privacy argument in docs/crl-retrieval.md: an input that cannot verify must not cause network requests.
-- **Note:** under `--signatures any` the rule is unchanged: a signature that `any` would set aside still stops the run before any request, and its failure is the result (`crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy` in `engine/src/tests/signature_policy.rs`). Whether it should is the owner question POLICY-T005.
+- **Note:** under `--signatures any` the rule is unchanged: a signature that `any` would set aside still stops the run before any request, and its failure is the result (`crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy` in `engine/src/tests/signature_policy.rs`). The owner kept this in PR #143 (2026-12-01, POLICY-T005: no request).
 
 ## Tier 2: availability
 
@@ -544,7 +545,7 @@ Only a body that loads as a CRL of the certificate's issuer counts as an answer 
 A CRL whose only defect is a missing nextUpdate is not asked about: it is `invalid_crl` (`missing_next_update`, CRL-002) and no request follows. With another defect, that defect is reported and the CRL is replaceable (CRL-020).
 
 - **Status:** Decided
-- **Decided by:** owner, PR #64
+- **Decided by:** owner, PR #64; owner, PR #143 (2026-12-01, CRL-T023, delegated to the references where OpenSSL and Bouncy Castle agree), kept: such a CRL is not offered to a source, as OpenSSL, BoringSSL and Bouncy Castle use it and do not look again
 - **Pins:** diagnostics
 - **Sources:**
   - OpenSSL 3.3 crypto/x509/x509_vfy.c:1112 (check_crl_time) and BoringSSL crypto/x509/x509_vfy.cc:414 (check_crl_time) check nextUpdate only when present, so a CRL without it is time-valid, scores valid and no store lookup follows.

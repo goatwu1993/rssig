@@ -102,13 +102,24 @@ commits or the unedited PR template.
 
 ## Task tracking
 
-Tasks live in `TODO.md`, one short entry each: ID, title, checkbox and at most
-a few lines. An ID is `<SCOPE>-T<NNN>` (`CRL-T012`), from the closed scope
-list in [scopes.yml](scopes.yml) and the rules in [TODO.md](TODO.md#task-ids);
-the entry's type and title make the PR title.
+Two files track work: `TODO.md` holds the open tasks and `CHANGELOG.md` the
+changes users can see. A task in `TODO.md` is one short entry: ID, title,
+checkbox and at most a few lines. An ID is `<SCOPE>-T<NNN>` (`CRL-T012`), from
+the closed scope list in [scopes.yml](scopes.yml) and the rules in
+[TODO.md](TODO.md#task-ids); a new task takes its scope's number from
+[Next task numbers](TODO.md#next-task-numbers) and raises it in the same
+change. The entry's type and title make the PR title.
 Detail longer than that goes in `docs/tasks/<id>.md` (`docs/tasks/crl-t012.md`),
-linked from the entry. A finished item becomes one line with its PR; its
-evidence lives in the PR and git history. A task is the scope of one PR: work found along the
+linked from the entry. The PR that finishes a task removes its entry; its
+record is that PR and its squash commit, whose subject names the task ID (a
+PR that finishes other tasks too, as one recording an owner's answers does,
+names each in the commit body). The
+same PR records any owner answer where its rule lives (a decision entry), and
+changes the header of the task's document, if it has one, from "Task detail
+for" to "Record of **<ID>**, finished in PR #<n>"; the document stays. If
+the change is one users can see (what is accepted or rejected, the CLI, the
+JSON result, the library API, the supported toolchain), the same commit adds a
+line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). A task is the scope of one PR: work found along the
 way becomes a new task, not a larger branch. Do not create or reference
 GitHub issues to track tasks or sub-items.
 

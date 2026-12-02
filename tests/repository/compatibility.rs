@@ -594,7 +594,7 @@ pub fn null_field_problems(domain: &Domain, document: &str, todo: &str) -> Vec<S
         let task = &row[1];
         if !todo
             .lines()
-            .any(|l| l.starts_with(&format!("- [ ] **{task}**")))
+            .any(|l| crate::tasks::open_entry_heading(l) == Some(task.as_str()))
         {
             problems.push(format!("{} names {task}, not an open task", row[0]));
         }
@@ -728,9 +728,9 @@ const SAMPLE_DOCUMENT: &str = "\
 
 | Field | Task |
 | --- | --- |
-| `Report.null` | LIB-T900 |
-| `Report.omitted` | LIB-T901 |
-| `Report.null` | LIB-T900 |
+| `Report.null` | XYZ-T900 |
+| `Report.omitted` | XYZ-T901 |
+| `Report.null` | XYZ-T900 |
 ";
 
 #[test]
@@ -774,7 +774,9 @@ fn the_compatibility_checks_report_each_disagreement() {
             "the vocabularies table lists Gone, no unit-only enum",
         ]
     );
-    let todo = "- [ ] **LIB-T900** fix: open.\n- [x] **LIB-T901** fix: done.\n";
+    // `XYZ` is no scope in scopes.yml, so the task-number check (tasks.rs)
+    // reads these sample IDs as no task of this repository.
+    let todo = "  * [ ] **XYZ-T900** fix: open.\n- [x] **XYZ-T901** fix: done.\n";
     assert_eq!(
         null_field_problems(&domain, SAMPLE_DOCUMENT, todo),
         [
@@ -785,7 +787,7 @@ fn the_compatibility_checks_report_each_disagreement() {
             "Report.private serializes as null and is not in the table",
             "Report.renamed serializes as null and is not in the table",
             "the table lists Report.omitted, which does not serialize as null",
-            "`Report.omitted` names LIB-T901, not an open task",
+            "`Report.omitted` names XYZ-T901, not an open task",
         ]
     );
 }

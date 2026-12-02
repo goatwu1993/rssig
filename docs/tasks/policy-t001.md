@@ -1,5 +1,8 @@
 # POLICY-T001 feat: Add the signature policy and pin multi-signature semantics
 
+Record of **POLICY-T001**, finished in
+[PR #134](https://github.com/goatwu1993/rssig/pull/134).
+
 Today every nested signature must verify
 ([CMS-013](../cms.md#cms-013-a-nested-signature-is-verified-like-the-primary-one),
 Observed). The all-required rule is rssig's own:
@@ -107,6 +110,6 @@ and its report
 with [POLICY-002](../policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)
 and [POLICY-004](../policy.md#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) for the choices made in its PR;
 [CMS-013](../cms.md#cms-013-a-nested-signature-is-verified-like-the-primary-one)
-is Decided. CMS-009 is unchanged under both policies; whether `any` should
-accept a repeated nested-signature attribute is the owner question CMS-T005.
+is Decided. CMS-009 is unchanged under both policies; the owner kept that
+for `any` too in PR #143 (CMS-T005, recorded in CMS-009).
 Retrieval under `any` is CRL-T070.

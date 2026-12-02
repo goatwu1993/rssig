@@ -6,8 +6,8 @@ contain, bind and be signed by. Which instant certificates are then checked at
 is a [validation-time decision](time.md); see
 [which index](decisions.md#which-index). The entry format is defined in
 [Decision indexes](decisions.md); the profile and its limits are explained in
-[timestamp profile](timestamp-profile.md), and the history is in TSA-T001
-([done](tasks/done.md), PR #42).
+[timestamp profile](timestamp-profile.md), and the history is in PR #42
+(TSA-T001).
 
 ## Order
 

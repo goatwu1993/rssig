@@ -275,8 +275,7 @@ AIA downloads and OCSP are not implemented. Signers with the lifetime-signing EK
 are validated at the validation time rather than their timestamp; configured root
 validity and historical revocation are not evaluated at the signing time. See
 [validation time](docs/validation-time.md) and the
-[TIME-T002 record](docs/tasks/done.md#time-t002-fix-lifetime-signing-review-decisions-and-deferred-follow-ups)
-for the recorded decisions and the tasks that took over its follow-ups. System
+[time decisions](docs/time.md) for the recorded decisions. System
 root sets can differ from Windows publisher roots, and the native root loader follows its platform's trust settings. Use explicit
 roots for controlled publisher policies. [Root/CRL loading](docs/trust-loading.md)
 is atomic: unsupported anchors, malformed bundles and partial native enumeration

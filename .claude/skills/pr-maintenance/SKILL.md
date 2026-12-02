@@ -20,6 +20,15 @@ is how to keep them.
   that says what changed and why, the entries and cases by ID, the follow-up
   tasks, and the attribution lines the session gives. Rewrite it whenever the
   change it describes changes.
+- The same commit removes the finished task's entry from `TODO.md` (moving
+  any owner answer it records to the rule's decision entry, and marking its
+  `docs/tasks/` document a record), takes a
+  new task's number from its "Next task numbers" table, raises it and names
+  the task as the row's last taken (a conflict on that row after a rebase
+  means main took the number first: take the next one from main's row and
+  rename the task everywhere in the PR), and,
+  for a change users can see, adds a line under "Unreleased" in
+  `CHANGELOG.md` (AGENTS.md, "Task tracking").
 
 ## Branch
 

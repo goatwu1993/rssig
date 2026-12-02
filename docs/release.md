@@ -157,8 +157,8 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
   vocabulary values, absent versus `null`, schema versions) and what 1.0 will
   freeze are in [result and schema compatibility](compatibility.md#how-rssig-changes);
   until 1.0 a consumer pins the exact version it was written against.
-  Supported versions and vulnerability reporting are DOC-T008's
-  (`SECURITY.md`, in [TODO.md](../TODO.md)).
+  Supported versions and vulnerability reporting are in
+  [SECURITY.md](../SECURITY.md) (DOC-T008, PR #145).
 - 0.2.0 is tagged on GitHub only (BUILD-T007); publishing to crates.io is a
   later decision.
 
@@ -174,12 +174,13 @@ check green:
    `cargo test --locked` after `cargo update -w` refreshes the two workspace
    entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`
    ([fuzzing](fuzzing.md)).
-2. **Changelog.** Write `CHANGELOG.md`'s section for the version from the
-   squash-merge messages since the previous tag (all of history for the
-   first one):
-   `git log --first-parent --reverse --format='%s%n%n%b' <previous-tag>..HEAD`.
-   Group by the subject's type, keep each subject and its task ID, and name
-   every incompatible change (not additive by
+2. **Changelog.** Rename `CHANGELOG.md`'s "## Unreleased" section to the
+   version and start a new, empty "## Unreleased" above it. Each PR that
+   changed something users can see added its own line (AGENTS.md, "Task
+   tracking"); read the squash-merge messages since the previous tag
+   (`git log --first-parent --reverse --format='%s%n%n%b' <previous-tag>..HEAD`)
+   only to add a line a PR missed, never to list internal work, and make
+   sure the section names every incompatible change (not additive by
    [compatibility](compatibility.md#how-rssig-changes)), MSRV change and
    migration note.
 3. **Checks.** `cargo test --locked`, `make lint`, `make package-check`,

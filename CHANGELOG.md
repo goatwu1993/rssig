@@ -1,0 +1,126 @@
+# Changelog
+
+Changes users of the `rssig` CLI and the `rssig-engine` library can see: what
+is accepted or rejected, the CLI, the JSON result and its error codes, the
+library API, and the supported toolchain. Internal work (tests, refactors,
+task bookkeeping) is in git history: every squash commit names its PR, and
+its task ID when it has one (`git log --grep CRL-T078`).
+
+rssig is pre-release (0.x, unpublished); any contract may change between
+versions ([AGENTS.md](AGENTS.md#release-status),
+[compatibility](docs/compatibility.md)). A PR that changes something users can
+see adds a line under "Unreleased" in the same commit (AGENTS.md, "Task
+tracking"); a release renames that section to its version.
+
+## Unreleased
+
+Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
+
+### Added
+
+- `--signatures all|any` and `VerifyOptions::signatures`: `all` (the default)
+  requires every signature, `any` accepts a file when one signature, primary or
+  nested, verifies completely; every result lists `signature_policy` and each
+  signature's outcome ([POLICY-001](docs/policy.md), #134). Under `any`, an
+  MSIX/AppX bundle member binds to the bundle through any signer verified on
+  both sides (#146).
+- Opt-in, bounded HTTP CRL retrieval (`--fetch-crls`) through an injectable
+  per-certificate `CrlSource`, with the request, URL, byte and time limits in
+  the source (#36, #60, #91, #92, #95). The built-in source refuses
+  private-use and special-use names and nonpublic addresses before resolving
+  (#111, #133).
+- An injectable diagnostic `Logger` (#57).
+- `no_std + alloc` parsing and a shared verification core; parsers for CAB,
+  NAVX, scripts and RDP; structured CMS signer, nested-signature and timestamp
+  inspection; explicit verification policy constructors; typed trust loading
+  errors (#23, #24, #26, #27, #29, #30, #31, #32).
+- The workspace is split into the `rssig-engine` library and the `rssig`
+  application (#94).
+
+### Changed
+
+- Revocation is checked per certificate on each candidate path, and the best
+  CRL of an issuer decides: a stale, delta, indirect, unsupported or
+  out-of-scope CRL is set aside beside a usable one (#60, #64, #65).
+- A CRL issuer's name matches a certificate's by RFC 5280 comparison, across
+  the common string types (#79, #82).
+- A CRL that marks its cRLNumber critical is unusable (#130).
+- A certificate listed with reason removeFromCRL in the only usable CRL is
+  released, not revoked (CRL-016, #150).
+- A configured root whose KeyUsage is present without cRLSign no longer issues
+  usable CRLs; a root with no KeyUsage still does (CRL-015, #135).
+- A signing leaf or intermediate fails the path when an extension rssig or
+  webpki decodes does not decode (PATH-013, #97), when it repeats any
+  extension (PATH-014, #102), or when it marks critical an extension rssig does
+  not process (PATH-006, #124). A certificate report marks a basicConstraints,
+  keyUsage or extKeyUsage it cannot decode instead of failing (#108).
+- An RDP signer is reported `untrusted_root` before its EKU is read when no
+  root is configured (#113).
+- Fractional timestamp expiry is checked during path building (#109).
+- Repeated signed attributes that RFC 5652 does not limit are accepted (#73);
+  ambiguous signer certificates are rejected (#38).
+- Error `causes` keep every context an earlier conversion reported, and a
+  parser error's code, kind and `details.scope` come from the chain entry that
+  decides them (#117, #120, #129, #138, #140).
+- Retrieval diagnostics: engine limits are recorded and the verifier's result
+  kept (#100); a response naming a URL outside the request, a refused body and
+  a redirect target are each recorded under the right point (#112, #121, #128,
+  #141); a limit failure's `detail` matches its `message` (#132).
+- `TrustReport.lifetime_signing` is required: a report without the field no
+  longer deserializes (#96).
+- When an RDP signer fails every usage and a revocation is the source of
+  another error, the merged failure keeps the outer error's messages in its
+  `causes` (#89).
+- The hidden public `cli::command()` is removed (#115). `anyhow` no longer
+  appears in the public API (#61).
+
+### Fixed
+
+- PE hashing covers the gaps between sections and excludes the certificate
+  table, and digest layouts are validated (#21, #22).
+- Aggregate verification budgets and CLI input and report memory are bounded
+  (#34, #35).
+- CMS structure and signature binding, timestamp structure and multiplicity,
+  lifetime signing, anchor reporting and root and CRL loading diagnostics are
+  hardened (#37, #40, #41, #42, #43); non-applicable, unscoped-partition and
+  wrong-authority CRLs are excluded (#44, #45, #46, #48, #55).
+- The RDP usage search stops after a failure no other EKU can change (#119).
+
+### Build and support
+
+- Minimum supported Rust version 1.89, checked against every locked
+  dependency; packaged crates ship only their sources and licence files
+  ([release support](docs/release.md), #147).
+- Apache-2.0 licence and NOTICE (#50, #51).
+
+### Security and assurance
+
+- [SECURITY.md](SECURITY.md) and an assurance statement with review priorities
+  ([security review](docs/security-review.md), #145). The code and its reviews
+  are AI-assisted and have not been independently audited.
+- JSON result and schema compatibility conventions
+  ([compatibility](docs/compatibility.md), #148).
+
+## Baseline
+
+What rssig did before this changelog began (version 0.1.0, never released):
+
+- Pure Rust verification for PE, MSI/MSP, CAB, NAVX, PowerShell/XML, WSH,
+  signed RDP settings, and AppX/MSIX packages and embedded bundles, within the
+  limits in [README.md](README.md) and the format documents.
+- Image, package, script and content binding; RustCrypto signatures; nested
+  Authenticode signatures; RFC 3161 and PKCS#9 timestamps; configured-root
+  paths; supplied local CRLs; explicit reduced-verification reports.
+- Serializable verification and inspection types: parsed certificate CN, RDNs,
+  EKUs, KeyUsage and validity, selected chains, timestamp signer, CRL
+  artifacts, opaque DER preservation, and typed Problem Details errors with
+  causes.
+- PE and CMS parser and verification separation, an inspection CLI, and
+  `no_std + alloc` PE and CMS parsing with typed parser errors, borrowed
+  signer and digest input, and separate verifier, CLI and native-root
+  features (#17, #18). Full verification still requires `std`
+  ([library notes](docs/library.md)).
+- Diagnostics for unsupported algorithms; canonical fractional timestamps and
+  opaque CertificateChoices are covered.
+- Committed good and bad fixtures with provenance and SHA-256 manifest checks,
+  in-process CLI tests, and the portable specification in `tests/cases.json`.

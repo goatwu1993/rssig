@@ -1639,8 +1639,8 @@ fn decode_report(
 /// signature, timestamp and bundle member must pass integrity and trust
 /// checks before a CRL source is asked about any of it (CRL-011). Under
 /// `--signatures any` a failure the policy sets aside still stops the run:
-/// the first failed outcome, in file order, is the result (POLICY-T005 asks
-/// whether it should not).
+/// the first failed outcome, in file order, is the result (the owner kept
+/// this in PR #143, POLICY-T005).
 fn authenticate(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
