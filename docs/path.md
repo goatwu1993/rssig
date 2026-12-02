@@ -185,7 +185,8 @@ another extension does not loosen it:
   (`path-006-bad-tsa-critical-sct-eku-missing-reports-the-extension`),
   and for an RDP signer, which is checked for a configured root first
   (`path-006-bad-rdp-leaf-critical-sct`,
-  `path-006-bad-rdp-leaf-critical-sct-empty-store`).
+  `path-006-bad-rdp-leaf-critical-sct-empty-store`, and with revocation on
+  `path-006-bad-rdp-leaf-critical-sct-empty-store-with-revocation`).
 - Integrity-only verification builds no path, so the rule does not apply
   there, as for PATH-013: a signer or timestamp signer with a critical SCT
   list verifies (`path-006-good-integrity-only-leaf-critical-sct`,
@@ -346,7 +347,9 @@ a byte above 0x7F does not decode.
   (`path-013-bad-tsa-malformed-ku`). No case pins a countersignature's
   basicConstraints or keyUsage (PATH-T021). It
   holds for an RDP signer too, which is checked for a configured root first
-  (`path-013-bad-rdp-leaf-malformed-eku-empty-store`).
+  (`path-013-bad-rdp-leaf-malformed-eku`;
+  `path-013-bad-rdp-leaf-malformed-eku-empty-store`, and with revocation on
+  `path-013-bad-rdp-leaf-malformed-eku-empty-store-with-revocation`).
 - A certificate that also repeats an extension is reported for the repeat
   (PATH-014).
 - Integrity-only verification builds no path, so the rule does not apply
@@ -479,7 +482,9 @@ equal. It is judged where PATH-013 is, and reported the same way:
 - The rule holds for a timestamp signer and an RDP signer too, with the same
   code, stage, `details.reason` and `details.extension`; an RDP signer is
   checked for a configured root first too
-  (`path-014-bad-rdp-leaf-repeated-eku-empty-store`).
+  (`path-014-bad-rdp-leaf-repeated-eku`;
+  `path-014-bad-rdp-leaf-repeated-eku-empty-store`, and with revocation on
+  `path-014-bad-rdp-leaf-repeated-eku-empty-store-with-revocation`).
 - A certificate with both defects is reported for the repeat: the first
   extension whose OID an earlier one carries, also when the value that does
   not decode sits before it.

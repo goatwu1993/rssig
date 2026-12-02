@@ -129,10 +129,6 @@ that.
   PR #108), while a root with a malformed subjectKeyIdentifier verifies.
   Detail in [path-t016.md](docs/tasks/path-t016.md).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): keep rejecting a root whose extKeyUsage does not decode too, and do not let a clean copy serve beside a malformed one; state the rule in PATH-011.
-- [ ] **PATH-T017** fix: Report `untrusted_root` for an RDP signer with a malformed extKeyUsage when no root is configured.
-  `rdp::verify_trust` reads the EKU before `TrustStore::verify` checks for a
-  root, so the result is `certificate_chain_invalid` with a decoder message
-  where every other format reports `untrusted_root` (found in PR #108).
 - [ ] **PATH-T019** fix: Decide whether an embedded certificate webpki cannot parse is blamed when no path is found.
   It replaces `untrusted_root`, and hides PATH-008's `invalid_key_usage`.
   Detail in [path-t019.md](docs/tasks/path-t019.md).

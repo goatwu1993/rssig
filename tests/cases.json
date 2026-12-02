@@ -10256,6 +10256,34 @@
       }
     },
     {
+      "id": "rdp-eku-empty-store-with-revocation",
+      "input": "bad-rdp-eku.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "rdp-no-eku",
       "input": "bad-rdp-no-eku.rdp",
       "command": [
@@ -10292,6 +10320,34 @@
         "verify",
         "--no-system-roots",
         "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-no-eku-empty-store-with-revocation",
+      "input": "bad-rdp-no-eku.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--crl",
+        "fixtures/good.crl",
         "--time",
         "1800000000"
       ],
@@ -26729,6 +26785,35 @@
       }
     },
     {
+      "id": "path-006-bad-rdp-leaf-critical-sct-empty-store-with-revocation",
+      "input": "bad-rdp-critical-sct.rdp",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-006-good-integrity-only-leaf-critical-sct",
       "input": "bad-path-leaf-critical-sct.exe",
       "decision": "PATH-006",
@@ -28270,6 +28355,35 @@
       }
     },
     {
+      "id": "path-013-bad-rdp-leaf-malformed-eku-empty-store-with-revocation",
+      "input": "bad-rdp-malformed-eku.rdp",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-013-bad-tsa-malformed-ski",
       "input": "tsa-malformed-ski.exe",
       "decision": "PATH-013",
@@ -29195,6 +29309,35 @@
         "verify",
         "--no-system-roots",
         "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-014-bad-rdp-leaf-repeated-eku-empty-store-with-revocation",
+      "input": "bad-rdp-repeated-eku.rdp",
+      "decision": "PATH-014",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--crl",
+        "fixtures/good.crl",
         "--time",
         "1800000000"
       ],
