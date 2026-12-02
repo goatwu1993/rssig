@@ -36,7 +36,8 @@ is how to keep them.
 - Update them in the same step as every push. The description says what
   changed, the entries and cases, the owner's answers with their dates, what
   was **decided without asking** and why, the follow-up tasks, and the checks.
-  It does not narrate review rounds.
+  It does not narrate review rounds; the one exception is the "Review
+  ledger" the review-loop skill keeps there, which the merge message leaves out.
 
 ## Merge
 

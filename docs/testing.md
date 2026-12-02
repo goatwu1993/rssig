@@ -188,6 +188,37 @@ package. It builds no tests or doc examples: the engine's doc examples read
 the shared fixtures too, so like the tests they run from the repository
 (`cargo test --locked` runs them).
 
+### Verdict report
+
+`make verdict-report` (optionally `VERDICT_BASE=<ref>`, default
+`origin/main`) runs the head's `tests/cases.json`, fixtures and specification
+runner through the base's verifier and through the head's, once as written and
+once with `--signatures any` added after `verify` (a case that already sets
+`--signatures` keeps its own), and prints each case whose exit code, `ok`, or
+any input's error code or stage moves, REJECT-TO-ACCEPT first, per input
+(`scripts/verdict-report.sh`, TEST-T031). It is offline and on demand, never
+part of `cargo test --locked`. A PR that may change what rssig accepts pastes
+its output in the description before review (AGENTS.md, "Pre-1.0 flow").
+
+The base is the merge-base of `VERDICT_BASE` and `HEAD`. A case that panics
+is recorded as its verdict, with its message. If the head's runner does not
+compile against the base's library, the base runs its own runner on the head's
+cases. That fallback rejects the whole file if the head added a case field
+(the suite denies unknown fields); a runner older than TEST-T031 also loses
+its report on any panicking case and skips the `--signatures any` pass with a
+message. The script marks its runs with
+`RSSIG_VERDICT_RUN=1`; without it, `RSSIG_SPEC_EXTRA_ARGS` is ignored and a
+panic fails the run as usual.
+
+It compares only what the cases run, and a case that sets `--signatures`
+itself runs only under that value in both passes. A case the runner does not run (one that
+would use the built-in CRL source) is counted in the report's first line but
+not compared, and a fixture no case reads is not covered; TEST-T032 tracks
+both. An empty REJECT-TO-ACCEPT section therefore covers the cases, not every
+input.
+The comparison itself is unit-tested by
+`verdict_changes_list_a_newly_accepted_case_first` in `tests/spec.rs`.
+
 ## Coverage reports
 
 Install the optional development tool and matching LLVM tools. For Homebrew Rust:

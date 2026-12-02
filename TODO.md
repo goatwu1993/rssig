@@ -557,6 +557,15 @@ they pin or what they check, never after a task.
   `powershell.rs` and `parse/appx/zip.rs` build the fixtures path from
   `CARGO_MANIFEST_DIR` themselves; `generated_fixtures::fixtures_dir` is
   private to `engine/src/tests`. Found in the review of TEST-T022.
+- [x] **TEST-T031** test: Report every verdict a change moves, before review. Done ([PR #149](https://github.com/goatwu1993/rssig/pull/149)); `make verdict-report`, required by AGENTS.md "Pre-1.0 flow" and the review-loop skill. Detail in [test-t031.md](docs/tasks/test-t031.md).
+- [ ] **TEST-T032** test: Widen the verdict report to every input.
+  `make verdict-report` (TEST-T031) compares only the cases the runner runs: a case using
+  the built-in CRL source is counted, not compared, no fixture runs under `--fetch-crls` with a
+  scripted source unless a case scripts it (the CRL-T063 path), and a fixture no case reads is
+  not run at all, and a case that sets `--signatures` itself runs only under that value (`any` cases
+  never under `all`, `all` cases never under `any`). Add those passes, and a self-test of
+  `scripts/verdict-report.sh`'s fallback and skip paths.
+  Found in the review of PR #149.
 
 ### BUILD
 
