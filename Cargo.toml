@@ -21,6 +21,15 @@ exclude = [
 ]
 resolver = "3"
 
+# The minimum supported Rust version (MSRV), measured, not estimated: the
+# lowest stable toolchain on which both packages and the engine's no_std
+# `verify-core` build compile and pass their tests with the committed
+# Cargo.lock (docs/release.md, "Supported toolchain"). Resolver 3 prefers
+# dependency versions that declare no newer `rust-version` when the lockfile
+# is updated; tests/repository.rs fails if a locked dependency still does.
+[workspace.package]
+rust-version = "1.89"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unused_must_use = "deny"
@@ -49,11 +58,19 @@ x509-cert = { version = "0.2", default-features = false }
 name = "rssig"
 version = "0.1.0"
 edition = "2024"
+rust-version.workspace = true
 description = "Cross-platform embedded Windows PE Authenticode signature verifier"
 license = "Apache-2.0"
 # The published crate is the application only. Tests, fixtures, documentation
 # and repository housekeeping stay in the repository.
-include = ["/src/**", "/README.md", "/LICENSE", "/NOTICE"]
+# Only Rust sources: Cargo lists untracked files too, so a stray key or data
+# file under src would otherwise ship. A hidden file or directory (`._name.rs`,
+# `.#name.rs`, an editor's folder) is a by-product, never a source.
+include = [
+    "/src/**/*.rs", "!/src/**/tests.rs", "!/src/**/tests/**", "!/src/**/.*", "!/src/**/.*/**",
+    "!/src/**/*~/**",
+    "/README.md", "/LICENSE", "/NOTICE",
+]
 
 [features]
 default = ["cli", "system-roots"]

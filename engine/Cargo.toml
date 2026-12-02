@@ -2,12 +2,20 @@
 name = "rssig-engine"
 version = "0.1.0"
 edition = "2024"
+rust-version.workspace = true
 description = "Pure verification engine for embedded Windows Authenticode signatures and RDP signed settings"
 license = "Apache-2.0"
 # The published crate is the library. Tests run from the repository, where
 # they read the shared fixtures in ../tests/fixtures; neither the integration
-# tests nor the unit-test tree under src/tests is packaged.
-include = ["/src/**", "!/src/tests.rs", "!/src/tests/**", "/LICENSE", "/NOTICE"]
+# tests nor a unit-test module or tree under src (src/tests.rs and src/tests/,
+# the fixture generators, or one nested deeper) is packaged. Only Rust sources
+# ship, never a hidden file or directory under src (by-products such as
+# `._name.rs` or an editor's folder), since Cargo lists untracked files too.
+include = [
+    "/src/**/*.rs", "!/src/**/tests.rs", "!/src/**/tests/**", "!/src/**/.*", "!/src/**/.*/**",
+    "!/src/**/*~/**",
+    "/LICENSE", "/NOTICE",
+]
 
 # The engine is pure logic: parsing, hashing, CMS, trust paths, timestamps and
 # revocation over caller-supplied bytes, trust stores, time and policy. It

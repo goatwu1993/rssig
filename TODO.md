@@ -808,13 +808,16 @@ they pin or what they check, never after a task.
 
 ### BUILD
 
-- [ ] **BUILD-T005** build: Define compiler, target, and release support. Choose and
-  test an MSRV; distinguish compiled targets/features from runtime-tested ones.
-  Check packaged-crate contents and consumer builds (`make package-check`
-  already builds each packaged crate), and document semver/API
-  migration before publishing. Prepare reproducible Linux/macOS artifacts and
-  checksums when distribution is requested; fixture signing keys and read-only
-  reference clones must not enter release artifacts.
+- [x] **BUILD-T005** build: Define compiler, target, and release support. Done ([PR #147](https://github.com/goatwu1993/rssig/pull/147)); [release support](docs/release.md).
+- [ ] **BUILD-T008** build: Add an MSRV CI job (owner decision). Build and test
+  both packages and the engine's no_std `verify-core` build on the declared
+  MSRV (1.89.0), the only check that catches a newer language feature in our
+  code. Detail and the proposed job in [build-t008.md](docs/tasks/build-t008.md).
+- [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
+  decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
+  twice from different paths, fail on differing digests, and upload archives
+  with `SHA256SUMS`. Whether 0.2.0 ships binaries at all is this decision.
+  Detail and the proposed workflow in [build-t009.md](docs/tasks/build-t009.md).
 
 ### LIB
 
