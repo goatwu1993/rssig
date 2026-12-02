@@ -76,6 +76,13 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
 
 ### Fixed
 
+- `--fetch-crls` sends HTTP/1.1 requests instead of HTTP/1.0, so a CRL server
+  that refuses HTTP/1.0 with `426 Upgrade Required` (www.microsoft.com does)
+  now serves its CRL: Microsoft-signed files that ended `revocation_unknown`
+  can verify (CRL-T086, #154). Chunked and encoded 200 and redirect responses,
+  and interim 1xx responses, stay refused; another refused status, in a head
+  that parses within the header limits, is reported as `crl_fetch_failed`
+  with its `http_status` whatever its framing.
 - PE hashing covers the gaps between sections and excludes the certificate
   table, and digest layouts are validated (#21, #22).
 - Aggregate verification budgets and CLI input and report memory are bounded

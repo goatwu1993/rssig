@@ -108,7 +108,11 @@ none, and a certificate report marks a basicConstraints, keyUsage or
 extKeyUsage it cannot decode in `undecoded_extensions` instead of failing.
 
 Opt-in bounded HTTP CRL fetching is available through `--fetch-crls` and an injected
-`CrlSource`; see `docs/crl-retrieval.md`. The engine keeps no total of requests to
+`CrlSource`; see `docs/crl-retrieval.md`. The built-in source sends one
+HTTP/1.1 `GET` per connection with `Connection: close` and reads an identity,
+EOF-terminated body. A chunked or content-encoded 200 or redirect is refused
+(CRL-T087); any other status, an interim 1xx included, fails as itself with its
+`http_status` when its head parses within the header limits. The engine keeps no total of requests to
 a source (CRL-039): the built-in source caps its own at 64 requests and 64 distinct URLs per
 verification, keeps each URL's outcome for the verification and answers a repeat
 from it without counting, up to 16 MiB of bodies returned again (CRL-051), and fetches at most 16 points of a certificate
