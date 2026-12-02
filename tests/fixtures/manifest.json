@@ -2535,7 +2535,8 @@
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
         "rdp-eku",
-        "rdp-eku-empty-store"
+        "rdp-eku-empty-store",
+        "rdp-eku-empty-store-with-revocation"
       ]
     },
     {
@@ -2656,7 +2657,8 @@
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
         "rdp-no-eku",
-        "rdp-no-eku-empty-store"
+        "rdp-no-eku-empty-store",
+        "rdp-no-eku-empty-store-with-revocation"
       ]
     },
     {
@@ -7288,7 +7290,7 @@
       "file": "bad-rdp-malformed-eku.rdp",
       "sha256": "0e7bfa0a30f646f4d00319eab209761b5c12e6e7552b11f7f358d1c686bb844b",
       "bytes": 1482,
-      "description": "PATH-013 RDP signed settings; the signer of good-rdp-multiple-ekus.rdp with its extKeyUsage value replaced by SEQUENCE { NULL } and re-signed. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, or parsed, with the extension marked undecoded in the certificate report.",
+      "description": "PATH-013 RDP signed settings; the signer of good-rdp-multiple-ekus.rdp with its extKeyUsage value replaced by SEQUENCE { NULL } and re-signed. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension); untrusted_root at certificate_chain without a configured root, with revocation off or on; verified under --integrity-only, or parsed, with the extension marked undecoded in the certificate report.",
       "provenance": {
         "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_eku_retry_fixture",
         "command": "cargo test --locked regenerate_rdp_eku_retry_fixture -- --ignored",
@@ -7298,14 +7300,15 @@
       "cases": [
         "path-013-bad-rdp-leaf-malformed-eku",
         "path-013-good-integrity-only-rdp-leaf-malformed-eku",
-        "path-013-bad-rdp-leaf-malformed-eku-empty-store"
+        "path-013-bad-rdp-leaf-malformed-eku-empty-store",
+        "path-013-bad-rdp-leaf-malformed-eku-empty-store-with-revocation"
       ]
     },
     {
       "file": "bad-rdp-repeated-eku.rdp",
       "sha256": "86f474b1f62269b7b9296565fcfa9cc596bf476b53a0d6b2f1808315377c487e",
       "bytes": 1550,
-      "description": "PATH-014 RDP signed settings; the signer of good-rdp-multiple-ekus.rdp with its extKeyUsage extension appended a second time and re-signed. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (repeated_extension).",
+      "description": "PATH-014 RDP signed settings; the signer of good-rdp-multiple-ekus.rdp with its extKeyUsage extension appended a second time and re-signed. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (repeated_extension); untrusted_root at certificate_chain without a configured root, with revocation off or on.",
       "provenance": {
         "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_eku_retry_fixture",
         "command": "cargo test --locked regenerate_rdp_eku_retry_fixture -- --ignored",
@@ -7314,14 +7317,15 @@
       },
       "cases": [
         "path-014-bad-rdp-leaf-repeated-eku",
-        "path-014-bad-rdp-leaf-repeated-eku-empty-store"
+        "path-014-bad-rdp-leaf-repeated-eku-empty-store",
+        "path-014-bad-rdp-leaf-repeated-eku-empty-store-with-revocation"
       ]
     },
     {
       "file": "bad-rdp-critical-sct.rdp",
       "sha256": "1a6e2412a116548371efaf87a9331e7ace3d4f2f08a51ff2c56906d63124ae29",
       "bytes": 1610,
-      "description": "PATH-006 RDP signed settings; the signer of good-rdp-multiple-ekus.rdp with a critical signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2) holding one well-formed SCT appended and re-signed. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (unknown_critical_extension), or untrusted_root with no configured root.",
+      "description": "PATH-006 RDP signed settings; the signer of good-rdp-multiple-ekus.rdp with a critical signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2) holding one well-formed SCT appended and re-signed. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (unknown_critical_extension), or untrusted_root at certificate_chain without a configured root, with revocation off or on.",
       "provenance": {
         "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_eku_retry_fixture",
         "command": "cargo test --locked regenerate_rdp_eku_retry_fixture -- --ignored",
@@ -7330,7 +7334,8 @@
       },
       "cases": [
         "path-006-bad-rdp-leaf-critical-sct",
-        "path-006-bad-rdp-leaf-critical-sct-empty-store"
+        "path-006-bad-rdp-leaf-critical-sct-empty-store",
+        "path-006-bad-rdp-leaf-critical-sct-empty-store-with-revocation"
       ]
     },
     {

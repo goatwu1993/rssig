@@ -124,9 +124,13 @@ ask for the CRL (`crl-027-rdp-eku-retry-ca-missing-crl-is-unknown`). An unrestri
 by these rules. With no configured root the result is `untrusted_root` at
 `certificate_chain` before the signer's EKU is read, as in every other format,
 whether the extKeyUsage is missing, lacks these purposes, repeats or does not
-decode (`rdp-no-eku-empty-store`, `rdp-eku-empty-store`,
-`path-014-bad-rdp-leaf-repeated-eku-empty-store`,
-`path-013-bad-rdp-leaf-malformed-eku-empty-store`).
+decode, with revocation off (`rdp-no-eku-empty-store`,
+`rdp-eku-empty-store`, `path-014-bad-rdp-leaf-repeated-eku-empty-store`,
+`path-013-bad-rdp-leaf-malformed-eku-empty-store`) or on
+(`rdp-no-eku-empty-store-with-revocation`,
+`rdp-eku-empty-store-with-revocation`,
+`path-014-bad-rdp-leaf-repeated-eku-empty-store-with-revocation`,
+`path-013-bad-rdp-leaf-malformed-eku-empty-store-with-revocation`).
 Digital-signature key usage, configured roots, certificate times,
 and current local CRLs retain their existing checks. Embedded certificates remain
 untrusted candidates. Root enumeration is the only OS trust integration.
