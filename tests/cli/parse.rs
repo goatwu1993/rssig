@@ -207,6 +207,27 @@ fn parse_standalone_cms_matches_the_embedded_envelope_and_rejects_truncation() {
     assert_eq!(bad["results"][0]["error"]["stage"], "cms");
 }
 
+/// `parse` reports a reserve-flagged CAB with no per-cabinet reserve as
+/// `unsigned`, through the same `Cab::parse` as `verify`.
+#[test]
+fn parse_reports_a_cab_with_no_per_cabinet_reserve_as_unsigned() {
+    let (exit, json) = invoke(
+        &[
+            "unsigned-cab-folder-reserve.cab",
+            "unsigned-cab-zero-reserve-sizes.cab",
+        ],
+        &["--format", "cab"],
+    );
+    assert_eq!(exit, 1);
+    let results = json["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    for result in results {
+        assert_eq!(result["error"]["code"], "unsigned");
+        assert_eq!(result["error"]["stage"], "cab");
+        assert_eq!(result["error"]["message"], "CAB has no signature reserve");
+    }
+}
+
 #[test]
 fn parse_preserves_each_file_result_and_primary_problem() {
     let (exit, json) = invoke(

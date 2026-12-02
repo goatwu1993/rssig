@@ -703,6 +703,20 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A CAB with the reserve flag and no per-cabinet reserve is unsigned
+
+`Cab::parse` returned `ErrorKind::InvalidCab` ("unsupported CAB reserve
+layout"), and `verify_cab`, `inspect::cab` and `rssig parse` `invalid_cab`, for
+a cabinet whose RESERVE_PRESENT
+flag is set with `cbCFHeader` = 0, such as one reserving only per-folder space.
+It now returns `ErrorKind::UnsignedCab` and `unsigned` at stage `cab` with
+"CAB has no signature reserve", as for a cabinet with no reserve. A
+reserve-flagged cabinet whose `cbCabinet` does not cover all four reserve-size
+bytes (`cbCabinet` < 40) is still `InvalidCab`, now with "CAB reserve sizes lie outside
+cbCabinet", and one with `cbCFHeader` = 0 and data after `cbCabinet` is still
+`InvalidCab`, now with "trailing data after unsigned CAB". All were rejections and still are
+(CAB-T003).
+
 #### Under `SignaturePolicy::Any` a bundle member binds through any signer verified on both sides
 
 Under `Any`, a bundle member was bound to the bundle by the first verified

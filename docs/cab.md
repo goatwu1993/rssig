@@ -18,16 +18,28 @@ between container parsing and CMS framing checks.
 The initial implementation accepts CAB version 1.3 with one volume, cabinet
 index zero, nonempty folder/file tables, and the standard 20-byte cabinet reserve:
 empty structure1, a 16-byte structure2 pointing to an appended CMS signature,
-and zero unused fields. Per-folder and per-data reserves must be empty. Folder
-data must follow the file table contiguously, with bounded, complete data blocks.
+and zero unused fields. In a cabinet with this signature reserve, per-folder
+and per-data reserves must be empty. Folder data must follow the file table
+contiguously, with bounded, complete data blocks.
 File ranges must fit their folders' declared uncompressed lengths. Compression
 payloads are opaque signed bytes; verifying a signature does not validate their
 decompression or the contained applications' signatures. Data checksums are not
 recomputed. Reserved cabinet-header fields must be zero.
 
-Multipart/split cabinets, empty cabinets, additional reserve data, inline CMS
-in the header reserve, noncontiguous folder layouts, and unknown versions or
-flags are rejected. The signature must start at `cbCabinet` and its declared
+A cabinet with no per-cabinet reserve (the RESERVE_PRESENT flag clear, or set
+with `cbCFHeader` = 0, whatever its per-folder and per-datablock reserve sizes)
+has nowhere to hold a signature and is reported as `unsigned`; see the
+`unsigned` candidate rule in [cab-decisions.md](cab-decisions.md#candidate-rules).
+Like a cabinet with no reserve, its folder, file and data tables are not
+checked before that result (CAB-T005): of the layout rules here, only the
+magic, version, flags, single-volume index and zero reserved header fields
+apply to it, `cbCabinet` must be at least 36 (40 when the reserve flag is set,
+to cover the four reserve-size bytes at offsets 36 to 39) and no more than the
+file length, and no data may follow `cbCabinet`.
+
+Multipart/split cabinets, empty cabinets, additional reserve data beside a
+signature reserve, inline CMS in the header reserve, noncontiguous folder
+layouts, and unknown versions or flags are rejected. The signature must start at `cbCabinet` and its declared
 length must cover exactly the remaining file. At most seven zero padding bytes
 may follow the CMS DER object. Appended unsigned data is rejected.
 

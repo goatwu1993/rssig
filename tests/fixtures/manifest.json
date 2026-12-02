@@ -1919,6 +1919,48 @@
       ]
     },
     {
+      "file": "unsigned-cab-folder-reserve.cab",
+      "sha256": "ad1d211cf0dc9d34327fb4b79aa9f0b4f5eb44445cbfca22e5648b28b18ca165",
+      "bytes": 82,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the same single-volume uncompressed CAB with cfhdrRESERVE_PRESENT set, cbCFHeader = 0, cbCFFolder = 4 and cbCFData = 0, and four zero bytes of per-folder reserve after the folder entry; cabinet size, file-table offset and folder-data offset adjusted. It has the reserve sizes of jsign's mscab/sample3.cab (cbCFHeader = 0, cbCFFolder > 0; sample3 itself is MSZIP-compressed with a 128-byte per-folder reserve), so it can hold no signature; contains only inert text test. Expected unsigned at cab with CAB has no signature reserve.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-folder-reserve",
+        "parse-cab-unsigned-folder-reserve"
+      ]
+    },
+    {
+      "file": "unsigned-cab-zero-reserve-sizes.cab",
+      "sha256": "8cb7ab8d3c372c7f63d0980496fa3151643b59b48c3e59dc322d037322090870",
+      "bytes": 78,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the same single-volume uncompressed CAB with cfhdrRESERVE_PRESENT set and cbCFHeader, cbCFFolder and cbCFData all zero; cabinet size, file-table offset and folder-data offset adjusted; contains only inert text test. Expected unsigned at cab with CAB has no signature reserve.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-zero-reserve-sizes",
+        "parse-cab-unsigned-zero-reserve-sizes"
+      ]
+    },
+    {
+      "file": "bad-cab-folder-reserve-trailing.cab",
+      "sha256": "ba4234a7530cce34753458616a59c8349dac1af7bd7ae14c5dd381a81fa2f226",
+      "bytes": 83,
+      "description": "Paired with unsigned-cab-folder-reserve.cab: one zero byte appended without changing cbCabinet. Expected invalid_cab at cab with trailing data after unsigned CAB.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-folder-reserve-trailing"
+      ]
+    },
+    {
+      "file": "bad-cab-reserve-sizes-outside.cab",
+      "sha256": "948b22a3d48b3ddb20a478c3f2cb5569e990bc4ae1bc2a7aecca8a2d724bbef0",
+      "bytes": 38,
+      "description": "Derived from unsigned-cab-folder-reserve.cab: truncated to its first 38 bytes (offsets 0 to 37) and cbCabinet set to 38, so the reserve flag is set and cbCFHeader (zero) is inside the cabinet but cbCFFolder and cbCFData are not. Expected invalid_cab at cab with CAB reserve sizes lie outside cbCabinet.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-reserve-sizes-outside"
+      ]
+    },
+    {
       "file": "bad-powershell-base64.ps1",
       "sha256": "12b65c567ae810114000d45fe7fcea35cbace4c1f48552cbf9bd5d5bdc184aac",
       "bytes": 1759,

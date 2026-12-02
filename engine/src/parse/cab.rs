@@ -61,7 +61,20 @@ impl<'a> Cab<'a> {
             end >= 36 && end <= bytes.len(),
             "CAB size is outside the file"
         );
-        if flags == 0 {
+        // cbCFHeader (Microsoft Cabinet Format, CFHEADER) sizes the
+        // per-cabinet reserve, where code signing reserves its space; it is
+        // absent and zero without RESERVE_PRESENT. Per-folder and
+        // per-datablock reserves cannot hold a signature, so a zero size means
+        // no signature reserve (docs/cab-decisions.md, `unsigned`). As for a
+        // cabinet with no reserve, the folder, file and data tables are not
+        // walked before reporting it (CAB-T005).
+        let header_reserve = if flags == 0 {
+            0
+        } else {
+            ensure!(end >= 40, "CAB reserve sizes lie outside cbCabinet");
+            u16_at(bytes, 36)?
+        };
+        if header_reserve == 0 {
             ensure!(end == bytes.len(), "trailing data after unsigned CAB");
             return Err(Error::new(
                 ErrorKind::UnsignedCab,

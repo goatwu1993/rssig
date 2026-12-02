@@ -45,6 +45,9 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
 - A CRL issuer's name matches a certificate's by RFC 5280 comparison, across
   the common string types (#79, #82).
 - A CRL that marks its cRLNumber critical is unusable (#130).
+- A CAB with the reserve flag set and `cbCFHeader` = 0, whatever its
+  per-folder and per-datablock reserve sizes, is reported `unsigned`, not
+  `invalid_cab`; reserve sizes past `cbCabinet` are reported as such (#155).
 - A certificate listed with reason removeFromCRL in the only usable CRL is
   released, not revoked (CRL-016, #150).
 - A configured root whose KeyUsage is present without cRLSign no longer issues
