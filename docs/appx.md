@@ -137,14 +137,109 @@ The report includes Name, Publisher, four-component Version, optional supported
 ProcessorArchitecture, and optional ResourceId. Manifest application/capability semantics and installability
 are not validated.
 
-Publisher DNs use the Rust X.509 parser's RFC 4514 spelling. RDN sequence, all
-attribute OIDs, and decoded string values must match the signer, while recognized
-ASN.1 string encodings and ordering within an RDN set are normalized. Unfamiliar
-values retain their DER-based comparison. This is deliberately strict: Windows
-`S=` aliases, alternative DN orderings/case/spacing conventions, and arbitrary
-Windows name-comparison policy are not inferred. Code-signing EKU, configured roots,
-key usage, certificate times, verified timestamps, and revocation remain required
-under the existing verification options. Embedded certificates are untrusted candidates.
+Publisher DNs are read with the Rust X.509 parser's RFC 4514 reader, after each
+attribute keyword of the manifest schema's Identity Publisher pattern is mapped to
+its OID.
+RDN sequence, all attribute OIDs, and decoded string values must match the signer,
+while recognized ASN.1 string encodings and ordering within an RDN set are
+normalized. Unfamiliar values retain their DER-based comparison. This is
+deliberately strict: alternative DN orderings, case and spacing conventions, and
+arbitrary Windows name-comparison policy are not inferred. Code-signing EKU,
+configured roots, key usage, certificate times, verified timestamps, and revocation
+remain required under the existing verification options. Embedded certificates are
+untrusted candidates.
+
+The keywords and their OIDs (APPX `publisher` rule,
+[appx-decisions.md](appx-decisions.md#candidate-rules)). A Windows 8
+(`http://schemas.microsoft.com/appx/2010/manifest`) package manifest reads the
+left column's keywords and fails on the right column's, even where the RFC 4514
+reader knows the name, so it spells those attributes `OID.<oid>`; a Windows 10
+foundation package manifest and a bundle manifest read both columns:
+
+| Windows 8 keyword | OID | Bundle schema only | OID |
+|---|---|---|---|
+| `CN` | 2.5.4.3 | `Description` | 2.5.4.13 |
+| `L` | 2.5.4.7 | `PostalCode` | 2.5.4.17 |
+| `O` | 2.5.4.10 | `POBox` | 2.5.4.18 |
+| `OU` | 2.5.4.11 | `Phone` | 2.5.4.20 |
+| `E` | 1.2.840.113549.1.9.1 | `X21Address` | 2.5.4.24 |
+| `C` | 2.5.4.6 | `dnQualifier` | 2.5.4.46 |
+| `S` | 2.5.4.8 | | |
+| `STREET` | 2.5.4.9 | | |
+| `T` | 2.5.4.12 | | |
+| `G` | 2.5.4.42 | | |
+| `I` | 2.5.4.43 | | |
+| `SN` | 2.5.4.4 | | |
+| `DC` | 0.9.2342.19200300.100.1.25 | | |
+| `SERIALNUMBER` | 2.5.4.5 | | |
+| `OID.<oid>` | the dotted OID | | |
+
+- The keywords are those of the Publisher pattern in "Identity (Bundle
+  schema)", https://learn.microsoft.com/en-us/uwp/schemas/bundlemanifestschema/element-identity
+  (updated 2021-05-14, read 2026-12-02): "A string between 1 and 8192
+  characters in length that fits the regular expression of a distinguished
+  name: "(CN|L|O|OU|E|C|S|STREET|T|G|I|SN|DC|SERIALNUMBER|Description|PostalCode|POBox|Phone|X21Address|dnQualifier|(OID\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+))=(([^,+="<>#;])+|".*")(, […])*"" (the repeated group elided here).
+  "Identity (Windows 8 package schema)",
+  https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/appxmanifestschema/element-identity
+  (updated 2021-09-20, read 2026-12-02), has the same pattern without the last
+  six keywords and says: "The **Publisher** attribute is validated against the
+  subject name of the signing certificate when signed packages are opened. If
+  the **Publisher** attribute doesn't exactly match the subject name, the
+  package is invalid."
+- The OIDs of `CN`, `L`, `O`, `OU`, `E`, `C`, `S`, `STREET`, `T`, `G`, `I`,
+  `SN` and `DC` are the X.500 key table of "CertStrToNameA function
+  (wincrypt.h)",
+  https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certstrtonamea
+  (updated 2024-11-20, read 2026-12-02), for example "S / ST | 2.5.4.8 |
+  szOID_STATE_OR_PROVINCE_NAME" and "T / Title | 2.5.4.12 | szOID_TITLE".
+  Microsoft gives no OID for the other seven on these pages; each is the X.520
+  attribute type of the same name in RFC 4519 (`X21Address` is `x121Address`,
+  which "CERT_RDN_ATTR structure (wincrypt.h)",
+  https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_rdn_attr,
+  updated 2024-02-22, lists as `szOID_X21_ADDRESS`, "Numeric string.
+  Telecommunications addressing attribute."). relic 02c54d58
+  `lib/x509tools/names.go:79-85` maps `SERIALNUMBER`, `Description`,
+  `PostalCode`, `POBox` and `Phone` to the same OIDs. jsign 7.6 (cf5d2ce)
+  `jsign-core/src/main/java/net/jsign/appx/APPXFile.java:169-185` checks the
+  Publisher when signing by reading it with Bouncy Castle's `X500Name` after
+  rewriting `S=` to `ST=`, the same for every manifest kind, and has no
+  keyword table of its own; osslsigncode 04c9aa7e (`appx.c`) does not read
+  the Publisher. Neither settles an OID or the Windows 10 list.
+- Keywords are matched exactly, as the schema's pattern spells them. A key that
+  is not one of them is read as before: an OID or attribute name the RFC 4514
+  reader knows, matched without regard to case (`cn`, `2.5.4.3`, `Email`), or an
+  error. The exception is a bundle-only keyword in a Windows 8 manifest, which
+  fails even where the RFC 4514 reader knows the name (`PostalCode`). `OID.` takes a dotted OID in its canonical spelling that none of the
+  schema's keywords names: the Windows 8 page says "Object identifiers (OIDs)
+  with X.500 key names must use the X.500 key name (for example, CN, not
+  2.5.4.3)", so `OID.2.5.4.3` fails, while a Windows 8 manifest spells
+  telephoneNumber `OID.2.5.4.20`. A keyword's value may be neither empty,
+  which the pattern's `+` excludes, nor the RFC 4514 `#` hex form, which its
+  `[^,+="<>#;]` excludes. No value, under any key, may end inside an
+  escape (`\` alone or with one hex digit): the RFC 4514 reader would drop it,
+  so `CN=a\` would match a subject `CN=a` that Windows, which compares the
+  Publisher "exactly", would not; under a key that
+  is not a keyword (`cn=`, `2.5.4.3=`) a leading `#` is still read as hex DER
+  (APPX-T006).
+- Microsoft documents no pattern for the Windows 10 foundation schema: "Identity",
+  https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-identity
+  (updated 2026-06-17, read 2026-12-02), names its type only, as
+  `ST_Publisher_2010_v2`. rssig reads the bundle schema's list there: the
+  owner's answer (APPX-T005) reads `PostalCode`, a bundle-only keyword, in
+  the Publisher of relic 02c54d58 `functest/packages/App1_1.0.3.0_x64.appx`,
+  a Visual Studio-built Windows 10 package (its manifest declares
+  `http://schemas.microsoft.com/developer/appx/2015/build`).
+- This departs from Windows, which the same Windows 8 page describes as
+  stricter in spelling and looser in form: Windows separates RDNs with a comma
+  followed by a space, quotes values instead of escaping them, forbids
+  multi-valued RDNs and requires the key name where one exists. rssig reads
+  RFC 4514 separators and escapes, and a bare dotted OID such as `2.5.4.3=`,
+  so a Publisher that separates its RDNs with `, ` fails as `invalid_appx`
+  (whether to read it is APPX-T006). Of the characters the pattern's
+  `[^,+="<>#;]` excludes from an unquoted value, rssig refuses only a leading
+  `#` under a keyword, which turns the value into raw DER; `=`, `"`, `<`, `>`, `;` and a later
+  `#` are read as value text, compared with the signer's decoded value, so they
+  match only a subject that carries them (also part of APPX-T006).
 
 An optional CodeIntegrity catalog is authenticated as package content through
 `AXPC`/`AXCI`, but its own catalog signature, membership, and Windows code-integrity

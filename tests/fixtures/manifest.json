@@ -3790,6 +3790,116 @@
       ]
     },
     {
+      "file": "good-appx-publisher-keywords.msix",
+      "sha256": "7c2951c071393ee05790cb8098bade7d46e92c278a032347888649946c2838df",
+      "bytes": 3727,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-publisher-keywords.msix. Its Windows 10 manifest Publisher names every attribute keyword of the bundle schema's Identity Publisher pattern (CN, L, O, OU, E, C, S, STREET, T, G, I, SN, DC, SERIALNUMBER, Description, PostalCode, POBox, Phone, X21Address, dnQualifier) and OID.2.5.4.97, matching a test-root-issued signer subject with the same 21 attributes. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-keywords"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-keyword-mismatch.msix",
+      "sha256": "fc99efe27152e853379008b5e5c6fa2ee6a15c1fa5d0c2538427e2636df1ec33",
+      "bytes": 3734,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-mismatch.msix. As good-appx-publisher-keywords.msix, except the manifest Publisher's T (title) differs from the signer subject's. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-keyword-mismatch"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-keyword-empty.msix",
+      "sha256": "884512d1a33c40135fa0f68039cfb6d5fa32cafff3aae7985b96a28b7258ce22",
+      "bytes": 3717,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-empty.msix. As good-appx-publisher-keywords.msix, except the Publisher's T is empty (T=), which Microsoft's Publisher pattern excludes (a value has at least one character). Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-keyword-empty"
+      ]
+    },
+    {
+      "file": "good-appxbundle-publisher-keywords.msixbundle",
+      "sha256": "35f82a4b8a93092e1a04d06682464715bf9a5cc1f089c97d4fd9b07546831cd9",
+      "bytes": 7593,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appxbundle-publisher-keywords.msixbundle. A bundle whose manifest Publisher names all 20 keywords of the bundle schema's Identity Publisher pattern and OID.2.5.4.97, signed by the keyword test signer; its one package is good-appx-publisher-keywords.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appxbundle-publisher-keywords"
+      ]
+    },
+    {
+      "file": "bad-appxbundle-publisher-keyword-mismatch.msixbundle",
+      "sha256": "9c3a678719b86595164fa765f05a18ec0f8142717f60800086f5da7e9a8baf2f",
+      "bytes": 7599,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appxbundle-publisher-keyword-mismatch.msixbundle. As good-appxbundle-publisher-keywords.msixbundle, except the bundle Publisher's T (title) differs from the signer subject's. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appxbundle-publisher-keyword-mismatch"
+      ]
+    },
+    {
+      "file": "good-appx-publisher-keywords-2010.msix",
+      "sha256": "8fff24711b55607f415199e72cdab15f12f3c24be46cacf2c78f99d629ce5fd9",
+      "bytes": 3731,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-publisher-keywords-2010.msix. As good-appx-publisher-keywords.msix, with a Windows 8 (2010) manifest namespace whose Publisher spells the six attributes only the bundle schema has a keyword for (Description, PostalCode, POBox, Phone, X21Address, dnQualifier) as OID.<oid>. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-keywords-2010"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-keyword-2010-phone.msix",
+      "sha256": "72d9709bd13b1e28a1dbe6de2871a95d61092ed67f7eca8507563a675aa6fa55",
+      "bytes": 3724,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-2010-phone.msix. As good-appx-publisher-keywords-2010.msix, except its Publisher names telephoneNumber by the bundle schema's Phone keyword, which the Windows 8 schema lacks. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-keyword-2010-phone"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-keyword-2010-postalcode.msix",
+      "sha256": "72c9274d58d4c1dda23373f369650c1956c0ae54993c43051d4e95e2539c5069",
+      "bytes": 3728,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-2010-postalcode.msix. As good-appx-publisher-keywords-2010.msix, except its Publisher names postalCode by the bundle schema's PostalCode keyword, which the Windows 8 schema lacks (though x509-cert's RFC 4514 reader knows the name). Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-keyword-2010-postalcode"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-hex.msix",
+      "sha256": "de026514519e40d21c633755a2804d1f0698ed6b1ff432c38f389c4415d7541b",
+      "bytes": 2954,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-hex.msix. As good.msix, except its Publisher gives the CN as RFC 4514 hex DER (CN=#0c14...), which Microsoft's Publisher pattern excludes; the decoded value matches the signer. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-hex"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-oid-keyword.msix",
+      "sha256": "28dbaa24c8ab52c953914b3f00dcfd2e35445e9767ed44637555983f1f9e11d5",
+      "bytes": 2937,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-oid-keyword.msix. As good.msix, except its Publisher spells CN as OID.2.5.4.3, which Microsoft forbids for an OID with an X.500 key name. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-oid-keyword"
+      ]
+    },
+    {
+      "file": "bad-appx-publisher-trailing-escape.msix",
+      "sha256": "308bee9433bb4db069541186965a9f7de4165ea989ac898ae7218fafd12e0d66",
+      "bytes": 2929,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-trailing-escape.msix. As good.msix, except its Publisher ends in an unfinished RFC 4514 escape (CN=rssig test publisher\\, one backslash), which x509-cert's reader drops. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-publisher-trailing-escape"
+      ]
+    },
+    {
       "file": "bad-appx-signature-order.msix",
       "sha256": "ac02d6060921f0a943dad9191f64d92a3fd0e85e55b61d983bf8c40916dc72e8",
       "bytes": 2928,

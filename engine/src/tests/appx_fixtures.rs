@@ -215,11 +215,149 @@ fn content(hash: crypto::Hash, bundle: &[u8], is_bundle: bool) -> Vec<u8> {
         ]),
     ])
 }
+/// Every attribute keyword of the Publisher pattern in Microsoft's bundle
+/// manifest schema (the Identity element), with its OID, the ASN.1 string
+/// type the signer's subject carries it in, and a value. In subject (DER)
+/// order; the manifest Publisher lists them in reverse.
+const PUBLISHER_KEYWORDS: &[(&str, &str, u8, &str)] = &[
+    ("CN", "2.5.4.3", 0x0c, "rssig keyword publisher"),
+    ("SERIALNUMBER", "2.5.4.5", 0x13, "1234"),
+    ("C", "2.5.4.6", 0x13, "CC"),
+    ("L", "2.5.4.7", 0x0c, "rssig locality"),
+    ("S", "2.5.4.8", 0x0c, "rssig state"),
+    ("STREET", "2.5.4.9", 0x0c, "rssig street"),
+    ("O", "2.5.4.10", 0x0c, "rssig organization"),
+    ("OU", "2.5.4.11", 0x0c, "rssig unit"),
+    ("T", "2.5.4.12", 0x0c, "rssig title"),
+    ("Description", "2.5.4.13", 0x0c, "rssig description"),
+    ("PostalCode", "2.5.4.17", 0x0c, "12345"),
+    ("POBox", "2.5.4.18", 0x0c, "rssig box"),
+    ("Phone", "2.5.4.20", 0x13, "555 0100"),
+    ("X21Address", "2.5.4.24", 0x12, "1234567"),
+    ("SN", "2.5.4.4", 0x0c, "rssig surname"),
+    ("G", "2.5.4.42", 0x0c, "rssig given"),
+    ("I", "2.5.4.43", 0x0c, "RT"),
+    ("dnQualifier", "2.5.4.46", 0x13, "rssig qualifier"),
+    (
+        "E",
+        "1.2.840.113549.1.9.1",
+        0x16,
+        "publisher@example.invalid",
+    ),
+    ("DC", "0.9.2342.19200300.100.1.25", 0x16, "invalid"),
+    ("OID.2.5.4.97", "2.5.4.97", 0x0c, "VATCC-1234"),
+];
+/// The manifest Publisher naming [`PUBLISHER_KEYWORDS`], for the
+/// `publisher-keyword` fault `variant`: each by keyword, except that a `2010`
+/// variant spells the six attributes only the bundle schema has a keyword for
+/// as `OID.<oid>`, as the Windows 8 schema requires, but for the one
+/// `-2010-phone` or `-2010-postalcode` names. `-mismatch` gives `T` another
+/// value than the signer's title, and `-empty` an empty one.
+fn keyword_publisher(variant: &str) -> String {
+    const BUNDLE_ONLY: &[&str] = &[
+        "Description",
+        "PostalCode",
+        "POBox",
+        "Phone",
+        "X21Address",
+        "dnQualifier",
+    ];
+    let by_keyword = match variant {
+        "-2010-phone" => Some("Phone"),
+        "-2010-postalcode" => Some("PostalCode"),
+        _ => None,
+    };
+    PUBLISHER_KEYWORDS
+        .iter()
+        .rev()
+        .map(|(keyword, oid, _, value)| {
+            let value = match variant {
+                v if v.contains("-mismatch") && *keyword == "T" => "rssig other title",
+                "-empty" if *keyword == "T" => "",
+                _ => value,
+            };
+            if BUNDLE_ONLY.contains(keyword)
+                && variant.contains("2010")
+                && by_keyword != Some(*keyword)
+            {
+                format!("OID.{oid}={value}")
+            } else {
+                format!("{keyword}={value}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+/// The test publisher's key under a subject holding every
+/// [`PUBLISHER_KEYWORDS`] attribute, issued by the test root.
+fn keyword_identity() -> &'static Identity {
+    static ID: OnceLock<Identity> = OnceLock::new();
+    ID.get_or_init(|| {
+        let id = identity();
+        let subject = seq(&PUBLISHER_KEYWORDS
+            .iter()
+            .map(|(_, dotted, tag, value)| {
+                tlv(
+                    0x31,
+                    &seq(&[
+                        ::der::asn1::ObjectIdentifier::new_unwrap(dotted)
+                            .to_der()
+                            .unwrap(),
+                        tlv(*tag, value.as_bytes()),
+                    ]),
+                )
+            })
+            .collect::<Vec<_>>());
+        let validity = Validity {
+            not_before: tm(NOW - 10000),
+            not_after: tm(NOW + 10000),
+        };
+        let mut builder = CertificateBuilder::new(
+            Profile::Leaf {
+                issuer: id.root.tbs_certificate.subject.clone(),
+                enable_key_agreement: false,
+                enable_key_encipherment: false,
+            },
+            SerialNumber::from(70u32),
+            validity,
+            <Name as ::der::Decode>::from_der(&subject).unwrap(),
+            id.cert.tbs_certificate.subject_public_key_info.clone(),
+            &id.root_key,
+        )
+        .unwrap();
+        builder
+            .add_extension(&ExtendedKeyUsage(vec![
+                ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
+            ]))
+            .unwrap();
+        Identity {
+            key: id.key.clone(),
+            cert: builder.build::<p256::ecdsa::DerSignature>().unwrap(),
+            root_key: id.root_key.clone(),
+            root: id.root.clone(),
+        }
+    })
+}
 fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
+    let keywords;
     let publisher = if fault == "publisher" {
         "CN=other publisher"
     } else if fault == "external" {
         "CN=rssig independent MSI test signer"
+    } else if let Some(rest) = fault.strip_prefix("publisher-keyword") {
+        keywords = keyword_publisher(rest);
+        &keywords
+    } else if fault == "publisher-hex" {
+        // The test publisher's CN as RFC 4514 hex DER (a UTF8String).
+        let cn = "rssig test publisher";
+        let hex: String = cn.bytes().map(|b| format!("{b:02x}")).collect();
+        keywords = format!("CN=#0c{:02x}{hex}", cn.len());
+        &keywords
+    } else if fault == "publisher-oid-keyword" {
+        "OID.2.5.4.3=rssig test publisher"
+    } else if fault == "publisher-trailing-escape" {
+        // An unfinished escape, which x509-cert's reader drops.
+        "CN=rssig test publisher\\"
     } else {
         "CN=rssig test publisher"
     };
@@ -239,6 +377,14 @@ fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
         part(
             MANIFEST,
             manifest(publisher)
+                .replace(
+                    "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+                    if fault.contains("-2010") {
+                        "http://schemas.microsoft.com/appx/2010/manifest"
+                    } else {
+                        "http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                    },
+                )
                 .replace(
                     "rssig.test",
                     if fault == "other-name" {
@@ -370,14 +516,19 @@ fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
         let pe = pe::Pe::parse(&b).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
     } else {
+        let id = if fault.starts_with("publisher-keyword") {
+            keyword_identity()
+        } else {
+            identity()
+        };
         let si = signer_info(
-            identity(),
+            id,
             der::one(&content, 0x30).unwrap().body,
             Some(cms::INDIRECT),
             vec![],
             vec![],
         );
-        signed_data(identity(), content, cms::INDIRECT, si)
+        signed_data(id, content, cms::INDIRECT, si)
     };
     if fault == "cms-signature" {
         *cms.last_mut().unwrap() ^= 1;
@@ -430,6 +581,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         "resource" | "resource-id" | "resource-type" => package(out, "resource", hash),
         "resource-boolean" => package(out, "resource-boolean", hash),
         "architecture-default" | "multi" => package(out, "x64", hash),
+        f if f.starts_with("publisher-keyword") => package(out, "publisher-keywords", hash),
         _ => package(out, "", hash),
     };
     if fault == "child-digest" {
@@ -442,10 +594,14 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     };
     let offset = 30 + filename.len() + usize::from(fault == "offset");
     let size = child.len() + usize::from(fault == "size");
+    let keywords;
     let publisher = if fault == "external" {
         "CN=rssig independent MSI test signer"
     } else if fault == "publisher" {
         "CN=other publisher"
+    } else if let Some(rest) = fault.strip_prefix("publisher-keyword") {
+        keywords = keyword_publisher(rest);
+        &keywords
     } else {
         "CN=rssig test publisher"
     };
@@ -579,8 +735,13 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         digest_bundle.extend(hash.digest(bytes));
     }
     let signed_content = content(hash, &digest_bundle, fault != "sip");
+    let id = if fault.starts_with("publisher-keyword") {
+        keyword_identity()
+    } else {
+        identity()
+    };
     let si = signer_info(
-        identity(),
+        id,
         der::one(&signed_content, 0x30).unwrap().body,
         Some(cms::INDIRECT),
         vec![],
@@ -598,7 +759,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         let pe = pe::Pe::parse(&bytes).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &signed_content)
     } else {
-        signed_data(identity(), signed_content, cms::INDIRECT, si)
+        signed_data(id, signed_content, cms::INDIRECT, si)
     };
     let mut signature = b"PKCX".to_vec();
     signature.extend(cms);
@@ -619,6 +780,7 @@ pub(super) fn write(out: &mut Generated) {
         "resource",
         "rfc3161",
         "countersignature",
+        "publisher-keywords",
     ] {
         out.put(
             format!("good-appxbundle-{fault}.msixbundle"),
@@ -652,6 +814,7 @@ pub(super) fn write(out: &mut Generated) {
         "child-signature",
         "child-unsigned",
         "different-signer",
+        "publisher-keyword-mismatch",
         "nested-bundle",
         "block-hash",
         "content-types",
@@ -688,6 +851,8 @@ pub(super) fn write(out: &mut Generated) {
         "nested",
         "rfc3161",
         "countersignature",
+        "publisher-keywords",
+        "publisher-keywords-2010",
     ] {
         out.put(
             format!("good-appx-{fault}.msix"),
@@ -696,6 +861,13 @@ pub(super) fn write(out: &mut Generated) {
     }
     for fault in [
         "publisher",
+        "publisher-keyword-mismatch",
+        "publisher-keyword-empty",
+        "publisher-keyword-2010-phone",
+        "publisher-keyword-2010-postalcode",
+        "publisher-hex",
+        "publisher-oid-keyword",
+        "publisher-trailing-escape",
         "block-hash",
         "compressed-size",
         "block-missing",

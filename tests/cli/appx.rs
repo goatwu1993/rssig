@@ -637,6 +637,375 @@ fn appx_block_algorithm() {
     );
 }
 
+/// A Windows 10 package manifest's Publisher names every attribute keyword of
+/// the bundle schema's Identity Publisher pattern (`S`, `T`, `E`, `G`, `I`,
+/// `POBox`, `Phone`, `X21Address` and `OID.` among them), and each maps to the
+/// OID the signer's subject carries it under.
+#[test]
+fn appx_publisher_keywords() {
+    let output = run_fixture(
+        "good-appx-publisher-keywords.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_appx(&output);
+    let success = output.success();
+    let publisher = &success.appx.as_ref().unwrap().identity.publisher;
+    assert!(publisher.starts_with("OID.2.5.4.97=VATCC-1234,DC=invalid,E="));
+    assert!(publisher.contains(",Phone=555 0100,POBox=rssig box,"));
+    assert!(publisher.ends_with(
+        ",S=rssig state,L=rssig locality,C=CC,SERIALNUMBER=1234,CN=rssig keyword publisher"
+    ));
+    let subject = &success.signatures[0].certificate.subject;
+    let oids: Vec<_> = subject
+        .rdns
+        .iter()
+        .flatten()
+        .map(|a| a.oid.as_str())
+        .collect();
+    for oid in [
+        "2.5.4.8",
+        "2.5.4.12",
+        "2.5.4.18",
+        "2.5.4.20",
+        "2.5.4.24",
+        "2.5.4.42",
+        "2.5.4.43",
+        "1.2.840.113549.1.9.1",
+        "2.5.4.97",
+    ] {
+        assert!(oids.contains(&oid), "signer subject lacks {oid}");
+    }
+}
+
+/// As `appx_publisher_keywords`, but the Publisher's `T` names another title
+/// than the signer's: a newly read keyword is compared, not skipped.
+#[test]
+fn appx_publisher_keyword_mismatch() {
+    let output = run_fixture(
+        "bad-appx-publisher-keyword-mismatch.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "appx_publisher_mismatch",
+        "Package publisher mismatch",
+        Some("appx"),
+        None,
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert!(
+        details["publisher"]
+            .as_str()
+            .unwrap()
+            .contains(",T=rssig other title,")
+    );
+}
+
+/// A Windows 8 (2010) manifest's Publisher spells the attributes only the
+/// bundle schema names by keyword as `OID.<oid>`, and verifies.
+#[test]
+fn appx_publisher_keywords_2010() {
+    let output = run_fixture(
+        "good-appx-publisher-keywords-2010.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_appx(&output);
+    let publisher = &output.success().appx.as_ref().unwrap().identity.publisher;
+    assert!(publisher.contains(",OID.2.5.4.20=555 0100,"));
+}
+
+/// As `appx_publisher_keywords_2010`, but `Phone` is spelled by the bundle
+/// schema's keyword, which the Windows 8 schema lacks: the manifest fails to
+/// parse, before any comparison.
+#[test]
+fn appx_publisher_keyword_2010_phone() {
+    let output = run_fixture(
+        "bad-appx-publisher-keyword-2010-phone.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!([
+            "unsupported manifest publisher DN",
+            "Publisher keyword outside the Windows 8 package schema"
+        ])
+    );
+}
+
+/// As `appx_publisher_keyword_2010_phone`, with `PostalCode`: a keyword only
+/// the bundle schema has fails in a Windows 8 manifest even where the RFC 4514
+/// reader knows the name.
+#[test]
+fn appx_publisher_keyword_2010_postalcode() {
+    let output = run_fixture(
+        "bad-appx-publisher-keyword-2010-postalcode.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!([
+            "unsupported manifest publisher DN",
+            "Publisher keyword outside the Windows 8 package schema"
+        ])
+    );
+}
+
+/// An empty value under a Publisher keyword (`T=`) fails to parse:
+/// Microsoft's pattern gives every value at least one character.
+#[test]
+fn appx_publisher_keyword_empty() {
+    let output = run_fixture(
+        "bad-appx-publisher-keyword-empty.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!([
+            "unsupported manifest publisher DN",
+            "empty value under a Publisher keyword"
+        ])
+    );
+}
+
+/// A Publisher value ending in an unfinished escape fails to parse, though
+/// x509-cert's reader would drop the escape and match the signer's CN.
+#[test]
+fn appx_publisher_trailing_escape() {
+    let output = run_fixture(
+        "bad-appx-publisher-trailing-escape.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!([
+            "unsupported manifest publisher DN",
+            "unfinished escape in a Publisher value"
+        ])
+    );
+}
+
+/// A Publisher keyword's value in RFC 4514 hex DER fails to parse, though it
+/// decodes to the signer's CN: Microsoft's pattern excludes `#`.
+#[test]
+fn appx_publisher_hex() {
+    let output = run_fixture(
+        "bad-appx-publisher-hex.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!([
+            "unsupported manifest publisher DN",
+            "hex value under a Publisher keyword"
+        ])
+    );
+}
+
+/// `OID.` cannot name an OID that has a keyword: `OID.2.5.4.3` is not read as
+/// the CN.
+#[test]
+fn appx_publisher_oid_keyword() {
+    let output = run_fixture(
+        "bad-appx-publisher-oid-keyword.msix",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!(["unsupported manifest publisher DN", "malformed OID"])
+    );
+}
+
+/// A bundle manifest's Publisher names every keyword of the bundle schema,
+/// `POBox`, `Phone` and `X21Address` included, as its package's does under the
+/// same signer.
+#[test]
+fn appxbundle_publisher_keywords() {
+    let output = run_fixture(
+        "good-appxbundle-publisher-keywords.msixbundle",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_success(&output);
+    let appx = output.success().appx.as_ref().unwrap();
+    assert_eq!(appx.kind, rssig_engine::domain::AppxKind::Bundle);
+    assert!(
+        appx.identity
+            .publisher
+            .contains(",Phone=555 0100,POBox=rssig box,")
+    );
+}
+
+/// As `appxbundle_publisher_keywords`, but the bundle Publisher's `T` names
+/// another title than the signer's.
+#[test]
+fn appxbundle_publisher_keyword_mismatch() {
+    let output = run_fixture(
+        "bad-appxbundle-publisher-keyword-mismatch.msixbundle",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_failure(
+        &output,
+        1,
+        "appx_publisher_mismatch",
+        "Package publisher mismatch",
+        Some("appx"),
+        None,
+    );
+    // The bundle's own Publisher, by its keywords, is the one compared.
+    let publisher = output.json["results"][0]["error"]["details"]["publisher"]
+        .as_str()
+        .unwrap();
+    assert!(publisher.contains(",T=rssig other title,"));
+    assert!(publisher.contains(",Phone=555 0100,"));
+}
+
 #[test]
 fn appx_publisher() {
     let output = run_fixture(

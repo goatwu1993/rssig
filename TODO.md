@@ -80,7 +80,7 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
-| `APPX` | `APPX-T005` | APPX-T004 fix: Omit absent AppX architectures instead of writing `null` |
+| `APPX` | `APPX-T007` | APPX-T006 fix: Decide whether an AppX manifest Publisher may separate its RDNs with a comma and a space |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T034` | TEST-T033 test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases |
@@ -933,6 +933,10 @@ that.
   with producer evidence and aggregate budgets. Keep unsupported external/stub/
   nested bundles explicit; deployment selection and Windows Store acceptance
   are not established by package integrity.
+- [ ] **APPX-T006** fix: Decide whether an AppX manifest Publisher may separate its RDNs with a comma and a space (owner decision).
+  Windows writes and requires `, ` between RDNs; rssig reads RFC 4514 and fails
+  such a Publisher as `invalid_appx`, relic's signed App1 sample among them.
+  Detail in [appx-t006.md](docs/tasks/appx-t006.md). From APPX-T005.
 
 ## P3 — Additional capabilities requiring separate design
 
