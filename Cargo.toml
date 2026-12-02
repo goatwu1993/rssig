@@ -135,6 +135,11 @@ url = { workspace = true }
 # checks in tests/repository.rs (DOC-T013); DOC-T010 is to reuse it for
 # scopes.yml. Pure Rust, YAML 1.2; a dev-dependency of this package only.
 yaml-rust2 = { version = "0.13", default-features = false }
+# Parses README.md, SECURITY.md and docs/boundaries.md as CommonMark for the
+# security-document links in tests/repository.rs (DOC-T008), so code, HTML
+# comments and images are not read as links. Pure Rust, no default features
+# (no HTML renderer or CLI); a dev-dependency of this package only.
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [profile.release]
 lto = true

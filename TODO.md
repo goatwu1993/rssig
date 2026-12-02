@@ -739,6 +739,20 @@ they pin or what they check, never after a task.
 - [x] **DOC-T014** docs: Let Claude start `/review-loop` itself, with up to ten rounds. Done ([PR #104](https://github.com/goatwu1993/rssig/pull/104)); [review-loop](.claude/skills/review-loop/SKILL.md).
 - [x] **DOC-T015** test: Check each project skill's `name` format and the length of `name` and `description`. Done ([PR #137](https://github.com/goatwu1993/rssig/pull/137)); [Skill field limits](docs/testing.md#skill-field-limits).
 - [ ] **DOC-T016** test: Decide what counts as an XML tag in a project skill's `description`, which the Agent Skills field requirements forbid without defining, and check it in `tests/repository.rs`; Claude Code shows a description's angle brackets escaped ([Skill field limits](docs/testing.md#skill-field-limits)).
+- [ ] **DOC-T017** docs: Enable GitHub private vulnerability reporting (owner decision).
+  [SECURITY.md](SECURITY.md) names the Security tab's "Report a vulnerability"
+  as the reporting channel, but it is disabled (`private-vulnerability-reporting`
+  answered `enabled: false` on 2026-12-01). Only the owner can turn it on, in the
+  repository settings' security section ("Private vulnerability reporting"); then drop SECURITY.md's fallback. From DOC-T008.
+- [ ] **DOC-T018** test: Check the repository's Markdown links and their fragments.
+  The DOC-T008 check reads only the links that README.md, SECURITY.md and
+  docs/boundaries.md must have, decodes no percent-encoding or raw HTML link,
+  and drops each `#fragment`. A renamed heading or a moved document breaks
+  other links silently; check every relative link and its heading anchor as
+  GitHub renders them. Then correct a description that claims more than the
+  check does: docs/testing.md's "Security documents" row (and `linked_paths`)
+  says backslashes fail loudly, but CommonMark escapes (`SECURITY\.md`) and
+  entities are decoded and count. Found in the review of PR #145.
 
 ### ALG
 
@@ -810,11 +824,7 @@ they pin or what they check, never after a task.
   and to cite. Move it to its own document with one rule per line and its
   pinning cases, and link it from the README and from `AGENTS.md`'s current
   boundaries, which describe CRL handling only in general terms.
-- [ ] **DOC-T008** docs: Document security review and reporting boundaries. Provide
-  vulnerability-reporting and supported-version policies, and identify areas
-  needing independent review before stronger security claims. Keep existing
-  AI-assisted-development and Windows-policy limitations visible; passing tests
-  or high coverage is not an audit or certification.
+- [x] **DOC-T008** docs: Document security review and reporting boundaries. Done ([PR #145](https://github.com/goatwu1993/rssig/pull/145)); [SECURITY.md](SECURITY.md), [security review](docs/security-review.md).
 
 ### CRL
 

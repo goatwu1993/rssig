@@ -105,7 +105,7 @@ every listed URI and keeps 16 failure entries per certificate in its report
 (CRL-024). The engine's own retrieval limits are recorded and the run goes on
 (LIMIT-T004): once the store retains 32 MiB of roots and CRLs, or 64 CRLs,
 supplied ones included, no further certificate is asked, so `--fetch-crls`
-with 64 supplied CRLs fetches nothing. AIA fetching, HTTPS retrieval, OCSP,
+with 64 supplied CRLs fetches nothing. AIA fetching, HTTPS and LDAP retrieval, OCSP,
 catalog signatures, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
 Windows-specific trust lists, and Windows policy parity are not implemented.
 A PE certificate table may hold only revision 2.0 PKCS#7 WIN_CERTIFICATE
@@ -130,3 +130,9 @@ Diagnostic logging is opt-in through an injected `rssig_engine::log::Logger` (`v
 and a logger must never change a result or write to stdout/stderr.
 
 NAVX embedded signatures use the shared verification engine; see `docs/navx.md` for envelope, SIP, hashing, and interoperability limits.
+
+None of this has had an independent security review, and passing fixtures are
+not Windows policy parity. What evidence exists, what does not, and where a
+reviewer should start are in the [security review](security-review.md);
+reporting a vulnerability and the supported versions are in
+[SECURITY.md](../SECURITY.md).
