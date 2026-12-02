@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T090` | CRL-T089 test: Fuzz the built-in source's HTTP response parser |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T032` | PATH-T031 fix: Decide whether a CA's critical certificatePolicies fails the path |
+| `PATH` | `PATH-T032` | PATH-T031 fix: Accept a CA's critical certificatePolicies by decoding it, in rssig's own path builder |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
 | `ALG` | `ALG-T004` | ALG-T003 feat: Add RSA-PSS where interoperability justifies it |
@@ -182,7 +182,7 @@ that.
   so a configured root or certificate whose DER is not canonical is named by a
   hash no supplied file has; on a failure no chain report shows the match
   (found in the review of PR #135).
-- [ ] **PATH-T031** fix: Decide whether a CA's critical certificatePolicies fails the path (owner decision).
+- [ ] **PATH-T031** fix: Accept a CA's critical certificatePolicies by decoding it, in rssig's own path builder.
   "Microsoft Time-Stamp PCA 2010" marks certificatePolicies (2.5.29.32, holding
   policy 1.3.6.1.4.1.311.46.3) critical, which rssig does not process, so under PATH-006 (webpki's
   `UnsupportedCriticalExtension`) every TSA chain through it fails: 27 of the
@@ -190,6 +190,16 @@ that.
   1.0.4370.26 still fail `certificate_chain_invalid` once TSA-003 accepts their
   non-critical TSA EKU. OpenSSL lists certificatePolicies as supported
   (`v3_purp.c:311-348`). From TSA-T008.
+  Owner decision (PR #161, 2026-12-02, in the Claude conversation): option A.
+  A critical certificatePolicies on a path certificate is processed by
+  decoding it (one that does not decode still fails); its policies do not
+  change the verdict, the RFC 5280 section 6.1 outcome with anyPolicy as the
+  initial policy set and no explicit policy required. A critical
+  policyConstraints, policyMappings or inhibitAnyPolicy stays rejected under
+  PATH-006 until rssig processes it. webpki cannot be told to accept it
+  (intermediates are parsed strictly, with no public option), so it is done
+  in rssig's builder after the switch (PATH-T029), not in PATH-T028, which
+  must agree with webpki.
 
 ### TIME
 
