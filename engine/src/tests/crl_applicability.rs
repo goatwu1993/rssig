@@ -84,6 +84,19 @@ fn crl_with_entry_extension() -> Vec<u8> {
     )
 }
 
+/// An entry listing `serial` with reasonCode removeFromCRL (8), non-critical.
+fn remove_from_crl(serial: u32) -> x509_cert::crl::RevokedCert {
+    x509_cert::crl::RevokedCert {
+        serial_number: SerialNumber::from(serial),
+        revocation_date: tm(NOW - 60),
+        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new([0x0a, 1, 8]).unwrap(),
+        }]),
+    }
+}
+
 pub(super) fn crl_full(
     issuer: &str,
     key: &SigningKey,
@@ -726,6 +739,148 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
                 }]),
+            ),
+        ),
+        // CRL-T078: a usable root CRL, newer than good.crl and revoked.crl,
+        // whose one entry lists the test signer (serial 2) with reasonCode
+        // removeFromCRL (8). Alone it releases the signer; beside another
+        // usable CRL its listing still counts (CRL-T022).
+        (
+            "crl-root-remove-from-crl.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![remove_from_crl(2)]),
+            ),
+        ),
+        // The same with the reasonCode marked critical: OpenSSL fails a CRL
+        // with a critical entry extension, so it does not release.
+        (
+            "crl-root-remove-from-crl-critical.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+                        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+                        critical: true,
+                        extn_value: ::der::asn1::OctetString::new([0x0a, 1, 8]).unwrap(),
+                    }]),
+                    ..remove_from_crl(2)
+                }]),
+            ),
+        ),
+        // The same listing beside serial 3's entry, whose invalidityDate is
+        // critical: OpenSSL fails a CRL with any critical entry extension,
+        // so the signer is not released.
+        (
+            "crl-root-remove-from-crl-beside-critical-entry.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![
+                    remove_from_crl(2),
+                    x509_cert::crl::RevokedCert {
+                        serial_number: SerialNumber::from(3u32),
+                        revocation_date: tm(NOW - 60),
+                        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+                            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.24"),
+                            critical: true,
+                            extn_value: ::der::asn1::OctetString::new(
+                                ::der::Encode::to_der(
+                                    &::der::asn1::GeneralizedTime::from_unix_duration(
+                                        core::time::Duration::from_secs(NOW - 70),
+                                    )
+                                    .unwrap(),
+                                )
+                                .unwrap(),
+                            )
+                            .unwrap(),
+                        }]),
+                    },
+                ]),
+            ),
+        ),
+        // The removeFromCRL listing in a CRL without nextUpdate: released, so
+        // the missing nextUpdate is the CRL's defect (CRL-028).
+        (
+            "crl-root-no-next-update-remove-from-crl.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                None,
+                None,
+                vec![],
+                Some(vec![remove_from_crl(2)]),
+            ),
+        ),
+        // The same with the reasonCode critical: not released, so it revokes.
+        (
+            "crl-root-no-next-update-remove-from-crl-critical.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                None,
+                None,
+                vec![],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+                        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+                        critical: true,
+                        extn_value: ::der::asn1::OctetString::new([0x0a, 1, 8]).unwrap(),
+                    }]),
+                    ..remove_from_crl(2)
+                }]),
+            ),
+        ),
+        // The same under the root's name in another case and spacing, which
+        // CRL-041 matches and webpki, comparing exact bytes, does not.
+        (
+            "crl-root-issuer-case-space-remove-from-crl.crl",
+            crl_full_named(
+                common_name(0x0c, "  RSSIG   Test  Root "),
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![remove_from_crl(2)]),
+            ),
+        ),
+        // The same CRL revoking the test signer (serial 2) with no reason,
+        // and listing serial 3 with removeFromCRL: an entry for another
+        // serial releases nothing.
+        (
+            "crl-root-remove-from-crl-other-serial-revoked.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![
+                    x509_cert::crl::RevokedCert {
+                        serial_number: SerialNumber::from(2u32),
+                        revocation_date: tm(NOW - 60),
+                        crl_entry_extensions: None,
+                    },
+                    remove_from_crl(3),
+                ]),
             ),
         ),
         (

@@ -196,6 +196,39 @@ fn an_ignored_crl_listing_is_logged_and_the_result_is_unchanged() {
     assert_eq!(out, plain);
     assert!(err.is_empty());
     assert!(capture.has(Level::Warn, Stage::Revocation, "not counted"));
+    assert!(!capture.has(Level::Warn, Stage::Revocation, "releases"));
+}
+
+/// CRL-016 (CRL-T078): a listing released by removeFromCRL in the CRL that
+/// alone decides is logged, never dropped silently, and the result is good.
+#[test]
+fn a_remove_from_crl_listing_released_alone_is_logged() {
+    let (input, root, crl) = (
+        fixture("good-pe64.exe"),
+        fixture("root.der"),
+        fixture("crl-root-remove-from-crl.crl"),
+    );
+    let args = [
+        "rssig",
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        &root,
+        "--crl",
+        &crl,
+        "--time",
+        "1800000000",
+        &input,
+    ];
+    let capture = Capture::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code =
+        cli::run_with_host(args, &mut out, &mut err, Host::new().with_logger(&capture)).unwrap();
+    assert_eq!(code, 0);
+    assert!(err.is_empty());
+    assert!(capture.has(Level::Warn, Stage::Revocation, "which releases it"));
+    // The deciding CRL's own listing is not reported as one that did not count.
+    assert!(!capture.has(Level::Warn, Stage::Revocation, "not counted"));
 }
 
 #[test]

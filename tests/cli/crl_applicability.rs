@@ -1390,3 +1390,242 @@ fn crl_a_differently_encoded_rollover_crl_is_still_ambiguous() {
         );
     }
 }
+
+/// A committed CRL fixture, decoded, for tests that check the fixture itself
+/// is what a case assumes.
+fn fixture_crl(name: &str) -> x509_cert::crl::CertificateList {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name),
+    )
+    .unwrap();
+    <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(&bytes).unwrap()
+}
+
+/// One CRL entry extension: its OID, criticality and value.
+type EntryExtension = (String, bool, Vec<u8>);
+
+/// Each entry of `crl` as its serial's bytes and its extensions.
+fn entries(crl: &x509_cert::crl::CertificateList) -> Vec<(Vec<u8>, Vec<EntryExtension>)> {
+    crl.tbs_cert_list
+        .revoked_certificates
+        .iter()
+        .flatten()
+        .map(|entry| {
+            let extensions = entry
+                .crl_entry_extensions
+                .iter()
+                .flatten()
+                .map(|e| {
+                    (
+                        e.extn_id.to_string(),
+                        e.critical,
+                        e.extn_value.as_bytes().to_vec(),
+                    )
+                })
+                .collect();
+            (entry.serial_number.as_bytes().to_vec(), extensions)
+        })
+        .collect()
+}
+
+/// A reasonCode removeFromCRL (8) entry extension, critical or not.
+fn remove_from_crl(critical: bool) -> EntryExtension {
+    ("2.5.29.21".into(), critical, vec![0x0a, 1, 8])
+}
+
+fn run_pe64(crls: &[&str]) -> Output {
+    let mut arguments = vec![
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        T,
+    ];
+    let paths: Vec<String> = crls.iter().map(|crl| format!("fixtures/{crl}")).collect();
+    for path in &paths {
+        arguments.extend(["--crl", path.as_str()]);
+    }
+    run_fixture("good-pe64.exe", &arguments)
+}
+
+/// CRL-016 (CRL-T078): a usable CRL that lists the signer only with
+/// reasonCode removeFromCRL releases it when it is the only usable CRL, as
+/// OpenSSL's cert_crl and Bouncy Castle's step (k) do. Beside another usable
+/// CRL, listing the signer or not, its listing still counts (CRL-T022), and
+/// a removeFromCRL entry for another serial releases nothing.
+#[test]
+fn crl_016_a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
+    let signer = vec![2u8];
+    // The cases rest on the fixtures: the removeFromCRL CRL lists only the
+    // signer, only as removeFromCRL, and is newer than both CRLs beside it,
+    // so the newest CRL would decide (CRL-016) were it not for CRL-T022.
+    // Each variant differs from it only as its case says.
+    let removed = fixture_crl("crl-root-remove-from-crl.crl");
+    assert_eq!(
+        entries(&removed),
+        [(signer.clone(), vec![remove_from_crl(false)])]
+    );
+    let times = |crl: &x509_cert::crl::CertificateList| {
+        (
+            crl.tbs_cert_list.this_update.to_unix_duration(),
+            crl.tbs_cert_list
+                .next_update
+                .map(|next| next.to_unix_duration()),
+        )
+    };
+    for beside in ["good.crl", "revoked.crl"] {
+        let beside = fixture_crl(beside);
+        assert!(times(&removed).0 > times(&beside).0);
+        assert!(beside.tbs_cert_list.next_update.is_some());
+    }
+    assert_eq!(entries(&fixture_crl("good.crl")), []);
+    assert_eq!(
+        entries(&fixture_crl("revoked.crl")),
+        [(signer.clone(), vec![])]
+    );
+    let variant = |name: &str| {
+        let crl = fixture_crl(name);
+        assert_eq!(times(&crl), times(&removed), "{name}");
+        entries(&crl)
+    };
+    assert_eq!(
+        variant("crl-root-remove-from-crl-other-serial-revoked.crl"),
+        [
+            (signer.clone(), vec![]),
+            (vec![3u8], vec![remove_from_crl(false)])
+        ]
+    );
+    assert_eq!(
+        variant("crl-root-remove-from-crl-critical.crl"),
+        [(signer.clone(), vec![remove_from_crl(true)])]
+    );
+    let beside_critical = variant("crl-root-remove-from-crl-beside-critical-entry.crl");
+    assert_eq!(beside_critical.len(), 2);
+    assert_eq!(
+        beside_critical[0],
+        (signer.clone(), vec![remove_from_crl(false)])
+    );
+    assert_eq!(beside_critical[1].0, [3u8]);
+    assert!(matches!(
+        beside_critical[1].1.as_slice(),
+        [(oid, true, _)] if oid == "2.5.29.24"
+    ));
+    assert_eq!(
+        variant("crl-root-issuer-case-space-remove-from-crl.crl"),
+        [(signer.clone(), vec![remove_from_crl(false)])]
+    );
+
+    // Alone: released, and the CRL reported is the one that lists the signer.
+    let alone = run_pe64(&["crl-root-remove-from-crl.crl"]);
+    expect_success(&alone);
+    let signature = &alone.json["results"][0]["signatures"][0];
+    assert_eq!(signature["certificate"]["serial_number"], "02");
+    assert_eq!(signature["revocation_checked"], true);
+    let revocation = &signature["trust"]["revocation"];
+    assert_eq!(revocation["status"], "good");
+    let reported = revocation["crls"].as_array().unwrap();
+    assert_eq!(reported.len(), 1);
+    assert_eq!(
+        reported[0]["revoked_certificates"][0]["serial_number"],
+        "02"
+    );
+    assert_eq!(
+        reported[0]["revoked_certificates"][0]["extensions"][0]["value_der_hex"],
+        "0a0108"
+    );
+
+    // The same CRL under the root's name in another case and spacing, which
+    // CRL-041 matches and webpki does not: released too.
+    let loose = fixture_crl("crl-root-issuer-case-space-remove-from-crl.crl");
+    assert_ne!(loose.tbs_cert_list.issuer, removed.tbs_cert_list.issuer);
+    expect_success(&run_pe64(&[
+        "crl-root-issuer-case-space-remove-from-crl.crl",
+    ]));
+
+    // Beside another usable CRL, in either order: still revoked.
+    for beside in ["revoked.crl", "good.crl"] {
+        for crls in [
+            [beside, "crl-root-remove-from-crl.crl"],
+            ["crl-root-remove-from-crl.crl", beside],
+        ] {
+            expect_failure(
+                &run_pe64(&crls),
+                1,
+                "certificate_revoked",
+                "Certificate revoked",
+                Some("revocation"),
+                None,
+            );
+        }
+    }
+
+    // A critical removeFromCRL reasonCode, or a critical extension on
+    // another entry, does not release: OpenSSL fails such a CRL.
+    for crl in [
+        "crl-root-remove-from-crl-critical.crl",
+        "crl-root-remove-from-crl-beside-critical-entry.crl",
+    ] {
+        expect_failure(
+            &run_pe64(&[crl]),
+            1,
+            "certificate_revoked",
+            "Certificate revoked",
+            Some("revocation"),
+            None,
+        );
+    }
+
+    // A removeFromCRL entry for another serial: the signer stays revoked.
+    expect_failure(
+        &run_pe64(&["crl-root-remove-from-crl-other-serial-revoked.crl"]),
+        1,
+        "certificate_revoked",
+        "Certificate revoked",
+        Some("revocation"),
+        None,
+    );
+}
+
+/// CRL-028 (CRL-T078): in a CRL lacking only nextUpdate, a listing that
+/// releases as CRL-016 defines leaves the missing nextUpdate as the defect;
+/// a critical removeFromCRL does not release, so it revokes.
+#[test]
+fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critical() {
+    let signer = vec![2u8];
+    for (name, critical) in [
+        ("crl-root-no-next-update-remove-from-crl.crl", false),
+        ("crl-root-no-next-update-remove-from-crl-critical.crl", true),
+    ] {
+        let crl = fixture_crl(name);
+        assert!(crl.tbs_cert_list.next_update.is_none(), "{name}");
+        assert_eq!(
+            entries(&crl),
+            [(signer.clone(), vec![remove_from_crl(critical)])],
+            "{name}"
+        );
+    }
+    let released = run_pe64(&["crl-root-no-next-update-remove-from-crl.crl"]);
+    expect_failure(
+        &released,
+        1,
+        "invalid_crl",
+        "Invalid CRL",
+        Some("revocation"),
+        None,
+    );
+    assert_eq!(
+        released.json["results"][0]["error"]["details"]["reason"],
+        "missing_next_update"
+    );
+    expect_failure(
+        &run_pe64(&["crl-root-no-next-update-remove-from-crl-critical.crl"]),
+        1,
+        "certificate_revoked",
+        "Certificate revoked",
+        Some("revocation"),
+        None,
+    );
+}
