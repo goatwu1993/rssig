@@ -110,9 +110,26 @@ pub(super) fn frame(cms: &[u8]) -> String {
         Base64::encode_string(&blob)
     )
 }
-fn timestamped(legacy: bool, bad: bool) -> Vec<u8> {
+/// A good RDP signature timestamped by the test TSA: by a countersignature
+/// when `legacy`, else an RFC 3161 token; `bad` breaks the imprint, and
+/// `noncritical_eku` clears the TSA certificate's extKeyUsage critical flag
+/// (TSA-003's critical-TSA-EKU policy).
+fn timestamped(legacy: bool, bad: bool, noncritical_eku: bool) -> Vec<u8> {
     let id = identity();
-    let tsa = tsa_identity();
+    let mut tsa = tsa_identity();
+    if noncritical_eku {
+        let extensions = tsa.cert.tbs_certificate.extensions.as_mut().unwrap();
+        let eku = extensions
+            .iter_mut()
+            .find(|e| e.extn_id.to_string() == "2.5.29.37")
+            .unwrap();
+        assert!(eku.critical);
+        eku.critical = false;
+        let sig: Signature = tsa
+            .root_key
+            .sign(&tsa.cert.tbs_certificate.to_der().unwrap());
+        tsa.cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
+    }
     let si = ec_signer(&id.cert, false);
     let mut parts = fields(&si);
     let signature = der::one(parts.last().unwrap(), 4).unwrap().body;
@@ -242,12 +259,27 @@ pub(super) fn write(out: &mut Generated) {
     let mut broken = bare.clone();
     *broken.last_mut().unwrap() ^= 1;
     out.put("bad-rdp-cms-signature.rdp", frame(&broken).as_bytes());
-    for (name, legacy, bad) in [
-        ("good-rdp-rfc3161.rdp", false, false),
-        ("good-rdp-countersignature.rdp", true, false),
-        ("bad-rdp-timestamp-imprint.rdp", false, true),
+    for (name, legacy, bad, noncritical_eku) in [
+        ("good-rdp-rfc3161.rdp", false, false, false),
+        ("good-rdp-countersignature.rdp", true, false, false),
+        ("bad-rdp-timestamp-imprint.rdp", false, true, false),
+        (
+            "good-rdp-rfc3161-tsa-eku-noncritical.rdp",
+            false,
+            false,
+            true,
+        ),
+        (
+            "good-rdp-countersignature-tsa-eku-noncritical.rdp",
+            true,
+            false,
+            true,
+        ),
     ] {
-        out.put(name, frame(&timestamped(legacy, bad)).as_bytes());
+        out.put(
+            name,
+            frame(&timestamped(legacy, bad, noncritical_eku)).as_bytes(),
+        );
     }
     for (name, eku, ku) in [
         ("good-rdp-server-auth.rdp", Some("1.3.6.1.5.5.7.3.1"), true),

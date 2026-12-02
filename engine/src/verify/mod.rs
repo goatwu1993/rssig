@@ -50,6 +50,11 @@ pub struct VerifyOptions<'a> {
     /// Which of a file's signatures must verify (POLICY-001). Every
     /// constructor selects [`SignaturePolicy::All`].
     pub signatures: SignaturePolicy,
+    /// Require a TSA certificate's extKeyUsage to be marked critical, as RFC
+    /// 3161 section 2.3 does (TSA-003). Off in every constructor: a TSA
+    /// certificate then needs an extKeyUsage holding only timeStamping,
+    /// critical or not. Ignored when `trust` is `None`.
+    pub require_critical_tsa_eku: bool,
 }
 
 /// Explicit revocation policy for configured-root verification.
@@ -82,6 +87,7 @@ impl<'a> VerifyOptions<'a> {
             allow_sha1: false,
             now,
             signatures: SignaturePolicy::All,
+            require_critical_tsa_eku: false,
         }
     }
 
@@ -94,6 +100,7 @@ impl<'a> VerifyOptions<'a> {
             allow_sha1: false,
             now,
             signatures: SignaturePolicy::All,
+            require_critical_tsa_eku: false,
         }
     }
 }
@@ -484,7 +491,7 @@ pub(crate) fn verify_inner_budget(
 /// // Explicit integrity-only policy. Supply a TrustStore for trusted verification.
 /// let options = VerifyOptions {
 ///     trust: None, check_revocation: false, allow_sha1: false, now: 1800000000,
-///     signatures: SignaturePolicy::All,
+///     signatures: SignaturePolicy::All, require_critical_tsa_eku: false,
 /// };
 /// let report = verify_parsed_pe(pe, &options)?;
 /// assert!(!report.signatures[0].chain_trusted);

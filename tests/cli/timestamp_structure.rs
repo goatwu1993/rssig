@@ -2,6 +2,19 @@
 
 use super::support::*;
 
+/// TSA-009's message when the TSA EKU holds more than timeStamping.
+const EXCLUSIVE_MESSAGE: &str = "TSA EKU must contain only timeStamping";
+/// TSA-009's message when, under `--require-critical-tsa-eku`, the TSA EKU
+/// holds only timeStamping but is not critical.
+const CRITICAL_MESSAGE: &str = "TSA EKU must be critical under --require-critical-tsa-eku";
+
+/// `TRUSTED` with TSA-003's critical-TSA-EKU policy.
+fn strict() -> Vec<&'static str> {
+    let mut args = TRUSTED.to_vec();
+    args.insert(1, "--require-critical-tsa-eku");
+    args
+}
+
 #[test]
 fn tsa_version() {
     let output = run_fixture("tsa-version.exe", TRUSTED);
@@ -346,13 +359,58 @@ fn tsa_multi_value() {
     assert_eq!(error["stage"], "timestamp");
 }
 
+/// TSA-003: by default an extKeyUsage holding only timeStamping verifies
+/// although it is not critical, and the result says the critical bit was
+/// not required (POLICY-005).
 #[test]
 fn tsa_eku_noncritical() {
     let output = run_fixture("tsa-eku-noncritical.exe", TRUSTED);
+    expect_success(&output);
+    let result = &output.json["results"][0];
+    assert_eq!(result["require_critical_tsa_eku"], false);
+    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["kind"], "rfc3161");
+    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+}
+
+/// TSA-003 under the critical-TSA-EKU policy: the same certificate fails
+/// because its EKU is not critical, and the error names why (TSA-009).
+#[test]
+fn tsa_strict_eku_noncritical() {
+    let output = run_fixture("tsa-eku-noncritical.exe", &strict());
     assert_eq!(output.exit_code, 1);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_eku");
     assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], CRITICAL_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_critical");
+}
+
+/// TSA-003: a non-critical extKeyUsage that also holds codeSigning still
+/// fails by default, on exclusivity.
+#[test]
+fn tsa_eku_mixed_noncritical() {
+    let output = run_fixture("tsa-eku-mixed-noncritical.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_eku");
+    assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], EXCLUSIVE_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_exclusive");
+}
+
+/// TSA-009: exclusivity is judged first, so under the critical-TSA-EKU
+/// policy an extKeyUsage that is neither critical nor exclusive reports
+/// `tsa_eku_not_exclusive`.
+#[test]
+fn tsa_strict_eku_mixed_noncritical() {
+    let output = run_fixture("tsa-eku-mixed-noncritical.exe", &strict());
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_eku");
+    assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], EXCLUSIVE_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_exclusive");
 }
 
 #[test]
@@ -362,6 +420,8 @@ fn tsa_eku_mixed() {
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_eku");
     assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], EXCLUSIVE_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_exclusive");
 }
 
 #[test]
@@ -371,6 +431,9 @@ fn tsa_eku_missing() {
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_eku");
     assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["details"]["reason"], "tsa_eku_missing");
+    // TSA-009: no extKeyUsage, so no certificate is reported.
+    assert!(error["details"].get("certificate").is_none());
 }
 
 #[test]
@@ -409,13 +472,58 @@ fn tsa_signing_time() {
     assert_eq!(error["stage"], "timestamp");
 }
 
+/// TSA-003: by default an extKeyUsage holding only timeStamping verifies
+/// although it is not critical, and the result says the critical bit was
+/// not required (POLICY-005).
 #[test]
 fn tsa_counter_eku_noncritical() {
     let output = run_fixture("tsa-counter-eku-noncritical.exe", TRUSTED);
+    expect_success(&output);
+    let result = &output.json["results"][0];
+    assert_eq!(result["require_critical_tsa_eku"], false);
+    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["kind"], "pkcs9_countersignature");
+    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+}
+
+/// TSA-003 under the critical-TSA-EKU policy: the same certificate fails
+/// because its EKU is not critical, and the error names why (TSA-009).
+#[test]
+fn tsa_strict_counter_eku_noncritical() {
+    let output = run_fixture("tsa-counter-eku-noncritical.exe", &strict());
     assert_eq!(output.exit_code, 1);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_eku");
     assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], CRITICAL_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_critical");
+}
+
+/// TSA-003: a non-critical extKeyUsage that also holds codeSigning still
+/// fails by default, on exclusivity.
+#[test]
+fn tsa_counter_eku_mixed_noncritical() {
+    let output = run_fixture("tsa-counter-eku-mixed-noncritical.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_eku");
+    assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], EXCLUSIVE_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_exclusive");
+}
+
+/// TSA-009: exclusivity is judged first, so under the critical-TSA-EKU
+/// policy an extKeyUsage that is neither critical nor exclusive reports
+/// `tsa_eku_not_exclusive`.
+#[test]
+fn tsa_strict_counter_eku_mixed_noncritical() {
+    let output = run_fixture("tsa-counter-eku-mixed-noncritical.exe", &strict());
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_eku");
+    assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], EXCLUSIVE_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_exclusive");
 }
 
 #[test]
@@ -425,6 +533,8 @@ fn tsa_counter_eku_mixed() {
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_eku");
     assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["message"], EXCLUSIVE_MESSAGE);
+    assert_eq!(error["details"]["reason"], "tsa_eku_not_exclusive");
 }
 
 #[test]
@@ -434,6 +544,9 @@ fn tsa_counter_eku_missing() {
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_eku");
     assert_eq!(error["stage"], "timestamp");
+    assert_eq!(error["details"]["reason"], "tsa_eku_missing");
+    // TSA-009: no extKeyUsage, so no certificate is reported.
+    assert!(error["details"].get("certificate").is_none());
 }
 
 #[test]
@@ -449,6 +562,7 @@ fn tsa_counter_key_usage() {
 fn tsa_good() {
     let output = run_fixture("tsa-good.exe", TRUSTED);
     expect_success(&output);
+    assert_eq!(output.json["results"][0]["require_critical_tsa_eku"], false);
     let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
@@ -469,8 +583,37 @@ fn tsa_good_optional() {
 fn tsa_good_counter() {
     let output = run_fixture("tsa-good-counter.exe", TRUSTED);
     expect_success(&output);
+    assert_eq!(output.json["results"][0]["require_critical_tsa_eku"], false);
     let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
     assert_eq!(ts["signing_time"], 1800000000u64);
+    assert_eq!(ts["kind"], "pkcs9_countersignature");
+    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+}
+
+/// TSA-003 under the critical-TSA-EKU policy: a critical extKeyUsage holding
+/// only timeStamping still verifies, and the result says the critical bit was
+/// required (POLICY-005).
+#[test]
+fn tsa_strict_good() {
+    let output = run_fixture("tsa-good.exe", &strict());
+    expect_success(&output);
+    let result = &output.json["results"][0];
+    assert_eq!(result["require_critical_tsa_eku"], true);
+    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["kind"], "rfc3161");
+    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+}
+
+/// TSA-003 under the critical-TSA-EKU policy: a critical extKeyUsage holding
+/// only timeStamping still verifies, and the result says the critical bit was
+/// required (POLICY-005).
+#[test]
+fn tsa_strict_good_counter() {
+    let output = run_fixture("tsa-good-counter.exe", &strict());
+    expect_success(&output);
+    let result = &output.json["results"][0];
+    assert_eq!(result["require_critical_tsa_eku"], true);
+    let ts = &result["signatures"][0]["timestamp_verification"];
     assert_eq!(ts["kind"], "pkcs9_countersignature");
     assert_eq!(ts["trust"]["revocation"]["status"], "good");
 }

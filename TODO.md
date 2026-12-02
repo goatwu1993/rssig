@@ -64,8 +64,8 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T090` | CRL-T089 test: Fuzz the built-in source's HTTP response parser |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T031` | PATH-T030 fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in |
-| `TSA` | `TSA-T008` | TSA-T007 test: Pin a malformed tsa field and TSA subjectAltName in the portable spec |
+| `PATH` | `PATH-T032` | PATH-T031 fix: Decide whether a CA's critical certificatePolicies fails the path |
+| `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
 | `ALG` | `ALG-T004` | ALG-T003 feat: Add RSA-PSS where interoperability justifies it |
 | `TRUST` | `TRUST-T003` | TRUST-T002 refactor: Number the `TRUST-` index |
@@ -182,6 +182,14 @@ that.
   so a configured root or certificate whose DER is not canonical is named by a
   hash no supplied file has; on a failure no chain report shows the match
   (found in the review of PR #135).
+- [ ] **PATH-T031** fix: Decide whether a CA's critical certificatePolicies fails the path (owner decision).
+  "Microsoft Time-Stamp PCA 2010" marks certificatePolicies (2.5.29.32, holding
+  policy 1.3.6.1.4.1.311.46.3) critical, which rssig does not process, so under PATH-006 (webpki's
+  `UnsupportedCriticalExtension`) every TSA chain through it fails: 27 of the
+  34 signed files under `tools/wv2winrt/` in Microsoft.Web.WebView2
+  1.0.4370.26 still fail `certificate_chain_invalid` once TSA-003 accepts their
+  non-critical TSA EKU. OpenSSL lists certificatePolicies as supported
+  (`v3_purp.c:311-348`). From TSA-T008.
 
 ### TIME
 

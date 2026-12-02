@@ -758,11 +758,6 @@
           ],
           "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_eku",
           "title": "Invalid extended key usage"
-        },
-        "contains": {
-          "/results/0/error/message": "TSA EKU",
-          "/results/0/error/detail": "TSA EKU",
-          "/detail": "TSA EKU"
         }
       }
     },
@@ -2371,11 +2366,6 @@
           ],
           "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_eku",
           "title": "Invalid extended key usage"
-        },
-        "contains": {
-          "/results/0/error/message": "TSA EKU",
-          "/results/0/error/detail": "TSA EKU",
-          "/detail": "TSA EKU"
         }
       }
     },
@@ -33981,16 +33971,22 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "invalid_eku",
-                "stage": "timestamp"
-              }
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
             }
           ]
         }
@@ -34021,6 +34017,135 @@
                 "code": "invalid_eku",
                 "stage": "timestamp"
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-eku-mixed-noncritical",
+      "input": "tsa-eku-mixed-noncritical.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-eku-noncritical",
+      "input": "tsa-eku-noncritical.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-eku-mixed-noncritical",
+      "input": "tsa-eku-mixed-noncritical.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-good",
+      "input": "tsa-good.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
             }
           ]
         }
@@ -34191,6 +34316,42 @@
         "1800000000"
       ],
       "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-counter-eku-mixed",
+      "input": "tsa-counter-eku-mixed.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
         "exit_code": 1,
         "json": {
           "ok": false,
@@ -34207,11 +34368,244 @@
       }
     },
     {
-      "id": "tsa-003-counter-eku-mixed",
-      "input": "tsa-counter-eku-mixed.exe",
+      "id": "tsa-003-counter-eku-mixed-noncritical",
+      "input": "tsa-counter-eku-mixed-noncritical.exe",
       "decision": "TSA-003",
       "command": [
         "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-counter-eku-noncritical",
+      "input": "tsa-counter-eku-noncritical.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-counter-eku-mixed-noncritical",
+      "input": "tsa-counter-eku-mixed-noncritical.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-good-counter",
+      "input": "tsa-good-counter.exe",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-rdp-eku-noncritical",
+      "input": "good-rdp-rfc3161-tsa-eku-noncritical.rdp",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-rdp-counter-eku-noncritical",
+      "input": "good-rdp-countersignature-tsa-eku-noncritical.rdp",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-rdp-eku-noncritical",
+      "input": "good-rdp-rfc3161-tsa-eku-noncritical.rdp",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-strict-rdp-counter-eku-noncritical",
+      "input": "good-rdp-countersignature-tsa-eku-noncritical.rdp",
+      "decision": "TSA-003",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
         "--no-system-roots",
         "--roots",
         "fixtures/root.der",
@@ -34416,6 +34810,368 @@
               ]
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-missing-eku-reports-tsa-eku-missing",
+      "input": "tsa-eku-missing.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_missing"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA certificate needs timeStamping EKU"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-countersignature-missing-eku-reports-tsa-eku-missing",
+      "input": "tsa-counter-eku-missing.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_missing"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA certificate needs timeStamping EKU"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-mixed-eku-reports-tsa-eku-not-exclusive",
+      "input": "tsa-eku-mixed.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must contain only timeStamping"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-countersignature-mixed-eku-reports-tsa-eku-not-exclusive",
+      "input": "tsa-counter-eku-mixed.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must contain only timeStamping"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-non-critical-mixed-eku-reports-not-exclusive-under-the-critical-policy",
+      "input": "tsa-eku-mixed-noncritical.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must contain only timeStamping"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-countersignature-non-critical-mixed-eku-reports-not-exclusive-under-the-critical-policy",
+      "input": "tsa-counter-eku-mixed-noncritical.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must contain only timeStamping"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-non-critical-eku-reports-tsa-eku-not-critical-under-the-critical-policy",
+      "input": "tsa-eku-noncritical.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_critical"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must be critical under --require-critical-tsa-eku"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-countersignature-non-critical-eku-reports-tsa-eku-not-critical-under-the-critical-policy",
+      "input": "tsa-counter-eku-noncritical.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_critical"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must be critical under --require-critical-tsa-eku"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-a-code-signing-only-eku-reports-tsa-eku-not-exclusive",
+      "input": "bad-timestamp-eku.exe",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must contain only timeStamping"
+        }
+      }
+    },
+    {
+      "id": "tsa-009-an-msi-code-signing-only-eku-reports-tsa-eku-not-exclusive",
+      "input": "msi-bad-timestamp-eku.msi",
+      "decision": "TSA-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "TSA EKU must contain only timeStamping"
         }
       }
     },
@@ -48517,6 +49273,167 @@
                   }
                 ]
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-005-the-default-reports-no-critical-tsa-eku-requirement",
+      "input": "tsa-good.exe",
+      "decision": "POLICY-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "require_critical_tsa_eku": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-005-the-critical-tsa-eku-policy-is-reported",
+      "input": "tsa-good.exe",
+      "decision": "POLICY-005",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "require_critical_tsa_eku": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-005-the-critical-tsa-eku-policy-is-reported-without-a-timestamp",
+      "input": "good-pe64.exe",
+      "decision": "POLICY-005",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "require_critical_tsa_eku": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-005-the-critical-tsa-eku-policy-is-reported-for-rdp",
+      "input": "good-rdp-rfc3161.rdp",
+      "decision": "POLICY-005",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "require_critical_tsa_eku": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-005-integrity-only-reports-no-critical-tsa-eku-requirement",
+      "input": "tsa-good.exe",
+      "decision": "POLICY-005",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "require_critical_tsa_eku": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-005-the-critical-tsa-eku-policy-is-reported-without-revocation",
+      "input": "tsa-good.exe",
+      "decision": "POLICY-005",
+      "command": [
+        "verify",
+        "--require-critical-tsa-eku",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "require_critical_tsa_eku": true
             }
           ]
         }

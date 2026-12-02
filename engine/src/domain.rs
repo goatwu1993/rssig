@@ -787,6 +787,10 @@ pub struct VerificationBundle {
     pub file_sha256: String,
     /// The signature policy this result was verified under (POLICY-001).
     pub signature_policy: SignaturePolicy,
+    /// Whether a TSA certificate's extKeyUsage had to be critical
+    /// (TSA-003's critical-TSA-EKU policy, POLICY-005). False in integrity-only verification, which
+    /// judges no TSA certificate.
+    pub require_critical_tsa_eku: bool,
     /// Every signature, primary and nested, in file order, with its own
     /// outcome (POLICY-003).
     pub signature_outcomes: Vec<SignatureOutcome>,

@@ -15,6 +15,7 @@ fn options() -> VerifyOptions<'static> {
         trust: None,
         check_revocation: false,
         allow_sha1: false,
+        require_critical_tsa_eku: false,
         now: 1800000000,
         signatures: rssig_engine::domain::SignaturePolicy::All,
     }

@@ -34,5 +34,8 @@ fuzz_target!(|data: &[u8]| {
         let _ = verify(data, &options);
         options.allow_sha1 = true;
         let _ = verify(data, &options);
+        // TSA-003's critical-TSA-EKU policy takes the other branch of the TSA EKU check.
+        options.require_critical_tsa_eku = true;
+        let _ = verify(data, &options);
     }
 });

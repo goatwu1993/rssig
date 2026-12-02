@@ -27,12 +27,13 @@ Observed ones. A new entry takes the next free number.
 |---|---|---|---|
 | [TSA-001](#tsa-001-a-timestamp-must-bind-the-parents-exact-signature) | A timestamp must bind the parent's exact signature | Decided | acceptance |
 | [TSA-002](#tsa-002-the-tsas-signature-must-verify) | The TSA's signature must verify | Decided | acceptance |
-| [TSA-003](#tsa-003-the-tsa-certificate-needs-a-critical-exclusive-timestamping-eku) | The TSA certificate needs a critical, exclusive timeStamping EKU | Decided | acceptance |
+| [TSA-003](#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request) | The TSA certificate needs an exclusive timeStamping EKU, critical only on request | Decided | acceptance |
 | [TSA-004](#tsa-004-a-signer-has-at-most-one-timestamp) | A signer has at most one timestamp | Decided | acceptance |
 | [TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly) | TSTInfo must follow the RFC 3161 profile exactly | Decided | acceptance |
 | [TSA-006](#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected) | A TSTInfo tsa name must name the TSA certificate, and extensions are rejected | Decided | acceptance |
 | [TSA-007](#tsa-007-a-well-formed-timestamp-within-the-profile-verifies) | A well-formed timestamp within the profile verifies | Decided | acceptance |
 | [TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies) | A tsa name mismatch reports the name and the certificate, after the token verifies | Observed | diagnostics |
+| [TSA-009](#tsa-009-a-tsa-eku-failure-names-what-it-failed-exclusivity-first) | A TSA EKU failure names what it failed, exclusivity first | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -65,26 +66,69 @@ A token or countersignature whose TSA signature does not verify is
 - **Sources:**
   - RFC 5652 section 5.6 (signature verification) and RFC 3161 section 2.4.2.
 
-### TSA-003: The TSA certificate needs a critical, exclusive timeStamping EKU
+### TSA-003: The TSA certificate needs an exclusive timeStamping EKU, critical only on request
 
 In trusted verification the TSA certificate's ExtendedKeyUsage must be
-critical and contain only timeStamping (`invalid_eku` at `timestamp`), and a
-present KeyUsage must include digitalSignature (`invalid_key_usage`). This
+present and contain only timeStamping (`invalid_eku` at `timestamp`), critical
+or not, and a present KeyUsage must include digitalSignature
+(`invalid_key_usage`). Under `--require-critical-tsa-eku`
+(`VerifyOptions::require_critical_tsa_eku`) the ExtendedKeyUsage must also be
+critical, as RFC 3161 requires (the critical-TSA-EKU policy). What a
+failure names is
+[TSA-009](#tsa-009-a-tsa-eku-failure-names-what-it-failed-exclusivity-first). This
 applies to RFC 3161 tokens and countersignatures alike; integrity-only mode
-omits it explicitly. An extKeyUsage that does not decode is PATH-013's,
+omits it explicitly, and the CLI refuses the flag beside `--integrity-only`.
+An extKeyUsage that does not decode is PATH-013's,
 judged first for an RFC 3161 token and a countersignature alike
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)),
 and so is a critical extension rssig does not process
 ([PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected),
-`path-006-bad-tsa-critical-sct-eku-missing-reports-the-extension`).
+`path-006-bad-tsa-critical-sct-eku-missing-reports-the-extension`). A result
+reports whether the policy was in force
+([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
+
+The default departs from RFC 3161 and from both references, which reject a
+non-critical timeStamping EKU; the critical-TSA-EKU policy matches them. Until TSA-T008
+rssig required the critical bit by default too.
 
 - **Status:** Decided
-- **Decided by:** written argument (RFC 3161), PR #42 (TSA-T001)
+- **Decided by:** written argument (RFC 3161), PR #42 (TSA-T001); the
+  criticality requirement made opt-in, owner, PR #158 (TSA-T008, answered
+  2026-12-02)
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 3161 section 2.3: the TSA's certificate must contain exactly one
-    extended key usage, id-kp-timeStamping, and that extension must be
-    critical.
+  - RFC 3161 section 2.3 ([rfc3161.txt](rfc/rfc3161.txt)): "The
+    corresponding certificate MUST contain only one instance of the extended
+    key usage field extension [...] with KeyPurposeID having value:
+    id-kp-timeStamping. This extension MUST be critical." The default keeps
+    the first sentence and departs from the second; the policy keeps
+    both.
+  - OpenSSL `crypto/x509/v3_purp.c:1149-1151` requires the extended key
+    usage to be timeStamping alone and `:1153-1157` rejects it when it is not
+    critical (`check_purpose_timestamp_sign`), applied to a TSA through
+    `X509_PURPOSE_TIMESTAMP_SIGN` at `crypto/ts/ts_rsp_verify.c:211`. Bouncy
+    Castle `pkix/src/main/java/org/bouncycastle/tsp/TSPUtil.java:181-184`
+    rejects a non-critical ExtendedKeyUsage ("must have an ExtendedKeyUsage
+    extension marked as critical") and `:188-191` one not solely
+    timeStamping, called from `TimeStampToken.java:410`
+    (`TimeStampToken.validate`). Both reject what the default accepts, and
+    both accept what the policy accepts.
+  - Microsoft documents no rule on the critical bit of a TSA certificate's
+    EKU. Its own timestamp service issued TSA certificates whose EKU holds
+    only timeStamping and is not critical: "Microsoft Time-Stamp Service", OU
+    "Thales TSS ESN:897A-E356-1701", valid 2019-12-19 to 2021-03-17, issued by
+    "Microsoft Time-Stamp PCA 2010". Windows accepts files timestamped with
+    them (the owner, 2026-12-02). In Microsoft.Web.WebView2 1.0.4370.26, 27
+    of the 34 signed files under `tools/wv2winrt/` carry timestamps from ten
+    such certificates; before TSA-T008 each failed `invalid_eku` here. They
+    now pass this entry and fail on their issuer's critical
+    certificatePolicies (PATH-006, PATH-T031).
+  - Written argument for the default: the critical bit tells a verifier that
+    does not process ExtendedKeyUsage to reject the certificate rather than
+    ignore the restriction (RFC 5280 section 4.2). rssig processes it and
+    still requires timeStamping alone, so a non-critical EKU restricts the
+    key exactly as a critical one does here; rejecting it would reject
+    timestamps Windows accepts and gain nothing for rssig's own decision.
   - RFC 5280 section 4.2.1.3 for digitalSignature.
 
 ### TSA-004: A signer has at most one timestamp
@@ -282,6 +326,32 @@ check; both outcomes reject.
 - **Unit tests:** `a_mismatch_charges_the_reported_certificate_to_the_budget`
   and `a_mismatch_charges_the_reported_name_to_the_budget` in
   `engine/src/tests/timestamp_structure.rs`.
+
+### TSA-009: A TSA EKU failure names what it failed, exclusivity first
+
+A TSA certificate that fails
+[TSA-003](#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request)'s
+extKeyUsage requirements is `invalid_eku` at `timestamp` with `details.reason`
+naming what it failed: `tsa_eku_missing` (no extKeyUsage; the error has no
+`details.certificate`), `tsa_eku_not_exclusive` (a usage besides
+timeStamping, timeStamping absent included) or `tsa_eku_not_critical` (only under
+`--require-critical-tsa-eku`), the last two with `details.certificate`, the
+TSA certificate's report. Exclusivity is judged before criticality, so an
+extKeyUsage that is neither exclusive nor critical reports
+`tsa_eku_not_exclusive` with or without the policy. The message says the same in prose:
+`TSA certificate needs timeStamping EKU`, `TSA EKU must contain only
+timeStamping`, `TSA EKU must be critical under --require-critical-tsa-eku`.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice (TSA-T008): with the critical-TSA-EKU policy, one code no
+    longer says which requirement failed, and consumers match codes and
+    documented details, never prose. Exclusivity first because it fails with
+    or without the policy, so the reason does not depend on it. OpenSSL reports one purpose failure for
+    either (`v3_purp.c:1149-1157`); Bouncy Castle checks criticality first
+    (`TSPUtil.java:181-191`), with distinct messages only.
 
 ## Candidate rules
 

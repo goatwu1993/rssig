@@ -11,6 +11,7 @@ fn parser_header_truncations_and_extreme_fields_do_not_panic() {
         trust: None,
         check_revocation: false,
         allow_sha1: false,
+        require_critical_tsa_eku: false,
         now: 1800000000,
         signatures: rssig_engine::domain::SignaturePolicy::All,
     };

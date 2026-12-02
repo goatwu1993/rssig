@@ -32,15 +32,23 @@ pub(super) const FAULTS: &[&str] = &[
     "mixed-reverse",
     "aliases",
     "multi-value",
+    // TSA-003: not a fault by default since TSA-T008; verifies, and fails
+    // only under the critical-TSA-EKU policy (`--require-critical-tsa-eku`).
     "eku-noncritical",
     "eku-mixed",
+    // TSA-003: exclusivity is judged whatever the critical flag, so a
+    // non-critical timeStamping beside codeSigning still fails by default.
+    "eku-mixed-noncritical",
     "eku-missing",
     "key-usage",
     "substitution",
     "counter-substitution",
     "signing-time",
+    // TSA-003: like `eku-noncritical`, verifies by default and fails only
+    // under the critical-TSA-EKU policy (`--require-critical-tsa-eku`).
     "counter-eku-noncritical",
     "counter-eku-mixed",
+    "counter-eku-mixed-noncritical",
     "counter-eku-missing",
     "counter-key-usage",
     // PATH-013: a TSA certificate whose subjectKeyIdentifier does not decode.
@@ -194,6 +202,15 @@ fn artifact(fault: &str) -> Vec<u8> {
         }),
         "eku-mixed" => Some(|exts| {
             extension(exts, "2.5.29.37").extn_value = ::der::asn1::OctetString::new(seq(&[
+                oid(trust::TIME_STAMPING),
+                oid(trust::CODE_SIGNING),
+            ]))
+            .unwrap();
+        }),
+        "eku-mixed-noncritical" => Some(|exts| {
+            let eku = extension(exts, "2.5.29.37");
+            eku.critical = false;
+            eku.extn_value = ::der::asn1::OctetString::new(seq(&[
                 oid(trust::TIME_STAMPING),
                 oid(trust::CODE_SIGNING),
             ]))
@@ -593,6 +610,54 @@ fn each_malformed_tsa_certificate_differs_only_by_the_extension_value() {
             assert_eq!(ext.extn_value.as_bytes(), MALFORMED_VALUE, "{name}");
             assert!(!decodes(ext.extn_value.as_bytes()), "{name}");
             ext.extn_value = good_ext.extn_value.clone();
+        });
+    }
+}
+
+/// TSA-003's criticality and exclusivity cases rest on each fixture's TSA
+/// certificate being that of its good pair, whose extKeyUsage is critical and
+/// holds only timeStamping, with only that extension's critical flag cleared
+/// and, for the `mixed` ones, codeSigning added after timeStamping: a
+/// `noncritical` fixture that verifies by default (and fails under
+/// `--require-critical-tsa-eku`) differs from a good one by the flag alone.
+#[test]
+fn each_noncritical_tsa_eku_fixture_differs_only_by_the_flag_and_listed_usages() {
+    use ::der::Decode;
+    use x509_cert::ext::pkix::ExtendedKeyUsage;
+    let usages = |ext: &x509_cert::ext::Extension| {
+        ExtendedKeyUsage::from_der(ext.extn_value.as_bytes())
+            .unwrap()
+            .0
+            .iter()
+            .map(|id| id.as_bytes().to_vec())
+            .collect::<Vec<_>>()
+    };
+    let exclusive = vec![trust::TIME_STAMPING.to_vec()];
+    let mixed = vec![trust::TIME_STAMPING.to_vec(), trust::CODE_SIGNING.to_vec()];
+    for (name, expected) in [
+        ("tsa-eku-noncritical.exe", &exclusive),
+        ("tsa-counter-eku-noncritical.exe", &exclusive),
+        ("tsa-eku-mixed-noncritical.exe", &mixed),
+        ("tsa-counter-eku-mixed-noncritical.exe", &mixed),
+    ] {
+        let good_ext = tsa_certificate_sets(&good_pair(name))[0]
+            .iter()
+            .find(|c| c.tbs_certificate.subject.to_string() == "CN=rssig test TSA")
+            .unwrap()
+            .tbs_certificate
+            .extensions
+            .iter()
+            .flatten()
+            .find(|e| e.extn_id.to_string() == "2.5.29.37")
+            .unwrap()
+            .clone();
+        assert!(good_ext.critical, "{name}");
+        assert_eq!(usages(&good_ext), exclusive, "{name}");
+        only_the_tsa_certificate_differs(name, |tbs| {
+            let ext = extension(tbs.extensions.as_mut().unwrap(), "2.5.29.37");
+            assert!(!ext.critical, "{name}");
+            assert_eq!(&usages(ext), expected, "{name}");
+            *ext = good_ext.clone();
         });
     }
 }

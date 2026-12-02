@@ -302,6 +302,10 @@
         "tsa-004-multi-value",
         "tsa-003-eku-noncritical",
         "tsa-003-eku-mixed",
+        "tsa-003-eku-mixed-noncritical",
+        "tsa-003-strict-eku-noncritical",
+        "tsa-003-strict-eku-mixed-noncritical",
+        "tsa-003-strict-good",
         "tsa-003-eku-missing",
         "tsa-003-key-usage",
         "tsa-001-substitution",
@@ -309,11 +313,19 @@
         "tsa-005-signing-time",
         "tsa-003-counter-eku-noncritical",
         "tsa-003-counter-eku-mixed",
+        "tsa-003-counter-eku-mixed-noncritical",
+        "tsa-003-strict-counter-eku-noncritical",
+        "tsa-003-strict-counter-eku-mixed-noncritical",
+        "tsa-003-strict-good-counter",
         "tsa-003-counter-eku-missing",
         "tsa-003-counter-key-usage",
         "tsa-007-good",
         "tsa-007-good-optional",
-        "tsa-007-good-counter"
+        "tsa-007-good-counter",
+        "tsa-003-rdp-eku-noncritical",
+        "tsa-003-rdp-counter-eku-noncritical",
+        "tsa-003-strict-rdp-eku-noncritical",
+        "tsa-003-strict-rdp-counter-eku-noncritical"
       ]
     },
     {

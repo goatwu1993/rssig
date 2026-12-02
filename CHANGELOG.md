@@ -18,6 +18,13 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
 
 ### Added
 
+- `--require-critical-tsa-eku` and `VerifyOptions::require_critical_tsa_eku`:
+  the critical-TSA-EKU policy, RFC 3161's requirement that a TSA
+  certificate's extKeyUsage be critical; every successful `verify` result reports it
+  in `require_critical_tsa_eku`, and a TSA EKU failure names what it failed
+  in `details.reason`: `tsa_eku_missing`, `tsa_eku_not_exclusive` or
+  `tsa_eku_not_critical` ([TSA-003](docs/tsa.md), [POLICY-005](docs/policy.md),
+  TSA-T008, #158).
 - `--signatures all|any` and `VerifyOptions::signatures`: `all` (the default)
   requires every signature, `any` accepts a file when one signature, primary or
   nested, verifies completely; every result lists `signature_policy` and each
@@ -39,6 +46,11 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
 
 ### Changed
 
+- A TSA certificate whose extKeyUsage holds only timeStamping verifies
+  whether or not the extension is critical, unless
+  `--require-critical-tsa-eku` or `VerifyOptions::require_critical_tsa_eku`
+  (Added) is set; one with any other usage, or with no extKeyUsage, still
+  fails `invalid_eku` at `timestamp` ([TSA-003](docs/tsa.md), TSA-T008, #158).
 - A file that matches no supported format is `unsupported_format` at `input`,
   not `invalid_pe` at `pe`; a security catalog is named in
   `details.recognized_format: security_catalog`, and a file that starts with `MZ` stays
