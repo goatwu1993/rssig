@@ -248,6 +248,10 @@ pub struct HttpCrlSource {
     bytes: usize,
     started: Option<Instant>,
     poisoned: bool,
+    /// Tests only: the address every name resolves to, so a test can drive
+    /// the whole fetch against a local server the address policy refuses.
+    #[cfg(test)]
+    resolve_to: Option<SocketAddr>,
 }
 impl HttpCrlSource {
     pub fn new() -> Self {
@@ -262,6 +266,8 @@ impl HttpCrlSource {
     fn renew(&mut self) {
         *self = Self {
             poisoned: self.poisoned,
+            #[cfg(test)]
+            resolve_to: self.resolve_to,
             ..Self::default()
         };
     }
@@ -280,6 +286,10 @@ impl HttpCrlSource {
             })
     }
     fn resolve(&mut self, url: &Url) -> Result<SocketAddr, VerificationError> {
+        #[cfg(test)]
+        if let Some(address) = self.resolve_to {
+            return Ok(address);
+        }
         let host = url
             .host_str()
             .expect("validated URL")
@@ -360,10 +370,17 @@ fn io_error(e: std::io::Error) -> VerificationError {
     .detail("io_error", true)
 }
 
+/// What a response head says, refused in [`receive`]'s order: what the
+/// status decides first, so a status this source neither reads nor follows
+/// is reported as itself whatever else its head holds.
 struct Headers {
     status: u16,
-    length: Option<usize>,
-    location: Option<String>,
+    /// The Content-Length, or why it is refused (repeated or not a number).
+    length: Result<Option<usize>, &'static str>,
+    /// The Location, or why it is refused (repeated or not UTF-8).
+    location: Result<Option<String>, &'static str>,
+    /// A Transfer-Encoding or Content-Encoding is present.
+    encoded: bool,
 }
 fn headers(bytes: &[u8]) -> Result<Headers, VerificationError> {
     let mut storage = [httparse::EMPTY_HEADER; 64];
@@ -374,49 +391,41 @@ fn headers(bytes: &[u8]) -> Result<Headers, VerificationError> {
             "invalid CRL HTTP response headers",
         ));
     }
-    let mut length = None;
-    let mut location = None;
+    let mut length = Ok(None);
+    let mut location = Ok(None);
+    let mut encoded = false;
     for header in response.headers {
         if header.name.eq_ignore_ascii_case("transfer-encoding")
             || header.name.eq_ignore_ascii_case("content-encoding")
         {
-            return Err(error(
-                ErrorCode::CrlFetchDenied,
-                "encoded or chunked CRL HTTP responses are unsupported",
-            ));
+            encoded = true;
         }
         if header.name.eq_ignore_ascii_case("content-length") {
-            let text = std::str::from_utf8(header.value)
-                .map_err(|_| error(ErrorCode::CrlFetchFailed, "invalid Content-Length"))?;
-            if length.is_some() || text.is_empty() || !text.bytes().all(|c| c.is_ascii_digit()) {
-                return Err(error(
-                    ErrorCode::CrlFetchFailed,
-                    "duplicate or invalid Content-Length",
-                ));
-            }
-            length = Some(
-                text.parse()
-                    .map_err(|_| error(ErrorCode::CrlFetchFailed, "invalid Content-Length"))?,
-            );
+            length = length.and_then(|seen: Option<usize>| {
+                let text =
+                    std::str::from_utf8(header.value).map_err(|_| "invalid Content-Length")?;
+                if seen.is_some() || text.is_empty() || !text.bytes().all(|c| c.is_ascii_digit()) {
+                    return Err("duplicate or invalid Content-Length");
+                }
+                text.parse().map(Some).map_err(|_| "invalid Content-Length")
+            });
         }
         if header.name.eq_ignore_ascii_case("location") {
-            if location.is_some() {
-                return Err(error(
-                    ErrorCode::CrlFetchFailed,
-                    "duplicate redirect location",
-                ));
-            }
-            location = Some(
+            location = location.and_then(|seen: Option<String>| {
+                if seen.is_some() {
+                    return Err("duplicate redirect location");
+                }
                 std::str::from_utf8(header.value)
-                    .map_err(|_| error(ErrorCode::CrlFetchFailed, "invalid redirect location"))?
-                    .to_string(),
-            );
+                    .map(|v| Some(v.to_string()))
+                    .map_err(|_| "invalid redirect location")
+            });
         }
     }
     Ok(Headers {
         status: response.code.expect("complete response"),
         length,
         location,
+        encoded,
     })
 }
 /// The built-in source's URL policy, for a source of its own that fetches
@@ -809,17 +818,7 @@ impl HttpCrlSource {
             stream
                 .set_write_timeout(Some(self.remaining()?.min(IO_TIMEOUT)))
                 .map_err(io_error)?;
-            let target = format!(
-                "{}{}",
-                url.path(),
-                url.query().map(|q| format!("?{q}")).unwrap_or_default()
-            );
-            let request = format!(
-                "GET {target} HTTP/1.0\r\nHost: {}\r\nAccept: application/pkix-crl, application/octet-stream\r\nConnection: close\r\n\r\n",
-                url.host_str().expect("validated host")
-            );
-            stream.write_all(request.as_bytes()).map_err(io_error)?;
-            let body = match receive(cap, |bytes| self.read(&mut stream, bytes))? {
+            let body = match self.exchange(&mut stream, &url, cap)? {
                 Response::Body(body) => body,
                 Response::Redirect(location) => {
                     if redirects == 3 {
@@ -842,6 +841,39 @@ impl HttpCrlSource {
         }
         unreachable!("redirect bound returns an error")
     }
+}
+
+impl HttpCrlSource {
+    /// Send the request for `url` on a connected stream and read its
+    /// response, within this verification's allowances.
+    fn exchange(
+        &mut self,
+        stream: &mut TcpStream,
+        url: &Url,
+        cap: usize,
+    ) -> Result<Response, VerificationError> {
+        stream
+            .write_all(request(url).as_bytes())
+            .map_err(io_error)?;
+        receive(cap, |bytes| self.read(stream, bytes))
+    }
+}
+
+/// The request for a checked URL. HTTP/1.1, because a CDN may refuse
+/// HTTP/1.0 with `426 Upgrade Required` (www.microsoft.com does, CRL-T086);
+/// `Connection: close` keeps the body EOF-terminated, and the response
+/// framing this source refuses (chunked, content encodings) stays refused
+/// whatever version answers.
+fn request(url: &Url) -> String {
+    let target = format!(
+        "{}{}",
+        url.path(),
+        url.query().map(|q| format!("?{q}")).unwrap_or_default()
+    );
+    format!(
+        "GET {target} HTTP/1.1\r\nHost: {}\r\nAccept: application/pkix-crl, application/octet-stream\r\nConnection: close\r\n\r\n",
+        url.host_str().expect("validated host")
+    )
 }
 
 enum Response {
@@ -867,20 +899,37 @@ fn receive(
         head.push(byte[0]);
     }
     let headers = headers(&head)?;
-    if [301, 302, 303, 307, 308].contains(&headers.status) {
-        return Ok(Response::Redirect(headers.location.ok_or_else(|| {
-            error(ErrorCode::CrlFetchFailed, "redirect lacks Location")
-        })?));
-    }
-    if headers.status != 200 {
+    // A status this source neither reads nor follows is the failure,
+    // whatever else its head holds: an HTTP/1.1 server may chunk or encode
+    // an error body (CRL-T086).
+    let redirect = [301, 302, 303, 307, 308].contains(&headers.status);
+    if headers.status != 200 && !redirect {
         return Err(error(
             ErrorCode::CrlFetchFailed,
             "CRL HTTP response was not successful",
         )
         .detail("http_status", headers.status));
     }
-    if headers.length.is_some_and(|n| n > cap) {
-        return Err(limit("crl_response_bytes", cap, 0, headers.length.unwrap()));
+    // Refused for a redirect too, though its body is never read: following
+    // one is accepting it, and the owner kept this framing refused
+    // (CRL-T086; CRL-T087 asks again). It comes before the other refusals,
+    // whatever the header order.
+    if headers.encoded {
+        return Err(error(
+            ErrorCode::CrlFetchDenied,
+            "encoded or chunked CRL HTTP responses are unsupported",
+        ));
+    }
+    let failed = |message| error(ErrorCode::CrlFetchFailed, message);
+    let length = headers.length.map_err(failed)?;
+    let location = headers.location.map_err(failed)?;
+    if redirect {
+        return Ok(Response::Redirect(
+            location.ok_or_else(|| failed("redirect lacks Location"))?,
+        ));
+    }
+    if length.is_some_and(|n| n > cap) {
+        return Err(limit("crl_response_bytes", cap, 0, length.unwrap()));
     }
     let mut body = Vec::new();
     let mut buffer = [0u8; 8192];
@@ -895,7 +944,7 @@ fn receive(
         }
         body.extend_from_slice(&buffer[..n]);
     }
-    if headers.length.is_some_and(|n| n != body.len()) {
+    if length.is_some_and(|n| n != body.len()) {
         return Err(error(
             ErrorCode::CrlFetchFailed,
             "CRL HTTP body length differs from Content-Length",
@@ -1027,26 +1076,257 @@ mod tests {
     }
     #[test]
     fn bounded_response_framing_requires_exact_supported_body() {
-        for bytes in [
-            b"HTTP/1.0 200 OK\r\nContent-Length: 3\r\n\r\nabc".as_slice(),
-            b"HTTP/1.0 200 OK\r\n\r\nabc",
-        ] {
-            assert!(matches!(response(bytes, 3).unwrap(), Response::Body(b) if b == b"abc"));
-            assert_eq!(
-                response(bytes, 2).err().unwrap().code,
-                ErrorCode::ResourceLimitExceeded
-            );
+        // The same framing rules hold whichever version answers: an HTTP/1.1
+        // response (what this source asks for, CRL-T086) still needs an
+        // identity, EOF-terminated body.
+        for version in ["HTTP/1.0", "HTTP/1.1"] {
+            for head in [
+                "200 OK\r\nContent-Length: 3\r\n\r\nabc",
+                "200 OK\r\n\r\nabc",
+            ] {
+                let bytes = format!("{version} {head}");
+                let bytes = bytes.as_bytes();
+                assert!(
+                    matches!(response(bytes, 3).unwrap(), Response::Body(b) if b == b"abc"),
+                    "{version} {head}"
+                );
+                assert_eq!(
+                    response(bytes, 2).err().unwrap().code,
+                    ErrorCode::ResourceLimitExceeded
+                );
+            }
+            for (head, code) in [
+                (
+                    "200 OK\r\nContent-Length: 4\r\n\r\nabc",
+                    ErrorCode::CrlFetchFailed,
+                ),
+                (
+                    "200 OK\r\nContent-Length: 2\r\n\r\nabc",
+                    ErrorCode::CrlFetchFailed,
+                ),
+                (
+                    "200 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc",
+                    ErrorCode::CrlFetchFailed,
+                ),
+                (
+                    "200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
+                    ErrorCode::CrlFetchDenied,
+                ),
+                (
+                    "200 OK\r\nContent-Encoding: gzip\r\n\r\nabc",
+                    ErrorCode::CrlFetchDenied,
+                ),
+                ("404 Missing\r\n\r\nabc", ErrorCode::CrlFetchFailed),
+                ("426 Upgrade Required\r\n\r\n", ErrorCode::CrlFetchFailed),
+                ("200 OK\r\n", ErrorCode::CrlFetchFailed),
+            ] {
+                let bytes = format!("{version} {head}");
+                let refused = response(bytes.as_bytes(), 10).err();
+                assert_eq!(refused.map(|e| e.code), Some(code), "{version} {head}");
+            }
         }
-        for bytes in [
-            b"HTTP/1.0 200 OK\r\nContent-Length: 4\r\n\r\nabc".as_slice(),
-            b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nabc",
-            b"HTTP/1.0 200 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc",
-            b"HTTP/1.0 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
-            b"HTTP/1.0 200 OK\r\nContent-Encoding: gzip\r\n\r\nabc",
-            b"HTTP/1.0 404 Missing\r\n\r\nabc",
-            b"HTTP/1.0 200 OK\r\n",
+    }
+    #[test]
+    fn a_refused_status_is_reported_as_itself_whatever_its_framing() {
+        // An HTTP/1.1 server may chunk or encode an error body this source
+        // never reads: the status is the failure (CRL-T086).
+        for version in ["HTTP/1.0", "HTTP/1.1"] {
+            for (head, status) in [
+                (
+                    "404 Not Found\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+                    404,
+                ),
+                (
+                    "503 Service Unavailable\r\nContent-Encoding: gzip\r\n\r\n",
+                    503,
+                ),
+                // Its other framing is not read either.
+                (
+                    "503 Service Unavailable\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n",
+                    503,
+                ),
+                ("404 Not Found\r\nContent-Length: x\r\n\r\n", 404),
+                ("404 Not Found\r\nLocation: /a\r\nLocation: /b\r\n\r\n", 404),
+            ] {
+                let bytes = format!("{version} {head}");
+                let failed = response(bytes.as_bytes(), 10).err().unwrap();
+                assert_eq!(failed.code, ErrorCode::CrlFetchFailed, "{bytes}");
+                assert_eq!(failed.details["http_status"], status, "{bytes}");
+            }
+            // A head that is cut short, over the limits or does not parse
+            // fails before its status is judged: no `http_status`.
+            let fields = "X-A: b\r\n".repeat(65);
+            let big = format!("X-A: {}\r\n", "b".repeat(HEADER_LIMIT));
+            for (head, code) in [
+                ("404 Not Found\r\n", ErrorCode::CrlFetchFailed),
+                (
+                    &*format!("404 Not Found\r\n{fields}\r\n"),
+                    ErrorCode::CrlFetchFailed,
+                ),
+                (
+                    &*format!("404 Not Found\r\n{big}\r\n"),
+                    ErrorCode::ResourceLimitExceeded,
+                ),
+                (
+                    "404 Not Found\r\nX-A : b\r\n\r\n",
+                    ErrorCode::CrlFetchFailed,
+                ),
+            ] {
+                let bytes = format!("{version} {head}");
+                let failed = response(bytes.as_bytes(), 10).err().unwrap();
+                assert_eq!(failed.code, code, "{version} {head:?}");
+                assert!(
+                    !failed.details.contains_key("http_status"),
+                    "{version} {head:?}"
+                );
+            }
+            // 64 fields still parse, so the status is judged.
+            let at_cap = format!("{version} 404 Not Found\r\n{}\r\n", "X-A: b\r\n".repeat(64));
+            let failed = response(at_cap.as_bytes(), 10).err().unwrap();
+            assert_eq!(failed.details["http_status"], 404);
+            // A redirect with that framing is still refused, not followed:
+            // following it would accept a response refused before CRL-T086
+            // (CRL-T087 asks the owner).
+            for coding in ["Transfer-Encoding: chunked", "Content-Encoding: gzip"] {
+                let bytes = format!(
+                    "{version} 301 Moved Permanently\r\nLocation: http://a.com/x\r\n{coding}\r\n\r\n"
+                );
+                let refused = response(bytes.as_bytes(), 10).err().unwrap();
+                assert_eq!(refused.code, ErrorCode::CrlFetchDenied, "{bytes}");
+            }
+            // On a 200 or a redirect, the framing refusal comes before any
+            // Content-Length or Location failure, whatever the header order,
+            // as the first refusal of a response this source would use.
+            for head in [
+                "200 OK\r\nContent-Length: x\r\nTransfer-Encoding: chunked\r\n\r\n",
+                "200 OK\r\nLocation: /a\r\nLocation: /b\r\nContent-Encoding: gzip\r\n\r\n",
+                "302 Found\r\nTransfer-Encoding: chunked\r\n\r\n",
+                "302 Found\r\nContent-Length: 1\r\nContent-Length: 1\r\nLocation: /a\r\nContent-Encoding: gzip\r\n\r\n",
+            ] {
+                let bytes = format!("{version} {head}");
+                let refused = response(bytes.as_bytes(), 10).err().unwrap();
+                assert_eq!(refused.code, ErrorCode::CrlFetchDenied, "{bytes}");
+            }
+            // Without that framing, they fail as before.
+            for (head, message) in [
+                (
+                    "200 OK\r\nContent-Length: x\r\n\r\n",
+                    "duplicate or invalid Content-Length",
+                ),
+                (
+                    "200 OK\r\nLocation: /a\r\nLocation: /b\r\n\r\n",
+                    "duplicate redirect location",
+                ),
+                (
+                    "302 Found\r\nContent-Length: 1\r\nContent-Length: 1\r\nLocation: /a\r\n\r\n",
+                    "duplicate or invalid Content-Length",
+                ),
+                ("302 Found\r\n\r\n", "redirect lacks Location"),
+            ] {
+                let bytes = format!("{version} {head}");
+                let failed = response(bytes.as_bytes(), 10).err().unwrap();
+                assert_eq!(failed.code, ErrorCode::CrlFetchFailed, "{bytes}");
+                assert_eq!(failed.message, message, "{bytes}");
+            }
+        }
+    }
+    #[test]
+    fn the_request_is_http_1_1_with_host_accept_and_connection_close() {
+        // Exact bytes: an HTTP/1.1 request line, then Host, Accept and
+        // Connection: close, nothing else (CRL-T086).
+        let url = Url::parse("http://crl.example.com/pki/ca%20name(1).crl?a=b").unwrap();
+        assert_eq!(
+            request(&url),
+            "GET /pki/ca%20name(1).crl?a=b HTTP/1.1\r\n\
+             Host: crl.example.com\r\n\
+             Accept: application/pkix-crl, application/octet-stream\r\n\
+             Connection: close\r\n\
+             \r\n"
+        );
+    }
+    #[test]
+    fn a_server_that_refuses_http_1_0_with_426_still_serves_the_crl() {
+        // A local stand-in for a CDN such as www.microsoft.com, which answers
+        // an HTTP/1.0 request `426 Upgrade Required` and an HTTP/1.1 one with
+        // the CRL, Content-Length framed (CRL-T086). The whole fetch runs,
+        // URL policy, request, response and byte accounting, with only the
+        // DNS answer replaced: the address policy refuses loopback.
+        use std::io::{BufRead, BufReader};
+        let crl = include_bytes!("../tests/fixtures/bad-crl-not-yet-valid.crl");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                if reader.read_line(&mut head).unwrap() == 0 {
+                    break;
+                }
+            }
+            let mut stream = reader.into_inner();
+            if head.starts_with("GET /ca.crl HTTP/1.1\r\n") {
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n",
+                    crl.len()
+                )
+                .unwrap();
+                stream.write_all(crl).unwrap();
+            } else {
+                stream
+                    .write_all(b"HTTP/1.1 426 Upgrade Required\r\nUpgrade: HTTP/1.1\r\nContent-Length: 0\r\n\r\n")
+                    .unwrap();
+            }
+            head
+        });
+        let url = "http://crl.example.com/ca.crl";
+        let mut source = HttpCrlSource {
+            resolve_to: Some(address),
+            ..HttpCrlSource::new()
+        };
+        // As the engine starts a verification: the seam must survive it, or
+        // the fetch would resolve the name for real.
+        CrlSource::begin_verification(&mut source);
+        assert_eq!(source.resolve_to, Some(address));
+        // Checked before joining: a fetch that never connects fails here
+        // instead of leaving the server waiting to accept.
+        match source.fetch_one(url, MAX_CRL_BYTES) {
+            Ok(fetched) => {
+                assert_eq!(fetched.bytes, crl);
+                assert_eq!(fetched.url.as_deref(), Some(url));
+                assert_eq!(fetched.final_url, None);
+            }
+            Err(e) => panic!("{}: {:?}", e.message, e.details),
+        }
+        assert_eq!(source.requests, 1);
+        let head = server.join().unwrap();
+        assert_eq!(head, request(&Url::parse(url).unwrap()));
+    }
+    #[test]
+    fn an_interim_1xx_response_is_still_the_status_that_fails() {
+        // An HTTP/1.1 server may send 1xx responses before the final one
+        // (RFC 9110 section 15.2); none comes to an HTTP/1.0 request. Reading
+        // past them would accept a response refused today, so it waits for
+        // the owner (CRL-T087): until then the first head's status decides.
+        for (bytes, status) in [
+            (
+                b"HTTP/1.1 103 Early Hints\r\nLink: </x>\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc"
+                    .as_slice(),
+                103,
+            ),
+            (
+                b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n\r\nabc",
+                100,
+            ),
+            (b"HTTP/1.1 101 Switching Protocols\r\n\r\nabc", 101),
         ] {
-            assert!(response(bytes, 10).is_err());
+            let failed = response(bytes, 10).err().unwrap();
+            assert_eq!(failed.code, ErrorCode::CrlFetchFailed);
+            assert_eq!(failed.details["http_status"], status);
         }
     }
     #[test]
@@ -1661,6 +1941,7 @@ mod tests {
             bytes: MAX_NETWORK_BYTES,
             started: Some(Instant::now() - DEADLINE),
             poisoned: false,
+            resolve_to: None,
         };
         // The engine does this at the start of each verification.
         CrlSource::begin_verification(&mut source);

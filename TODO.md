@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T086` | CRL-T085 feat: Report a certificate released by removeFromCRL in the revocation report |
+| `CRL` | `CRL-T090` | CRL-T089 test: Fuzz the built-in source's HTTP response parser |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T031` | PATH-T030 fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in |
 | `TSA` | `TSA-T004` | TSA-T003 refactor: Attach the claimed `TSA-` cases |
@@ -373,6 +373,17 @@ that.
   A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-016) with revocation status
   `good`; the release is visible only in a warn log line and in the CRL entry's raw extension bytes. Add a typed field
   (spec case and serialized-field assertions first). Found in the review of PR #150.
+- [ ] **CRL-T087** fix: Decide whether the built-in source reads HTTP/1.1 interim, chunked and kept-open responses (owner decision).
+  Since CRL-T086 it asks in HTTP/1.1 but still refuses a 1xx head, a chunked 200 or redirect, and waits for EOF after
+  `Content-Length`; each accepts more. Detail in [crl-t087.md](docs/tasks/crl-t087.md).
+- [ ] **CRL-T088** fix: Try each checked address of a CRL host until one connects (owner decision).
+  `HttpCrlSource::resolve` returns only the first address of the answer, so on a host without IPv6 a name whose answer
+  lists an IPv6 address first fails to connect and the file ends `revocation_unknown`, with the other addresses never
+  tried. Trying them within the deadline accepts more: ask first. Found in the review of PR #154.
+- [ ] **CRL-T089** test: Fuzz the built-in source's HTTP response parser.
+  No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
+  sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
+  PR #154.
 
 ### POLICY
 
