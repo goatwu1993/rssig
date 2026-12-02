@@ -188,6 +188,12 @@
         "cli-mixed-results",
         "parse-mixed-inputs"
       ],
+      "format-detection": [
+        "cli-unsupported-format-catalog",
+        "cli-unsupported-format-mof",
+        "cli-unsupported-format-plain-text",
+        "cli-unsupported-format-root-list-ctl"
+      ],
       "help-version": [
         "cli-help",
         "cli-version",
@@ -302,6 +308,7 @@
         "parse-cab-unsigned-zero-reserve-sizes",
         "parse-cms-eoc-parameter",
         "parse-cms-truncated",
+        "parse-pe-catalog",
         "parse-pe-header-offset",
         "parse-pe-truncated",
         "parse-pe-unsigned",
@@ -317,6 +324,7 @@
         "inspect-parse-cab",
         "inspect-parse-navx",
         "parse-cms",
+        "parse-cms-catalog-content-type",
         "parse-explicit-pe",
         "parse-invalid-signature",
         "parse-opaque-certificate",

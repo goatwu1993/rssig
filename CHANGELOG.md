@@ -39,6 +39,13 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
 
 ### Changed
 
+- A file that matches no supported format is `unsupported_format` at `input`,
+  not `invalid_pe` at `pe`; a security catalog is named in
+  `details.recognized_format: security_catalog`, and a file that starts with `MZ` stays
+  `invalid_pe`. `format::detect` returns that error instead of `Format::Pe`.
+  `verify_with_crl_source` reports every error with the `causes` the CLI
+  reports, as `Verifier` does: before, a retrieval configuration error or
+  `crl_fetch_aborted` it raised itself had none (CAT-T002, #157).
 - Revocation is checked per certificate on each candidate path, and the best
   CRL of an issuer decides: a stale, delta, indirect, unsupported or
   out-of-scope CRL is set aside beside a usable one (#60, #64, #65).

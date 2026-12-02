@@ -169,6 +169,42 @@ fn unsupported_input_fails_identically_with_a_logger() {
     assert!(capture.has(Level::Warn, logged.stage, "verification failed"));
 }
 
+/// Every error detection raises, before a parser runs, fails identically with
+/// and without a logger: an unsupported format, named or not, and a WSH file
+/// of mixed signature styles (CAT-T002).
+#[test]
+fn detection_errors_fail_identically_with_a_logger() {
+    let options = VerifyOptions::integrity_only(NOW);
+    for name in [
+        "unsupported-format-catalog.cat",
+        "unsupported-format.mof",
+        "bad-wsh-mixed.vbs",
+    ] {
+        let bytes = std::fs::read(format!("../tests/fixtures/{name}")).unwrap();
+        let capture = Capture::new(Level::Debug);
+        let logged = Verifier::new(&options)
+            .with_logger(&capture)
+            .verify(&bytes)
+            .unwrap_err();
+        let plain = rssig_engine::verify(&bytes, &options).unwrap_err();
+        assert_eq!(
+            logged.stage,
+            if name.ends_with(".vbs") {
+                rssig_engine::domain::Stage::Wsh
+            } else {
+                rssig_engine::domain::Stage::Input
+            },
+            "{name}"
+        );
+        assert_eq!(plain.causes, vec![plain.message.clone()], "{name}");
+        assert_eq!(
+            serde_json::to_value(&logged).unwrap(),
+            serde_json::to_value(&plain).unwrap(),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn disabled_levels_are_never_delivered() {
     struct Off;

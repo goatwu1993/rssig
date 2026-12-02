@@ -28,9 +28,9 @@ separate work.
 | `parse_appx` | `Appx::parse`, ZIP parts, content types, identities, `BlockMap` | `msix`, `appx`, bundles |
 | `parse_text` | `Powershell::parse`/`parse_xml`, `Wsh::parse` for each kind, `Rdp::parse` | script and `rdp` fixtures |
 | `verify_binary` | `verify_as` for PE, MSI, AppX, CAB and NAVX | all binary container fixtures |
-| `verify_text` | `verify_as` for each text format, plus `verify` detection | script and `rdp` fixtures |
+| `verify_text` | `verify_as` for each text format, plus `verify` detection, including input of no supported format | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `verify_trusted` | `verify` against the committed test root and CRLs, with revocation required and disabled | container, script and `rdp` fixtures |
-| `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures |
+| `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `trust_loading` | `TrustStore::add_roots`/`add_crl`/`from_system_roots`, then `verify_pe` of one fixed valid image | `der`, `crl`, `pem` |
 
 `verify_binary` and `verify_text` use `VerifyOptions::integrity_only`.

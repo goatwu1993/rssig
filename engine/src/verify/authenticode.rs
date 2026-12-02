@@ -291,6 +291,7 @@ fn own_failure(code: ErrorCode) -> bool {
         | ErrorCode::InvalidAppx
         | ErrorCode::UnsupportedAppx
         | ErrorCode::UnsupportedRdpScope
+        | ErrorCode::UnsupportedFormat
         | ErrorCode::Unsigned
         | ErrorCode::InvalidCertificateTable
         | ErrorCode::ResourceLimitExceeded
@@ -730,6 +731,7 @@ mod tests {
             ErrorCode::InvalidAppx,
             ErrorCode::UnsupportedAppx,
             ErrorCode::UnsupportedRdpScope,
+            ErrorCode::UnsupportedFormat,
             ErrorCode::Unsigned,
             ErrorCode::InvalidCertificateTable,
             ErrorCode::ResourceLimitExceeded,

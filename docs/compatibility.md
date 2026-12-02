@@ -178,7 +178,7 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `AppxKind` | `appx.kind` |
 
 Vocabularies written as plain strings follow the same convention: the root
-`command`, `details.reason` and `details.resource` ([problems.md](problems.md)),
+`command`, `details.reason`, `details.resource` and `details.recognized_format` ([problems.md](problems.md)),
 `format`, `role`, `trust.revocation.method`, `timestamp_verification.kind`,
 `inspection.signers[].children[].kind`, `bundle_packages[].package_type`,
 `appx.components[].component`, `key_usage.usages`, and the `name` of an

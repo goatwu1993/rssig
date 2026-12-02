@@ -113,7 +113,8 @@ fn multiple_inputs_preserve_successes_and_each_problem_in_input_order() {
     assert_eq!(json["results"].as_array().unwrap().len(), 3);
     assert_eq!(json["results"][0]["ok"], true);
     assert_eq!(json["results"][1]["error"]["code"], "image_digest_mismatch");
-    assert_eq!(json["results"][2]["error"]["code"], "invalid_pe");
+    assert_eq!(json["results"][2]["error"]["code"], "unsupported_format");
+    assert_eq!(json["results"][2]["error"]["stage"], "input");
     assert_eq!(json["type"], json["results"][1]["error"]["type"]);
 }
 

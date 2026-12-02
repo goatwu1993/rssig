@@ -599,9 +599,18 @@
   "errors": {
     "invalid_pe": {
       "cases": [
-        "pe-005-not-pe",
+        "pe-005-header-offset",
         "pe-005-truncated",
         "pe-003-trailing-data"
+      ],
+      "gap": ""
+    },
+    "unsupported_format": {
+      "cases": [
+        "cli-unsupported-format-catalog",
+        "cli-unsupported-format-mof",
+        "cli-unsupported-format-plain-text",
+        "cli-unsupported-format-root-list-ctl"
       ],
       "gap": ""
     },

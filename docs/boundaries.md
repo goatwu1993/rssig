@@ -126,6 +126,10 @@ supplied ones included, no further certificate is asked, so `--fetch-crls`
 with 64 supplied CRLs fetches nothing. AIA fetching, HTTPS and LDAP retrieval, OCSP,
 catalog signatures, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
 Windows-specific trust lists, and Windows policy parity are not implemented.
+A security catalog is rejected as `unsupported_format` with
+`details.recognized_format: security_catalog`, and any other input of no supported format
+(a MOF file, plain text) as `unsupported_format` without a name
+([CLI candidate rule `format-detection`](cli.md#candidate-rules)).
 A PE certificate table may hold only revision 2.0 PKCS#7 WIN_CERTIFICATE
 entries; for now a legacy revision 1.0 entry or another certificate type is
 rejected, although Microsoft's PE Format page allows any type and legacy

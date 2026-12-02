@@ -491,3 +491,27 @@ fn inspects_cab_and_navx_without_authentication() {
         assert_eq!(serde_json::to_value(report).unwrap(), json);
     }
 }
+
+/// `parse` runs the parser `--format` selects (PE by default) and never
+/// detects a format: a security catalog is `invalid_pe` to the default and a
+/// SignedData naming szOID_CTL to `--format cms`, where `verify` reports
+/// `unsupported_format` (CLI candidate rule `format-detection`).
+#[test]
+fn parse_runs_the_selected_parser_on_a_security_catalog() {
+    let (exit, json) = invoke(&["unsupported-format-catalog.cat"], &[]);
+    assert_eq!(exit, 1);
+    let error = &json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_pe");
+    assert_eq!(error["stage"], "pe");
+    assert!(error["message"].as_str().unwrap().contains("missing MZ"));
+
+    let (exit, json) = invoke(&["unsupported-format-catalog.cat"], &["--format", "cms"]);
+    assert_eq!(exit, 0);
+    let result = &json["results"][0];
+    assert_eq!(result["format"], "cms");
+    assert_eq!(result["verification_performed"], false);
+    assert_eq!(
+        result["signatures"][0]["content_type"],
+        "1.3.6.1.4.1.311.10.1"
+    );
+}
