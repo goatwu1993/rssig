@@ -1,13 +1,15 @@
 //! Repository checks: committed files that no product code reads, checked so
 //! that a malformed one fails `cargo test --locked` instead of passing
 //! unnoticed, and source conventions the compiler cannot check
-//! (`typed_text`). See `docs/testing.md`, "Repository checks".
+//! (`typed_text`, `compatibility`). See `docs/testing.md`, "Repository checks".
 //!
 //! YAML is parsed with `yaml-rust2`, a real YAML 1.2 parser, never matched
 //! with a pattern: a file that a pattern accepts can still be invalid YAML.
 
 #[path = "common/by_product.rs"]
 mod by_product;
+#[path = "repository/compatibility.rs"]
+mod compatibility;
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
 #[path = "repository/typed_text.rs"]

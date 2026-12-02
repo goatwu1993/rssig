@@ -1,0 +1,381 @@
+# Result and schema compatibility
+
+This document holds the compatibility conventions for what rssig writes and what its
+specification files contain:
+
+- the JSON documents `verify` and `parse` print, with their Problem Details
+  ([problems.md](problems.md));
+- the report types in `rssig_engine::domain` that serialize to them;
+- the portable specification: `tests/cases.json` with
+  `tests/cases.schema.json` and `tests/fixtures/manifest.json`
+  ([testing.md](testing.md)), and the schema version of
+  `tests/coverage-inventory.json`.
+
+CLI arguments and exit codes are in [cli.md](cli.md) and
+[library.md](library.md#parse-command). Each convention below was decided under
+DOC-T006 and gives its reason. A convention with a check names the test that fails
+when the code or this document stops agreeing with it.
+
+These conventions say how the report contract changes, not what the verifier
+accepts or reports for a file, so no decision index asks their question
+([Which index](decisions.md#which-index)) and none is a numbered entry. They
+were decided without asking under [AGENTS.md, "Pre-1.0 flow"](../AGENTS.md#pre-10-flow)
+item 2 and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
+them. Which members reflect each verification mode is the `POLICY-` candidate
+rule `modes`, which POLICY-T002 numbers; the
+[state table](#verification-states) documents what that rule's cases pin.
+
+## Today: pre-1.0, nothing is frozen
+
+rssig is 0.x and unpublished ([AGENTS.md, "Release status"](../AGENTS.md#release-status)).
+Any 0.x release may change any member, type, value or file named here, with no
+deprecation period and no compatibility layer. A change that is not additive
+(see [How rssig changes](#how-rssig-changes)) updates the specification, the
+documentation and the [migration notes](library.md#migration-notes) in the
+same PR, so each release's changes can be read there. A consumer pins the exact
+rssig version it was written against.
+
+The conventions below already govern how rssig changes, and the
+[reading conventions](#reading-conventions) are how a consumer should read rssig output
+today. From 1.0.0 they become promises.
+
+## What 1.0 freezes
+
+At 1.0.0 the following become stable for the whole 1.x series:
+
+- every member of a schema version 1 document as of 1.0.0: its name, JSON type
+  and meaning, and whether it is always present;
+- every value of every [vocabulary](#vocabularies) as of 1.0.0, with its
+  meaning;
+- Problem type URIs and titles, and the `code` each type names;
+- the members that tell the [verification states](#verification-states) apart;
+- the [absent-versus-null convention](#absent-versus-null) and the
+  [raw DER](#raw-der) encoding;
+- the distinction between [supplied artifacts and selected evidence](#supplied-artifacts-and-selected-evidence).
+
+Never frozen, at 1.0 or after: prose (`message`, `detail`, `causes`, log
+lines, help text), the order of object members, whitespace, and which of
+several failures a result reports where no decision entry fixes it.
+
+## Reading conventions
+
+A consumer that follows these conventions keeps working across every additive
+change.
+
+1. **Ignore unknown members.** A new member can appear in any object,
+   including `details` and the root document.
+2. **Absent means no value, and so does `null`.** Read an absent member and a
+   member whose value is `null` the same way. rssig is moving every optional
+   value to absent ([absent versus null](#absent-versus-null)); under this
+   convention that move changes nothing for a reader.
+3. **An absent list is an empty list**, unless its documentation gives
+   absence another meaning: `signature_outcomes` on an error is absent exactly
+   when `signature_policy` is, for a fatal error or one raised before any
+   signature was checked ([POLICY-004](policy.md#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none)),
+   and `appx.bundle_packages` when the package is not a bundle. The lists omitted when empty are named
+   in [absent versus null](#absent-versus-null).
+4. **Vocabularies are open.** A string from a [vocabulary](#vocabularies) may
+   have a value the consumer does not know. An unknown `code` is a failure of
+   unknown kind, never a success: `ok` decides success. An unknown `stage`,
+   `reason`, `source_error` or `status` is unknown, not the nearest known value.
+   In Rust the report enums are `#[non_exhaustive]`, so a `match` needs a
+   wildcard arm; a Rust consumer deserializes only the values of its own
+   rssig version, so it reads a newer document as `serde_json::Value`, or
+   upgrades.
+5. **Decide by `ok` and the state members.** Success is `ok`; trust and
+   revocation are `chain_trusted`, `revocation_checked` and
+   `trust.revocation.status` ([verification states](#verification-states)).
+   The presence of an optional object is not the test: `trust` is present
+   exactly when `chain_trusted` is `true` today, and the state table shows it
+   for that reason, but a reader tests `chain_trusted`.
+6. **Never match prose.** Match `code`, `type`, `stage` and documented
+   `details` keys ([problems.md](problems.md)).
+7. **Order.** Object member order means nothing. List order means what the
+   documentation says: `results` in input order, `signatures` and
+   `signature_outcomes` in file order, `trust.chain` from the signer to the
+   anchor.
+
+## How rssig changes
+
+**Additive** changes keep `schema_version` and are allowed in any release, at
+1.0 and after:
+
+- a new member, optional or always present, in any object, a new `details`
+  key included;
+- a new value in a vocabulary, a new error code or stage among them;
+- an optional member that was written as `null` becoming absent (reading
+  convention 2);
+- a new decoded member beside a raw DER member ([raw DER](#raw-der)).
+
+A member that may be written as `null` is optional, not always present, for
+these conventions and for the 1.0 freeze: it may become absent instead of
+`null` at any time.
+
+**Not additive**: removing or renaming a member; changing its JSON type, unit
+or meaning; making an always-present member sometimes absent; removing a
+vocabulary value or changing what it means; and changing a Problem type URI or
+a code's title. Writing `null` where a member used to be absent is one a
+reader following reading convention 2 would absorb, but rssig does not make
+it: it breaks the [absent-versus-null convention](#absent-versus-null).
+
+A new optional member is written only when it has a value: its Rust field is
+`Option<T>` with `#[serde(default, skip_serializing_if = "Option::is_none")]`.
+`skip_serializing_if` keeps it out of the output; serde reads a missing
+`Option` as `None` with or without `default`, which is kept as house style.
+
+**Rust report types.** rssig constructs the report types; a consumer reads
+them. A new public field is an additive change, so a consumer does not build a
+report struct with a struct literal or destructure one without `..`. Until
+LIB-T014 marks the report structs `#[non_exhaustive]`, the compiler does not
+enforce this. The report enums are `#[non_exhaustive]` already (reading convention
+4); the two untagged results, `FileResult` and `ParseFileResult`, are success
+or failure and stay exhaustive.
+
+Check: `every_report_vocabulary_enum_is_non_exhaustive_and_listed` in
+`tests/repository/compatibility.rs` fails when a unit-only enum in
+`engine/src/domain.rs` lacks a bare `#[non_exhaustive]` (a `cfg_attr` form is
+reported too) or is missing from the [vocabularies](#vocabularies) table, when
+the table names an enum that is not there, or when an enum with data variants
+is not `#[serde(untagged)]`, since a tagged one would write a vocabulary of
+variant names.
+
+## Schema versions
+
+Four documents carry an integer `schema_version`; each is versioned on its
+own.
+
+| Document | `schema_version` today | Guarded by |
+| --- | --- | --- |
+| `verify` and `parse` output (`CommandReport`) | 1 | `expect_success` and `expect_failure` in `tests/cli/support.rs`, every case's pinned `json` |
+| `tests/cases.json` | 1 | `tests/spec.rs` (`const: 1` in `tests/cases.schema.json`) |
+| `tests/fixtures/manifest.json` | 1 | `tests/manifest.rs` (`Rule::Schema`) |
+| `tests/coverage-inventory.json` | 1 | `tests/cli/coverage_inventory.rs` |
+
+**Convention.** Before 1.0, every `schema_version` stays 1: a 0.x change, additive or
+not, is listed in the migration notes and does not bump it. From 1.0.0,
+version 1 means the shape as of 1.0.0; an additive change keeps it, and a
+change that is not additive bumps that document's version and ships only in a
+major release. A 0.x document also says 1 but predates the promise.
+
+Reason: AGENTS.md rules out compatibility machinery before 1.0, and a bump per
+0.x change would rewrite every case's pinned `schema_version` for a promise no
+consumer has yet; the reading conventions make most changes additive in any case.
+
+## Vocabularies
+
+A vocabulary is a closed set of strings rssig writes for one member. Every
+vocabulary is open to additions (reading convention 4). Those typed as Rust enums:
+
+| Rust enum | JSON members |
+| --- | --- |
+| `ErrorCode` | `code` of every error (a result's, a signature outcome's, a `crl_retrieval.failures` entry's), `details.original_code` |
+| `Stage` | `stage` of every error, `details.original_stage` |
+| `SignaturePolicy` | `signature_policy` of a result and of a signature's failure |
+| `UndecodedReason` | `undecoded_extensions[].reason` |
+| `RevocationStatus` | `trust.revocation.status` of a signature and of `timestamp_verification` |
+| `CrlSourceErrorKind` | `crl_retrieval.failures[].source_error` |
+| `RdpValueType` | `rdp.signed_settings[].value_type`, `rdp.unsigned_settings[].value_type` |
+| `AppxKind` | `appx.kind` |
+
+Vocabularies written as plain strings follow the same convention: the root
+`command`, `details.reason` and `details.resource` ([problems.md](problems.md)),
+`format`, `role`, `trust.revocation.method`, `timestamp_verification.kind`,
+`inspection.signers[].children[].kind`, `bundle_packages[].package_type`,
+`appx.components[].component`, `key_usage.usages`, and the `name` of an
+`OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name`,
+`public_key_algorithm.name`), which is absent for an OID rssig has no name
+for. LIB-T016 types them as enums or says why one stays a string. `digest_algorithm`, the digest reports'
+`algorithm` and `rdns[][].asn1_tag` are Rust `Debug` text today (`Sha256`,
+`Tag(0x0c: UTF8String)`), not a vocabulary; LIB-T015 replaces them with one.
+
+## Absent versus null
+
+**Convention.** An optional value that has no value is omitted. rssig does not
+write `null` for a new member. A list is written as `[]` when empty, except a
+list documented as omitted when empty (`undecoded_extensions`,
+`unverified_certificate_choices`, `crl_retrieval.failures`); a new list may be
+either, and its documentation says which.
+
+Reason: format-specific members are absent already (`rdp`, `appx`,
+`image_digest`, `script_digest`), so a PE report does not list every other
+format's members as `null`; an addition leaves existing documents unchanged;
+an absent member deserializes as Rust `None`; and with
+reading convention 2 the remaining `null` members can move to absent one at a time,
+each in its own PR, without breaking a reader.
+
+### Serialized as null today
+
+These `Option` fields still serialize as `null`. Each moves to absent in the
+task named, which changes output and so is its own PR with cases; none moves
+in DOC-T006. One `null` is not a field: an RDP failure writes
+`details.certificate: null` when the signer certificate cannot be reported
+(`engine/src/rdp.rs`), which RDP-T006 omits. `details` values are
+`serde_json::Value`, which the check below cannot see; review keeps them.
+
+| Field | Task |
+| --- | --- |
+| `NameAttribute.name` | LIB-T012 |
+| `NameAttribute.value` | LIB-T012 |
+| `OidReport.name` | LIB-T012 |
+| `BasicConstraintsReport.path_length` | LIB-T012 |
+| `CertificateReport.extended_key_usage` | LIB-T012 |
+| `CertificateReport.key_usage` | LIB-T012 |
+| `CertificateReport.basic_constraints` | LIB-T012 |
+| `CrlReport.next_update` | LIB-T012 |
+| `RevocationReport.method` | LIB-T013 |
+| `TimestampReport.trust` | LIB-T013 |
+| `SignatureReport.timestamp` | LIB-T013 |
+| `SignatureReport.page_hashes` | LIB-T013 |
+| `SignatureReport.trust` | LIB-T013 |
+| `SignatureReport.timestamp_verification` | LIB-T013 |
+| `AppxIdentity.processor_architecture` | APPX-T004 |
+| `AppxBundlePackageReport.architecture` | APPX-T004 |
+| `CrlRetrievalFailure.url` | CRL-T029 |
+| `ParsedCmsReport.content_der` | INSPECT-T002 |
+| `ParsedAlgorithmReport.parameters_der` | INSPECT-T002 |
+| `ParsedCertificateChoice.certificate` | INSPECT-T002 |
+| `ParsedCmsInspection.tst_info` | INSPECT-T002 |
+| `ParsedChildInspection.cms` | INSPECT-T002 |
+| `ParsedChildInspection.countersigner` | INSPECT-T002 |
+| `ParsedChildInspection.parsed_time` | INSPECT-T002 |
+| `ParsedTimeReport.fractional_seconds` | INSPECT-T002 |
+
+Check: `every_null_report_field_is_listed_with_an_open_task` in
+`tests/repository/compatibility.rs` reads `engine/src/domain.rs` and fails
+when an `Option` field of a struct that serde writes as `null` (one
+without `skip_serializing_if = "Option::is_none"`, `flatten`, `skip` or
+`skip_serializing`) is missing from this table, when the table lists a field
+twice, or one that is omitted when absent or does not exist, when a row's task
+is not an open task in `TODO.md`, or when `domain.rs` holds an item the scan
+cannot read, such as an inline module or an `Option` behind a type alias
+(`Domain::unread` there lists them). Only types that derive `Serialize` are
+read; a hand-written `Serialize` in any engine source is an item it cannot read. A task that moves its fields deletes their rows.
+
+## Raw DER
+
+Members that carry an encoding (`der`, `der_hex`, `value_der_hex`,
+`version_der` and every member ending in `_der`) hold the
+exact original bytes as lowercase hexadecimal, with no prefix, separator or
+whitespace, never re-encoded. One exception today: a certificate report's
+`der_hex`, and the `sha256` and `certificate_sha256` computed from it, are the
+decoded certificate encoded again (`cert.to_der()` in `engine/src/report.rs`),
+which equals the input only when the decoder and encoder round-trip it;
+LIB-T018 takes them from the input bytes. rssig keeps the DER of a value it does not
+understand rather than dropping it (AGENTS.md, "Architecture and
+constraints"), so a new decoded member beside a DER member is additive and the
+DER member stays. DER is evidence of what the file holds, not of what was
+verified: `unverified_certificate_choices`, `revocation_choices_der` and every
+member of a `parse` report are unauthenticated. Fingerprints (`sha256`,
+`certificate_sha256`, `file_sha256`) are lowercase hex too, and so is a name
+attribute's `raw_value_hex`, which is not DER: it holds the value's content
+octets only, without tag or length; `asn1_tag` names the tag.
+
+## Verification states
+
+Four states, one per column below, are told apart by these members; a fifth,
+the AppX catalog's, is orthogonal to them and has its own row. They describe a
+successful result (`ok: true`); a failed one has `ok: false` and an `error`,
+and its state is the command's mode, which a failure does not repeat. Each
+column is the output of one command on a committed fixture; `absent` means
+absent or `null` (reading convention 2), `present` means present and not `null`.
+`verification_performed` is written on every successful `parse` result only,
+`chain_trusted` and `revocation_checked` on every signature of a successful
+`verify` result, and `appx.code_integrity_catalog` only on an MSIX/AppX
+package that has a catalog. Each signature carries its own `chain_trusted`
+and `revocation_checked`; one verification uses one mode, so every signature
+in one result shows the same state, and `timestamp_verification.trust`
+follows it.
+
+| Member | parse-only | integrity-only | revocation-disabled | trusted |
+| --- | --- | --- | --- | --- |
+| `/command` | `"parse"` | `"verify"` | `"verify"` | `"verify"` |
+| `/results/0/verification_performed` | `false` | absent | absent | absent |
+| `/results/0/signatures/0/chain_trusted` | absent | `false` | `true` | `true` |
+| `/results/0/signatures/0/revocation_checked` | absent | `false` | `false` | `true` |
+| `/results/0/signatures/0/trust` | absent | absent | present | present |
+| `/results/0/signatures/0/trust/revocation/status` | absent | absent | `"not_checked"` | `"good"` |
+| `/results/0/signatures/0/trust/revocation/method` | absent | absent | absent | `"crl"` |
+| `/results/0/signatures/0/trust/revocation/crls/0/role` | absent | absent | absent | `"supplied"` |
+| `/results/0/appx/code_integrity_catalog/signature_verified` | absent | `false` | `false` | `false` |
+
+- **parse-only**: `command` is `parse` and each successful result has
+  `verification_performed: false`. Nothing was verified: not the file's
+  digest, not a signature, not a certificate ([parse command](library.md#parse-command)).
+- **integrity-only** (`--integrity-only`, `VerifyOptions::integrity_only`): the
+  file's digests and the signatures the [signature policy](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)
+  requires verified (under `any` a signature may have failed: read
+  `signature_outcomes`); no certificate path was built, so the publisher is
+  not trusted. `chain_trusted` and
+  `revocation_checked` are `false`.
+- **revocation-disabled** (`--no-revocation`, `RevocationPolicy::Disabled`): a
+  path to a configured root was validated; revocation was not checked.
+  `chain_trusted` is `true`, `revocation_checked` `false`, and
+  `trust.revocation.status` is `not_checked`.
+- **trusted**: a path to a configured root was validated and every
+  certificate's revocation status was found good from CRLs. `chain_trusted`
+  and `revocation_checked` are `true`.
+- **package-hashed but not independently verified catalog**: an MSIX/AppX
+  package's `AppxMetadata/CodeIntegrity.cat` is covered by the package
+  signature through its `AXCI` digest (listed in `appx.components`), but its
+  own catalog signature is never verified ([appx.md](appx.md)). The report
+  writes `appx.code_integrity_catalog` with `signature_verified: false` in
+  every mode, trusted included; it is orthogonal to the four states above.
+
+Cases pin most cells, each under its claim in `tests/decision-claims.json`:
+`parse-pe` pins `verification_performed` (`INSPECT-` claim `views`);
+`integrity-only` and `policy-no-revocation` pin `chain_trusted` and
+`revocation_checked` (`POLICY-` claim `modes`); `current-crl` pins `status`
+`good` and `method` `crl` (`CRL-` claim `attach`);
+`time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
+`trust-good` pins `role` (`TRUST-` claim `accepted-input`); and `appx-catalog`
+pins `signature_verified: false` in trusted mode (`APPX-` claim `support`).
+No case yet pins `trust` absent under integrity-only, `method` absent without
+revocation, or the catalog in the other two modes; until POLICY-T006 adds
+them, only the check below does, for the reasons in this document. The fixtures are `good-pe64.exe` for parse-only and
+`good-appx-catalog.msix`, with `root.der` and `good.crl`, for the rest. Check:
+`the_documented_verification_states_match_the_output` in
+`tests/cli/compatibility.rs` runs the four commands and compares every cell of
+this table with the output, so a changed member or a changed table fails. It
+runs the three `verify` commands on `time-nested-expired-timestamped.exe` too,
+a primary signature and a nested one with an RFC 3161 timestamp, and requires
+each `signatures/0` row of every signature and each `trust` row of every
+`timestamp_verification`.
+
+## Supplied artifacts and selected evidence
+
+A **supplied artifact** is evidence offered to the verifier: embedded in the
+file, given with `--roots` or `--crl`, or fetched by a `CrlSource`. Listing it
+says nothing about whether it was used or valid. **Selected evidence** is what
+decided the result. A report never relabels a supplied artifact as selected;
+selected evidence gets its own member.
+
+| Selected evidence | Supplied artifacts |
+| --- | --- |
+| `signatures[].certificate`: the signer certificate the SignerInfo names | `signatures[].embedded_certificates`: every certificate the signature carries, untrusted chain candidates |
+| `signatures[].trust.chain`: the validated path, signer to anchor | `unverified_certificate_choices`: non-X.509 certificate choices, kept as DER |
+| `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `trust.revocation.crls`: every CRL the trust store held, each with `role: "supplied"`, used or not |
+| `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
+| | every member of a `parse` report |
+
+No member names the CRLs that decided each certificate's revocation status
+yet; CRL-T002 adds one, and until then `revocation.crls` is the supplied set
+only.
+
+## Inconsistencies found
+
+The DOC-T006 inventory found these; each is tracked where named.
+
+| Inconsistency | Tracked |
+| --- | --- |
+| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | [Serialized as null today](#serialized-as-null-today): LIB-T012, LIB-T013, APPX-T004, INSPECT-T002, CRL-T029 |
+| Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
+| No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
+| `digest_algorithm`, digest `algorithm` and `asn1_tag` are Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | LIB-T015 |
+| Closed string sets (`role`, `method`, `kind`, `format`, `package_type`) are `String` in Rust, so their values are not typed | LIB-T016 |
+| Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
+| `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
+| `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used | CRL-T002 |
+| The output `schema_version` is written as a literal in two places (`CommandReport::failure` and `src/cli/batch.rs`) | LIB-T017, which removes `CommandReport::failure` |
+| An RDP failure writes `details.certificate: null` when the signer certificate cannot be reported | RDP-T006 |
+| A certificate report's `der_hex` and fingerprints are a re-encoding, not the input bytes; a CRL report's are the input | LIB-T018 |
+| `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |
