@@ -56,8 +56,12 @@ Claude conversation; nothing on GitHub is an approval.
    Microsoft or the references settle it), list it in the PR description as
    decided without asking, and tell the owner when the PR merges.
 3. **One task, one PR, one commit**, kept with the `pr-maintenance` skill.
-   `/review-loop` runs at most ten rounds; after that only a new important
-   finding is fixed. A PR with no unanswered ask-first change merges by
+   A PR that may change what rssig accepts or rejects carries the output of
+   `make verdict-report` (every case whose verdict it moves, reject-to-accept
+   first; it covers what the cases run, see docs/testing.md) in its
+   description before review starts. `/review-loop` runs at
+   most ten rounds; after that only a new finding the agent judges a real
+   defect is fixed. A PR with no unanswered ask-first change merges by
    squash, without asking, once its checks are green (the fuzz job may still
    be running), and the owner is told what merged.
 4. **The 1.0 gate** (DOC-T012). Before 1.0.0 the owner reviews every
@@ -238,6 +242,11 @@ holds today and says nothing about the change that makes it happen.
    the assumption stops holding, so a stale case fails loudly instead of
    passing for another reason.
 3. A finding that is wrong on the facts needs no test; say what it misread.
+4. **A fix to code, tests or behavior comes with a test that fails without
+   it.** A fix made in review is new code and gets the same proof as the
+   change itself. A wording fix needs none.
+5. **"Document it or fix it" ends as a fix or a task.** A finding answered
+   by a note alone comes back; fix it, or track it in `TODO.md`.
 
 ## Native Rust tests and coverage
 

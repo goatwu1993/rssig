@@ -50,6 +50,12 @@ PACKAGE_FLAGS ?=
 package-check:
 	$(CARGO) package --workspace --locked $(PACKAGE_FLAGS)
 
+# TEST-T031: every case whose verdict this tree moves against VERDICT_BASE.
+VERDICT_BASE ?= origin/main
+.PHONY: verdict-report
+verdict-report:
+	scripts/verdict-report.sh $(VERDICT_BASE)
+
 .PHONY: build
 build:
 	@$(CARGO) build --locked

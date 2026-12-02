@@ -562,7 +562,13 @@ fn check_root_problem(actual: &Value, failures: &mut Vec<String>) {
     }
 }
 
-fn argv(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> Vec<OsString> {
+fn argv(
+    case: &Case,
+    parent: &Path,
+    fixtures: &Path,
+    fixture_prefix: &Path,
+    extra: &[String],
+) -> Vec<OsString> {
     let mut args = vec![OsString::from("rssig")];
     for argument in spec_suite::classify(case.command.iter().map(String::as_str), fixture_prefix) {
         args.push(match argument {
@@ -572,6 +578,10 @@ fn argv(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> V
                 format!("{flag}={}", parent.join(path).display()).into()
             }
         });
+        if args.len() == 2 && case.command.first().is_some_and(|c| c == "verify") {
+            // TEST-T031: the extra arguments follow the `verify` subcommand.
+            args.extend(extra.iter().map(OsString::from));
+        }
     }
     args.extend(
         case.input
@@ -580,6 +590,215 @@ fn argv(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> V
             .map(|name| fixtures.join(name).into_os_string()),
     );
     args
+}
+
+/// TEST-T031: arguments `scripts/verdict-report.sh` adds after `verify`
+/// (`RSSIG_SPEC_EXTRA_ARGS`, split on spaces), to run every case again under
+/// another option such as `--signatures any`. Empty in an ordinary run. A case
+/// that is not a `verify` case, or already gives the first of them (as
+/// `--flag value` or `--flag=value`), keeps its own and gets none.
+fn extra_verify_args(case: &Case, extra: Option<&str>) -> Vec<String> {
+    let extra: Vec<String> = extra
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let applies = case.command.first().is_some_and(|c| c == "verify")
+        && extra.first().is_some_and(|flag| {
+            !case
+                .command
+                .iter()
+                .any(|c| c == flag || c.starts_with(&format!("{flag}=")))
+        });
+    if applies { extra } else { Vec::new() }
+}
+
+/// TEST-T031: the exit code a report records for a case whose run panicked.
+const PANICKED: u8 = 254;
+
+/// TEST-T031: whether this is a verdict run, which only
+/// `scripts/verdict-report.sh` starts (`RSSIG_VERDICT_RUN=1`).
+fn verdict_run() -> bool {
+    std::env::var_os("RSSIG_VERDICT_RUN").is_some_and(|v| v == "1")
+}
+
+/// TEST-T031: the extra arguments a case runs with: those given
+/// (`RSSIG_SPEC_EXTRA_ARGS`), in a verdict run only, so a stray variable
+/// changes neither an ordinary run nor `make coverage`.
+fn case_extra(case: &Case, verdict_run: bool, extra: Option<String>) -> Vec<String> {
+    extra_verify_args(case, verdict_run.then_some(extra).flatten().as_deref())
+}
+
+/// TEST-T031: run one case for a verdict report: a panic is that case's
+/// verdict, with its message, so a fix that turns a crash into a rejection
+/// shows and the other cases are still reported.
+fn run_for_verdict(case: &Case, run: impl FnOnce() -> CaseResult) -> CaseResult {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|payload| {
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        CaseResult {
+            id: case.id.clone(),
+            command: case.command.clone(),
+            exit_code: PANICKED,
+            output: Value::Null,
+            stdout: String::new(),
+            stderr: String::new(),
+            failures: vec![format!("panicked: {message}")],
+        }
+    })
+}
+
+/// TEST-T031: what a case's verdict is in a specification report
+/// (`RSSIG_SPEC_REPORT`): its exit code, the document's `ok`, and each
+/// result's `ok`, error `code` and `stage`. `None` for a case the runner did
+/// not run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Verdict {
+    exit_code: u64,
+    ok: Option<bool>,
+    results: Vec<(Option<bool>, Option<String>, Option<String>)>,
+}
+
+fn verdicts(report: &Value) -> BTreeMap<String, Option<Verdict>> {
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    report["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|case| {
+            let id = case["id"].as_str().unwrap_or_default().to_owned();
+            let not_run = case["failures"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|f| f.as_str().is_some_and(|f| f.starts_with("not run:")));
+            let verdict = (!not_run).then(|| Verdict {
+                exit_code: case["exit_code"].as_u64().unwrap_or(u64::MAX),
+                ok: case["output"]["ok"].as_bool(),
+                results: case["output"]["results"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|r| {
+                        (
+                            r["ok"].as_bool(),
+                            text(&r["error"]["code"]),
+                            text(&r["error"]["stage"]),
+                        )
+                    })
+                    .collect(),
+            });
+            (id, verdict)
+        })
+        .collect()
+}
+
+/// TEST-T031: every case whose verdict differs between two reports, one line
+/// each, reject-to-accept first, then accept-to-reject, then any other change
+/// of exit code, code or stage, then cases only one report ran.
+fn verdict_changes(base: &Value, head: &Value) -> Vec<String> {
+    // Per input: a multi-input case can loosen one input while another still
+    // fails and the document stays `ok: false`.
+    let accepted = |v: &Verdict| -> Vec<bool> {
+        if v.results.is_empty() {
+            vec![v.ok.unwrap_or(v.exit_code == 0)]
+        } else {
+            v.results.iter().map(|r| r.0 == Some(true)).collect()
+        }
+    };
+    // Whether some input moves away from `from` (false: a rejected input is
+    // now accepted; true: an accepted one is now rejected).
+    let moved = |b: &Verdict, h: &Verdict, from: bool| {
+        let (b, h) = (accepted(b), accepted(h));
+        if b.len() == h.len() {
+            b.iter()
+                .zip(&h)
+                .any(|(was, is)| *was == from && *is != from)
+        } else {
+            // Different result counts (one side exited before reporting every
+            // input): some input moved if the other side has one the first
+            // side did not have.
+            h.contains(&!from) && b.contains(&from)
+        }
+    };
+    let (base, head) = (verdicts(base), verdicts(head));
+    let mut lines: Vec<(u8, String)> = Vec::new();
+    for id in base.keys().chain(head.keys()).collect::<BTreeSet<_>>() {
+        let show = |v: Option<&Verdict>| match v {
+            None => "not run".to_owned(),
+            Some(v) => {
+                let results: Vec<String> = v
+                    .results
+                    .iter()
+                    .map(|(ok, code, stage)| match (ok, code, stage) {
+                        (Some(true), _, _) => "ok".to_owned(),
+                        (_, Some(code), Some(stage)) => format!("{code}@{stage}"),
+                        (_, Some(code), None) => code.clone(),
+                        _ => "?".to_owned(),
+                    })
+                    .collect();
+                format!("exit {} [{}]", v.exit_code, results.join(", "))
+            }
+        };
+        let line = |rank, what: &str, b: Option<&Verdict>, h: Option<&Verdict>| {
+            (rank, format!("{what}: {id}: {} -> {}", show(b), show(h)))
+        };
+        match (
+            base.get(id).cloned().flatten(),
+            head.get(id).cloned().flatten(),
+        ) {
+            (Some(b), Some(h)) if b == h => {}
+            (None, None) => {}
+            (Some(b), Some(h)) => {
+                // A document-level flip with unchanged inputs (a root error)
+                // counts in its direction too.
+                let document = |v: &Verdict| v.ok.unwrap_or(v.exit_code == 0);
+                let (loosened, tightened) = (
+                    moved(&b, &h, false) || !document(&b) && document(&h),
+                    moved(&b, &h, true) || document(&b) && !document(&h),
+                );
+                if loosened {
+                    lines.push(line(0, "REJECT-TO-ACCEPT", Some(&b), Some(&h)));
+                }
+                if tightened {
+                    lines.push(line(1, "accept-to-reject", Some(&b), Some(&h)));
+                }
+                if !loosened && !tightened {
+                    lines.push(line(2, "changed", Some(&b), Some(&h)));
+                }
+            }
+            (b, h) => lines.push(line(3, "only one side ran", b.as_ref(), h.as_ref())),
+        }
+    }
+    lines.sort();
+    lines.into_iter().map(|(_, line)| line).collect()
+}
+
+/// TEST-T031: compare two specification reports, the base's and the head's
+/// (`RSSIG_VERDICT_BASE`, `RSSIG_VERDICT_HEAD`), and print every verdict that
+/// moved. Run by `scripts/verdict-report.sh`, never by an ordinary run.
+#[test]
+#[ignore = "on demand: scripts/verdict-report.sh"]
+fn verdict_report() {
+    let read = |var: &str| -> Value {
+        let path = std::env::var_os(var).unwrap_or_else(|| panic!("{var} is not set"));
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let (base, head) = (read("RSSIG_VERDICT_BASE"), read("RSSIG_VERDICT_HEAD"));
+    let not_run = |report: &Value| verdicts(report).values().filter(|v| v.is_none()).count();
+    let changes = verdict_changes(&base, &head);
+    println!(
+        "{} verdict change(s); cases not run, so not compared: base {}, head {}",
+        changes.len(),
+        not_run(&base),
+        not_run(&head)
+    );
+    for change in changes {
+        println!("{change}");
+    }
 }
 
 /// Whether a scripted URL names one of the listed points: spelled as listed,
@@ -593,7 +812,12 @@ fn names_a_listed_point(url: &str, points: &[String]) -> bool {
 }
 
 fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> CaseResult {
-    let command = argv(case, parent, fixtures, fixture_prefix);
+    let extra = case_extra(
+        case,
+        verdict_run(),
+        std::env::var("RSSIG_SPEC_EXTRA_ARGS").ok(),
+    );
+    let command = argv(case, parent, fixtures, fixture_prefix, &extra);
     // A case with no injected source runs the built-in one, which resolves
     // and fetches any point its URL policy passes: such a case is not run.
     let would_resolve = built_in_source_points_it_would_resolve(case, fixtures, fixture_prefix);
@@ -983,7 +1207,14 @@ fn cli_conforms_to_committed_json_specification() {
     let results: Vec<_> = suite
         .cases
         .iter()
-        .map(|case| execute(case, &parent, &fixtures, Path::new(&suite.fixtures)))
+        .map(|case| {
+            let run = || execute(case, &parent, &fixtures, Path::new(&suite.fixtures));
+            if verdict_run() {
+                run_for_verdict(case, run)
+            } else {
+                run()
+            }
+        })
         .collect();
     let failed: Vec<_> = results
         .iter()
@@ -999,6 +1230,176 @@ fn cli_conforms_to_committed_json_specification() {
         std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
     }
     assert!(failed.is_empty(), "specification failures: {failed:#?}");
+}
+
+/// TEST-T031: a verdict report lists a newly accepted case first, ignores a
+/// case whose verdict did not move, and names cases only one side ran.
+#[test]
+fn verdict_changes_list_a_newly_accepted_case_first() {
+    let case = |id: &str, exit: u8, ok: bool, code: Option<&str>| {
+        serde_json::json!({"id": id, "exit_code": exit, "failures": [],
+            "output": {"ok": ok, "results": [{"ok": ok, "error": code.map(|c| serde_json::json!({"code": c, "stage": "certificate_chain"}))}]}})
+    };
+    let not_run = serde_json::json!({"id": "skipped", "exit_code": 255, "output": null,
+        "failures": ["not run: the built-in CRL source may resolve a point"]});
+    let base = serde_json::json!({"results": [
+        case("loosened", 1, false, Some("untrusted_root")),
+        case("tightened", 0, true, None),
+        case("recoded", 1, false, Some("untrusted_root")),
+        case("same", 1, false, Some("untrusted_root")),
+        case("removed", 0, true, None),
+        not_run.clone(),
+    ]});
+    let head = serde_json::json!({"results": [
+        case("loosened", 0, true, None),
+        case("tightened", 1, false, Some("certificate_revoked")),
+        case("recoded", 1, false, Some("certificate_chain_invalid")),
+        case("same", 1, false, Some("untrusted_root")),
+        case("added", 0, true, None),
+        not_run,
+    ]});
+    let multi = |a: bool| {
+        let first = if a {
+            serde_json::json!({"ok": true})
+        } else {
+            serde_json::json!({"ok": false, "error": {"code": "untrusted_root", "stage": "certificate_chain"}})
+        };
+        serde_json::json!({"id": "multi", "exit_code": 1, "failures": [], "output": {"ok": false,
+            "results": [first, {"ok": false, "error": {"code": "invalid_signature", "stage": "cms"}}]}})
+    };
+    let (mut base, mut head) = (base, head);
+    base["results"].as_array_mut().unwrap().push(multi(false));
+    head["results"].as_array_mut().unwrap().push(multi(true));
+    // The base exits before reporting both inputs; the head accepts one.
+    let mut short = multi(false);
+    short["id"] = "short".into();
+    short["output"] = Value::Null;
+    short["exit_code"] = 2.into();
+    base["results"].as_array_mut().unwrap().push(short);
+    let mut longer = multi(true);
+    longer["id"] = "short".into();
+    head["results"].as_array_mut().unwrap().push(longer);
+    // One input loosens and the other tightens.
+    let both = |first: bool| {
+        let result = |ok: bool| {
+            if ok {
+                serde_json::json!({"ok": true})
+            } else {
+                serde_json::json!({"ok": false, "error": {"code": "untrusted_root", "stage": "certificate_chain"}})
+            }
+        };
+        serde_json::json!({"id": "both", "exit_code": 1, "failures": [],
+            "output": {"ok": false, "results": [result(first), result(!first)]}})
+    };
+    base["results"].as_array_mut().unwrap().push(both(false));
+    head["results"].as_array_mut().unwrap().push(both(true));
+    // Every input passes on both sides; only the document flips (a root error).
+    let root = |ok: bool| {
+        serde_json::json!({"id": "root", "exit_code": u8::from(!ok), "failures": [],
+            "output": {"ok": ok, "results": [{"ok": true}]}})
+    };
+    base["results"].as_array_mut().unwrap().push(root(false));
+    head["results"].as_array_mut().unwrap().push(root(true));
+    let changes = verdict_changes(&base, &head);
+    let kinds: Vec<_> = changes
+        .iter()
+        .map(|l| l.split(": ").take(2).collect::<Vec<_>>().join(": "))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "REJECT-TO-ACCEPT: both",
+            "REJECT-TO-ACCEPT: loosened",
+            "REJECT-TO-ACCEPT: multi",
+            "REJECT-TO-ACCEPT: root",
+            "REJECT-TO-ACCEPT: short",
+            "accept-to-reject: both",
+            "accept-to-reject: tightened",
+            "changed: recoded",
+            "only one side ran: added",
+            "only one side ran: removed",
+        ]
+    );
+}
+
+/// TEST-T031: the extra arguments land right after `verify`, and a case that
+/// is not a `verify` case or already sets the flag (either spelling) gets none.
+#[test]
+fn verdict_extra_arguments_follow_verify_where_the_case_leaves_the_flag_unset() {
+    let case = |command: serde_json::Value| -> Case {
+        serde_json::from_value(serde_json::json!({"id": "c", "input": "good-pe32.exe",
+            "command": command, "expect": {"exit_code": 0}}))
+        .unwrap()
+    };
+    let extra = Some("--signatures any");
+    let plain = case(serde_json::json!(["verify", "--integrity-only"]));
+    let given = case(serde_json::json!(["verify", "--signatures", "all"]));
+    let inline = case(serde_json::json!(["verify", "--signatures=all"]));
+    let parse = case(serde_json::json!(["parse"]));
+    assert_eq!(extra_verify_args(&plain, extra), ["--signatures", "any"]);
+    assert!(extra_verify_args(&plain, None).is_empty());
+    assert!(extra_verify_args(&given, extra).is_empty());
+    assert!(extra_verify_args(&inline, extra).is_empty());
+    assert!(extra_verify_args(&parse, extra).is_empty());
+    let (dir, prefix) = (Path::new("/t"), Path::new("fixtures"));
+    let added = extra_verify_args(&plain, extra);
+    let args: Vec<String> = argv(&plain, dir, &dir.join("fixtures"), prefix, &added)
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        args[..5],
+        ["rssig", "verify", "--signatures", "any", "--integrity-only"]
+    );
+}
+
+/// TEST-T031: in a verdict run a panicking case becomes that case's verdict,
+/// keeping its message, and a case that runs is returned as it is.
+#[test]
+fn verdict_run_records_a_panicking_case_with_its_message() {
+    let case: Case = serde_json::from_value(serde_json::json!({"id": "c",
+        "input": "good-pe32.exe", "command": ["verify"], "expect": {"exit_code": 0}}))
+    .unwrap();
+    // The panic prints through the default hook; the process hook is left alone.
+    let panicked = run_for_verdict(&case, || panic!("boom"));
+    assert_eq!(panicked.exit_code, PANICKED);
+    assert_eq!(panicked.failures, ["panicked: boom"]);
+    let report = serde_json::json!({"results": [serde_json::to_value(&panicked).unwrap()]});
+    let verdict = verdicts(&report)["c"].clone().unwrap();
+    assert_eq!(verdict.exit_code, u64::from(PANICKED));
+    let ran = run_for_verdict(&case, || CaseResult {
+        id: "c".into(),
+        command: vec![],
+        exit_code: 0,
+        output: Value::Null,
+        stdout: String::new(),
+        stderr: String::new(),
+        failures: vec![],
+    });
+    assert_eq!(ran.exit_code, 0);
+}
+
+/// TEST-T031: outside a verdict run (an ordinary `cargo test`, or `make
+/// coverage`, which sets `RSSIG_SPEC_REPORT`) the extra arguments are ignored;
+/// `execute` takes them only through `case_extra`.
+#[test]
+fn extra_arguments_apply_only_in_a_verdict_run() {
+    let case: Case = serde_json::from_value(serde_json::json!({"id": "c",
+        "input": "good-pe32.exe", "command": ["verify"], "expect": {"exit_code": 0}}))
+    .unwrap();
+    let extra = || Some("--signatures any".to_owned());
+    assert!(case_extra(&case, false, extra()).is_empty());
+    assert_eq!(case_extra(&case, true, extra()), ["--signatures", "any"]);
+    assert!(case_extra(&case, true, None).is_empty());
+    let source = include_str!("spec.rs");
+    let reads = source
+        .matches(&["std::env::var(\"RSSIG_SPEC", "_EXTRA_ARGS\")"].concat())
+        .count();
+    assert_eq!(
+        reads, 1,
+        "RSSIG_SPEC_EXTRA_ARGS is read once, in `execute`, through `case_extra`"
+    );
+    assert!(source.contains(&["case_extra(", "\n        case,\n        verdict_run(),"].concat()));
 }
 
 #[test]
