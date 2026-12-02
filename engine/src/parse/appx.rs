@@ -4,6 +4,8 @@ pub(crate) mod zip;
 use super::{Error, ErrorKind};
 use anyhow::{Context, Result, ensure};
 use base64ct::{Base64, Encoding};
+#[cfg(feature = "fuzzing")]
+pub(crate) use publisher::check_publisher;
 pub(crate) use publisher::{Keywords, publisher_name};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::borrow::Cow;

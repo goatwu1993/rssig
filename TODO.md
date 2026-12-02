@@ -80,7 +80,7 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
-| `APPX` | `APPX-T007` | APPX-T006 fix: Decide whether an AppX manifest Publisher may separate its RDNs with a comma and a space |
+| `APPX` | `APPX-T009` | APPX-T008 fix: Never match a manifest Publisher value to a signer attribute that is not a string |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T034` | TEST-T033 test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases |
@@ -968,10 +968,20 @@ that.
   with producer evidence and aggregate budgets. Keep unsupported external/stub/
   nested bundles explicit; deployment selection and Windows Store acceptance
   are not established by package integrity.
-- [ ] **APPX-T006** fix: Decide whether an AppX manifest Publisher may separate its RDNs with a comma and a space (owner decision).
-  Windows writes and requires `, ` between RDNs; rssig reads RFC 4514 and fails
-  such a Publisher as `invalid_appx`, relic's signed App1 sample among them.
-  Detail in [appx-t006.md](docs/tasks/appx-t006.md). From APPX-T005.
+- [ ] **APPX-T007** fix: Decide whether an AppX manifest Publisher may hold a literal backslash or a newline (owner decision).
+  Microsoft's Publisher pattern reads `\` in a value as a character, and
+  Windows does not quote one, but rssig refuses a backslash anywhere since
+  APPX-T006 (the owner rejected backslash escapes). A value with a newline
+  (LF), or a CR Windows would quote, has no spelling rssig reads
+  (docs/appx.md); relic reads a newline, or a CR in a value it quotes,
+  quoted, and otherwise a CR at an edge unquoted. A signer whose
+  subject holds either cannot match. Reading them accepts more. From APPX-T006.
+- [ ] **APPX-T008** fix: Never match a manifest Publisher value to a signer attribute that is not a string.
+  The Publisher comparison (`engine/src/appx.rs`, `publisher`) writes a signer
+  value it cannot decode as `<ASN.1 type>:<hex>`, so a Publisher value spelled
+  that way (`OID.1.2.3.4=OctetString:6162`) matches it. Treat an undecoded
+  value on either side as a mismatch, with a fixture whose signer holds a
+  non-string attribute. From APPX-T006 review.
 
 ## P3 — Additional capabilities requiring separate design
 

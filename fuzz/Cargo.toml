@@ -14,7 +14,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval"] }
+rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval", "fuzzing"] }
 # The application package, for the default CRL source's URL policy only.
 rssig = { path = "..", default-features = false, features = ["crl-fetch"] }
 sha2 = { version = "0.10", default-features = false }
@@ -109,6 +109,13 @@ bench = false
 [[bin]]
 name = "verify_retrieval"
 path = "fuzz_targets/verify_retrieval.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_appx_publisher"
+path = "fuzz_targets/parse_appx_publisher.rs"
 test = false
 doc = false
 bench = false

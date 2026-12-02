@@ -13644,7 +13644,7 @@
               "format": "appx_authenticode",
               "appx": {
                 "identity": {
-                  "publisher": "OID.2.5.4.97=VATCC-1234,DC=invalid,E=publisher@example.invalid,dnQualifier=rssig qualifier,I=RT,G=rssig given,SN=rssig surname,X21Address=1234567,Phone=555 0100,POBox=rssig box,PostalCode=12345,Description=rssig description,T=rssig title,OU=rssig unit,O=rssig organization,STREET=rssig street,S=rssig state,L=rssig locality,C=CC,SERIALNUMBER=1234,CN=rssig keyword publisher"
+                  "publisher": "OID.2.5.4.97=VATCC-1234, DC=invalid, E=publisher@example.invalid, dnQualifier=rssig qualifier, I=RT, G=rssig given, SN=rssig surname, X21Address=1234567, Phone=555 0100, POBox=rssig box, PostalCode=12345, Description=rssig description, T=rssig title, OU=rssig unit, O=rssig organization, STREET=rssig street, S=rssig state, L=rssig locality, C=CC, SERIALNUMBER=1234, CN=rssig keyword publisher"
                 }
               }
             }
@@ -13705,7 +13705,7 @@
               "format": "appx_authenticode",
               "appx": {
                 "identity": {
-                  "publisher": "OID.2.5.4.97=VATCC-1234,DC=invalid,E=publisher@example.invalid,OID.2.5.4.46=rssig qualifier,I=RT,G=rssig given,SN=rssig surname,OID.2.5.4.24=1234567,OID.2.5.4.20=555 0100,OID.2.5.4.18=rssig box,OID.2.5.4.17=12345,OID.2.5.4.13=rssig description,T=rssig title,OU=rssig unit,O=rssig organization,STREET=rssig street,S=rssig state,L=rssig locality,C=CC,SERIALNUMBER=1234,CN=rssig keyword publisher"
+                  "publisher": "OID.2.5.4.97=VATCC-1234, DC=invalid, E=publisher@example.invalid, OID.2.5.4.46=rssig qualifier, I=RT, G=rssig given, SN=rssig surname, OID.2.5.4.24=1234567, OID.2.5.4.20=555 0100, OID.2.5.4.18=rssig box, OID.2.5.4.17=12345, OID.2.5.4.13=rssig description, T=rssig title, OU=rssig unit, O=rssig organization, STREET=rssig street, S=rssig state, L=rssig locality, C=CC, SERIALNUMBER=1234, CN=rssig keyword publisher"
                 }
               }
             }
@@ -13866,6 +13866,248 @@
     {
       "id": "appx-publisher-oid-keyword",
       "input": "bad-appx-publisher-oid-keyword.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-relic",
+      "input": "good-appx-publisher-relic.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "identity": {
+                  "publisher": "PostalCode=12345, T=rssig title, OU=rssig unit, O=rssig organization, STREET=rssig street, S=rssig state, L=rssig locality, C=CC, SERIALNUMBER=1234, CN=rssig relic publisher"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-quoted",
+      "input": "good-appx-publisher-quoted.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "identity": {
+                  "publisher": "CN=\"rssig \"\"quoted\"\" publisher\", OU=\" rssig unit \", O=\"rssig, Inc.\""
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-quoted-mismatch",
+      "input": "bad-appx-publisher-quoted-mismatch.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "appx_publisher_mismatch",
+                "stage": "appx",
+                "title": "Package publisher mismatch"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-bare-comma",
+      "input": "bad-appx-publisher-bare-comma.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-escape",
+      "input": "bad-appx-publisher-escape.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-multivalued",
+      "input": "bad-appx-publisher-multivalued.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-lowercase",
+      "input": "bad-appx-publisher-lowercase.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-publisher-oid-overflow",
+      "input": "bad-appx-publisher-oid-overflow.msix",
       "command": [
         "verify",
         "--no-system-roots",

@@ -100,6 +100,17 @@ mod crosscheck_active;
 #[doc(hidden)]
 pub const REVOCATION_CROSSCHECK: bool = cfg!(debug_assertions);
 
+/// Reads `publisher` as an MSIX/AppX manifest Publisher under each schema's
+/// keywords and panics if a reading disagrees with the comparison's, or if
+/// what reads holds a backslash or passes 8192 characters. Exists only with the fuzzing-only
+/// `fuzzing` feature, for the `parse_appx_publisher` fuzz target. Not a
+/// supported interface.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub fn fuzz_appx_publisher(publisher: &str) {
+    parse::appx::check_publisher(publisher);
+}
+
 #[cfg(all(feature = "verify-core", feature = "appx"))]
 pub use verify::{verify_appx, verify_parsed_appx};
 #[cfg(all(feature = "verify-core", feature = "msi"))]

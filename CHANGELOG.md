@@ -58,6 +58,19 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
   `verify_with_crl_source` reports every error with the `causes` the CLI
   reports, as `Verifier` does: before, a retrieval configuration error or
   `crl_fetch_aborted` it raised itself had none (CAT-T002, #157).
+- An MSIX/AppX manifest Publisher is read by Microsoft's Identity Publisher
+  grammar instead of RFC 4514. It fails as `invalid_appx` when its RDNs are
+  joined by a bare comma (`CN=a,O=b`), when it has a multi-valued RDN (`+`),
+  a backslash (RFC 4514 escapes included), a `#` hex value, an unquoted value
+  with `+`, `=`, `"`, `<`, `>`, `#`, `;`, a newline or white space at an edge, a
+  quoted value that is empty, holds a line break or needs no quotes
+  (`CN="a"`), or more than 8192 characters, and when a key is not a keyword of its schema
+  (`cn`, `st`, `title`, `postalcode`, `Email`, a bare dotted OID such as
+  `2.5.4.3`). Several of these read before: a bare comma, a multi-valued
+  RDN, RFC 4514 escapes, an unquoted value with `=`, `"`, `<`, `>`, `;`, a
+  later `#` or white space at an edge (read as text), a needlessly quoted
+  value (read with its quotes) and keys such as `cn` or `2.5.4.3`
+  (APPX-T006, #159).
 - An MSIX/AppX manifest Publisher fails as `invalid_appx` when a keyword's
   value is empty or in the `#` hex form (`CN=#0c…`), when a value ends inside
   an escape (`CN=a\`, which read as `CN=a`), and when a Windows 8
@@ -121,6 +134,18 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
   and interim 1xx responses, stay refused; another refused status, in a head
   that parses within the header limits, is reported as `crl_fetch_failed`
   with its `http_status` whatever its framing.
+- An MSIX/AppX manifest Publisher whose `OID.` key has an arc of 2^28 or
+  more (`OID.2.25.4294967295=…`) fails as `invalid_appx` instead of
+  crashing rssig, and an `OID.` arc such as 128 or 16384 is read as spelled
+  instead of as another OID (2.5.4.128 was read as 2.5.4.0) (APPX-T006,
+  #159).
+- An MSIX/AppX manifest Publisher written as Windows writes it verifies: RDNs
+  separated by a comma and a space (`CN=a, O=b`), and values in quotes with
+  `""` for a quote (`O="Contoso, Inc."`). Both failed to verify before: as
+  `invalid_appx`, or, for a single-RDN Publisher whose quoted value holds
+  no comma or `+`, as `appx_publisher_mismatch`, since the quotes were read
+  as part of the value. The comparison with the signer's subject is unchanged (APPX-T006,
+  #159).
 - An MSIX/AppX manifest Publisher may name its attributes by the keywords of
   its schema's Identity Publisher pattern; `S`, `T`, `E`, `G`, `I` and
   `OID.<oid>`, and in a Windows 10 package or bundle `POBox`, `Phone` and

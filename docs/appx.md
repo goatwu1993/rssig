@@ -137,24 +137,59 @@ The report includes Name, Publisher, four-component Version, optional supported
 ProcessorArchitecture, and optional ResourceId. Manifest application/capability semantics and installability
 are not validated.
 
-Publisher DNs are read with the Rust X.509 parser's RFC 4514 reader, after each
-attribute keyword of the manifest schema's Identity Publisher pattern is mapped to
-its OID.
-RDN sequence, all attribute OIDs, and decoded string values must match the signer,
-while recognized ASN.1 string encodings and ordering within an RDN set are
-normalized. Unfamiliar values retain their DER-based comparison. This is
-deliberately strict: alternative DN orderings, case and spacing conventions, and
+Publisher DNs are read by Microsoft's Publisher grammar, with rssig's own
+reader (`engine/src/parse/appx/publisher.rs`), and each attribute keyword of
+the manifest schema's Identity Publisher pattern is mapped to its OID. The RDNs
+are listed last first, as Windows writes them.
+The RDN sequence, all attribute OIDs, and decoded string values must match the
+signer. Every Publisher value is a string, compared with the signer's value
+decoded from any ASN.1 string type rssig recognizes. A multi-valued signer RDN
+never matches, since the grammar cannot spell one. A signer value rssig does
+not decode as a string is compared as the text `<ASN.1 type>:<hex>`, so a
+Publisher value written that way matches it (APPX-T008). This is deliberately strict: alternative DN orderings, case and spacing conventions, and
 arbitrary Windows name-comparison policy are not inferred. Code-signing EKU,
 configured roots, key usage, certificate times, verified timestamps, and revocation
 remain required under the existing verification options. Embedded certificates are
 untrusted candidates.
 
-The keywords and their OIDs (APPX `publisher` rule,
-[appx-decisions.md](appx-decisions.md#candidate-rules)). A Windows 8
+The grammar (APPX `publisher` rule,
+[appx-decisions.md](appx-decisions.md#candidate-rules)). The owner decided in
+APPX-T006 to read Windows' grammar in place of RFC 4514; the refusals beyond
+Microsoft's pattern (Unicode white space at an edge, quoting only where
+Windows quotes, a backslash in any value, the empty quoted value, a newline,
+and a carriage return Windows would quote) were decided without asking, as
+the last bullets below say:
+
+- At most 8192 characters, of RDNs `KEY=VALUE` separated by exactly a comma
+  and one space (`CN=a, O=b`). A bare comma (`CN=a,O=b`), another separator
+  or a multi-valued RDN (`+`) fails as `invalid_appx`.
+- A value is unquoted, of at least one character, none of `,` `+` `=` `"`
+  `<` `>` `#` `;`, a backslash or a newline, and with no white space at
+  either end (any character Unicode calls white space, as Rust's
+  `char::is_whitespace` does); or, only where Windows quotes it (that white
+  space or one of those characters), `"`-quoted, with `""` for a quote inside it
+  (`O="Contoso, Inc."`, `CN="William ""Bill"" Smith"`), of at least one
+  character and no backslash or line break (the pattern's `".*"`, where an
+  XML Schema `.` matches no line break). There are no backslash escapes and no `#` hex
+  values.
+- A key is one of the schema's keywords, matched exactly with case, or
+  `OID.` and a dotted OID in its canonical spelling that none of the
+  schema's keywords names, within the limits of the RustCrypto `const-oid`
+  type rssig reads it into: three arcs or more, the first at most 2 and the
+  second at most 39, every later arc below 2^28, and an encoding of at most
+  39 bytes. This rejects more than the pattern, whose arcs are unbounded: a
+  UUID OID under `2.25` fails, and so does a two-arc OID. rssig encodes the
+  OID itself, since `const-oid`'s own string parser overflows on an arc past
+  32 bits, encodes arcs from 2^28 up that it then panics printing, and
+  encodes an arc of 128 as 0. Any other key fails: a lowercase or other name
+  (`cn`, `st`, `title`, `postalcode`, `Email`), a bare dotted OID
+  (`2.5.4.3`), and `OID.2.5.4.3`.
+
+The keywords and their OIDs. A Windows 8
 (`http://schemas.microsoft.com/appx/2010/manifest`) package manifest reads the
-left column's keywords and fails on the right column's, even where the RFC 4514
-reader knows the name, so it spells those attributes `OID.<oid>`; a Windows 10
-foundation package manifest and a bundle manifest read both columns:
+left column's keywords and fails on the right column's, so it spells those
+attributes `OID.<oid>`; a Windows 10 foundation package manifest and a bundle
+manifest read both columns:
 
 | Windows 8 keyword | OID | Bundle schema only | OID |
 |---|---|---|---|
@@ -174,18 +209,36 @@ foundation package manifest and a bundle manifest read both columns:
 | `SERIALNUMBER` | 2.5.4.5 | | |
 | `OID.<oid>` | the dotted OID | | |
 
-- The keywords are those of the Publisher pattern in "Identity (Bundle
-  schema)", https://learn.microsoft.com/en-us/uwp/schemas/bundlemanifestschema/element-identity
+- The grammar and the keywords are those of the Publisher pattern in
+  "Identity (Bundle schema)",
+  https://learn.microsoft.com/en-us/uwp/schemas/bundlemanifestschema/element-identity
   (updated 2021-05-14, read 2026-12-02): "A string between 1 and 8192
   characters in length that fits the regular expression of a distinguished
-  name: "(CN|L|O|OU|E|C|S|STREET|T|G|I|SN|DC|SERIALNUMBER|Description|PostalCode|POBox|Phone|X21Address|dnQualifier|(OID\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+))=(([^,+="<>#;])+|".*")(, […])*"" (the repeated group elided here).
+  name : "(CN|L|O|OU|E|C|S|STREET|T|G|I|SN|DC|SERIALNUMBER|Description|PostalCode|POBox|Phone|X21Address|dnQualifier|(OID\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+))=(([^,+="<>#;])+|".*")(, ((CN|L|O|OU|E|C|S|STREET|T|G|I|SN|DC|SERIALNUMBER|Description|PostalCode|POBox|Phone|X21Address|dnQualifier|(OID\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+))=(([^,+="<>#;])+|".*")))*".
+  Further, semantic validation ensures that the string is compliant with
+  CertNameToStr Windows API implementation of X.500 rules."
   "Identity (Windows 8 package schema)",
   https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/appxmanifestschema/element-identity
   (updated 2021-09-20, read 2026-12-02), has the same pattern without the last
-  six keywords and says: "The **Publisher** attribute is validated against the
-  subject name of the signing certificate when signed packages are opened. If
-  the **Publisher** attribute doesn't exactly match the subject name, the
-  package is invalid."
+  six keywords and gives the rules it is written by: "The **Publisher**
+  attribute is validated against the subject name of the signing certificate
+  when signed packages are opened. If the **Publisher** attribute doesn't
+  exactly match the subject name, the package is invalid." "Object
+  identifiers (OIDs) with X.500 key names must use the X.500 key name (for
+  example, CN, not 2.5.4.3)." "OIDs without X.500 key names are identified
+  with the "OID." prefix (for example, OID.2.5.4.34)." "Multiple relative
+  distinguished name (RDN) entries are separated by a comma followed by a
+  space (for example, CN=JohnSmith, O=Contoso)." "The RDN value has quotes
+  around it only if it contains leading or trailing white space or one of the
+  following characters (for example, CN=" JohnSmith", O="C++ Inc."):", a
+  list of comma, plus sign, equal sign, inch mark, "Backslash followed by the
+  letter n (\n)", less than sign, greater than sign, number sign and
+  semicolon. "If the RDN value contains an inch mark, the inch mark must have
+  double quotes ("") in addition to being enclosed in quotes (for example,
+  CN="William ""Bill"" Smith")." "Multivalued RDN are not allowed (for
+  example, CN=JohnSmith + O=Contoso)."
+- The pattern's quoted alternative is `".*"`; rssig reads it by the quoting
+  rule above, so a quoted value ends at the first `"` that is not doubled.
 - The OIDs of `CN`, `L`, `O`, `OU`, `E`, `C`, `S`, `STREET`, `T`, `G`, `I`,
   `SN` and `DC` are the X.500 key table of "CertStrToNameA function
   (wincrypt.h)",
@@ -199,28 +252,30 @@ foundation package manifest and a bundle manifest read both columns:
   updated 2024-02-22, lists as `szOID_X21_ADDRESS`, "Numeric string.
   Telecommunications addressing attribute."). relic 02c54d58
   `lib/x509tools/names.go:79-85` maps `SERIALNUMBER`, `Description`,
-  `PostalCode`, `POBox` and `Phone` to the same OIDs. jsign 7.6 (cf5d2ce)
-  `jsign-core/src/main/java/net/jsign/appx/APPXFile.java:169-185` checks the
-  Publisher when signing by reading it with Bouncy Castle's `X500Name` after
-  rewriting `S=` to `ST=`, the same for every manifest kind, and has no
-  keyword table of its own; osslsigncode 04c9aa7e (`appx.c`) does not read
-  the Publisher. Neither settles an OID or the Windows 10 list.
-- Keywords are matched exactly, as the schema's pattern spells them. A key that
-  is not one of them is read as before: an OID or attribute name the RFC 4514
-  reader knows, matched without regard to case (`cn`, `2.5.4.3`, `Email`), or an
-  error. The exception is a bundle-only keyword in a Windows 8 manifest, which
-  fails even where the RFC 4514 reader knows the name (`PostalCode`). `OID.` takes a dotted OID in its canonical spelling that none of the
-  schema's keywords names: the Windows 8 page says "Object identifiers (OIDs)
-  with X.500 key names must use the X.500 key name (for example, CN, not
-  2.5.4.3)", so `OID.2.5.4.3` fails, while a Windows 8 manifest spells
-  telephoneNumber `OID.2.5.4.20`. A keyword's value may be neither empty,
-  which the pattern's `+` excludes, nor the RFC 4514 `#` hex form, which its
-  `[^,+="<>#;]` excludes. No value, under any key, may end inside an
-  escape (`\` alone or with one hex digit): the RFC 4514 reader would drop it,
-  so `CN=a\` would match a subject `CN=a` that Windows, which compares the
-  Publisher "exactly", would not; under a key that
-  is not a keyword (`cn=`, `2.5.4.3=`) a leading `#` is still read as hex DER
-  (APPX-T006).
+  `PostalCode`, `POBox` and `Phone` to the same OIDs. jsign and
+  osslsigncode have no keyword table of their own (below), so neither
+  settles an OID or the Windows 10 list.
+- relic 02c54d58 reads the Publisher the same way in the main: it formats
+  the signer's subject in Microsoft's style and compares the string with the
+  Publisher exactly (`lib/signappx/manifest.go:73-76`), joining RDNs, last
+  first, with `, ` (`lib/x509tools/names.go:107-115`) and quoting a value
+  with `""` for a quote (`lib/x509tools/names.go:163-177`). It departs from
+  the Windows 8 page in details, and rssig follows Microsoft there, so it
+  refuses some spellings relic writes and accepts: relic also quotes a value
+  with `'` (`O="O'Reilly Media"`, which rssig refuses as quoted where Windows
+  would not quote), treats only an ASCII space at an edge as white space
+  (so it writes `CN=a\r` unquoted, which rssig refuses), names userId `UID`
+  (`lib/x509tools/names.go:80`), which is not a keyword of the pattern, and
+  joins a multi-valued RDN with ` + `; and it writes an empty value as
+  `""`, which rssig refuses as empty. jsign
+  7.6 (cf5d2ce) `jsign-core/src/main/java/net/jsign/appx/APPXFile.java:169-185`
+  reads the Publisher when signing with Bouncy Castle's `X500Name`, after
+  rewriting `S=` to `ST=`, the same for every manifest kind; `X500Name` reads
+  RFC 4514 and Windows' form alike, so it accepts more than rssig: a bare comma,
+  escapes, `+` and lowercase names. rssig departs from jsign because
+  Microsoft documents the one grammar, and relic, the other reference that
+  checks the Publisher, keeps to its separators and quoting. osslsigncode 04c9aa7e (`appx.c`) does
+  not check the Publisher.
 - Microsoft documents no pattern for the Windows 10 foundation schema: "Identity",
   https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-identity
   (updated 2026-06-17, read 2026-12-02), names its type only, as
@@ -229,17 +284,36 @@ foundation package manifest and a bundle manifest read both columns:
   the Publisher of relic 02c54d58 `functest/packages/App1_1.0.3.0_x64.appx`,
   a Visual Studio-built Windows 10 package (its manifest declares
   `http://schemas.microsoft.com/developer/appx/2015/build`).
-- This departs from Windows, which the same Windows 8 page describes as
-  stricter in spelling and looser in form: Windows separates RDNs with a comma
-  followed by a space, quotes values instead of escaping them, forbids
-  multi-valued RDNs and requires the key name where one exists. rssig reads
-  RFC 4514 separators and escapes, and a bare dotted OID such as `2.5.4.3=`,
-  so a Publisher that separates its RDNs with `, ` fails as `invalid_appx`
-  (whether to read it is APPX-T006). Of the characters the pattern's
-  `[^,+="<>#;]` excludes from an unquoted value, rssig refuses only a leading
-  `#` under a keyword, which turns the value into raw DER; `=`, `"`, `<`, `>`, `;` and a later
-  `#` are read as value text, compared with the signer's decoded value, so they
-  match only a subject that carries them (also part of APPX-T006).
+- This departs from the pattern, and rejects more than it, where the
+  pattern admits a value Windows does not write or the owner's answer
+  rejects. A backslash, which the pattern reads as a character, is refused
+  anywhere, so no RFC 4514 escape is ever read (whether a literal backslash
+  may be read is APPX-T007). An empty quoted value (`""`) fails, as
+  APPX-T005 refuses an empty one. White space at either end of an unquoted
+  value, or a newline in one, fails, because Windows quotes it; Microsoft
+  does not say which characters are white space, so rssig takes Unicode's,
+  the widest reading: a value that ends in a no-break space fails unquoted,
+  and reads quoted (`CN="a\u{a0}"`), even if Windows would write it
+  unquoted, as relic, which takes only an ASCII space, does. A quoted value that Windows
+  would not quote (`CN="a"`) fails, because Windows quotes "only if" it must
+  and compares the Publisher "exactly", and relic compares the strings
+  exactly; so each name has one spelling. `OID.` for an OID a keyword names
+  fails, as the Windows 8 page says.
+- A value that holds a newline (LF), or a carriage return (CR) in a value
+  Windows quotes (one with white space at an edge or one of the characters
+  it quotes, as `a\r` or `a,b\rc`), has no spelling rssig reads: Windows quotes it, and a quoted value may hold no line break.
+  rssig takes the Windows 8 page's "Backslash followed by the letter n (\n)"
+  to mean the newline character, the C escape it is written as; read
+  literally it names a backslash, which rssig refuses in any value, so
+  under either reading rssig rejects at least what Windows does. Microsoft's
+  pages conflict here: the Windows 8 page says Windows quotes a value with
+  "\n", and the pattern's quoted `".*"` admits no line break, while its
+  unquoted `[^,+="<>#;]` does. relic 02c54d58 quotes a value with a newline,
+  and a value with a CR when one of the characters it quotes or an ASCII
+  space at an edge makes it quote the value, and compares it
+  (`lib/x509tools/names.go:163-177`); otherwise it writes a CR at an edge
+  unquoted. jsign reads any spelling. rssig refuses them all, which
+  rejects more than every reference; whether to read them is APPX-T007.
 
 An optional CodeIntegrity catalog is authenticated as package content through
 `AXPC`/`AXCI`, but its own catalog signature, membership, and Windows code-integrity

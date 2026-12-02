@@ -286,7 +286,92 @@ fn keyword_publisher(variant: &str) -> String {
             }
         })
         .collect::<Vec<_>>()
-        .join(",")
+        .join(", ")
+}
+/// An attribute of a signer subject: its OID, ASN.1 string tag and value.
+type Attribute = (&'static str, u8, &'static str);
+/// The subject of relic 02c54d58's sample `functest/packages/App1_1.0.3.0_x64.appx`
+/// (not committed), with rssig's values: its attributes in its order, each in
+/// the string type its signer carries it in. In subject (DER) order.
+const RELIC_SUBJECT: &[&[Attribute]] = &[
+    &[("2.5.4.3", 0x0c, "rssig relic publisher")],
+    &[("2.5.4.5", 0x13, "1234")],
+    &[("2.5.4.6", 0x13, "CC")],
+    &[("2.5.4.7", 0x0c, "rssig locality")],
+    &[("2.5.4.8", 0x0c, "rssig state")],
+    &[("2.5.4.9", 0x0c, "rssig street")],
+    &[("2.5.4.10", 0x0c, "rssig organization")],
+    &[("2.5.4.11", 0x0c, "rssig unit")],
+    &[("2.5.4.12", 0x0c, "rssig title")],
+    &[("2.5.4.17", 0x0c, "12345")],
+];
+/// A subject whose values Windows quotes: one with `, `, one with leading and
+/// trailing spaces, and one with `"`. In subject (DER) order.
+const QUOTED_SUBJECT: &[&[Attribute]] = &[
+    &[("2.5.4.10", 0x0c, "rssig, Inc.")],
+    &[("2.5.4.11", 0x0c, " rssig unit ")],
+    &[("2.5.4.3", 0x0c, "rssig \"quoted\" publisher")],
+];
+/// A subject with one multi-valued RDN, which Microsoft's Publisher grammar
+/// cannot spell.
+const MULTIVALUED_SUBJECT: &[&[Attribute]] = &[&[
+    ("2.5.4.3", 0x0c, "rssig multi publisher"),
+    ("2.5.4.10", 0x0c, "rssig organization"),
+]];
+/// The Publisher Windows writes for `rdns`, as the Windows 8 package schema's
+/// Identity page describes it, and as relic 02c54d58 formats it for these
+/// values (`lib/x509tools/names.go:107-115,163-177`; relic also quotes `'`
+/// and takes only a space as edge white space): the RDNs last first, joined by
+/// a comma and a space, each value quoted, with `""` for a quote, when it
+/// has leading or trailing white space or one of `,+="<>#;` or a newline.
+/// Single-valued RDNs and the keywords of [`PUBLISHER_KEYWORDS`] only.
+fn windows_publisher(rdns: &[&[Attribute]]) -> String {
+    rdns.iter()
+        .rev()
+        .map(|rdn| {
+            let [(oid, _, value)] = rdn else {
+                panic!("multi-valued RDN")
+            };
+            let (keyword, ..) = PUBLISHER_KEYWORDS
+                .iter()
+                .find(|(_, o, ..)| o == oid)
+                .unwrap();
+            let quote = value.starts_with(char::is_whitespace)
+                || value.ends_with(char::is_whitespace)
+                || value.contains([',', '+', '=', '"', '\n', '<', '>', '#', ';']);
+            if quote {
+                format!("{keyword}=\"{}\"", value.replace('"', "\"\""))
+            } else {
+                format!("{keyword}={value}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+/// The test publisher's key under `rdns`, issued by the test root as
+/// certificate `serial`. Each RDN's attributes are sorted as DER sorts a SET
+/// OF.
+fn subject_identity(serial: u32, rdns: &[&[Attribute]]) -> Identity {
+    let id = identity();
+    let subject = seq(&rdns
+        .iter()
+        .map(|rdn| {
+            let mut set: Vec<Vec<u8>> = rdn
+                .iter()
+                .map(|(dotted, tag, value)| {
+                    seq(&[
+                        ::der::asn1::ObjectIdentifier::new_unwrap(dotted)
+                            .to_der()
+                            .unwrap(),
+                        tlv(*tag, value.as_bytes()),
+                    ])
+                })
+                .collect();
+            set.sort();
+            tlv(0x31, &set.concat())
+        })
+        .collect::<Vec<_>>());
+    leaf_identity(id, serial, &subject)
 }
 /// The test publisher's key under a subject holding every
 /// [`PUBLISHER_KEYWORDS`] attribute, issued by the test root.
@@ -308,39 +393,90 @@ fn keyword_identity() -> &'static Identity {
                 )
             })
             .collect::<Vec<_>>());
-        let validity = Validity {
-            not_before: tm(NOW - 10000),
-            not_after: tm(NOW + 10000),
-        };
-        let mut builder = CertificateBuilder::new(
-            Profile::Leaf {
-                issuer: id.root.tbs_certificate.subject.clone(),
-                enable_key_agreement: false,
-                enable_key_encipherment: false,
-            },
-            SerialNumber::from(70u32),
-            validity,
-            <Name as ::der::Decode>::from_der(&subject).unwrap(),
-            id.cert.tbs_certificate.subject_public_key_info.clone(),
-            &id.root_key,
-        )
-        .unwrap();
-        builder
-            .add_extension(&ExtendedKeyUsage(vec![
-                ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
-            ]))
-            .unwrap();
-        Identity {
-            key: id.key.clone(),
-            cert: builder.build::<p256::ecdsa::DerSignature>().unwrap(),
-            root_key: id.root_key.clone(),
-            root: id.root.clone(),
-        }
+        leaf_identity(id, 70, &subject)
     })
+}
+/// The test publisher's key and root under the DER `subject`, as leaf
+/// certificate `serial` with the code-signing EKU.
+fn leaf_identity(id: &Identity, serial: u32, subject: &[u8]) -> Identity {
+    let validity = Validity {
+        not_before: tm(NOW - 10000),
+        not_after: tm(NOW + 10000),
+    };
+    let mut builder = CertificateBuilder::new(
+        Profile::Leaf {
+            issuer: id.root.tbs_certificate.subject.clone(),
+            enable_key_agreement: false,
+            enable_key_encipherment: false,
+        },
+        SerialNumber::from(serial),
+        validity,
+        <Name as ::der::Decode>::from_der(subject).unwrap(),
+        id.cert.tbs_certificate.subject_public_key_info.clone(),
+        &id.root_key,
+    )
+    .unwrap();
+    builder
+        .add_extension(&ExtendedKeyUsage(vec![
+            ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
+        ]))
+        .unwrap();
+    Identity {
+        key: id.key.clone(),
+        cert: builder.build::<p256::ecdsa::DerSignature>().unwrap(),
+        root_key: id.root_key.clone(),
+        root: id.root.clone(),
+    }
+}
+/// The manifest Publisher and its signer for the `publisher-` faults that
+/// read a Publisher in Microsoft's grammar or one it forbids
+/// (APPX `publisher` rule), the signer `None` for the test publisher. `None`
+/// for any other fault.
+fn grammar_publisher(fault: &str) -> Option<(String, Option<Identity>)> {
+    let relic = || Some(subject_identity(71, RELIC_SUBJECT));
+    let quoted = || Some(subject_identity(72, QUOTED_SUBJECT));
+    Some(match fault {
+        "publisher-relic" => (windows_publisher(RELIC_SUBJECT), relic()),
+        // As `publisher-relic`, but joined by a bare comma.
+        "publisher-bare-comma" => (windows_publisher(RELIC_SUBJECT).replace(", ", ","), relic()),
+        "publisher-quoted" => (windows_publisher(QUOTED_SUBJECT), quoted()),
+        "publisher-quoted-mismatch" => (
+            windows_publisher(QUOTED_SUBJECT).replace("rssig, Inc.", "rssig, Ltd."),
+            quoted(),
+        ),
+        // The quoted subject in RFC 4514 escapes, as x509-cert reads it.
+        "publisher-escape" => (
+            "CN=rssig \\\"quoted\\\" publisher,OU=\\ rssig unit\\ ,O=rssig\\, Inc.".into(),
+            quoted(),
+        ),
+        "publisher-multivalued" => (
+            "CN=rssig multi publisher+O=rssig organization".into(),
+            Some(subject_identity(73, MULTIVALUED_SUBJECT)),
+        ),
+        "publisher-lowercase" => ("cn=rssig test publisher".into(), None),
+        // An `OID.` arc `const-oid` encodes but cannot read back.
+        "publisher-oid-overflow" => (
+            "OID.2.25.4294967295=rssig, CN=rssig test publisher".into(),
+            None,
+        ),
+        _ => return None,
+    })
+}
+/// `s` as XML attribute text.
+fn xml_attribute(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('"', "&quot;")
+        .replace('\t', "&#9;")
+        .replace('\n', "&#10;")
+        .replace('\r', "&#13;")
 }
 fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     let keywords;
-    let publisher = if fault == "publisher" {
+    let publisher = if let Some((publisher, _)) = grammar_publisher(fault) {
+        keywords = publisher;
+        &keywords
+    } else if fault == "publisher" {
         "CN=other publisher"
     } else if fault == "external" {
         "CN=rssig independent MSI test signer"
@@ -356,7 +492,7 @@ fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     } else if fault == "publisher-oid-keyword" {
         "OID.2.5.4.3=rssig test publisher"
     } else if fault == "publisher-trailing-escape" {
-        // An unfinished escape, which x509-cert's reader drops.
+        // An unfinished RFC 4514 escape, which such a reader drops.
         "CN=rssig test publisher\\"
     } else {
         "CN=rssig test publisher"
@@ -376,7 +512,7 @@ fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
         ),
         part(
             MANIFEST,
-            manifest(publisher)
+            manifest(&xml_attribute(publisher))
                 .replace(
                     "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
                     if fault.contains("-2010") {
@@ -516,7 +652,10 @@ fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
         let pe = pe::Pe::parse(&b).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
     } else {
-        let id = if fault.starts_with("publisher-keyword") {
+        let grammar = grammar_publisher(fault).and_then(|(_, id)| id);
+        let id = if let Some(id) = &grammar {
+            id
+        } else if fault.starts_with("publisher-keyword") {
             keyword_identity()
         } else {
             identity()
@@ -670,7 +809,8 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         p.push(part(name, &second, false));
     }
     let mut manifest = format!(
-        "<Bundle xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\" SchemaVersion=\"1.0\"><Identity Name=\"rssig.test\" Publisher=\"{publisher}\" Version=\"1.0.0.0\"/><Packages>{entries}</Packages></Bundle>"
+        "<Bundle xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\" SchemaVersion=\"1.0\"><Identity Name=\"rssig.test\" Publisher=\"{}\" Version=\"1.0.0.0\"/><Packages>{entries}</Packages></Bundle>",
+        xml_attribute(publisher)
     );
     if fault == "namespace" {
         manifest = manifest.replace("appx/2013/bundle", "appx/2099/bundle");
@@ -853,6 +993,8 @@ pub(super) fn write(out: &mut Generated) {
         "countersignature",
         "publisher-keywords",
         "publisher-keywords-2010",
+        "publisher-relic",
+        "publisher-quoted",
     ] {
         out.put(
             format!("good-appx-{fault}.msix"),
@@ -868,6 +1010,12 @@ pub(super) fn write(out: &mut Generated) {
         "publisher-hex",
         "publisher-oid-keyword",
         "publisher-trailing-escape",
+        "publisher-quoted-mismatch",
+        "publisher-bare-comma",
+        "publisher-escape",
+        "publisher-multivalued",
+        "publisher-lowercase",
+        "publisher-oid-overflow",
         "block-hash",
         "compressed-size",
         "block-missing",
@@ -920,4 +1068,64 @@ pub(super) fn write(out: &mut Generated) {
 #[ignore = "explicit fixture maintenance; review binaries and update manifest"]
 fn regenerate_appx_fixtures() {
     regenerate("appx_fixtures::write");
+}
+
+/// Each RDN of `name` as sorted (OID, decoded value) pairs, as the Publisher
+/// comparison reads it.
+fn canonical_name(name: &Name) -> Vec<Vec<(String, Option<String>)>> {
+    crate::domain::DistinguishedName::parse(name)
+        .rdns
+        .into_iter()
+        .map(|rdn| {
+            let mut v: Vec<_> = rdn.into_iter().map(|a| (a.oid, a.value)).collect();
+            v.sort();
+            v
+        })
+        .collect()
+}
+
+/// The `publisher-` grammar faults rest on their Publisher naming the
+/// signer's subject: the accepted ones as rssig reads them, and the refused
+/// ones in a spelling another reader takes for that subject (RFC 4514 for the
+/// escapes, the multi-valued RDN and the lowercase key, Windows' separator
+/// restored for the bare comma), so only the spelling is refused.
+#[test]
+fn grammar_publishers_spell_their_signers() {
+    use crate::parse::appx::{Keywords, publisher_name};
+    let subject = |fault: &str| {
+        let (publisher, id) = grammar_publisher(fault).unwrap();
+        let id = id.as_ref().unwrap_or_else(|| identity());
+        (publisher, canonical_name(&id.cert.tbs_certificate.subject))
+    };
+    for fault in ["publisher-relic", "publisher-quoted"] {
+        let (publisher, signer) = subject(fault);
+        let read = publisher_name(&publisher, Keywords::Extended).unwrap();
+        assert_eq!(canonical_name(&read), signer, "{fault}");
+    }
+    for fault in [
+        "publisher-escape",
+        "publisher-multivalued",
+        "publisher-lowercase",
+    ] {
+        let (publisher, signer) = subject(fault);
+        let read = Name::from_str(&publisher).unwrap();
+        assert_eq!(canonical_name(&read), signer, "{fault}");
+    }
+    let (publisher, signer) = subject("publisher-bare-comma");
+    let read = publisher_name(&publisher.replace(',', ", "), Keywords::Extended).unwrap();
+    assert_eq!(canonical_name(&read), signer);
+    let (publisher, signer) = subject("publisher-quoted-mismatch");
+    let read = publisher_name(&publisher, Keywords::Extended).unwrap();
+    assert_ne!(canonical_name(&read), signer);
+}
+
+/// A Publisher written into a manifest reads back as itself: XML attribute
+/// normalization would turn a literal tab or line break into a space.
+#[test]
+fn xml_attribute_round_trips() {
+    for s in ["a\tb\nc\rd", "a&b<c\"d>e", "CN=\"a, b\""] {
+        let xml = format!("<a b=\"{}\"/>", xml_attribute(s));
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        assert_eq!(doc.root_element().attribute("b"), Some(s), "{s:?}");
+    }
 }

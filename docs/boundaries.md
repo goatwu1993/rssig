@@ -51,7 +51,10 @@ RDP detached CMS over selected settings is supported; `rdp` JSON reports signed 
 unsigned settings explicitly. See `docs/rdp.md` for canonicalization and trust limits.
 MSIX/AppX package and bundle embedded signatures, package components, block maps,
 Publisher binding, and embedded package verification are supported; see `docs/appx.md`
-for ZIP/compression and bundle limits. Flat/external, stub, and nested bundles are
+for ZIP/compression and bundle limits. A manifest Publisher is read by Microsoft's
+Identity Publisher grammar only (`, ` separators, `"`-quoted values, schema keywords),
+not RFC 4514. A Publisher value may not hold a backslash or a newline (LF), nor
+a carriage return if Windows would quote the value (APPX-T007). Flat/external, stub, and nested bundles are
 unsupported. Embedded CodeIntegrity catalogs are package-hashed but not independently
 signature-verified; JSON must report this explicitly.
 `verify` detects formats; `verify_pe`, `verify_msi`, `verify_cab`, `verify_navx`, `verify_powershell`, `verify_powershell_xml`, `verify_rdp`, `verify_appx`, and `verify_wsh` select formats explicitly (WSH detects its comment style).
