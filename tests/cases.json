@@ -6483,6 +6483,134 @@
       }
     },
     {
+      "id": "cab-unsigned-folder-reserve",
+      "input": "unsigned-cab-folder-reserve.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cab",
+                "title": "Missing embedded signature",
+                "message": "CAB has no signature reserve",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-zero-reserve-sizes",
+      "input": "unsigned-cab-zero-reserve-sizes.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cab",
+                "title": "Missing embedded signature",
+                "message": "CAB has no signature reserve",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-folder-reserve-trailing",
+      "input": "bad-cab-folder-reserve-trailing.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "trailing data after unsigned CAB",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-reserve-sizes-outside",
+      "input": "bad-cab-reserve-sizes-outside.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "CAB reserve sizes lie outside cbCabinet",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "powershell-trusted",
       "input": "good-powershell.ps1",
       "command": [
@@ -22767,6 +22895,62 @@
         "stderr": ""
       },
       "input": "unsigned.exe"
+    },
+    {
+      "id": "parse-cab-unsigned-folder-reserve",
+      "command": [
+        "parse",
+        "--format",
+        "cab"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cab",
+                "message": "CAB has no signature reserve"
+              }
+            }
+          ]
+        },
+        "stderr": ""
+      },
+      "input": "unsigned-cab-folder-reserve.cab"
+    },
+    {
+      "id": "parse-cab-unsigned-zero-reserve-sizes",
+      "command": [
+        "parse",
+        "--format",
+        "cab"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cab",
+                "message": "CAB has no signature reserve"
+              }
+            }
+          ]
+        },
+        "stderr": ""
+      },
+      "input": "unsigned-cab-zero-reserve-sizes.cab"
     },
     {
       "id": "parse-mixed-inputs",

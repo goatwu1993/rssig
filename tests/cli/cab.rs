@@ -669,6 +669,147 @@ fn cab_no_reserve_trailing_fixture_only_appends_one_byte() {
 }
 
 #[test]
+fn cab_unsigned_folder_reserve() {
+    let output = run_fixture("unsigned-cab-folder-reserve.cab", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "unsigned",
+        "Missing embedded signature",
+        Some("cab"),
+        Some("CAB has no signature reserve"),
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["details"],
+        serde_json::json!({})
+    );
+}
+
+#[test]
+fn cab_unsigned_zero_reserve_sizes() {
+    let output = run_fixture("unsigned-cab-zero-reserve-sizes.cab", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "unsigned",
+        "Missing embedded signature",
+        Some("cab"),
+        Some("CAB has no signature reserve"),
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["details"],
+        serde_json::json!({})
+    );
+}
+
+/// The zero-sizes fixture is the no-reserve one with the reserve flag and
+/// four zero reserve-size bytes inserted, and offsets moved to match.
+#[test]
+fn cab_zero_reserve_sizes_fixture_differs_from_no_reserve_only_by_the_sizes() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+    let no_reserve = read("unsigned-cab-no-reserve.cab");
+    let zero = read("unsigned-cab-zero-reserve-sizes.cab");
+    assert_eq!(zero.len(), 78);
+    assert_eq!(&zero[30..32], &4u16.to_le_bytes(), "cfhdrRESERVE_PRESENT");
+    assert_eq!(&zero[36..40], &[0; 4], "cbCFHeader, cbCFFolder, cbCFData");
+    assert_eq!(&zero[8..12], &78u32.to_le_bytes(), "cbCabinet");
+    assert_eq!(&zero[16..20], &48u32.to_le_bytes(), "coffFiles");
+    assert_eq!(&zero[40..44], &66u32.to_le_bytes(), "coffCabStart");
+    let mut expected = no_reserve.clone();
+    expected[8..12].copy_from_slice(&zero[8..12]);
+    expected[16..20].copy_from_slice(&zero[16..20]);
+    expected[30..32].copy_from_slice(&zero[30..32]);
+    expected[36..40].copy_from_slice(&zero[40..44]);
+    let mut stripped = zero.clone();
+    stripped.drain(36..40);
+    assert_eq!(stripped, expected);
+}
+
+#[test]
+fn cab_reserve_sizes_outside_cabinet() {
+    let output = run_fixture("bad-cab-reserve-sizes-outside.cab", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_cab",
+        "Invalid CAB container",
+        Some("cab"),
+        Some("CAB reserve sizes lie outside cbCabinet"),
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["details"],
+        serde_json::json!({})
+    );
+}
+
+/// The bad fixture is the folder-reserve one cut at byte 38, with cbCabinet
+/// set to match, so cbCFHeader (zero) is inside it but cbCFFolder and
+/// cbCFData are not.
+#[test]
+fn cab_reserve_sizes_outside_fixture_cuts_the_folder_reserve_one() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+    let mut expected = read("unsigned-cab-folder-reserve.cab");
+    expected.truncate(38);
+    expected[8..12].copy_from_slice(&38u32.to_le_bytes());
+    let bad = read("bad-cab-reserve-sizes-outside.cab");
+    assert_eq!(&bad[36..38], &[0, 0], "cbCFHeader");
+    assert_eq!(bad, expected);
+}
+
+#[test]
+fn cab_folder_reserve_trailing() {
+    let output = run_fixture("bad-cab-folder-reserve-trailing.cab", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_cab",
+        "Invalid CAB container",
+        Some("cab"),
+        Some("trailing data after unsigned CAB"),
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["details"],
+        serde_json::json!({})
+    );
+}
+
+/// The folder-reserve fixture is the no-reserve one with only the reserve
+/// sizes (cbCFHeader = 0, cbCFFolder = 4, cbCFData = 0) and a
+/// four-byte per-folder reserve inserted, and offsets moved to match; its
+/// bad counterpart only appends one byte.
+#[test]
+fn cab_folder_reserve_fixtures_differ_from_no_reserve_only_by_the_folder_reserve() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+    let no_reserve = read("unsigned-cab-no-reserve.cab");
+    let mut folder = read("unsigned-cab-folder-reserve.cab");
+    assert_eq!(folder.len(), 82);
+    assert_eq!(&folder[30..32], &4u16.to_le_bytes(), "cfhdrRESERVE_PRESENT");
+    assert_eq!(
+        &folder[36..40],
+        &[0, 0, 4, 0],
+        "cbCFHeader, cbCFFolder, cbCFData"
+    );
+    assert_eq!(&folder[48..52], &[0; 4], "per-folder reserve");
+    assert_eq!(&folder[8..12], &82u32.to_le_bytes(), "cbCabinet");
+    assert_eq!(&folder[16..20], &52u32.to_le_bytes(), "coffFiles");
+    assert_eq!(&folder[40..44], &70u32.to_le_bytes(), "coffCabStart");
+    let mut expected = no_reserve.clone();
+    expected[8..12].copy_from_slice(&folder[8..12]);
+    expected[16..20].copy_from_slice(&folder[16..20]);
+    expected[30..32].copy_from_slice(&folder[30..32]);
+    expected[36..40].copy_from_slice(&folder[40..44]);
+    let mut stripped = folder.clone();
+    stripped.drain(48..52);
+    stripped.drain(36..40);
+    assert_eq!(stripped, expected);
+    folder.push(0);
+    assert_eq!(folder, read("bad-cab-folder-reserve-trailing.cab"));
+}
+
+#[test]
 fn cab_framing_failure_precedes_digest_failure() {
     let output = run_fixture("bad-cab-framing-and-digest.cab", super::support::TRUSTED);
     expect_failure(

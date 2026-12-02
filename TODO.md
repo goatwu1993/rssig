@@ -75,7 +75,7 @@ that.
 | `INSPECT` | `INSPECT-T003` | INSPECT-T002 fix: Omit absent parse-report values instead of writing `null` |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
-| `CAB` | `CAB-T003` | CAB-T002 test: Expand CAB envelope interoperability |
+| `CAB` | `CAB-T006` | CAB-T005 fix: Check an unsigned CAB's folder, file and data tables before reporting it unsigned |
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
@@ -863,7 +863,23 @@ that.
 - [ ] **CAB-T002** test: Expand CAB envelope interoperability. Add independent
   reserve/padding/hash-range cases. Consider CAB layouts with unambiguous
   hashing rules and producer evidence; multipart handling needs a separate
-  design.
+  design. Include jsign's signature of a per-folder-reserve cabinet (a 20-byte
+  header reserve beside a nonempty `cbCFFolder`), which is `invalid_cab` today;
+  verifying it would accept what rssig rejects, so it is an owner question.
+- [ ] **CAB-T004** fix: Decide whether a CAB header reserve with empty structures and zero padding is unsigned.
+  jsign's `mscab/sample4.cab` (makecab `ReservePerCabinetSize=6144`: `cbCFHeader` = 6144, all zero) is
+  `invalid_cab` today; jsign and relic read it as an empty signature reserve,
+  osslsigncode refuses it. See the `unsigned` rule in
+  [docs/cab-decisions.md](docs/cab-decisions.md#candidate-rules).
+- [ ] **CAB-T005** fix: Check an unsigned CAB's folder, file and data tables before reporting it unsigned.
+  A cabinet with no per-cabinet reserve (no reserve flag, or `cbCFHeader` = 0)
+  is reported `unsigned` without walking its tables, so an empty or malformed
+  one, or one whose per-folder/per-datablock reserves cannot fit, is not
+  `invalid_cab` as a signed cabinet would be. Walk them with the reserve sizes first,
+  and pin a makecab-produced folder-reserve cabinet built from jsign's
+  `mscab/sample3.ddf` directives (`ReservePerFolderSize=128`) over inert test
+  content beside the synthetic one; `sample3.cab` itself packs Microsoft's
+  MORE.exe and cannot be committed.
 
 ### NAVX
 

@@ -144,9 +144,11 @@
       "structure": [
         "cab-flags",
         "cab-folder-offset",
+        "cab-folder-reserve-trailing",
         "cab-no-reserve-trailing",
         "cab-offset",
         "cab-reserve",
+        "cab-reserve-sizes-outside",
         "cab-trailing",
         "cab-truncated"
       ],
@@ -158,7 +160,9 @@
       ],
       "unsigned": [
         "cab-unsigned",
-        "cab-unsigned-no-reserve"
+        "cab-unsigned-folder-reserve",
+        "cab-unsigned-no-reserve",
+        "cab-unsigned-zero-reserve-sizes"
       ]
     },
     "CLI": {
@@ -294,6 +298,8 @@
     },
     "INSPECT": {
       "malformed": [
+        "parse-cab-unsigned-folder-reserve",
+        "parse-cab-unsigned-zero-reserve-sizes",
         "parse-cms-eoc-parameter",
         "parse-cms-truncated",
         "parse-pe-header-offset",

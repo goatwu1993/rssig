@@ -462,6 +462,90 @@ fn cab_and_navx_truncations_and_extreme_fields_fail_without_panics() {
     );
 }
 
+/// Only a zero per-cabinet reserve size (cbCFHeader in Microsoft Cabinet
+/// Format, the u16 at offset 36) makes a reserve-flagged cabinet unsigned;
+/// the reserve sizes must lie inside cbCabinet, and a nonzero size in either
+/// byte is still parsed as a header reserve (docs/cab-decisions.md,
+/// `unsigned`).
+#[test]
+fn cab_header_reserve_size_alone_decides_no_signature_reserve() {
+    use rssig_engine::parse::Cab;
+    let folder = include_bytes!("../../tests/fixtures/unsigned-cab-folder-reserve.cab");
+    assert_eq!(&folder[36..40], &[0, 0, 4, 0]);
+    assert_eq!(
+        Cab::parse(folder).unwrap_err().kind(),
+        ErrorKind::UnsignedCab
+    );
+    // A per-datablock reserve alone is no signature reserve either: the
+    // zero-sizes fixture with cbCFData = 4 and four reserve bytes inserted
+    // after its one CFDATA header (offset 66 + 8), cbCabinet moved to match.
+    let zero = include_bytes!("../../tests/fixtures/unsigned-cab-zero-reserve-sizes.cab");
+    assert_eq!(
+        (&zero[36..40], &zero[40..44]),
+        (&[0u8; 4][..], &66u32.to_le_bytes()[..])
+    );
+    let mut bytes = zero.to_vec();
+    bytes[39] = 4;
+    bytes.splice(74..74, [0; 4]);
+    bytes[8..12].copy_from_slice(&82u32.to_le_bytes());
+    assert_eq!(&bytes[78..], b"test");
+    assert_eq!(
+        Cab::parse(&bytes).unwrap_err().kind(),
+        ErrorKind::UnsignedCab
+    );
+    // cbCFFolder and cbCFData do not matter once cbCFHeader is zero: like a
+    // cabinet with no reserve, the tables they size are not walked before
+    // `unsigned` is reported, so even a per-folder reserve that cannot fit
+    // stays unsigned (CAB-T005).
+    let mut bytes = folder.to_vec();
+    bytes[38..40].copy_from_slice(&[255, 255]);
+    assert_eq!(
+        Cab::parse(&bytes).unwrap_err().kind(),
+        ErrorKind::UnsignedCab
+    );
+    // A nonzero high byte of cbCFHeader is a header reserve, not none.
+    let mut bytes = folder.to_vec();
+    bytes[37] = 1;
+    assert_eq!(
+        Cab::parse(&bytes).unwrap_err().kind(),
+        ErrorKind::InvalidCab
+    );
+    // The reserve sizes must lie inside cbCabinet, whether the file ends there
+    // or goes on past it.
+    for (end, len) in [
+        (36u32, 36),
+        (37, 37),
+        (38, 38),
+        (39, 39),
+        (36, folder.len()),
+        (38, folder.len()),
+        (39, folder.len()),
+    ] {
+        let mut bytes = folder[..len].to_vec();
+        bytes[8..12].copy_from_slice(&end.to_le_bytes());
+        let error = Cab::parse(&bytes).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            ErrorKind::InvalidCab,
+            "cbCabinet {end}, {len} bytes"
+        );
+        assert_eq!(
+            core::error::Error::source(&error).unwrap().to_string(),
+            "CAB reserve sizes lie outside cbCabinet"
+        );
+    }
+    // The same holds for the signed layout: its reserve sizes are read only
+    // inside cbCabinet.
+    let mut good = include_bytes!("../../tests/fixtures/good.cab").to_vec();
+    good[8..12].copy_from_slice(&38u32.to_le_bytes());
+    assert_eq!(
+        core::error::Error::source(&Cab::parse(&good).unwrap_err())
+            .unwrap()
+            .to_string(),
+        "CAB reserve sizes lie outside cbCabinet"
+    );
+}
+
 #[test]
 fn structured_cms_views_preserve_borrowed_unknown_values() {
     use rssig_engine::parse::{SignerIdentifier, SignerInfo};

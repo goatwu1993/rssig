@@ -138,6 +138,30 @@ pub(super) fn write(out: &mut Generated) {
     no_reserve[30..32].fill(0);
     no_reserve[36..40].copy_from_slice(&62u32.to_le_bytes());
     out.put("unsigned-cab-no-reserve.cab", &no_reserve);
+    // Reserve sizes (Microsoft Cabinet Format, CFHEADER) cbCFHeader = 0 and
+    // cbCFFolder = 4: a per-folder reserve but no per-cabinet reserve to hold
+    // a signature.
+    let mut folder_reserve = no_reserve.clone();
+    folder_reserve.splice(36..36, [0, 0, 4, 0]);
+    folder_reserve.splice(48..48, [0; 4]);
+    folder_reserve[8..12].copy_from_slice(&82u32.to_le_bytes());
+    folder_reserve[16..20].copy_from_slice(&52u32.to_le_bytes());
+    folder_reserve[30..32].copy_from_slice(&4u16.to_le_bytes());
+    folder_reserve[40..44].copy_from_slice(&70u32.to_le_bytes());
+    out.put("unsigned-cab-folder-reserve.cab", &folder_reserve);
+    // The reserve flag with every reserve size zero.
+    let mut zero_sizes = no_reserve.clone();
+    zero_sizes.splice(36..36, [0; 4]);
+    zero_sizes[8..12].copy_from_slice(&78u32.to_le_bytes());
+    zero_sizes[16..20].copy_from_slice(&48u32.to_le_bytes());
+    zero_sizes[30..32].copy_from_slice(&4u16.to_le_bytes());
+    zero_sizes[40..44].copy_from_slice(&66u32.to_le_bytes());
+    out.put("unsigned-cab-zero-reserve-sizes.cab", &zero_sizes);
+    let mut outside = folder_reserve[..38].to_vec();
+    outside[8..12].copy_from_slice(&38u32.to_le_bytes());
+    out.put("bad-cab-reserve-sizes-outside.cab", &outside);
+    folder_reserve.push(0);
+    out.put("bad-cab-folder-reserve-trailing.cab", &folder_reserve);
     no_reserve.push(0);
     out.put("bad-cab-no-reserve-trailing.cab", &no_reserve);
     let mut b = good.clone();
