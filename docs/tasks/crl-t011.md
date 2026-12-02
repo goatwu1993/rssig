@@ -1,7 +1,9 @@
 # CRL-T011 refactor: Make rssig the only revocation authority
 
-Task detail for **CRL-T011** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. CRL-T001, CRL-T004, CRL-T005 and CRL-T006 are items in that file.
+Record of **CRL-T011**, finished in
+[PR #65](https://github.com/goatwu1993/rssig/pull/65) as SEC-24 (before the
+task reindex of PR #81, so no commit names this ID). CRL-T001, CRL-T004, CRL-T005 and CRL-T006 are
+tasks; the open ones are in [TODO.md](../../TODO.md).
 
 **Status:** complete. No case in `tests/cases.json` changed.
 

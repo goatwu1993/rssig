@@ -1,6 +1,7 @@
 # PATH-T026 docs: Evaluate certval as the path and CMS layer
 
-Task detail for **PATH-T026** in [TODO.md](../../TODO.md). It was planned as
+Record of **PATH-T026**, finished in
+[PR #123](https://github.com/goatwu1993/rssig/pull/123). It was planned as
 PATH-T023, but PR #124 took that number first. This evaluates
 whether rssig should use the pure-Rust `certval` crate (RFC 5280 path
 building and validation) and its sibling `certval-cms` instead of

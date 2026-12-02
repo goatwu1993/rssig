@@ -26,7 +26,7 @@ Reports name the policy and list every checked signature's outcome
 There is no mode that verifies one chosen signature (SignTool `/ds`), and
 `any` is not claimed to match Windows' default. With `--fetch-crls`, every
 signature must still pass integrity and trust before a source is asked, under
-`any` too (CRL-011; POLICY-T005 asks whether it should).
+`any` too (CRL-011, kept by the owner in PR #143, POLICY-T005).
 MSI package/extended metadata hashes and limits are documented in `docs/msi.md`.
 MSP patches use the same MSI SIP, `verify_msi` entry point, error codes, and
 `msi_authenticode` JSON format. Verification needs no original MSI; patch

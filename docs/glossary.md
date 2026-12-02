@@ -83,8 +83,10 @@ X.509 `certificatePolicies`, and other tools' policies.
 
 | Term | Meaning |
 |---|---|
-| **task** | An item in `TODO.md` with an ID `<SCOPE>-T<NNN>` such as `CRL-T012` ([task IDs](../TODO.md#task-ids)); the `T` keeps it apart from a decision entry such as `CRL-012`. One task is the scope of one PR. |
-| **task document** | Detail for a task under `docs/tasks/`. |
+| **task** | A unit of work with an ID `<SCOPE>-T<NNN>` such as `CRL-T012` ([task IDs](../TODO.md#task-ids)); the `T` keeps it apart from a decision entry such as `CRL-012`. One task is the scope of one PR. An open task is an entry in `TODO.md`; a finished one is removed from it, and its record is the PR that finished it and that PR's squash commit, which names its ID. |
+| **task document** | Detail for a task under `docs/tasks/`, named `<scope>-t<nnn>.md`. Once the task is finished the document stays as its record, with a header that says so ("Record of"). |
+| **next task number** | The number a scope's next task takes, from the "Next task numbers" table in `TODO.md` ([next task numbers](../TODO.md#next-task-numbers)); it counts past every number in use, so a number is not reused. Each row also names the last task taken, so two PRs that take the same number conflict in git. |
+| **changelog** | `CHANGELOG.md`: the changes users of the CLI and the library can see, under "Unreleased" until a release names its version. Internal work is in git history. |
 | **MSRV** | The minimum supported Rust version: the lowest stable toolchain both packages build and test on, measured and declared as `rust-version` ([release](release.md#supported-toolchain)). |
 | **tested at runtime** / **compiled only** / **untested** | A target's support level: CI runs its tests there; CI only compiles or type-checks for it; CI does neither ([release](release.md#targets)). |
 | **release artifact** | What a release ships: a packaged crate or a release binary archive with its checksum. Not the GitHub source archive of a tag, which is the repository ([release](release.md#packaged-crates)). |

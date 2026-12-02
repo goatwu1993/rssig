@@ -6,7 +6,7 @@ identification, the signer's signature, content and attribute binding,
 CertificateChoices and nested signatures. The entry format is defined in
 [Decision indexes](decisions.md); the profile and its limits are explained in
 [CMS structure and signature binding](cms-security.md), and the history is in
-CMS-T001 (PR #37) and CMS-T002 (PR #38) ([done](tasks/done.md)). An unmodified copy
+PR #37 (CMS-T001) and PR #38 (CMS-T002). An unmodified copy
 of RFC 5652 is in [rfc/rfc5652.txt](rfc/rfc5652.txt).
 
 ## Boundaries
@@ -247,7 +247,9 @@ as a second timestamp (`invalid_timestamp` at `timestamp`).
 - **Status:** Decided
 - **Decided by:** owner, PR #72 (moved from TSA-004) and PR #73 (CMS-T003,
   narrowed to the attributes the references limit); first a written choice
-  in PR #37 (CMS-T001) and PR #42 (TSA-T001)
+  in PR #37 (CMS-T001) and PR #42 (TSA-T001); owner, PR #143 (2026-12-01,
+  in the Claude conversation, CMS-T005, option A), for `--signatures any`: a repeated nested-signature attribute fails the
+  file under both policies
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 sections 11.1, 11.2 and 11.3: each of the three attributes "MUST
@@ -348,7 +350,7 @@ minimally encoded OBJECT IDENTIFIER: a subidentifier starting with 0x80 is
     caps OID contents at 4096 bytes (`ASN1ObjectIdentifier.java:34`); OpenSSL
     and rssig have no OID-specific cap beyond their DER bounds.
   - [cms-security.md](cms-security.md), rows "Signed attribute sets" and
-    "DER framing"; LIB-T002 in [done](tasks/done.md).
+    "DER framing"; LIB-T002 (PR #24).
 
 ### CMS-012: Non-X.509 CertificateChoices stay opaque and cannot supply a signer
 

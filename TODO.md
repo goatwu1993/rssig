@@ -1,8 +1,17 @@
 # Prioritized roadmap
 
-One short entry per task (AGENTS.md, "Task tracking"): ID, title, checkbox,
-and a link to `docs/tasks/` for anything longer. Finished items keep one line
-with their PR; their full records are in [docs/tasks/done.md](docs/tasks/done.md).
+Open tasks only, one short entry per task (AGENTS.md, "Task tracking"): ID,
+title, checkbox, and a link to `docs/tasks/` for anything longer. A finished
+task is removed by the PR that finishes it: its record is that PR and its
+squash commit, whose subject, or body when it finishes several, names the
+task ID (`git log --grep CRL-T078`),
+and a change users can see gets a line in [CHANGELOG.md](CHANGELOG.md).
+An owner's answer to an open task is a line in its entry until the PR that
+finishes the task moves it to where its rule lives; an answer that keeps
+today's behavior finishes the task at once (the owner-question skill). Tasks
+finished before 2026-12-02 are in git history, some under no commit that
+names them (`git show 1116b09:TODO.md` lists them), and what users could see
+of them is in the changelog.
 Within each priority, tasks are grouped by scope under a `### <SCOPE>` heading,
 in the order of the scope's first task. Confirmed correctness regressions come
 before planned refactoring. Unchecked
@@ -15,8 +24,9 @@ TDD workflow and checks in AGENTS.md.
 
 An ID is `<SCOPE>-T<NNN>`, such as `CRL-T012`: the scope, a `T` that
 keeps a search for a decision entry (`CRL-012`) from matching a task, and a
-three-digit number counted per scope from `001`. A number is never reused;
-a finished task stays here as one line. Its document, when it has one, is
+three-digit number counted per scope from `001`. A number is never reused:
+a new task takes its scope's number from [Next task numbers](#next-task-numbers)
+and raises it by one in the same change. Its document, when it has one, is
 `docs/tasks/<scope>-t<nnn>.md` in lowercase. The scope is one of the closed
 list in [scopes.yml](scopes.yml): every decision prefix in
 [docs/decisions.md](docs/decisions.md), the formats with no decision index
@@ -34,14 +44,54 @@ decision adds "(owner decision)" after the title.
 Fixtures, case IDs and test functions are named after the decision entry
 they pin or what they check, never after a task.
 
+### Next task numbers
+
+The number the next task of each scope takes. A number is never reused, so
+this counts past every task ever opened, finished or not: a new task takes
+its scope's number here, raises it by one and writes its own ID, type and
+title as the row's last taken, in the same change. Two PRs that take the same
+number then write different rows, so the second to rebase gets a conflict on
+the row and takes the number again from main (the pr-maintenance skill); the
+last taken stays when its task is finished. A test
+(`tests/repository/tasks.rs`) fails when a task ID named in any tracked text
+of the tree is not below its scope's number, when a row's last taken is not
+the ID just below its next one with a title, or when a scope in `scopes.yml`
+has no row or two. It cannot tell a new task that takes an old, lower number
+from an old open task; taking the number from this table is what prevents
+that.
+
+| Scope | Next ID | Last taken |
+|---|---|---|
+| `CRL` | `CRL-T086` | CRL-T085 feat: Report a certificate released by removeFromCRL in the revocation report |
+| `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
+| `PATH` | `PATH-T031` | PATH-T030 fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in |
+| `TSA` | `TSA-T004` | TSA-T003 refactor: Attach the claimed `TSA-` cases |
+| `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
+| `ALG` | `ALG-T004` | ALG-T003 feat: Add RSA-PSS where interoperability justifies it |
+| `TRUST` | `TRUST-T003` | TRUST-T002 refactor: Number the `TRUST-` index |
+| `LIMIT` | `LIMIT-T014` | LIMIT-T013 test: Pin how many candidate paths one search offers rssig's check, and what each keeps |
+| `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
+| `CLI` | `CLI-T015` | CLI-T014 fix: Find an unsupported signscope entry that is another error's `source()` |
+| `INSPECT` | `INSPECT-T003` | INSPECT-T002 fix: Omit absent parse-report values instead of writing `null` |
+| `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
+| `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
+| `CAB` | `CAB-T003` | CAB-T002 test: Expand CAB envelope interoperability |
+| `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
+| `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
+| `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
+| `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
+| `APPX` | `APPX-T005` | APPX-T004 fix: Omit absent AppX architectures instead of writing `null` |
+| `CAT` | `CAT-T002` | CAT-T001 feat: Add catalog signature and membership verification |
+| `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
+| `TEST` | `TEST-T034` | TEST-T033 test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases |
+| `LIB` | `LIB-T019` | LIB-T018 fix: Report a certificate's DER and fingerprints from the bytes it was decoded from |
+| `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
+| `BUILD` | `BUILD-T010` | BUILD-T009 build: Build reproducible release artifacts in CI |
+
 ## P0 — Verification correctness and bounded work
 
 ### LIMIT
 
-- [x] **LIMIT-T001** fix: Audit arithmetic and structural bounds across every parser. Done; [record](docs/tasks/done.md#limit-t001-fix-audit-arithmetic-and-structural-bounds-across-every-parser).
-- [x] **LIMIT-T002** fix: Enforce aggregate verification budgets. Done; [record](docs/tasks/done.md#limit-t002-fix-enforce-aggregate-verification-budgets).
-- [x] **LIMIT-T003** fix: Bound host input and report memory. Done; [record](docs/tasks/done.md#limit-t003-fix-bound-host-input-and-report-memory).
-- [x] **LIMIT-T004** fix: Finish with the gathered evidence when an engine limit is reached. Done; [record](docs/tasks/done.md#limit-t004-fix-finish-with-the-gathered-evidence-when-an-engine-limit-is-reached).
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
 - [ ] **LIMIT-T013** test: Pin how many candidate paths one search offers rssig's check, and what each keeps.
   A candidate rejected as `ExtensionDefect`, `IssuedAfterSigning` or
@@ -55,29 +105,15 @@ they pin or what they check, never after a task.
   LIMIT-T004 a library store over it is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
-- [x] **LIMIT-T007** fix: Stop the RDP path search after an EKU-independent failure. Done ([PR #119](https://github.com/goatwu1993/rssig/pull/119)).
-
-### CMS
-
-- [x] **CMS-T001** fix: Audit CMS structure and signature binding. Done; [record](docs/tasks/done.md#cms-t001-fix-audit-cms-structure-and-signature-binding).
-- [x] **CMS-T002** fix: Define ambiguous signer-certificate handling. Done; [record](docs/tasks/done.md#cms-t002-fix-define-ambiguous-signer-certificate-handling).
-- [x] **CMS-T003** fix: Narrow CMS-009 to the attributes RFC 5652 limits. Done ([PR #73](https://github.com/goatwu1993/rssig/pull/73)); [CMS-009](docs/cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo).
-- [x] **CMS-T005** fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute. Done (PR #143): keep rejecting it under both policies (option A); CMS-009 unchanged.
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
 
 ### PATH
 
-- [x] **PATH-T001** fix: Expand certificate-path rule coverage. Done; [record](docs/tasks/done.md#path-t001-fix-expand-certificate-path-rule-coverage).
-- [x] **PATH-T002** fix: Decide whether a malformed extension in a CA certificate fails the path. Done ([PR #97](https://github.com/goatwu1993/rssig/pull/97)); [PATH-013](docs/path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path).
-- [x] **PATH-T010** fix: Report an embedded certificate whose extension does not decode instead of failing the signature. Done ([PR #108](https://github.com/goatwu1993/rssig/pull/108)); [PATH-013](docs/path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path).
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
 - [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
   the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
-- [x] **PATH-T013** fix: Fail the path on a certificate that repeats an extension. Done ([PR #102](https://github.com/goatwu1993/rssig/pull/102)); [PATH-014](docs/path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path).
-- [x] **PATH-T014** test: Pin the rest of PATH-014 in `tests/cases.json`. Done ([PR #107](https://github.com/goatwu1993/rssig/pull/107)); [PATH-014](docs/path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path).
 - [ ] **PATH-T015** fix: Decide whether an extension OID with a padded arc is rejected.
   `const-oid` 0.9 is reported to accept a base-128 arc with a leading 0x80
   octet, so `55 1D 80 0E` would read as an extension other than 2.5.29.14 and
@@ -97,11 +133,9 @@ they pin or what they check, never after a task.
   `rdp::verify_trust` reads the EKU before `TrustStore::verify` checks for a
   root, so the result is `certificate_chain_invalid` with a decoder message
   where every other format reports `untrusted_root` (found in PR #108).
-- [x] **PATH-T018** test: Pin a timestamp signer whose basicConstraints, keyUsage or extKeyUsage does not decode. Done for extKeyUsage ([PR #116](https://github.com/goatwu1993/rssig/pull/116)); the rest is PATH-T020; [PATH-013](docs/path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path).
 - [ ] **PATH-T019** fix: Decide whether an embedded certificate webpki cannot parse is blamed when no path is found.
   It replaces `untrusted_root`, and hides PATH-008's `invalid_key_usage`.
   Detail in [path-t019.md](docs/tasks/path-t019.md).
-- [x] **PATH-T020** test: Pin the rest of PATH-013 for a timestamp signer. Done ([PR #118](https://github.com/goatwu1993/rssig/pull/118)); [PATH-013](docs/path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path).
 - [ ] **PATH-T021** test: Pin a countersignature's TSA basicConstraints and keyUsage that do not decode.
   PATH-T020 pinned the countersignature form for extKeyUsage only; add
   `counter-malformed-bc` and `counter-malformed-ku` faults, each with a
@@ -119,7 +153,6 @@ they pin or what they check, never after a task.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [x] **PATH-T022** fix: Judge unknown critical extensions in rssig instead of webpki. Done ([PR #124](https://github.com/goatwu1993/rssig/pull/124)); [PATH-006](docs/path.md#path-006-unknown-critical-extensions-are-rejected).
 - [ ] **PATH-T006** fix: Decode certificate names that carry a UniversalString.
   `der` 0.7 has no tag for UniversalString (0x1C), so a certificate or CRL
   whose name carries one does not decode (RFC 5280 section 7.1: optional).
@@ -129,11 +162,6 @@ they pin or what they check, never after a task.
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes a rule kept in
   TIME-T002: PATH-T009 adds its entry first.
-- [x] **PATH-T026** docs: Evaluate certval as the path and CMS layer. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [evaluation](docs/tasks/path-t026.md).
-- [x] **PATH-T024** refactor: Decide whether certval replaces webpki as the path validator. Done ([PR #123](https://github.com/goatwu1993/rssig/pull/123)); [question](docs/tasks/path-t026.md#owner-question).
-  Owner decision (PR #123): 1 A, stay on webpki; then a seam, an rssig path
-  builder behind a differential check, and the switch before 1.0.
-- [x] **PATH-T027** refactor: Put path building behind an internal seam with webpki as its only implementation. Done ([PR #144](https://github.com/goatwu1993/rssig/pull/144)); [architecture](docs/architecture.md).
 - [ ] **PATH-T028** feat: Build rssig's own path builder behind the seam, checked against webpki.
   Run both on every `tests/cases.json` case and every fuzz input and fail on
   any difference; x509-limbo and NIST PKITS are gates too. It needs a
@@ -152,19 +180,8 @@ they pin or what they check, never after a task.
   hash no supplied file has; on a failure no chain report shows the match
   (found in the review of PR #135).
 
-### TRUST
-
-- [x] **TRUST-T001** fix: Make root/CRL loading diagnostics explicit. Done; [record](docs/tasks/done.md#trust-t001-fix-make-rootcrl-loading-diagnostics-explicit).
-
-### TSA
-
-- [x] **TSA-T001** fix: Complete timestamp structure and multiplicity tests. Done; [record](docs/tasks/done.md#tsa-t001-fix-complete-timestamp-structure-and-multiplicity-tests).
-
 ### TIME
 
-- [x] **TIME-T001** fix: Define lifetime-signing and time-boundary rules. Done ([PR #43](https://github.com/goatwu1993/rssig/pull/43)); [record](docs/tasks/done.md#time-t001-fix-define-lifetime-signing-and-time-boundary-rules).
-- [x] **TIME-T002** fix: Lifetime-signing review decisions and deferred follow-ups. Done ([PR #96](https://github.com/goatwu1993/rssig/pull/96)); [record](docs/tasks/done.md#time-t002-fix-lifetime-signing-review-decisions-and-deferred-follow-ups).
-- [x] **TIME-T005** fix: Check fractional expiry during path building. Done ([PR #109](https://github.com/goatwu1993/rssig/pull/109)). Owner decision (PR #109): check it in path building, for the signer's path and the TSA's.
 - [ ] **TIME-T006** fix: Replace the free-text `certificate_report_error` detail with a typed one.
   A late lifetime certificate whose report cannot be built gets prose instead
   of `certificate`, and no fixture reaches it. Since PATH-T010 a report fails
@@ -186,11 +203,7 @@ they pin or what they check, never after a task.
 
 ### CRL
 
-- [x] **CRL-T001** fix: Audit CRL applicability and competing evidence. Done; detail in [crl-t001.md](docs/tasks/crl-t001.md).
 - [ ] **CRL-T002** feat: Report CRL evidence actually used. Distinguish supplied artifacts from CRLs authenticated and used for each selected chain. Detail in [crl-t002.md](docs/tasks/crl-t002.md).
-- [x] **CRL-T003** fix: Select CRLs against the selected chain, not every candidate. Done; [record](docs/tasks/done.md#crl-t003-fix-select-crls-against-the-selected-chain-not-every-candidate).
-- [x] **CRL-T004** fix: Tighten AKI/SKI matching edge cases. Done ([PR #79](https://github.com/goatwu1993/rssig/pull/79)); [CRL-041](docs/crl.md#crl-041-a-crls-issuer-name-matches-by-rfc-5280-name-comparison) to [CRL-044](docs/crl.md#crl-044-a-crl-that-verifies-is-used-whatever-its-authoritykeyidentifier-names-by-issuer-and-serial).
-- [x] **CRL-T005** refactor: Remove repeated CRL name and root work. Done ([PR #80](https://github.com/goatwu1993/rssig/pull/80)); the budgeting and caching it also listed are CRL-T033, and the retrieval re-ask is CRL-T032.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
   Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-T077:
   a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
@@ -200,11 +213,7 @@ they pin or what they check, never after a task.
   support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): add delta-CRL support (CRL-T079); an indirect CRL that is the only CRL stays unusable; reporting set-aside CRLs is CRL-T002.
 - [ ] **CRL-T007** test: Finish CRL rejection reason coverage. Deliberately skipped in PR #46. Detail in [crl-t007.md](docs/tasks/crl-t007.md).
-- [x] **CRL-T008** fix: Revisit revocation_unknown precedence over path errors. Done; [record](docs/tasks/done.md#crl-t008-fix-revisit-revocation_unknown-precedence-over-path-errors).
-- [x] **CRL-T009** fix: Bind listed-serial revocation to the verified path. Done; [record](docs/tasks/done.md#crl-t009-fix-bind-listed-serial-revocation-to-the-verified-path).
 - [ ] **CRL-T010** refactor: Pass uncovered certificates to retrieval as typed data. From the PR #60 review. Detail in [crl-t010.md](docs/tasks/crl-t010.md).
-- [x] **CRL-T011** refactor: Make rssig the only revocation authority. Done; detail in [crl-t011.md](docs/tasks/crl-t011.md).
-- [x] **CRL-T012** fix: Compare more string types in CRL issuer names. Done ([PR #82](https://github.com/goatwu1993/rssig/pull/82)); [CRL-041](docs/crl.md#crl-041-a-crls-issuer-name-matches-by-rfc-5280-name-comparison).
 - [ ] **CRL-T013** feat: Identify a CRL's issuer by issuer and serial outside verification.
   Retrieval and CRL-008 read only key identifiers. Detail in
   [crl-t013.md](docs/tasks/crl-t013.md).
@@ -223,11 +232,6 @@ they pin or what they check, never after a task.
 - [ ] **CRL-T017** fix: Record the points of a URL-less retrieval failure. A
   URL-less failure beside an answer by certificate is recorded without the
   points it concerned.
-- [x] **CRL-T018** fix: Refuse more private-use DNS suffixes before resolving. Done ([PR #111](https://github.com/goatwu1993/rssig/pull/111)); [CRL-037](docs/crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch).
-- [x] **CRL-T019** fix: Decide case-insensitive distribution-point matching. Done (PR #143): keep byte-for-byte URI matching.
-  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree): both compare
-  a distribution-point URI byte for byte (OpenSSL 3a3f1356 `x509_vfy.c:2073-2079`, `v3_genn.c:136-137`;
-  bc-java e03fee0b `PKIXCRLValidator.java:144`), measured with OpenSSL 3.0.13; nothing changes.
 - [ ] **CRL-T020** fix: Decide which certificates `unknown_status` names. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143). When no
   completable path has a gap, it falls back to every path and names
   certificates on stuck paths too (forged or no-cRLSign CRL), so
@@ -237,13 +241,6 @@ they pin or what they check, never after a task.
   is decided, make the stuck-path exclusion part of `unknown_status` (today
   its callers, `completable_first` and `revocation_failure`, must do it).
   Since CRL-T071 (PR #135) any configured root without cRLSign reaches it.
-- [x] **CRL-T021** fix: Decide whether a newer CRL without nextUpdate clears a listing beside a usable CRL. Done (PR #143): no, the listing still revokes (OpenSSL clears it, Bouncy Castle depends on order; CRL-002).
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
-- [x] **CRL-T022** fix: Decide removeFromCRL beside a usable CRL. Done (PR #143): no, any authenticated listing beside it still revokes (PR #60 rule).
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
-- [x] **CRL-T023** fix: Decide whether a CRL missing only nextUpdate is offered to a source. Done (PR #143): it is not offered.
-  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree): OpenSSL, BoringSSL
-  and Bouncy Castle use such a CRL and do not look again (`crl-035-no-next-update-local-asks-nothing`); nothing changes.
 - [ ] **CRL-T024** feat: Log listings that a newer CRL cleared. Only an accepted
   path's ignored listings reach the logger.
 - [ ] **CRL-T032** fix: Re-ask retrieval about a certificate an earlier answer did not cover.
@@ -263,35 +260,25 @@ they pin or what they check, never after a task.
   compares canonically. Detail in [crl-t035.md](docs/tasks/crl-t035.md).
   References disagree (2026-12-01, PR #143): OpenSSL rejects (canonical names, `x509_vfy.c:1829`, `x509_cmp.c:293-326`); Bouncy Castle has no CRL-008 rule and tries the next CRL; stays the owner's.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): compare canonically, as OpenSSL and BoringSSL do and CRL-041 already does (rejects more).
-- [x] **CRL-T036** test: Express a point shared by certificates of two issuers in the case format. Done ([PR #86](https://github.com/goatwu1993/rssig/pull/86); [CRL-050](docs/crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](docs/crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources)).
-- [x] **CRL-T037** test: Pin a spent byte allowance in a case. Done ([PR #98](https://github.com/goatwu1993/rssig/pull/98)); [CRL-046](docs/crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit).
-- [x] **CRL-T038** test: Express an answer naming a point by its normalized URL. Done ([PR #106](https://github.com/goatwu1993/rssig/pull/106)).
 - [ ] **CRL-T053** refactor: Give the spent-allowance rule an entry that asks its question. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
   A reindex. CRL-046's title asks how an over-cap body
   is reported, but it also decides that points left once accepted bodies spend
   a request's allowance are not tried, which the two
   `crl-046-a-spent-byte-allowance-` and `-a-byte-short-` cases pin. From CRL-T037.
-- [x] **CRL-T054** fix: Record a refused URL-less body as the answer to the points it left. Done in #121; [record](docs/tasks/done.md#crl-t054-fix-record-a-refused-url-less-body-as-the-answer-to-the-points-it-left).
-- [x] **CRL-T055** test: Pin the refused CRL URL names in the portable specification. Done ([PR #133](https://github.com/goatwu1993/rssig/pull/133); [CRL-037](docs/crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch)).
 - [ ] **CRL-T056** docs: Decide whether CRL-037's refusals need an acceptance entry.
   CRL-037 pins diagnostics, but a URL it refuses can turn a verified result
   into `revocation_unknown` (its Note, split-horizon names); check the index
   and reindex if the refusal is an acceptance pin. The `crl-037-fetch-*`
   cases (CRL-T055) pin that result and a verified one under CRL-037.
   From CRL-T018.
-- [x] **CRL-T057** fix: Record an entry a source names by a withheld spelling of a listed point under the point as listed. Done ([PR #141](https://github.com/goatwu1993/rssig/pull/141)); [CRL-055](docs/crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url).
-- [x] **CRL-T058** fix: Withhold the `final_url` of a body that names no `url`. Done ([PR #128](https://github.com/goatwu1993/rssig/pull/128)).
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-055's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
-- [x] **CRL-T060** fix: Keep `detail` equal to `message` for a retrieval failure recorded at an engine limit. Done ([PR #132](https://github.com/goatwu1993/rssig/pull/132)).
 - [ ] **CRL-T061** fix: Find a usage failure's typed error as `from_internal` does. Detail in [crl-t061.md](docs/tasks/crl-t061.md).
 - [ ] **CRL-T062** fix: Record the held failure naming no URL when the work budget ends a request.
   `Retrieval::request` holds a response's first URL-less failure until its
   bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the
   `?` on `load_all` returns before it is recorded, so the report loses it.
   Record it as it is first, as the held refused body is (found in PR #121 review).
-- [x] **CRL-T063** fix: Treat a CRL that marks its cRLNumber critical as unusable. Done ([PR #130](https://github.com/goatwu1993/rssig/pull/130)); [CRL-052](docs/crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable).
 - [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-055's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
-- [x] **CRL-T065** docs: Give the rules on which URL a retrieval failure or artifact records an entry of their own. Done ([PR #136](https://github.com/goatwu1993/rssig/pull/136)); [CRL-055](docs/crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url).
 - [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
   webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
   (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
@@ -322,8 +309,8 @@ they pin or what they check, never after a task.
   asked about when the primary fails for another reason (a SHA-1 primary
   beside a SHA-256 nested signature, say); the file fails where a fetched CRL
   could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
-  Only matters once POLICY-T005 lets `any` ask while a signature fails.
-- [x] **CRL-T071** fix: Require cRLSign from a configured root that has KeyUsage. Done ([PR #135](https://github.com/goatwu1993/rssig/pull/135)); [CRL-015](docs/crl.md#crl-015-a-crl-issuer-whose-keyusage-lacks-crlsign-signs-no-usable-crl-a-configured-root-included). Owner decision (2026-12-01, Claude conversation): 2 B.
+  Only matters if `any` comes to ask while a signature fails, which the owner
+  declined in PR #143 (POLICY-T005, CRL-011).
 - [ ] **CRL-T072** fix: Decide whether a certificate whose issuer lacks cRLSign is offered to a source when no CRL from that issuer was supplied.
   It is offered, though a fetched CRL cannot be usable
   (`crl-015-fetched-root-crl-without-crl-sign-is-not-used`), so the request
@@ -401,20 +388,16 @@ they pin or what they check, never after a task.
   Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1847`, `:2319-2320` and bc-java e03fee0b
   `RFC3280CertPathUtilities.java:577-583`, `:1716-1718` agree): treat it like a failing CRL naming another key, so another
   CRL or a source can decide. Accepts more. From CRL-T006.
-- [x] **CRL-T078** fix: Release a certificate listed with reason removeFromCRL when that CRL alone decides. Done ([PR #150](https://github.com/goatwu1993/rssig/pull/150)); [CRL-016](docs/crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides).
 - [ ] **CRL-T079** feat: Add delta-CRL support following RFC 5280 section 6.3.3.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
   preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry.
-- [x] **POLICY-T001** feat: Add the signature policy and pin multi-signature semantics. Done ([PR #134](https://github.com/goatwu1993/rssig/pull/134)); [POLICY-001](docs/policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify), detail in [policy-t001.md](docs/tasks/policy-t001.md).
-- [x] **POLICY-T003** fix: Decide whether `--signatures any` binds a bundle member through any verified signer it shares with the bundle. Done ([PR #146](https://github.com/goatwu1993/rssig/pull/146)): owner chose option B (PR #143); POLICY-002 Decided.
 - [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
   It is `invalid_appx` today (an untyped check in `appx::block_map`), a
   container code, so under `any` it fails the file although it is that
   signature's own defect and another signature may verify. A new code moves
   the `all` result too (found in the review of PR #134).
-- [x] **POLICY-T005** fix: Decide whether `--fetch-crls --signatures any` asks a source while a signature `any` sets aside fails. Done (PR #143): no request (option A); CRL-011 unchanged.
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation).
-- [ ] **POLICY-T006** refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed.
+- [ ] **POLICY-T010** refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed.
+  Named POLICY-T006 in PR #146's commit, a number PR #148 had already taken.
   PR #146 made the whole entry Decided with the owner's bundle-binding point
   (PR #143); the `own_failure` placement and the untyped-error rule were never
   decided. A reindex: needs the owner's approval (found in the review of PR #146).
@@ -441,31 +424,10 @@ they pin or what they check, never after a task.
   Keep SHA-1 content opt-in separate from unsupported SHA-1 chains; weak RSA must
   remain rejected even with `--allow-sha1`.
 
-### RDP
-
-- [x] **RDP-T001** fix: Keep the outer error's causes on the RDP revocation fallback. Done in #89; [record](docs/tasks/done.md#rdp-t001-fix-keep-the-outer-errors-causes-on-the-rdp-revocation-fallback).
-- [x] **RDP-T004** test: Cover RDP usage-failure causes through `rssig::cli::run`. Done; [record](docs/tasks/done.md#rdp-t004-test-cover-rdp-usage-failure-causes-through-rssigclirun).
-- [x] **RDP-T005** fix: Report `untrusted_root` before reading the signer's EKU. Done in #113; [record](docs/tasks/done.md#rdp-t005-fix-report-untrusted_root-before-reading-the-signers-eku).
-
 ## P1 — Clean parse/verify interfaces
-
-### PE
-
-- [x] **PE-T001** fix: Follow up on generic PE digest correctness. Done ([PR #21](https://github.com/goatwu1993/rssig/pull/21)); [record](docs/tasks/done.md#pe-t001-fix-follow-up-on-generic-pe-digest-correctness).
 
 ### LIB
 
-- [x] **LIB-T001** feat: Expose CAB and NAVX parsing on `no_std + alloc`. Done ([PR #23](https://github.com/goatwu1993/rssig/pull/23)); [record](docs/tasks/done.md#lib-t001-feat-expose-cab-and-navx-parsing-on-no_std--alloc).
-- [x] **LIB-T002** feat: Expose structured CMS signer and attribute inspection. Done ([PR #24](https://github.com/goatwu1993/rssig/pull/24)); [record](docs/tasks/done.md#lib-t002-feat-expose-structured-cms-signer-and-attribute-inspection).
-- [x] **LIB-T003** feat: Add bounded nested-signature and timestamp inspection. Done; [record](docs/tasks/done.md#lib-t003-feat-add-bounded-nested-signature-and-timestamp-inspection).
-- [x] **LIB-T004** refactor: Extract script and RDP parsing boundaries. Done; [record](docs/tasks/done.md#lib-t004-refactor-extract-script-and-rdp-parsing-boundaries).
-- [x] **LIB-T005** refactor: Extract MSI/MSP and AppX structural state. Done; [record](docs/tasks/done.md#lib-t005-refactor-extract-msimsp-and-appx-structural-state).
-- [x] **LIB-T006** feat: Make format selection consistent for library callers. Done; [record](docs/tasks/done.md#lib-t006-feat-make-format-selection-consistent-for-library-callers).
-- [x] **LIB-T007** feat: Clarify verification policy construction. Done; [record](docs/tasks/done.md#lib-t007-feat-clarify-verification-policy-construction).
-- [x] **LIB-T008** refactor: Audit borrowing, errors, and public API stability. Done; [record](docs/tasks/done.md#lib-t008-refactor-audit-borrowing-errors-and-public-api-stability).
-- [x] **LIB-T009** feat: Evaluate a `no_std` shared verification core. Done; [record](docs/tasks/done.md#lib-t009-feat-evaluate-a-no_std-shared-verification-core).
-- [x] **LIB-T010** docs: Reassess shared interfaces and crate extraction after reuse. Done; [record](docs/tasks/done.md#lib-t010-docs-reassess-shared-interfaces-and-crate-extraction-after-reuse).
-- [x] **LIB-T011** refactor: Remove the hidden public `cli::command()`. Done ([PR #115](https://github.com/goatwu1993/rssig/pull/115)).
 - [ ] **LIB-T014** refactor: Mark the report structs `#[non_exhaustive]`.
   Give the application constructors for the report structs it builds as literals. From DOC-T006.
 - [ ] **LIB-T016** refactor: Type the closed string vocabularies as enums.
@@ -477,7 +439,6 @@ they pin or what they check, never after a task.
 
 ### TEST
 
-- [x] **TEST-T001** test: Maintain a coverage inventory by invariant. Done; [record](docs/tasks/done.md#test-t001-test-maintain-a-coverage-inventory-by-invariant).
 - [ ] **TEST-T002** test: Extend invariant and mutation testing. Verify that excluded
   checksum/signature fields and authenticated payload/metadata mutate as
   documented, and that digest, CMS, timestamp, and trust faults stay isolated.
@@ -488,7 +449,6 @@ they pin or what they check, never after a task.
   rules with the Serde loader, and detect invalid references or duplicate IDs.
   Audit whether public verification/inspection report schemas suffice for another
   implementation; add missing schema detail before extending output.
-- [x] **TEST-T004** test: Strengthen fixture-manifest consistency checks. Done; [record](docs/tasks/done.md#test-t004-test-strengthen-fixture-manifest-consistency-checks).
 - [ ] **TEST-T005** test: Automate complete-output compatibility comparisons. Preserve
   PR #18's in-process comparison approach for refactors: exit codes, complete
   JSON, stdout, and stderr. Normalize only unavoidable checkout paths, never
@@ -499,33 +459,21 @@ they pin or what they check, never after a task.
   on representative sizes and adversarial bounded inputs. Track peak memory and
   repeated metadata conversion. Consider streaming/caching or batch parallelism
   with measured benefit, immutable input, bounded work, and deterministic results.
-- [x] **TEST-T007** refactor: Rename task-named library cases. Done
-  ([PR #81](https://github.com/goatwu1993/rssig/pull/81)), which renamed every
-  task-named case, fixture and test by subject.
-- [x] **TEST-T008** test: Let a spec case assert that a field is absent. Done ([PR #83](https://github.com/goatwu1993/rssig/pull/83)); `expect.json_absent` in [docs/testing.md](docs/testing.md).
-- [x] **TEST-T009** test: Express retrieval edge cases in the case format and reindex the abort cases. Done ([PR #84](https://github.com/goatwu1993/rssig/pull/84), with the CRL-047 reindex at the owner's request); [scripted answers](docs/testing.md).
-- [x] **TEST-T010** test: Guard the manifest-sources scratch directory. Done (PR number added when opened).
 - [ ] **TEST-T014** test: Remove the duplicated parser-boundary cases. Five
   cases repeat another case's input, command and expectation exactly:
   `powershell-independent-jsign-parser`, `powershell-independent-tampered-parser`,
   `rdp-independent-nfedera-parser`, `psxml-independent-ascii-parser` and
   `appx-publisher-parser` (found in the task reindex). Drop them or make each
   pin what its named test checks.
-- [x] **TEST-T015** test: Derive the fixture count from the checked list. Done ([PR #105](https://github.com/goatwu1993/rssig/pull/105)).
 - [ ] **TEST-T016** test: Share the RFC 3161/PKCS#9 token builders across test modules.
   Share them across `engine/src/tests.rs` and `engine/src/tests/`
   `timestamp_structure.rs`, `validation_time.rs`, `rdp_fixtures.rs` and
   `cms_audit.rs` without changing committed bytes; keep their regeneration commands consistent with
   `regenerate_cli_fixtures`.
-- [x] **TEST-T017** test: Check that committed path fixtures match their generator. Done ([PR #110](https://github.com/goatwu1993/rssig/pull/110)).
-- [x] **TEST-T018** test: State every key the path fixtures use. Done ([PR #131](https://github.com/goatwu1993/rssig/pull/131)).
-- [x] **TEST-T019** test: Fail when two fixture generators write one name. Done ([PR #139](https://github.com/goatwu1993/rssig/pull/139)).
 - [ ] **TEST-T020** test: Require each fixture's manifest `cases` to list every
   case that reads it. `tests/manifest.rs` does not check that the lists are
   complete, so a new case on an existing fixture can be left out silently.
   Found in the review of PR #113.
-- [x] **TEST-T021** test: Check that committed TSA fixtures match their generator. Done ([PR #127](https://github.com/goatwu1993/rssig/pull/127)).
-- [x] **TEST-T022** test: Check every other fixture generator's committed bytes. Done ([PR #142](https://github.com/goatwu1993/rssig/pull/142)).
 - [ ] **TEST-T023** test: Check the keys the RDP EKU-retry fixtures' provenance
   names. Their manifest `source` names a CA key `[46; 32]` beside the root and
   signer keys, and nothing compares it with `rdp_fixtures.rs`; list the keys
@@ -561,7 +509,6 @@ they pin or what they check, never after a task.
   `powershell.rs` and `parse/appx/zip.rs` build the fixtures path from
   `CARGO_MANIFEST_DIR` themselves; `generated_fixtures::fixtures_dir` is
   private to `engine/src/tests`. Found in the review of TEST-T022.
-- [x] **TEST-T031** test: Report every verdict a change moves, before review. Done ([PR #149](https://github.com/goatwu1993/rssig/pull/149)); `make verdict-report`, required by AGENTS.md "Pre-1.0 flow" and the review-loop skill. Detail in [test-t031.md](docs/tasks/test-t031.md).
 - [ ] **TEST-T032** test: Widen the verdict report to every input.
   `make verdict-report` (TEST-T031) compares only the cases the runner runs: a case using
   the built-in CRL source is counted, not compared, no fixture runs under `--fetch-crls` with a
@@ -580,7 +527,6 @@ they pin or what they check, never after a task.
 
 ### BUILD
 
-- [x] **BUILD-T001** test: Add local parser and verifier fuzz targets. Done; [record](docs/tasks/done.md#build-t001-test-add-local-parser-and-verifier-fuzz-targets).
 - [ ] **BUILD-T002** build: Exercise 32-bit behavior and independent consumers. Current
   bare-metal checks compile the parser but do not execute it there. Add a
   practical 32-bit execution path for bounds regressions and tiny external
@@ -611,7 +557,6 @@ they pin or what they check, never after a task.
 ### CRL
 
 - [ ] **CRL-T025** test: Consolidate CRL fixture builders and CRL-T001 fixture provenance. Recorded from PR #44 to #53 reviews; none affects verifier behavior. Detail in [crl-t025.md](docs/tasks/crl-t025.md).
-- [x] **CRL-T026** docs: Link CRL retrieval rules to their entries. Done ([PR #88](https://github.com/goatwu1993/rssig/pull/88)); [CRL retrieval](docs/crl-retrieval.md).
 - [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
   entries for the cases claimed under `attach` (remaining CRL-T001 audit
   cases, every format's revocation case).
@@ -620,19 +565,13 @@ they pin or what they check, never after a task.
   tests on `evaluate_crls` (`engine/src/trust.rs`); the cRLSign, delta,
   removeFromCRL, not-yet-valid, malformed-AKI and unreadable-point variants
   have no fixture or spec case.
-- [x] **CRL-T039** refactor: Move the request-count limit from the CRL retrieval engine to the `CrlSource` implementations. Done ([PR #91](https://github.com/goatwu1993/rssig/pull/91)); [CRL-039](docs/crl.md#crl-039-fetch-limits-bound-one-verification), [CRL retrieval](docs/crl-retrieval.md).
-- [x] **CRL-T040** refactor: Offer every listed point to the source and cap only the report. Done ([PR #92](https://github.com/goatwu1993/rssig/pull/92)); [CRL-024](docs/crl.md#crl-024-one-certificates-distribution-points-never-end-the-run).
-- [x] **CRL-T041** refactor: Move the engine's reuse of earlier answers to the source. Done ([PR #95](https://github.com/goatwu1993/rssig/pull/95)); [CRL-033](docs/crl.md#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl), [CRL-050](docs/crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](docs/crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources).
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
-- [x] **CRL-T044** refactor: Give `HttpCrlSource` a per-request point limit. Done in [PR #92](https://github.com/goatwu1993/rssig/pull/92) with CRL-T040; [CRL-039](docs/crl.md#crl-039-fetch-limits-bound-one-verification).
 - [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
 - [ ] **CRL-T046** refactor: Share a cached CRL body, and its digest, between the requests that repeat it. Detail in [crl-t046.md](docs/tasks/crl-t046.md).
 - [ ] **CRL-T047** fix: Decide whether a URL the built-in source refuses before any network work uses a distinct-URL slot. `HttpCrlSource::fetch_one_keyed` counts it toward `MAX_SOURCE_URLS` before its policy check, as `the_built_in_source_aborts_past_its_distinct_url_cap_until_a_new_verification` pins, so private or local names can spend slots a public point needs.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
-- [x] **CRL-T048** refactor: Drop the always-false `spent_before` argument of `HttpCrlSource::classify`. Done ([PR #103](https://github.com/goatwu1993/rssig/pull/103)).
-- [x] **CRL-T049** fix: Record a response's failure or body naming a URL outside the request without it. Done ([PR #112](https://github.com/goatwu1993/rssig/pull/112)).
 - [ ] **CRL-T050** test: Pin in `tests/cases.json` that a certificate reached once retrieved CRLs fill the 32 MiB the store retains is not asked and its points are recorded as not tried (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `a_certificate_with_no_room_left_is_not_asked_and_the_run_goes_on` pins it: a case needs CRL bodies that load and total near 32 MiB (a large CRL fixture or a generator).
 - [ ] **CRL-T051** fix: Decide how the engine offers a listed spelling that normalizes to another listed point. It offers each point once by its normalized URL, so a spelling `HttpCrlSource` refuses before parsing (a backslash, over 2,048 bytes) listed first stands in for the clean URL, which is then not offered. Keying offers by raw text keeps both but must still match answers and report entries by the normalized URL.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
@@ -640,7 +579,6 @@ they pin or what they check, never after a task.
 
 ### TIME
 
-- [x] **TIME-T003** refactor: Index time decisions as `TIME-NNN`. Done ([PR #68](https://github.com/goatwu1993/rssig/pull/68)); [time decisions](docs/time.md).
 - [ ] **TIME-T004** refactor: Attach the claimed `TIME-` cases. The cases claimed under
   `TIME` `attach` (the pre-TIME-T001 time cases and every format's
   expired-with-timestamp copy) name their TIME entries.
@@ -648,14 +586,19 @@ they pin or what they check, never after a task.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
 - [ ] **TIME-T008** docs: Extend and narrow `TIME-` entries for the TIME-T002 rules not yet pinned.
-  The [record](docs/tasks/done.md#time-t002-fix-lifetime-signing-review-decisions-and-deferred-follow-ups)
-  maps each to its entry: extend TIME-009, TIME-011 and TIME-013 and narrow
-  TIME-010 to intermediates where marked; the candidate-path rules are PATH-T009.
-- [x] **TIME-T009** fix: Make `TrustReport.lifetime_signing` required. Done ([PR #96](https://github.com/goatwu1993/rssig/pull/96)); owner-approved removal of the pre-TIME-T001 `serde(default)`.
+  Kept as decisions in the PR #43 reviews (TIME-T002, PR #96) and stated in no entry yet.
+  Extend TIME-009: the leaf's lifetime notBefore check runs before path building, so it precedes
+  `untrusted_root`, an unknown issuer and unknown revocation status of the signer's path.
+  Extend TIME-011: an issuer rejected as issued after signing also hides a wrongly signed issuer on
+  another candidate path. Narrow TIME-010 to intermediates, since the leaf check runs before path
+  building. Extend TIME-013: webpki's own validity errors name the leaf in `details.certificate`
+  while `not_before` and `not_after` belong to the certificate that failed; on "not valid at the
+  signing time", `validation_time` is the validation time and `signing_time` the instant that
+  failed; store-wide CRL presence and freshness errors carry no `lifetime_signing`
+  (`time-012-lifetime-before-not-before-crl-expired`). The candidate-path rules are PATH-T009.
 
 ### PATH
 
-- [x] **PATH-T003** refactor: Index certificate-path decisions as `PATH-NNN`. Done ([PR #69](https://github.com/goatwu1993/rssig/pull/69)); [certificate-path decisions](docs/path.md).
 - [ ] **PATH-T004** refactor: Attach the claimed `PATH-` cases. Name existing
   entries for the cases claimed under `attach` (every format's untrusted-root
   case), and add a PATH entry for `certificate-signature`.
@@ -670,13 +613,8 @@ they pin or what they check, never after a task.
 
 ### TSA
 
-- [x] **TSA-T002** refactor: Index timestamp decisions as `TSA-NNN`. Done ([PR #70](https://github.com/goatwu1993/rssig/pull/70)); [timestamp decisions](docs/tsa.md).
 - [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
   entries for the cases claimed under `attach`.
-
-### CMS
-
-- [x] **CMS-T004** refactor: Index CMS decisions as `CMS-NNN`. Done ([PR #72](https://github.com/goatwu1993/rssig/pull/72)); [CMS decisions](docs/cms.md).
 
 ### TRUST
 
@@ -752,23 +690,13 @@ they pin or what they check, never after a task.
 
 ### DOC
 
-- [x] **DOC-T001** refactor: Reindex misplaced decisions. Done ([PR #70](https://github.com/goatwu1993/rssig/pull/70)); mapping in that PR.
-- [x] **DOC-T002** feat: Scaffold the remaining decision indexes. Done ([PR #71](https://github.com/goatwu1993/rssig/pull/71)); claims in `tests/decision-claims.json`.
-- [x] **DOC-T003** feat: Use one meaning per term. Done ([PR #71](https://github.com/goatwu1993/rssig/pull/71), together with DOC-T002 at the owner's request); [glossary](docs/glossary.md).
-- [x] **DOC-T004** refactor: Remove duplicate and overlapping decisions. Done ([PR #74](https://github.com/goatwu1993/rssig/pull/74)); mapping in that PR.
-- [x] **DOC-T005** refactor: Settle the shared format-skeleton rules. Done ([PR #75](https://github.com/goatwu1993/rssig/pull/75)); [format indexes](docs/decisions.md#format-indexes).
-- [x] **DOC-T009** docs: Require a guard for review findings judged invalid. Done ([PR #85](https://github.com/goatwu1993/rssig/pull/85)); [Review findings](AGENTS.md#review-findings).
 - [ ] **DOC-T010** test: Check `scopes.yml` against its users. Every scope has a
   decision-index row when its kind is `decision` or `format` with an index, every
   `TODO.md` task ID and `### <SCOPE>` heading names a listed scope, and the file
   list in `docs/decisions.md` matches. Adding a YAML parser is a dependency
   decision (fuzz `Cargo.lock` must stay in step): reuse `yaml-rust2`, chosen
   by DOC-T013, in `tests/repository.rs`.
-- [x] **DOC-T011** docs: Define the pre-1.0 flow: who decides, how to ask, how a PR is kept. Done ([PR #101](https://github.com/goatwu1993/rssig/pull/101)); [AGENTS.md](AGENTS.md#pre-10-flow).
 - [ ] **DOC-T012** docs: Hold the 1.0 gate for decisions (owner decision). Detail in [doc-t012.md](docs/tasks/doc-t012.md).
-- [x] **DOC-T013** test: Check the frontmatter of the project skills. Done ([PR #114](https://github.com/goatwu1993/rssig/pull/114)); [Repository checks](docs/testing.md#repository-checks).
-- [x] **DOC-T014** docs: Let Claude start `/review-loop` itself, with up to ten rounds. Done ([PR #104](https://github.com/goatwu1993/rssig/pull/104)); [review-loop](.claude/skills/review-loop/SKILL.md).
-- [x] **DOC-T015** test: Check each project skill's `name` format and the length of `name` and `description`. Done ([PR #137](https://github.com/goatwu1993/rssig/pull/137)); [Skill field limits](docs/testing.md#skill-field-limits).
 - [ ] **DOC-T016** test: Decide what counts as an XML tag in a project skill's `description`, which the Agent Skills field requirements forbid without defining, and check it in `tests/repository.rs`; Claude Code shows a description's angle brackets escaped ([Skill field limits](docs/testing.md#skill-field-limits)).
 - [ ] **DOC-T017** docs: Enable GitHub private vulnerability reporting (owner decision).
   [SECURITY.md](SECURITY.md) names the Security tab's "Report a vulnerability"
@@ -805,10 +733,6 @@ they pin or what they check, never after a task.
 
 - [ ] **INSPECT-T001** refactor: Number the `INSPECT-` index. Fill [docs/inspect.md](docs/inspect.md).
 
-### PE
-
-- [x] **PE-T002** refactor: Number the `PE-` index. Done ([PR #76](https://github.com/goatwu1993/rssig/pull/76)); [PE decisions](docs/pe-decisions.md).
-
 ## P1 — CLI, reporting, and distribution
 
 ### CLI
@@ -823,14 +747,9 @@ they pin or what they check, never after a task.
   batches, and writer/flush failures through in-process CLI entry points. Prevent
   panic paths while preserving one JSON document where output is writable;
   argument/configuration errors remain plain stderr with exit 2.
-- [x] **CLI-T004** fix: Keep the causes an inner conversion already reported. Done in #117; [record](docs/tasks/done.md#cli-t004-fix-keep-the-causes-an-inner-conversion-already-reported).
-- [x] **CLI-T005** fix: Recognise every typed layer in `from_internal`. Done in #120; [record](docs/tasks/done.md#cli-t005-fix-recognise-every-typed-layer-in-from_internal).
 - [ ] **CLI-T006** fix: Do not repeat a source's text in `causes` or `message`. Detail in [cli-t006.md](docs/tasks/cli-t006.md).
-- [x] **CLI-T007** fix: Keep the contexts above a parser error `parse::Error::new` unwraps. Done ([PR #129](https://github.com/goatwu1993/rssig/pull/129)).
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
-- [x] **CLI-T009** refactor: Drop the typed-context lookup from `from_internal`. Done ([PR #122](https://github.com/goatwu1993/rssig/pull/122)).
-- [x] **CLI-T010** fix: Take a parser error's kind from the chain `from_internal` walks. Done ([PR #138](https://github.com/goatwu1993/rssig/pull/138)).
 - [ ] **CLI-T011** fix: Print a nested parser error's summary once in `{:#}`.
   Detail in [cli-t011.md](docs/tasks/cli-t011.md).
 - [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
@@ -840,11 +759,9 @@ they pin or what they check, never after a task.
   (CRL-T060) is crate-private behind `retrieval`; an assignment to `message`
   compiles and only a spec case that reaches it shows the stale `detail`.
   Found in PR #132's review.
-- [x] **CLI-T014** fix: Find an unsupported signscope entry that is another error's `source()`. Done ([PR #140](https://github.com/goatwu1993/rssig/pull/140)).
 
 ### DOC
 
-- [x] **DOC-T006** docs: Document result and schema evolution. Done ([PR #148](https://github.com/goatwu1993/rssig/pull/148)); [compatibility conventions](docs/compatibility.md).
 - [ ] **DOC-T007** docs: Keep public API and decision documentation current. Add
   compiling examples for parse-only and explicit trusted verification, feature
   combinations, and error handling. Update stale source paths in the comparison
@@ -855,7 +772,6 @@ they pin or what they check, never after a task.
   and to cite. Move it to its own document with one rule per line and its
   pinning cases, and link it from the README and from `AGENTS.md`'s current
   boundaries, which describe CRL handling only in general terms.
-- [x] **DOC-T008** docs: Document security review and reporting boundaries. Done ([PR #145](https://github.com/goatwu1993/rssig/pull/145)); [SECURITY.md](SECURITY.md), [security review](docs/security-review.md).
 
 ### CRL
 
@@ -865,7 +781,6 @@ they pin or what they check, never after a task.
 
 ### BUILD
 
-- [x] **BUILD-T005** build: Define compiler, target, and release support. Done ([PR #147](https://github.com/goatwu1993/rssig/pull/147)); [release support](docs/release.md).
 - [ ] **BUILD-T008** build: Add an MSRV CI job (owner decision). Build and test
   both packages and the engine's no_std `verify-core` build on the declared
   MSRV (1.89.0), the only check that catches a newer language feature in our
@@ -987,7 +902,6 @@ they pin or what they check, never after a task.
 
 ### CRL
 
-- [x] **CRL-T030** feat: Add bounded opt-in CRL retrieval. Done; [record](docs/tasks/done.md#crl-t030-feat-add-bounded-opt-in-crl-retrieval).
 - [ ] **CRL-T031** feat: Add OCSP with explicit evidence rules. Require responder
   authorization, signature/freshness checks, issuer/serial binding, and tested
   unknown/revoked/error behavior. Define interaction with CRLs, caches, offline
@@ -1037,30 +951,3 @@ they pin or what they check, never after a task.
 - Signing, installation, execution, patch applicability, device/deployment policy,
   Windows-specific trust/distrust lists, and full Windows policy parity are not
   implied by this roadmap. Add them only through a separately agreed scope.
-
-## Completed baseline
-
-- [x] Pure Rust verification for PE, MSI/MSP, CAB, NAVX, PowerShell/XML, WSH,
-  signed RDP settings, and AppX/MSIX packages and embedded bundles, within the
-  limits in [README.md](README.md) and the format documents.
-- [x] Image/package/script/content binding, supported RustCrypto signatures,
-  nested Authenticode signatures, RFC 3161/PKCS#9 timestamps, configured-root
-  paths, and supplied local CRLs; explicit reduced-verification reports.
-- [x] Serializable verification/inspection types, parsed certificate
-  CN/RDNs/EKUs/KeyUsage/validity, selected chains, timestamp signer, CRL artifacts,
-  opaque DER preservation, and typed Problem Details errors with causes.
-- [x] Committed good/bad fixtures with provenance and SHA-256 manifest checks,
-  native in-process CLI tests, and the Serde-loaded portable specification.
-  Ordinary tests never spawn the product binary or regenerate expected data.
-- [x] Linux/macOS tests, formatting, Clippy, coverage artifacts, and specification
-  reports. Optional-feature CI includes a bare-metal parser compile check.
-- [x] PE/CMS parser and verification responsibility separation, independent
-  inspection CLI, and reusable parsed PE verification
-  ([PR #17](https://github.com/goatwu1993/rssig/pull/17)).
-- [x] `no_std + alloc` PE/CMS parsing, typed parser errors, borrowed signer/digest
-  input, and separate verifier/CLI/native-root features
-  ([PR #18](https://github.com/goatwu1993/rssig/pull/18)). Full verification
-  still requires `std`; see [library notes](docs/library.md).
-- [x] Canonical fractional timestamp and opaque CertificateChoices coverage,
-  unsupported algorithm diagnostics, and isolated nonzero certificate payload
-  and PE maximum-header-offset regressions.

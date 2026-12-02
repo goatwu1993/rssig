@@ -592,7 +592,7 @@ fn an_untyped_integrity_error_fails_the_file_under_any() {
 /// signature is verified without revocation, so a nested signature that
 /// fails ends the run with no request, even under `any`, where it would
 /// otherwise be set aside; its failure is the result, with the policy and
-/// outcomes (POLICY-T005 asks whether `any` should ask anyway).
+/// outcomes (the owner kept this in PR #143, POLICY-T005).
 #[cfg(feature = "retrieval")]
 #[test]
 fn crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy() {

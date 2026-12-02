@@ -8,9 +8,7 @@ at all is a [timestamp token decision](tsa.md); see [which
 index](decisions.md#which-index). The entry format is defined in [Decision
 indexes](decisions.md); the rules are explained in [validation
 time](validation-time.md), and the review history is in
-[TIME-T001](tasks/done.md#time-t001-fix-define-lifetime-signing-and-time-boundary-rules)
-and
-[TIME-T002](tasks/done.md#time-t002-fix-lifetime-signing-review-decisions-and-deferred-follow-ups).
+PR #43 (TIME-T001) and PR #96 (TIME-T002).
 
 TIME-003 and TIME-004 check a timestamp's time, but against certificate
 validity and the validation time, so they belong here rather than to the

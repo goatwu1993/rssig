@@ -1,7 +1,7 @@
 # TEST-T031 test: Report every verdict a change moves, before review
 
-Task detail for **TEST-T031** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox.
+Record of **TEST-T031**, finished in
+[PR #149](https://github.com/goatwu1993/rssig/pull/149).
 
 ## Why
 

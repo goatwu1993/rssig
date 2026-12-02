@@ -199,7 +199,7 @@ certificate also means the member and the bundle name the same Publisher.
   rejected a member whose A and B both verified as `appx_publisher_mismatch`;
   now B binds. The binding under `all` and the entry's other statements did
   not change; they were Observed until the owner decided this point, and the
-  entry is Decided with it (POLICY-T006 asks whether to split them out).
+  entry is Decided with it (POLICY-T010 asks whether to split them out).
   Which certificates the error's details name is a diagnostic, documented
   in [appx.md](appx.md#bundles), not pinned here.
 - **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
