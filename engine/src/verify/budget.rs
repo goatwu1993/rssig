@@ -12,6 +12,11 @@ pub(crate) struct Counter {
     failure_state: AtomicUsize,
     failed_used: AtomicUsize,
     failed_requested: AtomicUsize,
+    /// How many charges this counter has refused, for the test-only path
+    /// differential (PATH-T028), which compares a search only when none was
+    /// refused during it.
+    #[cfg(feature = "path-differential")]
+    refusals: AtomicUsize,
 }
 impl Counter {
     pub(crate) const fn new(name: &'static str, limit: usize) -> Self {
@@ -22,6 +27,8 @@ impl Counter {
             failure_state: AtomicUsize::new(0),
             failed_used: AtomicUsize::new(0),
             failed_requested: AtomicUsize::new(0),
+            #[cfg(feature = "path-differential")]
+            refusals: AtomicUsize::new(0),
         }
     }
     /// The limit, for tests.
@@ -41,6 +48,8 @@ impl Counter {
                 .checked_add(requested)
                 .filter(|next| *next <= self.limit)
             else {
+                #[cfg(feature = "path-differential")]
+                self.refusals.fetch_add(1, Ordering::Relaxed);
                 if self
                     .failure_state
                     .compare_exchange(0, 1, Ordering::Acquire, Ordering::Relaxed)
@@ -128,6 +137,71 @@ impl Default for Budget<'_> {
     }
 }
 impl<'a> Budget<'a> {
+    /// Every counter, for the path differential's checks of the whole
+    /// budget. Destructured, so a counter added later is not missed.
+    #[cfg(feature = "path-differential")]
+    fn counters(&self) -> [&Counter; 12] {
+        let Self {
+            log: _,
+            cms_objects,
+            certificate_entries,
+            cms_bytes,
+            certificates,
+            signers,
+            reports,
+            report_certificates,
+            decoded_bytes,
+            hash_bytes,
+            containers,
+            path_work,
+            crypto,
+        } = self;
+        [
+            cms_objects,
+            certificate_entries,
+            cms_bytes,
+            certificates,
+            signers,
+            reports,
+            report_certificates,
+            decoded_bytes,
+            hash_bytes,
+            containers,
+            path_work,
+            crypto,
+        ]
+    }
+    /// How many charges every counter has refused so far (test-only path
+    /// differential, PATH-T028): a search during which this grew is not
+    /// compared.
+    #[cfg(feature = "path-differential")]
+    pub(crate) fn refusals(&self) -> usize {
+        self.counters()
+            .iter()
+            .map(|counter| counter.refusals.load(Ordering::Relaxed))
+            .sum()
+    }
+    /// A budget that never runs out and logs nothing: the path
+    /// differential's second search charges this, never the caller's.
+    #[cfg(feature = "path-differential")]
+    pub(crate) fn unlimited() -> Self {
+        let unlimited = |name| Counter::new(name, usize::MAX);
+        Self {
+            log: crate::log::Sink::default(),
+            cms_objects: unlimited("cms_objects"),
+            certificate_entries: unlimited("certificate_entries"),
+            cms_bytes: unlimited("cms_bytes"),
+            certificates: unlimited("certificates"),
+            signers: unlimited("signers"),
+            reports: unlimited("reports"),
+            report_certificates: unlimited("report_certificates"),
+            decoded_bytes: unlimited("decoded_bytes"),
+            hash_bytes: unlimited("hash_bytes"),
+            containers: unlimited("containers"),
+            path_work: unlimited("path_work"),
+            crypto: unlimited("crypto_operations"),
+        }
+    }
     pub(crate) fn with_logger(logger: Option<&'a dyn crate::log::Logger>) -> Self {
         Self {
             log: crate::log::Sink(logger),

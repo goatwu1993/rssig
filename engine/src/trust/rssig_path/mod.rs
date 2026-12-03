@@ -1,0 +1,638 @@
+//! rssig's own path builder behind the seam (`path.rs`), PATH-T028.
+//!
+//! Not yet used in production: `TrustStore::verify` builds paths with webpki
+//! (`webpki_path.rs`), and with the test-only `path-differential` feature
+//! runs this builder beside it on every search and panics on any difference
+//! (`differential.rs`). The switch is PATH-T029.
+//!
+//! The builder is written for rssig, around RFC 5280 section 6.1 and
+//! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
+//! webpki departs from RFC 5280: every such place names the task that will
+//! decide it after the switch. Each rule, with the PATH entry that owns it
+//! and the webpki source it matches, is listed in `docs/path-builder.md`.
+//!
+//! A search is depth-first from the signer. At each certificate it applies
+//! the checks that need no issuer (validity, basicConstraints and the path
+//! length, extKeyUsage), then tries each configured root that names the
+//! certificate's issuer, in configuration order, and then each candidate
+//! issuer, in the order given. When a root issues the top of the path, the
+//! whole path's signatures and name constraints are checked and the path is
+//! offered to rssig's check; the first path that check passes is accepted.
+//! Each failure is ranked, and the search keeps the first of the highest
+//! rank.
+mod cert;
+mod distrusted;
+mod error;
+mod names;
+mod reader;
+#[cfg(test)]
+pub(super) mod tests;
+
+use super::path::{
+    AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
+};
+use crate::crypto::BudgetedAlgorithm;
+use alloc::{boxed::Box, collections::BTreeMap, vec::Vec};
+use anyhow::Result;
+use cert::{Anchor, Cert, Remembered};
+use core::time::Duration;
+pub(crate) use error::PathError;
+use error::{RequiredEkuNotFoundContext, Structure};
+use reader::{
+    GENERALIZED_TIME, OID, Reader, SEQUENCE, UTC_TIME, nested, optional_boolean, read_all,
+    read_all_optional, small_unsigned, whole_octets,
+};
+use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, UnixTime};
+
+/// At most this many signature checks in one search; one more ends it with
+/// `MaximumSignatureChecksExceeded`. webpki 0.103.16 `verify_cert.rs`,
+/// `Budget::default`, `signatures`.
+pub(super) const MAX_SIGNATURE_CHECKS: usize = 100;
+/// At most this many candidate issuers pushed onto a path in one search; one
+/// more ends it with `MaximumPathBuildCallsExceeded`. webpki 0.103.16
+/// `verify_cert.rs`, `Budget::default`, `build_chain_calls`. It is also the
+/// work one search reserves ([`PathBuilder::SEARCH_WORK`]), as webpki's is.
+pub(super) const MAX_PATH_BUILD_CALLS: usize = 200_000;
+/// At most this many subtrees read in one search; one more ends it with
+/// `MaximumNameConstraintComparisonsExceeded`. webpki 0.103.16
+/// `verify_cert.rs`, `Budget::default`, `name_constraint_comparisons`.
+pub(super) const MAX_NAME_CONSTRAINT_COMPARISONS: usize = 250_000;
+/// At most this many issuers between the signer and the anchor; a candidate
+/// that would be one more is rejected with `MaximumPathDepthExceeded`, which
+/// does not end the search. webpki 0.103.16 `verify_cert.rs`,
+/// `MAX_SUB_CA_COUNT`.
+pub(super) const MAX_INTERMEDIATES: usize = 6;
+
+/// rssig's path builder.
+pub(crate) struct Rssig;
+
+impl PathBuilder for Rssig {
+    type Signer<'a> = Cert<'a>;
+    type Anchors<'a> = Vec<Anchor<'a>>;
+
+    /// The whole path-build allowance of one search, as webpki reserves it.
+    const SEARCH_WORK: usize = MAX_PATH_BUILD_CALLS;
+
+    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
+        Cert::read(der.as_ref()).map_err(|e| anyhow::anyhow!("invalid signer certificate: {e:?}"))
+    }
+
+    fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {
+        roots
+            .iter()
+            .map(|root| {
+                Anchor::read(root.as_ref())
+                    .map_err(|e| anyhow::anyhow!("unsupported configured trust anchor: {e:?}"))
+            })
+            .collect()
+    }
+
+    fn search(
+        signer: &Self::Signer<'_>,
+        anchors: &Self::Anchors<'_>,
+        request: &PathRequest<'_>,
+        check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
+    ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
+        let algorithms: Vec<_> = request
+            .algorithms
+            .iter()
+            .map(|algorithm| BudgetedAlgorithm {
+                algorithm: *algorithm,
+                budget: request.budget,
+            })
+            .collect();
+        let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
+            .iter()
+            .map(|a| a as &dyn SignatureVerificationAlgorithm)
+            .collect();
+        let mut search = Search {
+            anchors,
+            candidates: request.candidates,
+            time: request.time,
+            usage: request.usage,
+            algorithms: &algorithms,
+            check,
+            rejections: Vec::new(),
+            limits: Limits::default(),
+            groups: BTreeMap::new(),
+        };
+        let mut path = Path {
+            signer,
+            issuers: Vec::new(),
+        };
+        match search.extend(&mut path, 0) {
+            Ok(anchor) => Ok(AcceptedPath {
+                intermediates: path
+                    .issuers
+                    .iter()
+                    .map(|cert| CertificateDer::from(cert.der).into_owned())
+                    .collect(),
+                anchor_roots: search.anchor_roots(anchor),
+            }),
+            Err(Flow::Stop(error) | Flow::Next(error)) => {
+                Err(Box::new(failure(error, search.rejections)))
+            }
+        }
+    }
+}
+
+/// The work limits of one search, counted down.
+pub(super) struct Limits {
+    signatures: usize,
+    build_calls: usize,
+    comparisons: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            signatures: MAX_SIGNATURE_CHECKS,
+            build_calls: MAX_PATH_BUILD_CALLS,
+            comparisons: MAX_NAME_CONSTRAINT_COMPARISONS,
+        }
+    }
+}
+
+impl Limits {
+    fn take(left: &mut usize, exceeded: PathError) -> core::result::Result<(), PathError> {
+        *left = left.checked_sub(1).ok_or(exceeded)?;
+        Ok(())
+    }
+    fn check_signature(&mut self) -> core::result::Result<(), PathError> {
+        Self::take(
+            &mut self.signatures,
+            PathError::MaximumSignatureChecksExceeded,
+        )
+    }
+    fn build(&mut self) -> core::result::Result<(), PathError> {
+        Self::take(
+            &mut self.build_calls,
+            PathError::MaximumPathBuildCallsExceeded,
+        )
+    }
+    pub(super) fn compare_names(&mut self) -> core::result::Result<(), PathError> {
+        Self::take(
+            &mut self.comparisons,
+            PathError::MaximumNameConstraintComparisonsExceeded,
+        )
+    }
+}
+
+/// How a failure leaves the search: `Stop` ends it (a work limit), `Next`
+/// rejects one candidate and the search goes on.
+enum Flow {
+    Stop(PathError),
+    Next(PathError),
+}
+
+impl From<PathError> for Flow {
+    fn from(error: PathError) -> Self {
+        if error.is_fatal() {
+            Self::Stop(error)
+        } else {
+            Self::Next(error)
+        }
+    }
+}
+
+/// The path being built: the signer and the issuers above it, the signer's
+/// issuer first.
+struct Path<'p, 'c> {
+    signer: &'p Cert<'p>,
+    issuers: Vec<Cert<'c>>,
+}
+
+impl<'p> Path<'p, 'p> {
+    fn head(&self) -> &Cert<'p> {
+        self.issuers.last().unwrap_or(self.signer)
+    }
+    /// Every certificate on the path from the top down to the signer.
+    fn top_down(&self) -> Vec<&Cert<'p>> {
+        self.issuers
+            .iter()
+            .rev()
+            .chain(core::iter::once(self.signer))
+            .collect()
+    }
+}
+
+/// Whether a certificate is judged as the signer or as an issuer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Signer,
+    Issuer,
+}
+
+struct Search<'s, 'p> {
+    anchors: &'s [Anchor<'p>],
+    candidates: &'p [CertificateDer<'static>],
+    time: u64,
+    usage: &'static [u8],
+    algorithms: &'s [&'s dyn SignatureVerificationAlgorithm],
+    check: &'s dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
+    rejections: Vec<PathRejection>,
+    limits: Limits,
+    /// The configured roots each anchor stands for, worked out once per
+    /// anchor a path ends at.
+    groups: BTreeMap<usize, Vec<usize>>,
+}
+
+impl<'p> Search<'_, 'p> {
+    /// Complete `path` from its head to an anchor: the anchor's index.
+    /// `sub_cas` counts the issuers below the head, the signer's own issuer
+    /// not counted (webpki's `sub_ca_count`), for the path length.
+    fn extend(&mut self, path: &mut Path<'p, 'p>, sub_cas: usize) -> Result<usize, Flow> {
+        let head = path.head();
+        if distrusted::DISTRUSTED.contains(&head.spki) {
+            return Err(Flow::Next(PathError::CertDistrusted));
+        }
+        let role = if path.issuers.is_empty() {
+            Role::Signer
+        } else {
+            Role::Issuer
+        };
+        issuer_independent(head, self.time, role, sub_cas, self.usage)?;
+        let mut error = PathError::UnknownIssuer;
+        for index in 0..self.anchors.len() {
+            match self.try_anchor(path, index) {
+                Ok(()) => return Ok(index),
+                Err(Flow::Stop(stop)) => return Err(Flow::Stop(stop)),
+                Err(Flow::Next(next)) => error = error.most_specific(next),
+            }
+        }
+        // The signer's issuer starts the count; each issuer above it adds one.
+        let next_sub_cas = match role {
+            Role::Signer => sub_cas,
+            Role::Issuer => sub_cas + 1,
+        };
+        for candidate in self.candidates {
+            match self.try_issuer(path, candidate.as_ref(), next_sub_cas) {
+                Ok(anchor) => return Ok(anchor),
+                Err(Flow::Stop(stop)) => return Err(Flow::Stop(stop)),
+                Err(Flow::Next(next)) => error = error.most_specific(next),
+            }
+        }
+        Err(Flow::Next(error))
+    }
+
+    /// The anchor at `index` as the issuer of the path's head: the path's
+    /// signatures, then its name constraints, then rssig's check.
+    fn try_anchor(&mut self, path: &Path<'p, 'p>, index: usize) -> Result<(), Flow> {
+        let anchor = &self.anchors[index];
+        if path.head().issuer != anchor.subject {
+            return Err(Flow::Next(PathError::UnknownIssuer));
+        }
+        if distrusted::DISTRUSTED.contains(&anchor.spki) {
+            return Err(Flow::Next(PathError::CertDistrusted));
+        }
+        let top_down = path.top_down();
+        // Each certificate is signed by the key above it, starting with the
+        // anchor's.
+        let mut issuer_key = anchor.spki;
+        for cert in &top_down {
+            self.limits.check_signature()?;
+            verify_signature(self.algorithms, issuer_key, &cert.signed)?;
+            issuer_key = cert.spki;
+        }
+        names::check_path(&top_down, anchor.name_constraints, &mut self.limits)?;
+        let candidate = CandidatePath {
+            intermediates: path
+                .issuers
+                .iter()
+                .map(|cert| CertificateDer::from(cert.der))
+                .collect(),
+            anchor_roots: self.anchor_roots(index),
+        };
+        (self.check)(&candidate).map_err(|rejection| {
+            let error = ranked(&rejection);
+            self.rejections.push(rejection);
+            // A rejection never ends the search, whatever it is ranked as.
+            Flow::Next(error)
+        })
+    }
+
+    /// `der` as the issuer of the path's head, and the rest of the path
+    /// above it.
+    fn try_issuer(
+        &mut self,
+        path: &mut Path<'p, 'p>,
+        der: &'p [u8],
+        sub_cas: usize,
+    ) -> Result<usize, Flow> {
+        let issuer = Cert::read(der)?;
+        if issuer.subject != path.head().issuer {
+            return Err(Flow::Next(PathError::UnknownIssuer));
+        }
+        // A loop: the same name and key already on the path.
+        if path
+            .top_down()
+            .iter()
+            .any(|cert| cert.spki == issuer.spki && cert.subject == issuer.subject)
+        {
+            return Err(Flow::Next(PathError::UnknownIssuer));
+        }
+        self.limits.build()?;
+        if path.issuers.len() >= MAX_INTERMEDIATES {
+            return Err(Flow::Next(PathError::MaximumPathDepthExceeded));
+        }
+        path.issuers.push(issuer);
+        let result = self.extend(path, sub_cas);
+        if result.is_err() {
+            path.issuers.pop();
+        }
+        result
+    }
+
+    /// The configured roots the anchor at `index` stands for: every one with
+    /// its name, key and name constraints, in configuration order.
+    fn anchor_roots(&mut self, index: usize) -> Vec<usize> {
+        let anchors = self.anchors;
+        self.groups
+            .entry(index)
+            .or_insert_with(|| {
+                anchors
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, other)| **other == anchors[index])
+                    .map(|(at, _)| at)
+                    .collect()
+            })
+            .clone()
+    }
+}
+
+/// The checks of one certificate that need no issuer, in this order:
+/// validity at `time`, basicConstraints for its role and the path length,
+/// then extKeyUsage (webpki 0.103.16 `verify_cert.rs`,
+/// `check_issuer_independent_properties`).
+fn issuer_independent(
+    cert: &Cert<'_>,
+    time: u64,
+    role: Role,
+    sub_cas: usize,
+    usage: &[u8],
+) -> core::result::Result<(), PathError> {
+    read_all(cert.validity, PathError::BadDer, |validity| {
+        check_validity(validity, time)
+    })?;
+    read_all_optional(
+        cert.extension(Remembered::BasicConstraints),
+        PathError::BadDer,
+        |value| check_basic_constraints(value, role, sub_cas),
+    )?;
+    read_all_optional(
+        cert.extension(Remembered::ExtendedKeyUsage),
+        PathError::BadDer,
+        |value| check_usage(value, usage),
+    )
+}
+
+/// notBefore <= time <= notAfter, both inclusive, in whole seconds
+/// (webpki `check_validity`).
+fn check_validity(validity: &mut Reader<'_>, time: u64) -> core::result::Result<(), PathError> {
+    let not_before = read_time(validity)?;
+    let not_after = read_time(validity)?;
+    let at = |seconds| UnixTime::since_unix_epoch(Duration::from_secs(seconds));
+    if not_before > not_after {
+        return Err(PathError::InvalidCertValidity);
+    }
+    if time < not_before {
+        return Err(PathError::CertNotValidYet {
+            time: at(time),
+            not_before: at(not_before),
+        });
+    }
+    if time > not_after {
+        return Err(PathError::CertExpired {
+            time: at(time),
+            not_after: at(not_after),
+        });
+    }
+    Ok(())
+}
+
+/// A signer must not be a CA; an issuer must be one, with no more issuers
+/// below it (the signer's own not counted) than its pathLenConstraint
+/// allows. An absent basicConstraints is not a CA (webpki
+/// `check_basic_constraints`). PATH-T036 decides RFC 5280's exemption of a
+/// self-issued certificate from the count.
+fn check_basic_constraints(
+    value: Option<&mut Reader<'_>>,
+    role: Role,
+    sub_cas: usize,
+) -> core::result::Result<(), PathError> {
+    let (ca, path_len) = match value {
+        Some(value) => {
+            let ca = optional_boolean(value)?;
+            let path_len = if value.at_end() {
+                None
+            } else {
+                Some(usize::from(small_unsigned(value)?))
+            };
+            (ca, path_len)
+        }
+        None => (false, None),
+    };
+    match (role, ca, path_len) {
+        (Role::Signer, true, _) => Err(PathError::CaUsedAsEndEntity),
+        (Role::Issuer, false, _) => Err(PathError::EndEntityUsedAsCa),
+        (Role::Issuer, true, Some(limit)) if sub_cas > limit => {
+            Err(PathError::PathLenConstraintViolated)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// An extKeyUsage, where present, must list `usage`; one that lists nothing
+/// fails. Its purposes are read only up to the one that matches. Absent, any
+/// usage passes (webpki `KeyUsage::required_if_present`, `check_eku`).
+fn check_usage(
+    value: Option<&mut Reader<'_>>,
+    usage: &[u8],
+) -> core::result::Result<(), PathError> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    if value.at_end() {
+        return Err(PathError::EmptyEkuExtension);
+    }
+    let mut present = Vec::new();
+    while !value.at_end() {
+        let purpose = value.expect(OID)?;
+        if purpose == usage {
+            value.read_to_end();
+            return Ok(());
+        }
+        present.push(purpose.to_vec());
+    }
+    Err(PathError::RequiredEkuNotFoundContext(
+        RequiredEkuNotFoundContext {
+            required: usage.to_vec(),
+            present,
+        },
+    ))
+}
+
+/// A UTCTime or GeneralizedTime as seconds since the epoch: `YYMMDDHHMMSSZ`
+/// (years 1950 to 2049) or `YYYYMMDDHHMMSSZ`, no fraction or offset, no
+/// time before 1970 (webpki `time.rs`, `UnixTime::from_der`). A tag or
+/// length that does not read, or octets after the `Z`, is
+/// `TrailingData(Time)`; any other defect is `BadDerTime`.
+fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, PathError> {
+    let utc = reader.peek(UTC_TIME);
+    let tag = if utc { UTC_TIME } else { GENERALIZED_TIME };
+    nested(
+        reader,
+        tag,
+        PathError::TrailingData(Structure::Time),
+        |value| {
+            let mut two = |min: u64, max: u64| -> core::result::Result<u64, PathError> {
+                let mut digit = || match value.read_byte() {
+                    Some(octet @ b'0'..=b'9') => Ok(u64::from(octet - b'0')),
+                    _ => Err(PathError::BadDerTime),
+                };
+                let number = digit()? * 10 + digit()?;
+                if (min..=max).contains(&number) {
+                    Ok(number)
+                } else {
+                    Err(PathError::BadDerTime)
+                }
+            };
+            let year = if utc {
+                let year = two(0, 99)?;
+                if year >= 50 { 1900 + year } else { 2000 + year }
+            } else {
+                two(0, 99)? * 100 + two(0, 99)?
+            };
+            let month = two(1, 12)?;
+            let day = two(1, days_in_month(year, month))?;
+            let hours = two(0, 23)?;
+            let minutes = two(0, 59)?;
+            let seconds = two(0, 59)?;
+            if value.read_byte() != Some(b'Z') {
+                return Err(PathError::BadDerTime);
+            }
+            if year < 1970 {
+                return Err(PathError::BadDerTime);
+            }
+            let days = days_before_year(year) + days_before_month(year, month) + day - 1;
+            Ok(days * 86_400 + hours * 3_600 + minutes * 60 + seconds)
+        },
+    )
+}
+
+fn leap(year: u64) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+
+fn days_in_month(year: u64, month: u64) -> u64 {
+    match month {
+        2 if leap(year) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// Days from 1970-01-01 to the first of `year` (`year >= 1970`).
+fn days_before_year(year: u64) -> u64 {
+    let before = |y: u64| y * 365 + y / 4 - y / 100 + y / 400;
+    before(year - 1) - before(1969)
+}
+
+fn days_before_month(year: u64, month: u64) -> u64 {
+    (1..month).map(|m| days_in_month(year, m)).sum()
+}
+
+/// Verify one certificate's signature with the issuer key `spki` (the
+/// subjectPublicKeyInfo's content octets): webpki 0.103.16 `signed_data.rs`,
+/// `verify_signed_data`. Each algorithm whose signature identifier is the
+/// certificate's is tried in order: the first whose public-key identifier
+/// is the key's decides. With none of those, the last one tried is reported
+/// as unsupported for the key; with no algorithm of that identifier at all,
+/// the identifier is unsupported.
+fn verify_signature(
+    algorithms: &[&dyn SignatureVerificationAlgorithm],
+    spki: &[u8],
+    signed: &cert::SignedData<'_>,
+) -> core::result::Result<(), PathError> {
+    let mut wrong_key = None;
+    for algorithm in algorithms
+        .iter()
+        .filter(|a| a.signature_alg_id().as_ref() == signed.algorithm)
+    {
+        // SubjectPublicKeyInfo ::= SEQUENCE { algorithm, subjectPublicKey }.
+        let (key_algorithm, key) = read_all(
+            spki,
+            PathError::TrailingData(Structure::SubjectPublicKeyInfo),
+            |spki| Ok((spki.expect(SEQUENCE)?, whole_octets(spki)?)),
+        )?;
+        if algorithm.public_key_alg_id().as_ref() != key_algorithm {
+            wrong_key = Some(error::UnsupportedSignatureAlgorithmForPublicKeyContext {
+                signature_algorithm_id: algorithm.signature_alg_id().as_ref().to_vec(),
+                public_key_algorithm_id: key_algorithm.to_vec(),
+            });
+            continue;
+        }
+        return algorithm
+            .verify_signature(key, signed.data, signed.signature)
+            .map_err(|_| PathError::InvalidSignatureForPublicKey);
+    }
+    Err(match wrong_key {
+        Some(context) => PathError::UnsupportedSignatureAlgorithmForPublicKeyContext(context),
+        None => PathError::UnsupportedSignatureAlgorithmContext(
+            error::UnsupportedSignatureAlgorithmContext {
+                signature_algorithm_id: signed.algorithm.to_vec(),
+                supported_algorithms: algorithms.iter().map(|a| a.signature_alg_id()).collect(),
+            },
+        ),
+    })
+}
+
+/// The failure rssig's check rejecting a path ranks as: the one webpki
+/// ranks the same rejection as (`ranked` in `webpki_path.rs`). A rejection
+/// of rank 0 never replaces the search's default `UnknownIssuer`.
+fn ranked(rejection: &PathRejection) -> PathError {
+    let at = |seconds: u64| UnixTime::since_unix_epoch(Duration::from_secs(seconds));
+    match rejection {
+        PathRejection::Unreadable => PathError::BadDer,
+        PathRejection::AnchorWithoutRoot | PathRejection::LacksCertSign => PathError::UnknownIssuer,
+        PathRejection::ExtensionDefect(..) => PathError::IntermediateExtensions,
+        PathRejection::IssuedAfterSigning {
+            certificate,
+            at: time,
+        } => PathError::CertNotValidYet {
+            time: at(*time),
+            not_before: UnixTime::since_unix_epoch(super::not_before(certificate)),
+        },
+        PathRejection::ExpiredAtFraction {
+            certificate,
+            at: time,
+        } => PathError::CertExpired {
+            time: at(*time),
+            not_after: UnixTime::since_unix_epoch(super::not_after(certificate)),
+        },
+        PathRejection::Revoked => PathError::CertRevoked,
+        PathRejection::RevocationUnknown => PathError::UnknownRevocationStatus,
+    }
+}
+
+/// The search's final failure as the seam's: a limit decides; an
+/// `UnknownIssuer` is the default; otherwise the first rejection ranked as
+/// that failure, or the builder's own.
+fn failure(error: PathError, rejections: Vec<PathRejection>) -> SearchFailure {
+    let decisive = if error.is_search_limit() {
+        Decisive::SearchLimit
+    } else if error == PathError::UnknownIssuer {
+        Decisive::UnknownIssuer
+    } else if let Some(index) = rejections.iter().position(|r| ranked(r) == error) {
+        Decisive::Rejection(index)
+    } else {
+        Decisive::Builder
+    };
+    SearchFailure {
+        rejections,
+        decisive,
+        report: error.report(),
+    }
+}

@@ -5,8 +5,8 @@ title and checkbox. From the PR #144 review (PATH-T027).
 
 After PATH-T027, webpki is still used outside the path seam
 (`engine/src/trust/webpki_path.rs`). Each of these moves behind the builder,
-is replaced by rssig's own rule, or goes, before webpki can be a
-dev-dependency:
+is replaced by rssig's own rule, or goes, before webpki can be an optional
+dependency that only the test-only features enable:
 
 - **CRL glue** in `engine/src/trust.rs`: CRL-T083.
 - **Root loading** (`engine/src/trust/loading.rs`) accepts a configured root
@@ -17,3 +17,62 @@ dev-dependency:
   LIMIT-T007) argues from webpki 0.103.16's usage rule
   (`KeyUsage::required_if_present`) and from an anchor keeping no extension
   (`anchors_hold_no_usage`); it is argued again for rssig's builder.
+
+## What PATH-T028 established
+
+PATH-T028 built rssig's own builder (`engine/src/trust/rssig_path/`, rules
+in [path-builder.md](../path-builder.md)) and the test-only path
+differential (`engine/src/trust/differential.rs`,
+[testing](../testing.md#path-differential)), which runs it beside webpki on
+every search.
+
+**Preconditions for the switch:**
+
+- the differential is clean: on `cargo test --locked` (unit, integration,
+  CLI and the `tests/cases.json` runner), on every fuzz target (the
+  `compare_paths` target on raw chains included, in CI's fuzz job), and on
+  x509-limbo (`make limbo`, the `x509-limbo` workflow), with no allowlist;
+- NIST PKITS has run through both builders (PATH-T038).
+
+**The switch changes no result.** `type Builder` in `engine/src/trust.rs`
+becomes `rssig_path::Rssig`; every report already equals `webpki_error`'s
+for the same failure. The differential then runs webpki as the second
+builder. Since the differential is library code behind the test-only
+`path-differential` feature, and the detached `fuzz/` and `limbo/` crates use
+the engine as an ordinary dependency, webpki becomes an optional dependency
+that the test-only features (`path-differential`, `revocation-crosscheck`)
+enable, not a dev-dependency.
+
+**Its limits become the caller's.** The builder's work limits are webpki's,
+as constants (`MAX_SIGNATURE_CHECKS`, `MAX_PATH_BUILD_CALLS`,
+`MAX_NAME_CONSTRAINT_COMPARISONS`, `MAX_INTERMEDIATES`). Once it is the
+builder production uses, they are charged to the caller's budget instead
+(LIMIT-T002's `Budget`), with LIMIT-T013 pinning what one search may offer
+rssig's check.
+
+**The departures come after it**, each its own task and PR: PATH-T031
+(critical certificatePolicies), PATH-T032, PATH-T033 (name-constraint
+subtrees), PATH-T034, PATH-T035, PATH-T036 (self-issued certificates,
+directoryName and rfc822Name constraints) and PATH-T037. Each names its spot
+in the builder in `TODO.md`.
+
+**Entries to add.** Once the builder is rssig's, the entries cite rssig's
+rule. These rules of the builder have no entry yet
+([path-builder.md](../path-builder.md#rule-inventory)); this task adds them:
+
+- the DER rules: one-octet tags, shortest lengths of at most four octets,
+  values under 65,535 octets;
+- a certificate's three fields, version 3 only, any INTEGER serial, equal
+  inner and outer signature algorithms, nothing but extensions after the key;
+- an extension's encoding (an explicit FALSE read as absent);
+- webpki's distrusted keys (`CertDistrusted`);
+- the time encodings (UTCTime 1950 to 2049, GeneralizedTime, no fraction or
+  offset, nothing before 1970);
+- the signature-algorithm failures (unsupported, unsupported for the key);
+- iPAddress constraints, and directoryName, URI and other forms of
+  constraint, which are not processed;
+- a subtree with a minimum or maximum;
+- the work limits (100 signatures, 200,000 path-build calls, 250,000
+  name-constraint comparisons, six intermediates);
+- the ranking of failures, the ranking of rssig's rejections, and the
+  reports, including the OID arcs as webpki prints them.

@@ -59,6 +59,16 @@ fuzzing = ["appx"]
 # enables no other feature, so reduced-feature test runs keep their feature
 # set; it has an effect only with `verify-core`.
 chain-harness = []
+# Testing only, never for a product build: run rssig's own path builder
+# (PATH-T028, `trust/rssig_path`) beside webpki on every path search, replay
+# to it the verdicts rssig's check gave webpki's candidates, and panic on any
+# difference (`trust/differential.rs`). webpki's result is the one returned.
+# Enabled for every test target by the self dev-dependency below and by the
+# `rssig` package's dev-dependency, and by the detached `fuzz/` and `limbo/`
+# crates. Like `revocation-crosscheck` it enables no other feature, so
+# reduced-feature test runs keep their feature set; it has an effect only
+# with `verify-core`.
+path-differential = []
 
 [[test]]
 name = "fixtures"
@@ -106,7 +116,7 @@ cfb = { version = "0.15", optional = true, default-features = false }
 [dev-dependencies]
 # Builds the library with the test-only revocation cross-check for every test
 # target (unit and integration). See the `revocation-crosscheck` feature.
-rssig-engine = { path = ".", default-features = false, features = ["revocation-crosscheck", "chain-harness"] }
+rssig-engine = { path = ".", default-features = false, features = ["revocation-crosscheck", "chain-harness", "path-differential"] }
 rsa = { version = "0.9", features = ["pem"] }
 p256 = { version = "0.13", features = ["ecdsa", "pem"] }
 rand = "0.8"

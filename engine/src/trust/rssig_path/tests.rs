@@ -1,0 +1,1730 @@
+//! Unit tests of rssig's path builder alone (PATH-T028): one good and one
+//! bad input per rule `docs/path-builder.md` lists, each asserting what
+//! rssig's builder reports. Every input also runs through the path
+//! differential (`differential.rs`), so each also shows webpki 0.103.16
+//! agreeing; a rule reached only by the differential would agree
+//! vacuously, which is why each is pinned here.
+//!
+//! The certificates are built here with public, deterministic test-only
+//! P-256 keys (`forge`), field by field, so that a test can change one
+//! field, or one octet of one, and nothing else.
+use super::*;
+use crate::trust::differential;
+use crate::verify::budget::Budget;
+use alloc::{string::String, vec, vec::Vec};
+use core::cell::Cell;
+
+/// Building certificates for the tests, one DER field at a time.
+pub(crate) mod forge {
+    use ::der::Encode;
+    use alloc::{vec, vec::Vec};
+    use p256::ecdsa::{Signature, SigningKey, signature::Signer};
+
+    /// The validation time every test uses unless it says otherwise.
+    pub(crate) const NOW: u64 = 1_800_000_000;
+
+    /// One tag-length-value, in the shortest length form.
+    pub(crate) fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        let len = value.len();
+        if len < 0x80 {
+            out.push(len as u8);
+        } else if len <= 0xff {
+            out.extend([0x81, len as u8]);
+        } else if len <= 0xffff {
+            out.extend([0x82, (len >> 8) as u8, len as u8]);
+        } else {
+            out.extend([0x83, (len >> 16) as u8, (len >> 8) as u8, len as u8]);
+        }
+        out.extend_from_slice(value);
+        out
+    }
+
+    pub(crate) fn seq(parts: &[Vec<u8>]) -> Vec<u8> {
+        tlv(0x30, &parts.concat())
+    }
+
+    /// The public test-only P-256 key `[byte; 32]`.
+    pub(crate) fn key(byte: u8) -> SigningKey {
+        SigningKey::from_bytes((&[byte; 32]).into()).unwrap()
+    }
+
+    /// A key's whole SubjectPublicKeyInfo.
+    pub(crate) fn spki(byte: u8) -> Vec<u8> {
+        x509_cert::spki::SubjectPublicKeyInfoOwned::from_key(*key(byte).verifying_key())
+            .unwrap()
+            .to_der()
+            .unwrap()
+    }
+
+    /// `CN=<cn>`, a UTF8String.
+    pub(crate) fn name(cn: &str) -> Vec<u8> {
+        seq(&[tlv(
+            0x31,
+            &seq(&[tlv(0x06, &[0x55, 0x04, 0x03]), tlv(0x0c, cn.as_bytes())]),
+        )])
+    }
+
+    pub(crate) fn generalized(seconds: u64) -> Vec<u8> {
+        ::der::asn1::GeneralizedTime::from_unix_duration(core::time::Duration::from_secs(seconds))
+            .unwrap()
+            .to_der()
+            .unwrap()
+    }
+
+    pub(crate) fn utc(seconds: u64) -> Vec<u8> {
+        ::der::asn1::UtcTime::from_unix_duration(core::time::Duration::from_secs(seconds))
+            .unwrap()
+            .to_der()
+            .unwrap()
+    }
+
+    pub(crate) fn validity(not_before: u64, not_after: u64) -> Vec<u8> {
+        seq(&[generalized(not_before), generalized(not_after)])
+    }
+
+    /// ecdsa-with-SHA256, the AlgorithmIdentifier every test key signs with.
+    pub(crate) fn ecdsa_sha256() -> Vec<u8> {
+        seq(&[tlv(0x06, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02])])
+    }
+
+    /// An Extension: id-ce `last` (2.5.29.last), or `oid`'s content octets.
+    pub(crate) fn extension(oid: &[u8], critical: bool, value: &[u8]) -> Vec<u8> {
+        let mut fields = vec![tlv(0x06, oid)];
+        if critical {
+            fields.push(vec![0x01, 0x01, 0xff]);
+        }
+        fields.push(tlv(0x04, value));
+        seq(&fields)
+    }
+
+    pub(crate) fn id_ce(last: u8) -> [u8; 3] {
+        [0x55, 0x1d, last]
+    }
+
+    pub(crate) fn basic_constraints(ca: bool, path_len: Option<u8>) -> Vec<u8> {
+        let mut fields = Vec::new();
+        if ca {
+            fields.push(vec![0x01, 0x01, 0xff]);
+        }
+        if let Some(len) = path_len {
+            fields.push(tlv(0x02, &[len]));
+        }
+        extension(&id_ce(19), true, &seq(&fields))
+    }
+
+    pub(crate) const CODE_SIGNING: &[u8] = &[0x2b, 6, 1, 5, 5, 7, 3, 3];
+    pub(crate) const SERVER_AUTH: &[u8] = &[0x2b, 6, 1, 5, 5, 7, 3, 1];
+
+    pub(crate) fn eku(purposes: &[&[u8]]) -> Vec<u8> {
+        let purposes: Vec<_> = purposes.iter().map(|p| tlv(0x06, p)).collect();
+        extension(&id_ce(37), false, &seq(&purposes))
+    }
+
+    /// A subjectAltName of these GeneralNames (each whole).
+    pub(crate) fn san(names: &[Vec<u8>]) -> Vec<u8> {
+        extension(&id_ce(17), false, &seq(names))
+    }
+
+    pub(crate) fn dns(name: &str) -> Vec<u8> {
+        tlv(0x82, name.as_bytes())
+    }
+
+    /// nameConstraints with these permitted and excluded bases (each a whole
+    /// GeneralName), each in its own GeneralSubtree; `None` leaves a list out.
+    pub(crate) fn name_constraints(
+        permitted: Option<&[Vec<u8>]>,
+        excluded: Option<&[Vec<u8>]>,
+    ) -> Vec<u8> {
+        let list = |tag, bases: &[Vec<u8>]| {
+            let subtrees: Vec<_> = bases
+                .iter()
+                .map(|base| seq(core::slice::from_ref(base)))
+                .collect();
+            tlv(tag, &subtrees.concat())
+        };
+        let mut fields = Vec::new();
+        if let Some(bases) = permitted {
+            fields.push(list(0xa0, bases));
+        }
+        if let Some(bases) = excluded {
+            fields.push(list(0xa1, bases));
+        }
+        extension(&id_ce(30), true, &seq(&fields))
+    }
+
+    /// A certificate, field by field. Each field is its whole encoding, so a
+    /// test can replace any one of them.
+    #[derive(Clone)]
+    pub(crate) struct Cert {
+        pub(crate) version: Vec<u8>,
+        pub(crate) serial: Vec<u8>,
+        pub(crate) inner_algorithm: Vec<u8>,
+        pub(crate) issuer: Vec<u8>,
+        pub(crate) validity: Vec<u8>,
+        pub(crate) subject: Vec<u8>,
+        pub(crate) spki: Vec<u8>,
+        /// Octets between subjectPublicKeyInfo and the extensions.
+        pub(crate) after_spki: Vec<u8>,
+        /// The Extensions, each whole; `None` leaves out `[3]`.
+        pub(crate) extensions: Option<Vec<Vec<u8>>>,
+        /// Octets after the extensions, inside the TBSCertificate.
+        pub(crate) after_extensions: Vec<u8>,
+        pub(crate) outer_algorithm: Vec<u8>,
+        /// The key that signs it.
+        pub(crate) signed_by: u8,
+        /// Octets after the certificate.
+        pub(crate) trailing: Vec<u8>,
+    }
+
+    impl Cert {
+        /// A CA `subject` with key `key`, issued by `issuer` with key
+        /// `issuer_key`: v3, critical basicConstraints cA.
+        pub(crate) fn ca(subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Self {
+            Self {
+                version: tlv(0xa0, &tlv(0x02, &[2])),
+                serial: tlv(0x02, &[key]),
+                inner_algorithm: ecdsa_sha256(),
+                issuer: name(issuer),
+                validity: validity(NOW - 1000, NOW + 1000),
+                subject: name(subject),
+                spki: spki(key),
+                after_spki: Vec::new(),
+                extensions: Some(vec![basic_constraints(true, None)]),
+                after_extensions: Vec::new(),
+                outer_algorithm: ecdsa_sha256(),
+                signed_by: issuer_key,
+                trailing: Vec::new(),
+            }
+        }
+
+        /// A code signer `subject` issued by `issuer`: no basicConstraints,
+        /// an extKeyUsage of codeSigning.
+        pub(crate) fn leaf(subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Self {
+            Self {
+                extensions: Some(vec![eku(&[CODE_SIGNING])]),
+                ..Self::ca(subject, key, issuer, issuer_key)
+            }
+        }
+
+        pub(crate) fn with(mut self, extension: Vec<u8>) -> Self {
+            self.extensions.get_or_insert_with(Vec::new).push(extension);
+            self
+        }
+
+        pub(crate) fn tbs(&self) -> Vec<u8> {
+            let mut fields = vec![
+                self.version.clone(),
+                self.serial.clone(),
+                self.inner_algorithm.clone(),
+                self.issuer.clone(),
+                self.validity.clone(),
+                self.subject.clone(),
+                self.spki.clone(),
+                self.after_spki.clone(),
+            ];
+            if let Some(extensions) = &self.extensions {
+                fields.push(tlv(0xa3, &seq(extensions)));
+            }
+            fields.push(self.after_extensions.clone());
+            seq(&fields)
+        }
+
+        pub(crate) fn der(&self) -> Vec<u8> {
+            let tbs = self.tbs();
+            let signature: Signature = key(self.signed_by).sign(&tbs);
+            let mut bits = vec![0];
+            bits.extend_from_slice(signature.to_der().as_bytes());
+            let mut der = seq(&[tbs, self.outer_algorithm.clone(), tlv(0x03, &bits)]);
+            der.extend_from_slice(&self.trailing);
+            der
+        }
+    }
+}
+
+use forge::{Cert as Forged, NOW, tlv};
+
+/// A search to run: a signer, candidates and roots, all DER.
+#[derive(Clone)]
+struct Chain {
+    signer: Vec<u8>,
+    candidates: Vec<Vec<u8>>,
+    roots: Vec<Vec<u8>>,
+    time: u64,
+    usage: &'static [u8],
+}
+
+/// What rssig's builder made of a chain.
+#[derive(Debug)]
+enum Outcome {
+    /// The signer did not read: the error text.
+    Signer(String),
+    /// A root did not read as an anchor: the error text.
+    Anchors(String),
+    /// The path accepted: its intermediates' indexes among the candidates,
+    /// and the roots its anchor stands for.
+    Accepted(Vec<usize>, Vec<usize>),
+    /// The search failed: its decisive failure and report message.
+    Failed(Decisive, String),
+}
+
+/// The message a failure of rssig's builder reports.
+fn message(error: &PathError) -> String {
+    alloc::format!("certificate chain validation failed: {error:?}")
+}
+
+impl Chain {
+    /// The signer `leaf` under `root` through `intermediates`, which are also
+    /// the candidates, in order.
+    fn new(leaf: &Forged, intermediates: &[&Forged], root: &Forged) -> Self {
+        Self {
+            signer: leaf.der(),
+            candidates: intermediates.iter().map(|c| c.der()).collect(),
+            roots: vec![root.der()],
+            time: NOW,
+            usage: forge::CODE_SIGNING,
+        }
+    }
+
+    /// Run rssig's builder, with rssig's check giving `verdict(i)` for the
+    /// i-th candidate offered; and run webpki alike and compare the two
+    /// (the differential panics on a difference).
+    fn run_with(&self, verdict: &dyn Fn(usize) -> Result<(), PathRejection>) -> Outcome {
+        let signer = CertificateDer::from(self.signer.as_slice());
+        let roots: Vec<CertificateDer<'static>> = self
+            .roots
+            .iter()
+            .map(|r| CertificateDer::from(r.clone()))
+            .collect();
+        let candidates: Vec<CertificateDer<'static>> = self
+            .candidates
+            .iter()
+            .map(|c| CertificateDer::from(c.clone()))
+            .collect();
+        let webpki_signer = crate::trust::webpki_path::Webpki::signer(&signer);
+        differential::compare_signer::<Rssig, _>(&signer, &webpki_signer);
+        let ours = match Rssig::signer(&signer) {
+            Ok(ours) => ours,
+            Err(error) => return Outcome::Signer(alloc::format!("{error:#}")),
+        };
+        let webpki_anchors = crate::trust::webpki_path::Webpki::anchors(&roots);
+        differential::compare_anchors::<Rssig, _>(&roots, &webpki_anchors);
+        let anchors = match Rssig::anchors(&roots) {
+            Ok(anchors) => anchors,
+            Err(error) => return Outcome::Anchors(alloc::format!("{error:#}")),
+        };
+        let budget = Budget::default();
+        let request = PathRequest {
+            candidates: &candidates,
+            time: self.time,
+            usage: self.usage,
+            budget: &budget,
+            algorithms: crate::crypto::ALGORITHMS,
+        };
+        // webpki, with its candidates recorded, then rssig's builder on the
+        // recording: they must agree.
+        let recording = differential::Recording::new(&budget);
+        let offered = Cell::new(0);
+        let webpki = crate::trust::webpki_path::Webpki::search(
+            &webpki_signer.unwrap(),
+            &webpki_anchors.unwrap(),
+            &request,
+            &|candidate| {
+                let at = offered.get();
+                offered.set(at + 1);
+                recording.record(candidate, verdict(at))
+            },
+        );
+        differential::compare_search::<Rssig>(&signer, &roots, &request, recording, &webpki);
+        // rssig's builder alone, as the outcome.
+        let offered = Cell::new(0);
+        let result = Rssig::search(&ours, &anchors, &request, &|_| {
+            let at = offered.get();
+            offered.set(at + 1);
+            verdict(at)
+        });
+        match result {
+            Ok(path) => Outcome::Accepted(
+                path.intermediates
+                    .iter()
+                    .map(|der| {
+                        self.candidates
+                            .iter()
+                            .position(|c| c.as_slice() == der.as_ref())
+                            .unwrap()
+                    })
+                    .collect(),
+                path.anchor_roots,
+            ),
+            Err(failure) => Outcome::Failed(failure.decisive, failure.report.message),
+        }
+    }
+
+    /// [`Chain::run_with`], rssig's check passing every candidate.
+    fn run(&self) -> Outcome {
+        self.run_with(&|_| Ok(()))
+    }
+
+    /// The search must fail with `error`, decided by the builder.
+    #[track_caller]
+    fn fails(&self, error: PathError) {
+        let decisive = if error.is_search_limit() {
+            Decisive::SearchLimit
+        } else if error == PathError::UnknownIssuer {
+            Decisive::UnknownIssuer
+        } else {
+            Decisive::Builder
+        };
+        match self.run() {
+            Outcome::Failed(d, m) => {
+                assert_eq!(m, message(&error));
+                assert_eq!(d, decisive, "{m}");
+            }
+            other => panic!("expected {error:?}, got {other:?}"),
+        }
+    }
+
+    /// The search must accept the path through these candidates.
+    #[track_caller]
+    fn accepts(&self, intermediates: &[usize]) {
+        match self.run() {
+            Outcome::Accepted(path, roots) => {
+                assert_eq!(path, intermediates);
+                assert_eq!(roots, [0]);
+            }
+            other => panic!("expected acceptance, got {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn signer_fails(&self, error: PathError) {
+        match self.run() {
+            Outcome::Signer(text) => {
+                assert_eq!(
+                    text,
+                    alloc::format!("invalid signer certificate: {error:?}")
+                )
+            }
+            other => panic!("expected the signer to fail with {error:?}, got {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn anchor_fails(&self, error: PathError) {
+        match self.run() {
+            Outcome::Anchors(text) => assert_eq!(
+                text,
+                alloc::format!("unsupported configured trust anchor: {error:?}")
+            ),
+            other => panic!("expected the anchor to fail with {error:?}, got {other:?}"),
+        }
+    }
+}
+
+/// root (key 1) -> CA "issuer" (key 2) -> leaf "publisher" (key 3).
+fn basic() -> (Forged, Forged, Forged) {
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    (root, ca, leaf)
+}
+
+/// The basic chain with `change` applied to the signer.
+fn signer_changed(change: impl FnOnce(&mut Forged)) -> Chain {
+    let (root, ca, mut leaf) = basic();
+    change(&mut leaf);
+    Chain::new(&leaf, &[&ca], &root)
+}
+
+/// The basic chain with `change` applied to the CA.
+fn ca_changed(change: impl FnOnce(&mut Forged)) -> Chain {
+    let (root, mut ca, leaf) = basic();
+    change(&mut ca);
+    Chain::new(&leaf, &[&ca], &root)
+}
+
+#[test]
+fn a_well_formed_chain_is_accepted() {
+    let (root, ca, leaf) = basic();
+    Chain::new(&leaf, &[&ca], &root).accepts(&[0]);
+}
+
+// Reading: the DER rules (`reader.rs`).
+
+#[test]
+fn a_length_that_is_not_shortest_or_too_long_is_refused() {
+    let (root, ca, leaf) = basic();
+    let good = leaf.der();
+    // The outer length in the long form when the short would do: the
+    // signer is not a SEQUENCE webpki reads.
+    let mut long_form = good.clone();
+    // A length of two octets written in three.
+    assert_eq!(
+        long_form[1], 0x82,
+        "the signer is between 256 and 65535 octets"
+    );
+    let value = [long_form[2], long_form[3]];
+    long_form.splice(1..4, [0x83, 0x00, value[0], value[1]]);
+    let chain = |signer: Vec<u8>| Chain {
+        signer,
+        ..Chain::new(&leaf, &[&ca], &root)
+    };
+    chain(good).accepts(&[0]);
+    chain(long_form).signer_fails(PathError::TrailingData(Structure::SignedData));
+    // The indefinite form, a high tag number and a truncated value.
+    chain(vec![0x30, 0x80, 0x00, 0x00])
+        .signer_fails(PathError::TrailingData(Structure::SignedData));
+    chain(vec![0x1f, 0x01, 0x00]).signer_fails(PathError::TrailingData(Structure::SignedData));
+    chain(vec![0x30, 0x05, 0x00]).signer_fails(PathError::TrailingData(Structure::SignedData));
+    chain(vec![0x30]).signer_fails(PathError::TrailingData(Structure::SignedData));
+    chain(vec![0x30, 0x85, 0, 0, 0, 0, 1, 0])
+        .signer_fails(PathError::TrailingData(Structure::SignedData));
+    // Four length octets: never shortest below 2^24, and never under the
+    // size limit at or above it.
+    chain(vec![0x30, 0x84, 0, 0, 0, 2, 5, 0])
+        .signer_fails(PathError::TrailingData(Structure::SignedData));
+    chain(vec![0x30, 0x84, 1, 0, 0, 0, 5, 0])
+        .signer_fails(PathError::TrailingData(Structure::SignedData));
+    chain(vec![0x30, 0x81, 0x05, 0, 0, 0, 0, 0])
+        .signer_fails(PathError::TrailingData(Structure::SignedData));
+}
+
+/// The basic chain whose signer's content (the outer SEQUENCE's value) is
+/// exactly `content` octets, padded with an unread extension. A signature's
+/// length varies with what it signs, so serial numbers are tried until one
+/// lands on it.
+fn signer_of_size(content: usize) -> Chain {
+    let (root, ca, leaf) = basic();
+    let base = leaf.der().len();
+    for serial in 1..=255u8 {
+        for slack in 0..64usize {
+            let pad = (content + 8).saturating_sub(base + slack);
+            let mut trial =
+                leaf.clone()
+                    .with(forge::extension(&[0x2a, 0x03], false, &vec![0; pad]));
+            trial.serial = tlv(0x02, &[serial & 0x7f, serial]);
+            let der = trial.der();
+            let header = if der[1] == 0x83 { 5 } else { 4 };
+            if der.len() - header == content {
+                return Chain {
+                    signer: der,
+                    ..Chain::new(&leaf, &[&ca], &root)
+                };
+            }
+        }
+    }
+    panic!("no signer of {content} octets");
+}
+
+#[test]
+fn a_value_of_the_size_limit_or_more_is_refused() {
+    signer_of_size(SIZE_LIMIT - 1).accepts(&[0]);
+    signer_of_size(SIZE_LIMIT).signer_fails(PathError::TrailingData(Structure::SignedData));
+}
+
+use reader::SIZE_LIMIT;
+
+#[test]
+fn octets_after_the_certificate_are_refused() {
+    signer_changed(|leaf| leaf.trailing = vec![0x05, 0x00])
+        .signer_fails(PathError::TrailingData(Structure::Certificate));
+}
+
+#[test]
+fn the_signed_data_is_three_fields() {
+    // A signature BIT STRING with unused bits, and one that is not a BIT
+    // STRING; a missing signatureAlgorithm.
+    let (root, ca, leaf) = basic();
+    let der = leaf.der();
+    let mut unused = der.clone();
+    // The BIT STRING's unused-bits octet sits right after its header; find
+    // it from the end: the signature is the last element.
+    let sig_at = der.len() - {
+        let mut r = reader::Reader::new(&der);
+        let outer = r.expect(SEQUENCE).unwrap();
+        let mut inner = reader::Reader::new(outer);
+        inner.expect(SEQUENCE).unwrap();
+        inner.expect(SEQUENCE).unwrap();
+        inner.expect(0x03).unwrap().len()
+    };
+    unused[sig_at] = 1;
+    let chain = |signer: Vec<u8>| Chain {
+        signer,
+        ..Chain::new(&leaf, &[&ca], &root)
+    };
+    chain(unused).signer_fails(PathError::BadDer);
+    let mut not_bits = der.clone();
+    not_bits[sig_at - 2] = 0x04;
+    chain(not_bits).signer_fails(PathError::TrailingData(Structure::BitString));
+    let mut forged = leaf.clone();
+    forged.outer_algorithm = Vec::new();
+    // Without the outer algorithm the BIT STRING is read as it: not a
+    // SEQUENCE.
+    let tbs = forged.tbs();
+    let no_algorithm = forge::seq(&[tbs, tlv(0x03, &[0, 1])]);
+    chain(no_algorithm).signer_fails(PathError::BadDer);
+}
+
+#[test]
+fn only_version_3_is_read() {
+    signer_changed(|leaf| leaf.version = Vec::new())
+        .signer_fails(PathError::UnsupportedCertVersion);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[1])))
+        .signer_fails(PathError::UnsupportedCertVersion);
+    // An INTEGER that is not DER is BadDer; one with trailing octets in the
+    // `[0]` is not version 3.
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[0, 2])))
+        .signer_fails(PathError::BadDer);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &[2, 1, 2, 5, 0]))
+        .signer_fails(PathError::UnsupportedCertVersion);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[0x80])))
+        .signer_fails(PathError::BadDer);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[0, 0x82])))
+        .signer_fails(PathError::UnsupportedCertVersion);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[])))
+        .signer_fails(PathError::BadDer);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[0])))
+        .signer_fails(PathError::UnsupportedCertVersion);
+    // An INTEGER that does not fit one octet.
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[1, 0])))
+        .signer_fails(PathError::BadDer);
+    signer_changed(|leaf| leaf.version = tlv(0xa0, &tlv(0x02, &[0, 0x80, 0])))
+        .signer_fails(PathError::BadDer);
+}
+
+#[test]
+fn the_serial_is_any_integer() {
+    signer_changed(|leaf| leaf.serial = tlv(0x02, &[0xff, 0x00, 0x00])).accepts(&[0]);
+    signer_changed(|leaf| leaf.serial = tlv(0x02, &[0])).accepts(&[0]);
+    signer_changed(|leaf| leaf.serial = tlv(0x04, &[1])).signer_fails(PathError::BadDer);
+}
+
+#[test]
+fn the_two_signature_algorithms_must_be_equal() {
+    signer_changed(|leaf| {
+        leaf.inner_algorithm = forge::seq(&[
+            tlv(0x06, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]),
+            vec![0x05, 0x00],
+        ])
+    })
+    .signer_fails(PathError::SignatureAlgorithmMismatch);
+}
+
+#[test]
+fn each_tbs_field_must_be_a_sequence() {
+    for field in 0..5 {
+        signer_changed(|leaf| {
+            let target = match field {
+                0 => &mut leaf.inner_algorithm,
+                1 => &mut leaf.issuer,
+                2 => &mut leaf.validity,
+                3 => &mut leaf.subject,
+                _ => &mut leaf.spki,
+            };
+            target[0] = 0x31;
+        })
+        .signer_fails(PathError::BadDer);
+    }
+}
+
+#[test]
+fn nothing_but_extensions_may_follow_the_key() {
+    // issuerUniqueID `[1]`: not `[3]`.
+    signer_changed(|leaf| leaf.after_spki = tlv(0x81, &[0, 1]))
+        .signer_fails(PathError::TrailingData(Structure::CertificateExtensions));
+    // Anything after the extensions.
+    signer_changed(|leaf| leaf.after_extensions = vec![0x05, 0x00]).signer_fails(
+        PathError::TrailingData(Structure::CertificateTbsCertificate),
+    );
+    // No extensions at all, and an empty list, are read; the empty list's
+    // signer has no extKeyUsage, which the path permits.
+    signer_changed(|leaf| leaf.extensions = None).accepts(&[0]);
+    signer_changed(|leaf| leaf.extensions = Some(Vec::new())).accepts(&[0]);
+    // A `[3]` holding something other than one SEQUENCE.
+    signer_changed(|leaf| {
+        leaf.extensions = None;
+        leaf.after_spki = tlv(0xa3, &tlv(0x31, &[]));
+    })
+    .signer_fails(PathError::TrailingData(Structure::Extension));
+}
+
+#[test]
+fn each_extension_is_an_oid_a_boolean_and_an_octet_string() {
+    let bad = |extension: Vec<u8>, error: PathError| {
+        signer_changed(|leaf| leaf.extensions = Some(vec![extension])).signer_fails(error)
+    };
+    let id = tlv(0x06, &[0x2a, 0x03]);
+    let value = tlv(0x04, &[0x05, 0x00]);
+    // An element that is not a SEQUENCE.
+    bad(
+        tlv(0x31, &[id.clone(), value.clone()].concat()),
+        PathError::TrailingData(Structure::Extension),
+    );
+    // No OID, or a value that is not an OCTET STRING.
+    bad(forge::seq(std::slice::from_ref(&value)), PathError::BadDer);
+    bad(
+        forge::seq(&[id.clone(), tlv(0x03, &[0])]),
+        PathError::BadDer,
+    );
+    // A BOOLEAN that is not 0x00 or 0xff, of no octet, or of two.
+    bad(
+        forge::seq(&[id.clone(), vec![0x01, 0x01, 0x01], value.clone()]),
+        PathError::BadDer,
+    );
+    bad(
+        forge::seq(&[id.clone(), vec![0x01, 0x00], value.clone()]),
+        PathError::BadDer,
+    );
+    bad(
+        forge::seq(&[id.clone(), vec![0x01, 0x02, 0xff, 0xff], value.clone()]),
+        PathError::TrailingData(Structure::Bool),
+    );
+    // A field after the value.
+    bad(
+        forge::seq(&[id.clone(), value.clone(), vec![0x05, 0x00]]),
+        PathError::TrailingData(Structure::Extension),
+    );
+    // A FALSE written out is read as absent.
+    signer_changed(|leaf| {
+        leaf.extensions = Some(vec![forge::seq(&[id, vec![0x01, 0x01, 0x00], value])])
+    })
+    .accepts(&[0]);
+}
+
+#[test]
+fn an_unread_critical_extension_fails_a_certificate_but_not_an_anchor() {
+    let critical = forge::extension(&[0x2a, 0x03, 0x04], true, &[0x05, 0x00]);
+    let noncritical = forge::extension(&[0x2a, 0x03, 0x04], false, &[0x05, 0x00]);
+    signer_changed(|leaf| *leaf = leaf.clone().with(noncritical.clone())).accepts(&[0]);
+    signer_changed(|leaf| *leaf = leaf.clone().with(critical.clone()))
+        .signer_fails(PathError::UnsupportedCriticalExtension);
+    // An id-ce extension it does not read (certificatePolicies, 2.5.29.32):
+    // PATH-T031 changes this after the switch.
+    signer_changed(|leaf| {
+        *leaf = leaf
+            .clone()
+            .with(forge::extension(&forge::id_ce(32), true, &[0x30, 0x00]))
+    })
+    .signer_fails(PathError::UnsupportedCriticalExtension);
+    // An id-ce OID of more than three octets is not one it reads.
+    signer_changed(|leaf| {
+        *leaf = leaf
+            .clone()
+            .with(forge::extension(&[0x55, 0x1d, 0x81, 0x01], true, &[]))
+    })
+    .signer_fails(PathError::UnsupportedCriticalExtension);
+    // On a candidate issuer it is the candidate's failure.
+    ca_changed(|ca| *ca = ca.clone().with(critical.clone()))
+        .fails(PathError::UnsupportedCriticalExtension);
+    // A root is a key: its critical extension is ignored.
+    let (mut root, ca, leaf) = basic();
+    root = root.with(critical);
+    Chain::new(&leaf, &[&ca], &root).accepts(&[0]);
+}
+
+#[test]
+fn a_read_extension_occurs_once_and_holds_one_element() {
+    let repeated = |last: u8| {
+        signer_changed(|leaf| {
+            let value = if last == 15 {
+                vec![0x03, 0x02, 0x07, 0x80]
+            } else {
+                vec![0x30, 0x00]
+            };
+            let one = forge::extension(&forge::id_ce(last), false, &value);
+            leaf.extensions = Some(vec![eku_of(leaf), one.clone(), one]);
+        })
+    };
+    for last in [15, 17, 19, 30, 31] {
+        repeated(last).signer_fails(PathError::ExtensionValueInvalid);
+    }
+    // An extension it does not read may repeat.
+    signer_changed(|leaf| {
+        let one = forge::extension(&[0x2a, 0x03], false, &[0x05, 0x00]);
+        *leaf = leaf.clone().with(one.clone()).with(one);
+    })
+    .accepts(&[0]);
+    // A value of other than one SEQUENCE; KeyUsage holds anything.
+    signer_changed(|leaf| {
+        *leaf = leaf
+            .clone()
+            .with(forge::extension(&forge::id_ce(17), false, &[0x31, 0x00]))
+    })
+    .signer_fails(PathError::BadDer);
+    signer_changed(|leaf| {
+        *leaf = leaf.clone().with(forge::extension(
+            &forge::id_ce(17),
+            false,
+            &[0x30, 0x00, 0x05, 0x00],
+        ))
+    })
+    .signer_fails(PathError::BadDer);
+    signer_changed(|leaf| {
+        *leaf = leaf
+            .clone()
+            .with(forge::extension(&forge::id_ce(15), true, &[0xff]))
+    })
+    .accepts(&[0]);
+}
+
+/// The signer's own extKeyUsage extension.
+fn eku_of(_: &Forged) -> Vec<u8> {
+    forge::eku(&[forge::CODE_SIGNING])
+}
+
+// Reading a root as an anchor.
+
+#[test]
+fn a_version_1_root_is_read_for_its_name_and_key() {
+    let (mut root, ca, leaf) = basic();
+    root.version = Vec::new();
+    root.extensions = None;
+    Chain::new(&leaf, &[&ca], &root).accepts(&[0]);
+    // Its fields are read only by tag; any failure is BadDer.
+    let mut odd = root.clone();
+    odd.issuer = tlv(0x30, &[0xff]);
+    Chain::new(&leaf, &[&ca], &odd).accepts(&[0]);
+    let mut short = root.clone();
+    short.spki = Vec::new();
+    Chain::new(&leaf, &[&ca], &short).anchor_fails(PathError::BadDer);
+    let mut extra = root.clone();
+    extra.after_spki = vec![0x05, 0x00];
+    Chain::new(&leaf, &[&ca], &extra).anchor_fails(PathError::BadDer);
+    // A version 2 root is read the same way, and fails: its `[0]` is not
+    // the INTEGER a version 1 serial number is.
+    let mut v2 = root.clone();
+    v2.version = tlv(0xa0, &tlv(0x02, &[1]));
+    Chain::new(&leaf, &[&ca], &v2).anchor_fails(PathError::BadDer);
+    // Other failures are the certificate's own.
+    let mut bad = root.clone();
+    bad.trailing = vec![0];
+    Chain::new(&leaf, &[&ca], &bad).anchor_fails(PathError::TrailingData(Structure::Certificate));
+}
+
+#[test]
+fn a_version_1_root_must_end_with_its_signature() {
+    let (root, ca, leaf) = basic();
+    let mut v1 = root.clone();
+    v1.version = Vec::new();
+    v1.extensions = None;
+    let tbs = v1.tbs();
+    // Without the signature BIT STRING.
+    let chain = |anchor: Vec<u8>| Chain {
+        roots: vec![anchor],
+        ..Chain::new(&leaf, &[&ca], &root)
+    };
+    chain(forge::seq(&[tbs.clone(), forge::ecdsa_sha256()]))
+        .anchor_fails(PathError::TrailingData(Structure::BitString));
+    chain(forge::seq(&[tbs, forge::ecdsa_sha256(), tlv(0x03, &[0])])).accepts(&[0]);
+}
+
+// The checks of each certificate that need no issuer.
+
+#[test]
+fn validity_includes_both_ends() {
+    let at = |not_before: u64, not_after: u64| {
+        ca_changed(|ca| ca.validity = forge::validity(not_before, not_after))
+    };
+    at(NOW, NOW).accepts(&[0]);
+    at(NOW + 1, NOW + 2).fails(PathError::CertNotValidYet {
+        time: UnixTime::since_unix_epoch(Duration::from_secs(NOW)),
+        not_before: UnixTime::since_unix_epoch(Duration::from_secs(NOW + 1)),
+    });
+    at(NOW - 2, NOW - 1).fails(PathError::CertExpired {
+        time: UnixTime::since_unix_epoch(Duration::from_secs(NOW)),
+        not_after: UnixTime::since_unix_epoch(Duration::from_secs(NOW - 1)),
+    });
+    at(NOW + 1, NOW - 1).fails(PathError::InvalidCertValidity);
+    // The signer is judged the same way.
+    signer_changed(|leaf| leaf.validity = forge::validity(NOW - 2, NOW - 1)).fails(
+        PathError::CertExpired {
+            time: UnixTime::since_unix_epoch(Duration::from_secs(NOW)),
+            not_after: UnixTime::since_unix_epoch(Duration::from_secs(NOW - 1)),
+        },
+    );
+}
+
+#[test]
+fn times_read_as_utc_or_generalized_time() {
+    let with = |not_before: Vec<u8>| {
+        ca_changed(|ca| ca.validity = forge::seq(&[not_before, forge::generalized(NOW + 1000)]))
+    };
+    with(forge::utc(NOW - 1000)).accepts(&[0]);
+    // A UTCTime year of 50 or more is in the 1900s; before 1970 is not read.
+    with(tlv(0x17, b"691231235959Z")).fails(PathError::BadDerTime);
+    with(tlv(0x17, b"700101000000Z")).accepts(&[0]);
+    with(tlv(0x18, b"19700101000000Z")).accepts(&[0]);
+    with(tlv(0x18, b"19691231235959Z")).fails(PathError::BadDerTime);
+    // 2024-02-29 is a day; 2023-02-29 and 2100-02-29 are not.
+    with(tlv(0x18, b"20240229000000Z")).accepts(&[0]);
+    with(tlv(0x18, b"20230229000000Z")).fails(PathError::BadDerTime);
+    with(tlv(0x18, b"21000229000000Z")).fails(PathError::BadDerTime);
+    with(tlv(0x18, b"20000229000000Z")).accepts(&[0]);
+    // A month of 30 days and one of 31.
+    with(tlv(0x18, b"20240430000000Z")).accepts(&[0]);
+    with(tlv(0x18, b"20240431000000Z")).fails(PathError::BadDerTime);
+    with(tlv(0x18, b"20240531000000Z")).accepts(&[0]);
+    for bad in [
+        &b"20241301000000Z"[..],
+        b"20240100000000Z",
+        b"20240101240000Z",
+        b"20240101006000Z",
+        b"20240101000060Z",
+        b"2024010100000aZ",
+        b"20240101000000",
+        b"20240101000000+0000",
+        b"20240101000000.5Z",
+    ] {
+        with(tlv(0x18, bad)).fails(PathError::BadDerTime);
+    }
+    // Octets after the Z, a tag that is neither, and a validity with more.
+    with(tlv(0x18, b"20240101000000Z0")).fails(PathError::TrailingData(Structure::Time));
+    with(tlv(0x04, b"20240101000000Z")).fails(PathError::TrailingData(Structure::Time));
+    ca_changed(|ca| {
+        ca.validity = forge::seq(&[
+            forge::generalized(NOW - 1),
+            forge::generalized(NOW + 1),
+            vec![0x05, 0x00],
+        ])
+    })
+    .fails(PathError::BadDer);
+}
+
+#[test]
+fn a_signer_is_not_a_ca_and_an_issuer_is_one() {
+    signer_changed(|leaf| *leaf = leaf.clone().with(forge::basic_constraints(true, None)))
+        .fails(PathError::CaUsedAsEndEntity);
+    signer_changed(|leaf| *leaf = leaf.clone().with(forge::basic_constraints(false, None)))
+        .accepts(&[0]);
+    ca_changed(|ca| ca.extensions = None).fails(PathError::EndEntityUsedAsCa);
+    ca_changed(|ca| ca.extensions = Some(vec![forge::basic_constraints(false, None)]))
+        .fails(PathError::EndEntityUsedAsCa);
+    // A FALSE written out, and a basicConstraints with more after it.
+    ca_changed(|ca| {
+        ca.extensions = Some(vec![forge::extension(
+            &forge::id_ce(19),
+            true,
+            &forge::seq(&[vec![0x01, 0x01, 0x00]]),
+        )])
+    })
+    .fails(PathError::EndEntityUsedAsCa);
+    ca_changed(|ca| {
+        ca.extensions = Some(vec![forge::extension(
+            &forge::id_ce(19),
+            true,
+            &forge::seq(&[vec![0x01, 0x01, 0xff], tlv(0x02, &[1]), vec![0x05, 0x00]]),
+        )])
+    })
+    .fails(PathError::BadDer);
+    ca_changed(|ca| {
+        ca.extensions = Some(vec![forge::extension(
+            &forge::id_ce(19),
+            true,
+            &forge::seq(&[vec![0x01, 0x01, 0xff], tlv(0x02, &[0xff])]),
+        )])
+    })
+    .fails(PathError::BadDer);
+}
+
+#[test]
+fn the_path_length_counts_the_issuers_below_but_the_signers_own() {
+    // root -> upper (pathLen n) -> issuer -> leaf: one issuer below upper,
+    // the signer's own not counted, so pathLen 0 is violated and 1 is not.
+    let root = Forged::ca("root", 1, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let ca = Forged::ca("issuer", 2, "upper", 4);
+    for (len, ok) in [(0, false), (1, true)] {
+        let mut upper = Forged::ca("upper", 4, "root", 1);
+        upper.extensions = Some(vec![forge::basic_constraints(true, Some(len))]);
+        let chain = Chain::new(&leaf, &[&ca, &upper], &root);
+        if ok {
+            chain.accepts(&[0, 1]);
+        } else {
+            chain.fails(PathError::PathLenConstraintViolated);
+        }
+    }
+    // pathLen 0 on the signer's own issuer allows it.
+    ca_changed(|ca| ca.extensions = Some(vec![forge::basic_constraints(true, Some(0))]))
+        .accepts(&[0]);
+}
+
+#[test]
+fn an_extended_key_usage_must_list_the_usage() {
+    let with = |purposes: &[&[u8]]| ca_changed(|ca| *ca = ca.clone().with(forge::eku(purposes)));
+    with(&[forge::CODE_SIGNING]).accepts(&[0]);
+    with(&[forge::SERVER_AUTH, forge::CODE_SIGNING]).accepts(&[0]);
+    with(&[]).fails(PathError::EmptyEkuExtension);
+    // The report lists what is present; an arc of two octets is printed as
+    // webpki prints it (`decoded_oid`).
+    let microsoft: &[u8] = &[0x2b, 6, 1, 4, 1, 0x82, 0x37, 10, 3, 13];
+    with(&[forge::SERVER_AUTH, microsoft]).fails(PathError::RequiredEkuNotFoundContext(
+        RequiredEkuNotFoundContext {
+            required: forge::CODE_SIGNING.to_vec(),
+            present: vec![forge::SERVER_AUTH.to_vec(), microsoft.to_vec()],
+        },
+    ));
+    assert_eq!(
+        message(&PathError::RequiredEkuNotFoundContext(
+            RequiredEkuNotFoundContext {
+                required: forge::CODE_SIGNING.to_vec(),
+                present: vec![microsoft.to_vec()],
+            }
+        )),
+        "certificate chain validation failed: RequiredEkuNotFoundContext(RequiredEkuNotFoundContext \
+         { required: KeyPurposeId(1.3.6.1.5.5.7.3.3), present: [KeyPurposeId(1.3.6.1.4.1.567.10.3.13)] })"
+    );
+    // Purposes are read up to the one that matches: what follows is not.
+    ca_changed(|ca| {
+        *ca = ca.clone().with(forge::extension(
+            &forge::id_ce(37),
+            false,
+            &forge::seq(&[tlv(0x06, forge::CODE_SIGNING), vec![0x05, 0x00]]),
+        ))
+    })
+    .accepts(&[0]);
+    ca_changed(|ca| {
+        *ca = ca.clone().with(forge::extension(
+            &forge::id_ce(37),
+            false,
+            &forge::seq(&[vec![0x05, 0x00], tlv(0x06, forge::CODE_SIGNING)]),
+        ))
+    })
+    .fails(PathError::BadDer);
+}
+
+// The search.
+
+#[test]
+fn roots_are_tried_in_order_and_equal_ones_stand_together() {
+    let (root, ca, leaf) = basic();
+    let other = Forged::ca("other", 9, "other", 9);
+    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    chain.roots = vec![other.der(), root.der(), root.der()];
+    match chain.run() {
+        Outcome::Accepted(path, roots) => {
+            assert_eq!(path, [0]);
+            assert_eq!(roots, [1, 2]);
+        }
+        other => panic!("{other:?}"),
+    }
+    // A root with the same name and key and other name constraints is
+    // another anchor.
+    let constrained = root.clone().with(forge::name_constraints(
+        Some(&[forge::dns("example.com")]),
+        None,
+    ));
+    chain.roots = vec![root.der(), constrained.der()];
+    match chain.run_with(&|_| Err(PathRejection::RevocationUnknown)) {
+        Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::Rejection(0)),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_root_naming_the_signer_ends_the_path_there() {
+    // A root that issued the signer directly is tried before any candidate.
+    let root = Forged::ca("issuer", 2, "issuer", 2);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    Chain::new(&leaf, &[&ca], &root).accepts(&[]);
+}
+
+#[test]
+fn every_candidate_is_offered_in_order_until_one_passes() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let first = Forged::ca("issuer", 2, "root", 1);
+    let mut second = Forged::ca("issuer", 2, "root", 1);
+    second.serial = tlv(0x02, &[77]);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let chain = Chain::new(&leaf, &[&first, &second], &root);
+    match chain.run_with(&|at| {
+        if at == 0 {
+            Err(PathRejection::Revoked)
+        } else {
+            Ok(())
+        }
+    }) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+        other => panic!("{other:?}"),
+    }
+    // Every candidate rejected: the first of the highest rank decides.
+    match chain.run_with(&|at| {
+        Err(if at == 0 {
+            PathRejection::Unreadable
+        } else {
+            PathRejection::Revoked
+        })
+    }) {
+        Outcome::Failed(decisive, message) => {
+            assert_eq!(decisive, Decisive::Rejection(1));
+            assert_eq!(message, "certificate chain validation failed: CertRevoked");
+        }
+        other => panic!("{other:?}"),
+    }
+    match chain.run_with(&|_| Err(PathRejection::LacksCertSign)) {
+        Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::UnknownIssuer),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_candidate_that_does_not_read_ranks_above_an_unknown_issuer() {
+    let (root, ca, leaf) = basic();
+    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    chain.roots = vec![Forged::ca("other", 9, "other", 9).der()];
+    chain.candidates.insert(0, vec![0x05, 0x00]);
+    chain.fails(PathError::TrailingData(Structure::SignedData));
+    chain.candidates.remove(0);
+    chain.fails(PathError::UnknownIssuer);
+}
+
+#[test]
+fn a_loop_of_names_and_keys_is_not_followed() {
+    // a and b issue each other; neither reaches the root.
+    let root = Forged::ca("root", 1, "root", 1);
+    let a = Forged::ca("a", 4, "b", 5);
+    let b = Forged::ca("b", 5, "a", 4);
+    let leaf = Forged::leaf("publisher", 3, "a", 4);
+    Chain::new(&leaf, &[&a, &b], &root).fails(PathError::UnknownIssuer);
+    // The same name with another key is not a loop.
+    let a2 = Forged::ca("a", 6, "root", 1);
+    let b2 = Forged::ca("b", 5, "a", 6);
+    let a_by_b = Forged::ca("a", 4, "b", 5);
+    Chain::new(&leaf, &[&a_by_b, &b2, &a2], &root).accepts(&[0, 1, 2]);
+}
+
+/// root -> i6 -> ... -> i1 -> leaf, `depth` issuers.
+fn deep(depth: u8) -> Chain {
+    let root = Forged::ca("root", 1, "root", 1);
+    let mut issuers = Vec::new();
+    for level in 1..=depth {
+        let above = if level == depth {
+            ("root".into(), 1)
+        } else {
+            (alloc::format!("i{}", level + 1), 10 + level + 1)
+        };
+        issuers.push(Forged::ca(
+            &alloc::format!("i{level}"),
+            10 + level,
+            &above.0,
+            above.1,
+        ));
+    }
+    let leaf = Forged::leaf("publisher", 3, "i1", 11);
+    let refs: Vec<&Forged> = issuers.iter().collect();
+    Chain::new(&leaf, &refs, &root)
+}
+
+#[test]
+fn at_most_six_issuers_stand_between_the_signer_and_the_root() {
+    deep(MAX_INTERMEDIATES as u8).accepts(&[0, 1, 2, 3, 4, 5]);
+    deep(MAX_INTERMEDIATES as u8 + 1).fails(PathError::MaximumPathDepthExceeded);
+    // The depth limit decides only when nothing ranks higher.
+    let mut chain = deep(MAX_INTERMEDIATES as u8 + 1);
+    let mut late = Forged::ca("i1", 11, "root", 1);
+    late.validity = forge::validity(NOW - 2, NOW - 1);
+    chain.candidates.push(late.der());
+    match chain.run() {
+        Outcome::Failed(decisive, message) => {
+            assert_eq!(decisive, Decisive::Builder);
+            assert!(message.contains("CertExpired"), "{message}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_search_stops_after_its_path_build_calls() {
+    // Twelve self-issued CAs of one name, each a different key, none
+    // reaching the root: 12 * 11 * 10 * 9 * 8 * 7 paths would be tried.
+    let root = Forged::ca("root", 1, "root", 1);
+    let issuers: Vec<Forged> = (0..12)
+        .map(|k| Forged::ca("x", 20 + k, "x", 20 + k))
+        .collect();
+    let leaf = Forged::leaf("publisher", 3, "x", 20);
+    let refs: Vec<&Forged> = issuers.iter().collect();
+    Chain::new(&leaf, &refs, &root).fails(PathError::MaximumPathBuildCallsExceeded);
+}
+
+#[test]
+fn a_search_stops_after_its_signature_checks() {
+    // 51 issuers the root signed, each rejected by rssig's check: two
+    // signatures each.
+    let root = Forged::ca("root", 1, "root", 1);
+    let issuers: Vec<Forged> = (0..51u8)
+        .map(|serial| {
+            let mut ca = Forged::ca("issuer", 2, "root", 1);
+            ca.serial = tlv(0x02, &[serial]);
+            ca
+        })
+        .collect();
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let refs: Vec<&Forged> = issuers.iter().collect();
+    let chain = Chain::new(&leaf, &refs[..50], &root);
+    match chain.run_with(&|_| Err(PathRejection::Revoked)) {
+        Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::Rejection(0)),
+        other => panic!("{other:?}"),
+    }
+    let chain = Chain::new(&leaf, &refs, &root);
+    match chain.run_with(&|_| Err(PathRejection::Revoked)) {
+        Outcome::Failed(decisive, message) => {
+            assert_eq!(decisive, Decisive::SearchLimit);
+            assert_eq!(
+                message,
+                self::message(&PathError::MaximumSignatureChecksExceeded)
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_search_stops_after_its_name_constraint_comparisons() {
+    // A root with 500 DNS subtrees and a signer with 500 names: 500 * 501
+    // comparisons, past the limit; 400 names stay under it.
+    let bases: Vec<Vec<u8>> = (0..500)
+        .map(|i| forge::dns(&alloc::format!("d{i}.example")))
+        .collect();
+    let root = Forged::ca("root", 1, "root", 1).with(forge::name_constraints(None, Some(&bases)));
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    for (count, over) in [(400, false), (500, true)] {
+        let names: Vec<Vec<u8>> = (0..count)
+            .map(|i| forge::dns(&alloc::format!("n{i}.test")))
+            .collect();
+        let leaf = Forged::leaf("publisher", 3, "issuer", 2).with(forge::san(&names));
+        let chain = Chain::new(&leaf, &[&ca], &root);
+        if over {
+            chain.fails(PathError::MaximumNameConstraintComparisonsExceeded);
+        } else {
+            chain.accepts(&[0]);
+        }
+    }
+}
+
+// Signatures.
+
+#[test]
+fn a_signature_must_verify_under_the_issuer_key() {
+    ca_changed(|ca| ca.signed_by = 9).fails(PathError::InvalidSignatureForPublicKey);
+    signer_changed(|leaf| leaf.signed_by = 9).fails(PathError::InvalidSignatureForPublicKey);
+}
+
+#[test]
+fn an_algorithm_is_supported_or_not_and_for_the_key_or_not() {
+    let rsa_sha256 = forge::seq(&[
+        tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11]),
+        vec![0x05, 0x00],
+    ]);
+    let unknown = forge::seq(&[tlv(0x06, &[0x2a, 0x03])]);
+    let both = |algorithm: Vec<u8>| {
+        ca_changed(|ca| {
+            ca.inner_algorithm = algorithm.clone();
+            ca.outer_algorithm = algorithm;
+        })
+    };
+    both(rsa_sha256).fails(PathError::UnsupportedSignatureAlgorithmForPublicKeyContext(
+        error::UnsupportedSignatureAlgorithmForPublicKeyContext {
+            signature_algorithm_id: vec![6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 11, 5, 0],
+            public_key_algorithm_id: vec![
+                6, 7, 42, 134, 72, 206, 61, 2, 1, 6, 8, 42, 134, 72, 206, 61, 3, 1, 7,
+            ],
+        },
+    ));
+    both(unknown).fails(PathError::UnsupportedSignatureAlgorithmContext(
+        error::UnsupportedSignatureAlgorithmContext {
+            signature_algorithm_id: vec![6, 2, 0x2a, 3],
+            supported_algorithms: crate::crypto::ALGORITHMS
+                .iter()
+                .map(|a| a.signature_alg_id())
+                .collect(),
+        },
+    ));
+}
+
+#[test]
+fn an_issuer_key_that_does_not_read_fails_its_signature() {
+    // The root's key with an octet after it: read only when a signature is
+    // checked with it.
+    let (mut root, ca, leaf) = basic();
+    let spki = root.spki.clone();
+    let mut content = spki[2..].to_vec();
+    content.extend([0x05, 0x00]);
+    root.spki = tlv(0x30, &content);
+    Chain::new(&leaf, &[&ca], &root)
+        .fails(PathError::TrailingData(Structure::SubjectPublicKeyInfo));
+}
+
+// Distrusted keys.
+
+#[test]
+fn a_distrusted_key_fails_wherever_it_is() {
+    let distrusted = tlv(0x30, distrusted::DISTRUSTED[6]);
+    // The signer's own key: judged before anything else.
+    signer_changed(|leaf| leaf.spki = distrusted.clone()).fails(PathError::CertDistrusted);
+    // A root's.
+    let (mut root, ca, leaf) = basic();
+    root.spki = distrusted.clone();
+    Chain::new(&leaf, &[&ca], &root).fails(PathError::CertDistrusted);
+    // An issuer's.
+    ca_changed(|ca| ca.spki = distrusted).fails(PathError::CertDistrusted);
+    // Every listed key.
+    for key in distrusted::DISTRUSTED {
+        signer_changed(|leaf| leaf.spki = tlv(0x30, key)).fails(PathError::CertDistrusted);
+    }
+}
+
+// Name constraints.
+
+/// The basic chain with these constraints on the root and these names in
+/// the signer's subjectAltName.
+fn constrained(
+    permitted: Option<&[Vec<u8>]>,
+    excluded: Option<&[Vec<u8>]>,
+    names: &[Vec<u8>],
+) -> Chain {
+    let (root, ca, leaf) = basic();
+    let root = root.with(forge::name_constraints(permitted, excluded));
+    let leaf = if names.is_empty() {
+        leaf
+    } else {
+        leaf.with(forge::san(names))
+    };
+    Chain::new(&leaf, &[&ca], &root)
+}
+
+#[test]
+fn a_dns_name_must_be_within_the_permitted_and_outside_the_excluded() {
+    let dns = forge::dns;
+    let permitted = [dns("example.com")];
+    constrained(Some(&permitted), None, &[dns("example.com")]).accepts(&[0]);
+    constrained(Some(&permitted), None, &[dns("www.EXAMPLE.com")]).accepts(&[0]);
+    constrained(Some(&permitted), None, &[dns("wwwexample.com")])
+        .fails(PathError::NameConstraintViolation);
+    constrained(Some(&permitted), None, &[dns("example.org")])
+        .fails(PathError::NameConstraintViolation);
+    // A leading period: only names below it.
+    constrained(Some(&[dns(".example.com")]), None, &[dns("a.example.com")]).accepts(&[0]);
+    constrained(Some(&[dns(".example.com")]), None, &[dns("example.com")])
+        .fails(PathError::NameConstraintViolation);
+    // An empty constraint matches every name.
+    constrained(None, Some(&[dns("")]), &[dns("a.example")])
+        .fails(PathError::NameConstraintViolation);
+    // Excluded.
+    constrained(None, Some(&permitted), &[dns("a.example.com")])
+        .fails(PathError::NameConstraintViolation);
+    constrained(None, Some(&permitted), &[dns("a.example.org")]).accepts(&[0]);
+    // A wildcard name against an excluded subtree matches its first label.
+    constrained(None, Some(&[dns("a.example.com")]), &[dns("*.example.com")])
+        .fails(PathError::NameConstraintViolation);
+    constrained(Some(&[dns("a.example.com")]), None, &[dns("*.example.com")])
+        .fails(PathError::NameConstraintViolation);
+    // A wildcard's first label is matched against the excluded constraint's
+    // whole first label, however long; a constraint with no period never
+    // matches a wildcard name of its length.
+    constrained(
+        None,
+        Some(&[dns("abc.example.com")]),
+        &[dns("*.example.com")],
+    )
+    .fails(PathError::NameConstraintViolation);
+    constrained(None, Some(&[dns("abcdefg")]), &[dns("*.ab.cd")]).accepts(&[0]);
+    // One matching permitted subtree of several is enough.
+    constrained(
+        Some(&[dns("example.org"), dns("example.com")]),
+        None,
+        &[dns("example.com")],
+    )
+    .accepts(&[0]);
+}
+
+#[test]
+fn a_malformed_dns_name_or_constraint_fails() {
+    let dns = forge::dns;
+    let ok = [dns("example.com")];
+    for name in [
+        "-a.example.com",
+        "a-.example.com",
+        "a..example.com",
+        "example.123",
+        "a b.com",
+        "",
+        "*.com",
+        "*a.example.com",
+        "a.example.com.",
+    ] {
+        constrained(Some(&ok), None, &[dns(name)]).fails(PathError::MalformedDnsIdentifier);
+    }
+    let long_label = "a".repeat(64);
+    constrained(Some(&ok), None, &[dns(&alloc::format!("{long_label}.com"))])
+        .fails(PathError::MalformedDnsIdentifier);
+    let long_name = ["a"; 128].join(".");
+    constrained(Some(&ok), None, &[dns(&long_name)]).fails(PathError::MalformedDnsIdentifier);
+    constrained(Some(&ok), None, &[dns(&["a"; 126].join("."))])
+        .fails(PathError::NameConstraintViolation);
+    constrained(Some(&ok), None, &[dns("a_b.example.com")]).accepts(&[0]);
+    constrained(Some(&ok), None, &[dns("1a.example.com")]).accepts(&[0]);
+    for constraint in [
+        "*.example.com",
+        "example..com",
+        "example.com.",
+        "-example.com",
+    ] {
+        constrained(Some(&[dns(constraint)]), None, &[dns("example.com")])
+            .fails(PathError::MalformedNameConstraint);
+    }
+}
+
+#[test]
+fn an_ip_address_must_be_within_the_subtree() {
+    let ip = |octets: &[u8]| tlv(0x87, octets);
+    let net = ip(&[10, 0, 0, 0, 255, 0, 0, 0]);
+    constrained(
+        Some(std::slice::from_ref(&net)),
+        None,
+        &[ip(&[10, 1, 2, 3])],
+    )
+    .accepts(&[0]);
+    constrained(
+        Some(std::slice::from_ref(&net)),
+        None,
+        &[ip(&[11, 1, 2, 3])],
+    )
+    .fails(PathError::NameConstraintViolation);
+    constrained(
+        None,
+        Some(std::slice::from_ref(&net)),
+        &[ip(&[10, 1, 2, 3])],
+    )
+    .fails(PathError::NameConstraintViolation);
+    // The other family never matches.
+    let mut v6 = vec![0x20, 1, 0x0d, 0xb8];
+    v6.extend([0; 12]);
+    constrained(Some(std::slice::from_ref(&net)), None, &[ip(&v6)])
+        .fails(PathError::NameConstraintViolation);
+    constrained(None, Some(std::slice::from_ref(&net)), &[ip(&v6)]).accepts(&[0]);
+    let mut v6_net = v6.clone();
+    v6_net.extend([0xff, 0xff, 0xff, 0xff]);
+    v6_net.extend([0; 12]);
+    constrained(Some(&[ip(&v6_net)]), None, &[ip(&v6)]).accepts(&[0]);
+    // A mask that is not a prefix, and lengths that are neither.
+    constrained(
+        Some(&[ip(&[10, 0, 0, 0, 0, 255, 0, 0])]),
+        None,
+        &[ip(&[10, 1, 2, 3])],
+    )
+    .fails(PathError::InvalidNetworkMaskConstraint);
+    constrained(
+        Some(&[ip(&[10, 0, 0, 0, 0xf1, 0, 0, 0])]),
+        None,
+        &[ip(&[10, 1, 2, 3])],
+    )
+    .fails(PathError::InvalidNetworkMaskConstraint);
+    constrained(
+        Some(&[ip(&[10, 0, 0, 0, 255])]),
+        None,
+        &[ip(&[10, 1, 2, 3])],
+    )
+    .fails(PathError::InvalidNetworkMaskConstraint);
+    constrained(Some(&[net]), None, &[ip(&[10, 1, 2])]).fails(PathError::BadDer);
+}
+
+#[test]
+fn directory_names_uris_and_other_forms_are_not_processed() {
+    let directory = tlv(0xa4, &forge::name("x"));
+    let uri = tlv(0x86, b"https://example.com");
+    let email = tlv(0x81, b"a@example.com");
+    // Every subject is a directoryName: any directoryName constraint fails
+    // it, permitted or excluded (PATH-T036).
+    constrained(Some(std::slice::from_ref(&directory)), None, &[])
+        .fails(PathError::NameConstraintViolation);
+    constrained(None, Some(std::slice::from_ref(&directory)), &[])
+        .fails(PathError::NameConstraintViolation);
+    // A URI constraint never permits and always excludes a URI.
+    constrained(
+        Some(std::slice::from_ref(&uri)),
+        None,
+        std::slice::from_ref(&uri),
+    )
+    .fails(PathError::NameConstraintViolation);
+    constrained(
+        None,
+        Some(std::slice::from_ref(&uri)),
+        std::slice::from_ref(&uri),
+    )
+    .fails(PathError::NameConstraintViolation);
+    constrained(
+        Some(std::slice::from_ref(&uri)),
+        None,
+        &[forge::dns("example.com")],
+    )
+    .accepts(&[0]);
+    // A name of an unsupported form fails a constraint of the same form only.
+    constrained(
+        Some(std::slice::from_ref(&email)),
+        None,
+        std::slice::from_ref(&email),
+    )
+    .fails(PathError::NameConstraintViolation);
+    constrained(
+        None,
+        Some(std::slice::from_ref(&email)),
+        std::slice::from_ref(&email),
+    )
+    .fails(PathError::NameConstraintViolation);
+    constrained(Some(&[email]), None, &[forge::dns("example.com")]).accepts(&[0]);
+    // A name of no GeneralName form.
+    constrained(Some(&[forge::dns("example.com")]), None, &[tlv(0x89, b"x")])
+        .fails(PathError::BadDer);
+    // A subtree with a minimum, and a constraint of no form.
+    let (root, ca, leaf) = basic();
+    let with_minimum = forge::extension(
+        &forge::id_ce(30),
+        true,
+        &forge::seq(&[tlv(
+            0xa0,
+            &forge::seq(&[forge::dns("example.com"), tlv(0x80, &[0])]),
+        )]),
+    );
+    Chain::new(&leaf, &[&ca], &root.clone().with(with_minimum))
+        .fails(PathError::TrailingData(Structure::GeneralName));
+    constrained(Some(&[tlv(0x89, b"x")]), None, &[]).fails(PathError::BadDer);
+    // Octets after the subtrees fail only once the names pass.
+    let trailing = forge::extension(
+        &forge::id_ce(30),
+        true,
+        &forge::seq(&[
+            tlv(0xa0, &forge::seq(&[forge::dns("example.com")])),
+            vec![0x05, 0x00],
+        ]),
+    );
+    Chain::new(&leaf, &[&ca], &root.with(trailing)).fails(PathError::BadDer);
+}
+
+#[test]
+fn an_issuers_constraints_apply_below_it_and_the_roots_to_all() {
+    let dns = forge::dns;
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1)
+        .with(forge::name_constraints(Some(&[dns("example.com")]), None));
+    let ok = Forged::leaf("publisher", 3, "issuer", 2).with(forge::san(&[dns("a.example.com")]));
+    let bad = Forged::leaf("publisher", 3, "issuer", 2).with(forge::san(&[dns("a.example.org")]));
+    Chain::new(&ok, &[&ca], &root).accepts(&[0]);
+    Chain::new(&bad, &[&ca], &root).fails(PathError::NameConstraintViolation);
+    // A CA's own names are not checked against its own constraints, but are
+    // against the root's.
+    let named = Forged::ca("issuer", 2, "root", 1)
+        .with(forge::san(&[dns("ca.example.org")]))
+        .with(forge::name_constraints(Some(&[dns("example.com")]), None));
+    Chain::new(&ok, &[&named], &root).accepts(&[0]);
+    let root_constrained = root.with(forge::name_constraints(Some(&[dns("example.com")]), None));
+    Chain::new(&ok, &[&named], &root_constrained).fails(PathError::NameConstraintViolation);
+}
+
+// Reports.
+
+/// Every failure reads, and is reported, as the webpki error it stands for.
+#[test]
+fn each_failure_is_reported_as_webpki_reports_its_error() {
+    use webpki::Error as W;
+    let at = |s| UnixTime::since_unix_epoch(Duration::from_secs(s));
+    let pairs: Vec<(PathError, W)> = vec![
+        (PathError::BadDer, W::BadDer),
+        (PathError::BadDerTime, W::BadDerTime),
+        (PathError::CaUsedAsEndEntity, W::CaUsedAsEndEntity),
+        (PathError::CertDistrusted, W::CertDistrusted),
+        (
+            PathError::CertExpired {
+                time: at(2),
+                not_after: at(1),
+            },
+            W::CertExpired {
+                time: at(2),
+                not_after: at(1),
+            },
+        ),
+        (
+            PathError::CertNotValidYet {
+                time: at(1),
+                not_before: at(2),
+            },
+            W::CertNotValidYet {
+                time: at(1),
+                not_before: at(2),
+            },
+        ),
+        (PathError::CertRevoked, W::CertRevoked),
+        (PathError::EmptyEkuExtension, W::EmptyEkuExtension),
+        (PathError::EndEntityUsedAsCa, W::EndEntityUsedAsCa),
+        (PathError::ExtensionValueInvalid, W::ExtensionValueInvalid),
+        (PathError::InvalidCertValidity, W::InvalidCertValidity),
+        (
+            PathError::InvalidNetworkMaskConstraint,
+            W::InvalidNetworkMaskConstraint,
+        ),
+        (
+            PathError::InvalidSignatureForPublicKey,
+            W::InvalidSignatureForPublicKey,
+        ),
+        (PathError::MalformedDnsIdentifier, W::MalformedDnsIdentifier),
+        (
+            PathError::MalformedNameConstraint,
+            W::MalformedNameConstraint,
+        ),
+        (
+            PathError::MaximumNameConstraintComparisonsExceeded,
+            W::MaximumNameConstraintComparisonsExceeded,
+        ),
+        (
+            PathError::MaximumPathBuildCallsExceeded,
+            W::MaximumPathBuildCallsExceeded,
+        ),
+        (
+            PathError::MaximumPathDepthExceeded,
+            W::MaximumPathDepthExceeded,
+        ),
+        (
+            PathError::MaximumSignatureChecksExceeded,
+            W::MaximumSignatureChecksExceeded,
+        ),
+        (
+            PathError::NameConstraintViolation,
+            W::NameConstraintViolation,
+        ),
+        (
+            PathError::PathLenConstraintViolated,
+            W::PathLenConstraintViolated,
+        ),
+        (
+            PathError::SignatureAlgorithmMismatch,
+            W::SignatureAlgorithmMismatch,
+        ),
+        (PathError::UnknownIssuer, W::UnknownIssuer),
+        (
+            PathError::UnknownRevocationStatus,
+            W::UnknownRevocationStatus,
+        ),
+        (PathError::UnsupportedCertVersion, W::UnsupportedCertVersion),
+        (
+            PathError::UnsupportedCriticalExtension,
+            W::UnsupportedCriticalExtension,
+        ),
+        (
+            PathError::RequiredEkuNotFoundContext(RequiredEkuNotFoundContext {
+                required: forge::CODE_SIGNING.to_vec(),
+                present: vec![
+                    forge::SERVER_AUTH.to_vec(),
+                    vec![0x81, 0x01, 0x82, 0x80, 0x03],
+                ],
+            }),
+            W::RequiredEkuNotFoundContext(webpki::RequiredEkuNotFoundContext {
+                required: webpki::KeyUsage::required_if_present(forge::CODE_SIGNING),
+                present: vec![
+                    vec![1, 3, 6, 1, 5, 5, 7, 3, 1],
+                    // webpki's decoding, as `decoded_oid` mirrors it.
+                    error::decoded_oid(&[0x81, 0x01, 0x82, 0x80, 0x03]),
+                ],
+            }),
+        ),
+        (
+            PathError::UnsupportedSignatureAlgorithmContext(
+                error::UnsupportedSignatureAlgorithmContext {
+                    signature_algorithm_id: vec![1, 2],
+                    supported_algorithms: crate::crypto::ALGORITHMS
+                        .iter()
+                        .map(|a| a.signature_alg_id())
+                        .collect(),
+                },
+            ),
+            W::UnsupportedSignatureAlgorithmContext(webpki::UnsupportedSignatureAlgorithmContext {
+                signature_algorithm_id: vec![1, 2],
+                supported_algorithms: crate::crypto::ALGORITHMS
+                    .iter()
+                    .map(|a| a.signature_alg_id())
+                    .collect(),
+            }),
+        ),
+        (
+            PathError::UnsupportedSignatureAlgorithmForPublicKeyContext(
+                error::UnsupportedSignatureAlgorithmForPublicKeyContext {
+                    signature_algorithm_id: vec![1],
+                    public_key_algorithm_id: vec![2],
+                },
+            ),
+            W::UnsupportedSignatureAlgorithmForPublicKeyContext(
+                webpki::UnsupportedSignatureAlgorithmForPublicKeyContext {
+                    signature_algorithm_id: vec![1],
+                    public_key_algorithm_id: vec![2],
+                },
+            ),
+        ),
+        (
+            PathError::IntermediateExtensions,
+            W::TrailingData(webpki::DerTypeId::RevokedCertEntry),
+        ),
+    ];
+    for structure in [
+        (Structure::BitString, webpki::DerTypeId::BitString),
+        (Structure::Bool, webpki::DerTypeId::Bool),
+        (Structure::Certificate, webpki::DerTypeId::Certificate),
+        (
+            Structure::CertificateExtensions,
+            webpki::DerTypeId::CertificateExtensions,
+        ),
+        (
+            Structure::CertificateTbsCertificate,
+            webpki::DerTypeId::CertificateTbsCertificate,
+        ),
+        (Structure::Extension, webpki::DerTypeId::Extension),
+        (Structure::GeneralName, webpki::DerTypeId::GeneralName),
+        (Structure::SignedData, webpki::DerTypeId::SignedData),
+        (
+            Structure::SubjectPublicKeyInfo,
+            webpki::DerTypeId::SubjectPublicKeyInfo,
+        ),
+        (Structure::Time, webpki::DerTypeId::Time),
+    ] {
+        assert_eq!(
+            alloc::format!("{:?}", structure.0),
+            alloc::format!("{:?}", structure.1)
+        );
+    }
+    let json = |e: &crate::domain::VerificationError| serde_json::to_value(e).unwrap();
+    for (ours, theirs) in &pairs {
+        // The sentinel's report is webpki_path's `report`, never a CRL one.
+        let webpki_report = if *ours == PathError::IntermediateExtensions {
+            crate::trust::webpki_error(W::UnknownIssuer)
+        } else {
+            crate::trust::webpki_error(theirs.clone())
+        };
+        assert_eq!(json(&ours.report()), json(&webpki_report), "{ours:?}");
+        if *ours != PathError::IntermediateExtensions {
+            assert_eq!(alloc::format!("{ours:?}"), alloc::format!("{theirs:?}"));
+        }
+    }
+    // Ranks: each pair orders as webpki's do. webpki's `rank` is private,
+    // so its order is read from its "first of the highest rank" search:
+    // here, from the table this builder copies, value for value.
+    let ranks: Vec<u32> = pairs.iter().map(|(ours, _)| ours.rank()).collect();
+    assert_eq!(
+        ranks,
+        [
+            10, 20, 210, 270, 290, 290, 270, 245, 210, 30, 190, 180, 260, 60, 50, 0, 0, 61, 0, 230,
+            220, 250, 0, 270, 130, 130, 240, 140, 150, 40
+        ]
+    );
+}
+
+#[test]
+fn the_oid_decoding_of_a_report_is_webpkis() {
+    // webpki 0.103.16 `verify_cert.rs`, test `roundtrip`: [0x84, 0x37, 0x3]
+    // decodes as 2.999.3.
+    assert_eq!(error::decoded_oid(&[0x84, 0x37, 0x03]), [2, 999, 3]);
+    assert_eq!(
+        error::decoded_oid(forge::CODE_SIGNING),
+        [1, 3, 6, 1, 5, 5, 7, 3, 3]
+    );
+    assert_eq!(error::decoded_oid(&[0x28]), [1, 0]);
+    assert_eq!(error::decoded_oid(&[0x00]), [0, 0]);
+    // An arc left open at the end is dropped.
+    assert_eq!(error::decoded_oid(&[0x2b, 0x81]), [1, 3]);
+}

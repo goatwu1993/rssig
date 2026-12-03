@@ -105,3 +105,236 @@ pub fn verify_chain(
 pub fn algorithms() -> &'static [&'static dyn SignatureVerificationAlgorithm] {
     crate::crypto::ALGORITHMS
 }
+
+/// What one [`compare_paths`] compared besides the readings.
+#[cfg(feature = "path-differential")]
+pub use crate::trust::differential::Compared as PathsCompared;
+
+/// The signature verification [`compare_paths`] gives both path builders.
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Signatures {
+    /// rssig's algorithms, as in production.
+    Verified,
+    /// The same algorithms accepting any signature, so a mutated certificate
+    /// reaches the checks behind its signature. Fuzzing only.
+    #[cfg(any(test, feature = "fuzzing"))]
+    AnyAccepted,
+}
+
+/// Testing only (PATH-T028): run rssig's own path builder and webpki on raw
+/// DER, as given, and panic on any difference: `leaf` as the signer,
+/// `candidates` as the untrusted issuers in order, `roots` as the configured
+/// roots in order, at `now`, for `usage`. rssig's check is not run: the i-th
+/// candidate either builder offers is answered by `verdicts[i % len]`: `0`
+/// passes it, and `1` to `8` (or any other value, modulo 9) reject it, each
+/// with another of rssig's rejections, so that their ranking is exercised;
+/// every candidate passes when `verdicts` is empty. The three that carry a
+/// certificate (`6` to `8`) take the first given certificate x509-cert
+/// decodes, and are `Unreadable` when none does. What was compared is
+/// returned. For the `compare_paths` fuzz target.
+#[cfg(feature = "path-differential")]
+pub fn compare_paths(
+    leaf: &[u8],
+    candidates: &[&[u8]],
+    roots: &[&[u8]],
+    now: u64,
+    usage: Usage,
+    signatures: Signatures,
+    verdicts: &[u8],
+) -> PathsCompared {
+    let algorithms = match signatures {
+        Signatures::Verified => crate::crypto::ALGORITHMS,
+        #[cfg(any(test, feature = "fuzzing"))]
+        Signatures::AnyAccepted => crate::crypto::ANY_SIGNATURE,
+    };
+    crate::trust::differential::compare_raw(
+        leaf,
+        candidates,
+        roots,
+        now,
+        usage.oid(),
+        algorithms,
+        verdicts,
+    )
+}
+
+/// What a `compare_paths` fuzz input holds, split by [`fuzz_input`].
+#[cfg(all(feature = "path-differential", any(test, feature = "fuzzing")))]
+#[derive(Debug, Default, PartialEq, Eq)]
+struct FuzzInput<'a> {
+    /// Every SEQUENCE, whole: the signer, then the candidates.
+    certificates: Vec<&'a [u8]>,
+    /// The content of every `[0]`: the configured roots.
+    roots: Vec<&'a [u8]>,
+    /// The content of the last OCTET STRING: the control octets.
+    control: &'a [u8],
+}
+
+/// At most this many objects are split off a fuzz input; the rest is one
+/// more object.
+#[cfg(all(feature = "path-differential", any(test, feature = "fuzzing")))]
+const FUZZ_OBJECTS: usize = 24;
+
+/// Split a `compare_paths` fuzz input into DER objects by their outer length
+/// (the short form, or the long form in one or two octets): at most
+/// [`FUZZ_OBJECTS`], each cut short at the end of the input. What is left
+/// after them, or from where a length does not read, is one more object,
+/// taken whole: its tag is its first octet and its content is all of it.
+/// A SEQUENCE (0x30) is a certificate, the first the signer; a `[0]` (0xa0)
+/// holds a root; an OCTET STRING (0x04) holds the control octets, the last
+/// one counting; any other object is ignored.
+#[cfg(all(feature = "path-differential", any(test, feature = "fuzzing")))]
+fn fuzz_input(mut data: &[u8]) -> FuzzInput<'_> {
+    let mut objects = Vec::new();
+    while data.len() >= 2 && objects.len() < FUZZ_OBJECTS {
+        let (header, len) = match data[1] {
+            n if n < 0x80 => (2, usize::from(n)),
+            0x81 if data.len() >= 3 => (3, usize::from(data[2])),
+            0x82 if data.len() >= 4 => (4, usize::from(u16::from_be_bytes([data[2], data[3]]))),
+            _ => break,
+        };
+        let end = (header + len).min(data.len());
+        objects.push((data[0], &data[..end], &data[header.min(end)..end]));
+        data = &data[end..];
+    }
+    if let Some(&tag) = data.first() {
+        objects.push((tag, data, data));
+    }
+    let mut input = FuzzInput::default();
+    for (tag, whole, content) in objects {
+        match tag {
+            0x30 => input.certificates.push(whole),
+            0xa0 => input.roots.push(content),
+            0x04 => input.control = content,
+            _ => {}
+        }
+    }
+    input
+}
+
+/// Fuzzing only (PATH-T028): [`compare_paths`] on one fuzz input, split by
+/// `fuzz_input`, at `now`. `candidates` and `roots` follow the input's own.
+/// The first control octet chooses the signatures (bit 0: accept any) and
+/// the usage (bits 1 and 2: 1 serverAuth, 2 clientAuth, else codeSigning);
+/// the rest are the verdicts. An input with no certificate is not compared
+/// (`None`).
+#[cfg(all(feature = "path-differential", any(test, feature = "fuzzing")))]
+pub fn compare_paths_input(
+    data: &[u8],
+    candidates: &[&[u8]],
+    roots: &[&[u8]],
+    now: u64,
+) -> Option<PathsCompared> {
+    let input = fuzz_input(data);
+    let (signer, own) = input.certificates.split_first()?;
+    let mut all_candidates = own.to_vec();
+    all_candidates.extend(candidates);
+    let mut all_roots = input.roots.clone();
+    all_roots.extend(roots);
+    let flags = input.control.first().copied().unwrap_or(0);
+    let signatures = if flags & 1 == 0 {
+        Signatures::Verified
+    } else {
+        Signatures::AnyAccepted
+    };
+    let usage = match (flags >> 1) & 3 {
+        1 => Usage::ServerAuth,
+        2 => Usage::ClientAuth,
+        _ => Usage::CodeSigning,
+    };
+    let verdicts = input.control.get(1..).unwrap_or(&[]);
+    Some(compare_paths(
+        signer,
+        &all_candidates,
+        &all_roots,
+        now,
+        usage,
+        signatures,
+        verdicts,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    /// The `compare_paths` fuzz input format, as docs/fuzzing.md states it.
+    #[test]
+    fn a_fuzz_input_splits_into_certificates_roots_and_control() {
+        let certificate = |n: u8| [0x30, 0x02, 0x02, n];
+        let mut data = Vec::new();
+        data.extend(certificate(1));
+        data.extend([0x31, 0x00]); // ignored
+        data.extend(certificate(2));
+        data.extend([0xa0, 0x03, 0x30, 0x01, 0x07]); // a root
+        data.extend([0x04, 0x01, 0x09]); // control, replaced below
+        data.extend([0x04, 0x02, 0x01, 0x05]);
+        let input = fuzz_input(&data);
+        assert_eq!(
+            input.certificates,
+            [&certificate(1)[..], &certificate(2)[..]]
+        );
+        assert_eq!(input.roots, [&[0x30, 0x01, 0x07][..]]);
+        assert_eq!(input.control, [0x01, 0x05]);
+        // A length in one or two long-form octets.
+        let mut long = vec![0x30, 0x81, 0x80];
+        long.extend([0; 0x80]);
+        let mut longer = vec![0x30, 0x82, 0x01, 0x00];
+        longer.extend([0; 0x100]);
+        let both = [long.clone(), longer.clone()].concat();
+        assert_eq!(fuzz_input(&both).certificates, [&long[..], &longer[..]]);
+        // An object longer than the input is cut short.
+        assert_eq!(
+            fuzz_input(&[0x30, 0x05, 0x01]).certificates,
+            [&[0x30, 0x05, 0x01][..]]
+        );
+        // A length that does not read leaves the rest as one object.
+        let rest = [0x30, 0x83, 0x00, 0x00, 0x01, 0x00];
+        assert_eq!(fuzz_input(&rest).certificates, [&rest[..]]);
+        let rest = [0xa0, 0x80, 0x30, 0x00];
+        assert_eq!(fuzz_input(&rest).roots, [&rest[..]]);
+        // After 24 objects, the rest is one more, whole.
+        let mut many = Vec::new();
+        for n in 0..30 {
+            many.extend(certificate(n));
+        }
+        let input = fuzz_input(&many);
+        assert_eq!(input.certificates.len(), FUZZ_OBJECTS + 1);
+        assert_eq!(input.certificates[FUZZ_OBJECTS], &many[FUZZ_OBJECTS * 4..]);
+        assert_eq!(fuzz_input(&[]), FuzzInput::default());
+        assert_eq!(fuzz_input(&[0x30]).certificates, [&[0x30][..]]);
+    }
+
+    /// A fuzz input's control octets reach the comparison: the signature
+    /// mode, the usage and the verdicts each change what is compared.
+    #[test]
+    fn a_fuzz_input_is_compared() {
+        let leaf = include_bytes!("../../tests/fixtures/path-leaf.der");
+        let ca: &[u8] = include_bytes!("../../tests/fixtures/path-ca-good-eku.der");
+        let root: &[u8] = include_bytes!("../../tests/fixtures/path-root.der");
+        let run = |control: &[u8]| {
+            let mut data = leaf.to_vec();
+            data.extend(control);
+            compare_paths_input(&data, &[ca], &[root], 1_800_000_000)
+        };
+        let accepted = Some(PathsCompared::Accepted);
+        let rejected = Some(PathsCompared::Rejected);
+        assert_eq!(run(&[]), accepted);
+        // Any signature: the same path.
+        assert_eq!(run(&[0x04, 0x01, 0x01]), accepted);
+        // serverAuth or clientAuth: the code-signing leaf's EKU fails.
+        assert_eq!(run(&[0x04, 0x01, 0x02]), rejected);
+        assert_eq!(run(&[0x04, 0x01, 0x04]), rejected);
+        // A verdict: rssig's check revokes the path, or passes it.
+        assert_eq!(run(&[0x04, 0x02, 0x00, 0x04]), rejected);
+        assert_eq!(run(&[0x04, 0x02, 0x00, 0x00]), accepted);
+        // No certificate, or a signer that does not read.
+        assert_eq!(compare_paths_input(&[0x04, 0x00], &[ca], &[root], 0), None);
+        assert_eq!(
+            compare_paths_input(&[0x30, 0x00], &[ca], &[root], 0),
+            Some(PathsCompared::Readings)
+        );
+    }
+}

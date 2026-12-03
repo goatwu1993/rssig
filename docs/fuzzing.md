@@ -12,11 +12,23 @@ never compile or run them. `fuzz/` has its own `[workspace]` and lockfile.
 ## Property
 
 Every target asserts the same thing: **any byte string returns a value or a
-typed error.** A panic, an arithmetic or slice-bounds abort, a hang beyond the
+typed error.** With the test-only `path-differential` feature, which the
+`fuzz/` crate enables, every path search a target makes also runs rssig's own
+path builder beside webpki and panics on any difference (PATH-T028,
+[path differential](testing.md#path-differential)), so a difference is a
+finding too. A panic, an arithmetic or slice-bounds abort, a hang beyond the
 per-input timeout, or memory growth beyond the limit is a bug. The targets do
-not assert verdicts; accepting a forged signature is not something a fuzzer can
-detect without an oracle. Differential testing against another verifier remains
-separate work.
+not otherwise assert verdicts; accepting a forged signature is not something a
+fuzzer can detect without an oracle. The path differential is that oracle for
+path building only, and only against webpki.
+
+`compare_paths` can give both builders, under the `fuzzing` feature, the same
+signature algorithms accepting any signature (`crypto::ANY_SIGNATURE`): a
+mutated certificate would otherwise fail at its signature, and the checks
+behind it (name constraints, ranking, the search limits) would go unreached.
+The signature and key algorithm identifiers and the SubjectPublicKeyInfo's
+structure are still judged; the key itself is not read. The real algorithms
+are the default.
 
 ## Targets
 
@@ -36,6 +48,7 @@ separate work.
 | `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `trust_loading` | `TrustStore::add_roots`/`add_crl`/`from_system_roots`, then `verify_pe` of one fixed valid image | `der`, `crl`, `pem` |
 | `verify_chain` | The test-only `harness::verify_chain` (feature `chain-harness`, TEST-T028): a run of DER objects as a signer and candidate intermediates, beside a fixed CA, against the committed test roots (`root.der`, `path-root.der`) and their CRLs, for each usage, with revocation required and disabled | `der` |
+| `compare_paths` | The test-only `harness::compare_paths_input` (features `chain-harness` and `path-differential`, PATH-T028): rssig's own path builder and webpki on raw chains, as given, panicking on any difference ([path differential](testing.md#path-differential)). The input is split into DER objects by outer length, at most 24 (the rest is one more object, whole): each SEQUENCE is a certificate, the first the signer; a `[0]` holds a root; the last OCTET STRING holds control octets (bit 0 of the first: accept any signature; bits 1 and 2: the usage; the rest: the verdicts rssig's check gives the candidates offered); anything else is ignored. The committed path CAs and test roots are appended, so a single committed certificate reaches a path | `der` (every committed certificate, the `path-*.der` ones included) |
 
 `verify_binary` and `verify_text` use `VerifyOptions::integrity_only`.
 `verify_binary` repeats every format, including CAB and NAVX, with `allow_sha1`

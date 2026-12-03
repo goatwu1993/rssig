@@ -22,6 +22,9 @@ format:
 lint: fuzz-lint limbo-lint
 	$(CARGO) fmt --check
 	$(CARGO) clippy --all-targets --locked -- -D warnings
+	# The engine as the application's tests build it: the test-only
+	# `path-differential` without `chain-harness` (PATH-T028).
+	$(CARGO) clippy -p rssig-engine --lib --locked --features path-differential -- -D warnings
 
 # Both native tests and the JSON specification invoke the CLI library.
 .PHONY: coverage
@@ -44,11 +47,15 @@ check-coverage-tools:
 # packaged crate from its own files, so a library source that reaches outside
 # its package fails here. Tests are not packaged: they run from the
 # repository, where both packages read the shared tests/fixtures.
+# The engine is also built from its packaged copy with every feature, the
+# test-only ones included, so no code any feature compiles reads a file the
+# crate does not ship (a fixture, say).
 # PACKAGE_FLAGS takes e.g. --allow-dirty for an uncommitted tree.
 PACKAGE_FLAGS ?=
 .PHONY: package-check
 package-check:
 	$(CARGO) package --workspace --locked $(PACKAGE_FLAGS)
+	$(CARGO) package -p rssig-engine --locked --all-features $(PACKAGE_FLAGS)
 
 # TEST-T031: every case whose verdict this tree moves against VERDICT_BASE.
 VERDICT_BASE ?= origin/main

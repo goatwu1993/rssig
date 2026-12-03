@@ -10,3 +10,11 @@ const _: () = assert!(
     rssig_engine::REVOCATION_CROSSCHECK,
     "the self dev-dependency in engine/Cargo.toml must enable `revocation-crosscheck` for debug tests"
 );
+
+// The path differential (PATH-T028) must be compiled into every test build,
+// debug or release: without the feature the engine has no
+// `PATH_DIFFERENTIAL`, so the including test crate fails to compile.
+const _: () = assert!(
+    rssig_engine::PATH_DIFFERENTIAL,
+    "the rssig-engine dev-dependency must enable `path-differential` for tests"
+);

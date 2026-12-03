@@ -4,7 +4,8 @@ Numbered decisions behind rssig's certificate-path rules. The entry format is
 defined in [Decision indexes](decisions.md); the explanation of the profile,
 webpki's role and its limits is in
 [certificate paths](certificate-paths.md), and the history in
-PR #40 (PATH-T001). Path rules for CRL issuers are CRL
+PR #40 (PATH-T001). rssig's own path builder, not yet used in production,
+and which entry owns each of its rules, is in [path builder](path-builder.md). Path rules for CRL issuers are CRL
 entries ([CRL decisions](crl.md)); time rules are [time decisions](time.md).
 
 ## Order
