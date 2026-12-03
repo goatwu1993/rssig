@@ -4,8 +4,8 @@ Task detail for **BUILD-T009** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. From PR #147 (BUILD-T005).
 
 The owner reserved CI changes for themselves (2026-12-01, in the Claude
-conversation). Whether 0.2.0 (BUILD-T007) ships binaries at all is part of
-this decision; without them the release is the tag. The job builds only the
+conversation). 0.2.0 (BUILD-T007) shipped as a tag with source and no binaries;
+whether a later release ships them is this decision. The job builds only the
 targets tested at runtime ([targets](../release.md#targets)), follows
 [Reproducible artifacts](../release.md#reproducible-artifacts), builds each
 twice from different paths and fails if the binaries differ, and drafts a

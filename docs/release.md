@@ -3,7 +3,7 @@
 What a release of rssig supports and ships, and how one is made. rssig is
 pre-release (0.x) and unpublished ([AGENTS.md, "Release status"](../AGENTS.md#release-status)):
 nothing is on crates.io, and the first tagged release, 0.2.0, is tagged on
-GitHub only (BUILD-T007 in [TODO.md](../TODO.md)). Nothing here claims Windows
+GitHub only, with source and no binaries (BUILD-T007). Nothing here claims Windows
 policy parity ([boundaries](boundaries.md)).
 
 ## Supported toolchain
@@ -163,21 +163,22 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
   until 1.0 a consumer pins the exact version it was written against.
   Supported versions and vulnerability reporting are in
   [SECURITY.md](../SECURITY.md) (DOC-T008, PR #145).
-- 0.2.0 is tagged on GitHub only (BUILD-T007); publishing to crates.io is a
-  later decision.
+- 0.2.0 is tagged on GitHub only, with no binaries (BUILD-T007); binaries
+  (BUILD-T009) and publishing to crates.io are later decisions.
 
 ## Release checklist
 
-For BUILD-T007 (0.2.0) and later releases, on the latest `main` with every
+For each release (0.2.0 was the first, BUILD-T007), on the latest `main` with every
 check green:
 
 1. **Version.** Set `version` in `Cargo.toml` and `engine/Cargo.toml`, the
    root's engine dependency (`rssig-engine = { path = "engine", version =
-   "0.1.0" }` in `Cargo.toml`, `grep -n 'version = "0\.1\.0"' Cargo.toml
-   engine/Cargo.toml` finds all three), and the `version = "0.1"` examples (`grep -rn --exclude=release.md 'version = "0\.1"' README.md docs`); run
+   "<version>" }` in `Cargo.toml`; `grep -n 'version = "0\.2\.0"' Cargo.toml
+   engine/Cargo.toml` finds all three for 0.2.0), the version the `cli-version` case
+   in `tests/cases.json` expects, and the `version = "0.2"` examples (`grep -rn --exclude=release.md 'version = "0\.2"' README.md docs` for 0.2); run
    `cargo test --locked` after `cargo update -w` refreshes the two workspace
    entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`
-   ([fuzzing](fuzzing.md)).
+   ([fuzzing](fuzzing.md)) and `limbo/Cargo.lock` (`cargo update -w` in each).
 2. **Changelog.** Rename `CHANGELOG.md`'s "## Unreleased" section to the
    version and start a new, empty "## Unreleased" above it. Each PR that
    changed something users can see added its own line (AGENTS.md, "Task
