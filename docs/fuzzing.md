@@ -1,7 +1,9 @@
 # Fuzzing
 
 Coverage-guided fuzz targets live in the detached `fuzz/` crate. They target
-the engine package (`rssig-engine`), and the application package (`rssig`)
+the engine package (`rssig-engine`), with its fuzzing-only `fuzzing` feature
+for the one internal parser that has no public entry point (the AppX
+Publisher grammar), and the application package (`rssig`)
 only for the default CRL source's URL policy (`check_url`). They need a
 nightly toolchain and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), so
 they are optional: `cargo test --locked`, `make lint`, and the stable build
@@ -25,7 +27,8 @@ separate work.
 | `parse_cab_navx` | `Cab::parse`, `Navx::parse` and their digest ranges | `cab`, `navx` |
 | `inspect` | The engine's `inspect::pe`, `cms`, `cab` and `navx` reports | `exe`, `der`, `cab`, `navx` |
 | `parse_msi` | `Msi::parse`, metadata and content digest streaming | `msi`, `msp` |
-| `parse_appx` | `Appx::parse`, ZIP parts, content types, identities, `BlockMap` | `msix`, `appx`, bundles |
+| `parse_appx` | `Appx::parse`, ZIP parts, content types, identities (the manifest Publisher grammar included), `BlockMap` | `msix`, `appx`, bundles |
+| `parse_appx_publisher` | The manifest Publisher grammar on raw text, through the engine's fuzzing-only `fuzz_appx_publisher`; asserts every schema's reading agrees with the comparison's and that nothing read holds a backslash or passes 8192 characters | none |
 | `parse_text` | `Powershell::parse`/`parse_xml`, `Wsh::parse` for each kind, `Rdp::parse` | script and `rdp` fixtures |
 | `verify_binary` | `verify_as` for PE, MSI, AppX, CAB and NAVX | all binary container fixtures |
 | `verify_text` | `verify_as` for each text format, plus `verify` detection, including input of no supported format | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |

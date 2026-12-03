@@ -47,6 +47,10 @@ retrieval = ["verify", "dep:url"]
 # no other feature, so reduced-feature test runs keep their feature set; it
 # has an effect only with `verify-core`.
 revocation-crosscheck = []
+# Fuzzing only, never for a product build: exports `fuzz_appx_publisher`, the
+# manifest Publisher grammar on a raw string, for the `parse_appx_publisher`
+# fuzz target (docs/fuzzing.md).
+fuzzing = ["appx"]
 
 [[test]]
 name = "fixtures"

@@ -8,6 +8,7 @@ parse_cab_navx cab navx
 inspect exe der cab navx
 parse_msi msi msp
 parse_appx msix appx msixbundle appxbundle
+parse_appx_publisher
 parse_text ps1 psm1 psd1 ps1xml vbs vbe js jse wsf rdp
 verify_binary exe msi msp cab navx msix appx msixbundle appxbundle
 verify_text ps1 psm1 psd1 ps1xml vbs vbe js jse wsf rdp cat stl mof

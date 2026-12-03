@@ -96,6 +96,7 @@ Engine (`rssig-engine`) features:
 | `verify-core` | The shared verifier, inspection reports and domain types on `core + alloc`. |
 | `verify` (default) | All supported format verifiers, domain reports, RustCrypto/webpki, explicit roots/CRLs; enables `msi` and `appx`. |
 | `retrieval` | CRL retrieval through an injected `CrlSource`; enables `verify`. No transport. |
+| `fuzzing` | Fuzzing only, never in a product build: exports the hidden `fuzz_appx_publisher` for the `parse_appx_publisher` fuzz target; enables `appx`. |
 
 Application (`rssig`) features; the application always uses the engine's `verify`:
 

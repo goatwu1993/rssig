@@ -86,7 +86,8 @@ unify into it:
 
 Every test target enables the engine's test-only `revocation-crosscheck`
 through a dev-dependency; no product build does. `fuzz/` builds the engine
-with `verify,retrieval` and `rssig` with `crl-fetch`, on nightly.
+with `verify,retrieval,fuzzing` and `rssig` with `crl-fetch`, on nightly; no
+other build enables the engine's fuzzing-only `fuzzing`.
 
 ## Packaged crates
 

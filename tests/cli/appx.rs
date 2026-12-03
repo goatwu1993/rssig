@@ -659,10 +659,10 @@ fn appx_publisher_keywords() {
     expect_appx(&output);
     let success = output.success();
     let publisher = &success.appx.as_ref().unwrap().identity.publisher;
-    assert!(publisher.starts_with("OID.2.5.4.97=VATCC-1234,DC=invalid,E="));
-    assert!(publisher.contains(",Phone=555 0100,POBox=rssig box,"));
+    assert!(publisher.starts_with("OID.2.5.4.97=VATCC-1234, DC=invalid, E="));
+    assert!(publisher.contains(", Phone=555 0100, POBox=rssig box, "));
     assert!(publisher.ends_with(
-        ",S=rssig state,L=rssig locality,C=CC,SERIALNUMBER=1234,CN=rssig keyword publisher"
+        ", S=rssig state, L=rssig locality, C=CC, SERIALNUMBER=1234, CN=rssig keyword publisher"
     ));
     let subject = &success.signatures[0].certificate.subject;
     let oids: Vec<_> = subject
@@ -716,7 +716,7 @@ fn appx_publisher_keyword_mismatch() {
         details["publisher"]
             .as_str()
             .unwrap()
-            .contains(",T=rssig other title,")
+            .contains(", T=rssig other title, ")
     );
 }
 
@@ -739,7 +739,7 @@ fn appx_publisher_keywords_2010() {
     );
     expect_appx(&output);
     let publisher = &output.success().appx.as_ref().unwrap().identity.publisher;
-    assert!(publisher.contains(",OID.2.5.4.20=555 0100,"));
+    assert!(publisher.contains(", OID.2.5.4.20=555 0100, "));
 }
 
 /// As `appx_publisher_keywords_2010`, but `Phone` is spelled by the bundle
@@ -778,8 +778,7 @@ fn appx_publisher_keyword_2010_phone() {
 }
 
 /// As `appx_publisher_keyword_2010_phone`, with `PostalCode`: a keyword only
-/// the bundle schema has fails in a Windows 8 manifest even where the RFC 4514
-/// reader knows the name.
+/// the bundle schema has fails in a Windows 8 manifest.
 #[test]
 fn appx_publisher_keyword_2010_postalcode() {
     let output = run_fixture(
@@ -812,7 +811,7 @@ fn appx_publisher_keyword_2010_postalcode() {
     );
 }
 
-/// An empty value under a Publisher keyword (`T=`) fails to parse:
+/// An empty Publisher value (`T=`) fails to parse:
 /// Microsoft's pattern gives every value at least one character.
 #[test]
 fn appx_publisher_keyword_empty() {
@@ -839,15 +838,13 @@ fn appx_publisher_keyword_empty() {
     );
     assert_eq!(
         output.json["results"][0]["error"]["causes"],
-        serde_json::json!([
-            "unsupported manifest publisher DN",
-            "empty value under a Publisher keyword"
-        ])
+        serde_json::json!(["unsupported manifest publisher DN", "empty Publisher value"])
     );
 }
 
-/// A Publisher value ending in an unfinished escape fails to parse, though
-/// x509-cert's reader would drop the escape and match the signer's CN.
+/// A Publisher value ending in an unfinished RFC 4514 escape fails to parse:
+/// Windows' grammar has no backslash escapes, and rssig refuses a backslash
+/// anywhere, so the escape is never dropped to match the signer's CN.
 #[test]
 fn appx_publisher_trailing_escape() {
     let output = run_fixture(
@@ -875,7 +872,7 @@ fn appx_publisher_trailing_escape() {
         output.json["results"][0]["error"]["causes"],
         serde_json::json!([
             "unsupported manifest publisher DN",
-            "unfinished escape in a Publisher value"
+            "backslash in a Publisher value"
         ])
     );
 }
@@ -909,7 +906,7 @@ fn appx_publisher_hex() {
         output.json["results"][0]["error"]["causes"],
         serde_json::json!([
             "unsupported manifest publisher DN",
-            "hex value under a Publisher keyword"
+            "`#` at the start of an unquoted Publisher value"
         ])
     );
 }
@@ -941,8 +938,138 @@ fn appx_publisher_oid_keyword() {
     );
     assert_eq!(
         output.json["results"][0]["error"]["causes"],
-        serde_json::json!(["unsupported manifest publisher DN", "malformed OID"])
+        serde_json::json!([
+            "unsupported manifest publisher DN",
+            "Publisher OID that has a keyword"
+        ])
     );
+}
+
+const PINNED: &[&str] = &[
+    "verify",
+    "--no-system-roots",
+    "--roots",
+    "fixtures/root.der",
+    "--crl",
+    "fixtures/good.crl",
+    "--time",
+    "1800000000",
+];
+
+/// The causes of a Publisher that fails to parse.
+fn publisher_causes(output: &Output, cause: &str) {
+    expect_failure(
+        output,
+        1,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        Some("appx"),
+        None,
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["causes"],
+        serde_json::json!(["unsupported manifest publisher DN", cause])
+    );
+}
+
+/// A Publisher written as Windows and relic write one, its RDNs joined by a
+/// comma and a space, verifies against a signer with the attributes of
+/// relic's sample package.
+#[test]
+fn appx_publisher_relic() {
+    let output = run_fixture("good-appx-publisher-relic.msix", PINNED);
+    expect_appx(&output);
+    let success = output.success();
+    assert_eq!(
+        success.appx.as_ref().unwrap().identity.publisher,
+        "PostalCode=12345, T=rssig title, OU=rssig unit, O=rssig organization, \
+         STREET=rssig street, S=rssig state, L=rssig locality, C=CC, \
+         SERIALNUMBER=1234, CN=rssig relic publisher"
+    );
+    let subject = &success.signatures[0].certificate.subject;
+    assert_eq!(subject.rdns.len(), 10);
+}
+
+/// Quoted values, with `""` for a quote and a comma and a space or edge
+/// spaces inside, read as the signer's values.
+#[test]
+fn appx_publisher_quoted() {
+    let output = run_fixture("good-appx-publisher-quoted.msix", PINNED);
+    expect_appx(&output);
+    let success = output.success();
+    assert_eq!(
+        success.appx.as_ref().unwrap().identity.publisher,
+        r#"CN="rssig ""quoted"" publisher", OU=" rssig unit ", O="rssig, Inc.""#
+    );
+    let values: Vec<_> = success.signatures[0]
+        .certificate
+        .subject
+        .rdns
+        .iter()
+        .flatten()
+        .map(|a| a.value.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        values,
+        ["rssig, Inc.", " rssig unit ", "rssig \"quoted\" publisher"]
+    );
+}
+
+/// A quoted value is compared, not skipped: `rssig, Ltd.` against the
+/// signer's `rssig, Inc.`.
+#[test]
+fn appx_publisher_quoted_mismatch() {
+    let output = run_fixture("bad-appx-publisher-quoted-mismatch.msix", PINNED);
+    expect_failure(
+        &output,
+        1,
+        "appx_publisher_mismatch",
+        "Package publisher mismatch",
+        Some("appx"),
+        None,
+    );
+}
+
+/// RDNs joined by a bare comma fail to parse, though every attribute matches
+/// the signer.
+#[test]
+fn appx_publisher_bare_comma() {
+    let output = run_fixture("bad-appx-publisher-bare-comma.msix", PINNED);
+    publisher_causes(
+        &output,
+        "Publisher RDNs not separated by a comma and a space",
+    );
+}
+
+/// RFC 4514 backslash escapes fail to parse, though they spell the signer's
+/// subject.
+#[test]
+fn appx_publisher_escape() {
+    let output = run_fixture("bad-appx-publisher-escape.msix", PINNED);
+    publisher_causes(&output, "backslash in a Publisher value");
+}
+
+/// A multi-valued RDN fails to parse, though the signer's subject is that
+/// RDN.
+#[test]
+fn appx_publisher_multivalued() {
+    let output = run_fixture("bad-appx-publisher-multivalued.msix", PINNED);
+    publisher_causes(&output, "multi-valued Publisher RDN");
+}
+
+/// A lowercase key is not a keyword: `cn=` fails to parse.
+#[test]
+fn appx_publisher_lowercase() {
+    let output = run_fixture("bad-appx-publisher-lowercase.msix", PINNED);
+    publisher_causes(&output, "Publisher key outside the schema's keywords");
+}
+
+/// An `OID.` arc the OID type encodes but cannot read back fails to parse,
+/// instead of panicking when the key is printed or compared.
+#[test]
+fn appx_publisher_oid_overflow() {
+    let output = run_fixture("bad-appx-publisher-oid-overflow.msix", PINNED);
+    publisher_causes(&output, "malformed OID in a Publisher key");
 }
 
 /// A bundle manifest's Publisher names every keyword of the bundle schema,
@@ -969,7 +1096,7 @@ fn appxbundle_publisher_keywords() {
     assert!(
         appx.identity
             .publisher
-            .contains(",Phone=555 0100,POBox=rssig box,")
+            .contains(", Phone=555 0100, POBox=rssig box, ")
     );
 }
 
@@ -1002,8 +1129,8 @@ fn appxbundle_publisher_keyword_mismatch() {
     let publisher = output.json["results"][0]["error"]["details"]["publisher"]
         .as_str()
         .unwrap();
-    assert!(publisher.contains(",T=rssig other title,"));
-    assert!(publisher.contains(",Phone=555 0100,"));
+    assert!(publisher.contains(", T=rssig other title, "));
+    assert!(publisher.contains(", Phone=555 0100, "));
 }
 
 #[test]

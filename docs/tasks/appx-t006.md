@@ -1,7 +1,9 @@
-# APPX-T006 fix: Decide whether an AppX manifest Publisher may separate its RDNs with a comma and a space (owner decision)
+# APPX-T006 fix: Decide whether an AppX manifest Publisher may separate its RDNs with a comma and a space
 
-Task detail for **APPX-T006** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From PR #156 (APPX-T005).
+Record of **APPX-T006**, finished in PR #159. From PR #156 (APPX-T005).
+The owner answered "A" on 2026-12-02: read Windows' Publisher grammar
+exactly, in place of RFC 4514 (APPX `publisher` rule,
+[appx-decisions.md](../appx-decisions.md#candidate-rules)).
 
 ## Today
 
