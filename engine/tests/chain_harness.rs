@@ -6,7 +6,7 @@ mod crosscheck;
 
 use rssig_engine::TrustStore;
 use rssig_engine::domain::{ErrorCode, RevocationStatus};
-use rssig_engine::harness::{Usage, verify_chain};
+use rssig_engine::harness::{Usage, verify_chain, verify_chain_without_signer_usage};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -131,4 +131,220 @@ fn an_untyped_trust_failure_is_tagged_as_a_signed_files_is() {
     let error = verify_chain(&store(), &leaf, &[&ca], Usage::CodeSigning, NOW, false).unwrap_err();
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
     assert_eq!(error.stage, rssig_engine::domain::Stage::CertificateChain);
+}
+
+/// Every certificate embedded in `file`: each run of octets that decodes as
+/// one, in file order.
+fn embedded_certificates(file: &[u8]) -> Vec<Vec<u8>> {
+    use der::Decode;
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at + 4 <= file.len() {
+        if file[at] == 0x30 && file[at + 1] == 0x82 {
+            let len = 4 + usize::from(u16::from_be_bytes([file[at + 2], file[at + 3]]));
+            if let Some(der) = file.get(at..at + len)
+                && x509_cert::Certificate::from_der(der).is_ok()
+            {
+                found.push(der.to_vec());
+                at += len;
+                continue;
+            }
+        }
+        at += 1;
+    }
+    found
+}
+
+/// The signer of `bad-path-leaf-no-eku.exe`, which carries no extKeyUsage,
+/// and the CA that issued it under `path-root.der`.
+fn signer_without_eku() -> (Vec<u8>, Vec<u8>) {
+    use der::Decode;
+    use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage};
+    let certificates = embedded_certificates(&fixture("bad-path-leaf-no-eku.exe"));
+    let decoded = |der: &Vec<u8>| x509_cert::Certificate::from_der(der).unwrap();
+    let is_ca = |der: &Vec<u8>| {
+        matches!(
+            decoded(der).tbs_certificate.get::<BasicConstraints>(),
+            Ok(Some((_, constraints))) if constraints.ca
+        )
+    };
+    let leaf = certificates
+        .iter()
+        .find(|der| {
+            !is_ca(der)
+                && matches!(
+                    decoded(der).tbs_certificate.get::<ExtendedKeyUsage>(),
+                    Ok(None)
+                )
+        })
+        .expect("the fixture embeds a signer without an extKeyUsage");
+    let issuer = decoded(leaf).tbs_certificate.issuer;
+    let ca = certificates
+        .iter()
+        .find(|der| is_ca(der) && decoded(der).tbs_certificate.subject == issuer)
+        .expect("the fixture embeds the signer's issuer");
+    (leaf.clone(), ca.clone())
+}
+
+/// PATH-T038: the PKITS harness asks the trust step without PATH-007, which
+/// would reject every PKITS path. Only that rule is lifted, and only by
+/// `verify_chain_without_signer_usage`: `verify_chain` still requires the
+/// usage of the same signer.
+#[test]
+fn only_the_harness_without_signer_usage_takes_a_signer_without_an_eku() {
+    let (leaf, ca) = signer_without_eku();
+    for usage in [Usage::CodeSigning, Usage::ServerAuth, Usage::ClientAuth] {
+        let error = verify_chain(&store(), &leaf, &[&ca], usage, NOW, false).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidEku, "{usage:?}");
+    }
+    let report = verify_chain_without_signer_usage(&store(), &leaf, &[&ca], NOW, false).unwrap();
+    assert_eq!(report.chain.len(), 3);
+    assert_eq!(report.required_eku.oid, "2.5.29.37.0");
+    // The rest of the trust step is asked as ever: without the CA there is
+    // no path, and with revocation on nothing covers the signer.
+    let error = verify_chain_without_signer_usage(&store(), &leaf, &[], NOW, false).unwrap_err();
+    assert_eq!(error.code, ErrorCode::UntrustedRoot);
+    let error = verify_chain_without_signer_usage(&store(), &leaf, &[&ca], NOW, true).unwrap_err();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+}
+
+/// The path is searched for anyExtendedKeyUsage, so a certificate that does
+/// carry an extKeyUsage must list it: `path-leaf.der` lists only codeSigning.
+/// PKITS certificates carry none (docs/pkits.md).
+#[test]
+fn without_signer_usage_a_certificate_that_has_an_eku_must_list_any() {
+    let (leaf, ca) = (fixture("path-leaf.der"), fixture("path-ca-good-eku.der"));
+    let error = verify_chain_without_signer_usage(&store(), &leaf, &[&ca], NOW, false).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidEku);
+}
+
+/// Whether Rust source `text` names anyExtendedKeyUsage, 2.5.29.37.0: its
+/// DER content octets as an array or a byte string, each octet in decimal or
+/// hexadecimal with or without a type suffix, the dotted OID, or a constant
+/// named for it. White space, case and underscores are ignored.
+fn names_any_extended_key_usage(text: &str) -> bool {
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '_')
+        .collect::<String>()
+        .to_ascii_lowercase()
+        .replace("u8", "");
+    let octet = |decimal: u8| [format!("{decimal}"), format!("{decimal:#04x}")];
+    let array = octet(85).iter().any(|a| {
+        octet(29).iter().any(|b| {
+            octet(37).iter().any(|c| {
+                ["0", "0x0", "0x00"]
+                    .iter()
+                    .any(|d| text.contains(&format!("{a},{b},{c},{d}")))
+            })
+        })
+    });
+    array
+        || text.contains("\\x55\\x1d\\x25\\x00")
+        || text.contains("2.5.29.37.0")
+        || text.contains("anyextendedkeyusage")
+}
+
+#[test]
+fn every_spelling_of_any_extended_key_usage_is_recognised() {
+    for text in [
+        "&[85, 29, 37, 0]",
+        "&[85, 29, 37, 0,]",
+        "[0x55, 0x1d, 0x25, 0x00]",
+        "[0x55, 0x1D, 0x25, 0]",
+        "[85u8, 29, 37, 0]",
+        "[85_u8, 0x1d, 37, 0x0]",
+        "[\n    85,\n    29,\n    37,\n    0,\n]",
+        "b\"\\x55\\x1d\\x25\\x00\"",
+        "b\"\\x55\\x1D\\x25\\x00\"",
+        "ObjectIdentifier::new_unwrap(\"2.5.29.37.0\")",
+        "const_oid::db::rfc5280::ANY_EXTENDED_KEY_USAGE.as_bytes()",
+        "Some(\"any_extended_key_usage\")",
+        "anyExtendedKeyUsage",
+    ] {
+        assert!(names_any_extended_key_usage(text), "{text}");
+    }
+    for text in [
+        "&[43, 6, 1, 5, 5, 7, 3, 3]",
+        "[85, 29, 37]",
+        "[85, 29, 15, 0]",
+        "\"2.5.29.37\"",
+        "extended_key_usage",
+    ] {
+        assert!(!names_any_extended_key_usage(text), "{text}");
+    }
+}
+
+/// A directory entry the source walk leaves out: any name that starts with
+/// a dot.
+fn is_by_product(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+/// Every `.rs` file under `dir`, but no entry whose name starts with a dot.
+fn sources(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        // An editor's or the system's by-product (`.#name.rs`,
+        // `._name.rs`) is no source.
+        if is_by_product(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        if path.is_dir() {
+            sources(&path, found);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+/// What an editor and macOS leave beside a source (`.#name.rs`, a dangling
+/// link, and `._name.rs`, which is not text) is not read, nor is a hidden
+/// directory.
+#[test]
+fn the_source_walk_skips_dot_names() {
+    for name in [".#trust.rs", "._trust.rs", ".hidden", ".git"] {
+        assert!(is_by_product(name), "{name}");
+    }
+    for name in ["trust.rs", "rssig_path", "a.b.rs"] {
+        assert!(!is_by_product(name), "{name}");
+    }
+}
+
+/// The trust step lifts PATH-007 for one usage, anyExtendedKeyUsage, which
+/// only `verify_chain_without_signer_usage` asks for. That holds while no
+/// other source names the usage: only `engine/src/harness.rs` does, beside
+/// `engine/src/report.rs`, which names the OID in a certificate report, and
+/// the constant that holds it is read only in the harness and by the one
+/// check in `engine/src/trust.rs`. A format that came to ask for the usage
+/// would have its signer's EKU go unchecked in test builds; this fails
+/// first.
+#[test]
+fn no_format_asks_for_the_usage_that_lifts_the_signer_requirement() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    sources(&root.join("engine/src"), &mut files);
+    sources(&root.join("src"), &mut files);
+    assert!(files.len() > 20);
+    let (mut named, mut constant) = (Vec::new(), Vec::new());
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let name = path
+            .strip_prefix(&root)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        if names_any_extended_key_usage(&text) {
+            named.push(name.clone());
+        }
+        if text.contains("NO_SIGNER_USAGE") {
+            constant.push(name);
+        }
+    }
+    named.sort();
+    constant.sort();
+    assert_eq!(named, ["engine/src/harness.rs", "engine/src/report.rs"]);
+    assert_eq!(constant, ["engine/src/harness.rs", "engine/src/trust.rs"]);
 }

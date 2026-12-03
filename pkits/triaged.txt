@@ -1,0 +1,99 @@
+# PATH-T038: every PKITS test on which rssig's verdict differs from PKITS's
+# expected result, `<test id> <class> <rssig's verdict> <references>`, as
+# docs/pkits.md triages it:
+#   fail-open     PKITS expects a rejection and rssig accepts;
+#   fail-closed   PKITS expects the path to validate and rssig rejects;
+#   other-reason  both reject, and rssig for another reason than PKITS names.
+# The verdict is `accepted` or rssig's rejection (the error code, with
+# `details.reason` or the path builder's error after a colon, or for
+# `invalid_key_usage` its stage). The references
+# are the decision entries that explain the result and the tasks that decide
+# it, separated by commas. The list is exact: `make pkits` fails on a test
+# that differs and is not here, and on a line whose test no longer differs,
+# or differs in another class or with another verdict. A line changes only
+# with its row in docs/pkits.md, which a test of the pkits crate checks. A
+# difference between rssig's two path builders is never triaged.
+4.1.2 other-reason certificate_chain_invalid:BadDer PATH-T029
+4.1.4 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext PATH-T029,ALG-T002
+4.1.5 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext PATH-T029,ALG-T002
+4.1.6 other-reason certificate_chain_invalid:BadDer PATH-T029,ALG-T002
+4.2.3 fail-closed invalid_certificate PATH-T041
+4.3.3 fail-closed untrusted_root PATH-002,PATH-T040
+4.3.4 fail-closed untrusted_root PATH-002,PATH-T040
+4.3.5 fail-closed untrusted_root PATH-002,PATH-T040
+4.3.6 fail-closed certificate_chain_invalid:TrailingData PATH-T034
+4.3.10 fail-closed untrusted_root PATH-002,PATH-T040
+4.3.11 fail-closed untrusted_root PATH-002,PATH-T040
+4.4.19 fail-closed revocation_unknown CRL-042,CRL-T092
+4.4.20 other-reason revocation_unknown CRL-042,CRL-T092
+4.4.21 other-reason revocation_unknown CRL-042,CRL-T092
+4.5.1 fail-closed revocation_unknown CRL-007,CRL-T092
+4.5.2 other-reason revocation_unknown CRL-007,CRL-T092
+4.5.3 fail-closed revocation_unknown CRL-010
+4.5.4 fail-closed invalid_crl:distribution_point_scope CRL-009,CRL-T092
+4.5.5 other-reason invalid_crl:distribution_point_scope CRL-009,CRL-T092
+4.5.6 fail-closed invalid_crl:distribution_point_scope CRL-009,CRL-T092
+4.5.7 other-reason invalid_crl:distribution_point_scope CRL-009,CRL-T092
+4.5.8 other-reason certificate_chain_invalid:InvalidSignatureForPublicKey PATH-003,PATH-T009
+4.6.6 other-reason certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.6.8 fail-closed certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.6.10 other-reason certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.6.12 other-reason certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.6.14 fail-closed certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.6.15 fail-closed certificate_chain_invalid:InvalidSignatureForPublicKey PATH-T036
+4.6.17 fail-closed certificate_chain_invalid:InvalidSignatureForPublicKey PATH-T036
+4.8.4 fail-open accepted PATH-006,PATH-T039
+4.8.5 fail-open accepted PATH-006,PATH-T039
+4.8.6.1 fail-closed certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.8.7 other-reason certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.8.8 other-reason certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.8.9 fail-open accepted PATH-006,PATH-T039
+4.8.12 fail-open accepted PATH-006,PATH-T039
+4.13.1 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.4 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.5 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.6 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.11 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.14 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.18 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.19 fail-closed certificate_chain_invalid:InvalidSignatureForPublicKey PATH-T036
+4.13.21 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.23 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.25 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.27 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.34 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.13.36 fail-closed certificate_chain_invalid:NameConstraintViolation PATH-T036
+4.14.1 fail-closed revocation_unknown CRL-010
+4.14.2 other-reason revocation_unknown CRL-010
+4.14.4 fail-closed revocation_unknown CRL-010
+4.14.5 fail-closed invalid_crl:issuing_distribution_point CRL-010,CRL-012
+4.14.6 other-reason invalid_crl:issuing_distribution_point CRL-010,CRL-012
+4.14.7 fail-closed invalid_crl:issuing_distribution_point CRL-010,CRL-012
+4.14.8 other-reason invalid_crl:issuing_distribution_point CRL-010,CRL-012
+4.14.9 other-reason invalid_crl:distribution_point_scope CRL-009
+4.14.11 other-reason certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.14.12 other-reason invalid_crl:issuing_distribution_point CRL-025
+4.14.13 fail-closed certificate_chain_invalid:CaUsedAsEndEntity PATH-003
+4.14.14 other-reason invalid_crl:malformed_extensions CRL-013,CRL-012
+4.14.15 other-reason invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.16 other-reason invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.17 other-reason invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.18 fail-closed invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.19 fail-closed invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.20 other-reason invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.21 other-reason invalid_crl:revocation_reasons_partitioning CRL-012,CRL-T006
+4.14.22 fail-closed invalid_crl:indirect_crl CRL-012,CRL-T006
+4.14.23 other-reason invalid_crl:indirect_crl CRL-012,CRL-T006
+4.14.24 fail-closed revocation_unknown CRL-001,CRL-T006
+4.14.25 fail-closed revocation_unknown CRL-001,CRL-T006
+4.14.28 fail-closed revocation_unknown CRL-001,CRL-T006
+4.14.29 fail-closed revocation_unknown CRL-001,CRL-T006
+4.14.30 fail-closed revocation_unknown CRL-001,CRL-T006
+4.14.31 other-reason revocation_unknown CRL-001,CRL-T006
+4.14.32 other-reason revocation_unknown CRL-001,CRL-T006
+4.14.33 fail-closed revocation_unknown CRL-001,CRL-T006
+4.14.34 other-reason invalid_crl:indirect_crl CRL-012,CRL-T006
+4.14.35 other-reason invalid_crl:indirect_crl CRL-012,CRL-T006
+4.15.5 fail-closed certificate_revoked CRL-016,CRL-T079
+4.15.7 fail-closed certificate_revoked CRL-T076
+4.15.10 other-reason invalid_crl:delta_crl CRL-012,CRL-T079

@@ -1,9 +1,10 @@
 //! Testing only, never for a product build: certificate-path validation
-//! without a signature, for the x509-limbo harness (`limbo/`, TEST-T028).
+//! without a signature, for the x509-limbo harness (`limbo/`, TEST-T028) and
+//! the NIST PKITS harness (`pkits/`, PATH-T038).
 //!
 //! Compiled only with the `chain-harness` feature, which no product build
-//! enables: the detached `limbo/` crate, the `verify_chain` fuzz target and
-//! the engine's own tests do. Not a supported interface; it may change or go
+//! enables: the detached `limbo/` and `pkits/` crates, the `verify_chain`
+//! fuzz target and the engine's own tests do. Not a supported interface; it may change or go
 //! away with the harness.
 //!
 //! [`verify_chain`] is the trust step every format runs on a signer after its
@@ -58,6 +59,42 @@ pub fn verify_chain(
     now: u64,
     revocation: bool,
 ) -> Result<TrustReport, VerificationError> {
+    verify_chain_for(store, leaf, intermediates, usage.oid(), now, revocation)
+}
+
+/// The usage [`verify_chain_without_signer_usage`] asks the trust step for:
+/// anyExtendedKeyUsage, 2.5.29.37.0, which no format asks for. With the
+/// `chain-harness` feature, and only for this usage, the trust step does not
+/// require the signer to carry an extended key usage (PATH-007).
+pub(crate) const NO_SIGNER_USAGE: &[u8] = &[85, 29, 37, 0];
+
+/// Testing only (PATH-T038): [`verify_chain`] without PATH-007, for a corpus
+/// whose end-entity certificates carry no extended key usage (NIST PKITS),
+/// where the requirement would reject every path before any other rule is
+/// asked. The signer's extended key usage is not read at all, so the report
+/// never says lifetime signing. Every other rule of the trust step is as in
+/// `verify_chain`: the signer's extension checks, digitalSignature when it has a KeyUsage
+/// (PATH-008), the path and, when asked, revocation. The path is searched
+/// for anyExtendedKeyUsage, so a certificate on it that carries an extended
+/// key usage must list that; the report names it in `required_eku`.
+pub fn verify_chain_without_signer_usage(
+    store: &TrustStore,
+    leaf: &[u8],
+    intermediates: &[&[u8]],
+    now: u64,
+    revocation: bool,
+) -> Result<TrustReport, VerificationError> {
+    verify_chain_for(store, leaf, intermediates, NO_SIGNER_USAGE, now, revocation)
+}
+
+fn verify_chain_for(
+    store: &TrustStore,
+    leaf: &[u8],
+    intermediates: &[&[u8]],
+    eku: &'static [u8],
+    now: u64,
+    revocation: bool,
+) -> Result<TrustReport, VerificationError> {
     let decode = |der: &[u8]| {
         Certificate::from_der(der).map_err(|e| {
             VerificationError::from_internal(
@@ -77,7 +114,7 @@ pub fn verify_chain(
             crate::trust::ChainRequest {
                 leaf: &leaf,
                 certificates: &certificates,
-                eku: usage.oid(),
+                eku,
                 signing_time: None,
                 now,
                 revocation,
@@ -143,6 +180,24 @@ pub fn compare_paths(
     signatures: Signatures,
     verdicts: &[u8],
 ) -> PathsCompared {
+    compare_paths_reported(leaf, candidates, roots, now, usage, signatures, verdicts).0
+}
+
+/// Testing only (PATH-T038): [`compare_paths`], with the failure the two
+/// builders report alike when they accept no path: a search's report, or the
+/// error reading the signer or a root (`certificate_chain_invalid`, with the
+/// builder's own text). `None` when both accept. For the PKITS harness
+/// (`pkits/`), which must know why a path was rejected.
+#[cfg(feature = "path-differential")]
+pub fn compare_paths_reported(
+    leaf: &[u8],
+    candidates: &[&[u8]],
+    roots: &[&[u8]],
+    now: u64,
+    usage: Usage,
+    signatures: Signatures,
+    verdicts: &[u8],
+) -> (PathsCompared, Option<VerificationError>) {
     let algorithms = match signatures {
         Signatures::Verified => crate::crypto::ALGORITHMS,
         #[cfg(any(test, feature = "fuzzing"))]
@@ -305,6 +360,46 @@ mod tests {
         assert_eq!(input.certificates[FUZZ_OBJECTS], &many[FUZZ_OBJECTS * 4..]);
         assert_eq!(fuzz_input(&[]), FuzzInput::default());
         assert_eq!(fuzz_input(&[0x30]).certificates, [&[0x30][..]]);
+    }
+
+    /// PATH-T038: the PKITS harness reads why a path was rejected from the
+    /// report both builders give alike.
+    #[test]
+    fn a_comparison_reports_the_failure_both_builders_give() {
+        use crate::domain::ErrorCode;
+        let leaf: &[u8] = include_bytes!("../../tests/fixtures/path-leaf.der");
+        let ca: &[u8] = include_bytes!("../../tests/fixtures/path-ca-good-eku.der");
+        let root: &[u8] = include_bytes!("../../tests/fixtures/path-root.der");
+        let run = |leaf: &[u8], candidates: &[&[u8]], now| {
+            let (compared, failure) = compare_paths_reported(
+                leaf,
+                candidates,
+                &[root],
+                now,
+                Usage::CodeSigning,
+                Signatures::Verified,
+                &[],
+            );
+            (compared, failure.map(|error| error.code))
+        };
+        let now = 1_800_000_000;
+        assert_eq!(run(leaf, &[ca], now), (PathsCompared::Accepted, None));
+        assert_eq!(
+            run(leaf, &[], now),
+            (PathsCompared::Rejected, Some(ErrorCode::UntrustedRoot))
+        );
+        assert_eq!(
+            run(leaf, &[ca], 4_000_000_000),
+            (PathsCompared::Rejected, Some(ErrorCode::CertificateExpired))
+        );
+        // A signer neither builder reads: no search, and the reading's error.
+        assert_eq!(
+            run(&[0x30, 0x00], &[ca], now),
+            (
+                PathsCompared::Readings,
+                Some(ErrorCode::CertificateChainInvalid)
+            )
+        );
     }
 
     /// A fuzz input's control octets reach the comparison: the signature

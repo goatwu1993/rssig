@@ -62,9 +62,9 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T092` | CRL-T091 fix: Decide whether a CRL that lists one serial number twice is usable |
+| `CRL` | `CRL-T093` | CRL-T092 feat: Decide whether a CRL signed by another certified key of the certificate's issuer gives its status |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T039` | PATH-T038 test: Run NIST PKITS through rssig's path builder and webpki |
+| `PATH` | `PATH-T042` | PATH-T041 fix: Decide whether a certificate whose validity begins before 1970 is read |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T007` | CMS-T006 fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T009` | APPX-T008 fix: Never match a manifest Publisher value to a signer attribute that is not a string |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T036` | TEST-T035 test: Decide whether the test-only `chain-harness` feature needs more than being hidden |
+| `TEST` | `TEST-T038` | TEST-T037 test: Seed the `verify_chain` fuzz target with a path the trust step accepts without a signer usage |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
 | `BUILD` | `BUILD-T011` | BUILD-T010 build: Build the packaged engine under its reduced feature sets too |
@@ -167,7 +167,8 @@ that.
   TIME-T002: PATH-T009 adds its entry first.
 - [ ] **PATH-T029** refactor: Switch path building to rssig's builder and keep webpki as a dev-only cross-check.
   Only when PATH-T028's differential check is clean on the tests, the cases,
-  the fuzz targets and x509-limbo, and PATH-T038 is done, before 1.0. The
+  the fuzz targets, x509-limbo and NIST PKITS (`make pkits`, which found no
+  difference: [PKITS harness](docs/pkits.md)), before 1.0. The
   departures from webpki (PATH-T031 and the others) come after it. webpki becomes
   an optional dependency only the test-only features enable, and the PATH- and
   CRL- entries that cite webpki 0.103.16 cite rssig's rule instead. Detail
@@ -220,6 +221,8 @@ that.
   `rfc5280::san::noncritical-with-empty-subject`, `rfc5280::san::underscore-dns`,
   `rfc5280::san::ip-in-dns` (an IP address as a dNSName),
   `rfc5280::leaf-ku-keycertsign` ([limbo triage](docs/limbo.md#fail-open)).
+  The other way round, a certificate with an issuerUniqueID or subjectUniqueID is
+  refused: NIST PKITS 4.3.6, a valid path, fails ([PKITS triage](docs/pkits.md#fail-closed)).
   Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
 - [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
   PATH-007 requires the usage listed explicitly and says nothing of
@@ -233,6 +236,9 @@ that.
   ask first. x509-limbo `pathlen::self-issued-certs-pathlen`,
   `rfc5280::nc::permitted-self-issued`, `rfc5280::nc::permitted-dn-match` and
   five `rfc5280::nc::nc-permits-email-*` cases ([limbo triage](docs/limbo.md#fail-closed)).
+  NIST PKITS fails closed the same way on 16 valid paths: 4.6.15, 4.6.17 and
+  4.13.19 (a self-issued intermediate), and 13 of section 4.13 under a
+  directoryName, rfc822Name or URI constraint ([PKITS triage](docs/pkits.md#fail-closed)).
   Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend` (the count) and `check_basic_constraints`; `engine/src/trust/rssig_path/names.rs`, `check_path`, `check_certificates`.
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts.
   PATH-011 reads no EKU from a configured root, so a code signature chaining to
@@ -241,10 +247,26 @@ that.
   Windows first, then decide; restricting rejects more, so it is the agent's
   call. x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
   rule that a root has no EKU at all).
-- [ ] **PATH-T038** test: Run NIST PKITS through rssig's path builder and webpki.
-  A gate for PATH-T029: the PKITS sections rssig's profile can judge, through
-  both builders, failing on any difference. Detail in
-  [path-t038.md](docs/tasks/path-t038.md).
+- [ ] **PATH-T039** fix: Decide whether a path that needs an explicit certificate policy and has none is rejected (owner decision).
+  rssig builds no policy tree, so NIST PKITS 4.8.4, 4.8.5, 4.8.9 and 4.8.12 are
+  accepted where PKITS expects a rejection ([PKITS triage](docs/pkits.md#fail-open)).
+  Detail in [path-t039.md](docs/tasks/path-t039.md).
+- [ ] **PATH-T040** fix: Decide whether an issuer is found by RFC 5280 name comparison (owner decision).
+  Both builders take a candidate as an issuer only when its subject equals the
+  certificate's issuer octet for octet (PATH-002's search). NIST PKITS 4.3.3,
+  4.3.4, 4.3.5, 4.3.10 and 4.3.11, valid paths whose names differ in white
+  space, in case, or as PrintableString against UTF8String (RFC 5280 section
+  7.1), fail as `untrusted_root` ([PKITS triage](docs/pkits.md#fail-closed)).
+  A CRL's issuer is already compared that way (CRL-041). Matching more names
+  accepts more: ask first.
+  Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend`.
+- [ ] **PATH-T041** fix: Decide whether a certificate whose validity begins before 1970 is read (owner decision).
+  NIST PKITS 4.2.3, a valid path whose end entity has notBefore 1950-01-01 as a
+  UTCTime, fails: x509-cert does not decode the time (`invalid_certificate` from
+  the harness, a CMS parse failure in a signed file), and both builders refuse
+  it too (`BadDerTime`) ([PKITS triage](docs/pkits.md#fail-closed)). No entry
+  owns the rule ([path builder](docs/path-builder.md#each-certificate)).
+  Reading it accepts more: ask first.
 
 ### TIME
 
@@ -461,6 +483,11 @@ that.
 - [ ] **CRL-T091** fix: Decide whether a CRL that lists one serial number twice is usable.
   rssig and webpki use it. x509-limbo
   `crl::structure::crl-duplicate-revoked-serial` ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **CRL-T092** feat: Decide whether a CRL signed by another certified key of the certificate's issuer gives its status (owner decision).
+  rssig authenticates a CRL under the path's issuer key only, so nine NIST
+  PKITS tests of a separate CRL-signing key or a key rollover end without a
+  status ([PKITS triage](docs/pkits.md#fail-closed)). Using such a CRL accepts
+  more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
 ### POLICY
 
@@ -619,7 +646,22 @@ that.
   Cargo features are public, so any dependent crate can enable it and call
   `harness::verify_chain`, which skips the signature. Consider a build-time
   warning, a name that says unsupported, or keeping the module out of the
-  published crate. From the review of PR #160.
+  published crate. From the review of PR #160. Since PATH-T038 the feature
+  also lifts the signer's extended-key-usage requirement (PATH-007) when the
+  trust step is asked for anyExtendedKeyUsage
+  (`harness::verify_chain_without_signer_usage`).
+- [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
+  rssig gives one rejection for a rule it evaluated and for a form it never
+  evaluates, so 25 agreeing rows of sections 4.6 and 4.13 to 4.15 are weak
+  evidence.
+  From the review of PR #166. Detail in [test-t036.md](docs/tasks/test-t036.md).
+- [ ] **TEST-T037** test: Seed the `verify_chain` fuzz target with a path the trust step accepts without a signer usage.
+  `harness::verify_chain_without_signer_usage` is fuzzed, but every seed
+  either does not decode or carries a codeSigning-only extKeyUsage, which
+  the search for anyExtendedKeyUsage rejects, so the fuzzer starts from no
+  accepted path. Commit the EKU-less signer embedded in
+  `bad-path-leaf-no-eku.exe` with its CA as one `.der` seed, with its
+  manifest entry. From the review of PR #166.
 
 ### BUILD
 

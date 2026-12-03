@@ -101,6 +101,18 @@ authorityKeyIdentifier or SCT list fails it, where OpenSSL and Bouncy Castle
 accept a critical policy extension
 ([PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected)).
 rssig checks this itself; it does not rely on which extensions webpki keeps.
+rssig does no certificate policy processing (RFC 5280 section 6.1.5 (g)): a
+noncritical policyConstraints, policyMappings or inhibitAnyPolicy is ignored,
+so a path that needs an explicit policy and has none is accepted (PATH-T039).
+A path's issuer is found by its subject name octet for octet, not by RFC 5280
+section 7.1 comparison (PATH-T040). A certificate is not read when its
+validity begins before 1970 (PATH-T041) or it carries an issuerUniqueID or
+subjectUniqueID (PATH-T034). A name is rejected under any directoryName,
+rfc822Name or URI name constraint, inside the subtree or not, and a
+self-issued intermediate counts against pathLenConstraint (PATH-T036). A CRL
+signed by another certified key of the certificate's issuer, such as a
+separate CRL-signing certificate, is not used (CRL-T092). The
+[NIST PKITS run](pkits.md) shows each.
 A leaf, intermediate, timestamp signer or RDP signer that carries any
 extension more than once fails the path too
 ([PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path)).

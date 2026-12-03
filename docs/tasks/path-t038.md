@@ -1,7 +1,6 @@
 # PATH-T038 test: Run NIST PKITS through rssig's path builder and webpki
 
-Task detail for **PATH-T038** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From PATH-T028, which built rssig's own path builder and
+Record of **PATH-T038**, finished in PR #166. From PATH-T028, which built rssig's own path builder and
 the path differential ([path builder](../path-builder.md),
 [testing](../testing.md#path-differential)).
 
@@ -32,3 +31,22 @@ the same for the NIST Public Key Interoperability Test Suite.
     policy extension. A critical one fails under PATH-006 until PATH-T031.
 - **What does not apply.** Sections 4.9 to 4.12 (explicit policy, policy
   mappings, inhibit policy mapping, inhibitAnyPolicy) cannot apply.
+
+## What was done
+
+The harness is [`pkits/`](../../pkits/) and `make pkits`; what it asks, how
+it judges and the triage of 2026-12-03 are in
+[NIST PKITS harness](../pkits.md).
+
+- **Edition.** The 2011 test data (`PKITS_data.zip` 1.0.1) is RSA 2048 with
+  SHA-256, apart from the DSA tests of 4.1.4 to 4.1.6.
+- **Both builders, on raw DER and through the trust step:** no difference on
+  any of the 249 rows (285 accepted and 451 rejected searches compared, none
+  skipped).
+- **Against PKITS,** of the 176 rows judged: 92 agree for the reason PKITS
+  names, 4 are fail-open (PATH-T039), 49 fail-closed and 31 rejected for
+  another reason. Sections 4.9 to 4.12 (53 rows) and the 20 items of 4.8 that
+  set a policy input are recorded as not judged, and still ran through both
+  builders. A critical policy extension does fail under PATH-006, as this
+  task expected: all 53 rows of 4.9 to 4.12 are rejected for it.
+- **New tasks:** PATH-T039, PATH-T040, PATH-T041 and CRL-T092.

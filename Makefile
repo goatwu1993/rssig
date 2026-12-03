@@ -19,7 +19,7 @@ format:
 	$(CARGO) fmt
 
 .PHONY: lint
-lint: fuzz-lint limbo-lint
+lint: fuzz-lint limbo-lint pkits-lint
 	$(CARGO) fmt --check
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 	# The engine as the application's tests build it: the test-only
@@ -83,6 +83,29 @@ limbo-lint:
 	$(CARGO) fmt --check --manifest-path limbo/Cargo.toml
 	$(CARGO) clippy --manifest-path limbo/Cargo.toml --all-targets --locked -- -D warnings
 	$(CARGO) test --locked --manifest-path limbo/Cargo.toml
+
+# PATH-T038: the NIST PKITS harness, on demand only, never in `make test` (it
+# needs the network or a downloaded corpus). It fails on a difference between
+# rssig's two path builders, a panic, an unread test, a search the path
+# differential did not compare, or a disagreement with pkits/triaged.txt.
+# PKITS_CORPUS takes a directory holding certs/ and crls/, or PKITS_data.zip;
+# every file must still have the SHA-256 pkits/corpus.sha256 pins. The report
+# goes to target/pkits. See docs/testing.md.
+PKITS_CORPUS ?=
+.PHONY: pkits
+pkits:
+	$(CARGO) test --locked --manifest-path pkits/Cargo.toml
+	CARGO="$(CARGO)" pkits/run.sh $(if $(PKITS_CORPUS),"$(PKITS_CORPUS)")
+
+# The detached pkits/ crate: lockfile drift from the root, rustfmt and Clippy,
+# which compile it against the engine's test-only `chain-harness` API, and its
+# unit tests, which need no corpus and no network.
+.PHONY: pkits-lint
+pkits-lint:
+	scripts/lockfile-drift.sh pkits
+	$(CARGO) fmt --check --manifest-path pkits/Cargo.toml
+	$(CARGO) clippy --manifest-path pkits/Cargo.toml --all-targets --locked -- -D warnings
+	$(CARGO) test --locked --manifest-path pkits/Cargo.toml
 
 .PHONY: build
 build:

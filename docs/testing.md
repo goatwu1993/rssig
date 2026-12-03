@@ -311,6 +311,62 @@ panic, an unread case or a triage problem, when a run accepted a case
 without comparing an accepted search in the path differential, and when the
 report has no triage section (the comparison did not run).
 
+## NIST PKITS harness
+
+`make pkits` (PATH-T038) runs every test of NIST's Public Key
+Interoperability Test Suite through rssig's own path builder and webpki,
+with the [path differential](#path-differential) on, and through rssig's
+trust step with the test's CRLs, and reports agreement with PKITS's expected
+results. It is not part of `cargo test --locked` or `make test`, and no CI
+job runs it. What each layer is asked, how a test is judged and the triage
+are in [NIST PKITS harness](pkits.md).
+
+```sh
+make pkits                                  # download the pinned test data
+make pkits PKITS_CORPUS=path/to/PKITS_data  # or a directory with certs/ and crls/
+make pkits PKITS_CORPUS=PKITS_data.zip      # or NIST's archive
+```
+
+The tests are the committed table `pkits/expected.tsv` (each test's section
+number, expected result, the reason for a rejection, and its files). The
+test data is not committed: `pkits/corpus.sha256` pins the SHA-256 of each of
+its 578 files, and `pkits/run.sh` checks every file of a download, a
+directory or an archive against it before anything runs, and names a
+download only once every digest matches. Without `PKITS_CORPUS` it downloads
+the files from the copy pyca/cryptography vendors, at the commit it pins,
+into `target/pkits/`, and reuses them while they match.
+
+The run writes `target/pkits/summary.md` (totals, what the path differential
+compared, a table per section, every verdict by section and reason, and the
+lists) and `target/pkits/results.jsonl` (one JSON object per test: its
+expected result, the verdict of each layer with its message, its class and
+what the differential compared for it). It exits 1 on a difference between
+the two builders, a panic, a test it cannot read, a search the differential
+did not compare, or a disagreement with `pkits/triaged.txt`; 2 on its own
+errors. A release build takes a few seconds.
+
+The harness is the detached crate `pkits/`, like `fuzz/` and `limbo/` outside
+the workspace with its own `Cargo.lock`. It builds the engine with the
+test-only `chain-harness` and `path-differential` features and calls
+`harness::compare_paths_reported` and
+`harness::verify_chain_without_signer_usage`; neither feature is in a product
+build. `make lint` runs `make pkits-lint`: `scripts/lockfile-drift.sh pkits`,
+rustfmt, Clippy and the crate's unit tests, which need neither the test data
+nor the network: the table and the triaged list parse, every file the table
+names has a pinned digest, every reference of the triaged list is a decision
+entry or an open task, and the list equals the tables of docs/pkits.md.
+Resynchronize `pkits/Cargo.lock` after changing the root lockfile as
+[fuzzing](fuzzing.md#maintenance) describes for `fuzz/`, with `pkits` in
+place of `fuzz`.
+
+`pkits/triaged.txt` lists every test on which rssig's verdict differs from
+PKITS's, with its class (fail-open, fail-closed, or rejected for another
+reason than PKITS names), rssig's verdict, and the decision entries and tasks
+that explain it. The list is exact, as limbo's is: a test that differs and is
+not listed fails the run, and so does a line whose test no longer differs, or
+differs in another class or with another verdict. A difference between the
+two builders is never listed: it fails the run until the builder is fixed.
+
 ## Path differential
 
 rssig's own path builder (PATH-T028, [path builder](path-builder.md)) runs
@@ -318,8 +374,8 @@ beside webpki on every path search a test makes, through the engine's
 test-only `path-differential` feature (`engine/src/trust/differential.rs`).
 Every test build enables it: the engine's tests through the self
 dev-dependency in `engine/Cargo.toml`, the application's through its
-dev-dependency on `rssig-engine`, and the detached `fuzz/` and `limbo/`
-crates in their own manifests. Each test crate's guard (the
+dev-dependency on `rssig-engine`, and the detached `fuzz/`, `limbo/` and
+`pkits/` crates in their own manifests. Each test crate's guard (the
 `common/crosscheck.rs` files and `engine/src/tests/crosscheck_active.rs`)
 fails the build without it, in debug and release alike. No product build
 enables it.
@@ -369,10 +425,13 @@ means the skip rule or a case changed), reading the counts of its own thread
 (`path_differential_thread_counts`), and prints them; the x509-limbo report
 lists them too, and a limbo run that accepted a case without comparing an
 accepted search fails. The `compare_paths`
-fuzz target runs the two builders on raw chains ([fuzzing](fuzzing.md)).
+fuzz target runs the two builders on raw chains ([fuzzing](fuzzing.md)), and
+the [NIST PKITS harness](#nist-pkits-harness) runs them on every PKITS path,
+as given and through the trust step, and fails on a search it did not
+compare.
 Counts on 2026-12-03: the `tests/cases.json` run compared 927 accepted and 339
-rejected searches; the limbo run 3,820 accepted and 5,454 rejected; none was
-skipped.
+rejected searches; the limbo run 3,820 accepted and 5,454 rejected; the PKITS
+run 285 accepted and 451 rejected; none was skipped.
 
 ## Coverage reports
 
@@ -437,7 +496,9 @@ The ordinary test jobs require no coverage tool. No job regenerates fixtures or
 needs Java, Go, external signing tools, system trust contents, or network CRLs.
 The separate `x509-limbo` workflow runs the [x509-limbo harness](#x509-limbo-harness)
 on the pull requests that touch the engine or the harness, weekly and by
-manual dispatch; it is the only job that downloads test data.
+manual dispatch; it is the only job that downloads test data. The
+[NIST PKITS harness](#nist-pkits-harness) runs on demand only; `make lint`
+runs its unit tests.
 
 ## Fixtures
 
