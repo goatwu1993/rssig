@@ -14,8 +14,11 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-# `chain-harness` is test-only: it adds `harness::verify_chain` for the
-# `verify_chain` target and changes nothing else. `path-differential` is
+# `chain-harness` is test-only: it adds the `harness` module for the
+# `verify_chain` target, and with it the trust step does not require the
+# signer's extended key usage when asked for anyExtendedKeyUsage, which only
+# `harness::verify_chain_without_signer_usage` asks (PATH-T038); it changes
+# nothing else. `path-differential` is
 # test-only too: every target's path searches run rssig's own builder beside
 # webpki and panic on a difference (PATH-T028), and with `chain-harness` it
 # adds `harness::compare_paths` for the `compare_paths` target.

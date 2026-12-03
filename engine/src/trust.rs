@@ -413,7 +413,8 @@ impl TrustStore {
 /// for a reason no other usage can change: a KeyUsage without
 /// digitalSignature (`lacks_digital_signature`, judged in
 /// `SignerRequirements::check`), or a lifetime signer
-/// (`lists_lifetime_signing`, read there for any usage but timeStamping)
+/// (`lists_lifetime_signing`, read there for any usage but timeStamping and
+/// the test-only harness usage that reads no extKeyUsage)
 /// issued after its signing time (the `issued_after` check that follows it in
 /// `TrustStore::verify`); a change to either keeps this in step. Neither reads the usage, so RDP's `verify_trust` asks no
 /// other usage once one holds (LIMIT-T007). It only reads the signer's
@@ -559,6 +560,8 @@ impl SignerRequirements {
                 .into());
             }
             false
+        } else if Self::signer_usage_unchecked(eku) {
+            false
         } else {
             let (_, usage) = leaf
                 .tbs_certificate
@@ -595,6 +598,20 @@ impl SignerRequirements {
             lifetime_signed_at: signing_time.filter(|_| lifetime_signing),
             now,
         })
+    }
+
+    /// Testing only (PATH-T038), never in a product build: the usage
+    /// `harness::verify_chain_without_signer_usage` asks for, which no
+    /// format does, is not required of the signer.
+    #[cfg(feature = "chain-harness")]
+    fn signer_usage_unchecked(eku: &[u8]) -> bool {
+        eku == crate::harness::NO_SIGNER_USAGE
+    }
+
+    /// PATH-007 holds for every usage.
+    #[cfg(not(feature = "chain-harness"))]
+    fn signer_usage_unchecked(_: &[u8]) -> bool {
+        false
     }
 
     /// KeyUsage digitalSignature is not enforced by webpki's TLS-oriented

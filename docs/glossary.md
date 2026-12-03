@@ -69,6 +69,8 @@ X.509 `certificatePolicies`, and other tools' policies.
 | **repository check** | A test in `tests/repository.rs` of a committed file no product code reads, such as a project skill, or of a source convention the compiler cannot check, such as text-only anyhow contexts ([testing.md](testing.md#repository-checks)). |
 | **project skill** | A Claude Code skill committed under `.claude/skills/<name>/SKILL.md`, such as `review-loop`; its frontmatter is checked by a repository check. |
 | **pinned result** | A case's expected result; every one needs a decision ([AGENTS.md](../AGENTS.md#pinned-expectations)). |
+| **capability** (PKITS) | Something NIST PKITS lets an application process or not, with a result for each: policy processing, delta CRLs, a name-constraint form, a distribution point or CRL form. The PKITS harness judges each test by the result for rssig's capabilities (`CAPABILITIES` in `pkits/src/main.rs`, [PKITS harness](pkits.md#what-pkits-expects-of-rssig)). | A **policy**, which the caller selects; X.509 certificate policies. |
+| **judged** / **not judged** (PKITS) | Whether the PKITS harness compares a test's verdict with PKITS's result for rssig: a test that sets an input rssig does not take, or applies only with a capability rssig lacks, is not judged, though it still runs under the path differential ([PKITS harness](pkits.md#how-a-test-is-judged)). | A **case verdict**, which the verdict report compares between two trees. |
 
 ## Retrieval
 

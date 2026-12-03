@@ -32,7 +32,12 @@ every search.
   CLI and the `tests/cases.json` runner), on every fuzz target (the
   `compare_paths` target on raw chains included, in CI's fuzz job), and on
   x509-limbo (`make limbo`, the `x509-limbo` workflow), with no allowlist;
-- NIST PKITS has run through both builders (PATH-T038).
+- NIST PKITS has run through both builders (PATH-T038, `make pkits`,
+  [PKITS harness](../pkits.md)). Done on 2026-12-03: over the 249 rows of the
+  suite, on the files as given and through the trust step with and without
+  the tests' CRLs, the differential compared 285 accepted and 451 rejected
+  searches and found no difference. The run stays a precondition: `make
+  pkits` is clean, with no builder difference, on the commit that switches.
 
 **The switch changes no result.** `type Builder` in `engine/src/trust.rs`
 becomes `rssig_path::Rssig`; every report already equals `webpki_error`'s
@@ -55,6 +60,19 @@ rssig's check.
 subtrees), PATH-T034, PATH-T035, PATH-T036 (self-issued certificates,
 directoryName and rfc822Name constraints) and PATH-T037. Each names its spot
 in the builder in `TODO.md`.
+
+**What PKITS found** ([triage](../pkits.md#triage-of-2026-12-08)). Both
+builders give the same wrong answers, so none blocks the switch, and each is
+decided after it: no path is accepted that PKITS rejects for an
+application without policy processing (whether rssig gains it is
+PATH-T039); five valid paths refused because an issuer is found by its exact name only (PATH-T040);
+one refused for a validity that begins before 1970 (PATH-T041); one for its
+unique identifiers (PATH-T034); and two for a self-issued intermediate
+(PATH-T036). A name under a directoryName, rfc822Name or URI constraint is
+rejected, which PKITS requires of an application that cannot process the
+form. The rest of
+PKITS's disagreements are rssig's own rules (a CA cannot sign, PATH-003) and
+its CRL profile (CRL-T092 and the CRL entries).
 
 **Entries to add.** Once the builder is rssig's, the entries cite rssig's
 rule. These rules of the builder have no entry yet

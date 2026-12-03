@@ -1350,7 +1350,7 @@ fn a_security_link_counts_only_when_it_resolves_to_the_file() {
 /// The problems of the code spans in `text`, docs/security-review.md at
 /// `root` (DOC-T008), so its review priorities never send a reviewer to a
 /// file that moved: a span that names a repository path (starting with
-/// `engine/`, `src/`, `fuzz/`, `limbo/`, `tests/` or `docs/`) must name an existing
+/// `engine/`, `src/`, `fuzz/`, `limbo/`, `pkits/`, `tests/` or `docs/`) must name an existing
 /// file, or directory when it ends with `/`, reached as `document_problem`
 /// requires (exact names, no symbolic link, no `..`); a bare `.rs` name,
 /// which no check could find, is reported; and a span that is a Rust name
@@ -1359,7 +1359,9 @@ fn a_security_link_counts_only_when_it_resolves_to_the_file() {
 /// files the text names. A word in a comment or string counts too.
 fn security_review_problems(root: &Path, text: &str) -> Vec<String> {
     use pulldown_cmark::{Event, Parser};
-    const PREFIXES: [&str; 6] = ["engine/", "src/", "fuzz/", "limbo/", "tests/", "docs/"];
+    const PREFIXES: [&str; 7] = [
+        "engine/", "src/", "fuzz/", "limbo/", "pkits/", "tests/", "docs/",
+    ];
     let spans: Vec<String> = Parser::new_ext(text, markdown_options())
         .filter_map(|event| match event {
             Event::Code(code) => Some(code.into_string()),
@@ -1420,11 +1422,13 @@ fn the_security_review_cites_paths_and_names_that_exist() {
 fn a_moved_file_or_renamed_name_in_the_security_review_is_reported() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let text = "`engine/src/trust.rs` (`evaluate_crls`), `src/crl.rs` \
-                (`HttpCrlSource`), `engine/src/trust/` and `cargo test --locked`.";
+                (`HttpCrlSource`), `engine/src/trust/`, `pkits/src/main.rs`, \
+                `limbo/src/main.rs`, `fuzz/targets.txt` and `cargo test --locked`.";
     assert_eq!(security_review_problems(root, text), Vec::<String>::new());
     let broken = "`engine/src/gone.rs`, `engine/src/trust.rs/`, `engine/src/cms.rs` \
                   (`evaluate_crls_renamed`, `NoSuchType`, `Nosuch`, `evaluate`), \
                   `names.rs`, `engine/src/../src/crl.rs`, `engine/src/Trust.rs`, \
+                  `pkits/src/gone.rs`, `limbo/gone/`, `fuzz/gone.txt`, \
                   and ``evaluate_crls`` in a file not named.";
     assert_eq!(
         security_review_problems(root, broken),
@@ -1437,7 +1441,10 @@ fn a_moved_file_or_renamed_name_in_the_security_review_is_reported() {
             "`engine/src/trust.rs/`: engine/src/trust.rs is not a directory",
             "`evaluate_crls_renamed` is in none of the files named",
             "`evaluate_crls` is in none of the files named",
+            "`fuzz/gone.txt`: fuzz/gone.txt does not exist",
+            "`limbo/gone/`: limbo/gone does not exist",
             "`names.rs` is not a path from the repository root",
+            "`pkits/src/gone.rs`: pkits/src/gone.rs does not exist",
         ]
     );
 }

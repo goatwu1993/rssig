@@ -93,9 +93,9 @@ on every search and panics on a difference
 other feature and has an effect only with `verify-core`. `fuzz/` builds the
 engine with `verify,retrieval,fuzzing,chain-harness,path-differential` and
 `rssig` with `crl-fetch`, on nightly; no other build enables the engine's
-fuzzing-only `fuzzing`. `limbo/` builds the engine with
-`verify,chain-harness,path-differential`, on stable (`make limbo-lint`, part
-of `make lint`).
+fuzzing-only `fuzzing`. `limbo/` and `pkits/` build the engine with
+`verify,chain-harness,path-differential`, on stable (`make limbo-lint` and
+`make pkits-lint`, parts of `make lint`).
 
 ## Packaged crates
 
@@ -185,7 +185,7 @@ check green:
    in `tests/cases.json` expects, and the `version = "0.2"` examples (`grep -rn --exclude=release.md 'version = "0\.2"' README.md docs` for 0.2); run
    `cargo test --locked` after `cargo update -w` refreshes the two workspace
    entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`
-   ([fuzzing](fuzzing.md)) and `limbo/Cargo.lock` (`cargo update -w` in each).
+   ([fuzzing](fuzzing.md)), `limbo/Cargo.lock` and `pkits/Cargo.lock` (`cargo update -w` in each).
 2. **Changelog.** Rename `CHANGELOG.md`'s "## Unreleased" section to the
    version and start a new, empty "## Unreleased" above it. Each PR that
    changed something users can see added its own line (AGENTS.md, "Task
