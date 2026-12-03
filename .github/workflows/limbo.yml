@@ -1,0 +1,88 @@
+name: x509-limbo
+
+# TEST-T028: run the pinned x509-limbo corpus through rssig's path validation
+# and plain webpki (`make limbo`, docs/testing.md "x509-limbo harness"). Fails
+# on a panic, a case the harness cannot read, or a disagreement between the
+# run and limbo/triaged.txt. Never part of `cargo test --locked`.
+on:
+  pull_request:
+    paths:
+      - "engine/**"
+      - "limbo/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Makefile"
+      - "scripts/lockfile-drift.sh"
+      - ".github/workflows/limbo.yml"
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - "limbo/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Makefile"
+      - "scripts/lockfile-drift.sh"
+      - ".github/workflows/limbo.yml"
+  schedule:
+    # Weekly, Mondays 04:41 UTC, after the weekly fuzz run starts.
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: limbo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  limbo:
+    name: x509-limbo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      # The corpus is pinned by commit and digest in limbo/run.sh, which
+      # checks the digest of a restored copy as it does a download's, and
+      # names a download only once its digest matches.
+      - name: Read the pinned corpus commit
+        id: pin
+        run: |
+          commit=$(sed -n 's/^LIMBO_COMMIT=\${LIMBO_COMMIT:-\([0-9a-f]*\)}$/\1/p' limbo/run.sh)
+          [ "${#commit}" -eq 40 ] || { echo "no pinned commit in limbo/run.sh"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Restore the corpus
+        id: corpus
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/limbo/limbo-${{ steps.pin.outputs.commit }}.json
+          key: limbo-corpus-${{ steps.pin.outputs.commit }}
+      - name: Run the harness
+        run: make limbo
+      # A run that skipped the comparison (LIMBO_TRIAGED empty) passes with
+      # no triage section; here that is a failure.
+      - name: Check that the triage was compared
+        run: grep -q '^## Against the triage (`limbo/triaged.txt`)$' target/limbo/summary.md
+      - name: Save the corpus
+        if: always() && steps.corpus.outputs.cache-hit != 'true' && hashFiles(format('target/limbo/limbo-{0}.json', steps.pin.outputs.commit)) != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/limbo/limbo-${{ steps.pin.outputs.commit }}.json
+          key: limbo-corpus-${{ steps.pin.outputs.commit }}
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: limbo-report
+          path: |
+            target/limbo/summary.md
+            target/limbo/results.jsonl
+          if-no-files-found: ignore
+          retention-days: 14

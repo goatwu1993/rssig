@@ -1,0 +1,35 @@
+[package]
+name = "rssig-limbo"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+description = "Runs the x509-limbo corpus through rssig's path validation and plain webpki (TEST-T028)"
+
+# Detached from the parent workspace, like fuzz/: the harness needs the
+# downloaded corpus and never runs in `cargo test --locked`. Every package its
+# lockfile shares with the root Cargo.lock must have a version in common with
+# it (scripts/lockfile-drift.sh, run by `make limbo-lint`).
+[workspace]
+
+[dependencies]
+# The test-only `chain-harness` feature exposes `harness::verify_chain`.
+rssig-engine = { path = "../engine", default-features = false, features = ["verify", "chain-harness"] }
+# The baseline: plain webpki at the engine's pinned version, with the engine's
+# RustCrypto algorithms (no ring or aws-lc), so it differs from rssig in path
+# rules only.
+webpki = { package = "rustls-webpki", version = "=0.103.16", default-features = false, features = ["alloc", "std"] }
+rustls-pki-types = { version = "1", default-features = false, features = ["alloc", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = 0 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"

@@ -51,6 +51,14 @@ revocation-crosscheck = []
 # manifest Publisher grammar on a raw string, for the `parse_appx_publisher`
 # fuzz target (docs/fuzzing.md).
 fuzzing = ["appx"]
+# Testing only, never for a product build: `harness::verify_chain`, the trust
+# step of every format without a signature around it, for the x509-limbo
+# harness in the detached `limbo/` crate (TEST-T028) and the `verify_chain`
+# fuzz target. Enabled for every test target by the self dev-dependency
+# below, so the engine's tests cover it. Like `revocation-crosscheck` it
+# enables no other feature, so reduced-feature test runs keep their feature
+# set; it has an effect only with `verify-core`.
+chain-harness = []
 
 [[test]]
 name = "fixtures"
@@ -62,6 +70,10 @@ required-features = ["verify"]
 
 [[test]]
 name = "logging"
+required-features = ["verify"]
+
+[[test]]
+name = "chain_harness"
 required-features = ["verify"]
 
 [lints]
@@ -94,7 +106,7 @@ cfb = { version = "0.15", optional = true, default-features = false }
 [dev-dependencies]
 # Builds the library with the test-only revocation cross-check for every test
 # target (unit and integration). See the `revocation-crosscheck` feature.
-rssig-engine = { path = ".", default-features = false, features = ["revocation-crosscheck"] }
+rssig-engine = { path = ".", default-features = false, features = ["revocation-crosscheck", "chain-harness"] }
 rsa = { version = "0.9", features = ["pem"] }
 p256 = { version = "0.13", features = ["ecdsa", "pem"] }
 rand = "0.8"

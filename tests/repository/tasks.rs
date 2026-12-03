@@ -431,11 +431,12 @@ fn tree_under(top: &Path, build: &Path, tracked: Option<&BTreeSet<PathBuf>>) -> 
             let name = entry.file_name().to_string_lossy().into_owned();
             let file_type = entry.file_type().unwrap();
             // A directory the scan leaves out, followed through a link too.
-            // Build output is `target` at the top and in the fuzz crate; a
-            // directory of that name elsewhere is read.
+            // Build output is `target` at the top and in the detached fuzz
+            // and limbo crates; a directory of that name elsewhere is read.
             let skipped_dir = name == ".git"
                 || path == top.join("target")
                 || path == top.join("fuzz/target")
+                || path == top.join("limbo/target")
                 || path.canonicalize().is_ok_and(|p| p == build)
                 || path.join(".git").exists()
                 || path == top.join("docs/tasks");
@@ -711,11 +712,14 @@ fn the_tree_scan_reports_links_and_skips_other_checkouts() {
     std::os::unix::fs::symlink("user@host.1234:5678", top.join("docs/.#crl.md")).unwrap();
     std::fs::create_dir_all(top.join("_build/tmp")).unwrap();
     std::fs::write(top.join("_build/tmp/notes.md"), "XYZ-T999").unwrap();
-    // `target` is build output only at the top and in the fuzz crate.
+    // `target` is build output only at the top and in the fuzz and limbo
+    // crates.
     std::fs::create_dir_all(top.join("docs/target")).unwrap();
     std::fs::write(top.join("docs/target/plan.md"), "XYZ-T002").unwrap();
     std::fs::create_dir_all(top.join("fuzz/target")).unwrap();
     std::fs::write(top.join("fuzz/target/built.md"), "XYZ-T999").unwrap();
+    std::fs::create_dir_all(top.join("limbo/target")).unwrap();
+    std::fs::write(top.join("limbo/target/built.md"), "XYZ-T999").unwrap();
     // The build directory named through a link still names `_build`.
     let aliases = top.with_extension("aliases");
     let _remove_aliases = crate::Scratch::new(&aliases);

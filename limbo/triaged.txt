@@ -1,0 +1,80 @@
+# TEST-T028: every x509-limbo case rssig accepts where limbo expects FAILURE
+# and that needs triage, `<case id> <class>`, as docs/limbo.md classifies it:
+# its "Fail-open" table (2 deliberate, 3 not applicable to code signing,
+# 4 inherited from webpki) and its "Name-only outside bettertls" table
+# (also n: webpki rejects only the peer name). The list is exact: `make limbo`
+# fails on a case that needs triage and is not here, and on a line whose case
+# no longer needs it, is not in the corpus, or webpki no longer accepts.
+# Case IDs only: no corpus data. A line changes only with its row in
+# docs/limbo.md, which a test of the limbo crate checks.
+rfc5280::aki::critical-aki 2
+rfc5280::aki::cross-signed-root-missing-aki 2
+rfc5280::nc::permitted-dns-match-noncritical 2
+rfc5280::ski::critical-ski 2
+rfc5280::ski::root-missing-ski 2
+rfc5280::validity::expired-root 2
+rfc5280::ca-empty-subject 2
+rfc5280::unknown-critical-extension-root 2
+rfc5280::root-missing-basic-constraints 2
+rfc5280::root-non-critical-basic-constraints 2
+rfc5280::root-inconsistent-ca-extensions 2
+webpki::aki::root-with-aki-missing-keyidentifier 2
+webpki::aki::root-with-aki-authoritycertissuer 2
+webpki::aki::root-with-aki-authoritycertserialnumber 2
+webpki::aki::root-with-aki-all-fields 2
+webpki::aki::root-with-aki-ski-mismatch 2
+webpki::eku::root-has-eku 2
+rfc5280::pc::ica-noncritical-pc 2
+webpki::malformed-aia 2
+pathlen::max-chain-depth-0-exhausted 3
+pathlen::max-chain-depth-1-exhausted 3
+webpki::cn::ipv4-hex-mismatch 3
+webpki::cn::ipv4-leading-zeros-mismatch 3
+webpki::cn::ipv6-uppercase-mismatch 3
+webpki::cn::ipv6-uncompressed-mismatch 3
+webpki::cn::ipv6-non-rfc5952-mismatch 3
+webpki::cn::punycode-not-in-san 3
+webpki::cn::utf8-vs-punycode-mismatch 3
+webpki::cn::not-in-san 3
+webpki::cn::case-mismatch 3
+webpki::san::public-suffix-multi-label-wildcard-san 3
+webpki::san::public-suffix-private-namespace-wildcard-san 3
+webpki::san::san-critical-with-nonempty-subject 3
+webpki::eku::ee-critical-eku 3
+webpki::forbidden-weak-rsa-in-leaf 3
+webpki::forbidden-p192-leaf 3
+webpki::forbidden-dsa-leaf 3
+crl::crlnumber-missing 4
+crl::structure::crl-duplicate-revoked-serial 4
+rfc5280::aki::leaf-missing-aki 4
+rfc5280::aki::intermediate-missing-aki 4
+rfc5280::ski::intermediate-missing-ski 4
+rfc5280::nc::permitted-empty-sequence-excluded-nonempty 4
+rfc5280::nc::permitted-nonempty-excluded-empty-sequence 4
+rfc5280::nc::invalid-dnsname-leading-period 4
+rfc5280::nc::not-allowed-in-ee-noncritical 4
+rfc5280::nc::not-allowed-in-ee-critical 4
+webpki::nc::intermediate-permitted-excluded-subtrees-both-null 4
+webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences 4
+rfc5280::serial::zero 4
+rfc5280::san::noncritical-with-empty-subject 4
+rfc5280::san::underscore-dns 4
+rfc5280::leaf-ku-keycertsign 4
+webpki::eku::ee-anyeku 4
+webpki::forbidden-rsa-not-divisible-by-8-in-root 4
+webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf 4
+# Name-only outside bettertls.
+pathological::nc-dos-3 2
+rfc5280::san::ip-in-dns 4
+webpki::san::no-san 3
+webpki::san::public-suffix-wildcard-san 3
+webpki::san::san-wildcard-only 3
+webpki::san::san-wildcard-only-tld 3
+webpki::san::mismatch-domain-san n
+webpki::san::mismatch-subdomain-san n
+webpki::san::mismatch-subdomain-apex-san n
+webpki::san::mismatch-apex-subdomain-san n
+webpki::san::wildcard-embedded-leftmost-san n
+webpki::san::wildcard-not-in-leftmost-san n
+webpki::san::wildcard-match-across-labels-san n
+webpki::san::wildcard-embedded-ulabel-san n

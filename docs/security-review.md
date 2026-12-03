@@ -28,7 +28,7 @@ Windows-equivalent.
 | [Fuzz targets](fuzzing.md) | Targets for the parsers and the public parse and verify entry points, listed in [`fuzz/targets.txt`](../fuzz/targets.txt) and run on every pull request, every push to `main` and weekly. | Short runs find shallow bugs; the [recorded runs](fuzzing.md#recorded-runs) are minutes per target. No findings is not evidence of absence. |
 | [Parser bounds audit](parser-bounds.md), [verification budgets](verification-budgets.md), [host limits](host-limits.md) | Structural arithmetic, aggregate work and host input are bounded, with tests at the bounds. | The parser audit "does not establish exhaustive input safety". |
 | Revocation cross-check (`engine/src/trust/crosscheck.rs`, CRL-T011) | In test builds, webpki's own revocation check re-runs on each accepted path with the CRLs rssig chose and panics if the two disagree. | Test-only. It cannot judge which CRL rssig chose. |
-| x509-limbo evaluation, 2026-11-29 | A one-off run of the [x509-limbo](https://github.com/C2SP/x509-limbo) corpus against rssig. It found that rssig used a CRL marking its cRLNumber critical (`crl::crlnumber-critical`), fixed as [CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable) (CRL-T063); that fix left CRL-T066 and CRL-T067 open. | The run, its corpus revision and its full results are not in the repository. A harness that can repeat it is TEST-T028, still open. |
+| [x509-limbo harness](limbo.md) (TEST-T028) | `make limbo` runs every case of the [x509-limbo](https://github.com/C2SP/x509-limbo) corpus, at a pinned commit and digest, through rssig's path validation and plain webpki ([how to run it](testing.md#x509-limbo-harness)). The run of 2026-12-02 judged 6,964 of 9,807 cases for rssig: 56 fail-open, none of them a case webpki rejects, and 14 fail-closed; each is classified in the [triage](limbo.md#triage-of-2026-12-02), and the candidate bugs are tasks. An earlier one-off run (2026-11-29) found that rssig used a CRL marking its cRLNumber critical (`crl::crlnumber-critical`), fixed as [CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable) (CRL-T063). | In CI it fails on a panic, a case it cannot read, or a disagreement with its triaged list (a new acceptance, a stale line, a listed case webpki stops accepting), on the pull requests that touch the engine or the harness and weekly; the triaged cases themselves are accepted, and the corpus is not committed. It asks rssig for a path only, with serverAuth or clientAuth usage, no signature, timestamp or file format, and no peer name, so a name-only case is not judged, though each one outside `bettertls` is triaged ([what rssig is asked](limbo.md#what-rssig-is-asked)). |
 | [certval comparison](tasks/path-t026.md#6-measured-comparison) (PATH-T026) | rssig's own fixtures run through a second pure-Rust RFC 5280 validator: it accepted 24 cases rssig rejects and rejected some rssig accepts, each difference explained in that record. | A comparison on rssig's own fixtures, not an independent corpus, and certval is itself a release candidate. |
 
 ### What does not exist
@@ -47,16 +47,17 @@ Windows-equivalent.
   files signed with nfedera/rdpsign
   ([manifest](../tests/fixtures/manifest.json)). There is no independently
   produced PE corpus or trusted chain and CRL combination yet (TEST-T011).
-- **No standing conformance gate.** Neither x509-limbo (TEST-T028) nor NIST
-  PKITS runs in the repository; both are planned as gates for rssig's own
-  path builder (PATH-T028).
+- **No full conformance gate.** The [x509-limbo harness](limbo.md) fails CI
+  on a panic, an unread case or a change against its triaged list, not on any
+  disagreement with limbo, and NIST PKITS does not run in the repository; both
+  are planned as full gates for rssig's own path builder (PATH-T028).
 - **No automated dependency advisory or native-code boundary check**
   (BUILD-T003), and no 32-bit execution of the parsers (BUILD-T002).
 - **No owner review of Observed entries yet** (DOC-T012).
 
 A stronger claim than "pre-release, AI-assisted, unaudited" needs at least an
 independent review of the areas below and a comparison with an independent
-corpus (TEST-T011, TEST-T028).
+corpus (TEST-T011); x509-limbo judges certificate paths only.
 
 ## Where to review first
 

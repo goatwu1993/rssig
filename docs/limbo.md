@@ -1,0 +1,231 @@
+# x509-limbo harness
+
+[x509-limbo](https://github.com/C2SP/x509-limbo) is a public corpus of
+X.509 path-validation cases, each with an expected result. The harness in
+[`limbo/`](../limbo/) (TEST-T028) runs every case through rssig's path
+validation and through plain webpki, and reports where each disagrees with
+limbo. It runs on demand and in the `x509-limbo` CI workflow, never in
+`cargo test --locked`, and the corpus is never committed. Three things fail a
+run: a panic, a case the harness cannot read, and any disagreement between
+the run and the triage below (`limbo/triaged.txt`). A triaged case is not a
+failure: the gate holds the triage in place, it does not make rssig agree
+with limbo. How to run it is in [testing](testing.md#x509-limbo-harness).
+
+## What rssig is asked
+
+A limbo case has no signed file, so the harness calls the engine's test-only
+`harness::verify_chain` (feature `chain-harness`, in
+[`engine/src/harness.rs`](../engine/src/harness.rs)): the trust step every
+format runs on a signer after its signature verifies (`TrustStore::verify`),
+with nothing around it. For each case:
+
+| Input | rssig | webpki baseline |
+| --- | --- | --- |
+| `trusted_certs` | Each loaded with `TrustStore::add_roots`; a root that does not load rejects the case (`trust_load:<code>`). A configured root is a key (PATH-011). | Each that `anchor_from_trusted_cert` takes is an anchor; none is a rejection, as in limbo's own rustls harness. |
+| `untrusted_intermediates` | Untrusted candidates, in any order, as a signature's embedded certificates are. | The same. |
+| `peer_certificate` | The signer: PATH-013, PATH-014 and PATH-006 checks, the required EKU listed explicitly (PATH-007), digitalSignature when KeyUsage is present (PATH-008), then the path. | `EndEntityCert::verify_for_usage`. |
+| Usage (`validation_kind`) | serverAuth for `SERVER`, one of the usages RDP accepts; clientAuth for `CLIENT`, which no format asks for. The path checks read no usage, so this changes only the signer's EKU and webpki's EKU check of the path. Code signing would reject every case: limbo's leaves are TLS certificates. | `KeyUsage::server_auth()` or `client_auth()`. |
+| `validation_time` | The validation time in whole seconds (a fraction is dropped); a case without one is judged at 2026-11-17T00:00:00Z, the day of the pinned corpus commit. No signing time or timestamp, so no lifetime-signing rule applies. | The same time. |
+| `crls` | Each loaded with `TrustStore::add_crl`; revocation is checked exactly when the case has a CRL. Without one rssig is asked with revocation off: with it on, every case would be `revocation_unknown`. | With CRLs: the whole chain, unknown status denied, CRL expiry enforced, as limbo's rustls harness asks. |
+| `expected_peer_name(s)` | Not asked: rssig matches no peer name. | `verify_is_valid_for_subject_name` for each DNS or IP name; an RFC 822 name is not checked. |
+| `max_chain_depth` | Not asked: rssig has no depth limit. Recorded in `results.jsonl`. | Not asked: webpki's API has none. |
+| Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (a key size, for example). |
+
+Nothing else is asked: no signature, CMS, timestamp, file format, OS root
+store, CRL retrieval or caller-set budget.
+
+## How a case is judged
+
+- **Name-only:** limbo expects FAILURE, webpki accepts the path and rejects
+  the peer name. rssig matches no peer name, so it is not judged; it still
+  counts in webpki's agreement. Outside `bettertls` each such case is
+  triaged all the same ([below](#name-only-outside-bettertls)), since limbo
+  may reject it for more than the name.
+- **Fail-open:** limbo expects FAILURE and rssig accepts, excluding a
+  name-only case and one on which webpki panicked (not judged: whether it is
+  name-only is unknown).
+- **Fail-closed:** limbo expects SUCCESS and rssig rejects, with its error code.
+- **Differ:** rssig's verdict differs from webpki's path verdict (without the
+  name check).
+- A panic on either side is recorded with its message and makes the run
+  exit 1. A case the harness cannot read (an unknown `expected_result`,
+  `validation_kind` or time format, a PEM it cannot decode) also makes it
+  exit 1: it has no verdict on either side, is listed with its reason, and
+  is never counted as a rejection. So does a panic in the harness itself,
+  recorded as an unread case with its message. Only a panic also reaches
+  stderr, as Rust's own panic report with where it happened.
+
+## Triage of 2026-12-02
+
+Corpus: C2SP/x509-limbo `b12423782a88abead01141fa6582254e3eb49e74`
+(main of 2026-11-17), `limbo.json` SHA-256
+`56799cefd65fc9e0bdb9cb0f97fce6734533b45df3de4fc17fdc7b7b79654fca`, 9,807
+cases. rssig at main `1b5f9a7` with this harness.
+
+| | Cases |
+| --- | ---: |
+| limbo expects SUCCESS / FAILURE | 935 / 8,872 |
+| Name-only, not judged for rssig | 2,843 (14 outside `bettertls`, triaged below) |
+| Judged for rssig | 6,964 |
+| rssig correct accept / correct reject | 921 / 5,973 |
+| rssig fail-open | 56 |
+| rssig fail-closed | 14 |
+| Panics (rssig, webpki) | 0, 0 |
+| Not read by the harness | 0 |
+| Not judged: rssig accepts, limbo FAILURE, webpki panicked | 0 |
+| webpki (path and name) agrees with limbo | 9,733 |
+| rssig and webpki's path verdict differ | 17, each one rssig rejects and webpki accepts |
+
+| Group | Cases | rssig judged | rssig agrees | Fail-open | Fail-closed | Name-only | Other not judged | webpki agrees |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bettertls | 9,572 | 6,743 | 6,743 | 0 | 0 | 2,829 | 0 | 9,572 |
+| crl | 22 | 22 | 20 | 2 | 0 | 0 | 0 | 17 |
+| cve | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 3 |
+| invalid | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 1 |
+| online | 14 | 14 | 14 | 0 | 0 | 0 | 0 | 14 |
+| pathlen | 13 | 13 | 9 | 2 | 2 | 0 | 0 | 9 |
+| pathological | 11 | 10 | 10 | 0 | 0 | 1 | 0 | 11 |
+| rfc5280 | 109 | 108 | 75 | 24 | 9 | 1 | 0 | 76 |
+| rfc9881 | 6 | 6 | 3 | 0 | 3 | 0 | 0 | 3 |
+| webpki | 56 | 44 | 16 | 28 | 0 | 12 | 0 | 27 |
+
+The one-off run of 2026-11-29, at the same corpus revision, had 58
+fail-open candidates (webpki 28, rfc5280 24, crl 4, pathlen 2) and 14
+fail-closed.
+
+### Fail-open
+
+Classes: **1** fixed since the last run; **2** deliberate, a decision entry
+allows it; **3** not applicable to code signing, with what makes that true;
+**4** inherited from webpki, which accepts it too, still a candidate bug with
+a task; **5** an rssig bug, which webpki rejects. No case is in class 5:
+webpki accepts every case rssig accepts.
+
+| Case | Class | Reason |
+| --- | --- | --- |
+| `crl::crlnumber-critical` | 1 | Fixed as CRL-052 (CRL-T063): such a CRL is unusable (`invalid_crl`). |
+| `crl::issuer-missing-crlsign` | 1 | Fixed since: an issuer whose KeyUsage lacks cRLSign signs no usable CRL (CRL-015), now `invalid_key_usage`. |
+| `rfc5280::aki::critical-aki` | 2 | PATH-011: a configured root is a key; its extensions are no path rule. The critical AKI is the root's. |
+| `rfc5280::aki::cross-signed-root-missing-aki` | 2 | PATH-011: the root missing its AKI is the configured anchor. |
+| `rfc5280::nc::permitted-dns-match-noncritical` | 2 | PATH-011: a root's name constraints are applied (PATH-005), not its criticality; the leaf is inside them. |
+| `rfc5280::ski::critical-ski` | 2 | PATH-011: the critical SKI is the root's. |
+| `rfc5280::ski::root-missing-ski` | 2 | PATH-011. |
+| `rfc5280::validity::expired-root` | 2 | PATH-011: a root's expiry is not checked (`path-011-good-root-expired`). |
+| `rfc5280::ca-empty-subject` | 2 | PATH-011: the CA with an empty subject is the root, the only CA on the path. |
+| `rfc5280::unknown-critical-extension-root` | 2 | PATH-011, and PATH-006 covers the signer and intermediates only. |
+| `rfc5280::root-missing-basic-constraints` | 2 | PATH-011: a root's BasicConstraints is not checked. |
+| `rfc5280::root-non-critical-basic-constraints` | 2 | PATH-011. |
+| `rfc5280::root-inconsistent-ca-extensions` | 2 | PATH-011: a root's KeyUsage is no path rule (it is read only for CRL-015). |
+| `webpki::aki::root-with-aki-missing-keyidentifier` | 2 | PATH-011 (a CABF TLS rule for roots). |
+| `webpki::aki::root-with-aki-authoritycertissuer` | 2 | PATH-011. |
+| `webpki::aki::root-with-aki-authoritycertserialnumber` | 2 | PATH-011. |
+| `webpki::aki::root-with-aki-all-fields` | 2 | PATH-011. |
+| `webpki::aki::root-with-aki-ski-mismatch` | 2 | PATH-011. |
+| `webpki::eku::root-has-eku` | 2 | PATH-011: a root's EKU is not checked. |
+| `rfc5280::pc::ica-noncritical-pc` | 2 | PATH-006: an extension rssig does not process is ignored when noncritical (`path-006-good-ca-noncritical`); rssig does no policy processing. |
+| `webpki::malformed-aia` | 2 | PATH-006: AIA is not processed, and not among the extensions PATH-013 decodes; noncritical, it is ignored. |
+| `pathlen::max-chain-depth-0-exhausted` | 3 | `max_chain_depth` is a limit the caller gives the API under test, not a property of the chain: neither rssig (`VerifyOptions`, `harness::verify_chain`) nor webpki takes one, and the chain satisfies its own pathLenConstraint (PATH-004; webpki accepts it). What makes it true: `verification_policy_takes_no_peer_name_and_no_depth` (`engine/tests/chain_harness.rs`) names every field of `VerifyOptions` and stops compiling when one is added, and `limbo/src/main.rs` passes `verify_chain` every parameter it has, so a new one stops `make lint` compiling the harness. |
+| `pathlen::max-chain-depth-1-exhausted` | 3 | As above. |
+| `webpki::cn::ipv4-hex-mismatch` | 3 | A CABF TLS Baseline Requirements rule (7.1.4.3: the CN must copy a SAN entry), there for hostname matching; rssig matches no peer name and a publisher CN is not a DNS identity (PATH-005). What makes it true: neither `VerifyOptions` nor `harness::verify_chain` takes a peer name, guarded as for the depth above. |
+| `webpki::cn::ipv4-leading-zeros-mismatch` | 3 | As above. |
+| `webpki::cn::ipv6-uppercase-mismatch` | 3 | As above. |
+| `webpki::cn::ipv6-uncompressed-mismatch` | 3 | As above. |
+| `webpki::cn::ipv6-non-rfc5952-mismatch` | 3 | As above. |
+| `webpki::cn::punycode-not-in-san` | 3 | As above. |
+| `webpki::cn::utf8-vs-punycode-mismatch` | 3 | As above. |
+| `webpki::cn::not-in-san` | 3 | As above. |
+| `webpki::cn::case-mismatch` | 3 | As above. |
+| `webpki::san::public-suffix-multi-label-wildcard-san` | 3 | A wildcard's reach matters only to hostname matching, which rssig never does (the guard above); webpki's name check has no public-suffix list either. |
+| `webpki::san::public-suffix-private-namespace-wildcard-san` | 3 | As above. |
+| `webpki::san::san-critical-with-nonempty-subject` | 3 | A CABF TLS rule; RFC 5280 section 4.2.1.6 says only that a CA SHOULD mark it noncritical then. |
+| `webpki::eku::ee-critical-eku` | 3 | A CABF TLS rule (7.1.2.7.6); RFC 5280 section 4.2.1.12 lets the issuer choose, RFC 3161 requires it critical in a timestamping certificate (which rssig's critical-TSA-EKU policy, `--require-critical-tsa-eku`, enforces: `tsa-003-strict-eku-noncritical`), and `path-007-good-ca-good-eku` accepts a code-signing leaf (`path-leaf.der`) with a critical EKU. |
+| `webpki::forbidden-weak-rsa-in-leaf` | 3 | The signer's own key is used only for its signature, which the harness does not verify; there an RSA key under 2048 bits is `weak_algorithm` (`msi-independent-signtool`). |
+| `webpki::forbidden-p192-leaf` | 3 | As above: rssig verifies a signature only with RSA, P-256 or P-384, so a P-192 signer fails. No case pins that for a signer's key: ALG-T005. |
+| `webpki::forbidden-dsa-leaf` | 3 | As above, for DSA: ALG-T005. |
+| `crl::crlnumber-missing` | 4 | CRL-T090. |
+| `crl::structure::crl-duplicate-revoked-serial` | 4 | CRL-T091. |
+| `rfc5280::aki::leaf-missing-aki` | 4 | PATH-T032. |
+| `rfc5280::aki::intermediate-missing-aki` | 4 | PATH-T032. |
+| `rfc5280::ski::intermediate-missing-ski` | 4 | PATH-T032. |
+| `rfc5280::nc::permitted-empty-sequence-excluded-nonempty` | 4 | PATH-T033. |
+| `rfc5280::nc::permitted-nonempty-excluded-empty-sequence` | 4 | PATH-T033. |
+| `rfc5280::nc::invalid-dnsname-leading-period` | 4 | PATH-T033. |
+| `rfc5280::nc::not-allowed-in-ee-noncritical` | 4 | PATH-T033. |
+| `rfc5280::nc::not-allowed-in-ee-critical` | 4 | PATH-T033. |
+| `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` | 4 | PATH-T033. |
+| `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences` | 4 | PATH-T033. |
+| `rfc5280::serial::zero` | 4 | PATH-T034. |
+| `rfc5280::san::noncritical-with-empty-subject` | 4 | PATH-T034. |
+| `rfc5280::san::underscore-dns` | 4 | PATH-T034. |
+| `rfc5280::leaf-ku-keycertsign` | 4 | PATH-T034. |
+| `webpki::eku::ee-anyeku` | 4 | PATH-T035. |
+| `webpki::forbidden-rsa-not-divisible-by-8-in-root` | 4 | ALG-T004. |
+| `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` | 4 | ALG-T004. |
+
+The two class-1 cases are from the 2026-11-29 run and are now correct
+rejects; the other 56 are this run's fail-open list: 19 in class 2, 18 in
+class 3 and 19 in class 4.
+
+None of the class-4 cases is judged a security-relevant fail-open for code
+signing: each is a certificate or CRL that breaks an issuance rule while its
+signatures, path and revocation listing are otherwise sound. The nearest are
+the CRL ones, where a CRL that breaks the profile is used as evidence of good
+status (CRL-T090, CRL-T091), and the empty name-constraint subtrees, which
+limbo reads as permitting nothing and rssig and webpki as no constraint
+(PATH-T033).
+
+### Name-only outside bettertls
+
+A case rssig accepts, limbo rejects, and webpki rejects only for the peer
+name is not judged, and in `bettertls`, a generated matrix of name
+constraints against a peer name, that needs no triage (2,829 cases). In any
+other group such a case may also break a certificate rule, so each is
+triaged here and listed in `limbo/triaged.txt`: class **n** is name-only
+and nothing else; classes 2 to 4 are as above.
+
+| Case | Class | Reason |
+| --- | --- | --- |
+| `pathological::nc-dos-3` | 2 | PATH-005: a subject name is not a DNS identity, so the root's 2,048 name constraints are never compared with the leaf's 2,048 subject attributes and the quadratic work limbo guards against does not happen (limbo calls the chain "technically valid"). webpki accepts the path and rejects only the peer name. |
+| `rfc5280::san::ip-in-dns` | 4 | PATH-T034: an IP address written as a dNSName, the sibling of `rfc5280::san::underscore-dns`. webpki accepts the path. |
+| `webpki::san::no-san` | 3 | A CABF TLS rule (a subscriber certificate must have a subjectAltName); a code-signing certificate needs none, and `path-007-good-ca-good-eku` accepts a leaf (`path-leaf.der`) without one. |
+| `webpki::san::public-suffix-wildcard-san` | 3 | A wildcard's reach matters only to hostname matching, as for `webpki::san::public-suffix-multi-label-wildcard-san` above. |
+| `webpki::san::san-wildcard-only` | 3 | As above: a wildcard dNSName, a CABF issuance rule for hostnames. |
+| `webpki::san::san-wildcard-only-tld` | 3 | As above. |
+| `webpki::san::mismatch-domain-san` | n | The certificate is sound and the expected peer name does not match its subjectAltName: hostname matching, which rssig does not do. |
+| `webpki::san::mismatch-subdomain-san` | n | As above. |
+| `webpki::san::mismatch-subdomain-apex-san` | n | As above. |
+| `webpki::san::mismatch-apex-subdomain-san` | n | As above. |
+| `webpki::san::wildcard-embedded-leftmost-san` | n | As above. |
+| `webpki::san::wildcard-not-in-leftmost-san` | n | As above. |
+| `webpki::san::wildcard-match-across-labels-san` | n | As above. |
+| `webpki::san::wildcard-embedded-ulabel-san` | n | As above. |
+
+### Fail-closed
+
+| Case | rssig | Reason |
+| --- | --- | --- |
+| `pathlen::validation-ignores-pathlen-in-leaf` | `invalid_key_usage` | Deliberate: the leaf is a CA certificate whose KeyUsage lacks digitalSignature (PATH-003, PATH-008). webpki rejects it too. |
+| `rfc5280::ca-as-leaf` | `invalid_key_usage` | Deliberate: a CA certificate cannot sign (PATH-003, PATH-008). |
+| `rfc5280::eku::ee-without-eku` | `invalid_eku` | Deliberate: the signer must list the usage explicitly (PATH-007; RDP's rule is the same). webpki accepts it. |
+| `rfc9881::ml-dsa-44` | `certificate_chain_invalid` | Deliberate: ML-DSA is not a supported algorithm ([boundaries](boundaries.md)). |
+| `rfc9881::ml-dsa-65` | `certificate_chain_invalid` | As above. |
+| `rfc9881::ml-dsa-87` | `certificate_chain_invalid` | As above. |
+| `pathlen::self-issued-certs-pathlen` | `certificate_chain_invalid` | Inherited from webpki, which counts a self-issued intermediate against pathLenConstraint; RFC 5280 section 6.1.4 (l) does not. PATH-T036. |
+| `rfc5280::nc::permitted-self-issued` | `certificate_chain_invalid` | Inherited from webpki, which applies name constraints to a self-issued intermediate; RFC 5280 section 6.1.3 (b) does not. PATH-T036. |
+| `rfc5280::nc::permitted-dn-match` | `certificate_chain_invalid` | Inherited from webpki 0.103.16, which rejects every name under a directoryName constraint rather than process it (`subject_name/mod.rs`), as RFC 5280 section 4.2.1.10 allows. PATH-T036. |
+| `rfc5280::nc::nc-permits-email-exact` | `certificate_chain_invalid` | Inherited from webpki, which rejects a name of a form it does not process (rfc822Name) under a constraint of that form. PATH-T036. |
+| `rfc5280::nc::nc-permits-email-domain` | `certificate_chain_invalid` | As above. |
+| `rfc5280::nc::nc-permits-email-literal-asterisk-exact-match` | `certificate_chain_invalid` | As above. |
+| `rfc5280::nc::nc-permits-email-literal-double-asterisk` | `certificate_chain_invalid` | As above. |
+| `rfc5280::nc::nc-permits-email-literal-mid-asterisk` | `certificate_chain_invalid` | As above. |
+
+### rssig and webpki differ
+
+All 17 are cases rssig rejects and webpki's path check accepts, and limbo
+expects FAILURE for 16 of them: the CRL rules rssig adds
+(`crl::temporal::this-update-in-future`, `crl::crlnumber-critical`,
+`crl::issuer-missing-crlsign`), a serial number over 20 octets
+(`rfc5280::serial::too-long`), a SAN that does not decode
+(`webpki::san::unicode-emoji-san`, PATH-013), ten `bettertls::nameconstraints`
+cases whose name webpki then rejects, and `webpki::eku::ee-without-eku`. The
+17th is `rfc5280::eku::ee-without-eku`, in the fail-closed list.

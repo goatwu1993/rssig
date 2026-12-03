@@ -62,12 +62,12 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T090` | CRL-T089 test: Fuzz the built-in source's HTTP response parser |
+| `CRL` | `CRL-T092` | CRL-T091 fix: Decide whether a CRL that lists one serial number twice is usable |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T032` | PATH-T031 fix: Accept a CA's critical certificatePolicies by decoding it, in rssig's own path builder |
+| `PATH` | `PATH-T037` | PATH-T036 fix: Decide the RFC 5280 path rules webpki rejects (owner decision) |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
-| `ALG` | `ALG-T004` | ALG-T003 feat: Add RSA-PSS where interoperability justifies it |
+| `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
 | `TRUST` | `TRUST-T003` | TRUST-T002 refactor: Number the `TRUST-` index |
 | `LIMIT` | `LIMIT-T015` | LIMIT-T014 fix: Bound or budget the text-marker scans of format detection |
 | `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T009` | APPX-T008 fix: Never match a manifest Publisher value to a signer attribute that is not a string |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T034` | TEST-T033 test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases |
+| `TEST` | `TEST-T035` | TEST-T034 test: Run the x509-limbo harness in CI and fail on a new fail-open case |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
 | `BUILD` | `BUILD-T010` | BUILD-T009 build: Build reproducible release artifacts in CI |
@@ -200,6 +200,43 @@ that.
   (intermediates are parsed strictly, with no public option), so it is done
   in rssig's builder after the switch (PATH-T029), not in PATH-T028, which
   must agree with webpki.
+- [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
+  RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
+  validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
+  `rfc5280::aki::leaf-missing-aki`, `rfc5280::aki::intermediate-missing-aki`,
+  `rfc5280::ski::intermediate-missing-ski` ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **PATH-T033** fix: Decide malformed and misplaced name constraints.
+  An empty permittedSubtrees or excludedSubtrees (limbo reads an empty
+  permitted list as permitting nothing; rssig and webpki as no constraint), a
+  DNS constraint with a leading period, and nameConstraints in an end-entity
+  certificate are all accepted. x509-limbo
+  `rfc5280::nc::permitted-empty-sequence-excluded-nonempty`,
+  `rfc5280::nc::permitted-nonempty-excluded-empty-sequence`,
+  `rfc5280::nc::invalid-dnsname-leading-period`,
+  `rfc5280::nc::not-allowed-in-ee-noncritical`,
+  `rfc5280::nc::not-allowed-in-ee-critical`,
+  `webpki::nc::intermediate-permitted-excluded-subtrees-both-null`,
+  `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences`
+  ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **PATH-T034** fix: Decide the RFC 5280 certificate rules webpki does not enforce on a signer or intermediate.
+  A serial number of zero, a noncritical subjectAltName beside an empty
+  subject, a dNSName with an underscore or holding an IP address, and a non-CA leaf asserting
+  keyCertSign are all accepted. x509-limbo `rfc5280::serial::zero`,
+  `rfc5280::san::noncritical-with-empty-subject`, `rfc5280::san::underscore-dns`,
+  `rfc5280::san::ip-in-dns` (an IP address as a dNSName),
+  `rfc5280::leaf-ku-keycertsign` ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
+  PATH-007 requires the usage listed explicitly and says nothing of
+  anyExtendedKeyUsage beside it; rssig and webpki accept. x509-limbo
+  `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **PATH-T036** fix: Decide the RFC 5280 path rules webpki rejects (owner decision).
+  webpki counts a self-issued intermediate against pathLenConstraint and
+  applies name constraints to it (RFC 5280 section 6.1.4 (l) and 6.1.3 (b)
+  exempt it), and rejects a name under a directoryName or rfc822Name
+  constraint instead of processing it. Accepting any of them accepts more:
+  ask first. x509-limbo `pathlen::self-issued-certs-pathlen`,
+  `rfc5280::nc::permitted-self-issued`, `rfc5280::nc::permitted-dn-match` and
+  five `rfc5280::nc::nc-permits-email-*` cases ([limbo triage](docs/limbo.md#fail-closed)).
 
 ### TIME
 
@@ -409,6 +446,13 @@ that.
   No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
   sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
   PR #154.
+- [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.
+  RFC 5280 section 5.2.3 requires it in every CRL; rssig and webpki use such a
+  CRL as evidence, including of good status. x509-limbo `crl::crlnumber-missing`
+  ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **CRL-T091** fix: Decide whether a CRL that lists one serial number twice is usable.
+  rssig and webpki use it. x509-limbo
+  `crl::structure::crl-duplicate-revoked-serial` ([limbo triage](docs/limbo.md#fail-open)).
 
 ### POLICY
 
@@ -455,6 +499,16 @@ that.
   sizes, incompatible OIDs/parameters, and certificate/CRL algorithm mismatches.
   Keep SHA-1 content opt-in separate from unsupported SHA-1 chains; weak RSA must
   remain rejected even with `--allow-sha1`.
+- [ ] **ALG-T004** fix: Decide whether an RSA key whose modulus size is not a multiple of 8 is acceptable.
+  rssig's RustCrypto adapter accepts a 2052-bit key in a root and in a signer;
+  webpki's own ring and aws-lc providers reject it. x509-limbo
+  `webpki::forbidden-rsa-not-divisible-by-8-in-root`,
+  `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **ALG-T005** test: Pin that a signer whose key is DSA or P-192 fails its signature.
+  The limbo triage judges `webpki::forbidden-dsa-leaf` and
+  `webpki::forbidden-p192-leaf` not applicable because rssig verifies a
+  signature only with RSA, P-256 or P-384; no case pins that for a signer's own
+  key ([limbo triage](docs/limbo.md#fail-open)).
 
 ## P1 — Clean parse/verify interfaces
 
@@ -529,9 +583,6 @@ that.
   a module's own `committed` helper or `include_bytes!`, which the ordering and committed-input
   checks of `generate_each` do not see. Extend `only_write_files_writes_fixtures`
   to the root package's sources too. Found in the review of PR #139.
-- [ ] **TEST-T028** test: Keep an x509-limbo harness runnable on demand.
-  Run every limbo case through `TrustStore::verify` and plain webpki, report agreement and every case rssig
-  accepts that limbo rejects, without committing the suite. Found in the limbo evaluation of 2026-11-29.
 - [ ] **TEST-T029** test: Give the hand-derived fixtures a generator. Build the
   `HAND_DERIVED` fixtures in generators and record the provenance of those no
   generator builds. Detail in [test-t029.md](docs/tasks/test-t029.md).

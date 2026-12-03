@@ -19,7 +19,7 @@ format:
 	$(CARGO) fmt
 
 .PHONY: lint
-lint: fuzz-lint
+lint: fuzz-lint limbo-lint
 	$(CARGO) fmt --check
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 
@@ -55,6 +55,27 @@ VERDICT_BASE ?= origin/main
 .PHONY: verdict-report
 verdict-report:
 	scripts/verdict-report.sh $(VERDICT_BASE)
+
+# TEST-T028: the x509-limbo harness, here and in the x509-limbo CI workflow,
+# never in `make test` (it needs the network or a downloaded corpus). It
+# fails on a panic, an unread case or a disagreement with limbo/triaged.txt. LIMBO_CORPUS takes a local
+# limbo.json or x509-limbo checkout; its SHA-256 must still be the pinned one
+# (limbo/run.sh). The report goes to target/limbo. See docs/testing.md.
+LIMBO_CORPUS ?=
+.PHONY: limbo
+limbo:
+	$(CARGO) test --locked --manifest-path limbo/Cargo.toml
+	CARGO="$(CARGO)" limbo/run.sh $(if $(LIMBO_CORPUS),"$(LIMBO_CORPUS)")
+
+# The detached limbo/ crate: lockfile drift from the root, rustfmt and Clippy,
+# which compile it against the engine's test-only `chain-harness` API, and its
+# unit tests, which need no corpus.
+.PHONY: limbo-lint
+limbo-lint:
+	scripts/lockfile-drift.sh limbo
+	$(CARGO) fmt --check --manifest-path limbo/Cargo.toml
+	$(CARGO) clippy --manifest-path limbo/Cargo.toml --all-targets --locked -- -D warnings
+	$(CARGO) test --locked --manifest-path limbo/Cargo.toml
 
 .PHONY: build
 build:
