@@ -15,8 +15,11 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 # `chain-harness` is test-only: it adds `harness::verify_chain` for the
-# `verify_chain` target and changes nothing else.
-rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval", "fuzzing", "chain-harness"] }
+# `verify_chain` target and changes nothing else. `path-differential` is
+# test-only too: every target's path searches run rssig's own builder beside
+# webpki and panic on a difference (PATH-T028), and with `chain-harness` it
+# adds `harness::compare_paths` for the `compare_paths` target.
+rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval", "fuzzing", "chain-harness", "path-differential"] }
 # The application package, for the default CRL source's URL policy only.
 rssig = { path = "..", default-features = false, features = ["crl-fetch"] }
 sha2 = { version = "0.10", default-features = false }
@@ -125,6 +128,13 @@ bench = false
 [[bin]]
 name = "check_url"
 path = "fuzz_targets/check_url.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compare_paths"
+path = "fuzz_targets/compare_paths.rs"
 test = false
 doc = false
 bench = false

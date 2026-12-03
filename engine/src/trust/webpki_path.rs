@@ -12,7 +12,7 @@ use super::error::webpki_error;
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
-use crate::crypto::{ALGORITHMS, BudgetedAlgorithm};
+use crate::crypto::BudgetedAlgorithm;
 use crate::domain::VerificationError;
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
@@ -51,7 +51,8 @@ impl PathBuilder for Webpki {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        let algorithms: Vec<_> = ALGORITHMS
+        let algorithms: Vec<_> = request
+            .algorithms
             .iter()
             .map(|algorithm| BudgetedAlgorithm {
                 algorithm: *algorithm,
@@ -288,6 +289,7 @@ mod tests {
             time: 1_800_000_000,
             usage: crate::trust::CODE_SIGNING,
             budget: &budget,
+            algorithms: crate::crypto::ALGORITHMS,
         };
         Webpki::search(
             &Webpki::signer(&signer).unwrap(),

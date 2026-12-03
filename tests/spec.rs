@@ -1204,6 +1204,7 @@ fn cli_conforms_to_committed_json_specification() {
         serde_json::from_slice(&std::fs::read(parent.join("cases.json")).unwrap()).unwrap();
     suite.validate().unwrap();
     let fixtures = parent.join(&suite.fixtures);
+    let before = rssig_engine::path_differential_thread_counts();
     let results: Vec<_> = suite
         .cases
         .iter()
@@ -1230,6 +1231,33 @@ fn cli_conforms_to_committed_json_specification() {
         std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
     }
     assert!(failed.is_empty(), "specification failures: {failed:#?}");
+    // PATH-T028: the path differential compared rssig's builder with webpki
+    // on this run's searches, both accepted and rejected ones. The cases run
+    // on this thread, and the counts read are this thread's, so other tests
+    // running cases at the same time are not counted.
+    let after = rssig_engine::path_differential_thread_counts();
+    let (accepted, rejected) = (
+        after.accepted - before.accepted,
+        after.rejected - before.rejected,
+    );
+    eprintln!(
+        "PATH-T028 path differential over tests/cases.json: {accepted} accepted and {rejected} \
+         rejected searches compared, {} skipped (budget), {} signers, {} root sets",
+        after.skipped - before.skipped,
+        after.signers - before.signers,
+        after.anchors - before.anchors,
+    );
+    assert!(
+        accepted > 0 && rejected > 0,
+        "the path differential compared {accepted} accepted and {rejected} rejected searches"
+    );
+    // No case's budget refuses a charge mid-search, so every search is
+    // compared; a skip here means the skip rule or a case changed.
+    assert_eq!(
+        after.skipped - before.skipped,
+        0,
+        "the path differential skipped searches of tests/cases.json"
+    );
 }
 
 /// TEST-T031: a verdict report lists a newly accepted case first, ignores a

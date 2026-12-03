@@ -28,7 +28,8 @@ Windows-equivalent.
 | [Fuzz targets](fuzzing.md) | Targets for the parsers and the public parse and verify entry points, listed in [`fuzz/targets.txt`](../fuzz/targets.txt) and run on every pull request, every push to `main` and weekly. | Short runs find shallow bugs; the [recorded runs](fuzzing.md#recorded-runs) are minutes per target. No findings is not evidence of absence. |
 | [Parser bounds audit](parser-bounds.md), [verification budgets](verification-budgets.md), [host limits](host-limits.md) | Structural arithmetic, aggregate work and host input are bounded, with tests at the bounds. | The parser audit "does not establish exhaustive input safety". |
 | Revocation cross-check (`engine/src/trust/crosscheck.rs`, CRL-T011) | In test builds, webpki's own revocation check re-runs on each accepted path with the CRLs rssig chose and panics if the two disagree. | Test-only. It cannot judge which CRL rssig chose. |
-| [x509-limbo harness](limbo.md) (TEST-T028) | `make limbo` runs every case of the [x509-limbo](https://github.com/C2SP/x509-limbo) corpus, at a pinned commit and digest, through rssig's path validation and plain webpki ([how to run it](testing.md#x509-limbo-harness)). The run of 2026-12-02 judged 6,964 of 9,807 cases for rssig: 56 fail-open, none of them a case webpki rejects, and 14 fail-closed; each is classified in the [triage](limbo.md#triage-of-2026-12-02), and the candidate bugs are tasks. An earlier one-off run (2026-11-29) found that rssig used a CRL marking its cRLNumber critical (`crl::crlnumber-critical`), fixed as [CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable) (CRL-T063). | In CI it fails on a panic, a case it cannot read, or a disagreement with its triaged list (a new acceptance, a stale line, a listed case webpki stops accepting), on the pull requests that touch the engine or the harness and weekly; the triaged cases themselves are accepted, and the corpus is not committed. It asks rssig for a path only, with serverAuth or clientAuth usage, no signature, timestamp or file format, and no peer name, so a name-only case is not judged, though each one outside `bettertls` is triaged ([what rssig is asked](limbo.md#what-rssig-is-asked)). |
+| [x509-limbo harness](limbo.md) (TEST-T028) | `make limbo` runs every case of the [x509-limbo](https://github.com/C2SP/x509-limbo) corpus, at a pinned commit and digest, through rssig's path validation and plain webpki ([how to run it](testing.md#x509-limbo-harness)). The run of 2026-12-02 judged 6,964 of 9,807 cases for rssig: 56 fail-open, none of them a case webpki rejects, and 14 fail-closed; each is classified in the [triage](limbo.md#triage-of-2026-12-02), and the candidate bugs are tasks. An earlier one-off run (2026-11-29) found that rssig used a CRL marking its cRLNumber critical (`crl::crlnumber-critical`), fixed as [CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable) (CRL-T063). | In CI it fails on a panic, a case it cannot read, a disagreement with its triaged list (a new acceptance, a stale line, a listed case webpki stops accepting), or a run that accepted a case without comparing an accepted search in the path differential, on the pull requests that touch the engine or the harness and weekly; the triaged cases themselves are accepted, and the corpus is not committed. It asks rssig for a path only, with serverAuth or clientAuth usage, no signature, timestamp or file format, and no peer name, so a name-only case is not judged, though each one outside `bettertls` is triaged ([what rssig is asked](limbo.md#what-rssig-is-asked)). |
+| Path differential (`engine/src/trust/differential.rs`, PATH-T028) | In every test build, the limbo run and every fuzz target, rssig's own path builder (`engine/src/trust/rssig_path/`) runs beside webpki on each search, with the verdicts rssig's check gave webpki replayed to it, and panics on any difference in reading, candidates offered or result. On 2026-12-03: 927 accepted and 339 rejected searches over `tests/cases.json`, 3,820 and 5,454 over x509-limbo, none differing. | Test-only, and against webpki only: it shows the builder is webpki's twin, not that either is right. A search during which the caller's budget refused a charge is not compared. NIST PKITS is not run yet (PATH-T038). |
 | [certval comparison](tasks/path-t026.md#6-measured-comparison) (PATH-T026) | rssig's own fixtures run through a second pure-Rust RFC 5280 validator: it accepted 24 cases rssig rejects and rejected some rssig accepts, each difference explained in that record. | A comparison on rssig's own fixtures, not an independent corpus, and certval is itself a release candidate. |
 
 ### What does not exist
@@ -48,9 +49,9 @@ Windows-equivalent.
   ([manifest](../tests/fixtures/manifest.json)). There is no independently
   produced PE corpus or trusted chain and CRL combination yet (TEST-T011).
 - **No full conformance gate.** The [x509-limbo harness](limbo.md) fails CI
-  on a panic, an unread case or a change against its triaged list, not on any
-  disagreement with limbo, and NIST PKITS does not run in the repository; both
-  are planned as full gates for rssig's own path builder (PATH-T028).
+  on a panic, an unread case, a change against its triaged list or a run
+  without the path differential, not on any disagreement with limbo, and NIST PKITS does not run in the repository
+  (PATH-T038, a gate for the switch to rssig's own path builder, PATH-T029).
 - **No automated dependency advisory or native-code boundary check**
   (BUILD-T003), and no 32-bit execution of the parsers (BUILD-T002).
 - **No owner review of Observed entries yet** (DOC-T012).
@@ -69,11 +70,14 @@ longer exists; links are not checked yet (DOC-T018).
 1. **Certificate path building and the webpki adapter.**
    `engine/src/trust.rs` (rssig's path check, `PathEvaluator`, and
    `path_error`, which ranks the results), the path-building seam
-   `engine/src/trust/path.rs` (PATH-T027) and its only builder
+   `engine/src/trust/path.rs` (PATH-T027) and the builder production uses,
    `engine/src/trust/webpki_path.rs`, `engine/src/trust/names.rs`,
    `engine/src/trust/error.rs`, and `engine/src/crypto.rs`, the RustCrypto
-   signature adapter webpki uses. PATH-T028 is to add rssig's own builder
-   behind the seam. Check that a path ends only at a
+   signature adapter webpki uses. rssig's own builder,
+   `engine/src/trust/rssig_path/mod.rs` (PATH-T028), is behind the same seam
+   and runs only in test builds, beside webpki
+   (`engine/src/trust/differential.rs`), until the switch (PATH-T029); its
+   rules are in [path-builder.md](path-builder.md). Check that a path ends only at a
    configured root, that embedded certificates are only candidates, the EKU
    and key-usage checks for signers and timestamp signers, the
    extension-defect checks webpki does not make (PATH-013, PATH-014), and how

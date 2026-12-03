@@ -5,9 +5,17 @@ X.509 path-validation cases, each with an expected result. The harness in
 [`limbo/`](../limbo/) (TEST-T028) runs every case through rssig's path
 validation and through plain webpki, and reports where each disagrees with
 limbo. It runs on demand and in the `x509-limbo` CI workflow, never in
-`cargo test --locked`, and the corpus is never committed. Three things fail a
-run: a panic, a case the harness cannot read, and any disagreement between
-the run and the triage below (`limbo/triaged.txt`). A triaged case is not a
+`cargo test --locked`, and the corpus is never committed. Four things fail a
+run: a panic, a case the harness cannot read, any disagreement between the
+run and the triage below (`limbo/triaged.txt`), and a run that accepted a
+case without comparing an accepted search in the
+[path differential](testing.md#path-differential). The harness builds the
+engine with the test-only `path-differential` feature: on every case rssig's
+own path builder (PATH-T028, [path builder](path-builder.md)) runs beside
+webpki and panics on any difference, which is an rssig panic and fails the
+run. The report counts the searches the two builders were compared on; the
+run of 2026-12-03 compared 3,820 accepted and 5,454 rejected searches, with
+no difference. A triaged case is not a
 failure: the gate holds the triage in place, it does not make rssig agree
 with limbo. How to run it is in [testing](testing.md#x509-limbo-harness).
 

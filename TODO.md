@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T092` | CRL-T091 fix: Decide whether a CRL that lists one serial number twice is usable |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T038` | PATH-T037 fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts |
+| `PATH` | `PATH-T039` | PATH-T038 test: Run NIST PKITS through rssig's path builder and webpki |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T007` | CMS-T006 fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T036` | TEST-T035 test: Decide whether the test-only `chain-harness` feature needs more than being hidden |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
-| `BUILD` | `BUILD-T010` | BUILD-T009 build: Build reproducible release artifacts in CI |
+| `BUILD` | `BUILD-T011` | BUILD-T010 build: Build the packaged engine under its reduced feature sets too |
 
 ## P0 — Verification correctness and bounded work
 
@@ -165,16 +165,11 @@ that.
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes a rule kept in
   TIME-T002: PATH-T009 adds its entry first.
-- [ ] **PATH-T028** feat: Build rssig's own path builder behind the seam, checked against webpki.
-  Run both on every `tests/cases.json` case and every fuzz input and fail on
-  any difference; x509-limbo and NIST PKITS are gates too. It needs a
-  caller-controlled budget (LIMIT-T002). The certval evaluation
-  ([path-t026.md](docs/tasks/path-t026.md)) lists where an RFC 5280
-  validator and rssig's profile differ. Detail in
-  [path-t028.md](docs/tasks/path-t028.md).
 - [ ] **PATH-T029** refactor: Switch path building to rssig's builder and keep webpki as a dev-only cross-check.
-  Only when PATH-T028's differential check is clean, before 1.0. webpki moves
-  to a dev-dependency, as `revocation-crosscheck` uses it, and the PATH- and
+  Only when PATH-T028's differential check is clean on the tests, the cases,
+  the fuzz targets and x509-limbo, and PATH-T038 is done, before 1.0. The
+  departures from webpki (PATH-T031 and the others) come after it. webpki becomes
+  an optional dependency only the test-only features enable, and the PATH- and
   CRL- entries that cite webpki 0.103.16 cite rssig's rule instead. Detail
   in [path-t029.md](docs/tasks/path-t029.md).
 - [ ] **PATH-T030** fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in.
@@ -199,7 +194,7 @@ that.
   PATH-006 until rssig processes it. webpki cannot be told to accept it
   (intermediates are parsed strictly, with no public option), so it is done
   in rssig's builder after the switch (PATH-T029), not in PATH-T028, which
-  must agree with webpki.
+  must agree with webpki. Where: `engine/src/trust/rssig_path/cert.rs`, `remember`.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
@@ -217,7 +212,7 @@ that.
   `rfc5280::nc::not-allowed-in-ee-critical`,
   `webpki::nc::intermediate-permitted-excluded-subtrees-both-null`,
   `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences`
-  ([limbo triage](docs/limbo.md#fail-open)).
+  ([limbo triage](docs/limbo.md#fail-open)). Where: `engine/src/trust/rssig_path/names.rs`, `check_certificates`, `valid_dns`, `check_path`.
 - [ ] **PATH-T034** fix: Decide the RFC 5280 certificate rules webpki does not enforce on a signer or intermediate.
   A serial number of zero, a noncritical subjectAltName beside an empty
   subject, a dNSName with an underscore or holding an IP address, and a non-CA leaf asserting
@@ -225,6 +220,7 @@ that.
   `rfc5280::san::noncritical-with-empty-subject`, `rfc5280::san::underscore-dns`,
   `rfc5280::san::ip-in-dns` (an IP address as a dNSName),
   `rfc5280::leaf-ku-keycertsign` ([limbo triage](docs/limbo.md#fail-open)).
+  Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
 - [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
   PATH-007 requires the usage listed explicitly and says nothing of
   anyExtendedKeyUsage beside it; rssig and webpki accept. x509-limbo
@@ -237,6 +233,7 @@ that.
   ask first. x509-limbo `pathlen::self-issued-certs-pathlen`,
   `rfc5280::nc::permitted-self-issued`, `rfc5280::nc::permitted-dn-match` and
   five `rfc5280::nc::nc-permits-email-*` cases ([limbo triage](docs/limbo.md#fail-closed)).
+  Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend` (the count) and `check_basic_constraints`; `engine/src/trust/rssig_path/names.rs`, `check_path`, `check_certificates`.
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts.
   PATH-011 reads no EKU from a configured root, so a code signature chaining to
   a root whose EKU lists only serverAuth verifies; Windows' chain engine is
@@ -244,6 +241,10 @@ that.
   Windows first, then decide; restricting rejects more, so it is the agent's
   call. x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
   rule that a root has no EKU at all).
+- [ ] **PATH-T038** test: Run NIST PKITS through rssig's path builder and webpki.
+  A gate for PATH-T029: the PKITS sections rssig's profile can judge, through
+  both builders, failing on any difference. Detail in
+  [path-t038.md](docs/tasks/path-t038.md).
 
 ### TIME
 
@@ -627,6 +628,11 @@ that.
   practical 32-bit execution path for bounds regressions and tiny external
   consumer builds that avoid dev-dependency feature unification. Cover minimal,
   `std`, verifier-only, native-root, and CLI feature combinations and doctests.
+- [ ] **BUILD-T010** build: Build the packaged engine under its reduced feature sets too.
+  `make package-check` builds the packaged copy with the default features and
+  with all of them, so code only a `cfg(not(feature = ...))` compiles (the
+  no_std paths, `not(feature = "msi")`) is never built from it, and a file it
+  reads that the crate does not ship goes unseen (found in PATH-T028's review).
 - [ ] **BUILD-T003** build: Automate dependency and native-code boundary checks. Inspect
   resolved normal dependencies/features on Linux/macOS and minimal builds.
   Reject OpenSSL, ring, aws-lc, native validation, and subprocess crypto; examine

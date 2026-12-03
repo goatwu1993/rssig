@@ -19,7 +19,10 @@ make lint
 
 The phony `lint` target runs `cargo fmt --check` followed by
 `cargo clippy --all-targets --locked -- -D warnings`. It checks every Rust
-target, including tests, without rewriting files. Run `cargo fmt` to apply
+target, including tests, without rewriting files. It then runs Clippy on the
+engine's library with the test-only `path-differential` feature alone, as the
+application's tests build it (the workspace run unifies it with
+`chain-harness`). Run `cargo fmt` to apply
 formatting using the standard defaults for the package's Rust 2024 edition.
 
 `Cargo.toml` defines the package-wide lint policy:
@@ -182,10 +185,15 @@ lists what each ships, and a [repository check](#repository-checks) fails on
 anything else.
 
 `make package-check` runs `cargo package --workspace --locked`, which builds
-each packaged crate's library and binary from its own files. CI runs it in the
-`package` job. It fails when library or binary source reads a file outside its
-package. It builds no tests or doc examples: the engine's doc examples read
-the shared fixtures too, so like the tests they run from the repository
+each packaged crate's library and binary from its own files, and then builds
+the packaged engine again with every feature (`--all-features`), the
+test-only `chain-harness`, `path-differential`, `revocation-crosscheck` and
+`fuzzing` included. CI runs it in the `package` job. It fails when library or
+binary source that the default features, or all of them, compile reads a
+file outside its package (a fixture, say: found in PATH-T028's review). Code
+under a `cfg(not(feature = ...))` is built from the packaged copy only where
+those two builds compile it; BUILD-T010 covers the rest. It builds no tests
+or doc examples: the engine's doc examples read the shared fixtures too, so like the tests they run from the repository
 (`cargo test --locked` runs them).
 
 ### Verdict report
@@ -258,8 +266,11 @@ seconds. Nothing it writes is committed.
 
 The harness is the detached crate `limbo/`, like `fuzz/` outside the
 workspace, with its own `Cargo.lock`. It reads rssig through the engine's
-test-only `chain-harness` feature (`harness::verify_chain`), which no product
-build enables; `engine/tests/chain_harness.rs` checks that it gives a signed file's chain
+test-only `chain-harness` feature (`harness::verify_chain`), and runs with
+the test-only `path-differential` feature, so every case's search is also
+made by rssig's own builder and any difference is an rssig panic
+([path differential](#path-differential)); neither feature is in a product
+build; `engine/tests/chain_harness.rs` checks that it gives a signed file's chain
 the trust report the file's signature gets, and the `verify_chain` fuzz target
 covers it.
 `make lint` runs `make limbo-lint`: `scripts/lockfile-drift.sh limbo` (the
@@ -296,8 +307,72 @@ by manual dispatch. It keeps the pinned corpus in the Actions cache, keyed by
 its commit (`limbo/run.sh` checks the digest of the cached copy too, and
 names a download only once its digest matches), and uploads `summary.md` and
 `results.jsonl` as the `limbo-report` artifact for 14 days. It fails on a
-panic, an unread case or a triage problem, and when the report has no triage
-section (the comparison did not run).
+panic, an unread case or a triage problem, when a run accepted a case
+without comparing an accepted search in the path differential, and when the
+report has no triage section (the comparison did not run).
+
+## Path differential
+
+rssig's own path builder (PATH-T028, [path builder](path-builder.md)) runs
+beside webpki on every path search a test makes, through the engine's
+test-only `path-differential` feature (`engine/src/trust/differential.rs`).
+Every test build enables it: the engine's tests through the self
+dev-dependency in `engine/Cargo.toml`, the application's through its
+dev-dependency on `rssig-engine`, and the detached `fuzz/` and `limbo/`
+crates in their own manifests. Each test crate's guard (the
+`common/crosscheck.rs` files and `engine/src/tests/crosscheck_active.rs`)
+fails the build without it, in debug and release alike. No product build
+enables it.
+
+In `TrustStore::verify`, webpki builds the path and its result is the one
+used. The differential:
+
+1. before the search, reads the signer and the configured roots with rssig's
+   builder too, and compares Ok or the error text with webpki's (a difference
+   panics before webpki searches);
+2. during webpki's search, records each candidate path webpki offered
+   rssig's check and the verdict the check gave it;
+3. after it, runs rssig's builder on the same input, replaying those verdicts instead
+   of running the check (which retrieves CRLs, charges budgets and logs), with
+   a budget of its own that never runs out, so the caller's is never charged;
+4. compares the candidates offered, one by one (each intermediate's DER,
+   byte for byte, and the roots the anchor stands for), their number, and the
+   result: the accepted path (likewise), or the decisive failure, every
+   rejection in order and the whole report (code, stage, details and
+   message). A message names a certificate by a SHA-256 prefix and length.
+
+A search during which the caller's budget refused a charge is skipped: webpki
+was then judged under limits the second run does not share. A refusal earlier
+in the same verification does not skip a later search. That is the only skip
+(`only_a_refusal_during_the_search_skips_it`), and there is no allowlist.
+
+A difference panics, so the test, the case or the limbo run fails, with a
+message that starts `PATH-T028 path differential: rssig's builder differs from
+webpki` and names what differs, both sides' values, and the search (the
+signer's SHA-256 prefix, the numbers of candidates and roots, the time and
+the usage), in this form:
+
+```text
+PATH-T028 path differential: rssig's builder differs from webpki: its decisive
+failure is <rssig's>, webpki's is <webpki's> (signer sha256:<first 8 octets>..
+(<length> octets), <n> candidate(s), <n> root(s), time <seconds>, usage <OID hex>)
+```
+
+`engine/src/trust/differential/tests.rs` plants one difference at a time in a
+builder that is otherwise rssig's (another candidate order, an expired
+intermediate accepted, another decisive failure, another report message,
+rejections in another order, fewer candidates, another reading of the signer
+or a root) and checks that each panics. `tests/spec.rs` checks that the
+`tests/cases.json` run compared both accepted and rejected searches and
+skipped none (no case's budget refuses a charge mid-search, so a skip there
+means the skip rule or a case changed), reading the counts of its own thread
+(`path_differential_thread_counts`), and prints them; the x509-limbo report
+lists them too, and a limbo run that accepted a case without comparing an
+accepted search fails. The `compare_paths`
+fuzz target runs the two builders on raw chains ([fuzzing](fuzzing.md)).
+Counts on 2026-12-03: the `tests/cases.json` run compared 927 accepted and 339
+rejected searches; the limbo run 3,820 accepted and 5,454 rejected; none was
+skipped.
 
 ## Coverage reports
 
@@ -892,6 +967,9 @@ pins in a decision index under `docs/`, such as `"decision": "CRL-001"` for
 `tests/spec.rs` reads every `### PREFIX-NNN: title` entry in `docs/*.md`,
 checks its fields, and checks that each case's `decision` names an entry. See
 AGENTS.md, "Pinned expectations".
+
+Every test build in the repository also enables the engine's test-only
+`path-differential` feature ([path differential](#path-differential)).
 
 Every test build in the repository enables the engine's internal
 `revocation-crosscheck` feature: the engine's tests through its self

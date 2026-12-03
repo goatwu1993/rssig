@@ -223,6 +223,58 @@ static EC384: RustCryptoAlgorithm = RustCryptoAlgorithm {
 pub(crate) static ALGORITHMS: &[&dyn SignatureVerificationAlgorithm] =
     &[&RSA256, &RSA384, &RSA512, &EC256, &EC384];
 
+/// Fuzzing and tests only, never for a product build: every algorithm of
+/// [`ALGORITHMS`], with the same identifiers, accepting any signature. The
+/// path differential's fuzz target (`compare_paths`) gives it to both path
+/// builders, so that a mutated certificate, which would otherwise fail at its
+/// signature, reaches the checks behind it: name constraints, ranking and the
+/// search limits. The signature and key algorithm identifiers and the
+/// SubjectPublicKeyInfo's structure are still judged; the key itself is not
+/// read, and the verification passes.
+#[cfg(all(
+    feature = "chain-harness",
+    feature = "path-differential",
+    any(test, feature = "fuzzing")
+))]
+pub(crate) static ANY_SIGNATURE: &[&dyn SignatureVerificationAlgorithm] = &[
+    &AcceptsAny(&RSA256),
+    &AcceptsAny(&RSA384),
+    &AcceptsAny(&RSA512),
+    &AcceptsAny(&EC256),
+    &AcceptsAny(&EC384),
+];
+
+/// An algorithm of [`ALGORITHMS`] that accepts any signature.
+#[cfg(all(
+    feature = "chain-harness",
+    feature = "path-differential",
+    any(test, feature = "fuzzing")
+))]
+#[derive(Debug)]
+struct AcceptsAny(&'static RustCryptoAlgorithm);
+
+#[cfg(all(
+    feature = "chain-harness",
+    feature = "path-differential",
+    any(test, feature = "fuzzing")
+))]
+impl SignatureVerificationAlgorithm for AcceptsAny {
+    fn public_key_alg_id(&self) -> AlgorithmIdentifier {
+        self.0.public_key_alg_id()
+    }
+    fn signature_alg_id(&self) -> AlgorithmIdentifier {
+        self.0.signature_alg_id()
+    }
+    fn verify_signature(
+        &self,
+        _: &[u8],
+        _: &[u8],
+        _: &[u8],
+    ) -> core::result::Result<(), InvalidSignature> {
+        Ok(())
+    }
+}
+
 /// Bridge the existing dynamic hasher to the parser's generic Update sink.
 pub(crate) struct DigestSink<'a>(pub &'a mut dyn digest::DynDigest);
 impl digest::Update for DigestSink<'_> {

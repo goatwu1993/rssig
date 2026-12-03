@@ -85,12 +85,17 @@ unify into it:
 | `rssig` | none | **not built**: a library with neither default collaborator compiles in principle but no job builds it |
 
 Every test target enables the engine's test-only `revocation-crosscheck`
-through a dev-dependency, and the engine's test targets its test-only
-`chain-harness` too; no product build does. `fuzz/` builds the engine
-with `verify,retrieval,fuzzing,chain-harness` and `rssig` with `crl-fetch`,
-on nightly; no other build enables the engine's fuzzing-only `fuzzing`.
-`limbo/` builds the engine with `verify,chain-harness`, on stable
-(`make limbo-lint`, part of `make lint`).
+and `path-differential` through a dev-dependency, and the engine's test
+targets its test-only `chain-harness` too; no product build does.
+`path-differential` (PATH-T028) runs rssig's own path builder beside webpki
+on every search and panics on a difference
+([testing](testing.md#path-differential)); like the others it enables no
+other feature and has an effect only with `verify-core`. `fuzz/` builds the
+engine with `verify,retrieval,fuzzing,chain-harness,path-differential` and
+`rssig` with `crl-fetch`, on nightly; no other build enables the engine's
+fuzzing-only `fuzzing`. `limbo/` builds the engine with
+`verify,chain-harness,path-differential`, on stable (`make limbo-lint`, part
+of `make lint`).
 
 ## Packaged crates
 
@@ -122,8 +127,10 @@ What no release artifact contains:
   product build compiles: unit tests under `#[cfg(test)]` and the engine's
   doc examples, which `include_bytes!` files from `../tests/fixtures`. Neither
   a packaged library nor the release binary includes them, and `make
-  package-check` builds each packaged crate from its own files and fails if a
-  product build reads one. The doc examples, like the tests, run only from
+  package-check` builds each packaged crate from its own files, and the
+  engine again with every feature, test-only ones included, and fails if
+  either build reads one (code only a `cfg(not(feature = ...))` compiles is
+  not covered). The doc examples, like the tests, run only from
   the repository ([packaged crates](testing.md#packaged-crates)); `cargo test
   --doc` on an unpacked crate fails to find those fixtures.
 - **Reference clones.** The read-only clones at the repository root

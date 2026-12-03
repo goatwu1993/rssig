@@ -7,14 +7,16 @@
 //! PATH-014 where rssig judges them, CRL-015, CRL-053, revocation, lifetime
 //! signing and the fractional signing time) live in that check and in
 //! `path_error`, which ranks the typed results this seam returns. Nothing
-//! here names a builder's own types: webpki's live in `webpki_path.rs`, its
-//! only implementation, and PATH-T028's builder implements the same trait.
+//! here names a builder's own types: webpki's live in `webpki_path.rs`, the
+//! builder production uses, and rssig's own in `rssig_path/` (PATH-T028),
+//! which runs only in test builds, beside webpki, in the path differential
+//! (`differential.rs`), until the switch (PATH-T029).
 use super::Certificate;
 use crate::domain::VerificationError;
 use crate::verify::budget::Budget;
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
-use rustls_pki_types::CertificateDer;
+use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm};
 
 /// A path builder.
 ///
@@ -60,6 +62,10 @@ pub(super) struct PathRequest<'a> {
     pub(super) usage: &'static [u8],
     /// The work budget: the builder charges its signature checks to it.
     pub(super) budget: &'a Budget<'a>,
+    /// The signature algorithms a path's signatures are verified with:
+    /// `crypto::ALGORITHMS` in production. Each builder charges every
+    /// verification to `budget`.
+    pub(super) algorithms: &'a [&'a dyn SignatureVerificationAlgorithm],
 }
 
 /// A candidate path the builder's own checks accept, offered to rssig's.
@@ -84,7 +90,7 @@ pub(super) struct AcceptedPath {
 }
 
 /// Why rssig's check rejected one candidate path.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PathRejection {
     /// A certificate on the path could not be read, or did not re-encode, or
     /// a budget ran out while it was judged.

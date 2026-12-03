@@ -7,10 +7,18 @@ use alloc::{
 };
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 mod crosscheck;
+/// The test-only path differential (PATH-T028): rssig's builder beside
+/// webpki on every search.
+#[cfg(feature = "path-differential")]
+pub(crate) mod differential;
 mod error;
 mod loading;
 mod names;
 mod path;
+/// rssig's own path builder (PATH-T028), compiled only where it is used:
+/// the engine's tests and the test-only path differential.
+#[cfg(any(test, feature = "path-differential"))]
+mod rssig_path;
 mod webpki_path;
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
@@ -141,9 +149,17 @@ impl TrustStore {
         }
         let leaf_report = CertificateReport::parse(leaf)?;
         let leaf_der = CertificateDer::from(leaf.to_der().map_err(crate::compat_error)?);
-        let signer = Builder::signer(&leaf_der)?;
+        let signer = Builder::signer(&leaf_der);
+        // Test builds only: rssig's builder must read the signer alike.
+        #[cfg(feature = "path-differential")]
+        differential::compare_signer::<rssig_path::Rssig, _>(&leaf_der, &signer);
+        let signer = signer?;
         self.charge_loaded(budget)?;
-        let anchors = Builder::anchors(&self.roots)?;
+        let anchors = Builder::anchors(&self.roots);
+        // Test builds only: and the configured roots.
+        #[cfg(feature = "path-differential")]
+        differential::compare_anchors::<rssig_path::Rssig, _>(&self.roots, &anchors);
+        let anchors = anchors?;
         let intermediates: Vec<_> = certificates
             .iter()
             .map(|c| c.to_der().map(CertificateDer::from))
@@ -188,10 +204,28 @@ impl TrustStore {
             time: requirements.validation_time,
             usage: eku,
             budget,
+            algorithms: ALGORITHMS,
         };
+        // Test builds only: what rssig's check said of each candidate,
+        // replayed to rssig's builder below.
+        #[cfg(feature = "path-differential")]
+        let recording = differential::Recording::new(budget);
         let path = Builder::search(&signer, &anchors, &request, &|candidate| {
-            evaluator.check(candidate)
+            let verdict = evaluator.check(candidate);
+            #[cfg(feature = "path-differential")]
+            let verdict = recording.record(candidate, verdict);
+            verdict
         });
+        // Test builds only: rssig's builder must search alike. webpki's
+        // result is the one used.
+        #[cfg(feature = "path-differential")]
+        differential::compare_search::<rssig_path::Rssig>(
+            &leaf_der,
+            &self.roots,
+            &request,
+            recording,
+            &path,
+        );
         budget.crypto.check()?;
         budget.hash_bytes.check()?;
         budget.decoded_bytes.check()?;

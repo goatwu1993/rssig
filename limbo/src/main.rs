@@ -277,15 +277,35 @@ fn run(args: &Args) -> Result<bool, String> {
     // Panics are caught per case; std's own hook still prints each one, with
     // its location, on stderr.
     let outcomes = evaluate_all(&limbo.testcases, |case| evaluate(case, default_time));
-    report(args, triage.as_ref().map(|(path, t)| (*path, t)), &outcomes)
+    report(
+        args,
+        triage.as_ref().map(|(path, t)| (*path, t)),
+        &outcomes,
+        rssig_engine::path_differential_counts(),
+    )
 }
 
-/// Write the run's report for `outcomes` and print its totals; whether the
-/// run fails.
+/// PATH-T028: rssig accepts a path only after a search, so a run with an
+/// accepted case and no compared accepted search ran without the path
+/// differential.
+fn differential_problem(
+    outcomes: &[Outcome],
+    counts: rssig_engine::PathDifferentialCounts,
+) -> Option<String> {
+    let accepting = outcomes.iter().any(|o| o.rssig.accepted() == Some(true));
+    (accepting && counts.accepted == 0)
+        .then(|| "the path differential (PATH-T028) compared no accepted search".into())
+}
+
+/// Write the run's report for `outcomes`, with what the path differential
+/// compared (`counts`), and print its totals; whether the run fails. A run
+/// that ran without the differential is an error, after the report is
+/// written.
 fn report(
     args: &Args,
     triage: Option<(&str, &Triage)>,
     outcomes: &[Outcome],
+    counts: rssig_engine::PathDifferentialCounts,
 ) -> Result<bool, String> {
     let (corpus, out) = (args.corpus.as_str(), args.out.as_str());
     std::fs::create_dir_all(out).map_err(|e| format!("{out}: {e}"))?;
@@ -296,7 +316,10 @@ fn report(
     }
     let results = format!("{out}/results.jsonl");
     std::fs::write(&results, lines).map_err(|e| format!("{results}: {e}"))?;
-    let mut summary = summary(outcomes, args.label.as_deref().unwrap_or(corpus));
+    let mut summary = with_differential(
+        summary(outcomes, args.label.as_deref().unwrap_or(corpus)),
+        counts,
+    );
     let problems = match triage {
         Some((list, triage)) => {
             let problems = triage_problems(outcomes, triage);
@@ -322,6 +345,9 @@ fn report(
         }
     }
     println!("\nFull report: {path}\nPer case: {results}");
+    if let Some(problem) = differential_problem(outcomes, counts) {
+        return Err(problem);
+    }
     Ok(run_fails(outcomes) || !problems.is_empty())
 }
 
@@ -833,6 +859,29 @@ fn results_line(outcome: &Outcome) -> String {
     .to_string()
 }
 
+/// `summary` with what the path differential (PATH-T028) compared, after
+/// the totals: every search rssig's harness made ran rssig's own path
+/// builder beside webpki, and a difference panics, which is an rssig panic
+/// above and fails the run.
+fn with_differential(summary: String, counts: rssig_engine::PathDifferentialCounts) -> String {
+    let rows = format!(
+        "\n## Path differential (PATH-T028)\n\n\
+         rssig's own path builder ran beside webpki on every search; any \
+         difference panics (an rssig panic above).\n\n\
+         | | Count |\n| --- | ---: |\n\
+         | Searches compared: accepted | {} |\n\
+         | Searches compared: rejected | {} |\n\
+         | Searches skipped: a budget refused a charge | {} |\n\
+         | Signers compared | {} |\n\
+         | Root sets compared | {} |\n",
+        counts.accepted, counts.rejected, counts.skipped, counts.signers, counts.anchors
+    );
+    match summary.find("\n## Per group") {
+        Some(at) => format!("{}{rows}{}", &summary[..at], &summary[at..]),
+        None => summary + &rows,
+    }
+}
+
 fn summary(outcomes: &[Outcome], label: &str) -> String {
     let mut out = String::new();
     let count = |class: Class| outcomes.iter().filter(|o| o.class == class).count();
@@ -1072,6 +1121,81 @@ mod tests {
         assert_eq!(parse_time("2023-12-31T23:00:00-01:00"), Some(1_704_067_200));
         assert_eq!(parse_time("2024-01-01T00:00:00Z"), Some(1_704_067_200));
         assert_eq!(parse_time("2024-02-29T00:00:00Z"), Some(1_709_164_800));
+    }
+
+    /// Counts of a run whose differential compared searches.
+    fn compared() -> rssig_engine::PathDifferentialCounts {
+        rssig_engine::PathDifferentialCounts {
+            accepted: 1,
+            rejected: 1,
+            ..Default::default()
+        }
+    }
+
+    /// PATH-T028: a run that accepted a case without comparing an accepted
+    /// search fails, after its report is written; one that accepted nothing
+    /// need not have compared one.
+    #[test]
+    fn a_run_without_the_differential_fails_after_its_report() {
+        let scratch = Scratch::new("no-differential");
+        let args = Args {
+            corpus: "corpus".into(),
+            out: scratch.path("out"),
+            label: None,
+            triaged: None,
+        };
+        let accepted = [outcome("SUCCESS", Verdict::Accept, webpki(Verdict::Accept))];
+        let none = rssig_engine::PathDifferentialCounts::default();
+        assert_eq!(
+            report(&args, None, &accepted, none),
+            Err("the path differential (PATH-T028) compared no accepted search".into())
+        );
+        let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
+        assert!(
+            summary.contains("| Searches compared: accepted | 0 |"),
+            "{summary}"
+        );
+        assert!(std::fs::metadata(scratch.path("out/results.jsonl")).is_ok());
+        assert_eq!(report(&args, None, &accepted, compared()), Ok(false));
+        let rejected = [outcome(
+            "FAILURE",
+            Verdict::Reject {
+                code: "untrusted_root".into(),
+                message: String::new(),
+            },
+            webpki(Verdict::Accept),
+        )];
+        assert!(report(&args, None, &rejected, none).is_ok());
+    }
+
+    /// PATH-T028: the differential's counts sit after the totals, which a
+    /// run prints, and before the per-group lists.
+    #[test]
+    fn the_differential_counts_follow_the_totals() {
+        let counts = rssig_engine::PathDifferentialCounts {
+            signers: 5,
+            anchors: 4,
+            accepted: 3,
+            rejected: 2,
+            skipped: 1,
+        };
+        let text = with_differential("# totals\n\n## Per group\nrows\n".into(), counts);
+        let totals = text.split("\n## Per group").next().unwrap();
+        assert!(
+            totals.contains("| Searches compared: accepted | 3 |"),
+            "{text}"
+        );
+        assert!(
+            totals.contains("| Searches compared: rejected | 2 |"),
+            "{text}"
+        );
+        assert!(
+            totals.contains("| Searches skipped: a budget refused a charge | 1 |"),
+            "{text}"
+        );
+        assert!(totals.contains("| Signers compared | 5 |"), "{text}");
+        assert!(totals.contains("| Root sets compared | 4 |"), "{text}");
+        assert!(text.ends_with("## Per group\nrows\n"), "{text}");
     }
 
     /// A harness bug that panics outside the guarded verifier calls leaves
@@ -1349,7 +1473,7 @@ mod tests {
         };
         let open = [outcome("FAILURE", Verdict::Accept, webpki(Verdict::Accept))];
         let empty = Triage::new();
-        assert!(report(&args, Some(("t.txt", &empty)), &open).unwrap());
+        assert!(report(&args, Some(("t.txt", &empty)), &open, compared()).unwrap());
         let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
         assert!(
             summary.contains("## Against the triage (`t.txt`)"),
@@ -1364,8 +1488,8 @@ mod tests {
             "{summary}"
         );
         let listed = parse_triaged("group::FAILURE 4").unwrap();
-        assert!(!report(&args, Some(("t.txt", &listed)), &open).unwrap());
-        assert!(!report(&args, None, &open).unwrap());
+        assert!(!report(&args, Some(("t.txt", &listed)), &open, compared()).unwrap());
+        assert!(!report(&args, None, &open, compared()).unwrap());
         let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
         assert!(!summary.contains("## Against the triage"), "{summary}");
     }

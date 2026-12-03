@@ -1,7 +1,6 @@
 # PATH-T028 feat: Build rssig's own path builder behind the seam, checked against webpki
 
-Task detail for **PATH-T028** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From the PR #144 review (PATH-T027).
+Record of **PATH-T028**, finished in PR #165. From the PR #144 review (PATH-T027).
 
 The builder implements `PathBuilder` (`engine/src/trust/path.rs`), the seam
 PATH-T027 put webpki behind (`engine/src/trust/webpki_path.rs`).

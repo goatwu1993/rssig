@@ -106,6 +106,46 @@ mod crosscheck_active;
 #[doc(hidden)]
 pub const REVOCATION_CROSSCHECK: bool = cfg!(debug_assertions);
 
+/// Whether this build runs the test-only path differential (PATH-T028):
+/// rssig's own path builder beside webpki on every search, panicking on any
+/// difference. Exists only with the test-only `path-differential` feature, so
+/// product builds never export it; both packages' tests assert it, and fail
+/// to compile without it. Not a supported interface.
+#[cfg(feature = "path-differential")]
+#[doc(hidden)]
+pub const PATH_DIFFERENTIAL: bool = true;
+
+/// What the test-only path differential (PATH-T028) counts: signers, root
+/// sets, and searches accepted, rejected or skipped because the caller's
+/// budget refused a charge during them. Exists only with the test-only `path-differential` feature. Not a
+/// supported interface.
+#[cfg(all(feature = "path-differential", feature = "verify-core"))]
+#[doc(hidden)]
+pub use trust::differential::Counts as PathDifferentialCounts;
+
+/// What the test-only path differential (PATH-T028) has compared in this
+/// process. Exists only with the test-only `path-differential` feature. Not
+/// a supported interface.
+#[cfg(all(feature = "path-differential", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn path_differential_counts() -> PathDifferentialCounts {
+    trust::differential::counts()
+}
+
+/// What the test-only path differential (PATH-T028) has compared on this
+/// thread: a caller that verifies on its own thread reads what its own
+/// verifications compared. Exists only with the test-only
+/// `path-differential` feature and `std`. Not a supported interface.
+#[cfg(all(
+    feature = "path-differential",
+    feature = "verify-core",
+    feature = "std"
+))]
+#[doc(hidden)]
+pub fn path_differential_thread_counts() -> PathDifferentialCounts {
+    trust::differential::thread_counts()
+}
+
 /// Reads `publisher` as an MSIX/AppX manifest Publisher under each schema's
 /// keywords and panics if a reading disagrees with the comparison's, or if
 /// what reads holds a backslash or passes 8192 characters. Exists only with the fuzzing-only
