@@ -66,7 +66,7 @@ that.
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T038` | PATH-T037 fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
-| `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
+| `CMS` | `CMS-T007` | CMS-T006 fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T015` | LIMIT-T014 fix: Bound or budget the text-marker scans of format detection |
@@ -957,6 +957,18 @@ that.
   checks. Resolve disagreements against format evidence and explicit rssig decisions,
   then commit portable expectations. A competitor's success exit is not necessarily
   a trusted verdict; competitors remain maintenance tools.
+
+### CMS
+
+- [ ] **CMS-T006** fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute (owner decision).
+  CMS-006 (Decided, PR #37) requires a countersignature to omit contentType,
+  as RFC 5652 section 11.4 and Bouncy Castle do. Microsoft's pre-RFC 3161
+  Authenticode countersignatures carry one, and Windows accepts them: the
+  SHA-1 primary signature of `tools/wv2winrt/System.Numerics.Vectors.dll` in
+  Microsoft.Web.WebView2 1.0.4370.26 fails `invalid_timestamp` ("countersignature
+  must omit contentType") even with `--allow-sha1` (corpus run of 2026-12-03,
+  not committed). Accepting it loosens a Decided acceptance rule: ask first.
+  Only SHA-1 files seen so far, which need `--allow-sha1` anyway.
 
 ### PE
 
