@@ -64,11 +64,11 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T092` | CRL-T091 fix: Decide whether a CRL that lists one serial number twice is usable |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T037` | PATH-T036 fix: Decide the RFC 5280 path rules webpki rejects (owner decision) |
+| `PATH` | `PATH-T038` | PATH-T037 fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T006` | CMS-T005 fix: Decide whether `--signatures any` accepts a SignerInfo that repeats the nested-signature attribute |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
-| `TRUST` | `TRUST-T003` | TRUST-T002 refactor: Number the `TRUST-` index |
+| `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T015` | LIMIT-T014 fix: Bound or budget the text-marker scans of format detection |
 | `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
 | `CLI` | `CLI-T015` | CLI-T014 fix: Find an unsupported signscope entry that is another error's `source()` |
@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T009` | APPX-T008 fix: Never match a manifest Publisher value to a signer attribute that is not a string |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T035` | TEST-T034 test: Run the x509-limbo harness in CI and fail on a new fail-open case |
+| `TEST` | `TEST-T036` | TEST-T035 test: Decide whether the test-only `chain-harness` feature needs more than being hidden |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
 | `BUILD` | `BUILD-T010` | BUILD-T009 build: Build reproducible release artifacts in CI |
@@ -237,6 +237,13 @@ that.
   ask first. x509-limbo `pathlen::self-issued-certs-pathlen`,
   `rfc5280::nc::permitted-self-issued`, `rfc5280::nc::permitted-dn-match` and
   five `rfc5280::nc::nc-permits-email-*` cases ([limbo triage](docs/limbo.md#fail-closed)).
+- [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts.
+  PATH-011 reads no EKU from a configured root, so a code signature chaining to
+  a root whose EKU lists only serverAuth verifies; Windows' chain engine is
+  believed to treat a root's EKU as a restriction (not verified). Observe
+  Windows first, then decide; restricting rejects more, so it is the agent's
+  call. x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
+  rule that a root has no EKU at all).
 
 ### TIME
 
@@ -607,6 +614,11 @@ that.
   fixture whose signer is released so the re-run executes. Also skip its `CertRevoked` assertion where webpki may pick
   another CRL of the same issuer name first (an ambiguous-key rollover path, which rssig rejects), with a fixture for it.
   Found in the review of PR #150.
+- [ ] **TEST-T035** test: Decide whether the test-only `chain-harness` feature needs more than being hidden.
+  Cargo features are public, so any dependent crate can enable it and call
+  `harness::verify_chain`, which skips the signature. Consider a build-time
+  warning, a name that says unsupported, or keeping the module out of the
+  published crate. From the review of PR #160.
 
 ### BUILD
 
@@ -721,6 +733,12 @@ that.
 - [ ] **TRUST-T002** refactor: Number the `TRUST-` index. Fill [docs/trust.md](docs/trust.md);
   number the `trust-*` cases it claims (the other cases from the same
   task belong to LIMIT-T005, CRL-T027 and PATH-T004).
+- [ ] **TRUST-T003** docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it.
+  The OS store on Linux (Mozilla's bundle) and macOS is built for TLS and
+  email; Windows keeps a per-root code-signing trust that rssig does not
+  read, so the system roots trust more roots for code signing than Windows.
+  State it in docs/boundaries.md and docs/trust-loading.md; narrowing it
+  (macOS trust settings, root EKUs: PATH-T037) is an owner decision.
 
 ### LIMIT
 
