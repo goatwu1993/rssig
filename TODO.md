@@ -645,9 +645,6 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
-- [ ] **BUILD-T007** build: Release 0.2.0, tagged on GitHub only.
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation): scope B, the release foundation (BUILD-T005, DOC-T006, DOC-T008, TEST-T028 and a TEST-T011
-  corpus run); no crates.io publish until DOC-T006's compatibility rules exist.
 
 ### CRL
 

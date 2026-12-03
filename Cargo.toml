@@ -56,7 +56,7 @@ x509-cert = { version = "0.2", default-features = false }
 
 [package]
 name = "rssig"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version.workspace = true
 description = "Cross-platform embedded Windows PE Authenticode signature verifier"
@@ -101,7 +101,7 @@ required-features = ["cli"]
 workspace = true
 
 [dependencies]
-rssig-engine = { path = "engine", version = "0.1.0", default-features = false, features = ["verify"] }
+rssig-engine = { path = "engine", version = "0.2.0", default-features = false, features = ["verify"] }
 anyhow = { workspace = true, features = ["std"], optional = true }
 serde = { workspace = true, features = ["std"], optional = true }
 serde_json = { workspace = true, features = ["std"], optional = true }

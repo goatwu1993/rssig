@@ -64,7 +64,7 @@ crate-root verification functions are also available.
 Use the parser without the standard library or verification dependencies:
 
 ```toml
-rssig-engine = { version = "0.1", default-features = false }
+rssig-engine = { version = "0.2", default-features = false }
 ```
 
 This build requires `core + alloc`. The engine's default `verify` feature is the

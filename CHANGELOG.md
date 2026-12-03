@@ -14,7 +14,11 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
-Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
+## 0.2.0 — 2026-12-03
+
+The first tagged release: a GitHub tag with source only, no binaries and no
+crates.io publish (BUILD-T007). Entries since the baseline below, by PR.
+Install with `cargo install --locked --git https://github.com/goatwu1993/rssig --tag v0.2.0 rssig`.
 
 ### Added
 
@@ -160,6 +164,27 @@ Towards 0.2.0 (BUILD-T007). Entries since the baseline below, by PR.
   hardened (#37, #40, #41, #42, #43); non-applicable, unscoped-partition and
   wrong-authority CRLs are excluded (#44, #45, #46, #48, #55).
 - The RDP usage search stops after a failure no other EKU can change (#119).
+
+### Known to fail
+
+A run over real signed files on 2026-12-03 (Microsoft.Web.WebView2
+1.0.4370.26 against the Microsoft roots with `--fetch-crls`, and the jsign,
+osslsigncode and relic samples; none committed) verified 22 of 50 signed
+WebView2 files and found these open limits, each with its task:
+
+- Files whose timestamp chains through Microsoft Time-Stamp PCA 2010 (Microsoft
+  timestamps of about 2010 to 2021) fail `certificate_chain_invalid`: that CA
+  marks certificatePolicies critical, which webpki rejects (PATH-T031, to be
+  accepted in rssig's own path builder).
+- A legacy (pre-RFC 3161) Authenticode countersignature that carries a
+  contentType attribute fails `invalid_timestamp` (CMS-T006).
+- Security catalogs (`.cat`) and other unsupported formats are
+  `unsupported_format` (CAT-T001).
+- A cabinet whose header reserve is not a signature header, such as an empty
+  6,144-byte reserve, is `invalid_cab` (CAB-T004); multi-disk cabinets are
+  unsupported.
+- RSA keys under 2048 bits and SHA-1 digests are rejected by design (SHA-1
+  needs `--allow-sha1`).
 
 ### Build and support
 
