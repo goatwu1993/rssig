@@ -53,8 +53,11 @@ revocation-crosscheck = []
 fuzzing = ["appx"]
 # Testing only, never for a product build: `harness::verify_chain`, the trust
 # step of every format without a signature around it, for the x509-limbo
-# harness in the detached `limbo/` crate (TEST-T028) and the `verify_chain`
-# fuzz target. Enabled for every test target by the self dev-dependency
+# harness in the detached `limbo/` crate (TEST-T028), the NIST PKITS harness
+# in the detached `pkits/` crate (PATH-T038) and the `verify_chain` fuzz
+# target. With it the trust step does not require the signer's extended key
+# usage (PATH-007) when asked for anyExtendedKeyUsage, which no format asks:
+# only `harness::verify_chain_without_signer_usage` does. Enabled for every test target by the self dev-dependency
 # below, so the engine's tests cover it. Like `revocation-crosscheck` it
 # enables no other feature, so reduced-feature test runs keep their feature
 # set; it has an effect only with `verify-core`.
@@ -64,8 +67,8 @@ chain-harness = []
 # to it the verdicts rssig's check gave webpki's candidates, and panic on any
 # difference (`trust/differential.rs`). webpki's result is the one returned.
 # Enabled for every test target by the self dev-dependency below and by the
-# `rssig` package's dev-dependency, and by the detached `fuzz/` and `limbo/`
-# crates. Like `revocation-crosscheck` it enables no other feature, so
+# `rssig` package's dev-dependency, and by the detached `fuzz/`, `limbo/` and
+# `pkits/` crates. Like `revocation-crosscheck` it enables no other feature, so
 # reduced-feature test runs keep their feature set; it has an effect only
 # with `verify-core`.
 path-differential = []

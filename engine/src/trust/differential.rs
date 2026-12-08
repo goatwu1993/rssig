@@ -389,7 +389,9 @@ fn verdict(code: u8, certificate: Option<&x509_cert::Certificate>) -> Result<(),
 /// are read by both, and, when they read, one search is made by each, rssig's
 /// check answering the i-th candidate with `verdict(i)`. The certificates are
 /// not re-encoded first, unlike `TrustStore::verify`'s, so this reaches what
-/// x509-cert would refuse too.
+/// x509-cert would refuse too. Beside what was compared comes the failure
+/// both builders report, when there is one: a search's report, or the error
+/// reading the signer or a root (the signer's first).
 pub(crate) fn compare_raw(
     signer: &[u8],
     candidates: &[&[u8]],
@@ -398,7 +400,7 @@ pub(crate) fn compare_raw(
     usage: &'static [u8],
     algorithms: &[&dyn rustls_pki_types::SignatureVerificationAlgorithm],
     verdicts: &[u8],
-) -> Compared {
+) -> (Compared, Option<crate::domain::VerificationError>) {
     let decoded = core::iter::once(&signer)
         .chain(candidates)
         .chain(roots)
@@ -422,8 +424,16 @@ pub(crate) fn compare_raw(
     compare_signer::<Rssig, _>(&signer, &webpki_signer);
     let webpki_anchors = Webpki::anchors(&roots);
     compare_anchors::<Rssig, _>(&roots, &webpki_anchors);
-    let (Ok(webpki_signer), Ok(webpki_anchors)) = (webpki_signer, webpki_anchors) else {
-        return Compared::Readings;
+    let (webpki_signer, webpki_anchors) = match (webpki_signer, webpki_anchors) {
+        (Ok(signer), Ok(anchors)) => (signer, anchors),
+        (Err(error), _) | (_, Err(error)) => {
+            let error = crate::domain::VerificationError::from_internal(
+                error,
+                crate::domain::ErrorCode::CertificateChainInvalid,
+                crate::domain::Stage::CertificateChain,
+            );
+            return (Compared::Readings, Some(error));
+        }
     };
     let budget = Budget::default();
     let request = PathRequest {
@@ -440,7 +450,8 @@ pub(crate) fn compare_raw(
         offered.set(at + 1);
         recording.record(candidate, verdict(at))
     });
-    compare_search::<Rssig>(&signer, &roots, &request, recording, &webpki)
+    let compared = compare_search::<Rssig>(&signer, &roots, &request, recording, &webpki);
+    (compared, webpki.err().map(|failure| failure.report))
 }
 
 fn accepted(path: &AcceptedPath) -> String {

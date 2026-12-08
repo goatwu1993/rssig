@@ -8,6 +8,16 @@ builds also run this builder on every search and fail on any difference (the
 [path differential](testing.md#path-differential)). The switch is PATH-T029
 ([its detail](tasks/path-t029.md)).
 
+The differential shows the builder is webpki's twin. Whether the two are
+right is asked of two independent corpora, each run through both builders:
+[x509-limbo](limbo.md) and [NIST PKITS](pkits.md) (PATH-T038). Neither run
+found a difference between the builders. PKITS found where both depart from
+RFC 5280: issuers found by exact names only (PATH-T040), no time before
+1970 (PATH-T041), and the departures already listed here (PATH-T034,
+PATH-T036). It found no path accepted that it rejects: without policy
+processing (PATH-T039) or the name forms rssig does not process, the
+results PKITS gives such an application are rssig's.
+
 The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
 webpki departs from RFC 5280: the switch must change no result. Each departure
