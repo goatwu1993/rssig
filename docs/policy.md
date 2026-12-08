@@ -168,8 +168,9 @@ certificate also means the member and the bundle name the same Publisher.
     present. Accepting a file through a later entry or signer when an
     earlier one fails would accept what osslsigncode and jsign never verify
     and relic rejects; requiring each rejects more and agrees with relic.
-  - webpki's own per-search limits (`MaximumPathBuildCallsExceeded` and the
-    like) end one signature's path search and are its
+  - The path builder's own per-search limits (`MaximumPathBuildCallsExceeded`
+    and the like, the `LIMIT-` candidate rule `path-search`) end one
+    signature's path search and are its
     `certificate_chain_invalid`, set aside like any path failure; they are
     not rssig's shared verification budget, which POLICY-001 makes fatal.
     The parser's inspection limit (`InspectionLimit`) is raised only by the

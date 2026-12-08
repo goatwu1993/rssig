@@ -31,7 +31,7 @@ pub enum Usage {
     ServerAuth,
     /// clientAuth, 1.3.6.1.5.5.7.3.2: no format asks for it; the path checks
     /// read no usage, so it differs from the others only in the signer's EKU
-    /// and in webpki's EKU check of the path.
+    /// and in the path builder's EKU check of the path.
     ClientAuth,
 }
 
@@ -136,7 +136,8 @@ fn verify_chain_for(
         })
 }
 
-/// The signature algorithms rssig's path builder gives webpki: RustCrypto
+/// The signature algorithms rssig's path builder uses, and gave webpki before
+/// PATH-T029: RustCrypto
 /// RSA PKCS#1 v1.5 with SHA-256, -384 and -512, and ECDSA P-256 and P-384.
 /// A webpki baseline run with these differs from rssig in path rules only.
 pub fn algorithms() -> &'static [&'static dyn SignatureVerificationAlgorithm] {

@@ -1,7 +1,47 @@
 # PATH-T029 refactor: Switch path building to rssig's builder and keep webpki as a dev-only cross-check
 
-Task detail for **PATH-T029** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From the PR #144 review (PATH-T027).
+Record of **PATH-T029**, finished in PR #169. From the PR #144 review
+(PATH-T027).
+
+## What PR #169 did
+
+Every production path search runs on rssig's builder (`type Builder =
+rssig_path::Rssig` in `engine/src/trust.rs`), compiled in every build that
+verifies, the no_std `verify-core` build included. Root loading reads each
+configured root with the builder's anchor reading
+(`rssig_path::read_anchor`), accepting and refusing the roots webpki's
+`anchor_from_trusted_cert` did, with the same `TrustLoadError`. Path reports
+come from the builder's own errors (`rssig_path/error.rs`), each pinned as
+written text (`each_report_keeps_the_text_main_gave_before_the_switch`).
+RDP's usage argument (LIMIT-T007) rests on the builder's rule
+(`usage_is_read_once`, `anchors_hold_no_usage`). No verdict and no
+diagnostic moved.
+
+The path differential runs the other way: webpki (`webpki_path.rs`, now
+compiled only for tests and the test-only `path-differential` feature) is
+the second builder, replayed with the verdicts rssig's check gave rssig's
+builder, and it also compares every root loaded (`compare_root`, counted in
+`Counts::roots`).
+
+What it left, against the plan below:
+
+- **webpki stays a normal dependency.** CRL reading (`webpki_crl.rs`) and the
+  CRL reports `error.rs` takes from `webpki_error` (`RevocationFailure`) still
+  need it in production, so it cannot be optional yet. Every other production
+  file that names webpki must carry the `mod webpki {}` shadow
+  (`only_the_crl_adapter_names_webpki_in_production`), and production cannot
+  name webpki's builder (`production_builds_paths_with_rssigs_builder`).
+  Making webpki optional and test-only moved to CRL-T093, with rssig's own
+  CRL reader.
+- **The limits stay the builder's.** Charging them to the caller's budget
+  can change when a search stops, and so a result: LIMIT-T015.
+- **Entries.** The rules below now have entries: PATH-016 to PATH-026, and
+  the `LIMIT-` candidate rule `path-search` for the three limits that end a
+  search, since that index is not numbered yet (LIMIT-T005). The PATH and
+  CRL entries that cited webpki as the rule cite rssig's builder, matched
+  against webpki 0.103.16.
+
+The rest of this document is the plan as it stood before the PR.
 
 After PATH-T027, webpki is still used outside the path seam
 (`engine/src/trust/webpki_path.rs`). Each of these moves behind the builder,

@@ -108,7 +108,8 @@ mod crosscheck_active;
 pub const REVOCATION_CROSSCHECK: bool = cfg!(debug_assertions);
 
 /// Whether this build runs the test-only path differential (PATH-T028):
-/// rssig's own path builder beside webpki on every search, panicking on any
+/// webpki beside rssig's own path builder, the one production uses
+/// (PATH-T029), on every search and every root loaded, panicking on any
 /// difference. Exists only with the test-only `path-differential` feature, so
 /// product builds never export it; both packages' tests assert it, and fail
 /// to compile without it. Not a supported interface.
@@ -116,8 +117,8 @@ pub const REVOCATION_CROSSCHECK: bool = cfg!(debug_assertions);
 #[doc(hidden)]
 pub const PATH_DIFFERENTIAL: bool = true;
 
-/// What the test-only path differential (PATH-T028) counts: signers, root
-/// sets, and searches accepted, rejected or skipped because the caller's
+/// What the test-only path differential (PATH-T028) counts: roots as they
+/// were loaded, signers, root sets, and searches accepted, rejected or skipped because the caller's
 /// budget refused a charge during them. Exists only with the test-only `path-differential` feature. Not a
 /// supported interface.
 #[cfg(all(feature = "path-differential", feature = "verify-core"))]

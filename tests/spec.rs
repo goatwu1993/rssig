@@ -1231,8 +1231,9 @@ fn cli_conforms_to_committed_json_specification() {
         std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
     }
     assert!(failed.is_empty(), "specification failures: {failed:#?}");
-    // PATH-T028: the path differential compared rssig's builder with webpki
-    // on this run's searches, both accepted and rejected ones. The cases run
+    // PATH-T028: the path differential compared webpki with rssig's builder,
+    // the one production uses (PATH-T029), on this run's searches, both
+    // accepted and rejected ones. The cases run
     // on this thread, and the counts read are this thread's, so other tests
     // running cases at the same time are not counted.
     let after = rssig_engine::path_differential_thread_counts();
@@ -1242,10 +1243,16 @@ fn cli_conforms_to_committed_json_specification() {
     );
     eprintln!(
         "PATH-T028 path differential over tests/cases.json: {accepted} accepted and {rejected} \
-         rejected searches compared, {} skipped (budget), {} signers, {} root sets",
+         rejected searches compared, {} skipped (budget), {} signers, {} root sets, {} roots \
+         loaded",
         after.skipped - before.skipped,
         after.signers - before.signers,
         after.anchors - before.anchors,
+        after.roots - before.roots,
+    );
+    assert!(
+        after.roots > before.roots,
+        "the path differential compared no root as it was loaded"
     );
     assert!(
         accepted > 0 && rejected > 0,

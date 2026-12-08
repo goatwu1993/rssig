@@ -1,15 +1,15 @@
-//! rssig's own path builder behind the seam (`path.rs`), PATH-T028.
-//!
-//! Not yet used in production: `TrustStore::verify` builds paths with webpki
-//! (`webpki_path.rs`), and with the test-only `path-differential` feature
-//! runs this builder beside it on every search and panics on any difference
-//! (`differential.rs`). The switch is PATH-T029.
+//! rssig's own path builder behind the seam (`path.rs`), PATH-T028: the one
+//! `TrustStore::verify` builds every production path with (PATH-T029), and
+//! the one root loading reads a configured root with ([`read_anchor`]). With
+//! the test-only `path-differential` feature, webpki (`webpki_path.rs`) runs
+//! beside it on every search and every root loaded, and any difference
+//! panics (`differential.rs`).
 //!
 //! The builder is written for rssig, around RFC 5280 section 6.1 and
 //! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
 //! webpki departs from RFC 5280: every such place names the task that will
-//! decide it after the switch. Each rule, with the PATH entry that owns it
-//! and the webpki source it matches, is listed in `docs/path-builder.md`.
+//! decide it. Each rule, with the decision entry that owns it and the webpki
+//! source it was matched against, is listed in `docs/path-builder.md`.
 //!
 //! A search is depth-first from the signer. At each certificate it applies
 //! the checks that need no issuer (validity, basicConstraints and the path
@@ -65,6 +65,25 @@ pub(super) const MAX_INTERMEDIATES: usize = 6;
 
 /// rssig's path builder.
 pub(crate) struct Rssig;
+
+/// Read a configured root as an anchor, as a search reads it: root loading's
+/// check (`loading.rs`), so that a store holds only roots every search can
+/// read (PATH-011).
+pub(crate) fn read_anchor(der: &[u8]) -> core::result::Result<(), PathError> {
+    Anchor::read(der).map(|_| ())
+}
+
+/// An anchor keeps no extension but its name constraints, so a root's
+/// extKeyUsage cannot steer a search (RDP's `usage_steers_the_path`,
+/// LIMIT-T007): this stops compiling if `Anchor` gains a field.
+#[cfg(test)]
+pub(crate) fn anchors_hold_no_usage(root: &[u8]) {
+    let Anchor {
+        subject: _,
+        spki: _,
+        name_constraints: _,
+    } = Anchor::read(root).unwrap();
+}
 
 impl PathBuilder for Rssig {
     type Signer<'a> = Cert<'a>;

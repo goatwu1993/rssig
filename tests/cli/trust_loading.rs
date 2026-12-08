@@ -37,8 +37,18 @@ fn rejected(file: &str, flag: &str, fragment: &str) {
 #[test]
 fn unsupported_anchor_is_not_silently_excluded() {
     let bytes = include_bytes!("../fixtures/root-unsupported.der");
-    // Isolate anchor conversion, not malformed X.509 input.
+    // Isolate anchor conversion, not malformed X.509 input: the root
+    // decodes, and the engine refuses it at its anchor reading (rssig's path
+    // builder, PATH-011), as webpki, which the path differential compares on
+    // every root loaded, also does.
     x509_cert::Certificate::from_der(bytes).unwrap();
+    assert_eq!(
+        rssig_engine::TrustStore::default()
+            .add_roots(bytes)
+            .unwrap_err()
+            .code(),
+        rssig_engine::TrustLoadErrorCode::UnsupportedAnchor
+    );
     assert!(
         webpki::anchor_from_trusted_cert(&rustls_pki_types::CertificateDer::from(bytes.as_slice()))
             .is_err()

@@ -214,9 +214,8 @@ fn remember<'a>(
         _ => None,
     };
     let Some(which) = which else {
-        // PATH-T031 changes this for a critical certificatePolicies
-        // (2.5.29.32) after the switch; webpki refuses it, so it is refused
-        // here until then.
+        // A critical certificatePolicies (2.5.29.32) is refused too (PATH-006,
+        // as webpki 0.103.16 does) until PATH-T031 decides it.
         return match (unread, critical) {
             (UnreadCritical::Reject, true) => Err(PathError::UnsupportedCriticalExtension),
             _ => Ok(()),

@@ -416,8 +416,8 @@ paths are checked at the whole second (including notBefore), and during path
 building the leaf and intermediates of each candidate path are checked against
 the fractional expiry boundary, so another valid issuer is still found.
 A timestamp even slightly after notAfter is rejected for both the TSA and the
-publisher chain. Configured trust anchors retain the existing webpki validity
-rules. For a timestamped signer without lifetime signing, and for TSA reports,
+publisher chain. Configured trust anchors retain the existing validity rules
+(PATH-011: an anchor's validity is not checked). For a timestamped signer without lifetime signing, and for TSA reports,
 `TrustReport.validation_time` is the timestamp's whole-second part; consult the
 timestamp's `fractional_seconds` for its full precision.
 
@@ -1111,7 +1111,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Area | Core boundary |
 | --- | --- |
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
-| Trust/CRLs | webpki and rustls-pki-types use `alloc` with defaults disabled. The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. |
+| Trust/CRLs | rssig's path builder, webpki (CRL reading only) and rustls-pki-types use `alloc`, the latter two with defaults disabled. The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
 | Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |

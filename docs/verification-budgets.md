@@ -18,7 +18,7 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 | `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
 | `hash_bytes` | 1 GiB of conservatively reserved digest input work |
 | `containers` | 64 containers, including the outer bundle and all verified children |
-| `path_work` | 12,800,000 reserved webpki path-building calls (64 complete search allowances) |
+| `path_work` | 12,800,000 reserved path-building calls (64 complete search allowances) |
 | `crypto_operations` | 1,024 CMS, timestamp, certificate and CRL signature primitive attempts |
 | `nesting` | Nested Authenticode depth eight (outer signature has depth zero) |
 
@@ -30,24 +30,25 @@ before decompression; four times every entry's expanded size is reserved before
 package parsing and again before each CMS integrity pass. Certificate metadata
 reserves eight times DER length before repeated decoding/report construction;
 opaque certificate metadata copies are charged separately. Candidate CA decoding
-in webpki path callbacks also consumes the shared byte allowance before parsing. Container integrity
+in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
 passes reserve four times stored input length, plus four times expanded ZIP entry
 lengths. CMS content and SignerInfo bytes are additionally charged for each signer;
-webpki's adapter charges actual signed message bytes before each primitive.
+The path builder's algorithm adapter charges actual signed message bytes before each primitive.
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 The final file SHA-256 is charged too. This bounds repeated work without treating
 these reservations as an exact allocation or instruction counter.
 
-webpki 0.103.16 has independent limits of 100 signature checks, 200,000 path-build
-calls, 250,000 name-constraint comparisons and six subordinate CAs per invocation.
-Its public API cannot accept a shared search counter. rssig reserves its full
-200,000-call allowance before each invocation, including RDP EKU retries. Thus
-at most 64 such searches (and 16,000,000 name-constraint comparisons) can occur.
-A dependency update must re-audit those constants. A per-request RustCrypto
+rssig's path builder (PATH-T029) has its own limits of 100 signature checks,
+200,000 path-build calls, 250,000 name-constraint comparisons and six
+subordinate CAs per search, the values of webpki 0.103.16 it was matched
+against (the `LIMIT-` candidate rule `path-search`, and PATH-024). They are not
+charged to a shared counter yet (LIMIT-T015): rssig reserves the full
+200,000-call allowance before each search, including RDP EKU retries. Thus
+at most 64 such searches (and 16,000,000 name-constraint comparisons) can occur. A per-request RustCrypto
 adapter charges each actual certificate/CRL signature attempt against the same
 crypto counter as CMS. An exhausted adapter records that fact and returns the
-typed budget error after webpki returns, even if webpki translates it into an
-ordinary signature/path failure or finds another path. Each counter retains the
+typed budget error after the builder returns, even if the builder translates
+it into an ordinary signature/path failure or finds another path. Each counter retains the
 first rejected charge’s original usage and requested amount, so later callbacks
 cannot alter the structured exhaustion evidence.
 
@@ -98,10 +99,11 @@ change:
   keeps the search going. (A signer extension that does not decode is rejected
   before any usage is tried, by PATH-013.)
 - **Any failure when no embedded certificate other than the signer that can be
-  on its path carries an extKeyUsage.** webpki 0.103.16 judges the requested usage
-  only in a certificate on a candidate path that carries one
-  (`KeyUsage::required_if_present`), the signer lists every usage tried, and a
-  configured anchor keeps no extensions. An embedded certificate can be on a
+  on its path carries an extKeyUsage.** rssig's path builder judges the
+  requested usage in one place only, a certificate on a candidate path that
+  carries one (`check_usage`; `usage_is_read_once` fails if it is read
+  anywhere else), the signer lists every usage tried, and a configured anchor
+  keeps no extension but its name constraints (`anchors_hold_no_usage`). An embedded certificate can be on a
   path only when its subject is the signer's issuer or another such
   certificate's; a timestamp authority's certificate beside the signer's
   usually is not, and counts only if its subject is on that chain. With none of those carrying an extKeyUsage, every usage builds the same
@@ -109,7 +111,7 @@ change:
   fails the same way and names only another `required_eku`
   (`without_a_steering_certificate_every_usage_has_the_same_result`,
   `only_a_certificate_that_can_be_on_the_path_steers_it`, which also fails when
-  the webpki version or the path checks' fields change). Which certificates
+  the builder reads the usage elsewhere or the path checks' fields change). Which certificates
   can be on a path is found at most once, after the first failure the signer
   alone does not explain and only while another usage is left to try, in time
   linear in the embedded certificates; the names it re-encodes are charged to

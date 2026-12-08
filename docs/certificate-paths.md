@@ -1,7 +1,10 @@
 # Certificate paths (PATH-T001)
 
-rssig uses the locked `rustls-webpki` 0.103.16 path builder with its RustCrypto
-signature adapter. The operating system supplies roots only. This profile is
+rssig builds paths with its own path builder (`engine/src/trust/rssig_path/`,
+PATH-T029, [path builder](path-builder.md)) and its RustCrypto signature
+adapter. The builder matches the locked `rustls-webpki` 0.103.16, which
+built paths until PATH-T029 and still runs beside it in every test build;
+where this page says webpki, the builder does the same. The operating system supplies roots only. This profile is
 shared by Authenticode, timestamp and RDP verification; the PATH-T001 fixtures
 exercise it through signed PE files with code-signing certificates. It is not
 Windows trust-policy equivalence or a complete RFC 5280 policy implementation.
@@ -68,32 +71,35 @@ interoperability evidence.
 
 ## Applicable profile and boundaries
 
-- rssig requires the leaf's requested EKU explicitly. webpki's
-  `KeyUsage::required_if_present` propagates that usage through intermediates;
+- rssig requires the leaf's requested EKU explicitly. The path builder
+  (`check_usage`, as webpki's `KeyUsage::required_if_present`) propagates
+  that usage through intermediates;
   absent CA EKU is unrestricted. rssig separately checks digitalSignature on
   the leaf and keyCertSign on the selected intermediate path, because webpki's
   TLS-oriented checks do not supply those CMS requirements. Timestamp EKU also
   has rssig's exclusive timeStamping check, and its critical check under
   `--require-critical-tsa-eku` (TSA-003).
-- webpki checks non-anchor validity, certificate signatures, BasicConstraints,
+- The path builder checks non-anchor validity, certificate signatures, BasicConstraints,
   path length and applicable name constraints. Its profile is not a general
   certificate-policy tree processor: certificatePolicies/policyMappings and
   Windows trust lists are not supported. rssig itself rejects a path
   certificate that marks critical any extension outside the six it processes
-  (PATH-006), a policy extension included, whichever extensions webpki keeps;
-  webpki 0.103.16 also rejects such an intermediate first, while it builds the
-  path.
+  (PATH-006), a policy extension included, whichever extensions the builder
+  keeps; the builder also rejects such an intermediate first, while it builds
+  the path, as webpki 0.103.16 does.
 - DNS constraints operate on DNS SANs; a publisher CN is not interpreted as a
   DNS identity, and rssig does not perform TLS hostname verification. The new
-  fixtures isolate DNS constraints at intermediates and anchors. The locked
-  webpki implementation also processes IP constraints; IP pairs, wildcard/name
+  fixtures isolate DNS constraints at intermediates and anchors. The builder
+  also processes IP constraints (PATH-022); IP pairs, wildcard/name
   encoding combinations and self-issued rollover semantics are not established
   by this corpus. Directory-name constraints are rejected; URI constraints are
   rejected when a URI SAN is present. Other unsupported name forms are rejected
   when the corresponding constrained form occurs. GeneralSubtree minimum and
-  maximum fields must be absent. These limits come from webpki's
+  maximum fields must be absent (PATH-023). These limits come from the
+  builder's `rssig_path/names.rs`, matched against webpki's
   `subject_name/mod.rs`, not a claim of complete name-constraint support.
-- Only configured roots become anchors. `anchor_from_trusted_cert` extracts
+- Only configured roots become anchors. The builder's anchor reading
+  (`Anchor::read`, as webpki's `anchor_from_trusted_cert`) extracts
   subject, public key and name constraints from a certificate already trusted
   by configuration. Anchor expiry, self-signature, BasicConstraints (including
   path length), KU and EKU are **not** checked as path-certificate rules.
@@ -106,8 +112,9 @@ interoperability evidence.
 - Paths are tried against configured anchors and supplied untrusted candidate
   certificates. The first acceptable path is reported; no universal shortest,
   newest, or strongest path preference is promised. The order-pair tests have
-  one acceptable chain. webpki prevents repeating a subject/SPKI pair within a
-  path and bounds search work; rssig's aggregate budgets additionally bound
+  one acceptable chain. The builder prevents repeating a subject/SPKI pair
+  within a path and bounds search work (PATH-024, and the `LIMIT-` candidate
+  rule `path-search`); rssig's aggregate budgets additionally bound
   path attempts and cryptographic operations. See
   [verification budgets](verification-budgets.md).
 - Revocation remains required across the selected non-anchor chain, with local

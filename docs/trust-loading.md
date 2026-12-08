@@ -31,8 +31,11 @@ Library loaders perform no filesystem or network I/O and have no CLI byte caps.
 
 ## Roots and native enumeration
 
-Every configured root must decode as an X.509 certificate and support webpki's
-`anchor_from_trusted_cert` extraction. Failure rejects the load at that root's
+Every configured root must decode as an X.509 certificate and read as an
+anchor to rssig's path builder (`Anchor::read` in
+`engine/src/trust/rssig_path/cert.rs`, PATH-011), which accepts and refuses
+the roots webpki 0.103.16's `anchor_from_trusted_cert` did before PATH-T029;
+test builds still compare the two on every root loaded. Failure rejects the load at that root's
 one-based entry position, even if another valid root would verify the file.
 Verification no longer silently filters out unsupported anchors.
 

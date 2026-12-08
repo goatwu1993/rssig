@@ -2,11 +2,11 @@
 
 rssig's own certificate path builder (PATH-T028) is
 `engine/src/trust/rssig_path/`: a `PathBuilder` behind the path seam
-(`engine/src/trust/path.rs`), beside webpki's (`webpki_path.rs`). It is not
-used in production yet. Production builds paths with webpki 0.103.16; test
-builds also run this builder on every search and fail on any difference (the
-[path differential](testing.md#path-differential)). The switch is PATH-T029
-([its detail](tasks/path-t029.md)).
+(`engine/src/trust/path.rs`). Since PATH-T029 it builds every production
+path, and root loading reads each configured root with it. webpki 0.103.16
+(`webpki_path.rs`), compiled only in test builds, runs beside it on every
+search and every root loaded, and any difference fails (the
+[path differential](testing.md#path-differential)).
 
 The differential shows the builder is webpki's twin. Whether the two are
 right is asked of two independent corpora, each run through both builders:
@@ -20,7 +20,7 @@ results PKITS gives such an application are rssig's.
 
 The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
-webpki departs from RFC 5280: the switch must change no result. Each departure
+webpki departs from RFC 5280: the switch changed no result. Each departure
 that a later task decides is marked in the code with that task's ID (PATH-T031,
 PATH-T033, PATH-T034, PATH-T036). webpki's source was consulted for its
 behaviour; the code was not adapted from it. The list of distrusted keys is
@@ -43,87 +43,92 @@ webpki's data, copied (NOTICE).
    check (`PathEvaluator::check` in `trust.rs`), which decides revocation and
    rssig's other rules. The first path the check passes is accepted.
 4. Every failure is ranked; the search keeps the first failure of the
-   highest rank, and reports it as webpki reports the error it stands for.
+   highest rank (PATH-025), and reports it as webpki reported the error it
+   stands for (PATH-026).
 
 ## Rule inventory
 
-Each rule the builder implements, the decision entry that owns it ("no entry
-yet" where none does; PATH-T029 adds those, listed in
-[its detail](tasks/path-t029.md)), and the webpki 0.103.16 source it matches.
+Each rule the builder implements, the decision entry that owns it (PATH-T029
+added PATH-016 to PATH-026 for the rules that had none), and the webpki
+0.103.16 source it was matched against.
 Every rule has a good and a bad unit test in
 `engine/src/trust/rssig_path/tests.rs`.
 
 ### Reading a certificate
 
-| Rule | Entry | webpki 0.103.16 |
+| Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| A tag is one octet (no high-tag-number form); a length is short or long form in one to four octets, shortest form, never indefinite; every defect is `BadDer` | no entry yet | `der.rs`, `read_tag_and_get_value_limited` |
-| No value is 65,535 octets or longer: a certificate holds at most 65,534 octets | no entry yet | `der.rs`, `TWO_BYTE_DER_SIZE` |
-| A certificate is SEQUENCE { tbsCertificate SEQUENCE, signatureAlgorithm SEQUENCE, signature BIT STRING with no unused bits }, with nothing after it | no entry yet | `cert.rs`, `Cert::from_input`; `signed_data.rs`, `SignedData::from_der`; `der.rs`, `bit_string_with_no_unused_bits` |
-| Only version 3 is read (`UnsupportedCertVersion`) | no entry yet (PATH-T034) | `cert.rs`, `version3` |
-| The serial number is any INTEGER | no entry yet (PATH-T034) | `cert.rs`, `lenient_certificate_serial_number` |
-| The TBSCertificate's signature algorithm equals the outer one, octet for octet | no entry yet | `cert.rs`, `Cert::from_input` (`SignatureAlgorithmMismatch`) |
-| issuer, validity, subject and subjectPublicKeyInfo are each a SEQUENCE; only `[3]` extensions may follow (issuerUniqueID and subjectUniqueID are refused) | no entry yet (PATH-T034) | `cert.rs`, `Cert::from_input` |
-| Each extension is SEQUENCE { OID, BOOLEAN DEFAULT FALSE (0x00 or 0xff), OCTET STRING }; an empty list is read | no entry yet | `x509.rs`, `Extension::from_der`; `der.rs`, `bool::from_der`, `nested_of_mut` |
+| A tag is one octet (no high-tag-number form); a length is short or long form in one to four octets, shortest form, never indefinite; a defect is `BadDer`, or `TrailingData` naming the structure read with it | [PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | `der.rs`, `read_tag_and_get_value_limited` |
+| No value is 65,535 octets or longer: a certificate's content holds at most 65,534 octets | [PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | `der.rs`, `TWO_BYTE_DER_SIZE` |
+| A certificate is SEQUENCE { tbsCertificate SEQUENCE, signatureAlgorithm SEQUENCE, signature BIT STRING with no unused bits }, with nothing after it | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input`; `signed_data.rs`, `SignedData::from_der`; `der.rs`, `bit_string_with_no_unused_bits` |
+| Only version 3 is read (`UnsupportedCertVersion`) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `version3` |
+| The serial number is any INTEGER | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `lenient_certificate_serial_number` |
+| The TBSCertificate's signature algorithm equals the outer one, octet for octet | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input` (`SignatureAlgorithmMismatch`) |
+| issuer, validity, subject and subjectPublicKeyInfo are each a SEQUENCE; only `[3]` extensions may follow (issuerUniqueID and subjectUniqueID are refused) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `Cert::from_input` |
+| Each extension is SEQUENCE { OID, BOOLEAN DEFAULT FALSE (0x00 or 0xff), OCTET STRING }; an empty list is read | [PATH-018](path.md#path-018-an-extension-is-read-with-an-explicit-false-as-not-critical) | `x509.rs`, `Extension::from_der`; `der.rs`, `bool::from_der`, `nested_of_mut` |
 | keyUsage, subjectAltName, basicConstraints, nameConstraints, cRLDistributionPoints and extKeyUsage are read; each may occur once (`ExtensionValueInvalid`) | [PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path) | `x509.rs`, `set_extension_once`; `cert.rs`, `remember_cert_extension` |
 | Each of those but keyUsage holds one SEQUENCE and nothing more | [PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path) | `cert.rs`, `remember_cert_extension` |
 | A critical extension it does not read fails a signer or a candidate issuer (certificatePolicies included: PATH-T031) | [PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected) | `x509.rs`, `remember_extension`, `Extension::unsupported` |
 | A configured root is read with its unread critical extensions ignored, for its name, key and name constraints only; one that is not version 3 is read as version 1, for its name and key, and any failure then is `BadDer` | [PATH-011](path.md#path-011-configured-anchors-are-keys) | `trust_anchor.rs`, `anchor_from_trusted_cert`, `extract_trust_anchor_from_v1_cert_der` |
-| A key on webpki's distrusted list fails the certificate or root that holds it (`CertDistrusted`) | no entry yet | `verify_cert.rs`, `DISTRUSTED_SPKIS`, `build_chain_inner` |
+| A key on webpki's distrusted list fails the certificate or root that holds it (`CertDistrusted`) | [PATH-019](path.md#path-019-a-distrusted-key-fails-the-path) | `verify_cert.rs`, `DISTRUSTED_SPKIS`, `build_chain_inner` |
 
 ### Each certificate
 
-| Rule | Entry | webpki 0.103.16 |
+| Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
 | Valid at the time: notBefore <= time <= notAfter, whole seconds, both ends included; notBefore after notAfter is `InvalidCertValidity` | [TIME-006](time.md#time-006-an-untimestamped-signer-is-validated-at-the-validation-time-inclusive-at-whole-seconds) | `verify_cert.rs`, `check_validity` |
-| A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ`, no fraction or offset, not before 1970 | no entry yet | `time.rs`, `UnixTime::from_der` |
+| A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ`, no fraction or offset, not before 1970 | [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-from-1970) (PATH-T041) | `time.rs`, `UnixTime::from_der` |
 | The signer is not a CA; an issuer has basicConstraints with cA | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-ca-cannot-sign) | `verify_cert.rs`, `check_basic_constraints` |
 | An issuer's pathLenConstraint bounds the issuers below it, the signer's own issuer not counted; a self-issued issuer counts (PATH-T036) | [PATH-004](path.md#path-004-path-length-constraints-are-enforced) | `verify_cert.rs`, `check_basic_constraints`, `build_chain_inner` (`sub_ca_count`) |
 | A certificate with extKeyUsage must list the usage (absent, any usage passes); an empty one fails | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-explicitly) (the signer's own is judged before any search) | `verify_cert.rs`, `check_eku`, `KeyUsage::required_if_present` |
 
 ### The search
 
-| Rule | Entry | webpki 0.103.16 |
+| Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
 | A root or candidate is an issuer when its subject equals the certificate's issuer, octet for octet | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name) | `verify_cert.rs`, `build_chain_inner` (`public_values_eq`) |
 | Roots first, in configuration order, then candidates, in the order given, depth-first | [PATH-009](path.md#path-009-a-rejected-candidate-issuer-does-not-stop-path-building), [PATH-010](path.md#path-010-cross-signed-paths-lead-to-the-configured-root) | `verify_cert.rs`, `build_chain_inner` |
 | A candidate with the name and key of a certificate already on the path is not followed | [PATH-001](path.md#path-001-trust-comes-only-from-a-configured-root) | `verify_cert.rs`, `build_chain_inner` |
 | Signatures are checked when a root completes the path, from the root down; the first algorithm whose identifier is the certificate's and whose key algorithm is the issuer key's decides | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name) | `verify_cert.rs`, `check_signed_chain`; `signed_data.rs`, `verify_signed_data` |
-| An algorithm no supported one has is `UnsupportedSignatureAlgorithmContext`; one for another key type `UnsupportedSignatureAlgorithmForPublicKeyContext` (the last tried); a key that does not read fails as it reads | no entry yet | `signed_data.rs`, `verify_signed_data`, `verify_signature` |
+| An algorithm no supported one has is `UnsupportedSignatureAlgorithmContext`; one for another key type `UnsupportedSignatureAlgorithmForPublicKeyContext` (the last tried); a key that does not read fails as it reads | [PATH-021](path.md#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | `signed_data.rs`, `verify_signed_data`, `verify_signature` |
 | Each path is offered to rssig's check; a rejection rejects that path only | [PATH-009](path.md#path-009-a-rejected-candidate-issuer-does-not-stop-path-building) | `verify_cert.rs`, `build_chain_inner` (`verify_path`) |
-| The accepted anchor stands for every configured root with its name, key and name constraints | [PATH-012](path.md#path-012-the-reported-anchor-is-the-one-whose-constraints-accepted-the-path) | (the seam: `same_anchor` in `webpki_path.rs`) |
+| The accepted anchor stands for every configured root with its name, key and name constraints (`anchor_roots` in `rssig_path/mod.rs`) | [PATH-012](path.md#path-012-the-reported-anchor-is-the-one-whose-constraints-accepted-the-path) | (the seam's webpki adapter, test-only: `same_anchor` in `webpki_path.rs`) |
 
 ### Name constraints
 
-| Rule | Entry | webpki 0.103.16 |
+| Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
 | A root's constraints apply to every certificate on the path; an issuer's to those below it; a self-issued one is not exempt (PATH-T036) | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `verify_cert.rs`, `check_signed_chain_name_constraints` |
 | Each subjectAltName name, then the subject as a directoryName, is checked against the permitted then the excluded subtrees; octets after the subtrees fail only once every name passes; an empty subtree list is no constraint (PATH-T033) | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `subject_name/mod.rs`, `check_name_constraints`, `check_presented_id_conforms_to_constraints` |
 | A dNSName is within a constraint that is a suffix on a label boundary, or with a leading period anything below it; an empty constraint matches all; a wildcard name matches an excluded subtree by its first label; a malformed name or constraint fails | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `dns_name.rs`, `presented_id_matches_reference_id`, `is_valid_dns_id` |
-| An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | no entry yet | `ip_address.rs`, `presented_id_matches_constraint` |
-| A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form (PATH-T036) | no entry yet | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
-| A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | no entry yet (PATH-T033) | `subject_name/mod.rs`, `general_subtree` |
+| An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `ip_address.rs`, `presented_id_matches_constraint` |
+| A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form (PATH-T036) | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
+| A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-subtree-with-a-minimum-or-maximum-fails-the-path) (PATH-T033) | `subject_name/mod.rs`, `general_subtree` |
 
 ### Limits
 
-Named constants in `engine/src/trust/rssig_path/mod.rs`. Making them the
-caller's comes with the switch (PATH-T029's detail, beside LIMIT-T013, which
-pins what one search offers rssig's check), not in this builder.
+Named constants in `engine/src/trust/rssig_path/mod.rs`, with the values
+the builder was matched against. The three that end a search are the
+`LIMIT-` candidate rule `path-search` ([limit decisions](limit.md)); the depth
+is PATH-024. They are the builder's own, not the caller's: charging them to
+the verification budget (LIMIT-T002's `Budget`) changes when a search stops,
+which can move a result, so it is its own task (LIMIT-T015), beside
+LIMIT-T013, which pins what one search offers rssig's check.
 
-| Limit | Value | Effect | webpki 0.103.16 |
+| Limit | Value | Effect | Matched against webpki 0.103.16 |
 | --- | --- | --- | --- |
 | `MAX_SIGNATURE_CHECKS` | 100 | ends the search | `verify_cert.rs`, `Budget::default` (`signatures`) |
 | `MAX_PATH_BUILD_CALLS` | 200,000 | ends the search; also `SEARCH_WORK` | `verify_cert.rs`, `Budget::default` (`build_chain_calls`) |
 | `MAX_NAME_CONSTRAINT_COMPARISONS` | 250,000 | ends the search | `verify_cert.rs`, `Budget::default` (`name_constraint_comparisons`) |
-| `MAX_INTERMEDIATES` | 6 | rejects the candidate (rank 61) | `verify_cert.rs`, `MAX_SUB_CA_COUNT` |
+| `MAX_INTERMEDIATES` | 6 | rejects the candidate (rank 61), PATH-024 | `verify_cert.rs`, `MAX_SUB_CA_COUNT` |
 
 Each is `Decisive::SearchLimit` when it decides.
 
 ### Ranking and reports
 
-| Rule | Entry | webpki 0.103.16 |
+| Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| Every failure has webpki's rank; the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | no entry yet | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
-| A rejection by rssig's check ranks as `webpki_path.rs` ranks it (`ranked`); one ranked as the final failure is the decisive rejection | no entry yet | (the seam: `ranked` and `failure` in `webpki_path.rs`) |
-| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for | no entry yet | `trust/error.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
-| A report names an OID's arcs as webpki prints them (each continuation octet shifts eight bits) | no entry yet | `verify_cert.rs`, `OidDecoder` |
+| Every failure has webpki's rank; the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
+| A rejection by rssig's check ranks as the failure it stands for (`ranked` and `failure` in `rssig_path/mod.rs`); one ranked as the final failure is the decisive rejection | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | (the seam's webpki adapter, test-only: `ranked` and `failure` in `webpki_path.rs`) |
+| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/error.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
+| A report names an OID's arcs as webpki prints them (each continuation octet shifts eight bits) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `verify_cert.rs`, `OidDecoder` |

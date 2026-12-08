@@ -360,6 +360,8 @@ fn an_accepted_path_with_a_critical_policy_extension_fails_the_gate() {
             rejected: 0,
             skipped: 0,
             signers: 3,
+            anchors: 3,
+            roots: 1,
         },
         problem: None,
         row,
@@ -702,7 +704,7 @@ fn a_verdict_is_judged_against_the_expected_result_and_its_reason() {
 #[test]
 fn a_panic_is_never_a_verdict() {
     let difference = Verdict::Panic(format!(
-        "{DIFFERENCE}: rssig's builder differs from webpki: it accepts, webpki fails"
+        "{DIFFERENCE}: webpki differs from rssig's builder: it accepts, rssig's builder fails"
     ));
     let other = Verdict::Panic("index out of bounds".into());
     let accept = Verdict::Accept;
@@ -754,6 +756,9 @@ fn the_builders_error_is_read_from_the_messages_the_engine_writes() {
     let [search, signer] = BUILDER_MESSAGES;
     let source = read("engine/src/trust/error.rs");
     assert!(source.contains(&format!("format!(\"{search}{{error:?}}\")")));
+    // The builder production uses (PATH-T029) writes its own.
+    let source = read("engine/src/trust/rssig_path/error.rs");
+    assert!(source.contains(&format!("format!(\"{search}{{self:?}}\")")));
     for file in [
         "engine/src/trust/webpki_path.rs",
         "engine/src/trust/rssig_path/mod.rs",
@@ -774,6 +779,8 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         rejected,
         skipped: 0,
         signers: 1,
+        anchors: 1,
+        roots: 1,
     };
     let sum = |layers: [(&Verdict, Compared); 3]| {
         let mut total = Compared::default();
@@ -1319,6 +1326,16 @@ fn a_run_asks_every_layer_and_writes_its_report() {
         "| Problems (each fails the run) | 0 |",
     ] {
         assert!(summary.contains(text), "{text}\n{summary}");
+    }
+    // PATH-T029: the root sets and the roots loaded were compared too.
+    for row in ["| Root sets compared | ", "| Roots compared as loaded | "] {
+        let count: usize = summary
+            .lines()
+            .find_map(|line| line.strip_prefix(row)?.strip_suffix(" |"))
+            .unwrap_or_else(|| panic!("{row}\n{summary}"))
+            .parse()
+            .unwrap();
+        assert!(count > 0, "{row}{count}");
     }
     // Without the unread row the run passes, and without the list's line
     // it fails on the triage.

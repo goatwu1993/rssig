@@ -13,8 +13,9 @@ never compile or run them. `fuzz/` has its own `[workspace]` and lockfile.
 
 Every target asserts the same thing: **any byte string returns a value or a
 typed error.** With the test-only `path-differential` feature, which the
-`fuzz/` crate enables, every path search a target makes also runs rssig's own
-path builder beside webpki and panics on any difference (PATH-T028,
+`fuzz/` crate enables, every path search a target makes with rssig's own
+path builder, and every root it loads, also runs webpki beside it and panics
+on any difference (PATH-T028, PATH-T029,
 [path differential](testing.md#path-differential)), so a difference is a
 finding too. A panic, an arithmetic or slice-bounds abort, a hang beyond the
 per-input timeout, or memory growth beyond the limit is a bug. The targets do

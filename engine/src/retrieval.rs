@@ -1400,7 +1400,8 @@ fn retrieve_capped(
             // is final: asking about every selected certificate would ask
             // about covered ones.
             let targets = match uncovered(unknown) {
-                // webpki rejected the path rssig's own evaluation accepted:
+                // the path builder rejected the path rssig's own evaluation
+                // accepted:
                 // every certificate on it had a usable CRL, so no source can
                 // help, and asking about covered certificates is refused.
                 // Unit-tested only: no fixture makes the two disagree.

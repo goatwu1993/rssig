@@ -29,7 +29,7 @@ Windows-equivalent.
 | [Parser bounds audit](parser-bounds.md), [verification budgets](verification-budgets.md), [host limits](host-limits.md) | Structural arithmetic, aggregate work and host input are bounded, with tests at the bounds. | The parser audit "does not establish exhaustive input safety". |
 | Revocation cross-check (`engine/src/trust/crosscheck.rs`, CRL-T011) | In test builds, webpki's own revocation check re-runs on each accepted path with the CRLs rssig chose and panics if the two disagree. | Test-only. It cannot judge which CRL rssig chose. |
 | [x509-limbo harness](limbo.md) (TEST-T028) | `make limbo` runs every case of the [x509-limbo](https://github.com/C2SP/x509-limbo) corpus, at a pinned commit and digest, through rssig's path validation and plain webpki ([how to run it](testing.md#x509-limbo-harness)). The run of 2026-12-02 judged 6,964 of 9,807 cases for rssig: 56 fail-open, none of them a case webpki rejects, and 14 fail-closed; each is classified in the [triage](limbo.md#triage-of-2026-12-02), and the candidate bugs are tasks. An earlier one-off run (2026-11-29) found that rssig used a CRL marking its cRLNumber critical (`crl::crlnumber-critical`), fixed as [CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable) (CRL-T063). | In CI it fails on a panic, a case it cannot read, a disagreement with its triaged list (a new acceptance, a stale line, a listed case webpki stops accepting), or a run that accepted a case without comparing an accepted search in the path differential, on the pull requests that touch the engine or the harness and weekly; the triaged cases themselves are accepted, and the corpus is not committed. It asks rssig for a path only, with serverAuth or clientAuth usage, no signature, timestamp or file format, and no peer name, so a name-only case is not judged, though each one outside `bettertls` is triaged ([what rssig is asked](limbo.md#what-rssig-is-asked)). |
-| Path differential (`engine/src/trust/differential.rs`, PATH-T028) | In every test build, the limbo run and every fuzz target, rssig's own path builder (`engine/src/trust/rssig_path/`) runs beside webpki on each search, with the verdicts rssig's check gave webpki replayed to it, and panics on any difference in reading, candidates offered or result. On 2026-12-03: 927 accepted and 339 rejected searches over `tests/cases.json`, 3,820 and 5,454 over x509-limbo, 285 and 451 over NIST PKITS, none differing. | Test-only, and against webpki only: it shows the builder is webpki's twin, not that either is right; x509-limbo and NIST PKITS say where both are wrong. A search during which the caller's budget refused a charge is not compared. |
+| Path differential (`engine/src/trust/differential.rs`, PATH-T028) | In every test build, the limbo run and every fuzz target, webpki runs beside rssig's own path builder (`engine/src/trust/rssig_path/`), the one production uses since PATH-T029, on each search and each root loaded, with the verdicts rssig's check gave rssig's builder replayed to it, and panics on any difference in reading, candidates offered, result, or the signature checks and hashed octets each builder charged itself. On 2026-12-08, with rssig's builder authoritative (PR #169): 927 accepted and 339 rejected searches over `tests/cases.json`, 3,820 and 5,454 over x509-limbo, 285 and 451 over NIST PKITS, the same counts as webpki-authoritative runs of 2026-12-03, none differing; and 1,141 and 9,812 roots compared as loaded over the cases and x509-limbo. | Test-only, and against webpki only: it shows the builder is webpki's twin, not that either is right; x509-limbo and NIST PKITS say where both are wrong. A search during which the caller's budget refused a charge is not compared. |
 | [NIST PKITS harness](pkits.md) (PATH-T038) | `make pkits` runs every test of NIST's path validation suite (the RSA 2048 and SHA-256 edition, 249 rows, each file pinned by digest) through rssig's own path builder and webpki on the files as given, and through rssig's trust step with the test's CRLs ([how to run it](testing.md#nist-pkits-harness)). Each row is judged against the result PKITS gives an application that, like rssig, processes no policy extension, delta CRL, name constraint of the directoryName, rfc822Name or URI form, or distribution point or CRL form beyond a URI-named point of a complete CRL, or, where neither PKITS nor a requirement it tests settles the result for rssig (4.15.2 to 4.15.10, which PKITS calls relevant only to an application that processes delta CRLs), against the harness's own reading. The run of 2026-12-08 judged 233 rows against PKITS's results: rssig agrees with PKITS on 195, for the reason PKITS names; none is fail-open; 23 are fail-closed; 15 are rejected for another reason than PKITS names. The two builders differ on none of the 249. Each disagreement is in the [triage](pkits.md#triage-of-2026-12-08) with its decision entry or task. | Run on demand, not in CI. NIST's site is not reachable from where it was built: the expected results were transcribed from BoringSSL's table of the suite and checked against a vendored copy of NIST's PDF (version 1.0.1) and Bouncy Castle's tests, and the test data comes from two vendored copies that agree, not from NIST's archive ([sources](pkits.md#sources)). The trust step is asked without the signer's extended-key-usage requirement, which PKITS certificates cannot meet. 103 of the agreeing rows agree only because rssig lacks a capability and rejects or ignores what it cannot process, as PKITS requires (in 4.14, only with a rejection that the missing capability produces): they are no evidence for policy processing, name constraints beyond DNS, distribution points, indirect CRLs or delta CRLs. PKITS gives no result for 4.15.2 to 4.15.10 without delta CRLs; the harness judges those 9 rows against its own reading, as regression expectations counted apart from PKITS's totals (6 agree, 2 fail-closed, 1 other reason). The 7 items of 4.8 that set initial-explicit-policy are not judged. |
 | [certval comparison](tasks/path-t026.md#6-measured-comparison) (PATH-T026) | rssig's own fixtures run through a second pure-Rust RFC 5280 validator: it accepted 24 cases rssig rejects and rejected some rssig accepts, each difference explained in that record. | A comparison on rssig's own fixtures, not an independent corpus, and certval is itself a release candidate. |
 
@@ -73,21 +73,24 @@ service, and the code that decides trust before the code that feeds it.
 A repository check fails when a path or name cited here in code type no
 longer exists; links are not checked yet (DOC-T018).
 
-1. **Certificate path building and the webpki adapter.**
+1. **Certificate path building.**
    `engine/src/trust.rs` (rssig's path check, `PathEvaluator`, and
    `path_error`, which ranks the results), the path-building seam
-   `engine/src/trust/path.rs` (PATH-T027) and the builder production uses,
-   `engine/src/trust/webpki_path.rs`, `engine/src/trust/names.rs`,
-   `engine/src/trust/error.rs`, and `engine/src/crypto.rs`, the RustCrypto
-   signature adapter webpki uses. rssig's own builder,
-   `engine/src/trust/rssig_path/mod.rs` (PATH-T028), is behind the same seam
-   and runs only in test builds, beside webpki
-   (`engine/src/trust/differential.rs`), until the switch (PATH-T029); its
-   rules are in [path-builder.md](path-builder.md). Check that a path ends only at a
+   `engine/src/trust/path.rs` (PATH-T027) and the builder production uses
+   since PATH-T029, rssig's own `engine/src/trust/rssig_path/` (PATH-T028:
+   its reader, certificate and anchor reading, name constraints, distrusted
+   keys, ranking and reports; rules in [path-builder.md](path-builder.md)),
+   root loading `engine/src/trust/loading.rs`, which reads each root with that
+   builder, `engine/src/trust/names.rs`, and `engine/src/crypto.rs`, the
+   RustCrypto signature adapter the builder uses. webpki's builder
+   (`engine/src/trust/webpki_path.rs`) runs only in test builds, beside it
+   (`engine/src/trust/differential.rs`). Check that a path ends only at a
    configured root, that embedded certificates are only candidates, the EKU
    and key-usage checks for signers and timestamp signers, the
-   extension-defect checks webpki does not make (PATH-013, PATH-014), and how
-   webpki's errors are mapped and ranked. Rules: [path.md](path.md),
+   extension-defect checks the builder does not make (PATH-013, PATH-014),
+   that the builder reads untrusted DER within its bounds (PATH-016 to
+   PATH-018), and how its failures are ranked and reported (PATH-025,
+   PATH-026). Rules: [path.md](path.md),
    [certificate-paths.md](certificate-paths.md).
 2. **CMS and Authenticode binding.** `engine/src/cms.rs`,
    `engine/src/parse/cms.rs`, `engine/src/parse/signer.rs`,

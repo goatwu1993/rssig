@@ -1,12 +1,13 @@
 //! The failures of rssig's path builder, typed, with the rank that decides
 //! which one a search keeps and the report each gives.
 //!
-//! Until the switch (PATH-T029) each failure must be reported exactly as
-//! webpki 0.103.16 reports the failure it stands for, so that the switch
-//! changes no result: the same name in the message (`Debug`, which reads as
-//! webpki's error does), the same code, stage and details as `webpki_error`
-//! (`trust/error.rs`) gives, and the same rank (webpki `error.rs`, `rank`).
-//! The reports are not improved here; that is later work.
+//! Each failure is reported exactly as webpki 0.103.16 reported the failure
+//! it stands for before the switch (PATH-T029), so that the switch changed
+//! no result: the same name in the message (`Debug`, which reads as webpki's
+//! error does), the same code, stage and details as `webpki_error`
+//! (`trust/error.rs`) gives (PATH-026), and the same rank (webpki
+//! `error.rs`, `rank`; PATH-025). The reports are not improved here; that is
+//! later work.
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use alloc::{format, vec::Vec};
 use core::fmt;

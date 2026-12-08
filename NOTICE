@@ -58,13 +58,17 @@ Licensed under the ISC licence:
   ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
   OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-  - rustls-webpki 0.103.16 is a dependency of the engine. Its source was
-    also consulted as a read-only reference for the behaviour of rssig's own
-    path builder (engine/src/trust/rssig_path/), which is written
-    independently.
+  - rustls-webpki 0.103.16 is a dependency of the engine, which uses it in
+    production only to read CRLs (engine/src/trust/webpki_crl.rs); rssig's
+    adapter to its path builder (engine/src/trust/webpki_path.rs) is
+    compiled only into test builds. Its source was also consulted
+    as a read-only reference for the behaviour of rssig's own path builder
+    (engine/src/trust/rssig_path/), which is written independently and
+    builds every path.
   - engine/src/trust/rssig_path/distrusted.rs holds the eight distrusted
     subject public keys of rustls-webpki 0.103.16
-    (src/data/distrusted/*.spki.der), copied as data.
+    (src/data/distrusted/*.spki.der), copied as data and compiled into every
+    build of the engine that verifies (feature verify-core).
 
 IETF RFCs (https://www.rfc-editor.org)
 Copyright (c) IETF Trust and the persons identified as the document authors

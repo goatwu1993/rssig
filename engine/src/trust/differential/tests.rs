@@ -1,8 +1,8 @@
-//! Tests of the path differential itself (PATH-T028): it panics on each kind
-//! of difference a builder could have from webpki, it compares every search
-//! but one during which the caller's budget refused a charge, and nothing
-//! else skips one. Each
-//! planted builder is rssig's, changed in one way.
+//! Tests of the path differential itself (PATH-T028, reversed by
+//! PATH-T029): it panics on each kind of difference the second builder could
+//! have from rssig's, the one production uses, it compares every search but
+//! one during which the caller's budget refused a charge, and nothing else
+//! skips one. Each planted builder is webpki, changed in one way.
 use super::*;
 use crate::trust::path::Decisive;
 use crate::trust::rssig_path::tests::forge::{self, Cert as Forged, NOW};
@@ -48,14 +48,14 @@ fn expired_issuer() -> Inputs {
     inputs(&leaf, &[&ca])
 }
 
-/// Search `inputs` with webpki, rssig's check giving `verdict(i)` to the
-/// i-th candidate, then compare `B` with it under `budget`; the panic
-/// message, if the differential panicked.
-fn compare<B: PathBuilder>(
+/// Search `inputs` with rssig's builder, rssig's check giving `verdict(i)`
+/// to the i-th candidate, then compare `B` with it under `budget`: the panic
+/// message, if the differential panicked, and what it compared, if not.
+fn compared<B: PathBuilder>(
     inputs: &Inputs,
     verdict: &dyn Fn(usize) -> Result<(), PathRejection>,
     budget: &Budget,
-) -> Option<String> {
+) -> (Option<String>, Option<Compared>) {
     let signer = CertificateDer::from(inputs.signer.as_slice());
     let roots: Vec<CertificateDer<'static>> = inputs
         .roots
@@ -76,19 +76,41 @@ fn compare<B: PathBuilder>(
     };
     let recording = Recording::new(budget);
     let offered = Cell::new(0);
-    let webpki = Webpki::search(
-        &Webpki::signer(&signer).unwrap(),
-        &Webpki::anchors(&roots).unwrap(),
+    let first = Rssig::search(
+        &Rssig::signer(&signer).unwrap(),
+        &Rssig::anchors(&roots).unwrap(),
         &request,
         &|candidate| {
             let at = offered.get();
             offered.set(at + 1);
-            recording.record(candidate, verdict(at))
+            recording.checked(candidate, || verdict(at))
         },
     );
-    panic_of(|| {
-        compare_search::<B>(&signer, &roots, &request, recording, &webpki);
-    })
+    let compared = Cell::new(None);
+    let message = panic_of(|| {
+        compared.set(Some(compare_search::<B>(
+            &signer, &roots, &request, recording, &first,
+        )));
+    });
+    (message, compared.get())
+}
+
+/// [`compared`]'s panic message, if the differential panicked.
+fn compare<B: PathBuilder>(
+    inputs: &Inputs,
+    verdict: &dyn Fn(usize) -> Result<(), PathRejection>,
+    budget: &Budget,
+) -> Option<String> {
+    compared::<B>(inputs, verdict, budget).0
+}
+
+/// The comparisons counted so far: this thread's with `std`, so that tests
+/// running beside it do not move them; without it, the process's.
+fn mine() -> Counts {
+    #[cfg(feature = "std")]
+    return thread_counts();
+    #[cfg(not(feature = "std"))]
+    counts()
 }
 
 /// The message `f` panicked with, if it did.
@@ -111,21 +133,21 @@ fn assert_difference(message: Option<String>, what: &str) {
     assert!(message.contains(what), "{message}");
 }
 
-/// Declare a builder that is rssig's but for `search`.
+/// Declare a builder that is webpki but for `search`.
 macro_rules! planted {
     ($name:ident, |$signer:ident, $anchors:ident, $request:ident, $check:ident| $search:expr) => {
         struct $name;
         impl PathBuilder for $name {
-            type Signer<'a> = <Rssig as PathBuilder>::Signer<'a>;
-            type Anchors<'a> = <Rssig as PathBuilder>::Anchors<'a>;
-            const SEARCH_WORK: usize = Rssig::SEARCH_WORK;
+            type Signer<'a> = <Webpki as PathBuilder>::Signer<'a>;
+            type Anchors<'a> = <Webpki as PathBuilder>::Anchors<'a>;
+            const SEARCH_WORK: usize = Webpki::SEARCH_WORK;
             fn signer<'a>(der: &'a CertificateDer<'a>) -> anyhow::Result<Self::Signer<'a>> {
-                Rssig::signer(der)
+                Webpki::signer(der)
             }
             fn anchors<'a>(
                 roots: &'a [CertificateDer<'static>],
             ) -> anyhow::Result<Self::Anchors<'a>> {
-                Rssig::anchors(roots)
+                Webpki::anchors(roots)
             }
             fn search(
                 $signer: &Self::Signer<'_>,
@@ -139,6 +161,25 @@ macro_rules! planted {
     };
 }
 
+// Charges one signature check more than webpki's search, and otherwise is
+// webpki.
+planted!(ChargesMore, |signer, anchors, request, check| {
+    request.budget.crypto.charge(1).unwrap();
+    Webpki::search(signer, anchors, request, check)
+});
+
+// Fails where webpki would accept, and charges one signature check more.
+planted!(FailsAndChargesMore, |signer, anchors, request, check| {
+    request.budget.crypto.charge(1).unwrap();
+    Webpki::search(signer, anchors, request, check).and_then(|_| {
+        Err(Box::new(SearchFailure {
+            rejections: Vec::new(),
+            decisive: Decisive::UnknownIssuer,
+            report: PathError::UnknownIssuer.report(),
+        }))
+    })
+});
+
 // Offers the candidates in reverse order.
 planted!(Reordered, |signer, anchors, request, check| {
     let mut reversed = request.candidates.to_vec();
@@ -147,7 +188,7 @@ planted!(Reordered, |signer, anchors, request, check| {
         candidates: &reversed,
         ..*request
     };
-    Rssig::search(signer, anchors, &request, check)
+    Webpki::search(signer, anchors, &request, check)
 });
 
 // Judges validity 120 seconds early: it accepts an issuer that expired 100
@@ -157,12 +198,12 @@ planted!(AcceptsExpired, |signer, anchors, request, check| {
         time: request.time - 120,
         ..*request
     };
-    Rssig::search(signer, anchors, &request, check)
+    Webpki::search(signer, anchors, &request, check)
 });
 
 // Reports another decisive failure.
 planted!(OtherDecisive, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, check).map_err(|mut failure| {
+    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
         failure.decisive = match failure.decisive {
             Decisive::Builder => Decisive::UnknownIssuer,
             _ => Decisive::Builder,
@@ -173,7 +214,7 @@ planted!(OtherDecisive, |signer, anchors, request, check| {
 
 // Reports another message.
 planted!(OtherReport, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, check).map_err(|mut failure| {
+    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
         failure.report.message.push_str(" (planted)");
         failure
     })
@@ -181,7 +222,7 @@ planted!(OtherReport, |signer, anchors, request, check| {
 
 // Keeps the rejections in another order.
 planted!(OtherRejections, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, check).map_err(|mut failure| {
+    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
         failure.rejections.reverse();
         failure
     })
@@ -189,15 +230,15 @@ planted!(OtherRejections, |signer, anchors, request, check| {
 
 // Stops after the first candidate, accepting it whatever rssig's check said.
 planted!(StopsEarly, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, &|candidate| {
+    Webpki::search(signer, anchors, request, &|candidate| {
         let _ = check(candidate);
         Ok(())
     })
 });
 
-// Fails where rssig's would accept.
+// Fails where webpki would accept.
 planted!(FailsInstead, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, check).and_then(|_| {
+    Webpki::search(signer, anchors, request, check).and_then(|_| {
         Err(Box::new(SearchFailure {
             rejections: Vec::new(),
             decisive: Decisive::UnknownIssuer,
@@ -206,9 +247,9 @@ planted!(FailsInstead, |signer, anchors, request, check| {
     })
 });
 
-// Accepts where rssig's would fail, after offering the same candidates.
+// Accepts where webpki would fail, after offering the same candidates.
 planted!(AcceptsInstead, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, check).or_else(|_| {
+    Webpki::search(signer, anchors, request, check).or_else(|_| {
         Ok(AcceptedPath {
             intermediates: Vec::new(),
             anchor_roots: vec![0],
@@ -218,7 +259,7 @@ planted!(AcceptsInstead, |signer, anchors, request, check| {
 
 // Accepts the same path as standing for other roots.
 planted!(OtherRoots, |signer, anchors, request, check| {
-    Rssig::search(signer, anchors, request, check).map(|mut path| {
+    Webpki::search(signer, anchors, request, check).map(|mut path| {
         path.anchor_roots.push(7);
         path
     })
@@ -229,28 +270,28 @@ fn a_builder_that_ends_otherwise_differs() {
     let budget = Budget::default();
     assert_difference(
         compare::<FailsInstead>(&two_paths(), &|_| Ok(()), &budget),
-        "it fails (certificate chain validation failed: UnknownIssuer), webpki accepts",
+        "it fails (certificate chain validation failed: UnknownIssuer), rssig's builder accepts",
     );
     assert_difference(
         compare::<AcceptsInstead>(&expired_issuer(), &|_| Ok(()), &budget),
-        "it accepts intermediates [], anchor roots [0], webpki fails",
+        "it accepts intermediates [], anchor roots [0], rssig's builder fails",
     );
     assert_difference(
         compare::<OtherRoots>(&two_paths(), &|_| Ok(()), &budget),
-        "anchor roots [0, 7], webpki accepts",
+        "anchor roots [0, 7], rssig's builder accepts",
     );
 }
 
 #[test]
-fn rssigs_builder_agrees_where_each_planted_one_differs() {
+fn webpki_agrees_where_each_planted_one_differs() {
     let budget = Budget::default();
-    assert_eq!(compare::<Rssig>(&two_paths(), &|_| Ok(()), &budget), None);
+    assert_eq!(compare::<Webpki>(&two_paths(), &|_| Ok(()), &budget), None);
     assert_eq!(
-        compare::<Rssig>(&two_paths(), &|_| Err(PathRejection::Revoked), &budget),
+        compare::<Webpki>(&two_paths(), &|_| Err(PathRejection::Revoked), &budget),
         None
     );
     assert_eq!(
-        compare::<Rssig>(&expired_issuer(), &|_| Ok(()), &budget),
+        compare::<Webpki>(&expired_issuer(), &|_| Ok(()), &budget),
         None
     );
 }
@@ -270,11 +311,11 @@ fn a_builder_that_offers_candidates_in_another_order_differs() {
 
 #[test]
 fn a_builder_that_accepts_an_expired_intermediate_differs() {
-    // webpki offers nothing (the issuer expired), the planted builder
-    // offers the path and accepts it.
+    // rssig's builder offers nothing (the issuer expired), the planted
+    // builder offers the path and accepts it.
     assert_difference(
         compare::<AcceptsExpired>(&expired_issuer(), &|_| Ok(()), &Budget::default()),
-        "where webpki offered only 0",
+        "where rssig's builder offered only 0",
     );
 }
 
@@ -282,7 +323,7 @@ fn a_builder_that_accepts_an_expired_intermediate_differs() {
 fn a_builder_that_reports_another_decisive_failure_differs() {
     assert_difference(
         compare::<OtherDecisive>(&expired_issuer(), &|_| Ok(()), &Budget::default()),
-        "its decisive failure is UnknownIssuer, webpki's is Builder",
+        "its decisive failure is UnknownIssuer, rssig's builder's is Builder",
     );
 }
 
@@ -312,7 +353,7 @@ fn a_builder_that_keeps_the_rejections_otherwise_differs() {
 #[test]
 fn a_builder_that_offers_fewer_candidates_or_accepts_otherwise_differs() {
     // rssig's check rejects the first path, which the planted builder
-    // accepts: it offers one candidate where webpki offered two.
+    // accepts: it offers one candidate where rssig's builder offered two.
     let verdict = |at: usize| {
         if at == 0 {
             Err(PathRejection::Revoked)
@@ -322,7 +363,7 @@ fn a_builder_that_offers_fewer_candidates_or_accepts_otherwise_differs() {
     };
     assert_difference(
         compare::<StopsEarly>(&two_paths(), &verdict, &Budget::default()),
-        "it offers 1 candidate(s), webpki offered 2",
+        "it offers 1 candidate(s), rssig's builder offered 2",
     );
 }
 
@@ -352,26 +393,51 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
     let signer = CertificateDer::from(inputs.signer.as_slice());
     let roots = [CertificateDer::from(inputs.roots[0].clone())];
     assert_eq!(
-        panic_of(|| compare_signer::<Rssig, _>(&signer, &Webpki::signer(&signer))),
+        panic_of(|| compare_signer::<Webpki, _>(&signer, &Rssig::signer(&signer))),
         None
     );
     assert_difference(
-        panic_of(|| compare_signer::<Strict, _>(&signer, &Webpki::signer(&signer))),
+        panic_of(|| compare_signer::<Strict, _>(&signer, &Rssig::signer(&signer))),
         "reading the signer",
     );
     assert_difference(
-        panic_of(|| compare_anchors::<Strict, _>(&roots, &Webpki::anchors(&roots))),
+        panic_of(|| compare_anchors::<Strict, _>(&roots, &Rssig::anchors(&roots))),
         "reading the anchors",
     );
     // Both failing with other text differs too.
     let junk = CertificateDer::from(&[0x05, 0x00][..]);
     assert_eq!(
-        panic_of(|| compare_signer::<Rssig, _>(&junk, &Webpki::signer(&junk))),
+        panic_of(|| compare_signer::<Webpki, _>(&junk, &Rssig::signer(&junk))),
         None
     );
     assert_difference(
-        panic_of(|| compare_signer::<Strict, _>(&junk, &Webpki::signer(&junk))),
-        "rssig Err(refused)",
+        panic_of(|| compare_signer::<Strict, _>(&junk, &Rssig::signer(&junk))),
+        "webpki Err(refused)",
+    );
+    // A root being loaded: read alike, refused alike, or a difference.
+    let read = crate::trust::rssig_path::read_anchor;
+    let root = inputs.roots[0].as_slice();
+    assert_eq!(
+        panic_of(|| compare_root::<Webpki, _, _>(root, &read(root))),
+        None
+    );
+    assert_eq!(
+        panic_of(|| compare_root::<Webpki, _, _>(&[0x05, 0x00], &read(&[0x05, 0x00]))),
+        None
+    );
+    assert_difference(
+        panic_of(|| compare_root::<Strict, _, _>(root, &read(root))),
+        "reading the root being loaded",
+    );
+    // Refused with another error than webpki's.
+    assert_difference(
+        panic_of(|| compare_root::<Webpki, (), _>(&[0x05, 0x00], &Err(PathError::BadDerTime))),
+        "rssig Err(BadDerTime), webpki Err(",
+    );
+    // Refused where webpki reads it.
+    assert_difference(
+        panic_of(|| compare_root::<Webpki, (), _>(root, &Err(PathError::BadDer))),
+        "rssig Err(BadDer), webpki Ok",
     );
 }
 
@@ -399,7 +465,7 @@ const COUNTERS: [for<'b> fn(&'b Budget<'b>) -> &'b Counter; 12] = [
 fn only_a_refusal_during_the_search_skips_it() {
     for counter in COUNTERS {
         let budget = Budget::default();
-        let skipped = counts().skipped;
+        let skipped = mine().skipped;
         // rssig's check is refused a charge, as it can be mid-search, and
         // rejects the path.
         let refused = |_| {
@@ -410,7 +476,7 @@ fn only_a_refusal_during_the_search_skips_it() {
             compare::<OtherReport>(&two_paths(), &refused, &budget),
             None
         );
-        assert!(counts().skipped > skipped);
+        assert!(mine().skipped > skipped);
         // A refusal before the search does not skip the next one.
         assert_difference(
             compare::<OtherReport>(&two_paths(), &|_| Err(PathRejection::Revoked), &budget),
@@ -450,22 +516,25 @@ fn the_second_search_charges_nothing_of_the_callers() {
         algorithms: crate::crypto::ALGORITHMS,
     };
     let recording = Recording::new(&budget);
-    let webpki = Webpki::search(
-        &Webpki::signer(&signer).unwrap(),
-        &Webpki::anchors(&roots).unwrap(),
+    let first = Rssig::search(
+        &Rssig::signer(&signer).unwrap(),
+        &Rssig::anchors(&roots).unwrap(),
         &request,
-        &|candidate| recording.record(candidate, Ok(())),
+        &|candidate| recording.checked(candidate, || Ok(())),
     );
     let used: Vec<usize> = COUNTERS.iter().map(|c| c(&budget).used()).collect();
-    assert!(used.iter().any(|&u| u > 0), "webpki charged nothing");
-    let before = counts();
+    assert!(
+        used.iter().any(|&u| u > 0),
+        "rssig's builder charged nothing"
+    );
+    let before = mine();
     assert_eq!(
-        compare_search::<Rssig>(&signer, &roots, &request, recording, &webpki),
+        compare_search::<Webpki>(&signer, &roots, &request, recording, &first),
         Compared::Accepted
     );
     let after: Vec<usize> = COUNTERS.iter().map(|c| c(&budget).used()).collect();
     assert_eq!(used, after);
-    assert!(counts().accepted > before.accepted);
+    assert!(mine().accepted > before.accepted);
 }
 
 /// The fuzzing algorithms reach past a signature that does not verify, in
@@ -629,7 +698,7 @@ fn each_thread_reads_its_own_counts() {
     let before = thread_counts();
     ::std::thread::spawn(|| {
         assert_eq!(
-            compare::<Rssig>(&two_paths(), &|_| Ok(()), &Budget::default()),
+            compare::<Webpki>(&two_paths(), &|_| Ok(()), &Budget::default()),
             None
         );
         assert!(thread_counts().accepted > 0);
@@ -638,8 +707,70 @@ fn each_thread_reads_its_own_counts() {
     .unwrap();
     assert_eq!(thread_counts(), before);
     assert_eq!(
-        compare::<Rssig>(&two_paths(), &|_| Ok(()), &Budget::default()),
+        compare::<Webpki>(&two_paths(), &|_| Ok(()), &Budget::default()),
         None
     );
     assert_eq!(thread_counts().accepted, before.accepted + 1);
+}
+
+/// The differential compares what each builder charged itself (PATH-T029):
+/// one more signature check differs, while what rssig's check charges during
+/// the search, signature checks and hashed octets included, is set apart.
+#[test]
+fn a_builder_that_charges_otherwise_differs() {
+    assert_difference(
+        compare::<ChargesMore>(&two_paths(), &|_| Ok(()), &Budget::default()),
+        "it charges 3 signature check(s) and 423 hashed octet(s), rssig's builder 2 and 423",
+    );
+    // A builder that ends otherwise and charges otherwise is reported for
+    // how it ends.
+    assert_difference(
+        compare::<FailsAndChargesMore>(&two_paths(), &|_| Ok(()), &Budget::default()),
+        "it fails (certificate chain validation failed: UnknownIssuer), rssig's builder accepts",
+    );
+    let budget = Budget::default();
+    let charging = |_| {
+        budget.crypto.charge(3).unwrap();
+        budget.hash_bytes.charge(1_000).unwrap();
+        Err(PathRejection::Revoked)
+    };
+    // Compared, not skipped: the charges were set apart, not refused.
+    assert_eq!(
+        compared::<Webpki>(&two_paths(), &charging, &budget),
+        (None, Some(Compared::Rejected))
+    );
+}
+
+/// A recording made under another budget than the search's cannot set apart
+/// what rssig's check charged, so comparing with it panics at once.
+#[test]
+fn a_recording_under_another_budget_is_refused() {
+    let inputs = two_paths();
+    let signer = CertificateDer::from(inputs.signer.as_slice());
+    let roots = [CertificateDer::from(inputs.roots[0].clone())];
+    let candidates: Vec<CertificateDer<'static>> = inputs
+        .candidates
+        .iter()
+        .map(|c| CertificateDer::from(c.clone()))
+        .collect();
+    let (budget, other) = (Budget::default(), Budget::default());
+    let request = PathRequest {
+        candidates: &candidates,
+        time: NOW,
+        usage: forge::CODE_SIGNING,
+        budget: &budget,
+        algorithms: crate::crypto::ALGORITHMS,
+    };
+    let recording = Recording::new(&other);
+    let first = Rssig::search(
+        &Rssig::signer(&signer).unwrap(),
+        &Rssig::anchors(&roots).unwrap(),
+        &request,
+        &|candidate| recording.checked(candidate, || Ok(())),
+    );
+    let message = panic_of(|| {
+        compare_search::<Webpki>(&signer, &roots, &request, recording, &first);
+    })
+    .unwrap();
+    assert!(message.contains("another budget"), "{message}");
 }

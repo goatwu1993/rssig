@@ -1,11 +1,12 @@
 # Certificate-path decisions
 
 Numbered decisions behind rssig's certificate-path rules. The entry format is
-defined in [Decision indexes](decisions.md); the explanation of the profile,
-webpki's role and its limits is in
+defined in [Decision indexes](decisions.md); the explanation of the profile and its limits is in
 [certificate paths](certificate-paths.md), and the history in
-PR #40 (PATH-T001). rssig's own path builder, not yet used in production,
-and which entry owns each of its rules, is in [path builder](path-builder.md). Path rules for CRL issuers are CRL
+PR #40 (PATH-T001). rssig builds every path with its own path builder
+(PATH-T029), matched against webpki 0.103.16, which still runs beside it in
+every test build; which entry owns each of its rules is in
+[path builder](path-builder.md). Path rules for CRL issuers are CRL
 entries ([CRL decisions](crl.md)); time rules are [time decisions](time.md).
 
 ## Order
@@ -39,6 +40,17 @@ Observed ones. A new entry takes the next free number.
 | [PATH-013](#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path) | A path certificate whose extension does not decode fails the path | Decided | acceptance |
 | [PATH-014](#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path) | A path certificate that repeats an extension fails the path | Observed | acceptance |
 | [PATH-015](#path-015-a-certificate-report-marks-an-extension-it-cannot-decode) | A certificate report marks an extension it cannot decode | Observed | diagnostics |
+| [PATH-016](#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | A path certificate must be DER as the path builder reads it | Observed | acceptance |
+| [PATH-017](#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | A path certificate is a version 3 certificate of three fields | Observed | acceptance |
+| [PATH-018](#path-018-an-extension-is-read-with-an-explicit-false-as-not-critical) | An extension is read with an explicit FALSE as not critical | Observed | acceptance |
+| [PATH-019](#path-019-a-distrusted-key-fails-the-path) | A distrusted key fails the path | Observed | acceptance |
+| [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-from-1970) | Validity times are read in whole seconds from 1970 | Observed | acceptance |
+| [PATH-021](#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | An unsupported signature algorithm names the algorithm or the key | Observed | diagnostics |
+| [PATH-022](#path-022-only-dns-and-ip-name-constraints-are-processed) | Only DNS and IP name constraints are processed | Observed | acceptance |
+| [PATH-023](#path-023-a-subtree-with-a-minimum-or-maximum-fails-the-path) | A subtree with a minimum or maximum fails the path | Observed | acceptance |
+| [PATH-024](#path-024-a-path-holds-at-most-six-intermediates) | A path holds at most six intermediates | Observed | acceptance |
+| [PATH-025](#path-025-a-search-reports-its-most-specific-failure) | A search reports its most specific failure | Observed | diagnostics |
+| [PATH-026](#path-026-a-path-failure-is-reported-as-the-builders-error) | A path failure is reported as the builder's error | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -76,7 +88,9 @@ cA=false is `certificate_chain_invalid`); a CA certificate cannot act as the
 signing leaf; a leaf may omit BasicConstraints.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); enforced by webpki
+- **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig's
+  path builder (`check_basic_constraints`), as by webpki 0.103.16 before
+  PATH-T029
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 sections 4.2.1.9 and 6.1.4 (k).
@@ -87,7 +101,9 @@ pathLenConstraint 0 allows an issuing CA directly above the leaf; an upper CA
 with one subordinate CA needs at least 1.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); enforced by webpki
+- **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig's
+  path builder (`check_basic_constraints`), as by webpki 0.103.16 before
+  PATH-T029
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 sections 4.2.1.9 and 6.1.4 (l), (m).
@@ -99,11 +115,14 @@ an excluded subtree, is `certificate_chain_invalid`. A configured anchor's
 name constraints are applied too. A publisher CN is not a DNS identity.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); enforced by webpki
+- **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig's
+  path builder (`rssig_path/names.rs`), as by webpki 0.103.16 before
+  PATH-T029
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 4.2.1.10.
-  - webpki `subject_name/mod.rs` for the supported name forms; see
+  - rssig's path builder, `rssig_path/names.rs`, for the supported name forms
+    (PATH-022), matched against webpki 0.103.16 `subject_name/mod.rs`; see
     [certificate paths](certificate-paths.md#applicable-profile-and-boundaries).
 
 ### PATH-006: Unknown critical extensions are rejected
@@ -111,18 +130,18 @@ name constraints are applied too. A publisher CN is not a DNS identity.
 An unfamiliar extension is ignored when noncritical, preserving the
 certificate DER. A signing leaf or an intermediate that marks critical an
 extension rssig does not process fails the path. The processed extensions are
-a fixed set rssig chooses (`PROCESSED_EXTENSIONS`), each because rssig or
-webpki enforces it on a path; one a newer webpki comes to read, such as the
-SCT list, is not added by that:
+a fixed set rssig chooses (`PROCESSED_EXTENSIONS`), each because rssig's
+check or its path builder enforces it on a path; one a newer webpki comes to
+read, such as the SCT list, is not added by that:
 
-- basicConstraints (2.5.29.19): webpki enforces cA and pathLenConstraint
-  (PATH-003, PATH-004);
+- basicConstraints (2.5.29.19): the path builder enforces cA and
+  pathLenConstraint (PATH-003, PATH-004);
 - keyUsage (2.5.29.15): rssig requires digitalSignature in the signer and
   keyCertSign in an intermediate (PATH-008), and a TSA's usage (TSA-003);
-- extKeyUsage (2.5.29.37): rssig requires the signer's usage, and webpki
-  requires an intermediate's to permit it (PATH-007, TSA-003);
-- subjectAltName (2.5.29.17) and nameConstraints (2.5.29.30): webpki checks
-  each name against the constraints above it (PATH-005);
+- extKeyUsage (2.5.29.37): rssig requires the signer's usage, and the path
+  builder requires an intermediate's to permit it (PATH-007, TSA-003);
+- subjectAltName (2.5.29.17) and nameConstraints (2.5.29.30): the path
+  builder checks each name against the constraints above it (PATH-005);
 - cRLDistributionPoints (2.5.29.31): rssig decides which CRLs cover a
   certificate by the points it lists ([CRL decisions](crl.md)). It is
   processed whether or not this verification checks revocation: with
@@ -145,8 +164,8 @@ signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2, RFC 6962), as rssig
 checks no SCT.
 
 rssig enforces the rule itself, where PATH-013 and PATH-014 are judged
-(`extension_defect` in `engine/src/trust.rs`), so a webpki that comes to keep
-another extension does not loosen it:
+(`extension_defect` in `engine/src/trust.rs`), so a path builder that comes
+to keep another extension does not loosen it:
 
 - The signer is on every path, so it fails before any path is built (after
   the check for a configured root): `certificate_chain_invalid` at
@@ -171,14 +190,14 @@ another extension does not loosen it:
   `certificate_sha256` under the conditions PATH-013 gives for an
   intermediate; as in every chain error, `details.certificate` is the
   signer's report and `required_eku` (with `lifetime_signing` and
-  `signing_time` where they apply) is present. webpki 0.103.16 itself rejects, while it builds
-  the path, an intermediate with a critical extension other than the six
-  above: that failure is `certificate_chain_invalid` at `certificate_chain`
-  with webpki's message (`UnsupportedCriticalExtension`) and no
-  `details.reason`. So with 0.103.16 the callback names no such intermediate;
-  it does under a webpki that keeps an extension rssig does not process, as
-  0.103.17 keeps the SCT list. `path-006-bad-ca-critical-sct` therefore pins
-  only the code and stage.
+  `signing_time` where they apply) is present. rssig's path builder itself
+  rejects, while it builds the path, an intermediate with a critical
+  extension other than the six above, as webpki 0.103.16 does: that failure
+  is `certificate_chain_invalid` at `certificate_chain` with the builder's
+  message (`UnsupportedCriticalExtension`) and no `details.reason`. So the
+  callback names no such intermediate; it would under a builder that kept an
+  extension rssig does not process, as webpki 0.103.17 keeps the SCT list.
+  `path-006-bad-ca-critical-sct` therefore pins only the code and stage.
 - The rule holds for a timestamp signer, in an RFC 3161 token or a
   countersignature, with the same code, stage and details
   (`path-006-bad-tsa-critical-sct`, `path-006-bad-tsa-counter-critical-sct`),
@@ -274,8 +293,9 @@ will state; TSA certificates follow TSA-003.
 - **Decided by:** written choice, PR #40 (PATH-T001)
 - **Pins:** acceptance
 - **Sources:**
-  - webpki `KeyUsage::required_if_present` propagates the leaf's required
-    usage through intermediates.
+  - rssig's path builder (`check_usage`) requires the usage of every
+    certificate on the path that carries an extKeyUsage, as webpki 0.103.16
+    `KeyUsage::required_if_present`, which it was matched against, does.
   - Written argument: an Authenticode signer must be a code-signing
     certificate; no Windows equivalence is claimed.
 
@@ -283,8 +303,8 @@ will state; TSA certificates follow TSA-003.
 
 A present leaf KeyUsage needs digitalSignature and a present intermediate
 KeyUsage needs keyCertSign (`invalid_key_usage`); an absent KeyUsage is
-unrestricted. rssig checks both itself, because webpki's TLS-oriented checks
-do not.
+unrestricted. rssig checks both itself, in its path check: its path builder,
+like the TLS-oriented webpki it was matched against, does not.
 
 - **Status:** Decided
 - **Decided by:** written argument, PR #40 (PATH-T001)
@@ -294,7 +314,7 @@ do not.
 
 ### PATH-013: A path certificate whose extension does not decode fails the path
 
-An extension that rssig or webpki decodes (basicConstraints, keyUsage,
+An extension that rssig or its path builder decodes (basicConstraints, keyUsage,
 extKeyUsage, subjectAltName, nameConstraints, cRLDistributionPoints,
 subjectKeyIdentifier or authorityKeyIdentifier) whose value does not decode as
 that extension, critical or not, fails the path when it is in the signing leaf
@@ -307,20 +327,20 @@ a byte above 0x7F does not decode.
   `certificate_chain`, with `details.reason` `malformed_extension`,
   `details.extension` its OID and `details.certificate_sha256` the signer.
 - An intermediate rejects each candidate path through it, and path building
-  goes on (PATH-009). rssig rejects the path in its path callback, which
-  webpki calls only for a path it has linked by signature to a configured
-  root, so the error names the intermediate (with the same `reason`,
-  `extension` and `certificate_sha256`) only when it is what kept such a path
-  from being accepted, and no other candidate path failed for a reason webpki
-  ranks higher (it reports the most specific failure); a path that reaches no
-  root stays `untrusted_root`. The rejection is logged at debug level either
-  way.
-  webpki itself rejects, before the callback, an intermediate whose
+  goes on (PATH-009). rssig rejects the path in its path check, which its
+  path builder calls only for a path it has linked by signature to a
+  configured root, so the error names the intermediate (with the same
+  `reason`, `extension` and `certificate_sha256`) only when it is what kept
+  such a path from being accepted, and no other candidate path failed for a
+  reason the builder ranks higher (it reports the most specific failure,
+  PATH-025); a path that reaches no root stays `untrusted_root`. The
+  rejection is logged at debug level either way.
+  The builder itself rejects, before the check, an intermediate whose
   basicConstraints, extKeyUsage or nameConstraints does not decode, and one
   whose subjectAltName or cRLDistributionPoints is not a SEQUENCE at all (it
-  keeps those two only as a SEQUENCE): that failure is
-  `certificate_chain_invalid` at `certificate_chain` with webpki's message
-  (`BadDer`) and no `details.reason`.
+  keeps those two only as a SEQUENCE), as webpki 0.103.16 does: that failure
+  is `certificate_chain_invalid` at `certificate_chain` with the builder's
+  message (`BadDer`) and no `details.reason`.
 - A path through such an intermediate is rejected before its revocation and
   other path checks are judged, as OpenSSL's `verify_chain` runs
   `check_extensions` before `check_revocation` (`x509_vfy.c`): a revoked
@@ -329,9 +349,9 @@ a byte above 0x7F does not decode.
   The signer's own failure is judged before any usage, so it has no
   `required_eku`, `lifetime_signing` or `signing_time` detail.
 - When one candidate lacks keyCertSign and another is rejected for a
-  malformed extension, the malformed extension is reported: webpki ranks the
-  callback's rejection above the unknown issuer a missing keyCertSign is
-  reported through. PATH-T007 tracks that `path_error` asks whether any
+  malformed extension, the malformed extension is reported: the path builder
+  ranks the check's rejection above the unknown issuer a missing keyCertSign
+  is reported through (PATH-025). PATH-T007 tracks that `path_error` asks whether any
   candidate's rejection is `LacksCertSign`, across candidates.
 - The rule holds for a timestamp signer's chain too, with the same code and
   stage, and with `details.certificate_sha256` and `details.certificate`
@@ -373,7 +393,7 @@ a byte above 0x7F does not decode.
   that ends at a root whose basicConstraints, keyUsage or extKeyUsage does
   not decode fails as it did when that root's report could not be built
   (a root that repeats one of them is refused when the roots are loaded, by
-  webpki): `certificate_chain_invalid` at `certificate_chain` for a
+  rssig's path builder's reading of the root, PATH-011): `certificate_chain_invalid` at `certificate_chain` for a
   signer, with a message that names the extension and no details. With
   revocation on, a CRL from a root whose keyUsage does not decode fails first:
   that keyUsage cannot show cRLSign (CRL-053), so the CRL is
@@ -415,7 +435,9 @@ a byte above 0x7F does not decode.
     validator does not read extKeyUsage (left to the caller),
     subjectKeyIdentifier or authorityKeyIdentifier: it differs for those
     three, where rssig takes OpenSSL's and BoringSSL's stricter reading.
-  - webpki 0.103.16 `cert.rs` (`remember_cert_extension`) requires a
+  - rssig's path builder (`rssig_path/cert.rs`, `remember`) does what webpki
+    0.103.16, which it was matched against, does: `cert.rs`
+    (`remember_cert_extension`) requires a
     SEQUENCE for each extension it keeps except keyUsage and decodes
     basicConstraints and extKeyUsage on every certificate and nameConstraints
     on a CA (`verify_cert.rs`, `check_issuer_independent_properties`); it
@@ -471,12 +493,13 @@ equal. It is judged where PATH-013 is, and reported the same way:
   report.
 - An intermediate rejects each candidate path through it in the path
   callback, and path building goes on (PATH-009); it is named, with the same
-  details, under the conditions PATH-013 gives for an intermediate. webpki
-  itself rejects, before the callback, an intermediate that repeats an
-  extension it keeps (basicConstraints, keyUsage, extKeyUsage,
-  subjectAltName, nameConstraints or cRLDistributionPoints): that failure is
-  `certificate_chain_invalid` at `certificate_chain` with webpki's message
-  (`ExtensionValueInvalid`) and no `details.reason`. Such a candidate is
+  details, under the conditions PATH-013 gives for an intermediate. rssig's
+  path builder itself rejects, before the check, an intermediate that repeats
+  an extension it keeps (basicConstraints, keyUsage, extKeyUsage,
+  subjectAltName, nameConstraints or cRLDistributionPoints), as webpki
+  0.103.16 does: that failure is `certificate_chain_invalid` at
+  `certificate_chain` with the builder's message (`ExtensionValueInvalid`)
+  and no `details.reason`. Such a candidate is
   passed over when a path through another one is accepted (PATH-009). What
   is reported when none is, for a certificate on no path too, is not this
   entry's: see the candidate rule `unparsed-candidate` and PATH-T019.
@@ -521,13 +544,179 @@ equal. It is judged where PATH-013 is, and reported the same way:
     (authorityInfoAccess, an unfamiliar OID) verifies there. rssig rejects it, as RFC 5280 and Bouncy Castle do: a relying
     party that read either instance could disagree with one that read the
     other, and no CA has a reason to issue such a certificate.
-  - webpki 0.103.16 `x509.rs` (`set_extension_once`) rejects a repeat of an
-    extension it keeps with `ExtensionValueInvalid`, and ignores a repeat of
-    any other.
+  - rssig's path builder (`rssig_path/cert.rs`, `remember`) rejects a repeat
+    of an extension it keeps with `ExtensionValueInvalid`, and ignores a
+    repeat of any other, as webpki 0.103.16 `x509.rs` (`set_extension_once`)
+    does.
 - **Note:** Before this entry a repeated subjectKeyIdentifier,
   authorityKeyIdentifier or unfamiliar extension passed (the first instance
   was read), and a repeat of an extension webpki keeps already failed the
   path with its message. Found in PR #97 (PATH-T013).
+
+### PATH-016: A path certificate must be DER as the path builder reads it
+
+rssig's path builder reads every certificate it judges (the signer, each
+candidate issuer and each configured root) under these encoding rules, and
+any break of one fails that certificate: a tag is one octet (no
+high-tag-number form); a length is in short form or in long form of one to
+four octets, in the shortest form, never indefinite; and no value is 65,535
+octets or longer, so a certificate's content (its SEQUENCE's value) holds
+at most 65,534 octets. The failure
+is `certificate_chain_invalid` at `certificate_chain` (`BadDer`, or
+`TrailingData` naming the structure whose tag or length did not read); a
+signer fails before any path is built, a candidate rejects the paths through
+it (PATH-009), and a configured root is refused when it is loaded
+(PATH-011).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1: a certificate is DER; ITU-T X.690 section 10.1:
+    the definite form, in the minimum number of octets.
+  - rssig's path builder, `rssig_path/reader.rs` (`Reader`, `SIZE_LIMIT`),
+    matched against webpki 0.103.16 `der.rs`
+    (`read_tag_and_get_value_limited`, `TWO_BYTE_DER_SIZE`).
+  - Written argument: the size bound is not RFC 5280's; it is the one the
+    builder was matched against, and no certificate rssig has met is near
+    it. Whether to raise it is not decided here.
+- **Unit tests:** `a_length_that_is_not_shortest_or_too_long_is_refused`,
+  `a_value_of_the_size_limit_or_more_is_refused`,
+  `octets_after_the_certificate_are_refused`
+  (`engine/src/trust/rssig_path/tests.rs`).
+- **Note:** Embedded certificates reach the builder re-encoded by
+  x509-cert, which refuses most of what is not DER first; a configured root
+  reaches it as configured.
+
+### PATH-017: A path certificate is a version 3 certificate of three fields
+
+A certificate the path builder reads is SEQUENCE { tbsCertificate SEQUENCE,
+signatureAlgorithm SEQUENCE, signature BIT STRING with no unused bits } and
+nothing after it. The tbsCertificate must carry `[0]` version 3
+(`UnsupportedCertVersion` otherwise); its serial number may be any INTEGER;
+its signature algorithm must equal the outer one octet for octet
+(`SignatureAlgorithmMismatch`); issuer, validity, subject and
+subjectPublicKeyInfo are each a SEQUENCE; and nothing but `[3]` extensions
+may follow the key, so issuerUniqueID and subjectUniqueID are refused. Each
+failure is `certificate_chain_invalid` at `certificate_chain`. A configured
+root that is not version 3 is read for its name and key alone (PATH-011).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 sections 4.1.1.2 (the two signature fields "MUST contain the
+    same algorithm identifier") and 4.1.2.1 to 4.1.2.9.
+  - rssig's path builder, `rssig_path/cert.rs` (`Cert::read_with`,
+    `version_3`, `signed_data`), matched against webpki 0.103.16 `cert.rs`
+    (`Cert::from_input`, `version3`, `lenient_certificate_serial_number`) and
+    `signed_data.rs` (`SignedData::from_der`).
+  - Departures from RFC 5280 that PATH-T034 decides: RFC 5280 section
+    4.1.2.8 permits the unique identifiers in a version 2 or 3 certificate,
+    and section 4.1.2.2 requires a positive serial, which the builder does
+    not check.
+- **Unit tests:** `the_signed_data_is_three_fields`, `only_version_3_is_read`,
+  `the_serial_is_any_integer`, `the_two_signature_algorithms_must_be_equal`,
+  `each_tbs_field_must_be_a_sequence`,
+  `nothing_but_extensions_may_follow_the_key`.
+
+### PATH-018: An extension is read with an explicit FALSE as not critical
+
+Each extension the path builder reads is SEQUENCE { extnID OBJECT
+IDENTIFIER, critical BOOLEAN DEFAULT FALSE, extnValue OCTET STRING }, in that
+order and nothing more, and an empty extension list is read. The critical
+flag is read whether it is absent or encoded, and an encoded FALSE is read
+as not critical, though DER leaves a default value out; a BOOLEAN other than
+0x00 or 0xff fails. Any break fails the certificate as PATH-016 does.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1 (`Extension`); ITU-T X.690 section 11.5: a DER
+    encoding omits a component equal to its default, and section 11.1: TRUE
+    is 0xff.
+  - rssig's path builder, `rssig_path/cert.rs` (`remember`, `extensions`)
+    and `reader.rs` (`optional_boolean`), matched against webpki 0.103.16
+    `x509.rs` (`Extension::from_der`) and `der.rs` (`bool::from_der`,
+    `nested_of_mut`).
+  - Written argument: an explicit FALSE says what the absent flag says, so
+    reading it as not critical accepts nothing an RFC-conforming reader
+    would refuse to process.
+- **Unit tests:** `each_extension_is_an_oid_a_boolean_and_an_octet_string`.
+
+### PATH-019: A distrusted key fails the path
+
+A certificate on the path, or a configured root, whose subjectPublicKeyInfo
+is on the path builder's distrusted list fails that path
+(`certificate_chain_invalid` at `certificate_chain`, `CertDistrusted`). The
+list is the eight Entrust TLS and code-signing CA keys that Chrome and
+Mozilla distrusted in 2024, as webpki 0.103.16 ships them.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - rssig's path builder, `rssig_path/distrusted.rs` (`DISTRUSTED`) and
+    `mod.rs` (`extend`, `try_anchor`): the data of webpki 0.103.16
+    `src/data/distrusted/*.spki.der` (`verify_cert.rs`, `DISTRUSTED_SPKIS`),
+    ISC licence (NOTICE).
+  - Written argument: a distrust that browsers and webpki apply to these
+    keys is kept, so the switch to rssig's builder accepts no path webpki
+    refused. Whether rssig keeps a distrusted list of its own, and how it is
+    updated, is not decided here; OpenSSL and Bouncy Castle have none.
+- **Unit tests:** `a_distrusted_key_fails_wherever_it_is`.
+
+### PATH-022: Only DNS and IP name constraints are processed
+
+A name constraint (PATH-005) on the path constrains dNSName and iPAddress
+names. An iPAddress is within an address-and-mask subtree of its own family
+(IPv4 or IPv6); a mask that is not a prefix fails the path
+(`InvalidNetworkMaskConstraint`). The other forms are not processed: a
+directoryName or URI constraint never permits and always excludes a name of
+its form, the subject counting as a directoryName, and a name of any other
+form fails a constraint of the same form. Each failure is
+`certificate_chain_invalid` at `certificate_chain`.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.2.1.10: "If a name constraints extension that is
+    marked as critical imposes constraints on a particular name form, and an
+    instance of that name form appears in the subject field or
+    subjectAltName extension of a subsequent certificate, then the
+    application MUST either process the constraint or reject the
+    certificate."
+  - rssig's path builder, `rssig_path/names.rs`, matched against webpki
+    0.103.16 `subject_name/mod.rs`
+    (`check_presented_id_conforms_to_constraints`) and `ip_address.rs`
+    (`presented_id_matches_constraint`).
+  - Departure decided later: PATH-T036 decides whether rssig processes
+    directoryName and rfc822Name constraints.
+- **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
+  `directory_names_uris_and_other_forms_are_not_processed`.
+
+### PATH-023: A subtree with a minimum or maximum fails the path
+
+A GeneralSubtree of a name constraint that carries a minimum or a maximum
+fails the path (`certificate_chain_invalid` at `certificate_chain`,
+`TrailingData(GeneralName)`). An empty permitted or excluded list is read as
+no constraint, which PATH-T033 decides.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.2.1.10: "Within this profile, the minimum and
+    maximum fields are not used with any name forms, thus, the minimum MUST
+    be zero, and maximum MUST be absent." A minimum of zero is DER's default
+    and so absent; the builder refuses any value written.
+  - rssig's path builder, `rssig_path/names.rs`, matched against webpki
+    0.103.16 `subject_name/mod.rs` (`general_subtree`).
+  - PATH-T033 decides the empty subtree list.
+- **Unit tests:** `directory_names_uris_and_other_forms_are_not_processed`
+  (a minimum, a maximum, and an empty permitted or excluded list).
 
 ## Tier 2: availability
 
@@ -575,12 +764,57 @@ any root for the same anchor (CRL-015, CRL-053).
   decode); it is not a path rule
 - **Pins:** acceptance
 - **Sources:**
-  - webpki `anchor_from_trusted_cert`: an anchor is subject, key and name
-    constraints.
+  - rssig's path builder (`Anchor::read` in `rssig_path/cert.rs`, which root
+    loading also applies, so a root it cannot read is refused when loaded): an
+    anchor is subject, key and name constraints, as webpki 0.103.16
+    `anchor_from_trusted_cert`, which it was matched against, reads one.
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
     optionally with constraints.
 - **Note:** the cases pin the rule at the validation time only; no case pins
   a root re-issued after a lifetime signing time (PATH-T008).
+
+### PATH-020: Validity times are read in whole seconds from 1970
+
+A certificate's notBefore and notAfter are a UTCTime `YYMMDDHHMMSSZ`, read
+as the years 1950 to 2049, or a GeneralizedTime `YYYYMMDDHHMMSSZ`, with no
+fraction and no offset, and a valid calendar date. A time before 1970 is not
+read. Any other form fails the certificate (`certificate_chain_invalid` at
+`certificate_chain`, `BadDerTime`), and so does notBefore after notAfter
+(`InvalidCertValidity`). How the time read is compared is TIME-006's.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1.2.5: UTCTime through 2049, GeneralizedTime from
+    2050, both in Zulu time with seconds and no fraction.
+  - rssig's path builder, `rssig_path/mod.rs` (`read_time`,
+    `check_validity`), matched against webpki 0.103.16 `time.rs`
+    (`UnixTime::from_der`) and `verify_cert.rs` (`check_validity`).
+  - Departure decided later: RFC 5280 has no lower bound; PATH-T041 decides
+    a validity that begins before 1970 (NIST PKITS 4.2.3).
+- **Unit tests:** `times_read_as_utc_or_generalized_time`,
+  `validity_includes_both_ends`.
+
+### PATH-024: A path holds at most six intermediates
+
+A candidate issuer that would be a seventh certificate between the signer
+and the configured root is rejected (`MaximumPathDepthExceeded`), and the
+search goes on with the others. It is a rejection like any other: it ends
+no search (LIMIT's `path-search` candidate rule lists the limits that do),
+and is reported only when no candidate failed for a reason ranked higher
+(PATH-025), as `certificate_chain_invalid` at `certificate_chain`.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - rssig's path builder, `rssig_path/mod.rs` (`MAX_INTERMEDIATES`,
+    `try_issuer`), matched against webpki 0.103.16 `verify_cert.rs`
+    (`MAX_SUB_CA_COUNT`).
+  - Written argument: RFC 5280 sets no depth; a bound keeps the search's
+    work small, and six is the one the builder was matched against.
+- **Unit tests:** `at_most_six_issuers_stand_between_the_signer_and_the_root`.
 
 ## Tier 3: result diagnostics
 
@@ -594,7 +828,8 @@ whose name constraints accepted the path.
   constraints had rejected the leaf)
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument: the report must name the anchor webpki actually used.
+  - Written argument: the report must name the anchor the path builder
+    actually used (webpki's, until PATH-T029).
 
 ### PATH-015: A certificate report marks an extension it cannot decode
 
@@ -631,10 +866,105 @@ and PATH-014's.
     and a consumer that trusts `key_usage: null` to mean "unrestricted" must
     be able to tell the two apart without decoding `extensions` itself.
 
+### PATH-021: An unsupported signature algorithm names the algorithm or the key
+
+When a certificate's signature cannot be verified for its algorithm, the
+failure says why: no supported algorithm has the certificate's signature
+algorithm identifier (`UnsupportedSignatureAlgorithmContext`, naming it and
+every supported one), or each that has it is for another key type than the
+issuer's (`UnsupportedSignatureAlgorithmForPublicKeyContext`, naming the
+last one tried and the key's algorithm). Of the algorithms with the
+certificate's identifier, the first whose key type is the issuer key's
+decides. Both are `certificate_chain_invalid` at `certificate_chain`; which
+algorithms are supported is ALG-'s.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - rssig's path builder, `rssig_path/mod.rs` (`verify_signature`), matched
+    against webpki 0.103.16 `signed_data.rs` (`verify_signed_data`,
+    `verify_signature`).
+- **Unit tests:** `an_algorithm_is_supported_or_not_and_for_the_key_or_not`,
+  `an_issuer_key_that_does_not_read_fails_its_signature`.
+
+### PATH-025: A search reports its most specific failure
+
+Every failure of the path builder has a rank, and a search keeps the first
+failure of the highest rank across every candidate, starting from
+`UnknownIssuer`: from highest, a validity failure (290); a distrusted key,
+revocation and unknown revocation status (270); a signature (260); unequal
+signature algorithms (250); an empty, then a non-matching, extKeyUsage (245,
+240); a name constraint (230); a path length (220); a CA as signer or an end
+entity as issuer (210); notBefore after notAfter (190); a non-prefix mask
+(180); an unsupported algorithm for the key, then at all (150, 140); an
+unsupported critical extension or version (130); the depth (61); a malformed
+DNS name, then name constraint (60, 50); trailing data (40); a repeated
+extension (30); a bad time (20); bad DER (10); and the search limits and an
+unknown issuer (0). A rejection by rssig's check ranks as the failure it
+stands for: `Unreadable` as bad DER, an intermediate's extensions (PATH-013,
+PATH-014, PATH-006) as trailing data, revocation and unknown revocation
+status as themselves, and a missing keyCertSign (PATH-008) or an anchor that
+stands for no root as an unknown issuer, and the signing-time and
+fractional-expiry rejections as validity failures; one ranked as the final
+failure is the decisive rejection that rssig's own reporting reads. That the
+signing-time rejection ranks as a validity failure is TIME-009's rule, and
+which of two validity failures on different paths wins is TIME-011's; this
+entry lists them only.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - rssig's path builder, `rssig_path/error.rs` (`PathError::rank`,
+    `most_specific`) and `mod.rs` (`ranked`, `failure`), matched against
+    webpki 0.103.16 `error.rs` (`rank`, `most_specific`) and `verify_cert.rs`
+    (`loop_while_non_fatal_error`), and against `ranked` in
+    `webpki_path.rs`, rssig's ranking of its rejections for webpki before
+    PATH-T029.
+  - Written argument: one search can fail many ways; the most specific
+    reason is the useful one, and the first of equal rank keeps the report
+    independent of later candidates.
+- **Unit tests:** `a_candidate_that_does_not_read_ranks_above_an_unknown_issuer`,
+  `each_failure_is_reported_as_webpki_reports_its_error` (the ranks, value
+  for value).
+
+### PATH-026: A path failure is reported as the builder's error
+
+A failure of the path builder that rssig's own reporting does not replace
+is reported with the builder's error named in the message, `certificate
+chain validation failed: <error>`, the error written as webpki 0.103.16
+writes the error it stands for (an OID's arcs as webpki prints them, each
+continuation octet shifting eight bits), and this code and stage: a validity
+failure `certificate_expired` or `certificate_not_yet_valid` at
+`certificate_chain`, with `details.validation_time` and `details.not_after`
+or `details.not_before`; an unknown issuer `untrusted_root`; a revocation
+`certificate_revoked`, and an unknown status `revocation_unknown`, at
+`revocation`; an extKeyUsage that does not list the usage, or is empty,
+`invalid_eku`; and every other `certificate_chain_invalid` at
+`certificate_chain`. An intermediate's extensions (PATH-025's trailing-data
+rejection) are reported as an unknown issuer when rssig's reporting has
+nothing more specific. A signer the builder cannot read is `invalid signer
+certificate: <error>`, and a root it cannot read is refused when loaded
+(PATH-011).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - rssig's path builder, `rssig_path/error.rs` (`PathError::report`,
+    `decoded_oid`, the `Debug` of `RequiredEkuNotFoundContext`), matched
+    against `webpki_error` (`engine/src/trust/error.rs`) on webpki 0.103.16's
+    errors and their `Debug` (`error.rs`; `verify_cert.rs`, `OidDecoder`).
+  - Written argument: PATH-T029 switched builders without changing a
+    report; improving them is later work.
+- **Unit tests:** `each_report_keeps_the_text_main_gave_before_the_switch`,
+  `the_oid_decoding_of_a_report_is_webpkis`.
+
 ## Candidate rules
 
 Unnumbered. `tests/decision-claims.json` assigns these cases here until they name an entry.
 
 - `attach`: cases that pin an existing PATH entry but do not name it yet: every format's untrusted-root case, verification against an empty trust store (PATH-001) and RDP's key-usage case.
-- `unparsed-candidate`: an embedded certificate that webpki cannot parse, on no accepted path, where the result would otherwise be `untrusted_root`. webpki 0.103.16 parses each candidate (`Cert::from_der`) before it compares its subject (`verify_cert.rs:120-124`, `build_chain_inner`) and keeps that error, which outranks `UnknownIssuer` (`error.rs`, `rank`), so it is reported instead, even for a certificate on no path. PATH-T019 decides which is right, and needs an entry.
+- `unparsed-candidate`: an embedded certificate that rssig's path builder cannot read, on no accepted path, where the result would otherwise be `untrusted_root`. The builder reads each candidate (`Cert::read`, in `try_issuer`) before it compares its subject, as webpki 0.103.16 does (`verify_cert.rs:120-124`, `build_chain_inner`), and keeps that error, which outranks `UnknownIssuer` (PATH-025), so it is reported instead, even for a certificate on no path. PATH-T019 decides which is right, and needs an entry.
 - `certificate-signature`: a certificate whose signature does not verify under its correct issuer's key breaks the path (`certificate_chain_invalid`); this needs a new entry. It differs from PATH-002, where the issuer is a same-name certificate with the wrong key.

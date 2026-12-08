@@ -7,10 +7,10 @@
 //! PATH-014 where rssig judges them, CRL-015, CRL-053, revocation, lifetime
 //! signing and the fractional signing time) live in that check and in
 //! `path_error`, which ranks the typed results this seam returns. Nothing
-//! here names a builder's own types: webpki's live in `webpki_path.rs`, the
-//! builder production uses, and rssig's own in `rssig_path/` (PATH-T028),
-//! which runs only in test builds, beside webpki, in the path differential
-//! (`differential.rs`), until the switch (PATH-T029).
+//! here names a builder's own types: rssig's own live in `rssig_path/`
+//! (PATH-T028), the builder production uses since PATH-T029, and webpki's
+//! in `webpki_path.rs`, which runs only in test builds, beside rssig's, in
+//! the path differential (`differential.rs`).
 use super::Certificate;
 use crate::domain::VerificationError;
 use crate::verify::budget::Budget;
