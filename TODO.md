@@ -681,13 +681,6 @@ that.
   narrowed `crl-unprocessable` to the rejections of the capability each 4.14
   row lacks; this task is about a rejection that names no capability.
   From the review of PR #166. Detail in [test-t036.md](docs/tasks/test-t036.md).
-- [ ] **TEST-T037** test: Seed the `verify_chain` fuzz target with a path the trust step accepts without a signer usage.
-  `harness::verify_chain_without_signer_usage` is fuzzed, but every seed
-  either does not decode or carries a codeSigning-only extKeyUsage, which
-  the search for anyExtendedKeyUsage rejects, so the fuzzer starts from no
-  accepted path. Commit the EKU-less signer embedded in
-  `bad-path-leaf-no-eku.exe` with its CA as one `.der` seed, with its
-  manifest entry. From the review of PR #166.
 
 ### BUILD
 

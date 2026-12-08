@@ -8844,6 +8844,19 @@
       ]
     },
     {
+      "file": "path-chain-leaf-no-eku.der",
+      "sha256": "dc1fe870ce51d479a768df7ecd43ecb1273359cfe8a1cfac5e29b76959367ef0",
+      "bytes": 780,
+      "description": "TEST-T037 fuzz-only verify_chain seed, read by no case: the signer of bad-path-leaf-no-eku.exe (no extKeyUsage) then its issuer, path-issuer.der, as two concatenated DER certificates, the run of objects the verify_chain and compare_paths targets split. Intended outcome, pinned by the seed tests in engine/tests/chain_harness.rs: with the verify_chain target's inputs, harness::verify_chain_without_signer_usage accepts the path (signer, issuer, path-root.der) with revocation disabled and reports revocation_unknown with it required; harness::verify_chain rejects it with invalid_eku for every usage (PATH-007).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      }
+    },
+    {
       "file": "bad-path-name-excluded.exe",
       "sha256": "62f41c957969ede08dfd9b482dc9c6419f00dd303b485cb7f01e03ae92db9250",
       "bytes": 2304,

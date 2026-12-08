@@ -846,6 +846,18 @@ fn generate(out: &mut Files) {
         if good {
             write_cert(out, label, &changed);
         }
+        if label == "leaf-no-eku" {
+            // TEST-T037: the signer and its issuer as one run of DER objects,
+            // the input `verify_chain` and `compare_paths` read, so the
+            // `verify_chain` fuzzer starts from a path
+            // `verify_chain_without_signer_usage` accepts
+            // (`the_chain_seed_without_an_eku_is_an_accepted_path`).
+            put(
+                out,
+                "path-chain-leaf-no-eku.der",
+                [changed.to_der().unwrap(), ca.to_der().unwrap()].concat(),
+            );
+        }
         write_pe(
             out,
             &format!("{}-path-{label}", if good { "good" } else { "bad" }),
@@ -1493,7 +1505,20 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
     let (mut certificates_checked, mut crls_checked) = (0, 0);
     for (name, bytes) in files() {
         let certificates = match name.rsplit_once('.').map(|(_, ext)| ext) {
-            Some("der") => vec![Certificate::from_der(bytes).unwrap()],
+            Some("der") if !name.starts_with("path-chain-") => {
+                vec![Certificate::from_der(bytes).unwrap()]
+            }
+            // A run of certificates: a fuzz seed (TEST-T037).
+            Some("der") => {
+                use ::der::Reader;
+                let mut reader = ::der::SliceReader::new(bytes).unwrap();
+                let mut run = Vec::new();
+                while !reader.is_finished() {
+                    run.push(Certificate::decode(&mut reader).unwrap());
+                }
+                assert!(run.len() > 1, "{name}: not a run of certificates");
+                run
+            }
             Some("pem") => Certificate::load_pem_chain(bytes).unwrap(),
             Some("exe") => {
                 let pe = pe::Pe::parse(bytes).unwrap();
