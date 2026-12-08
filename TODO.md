@@ -889,14 +889,6 @@ that.
 
 ### DOC
 
-- [ ] **DOC-T019** docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision).
-  AGENTS.md ("Architecture and constraints") still says webpki path
-  validation uses the RustCrypto adapter and that webpki builds paths
-  without revocation options; since PATH-T029 rssig's own builder does, with
-  the same adapter, and webpki only reads CRLs in production (until
-  CRL-T093) and runs beside the builder in tests. Changing AGENTS.md is
-  ask-first. From the PR #169 review. Owner answer (2026-12-08, in the Claude
-  conversation): change AGENTS.md once, after CRL-T093 makes webpki test-only.
 - [ ] **DOC-T010** test: Check `scopes.yml` against its users. Every scope has a
   decision-index row when its kind is `decision` or `format` with an index, every
   `TODO.md` task ID and `### <SCOPE>` heading names a listed scope, and the file

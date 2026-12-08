@@ -142,11 +142,13 @@ GitHub issues to track tasks or sub-items.
   signature, chain, timestamp, or revocation verification.
 - Do not introduce OpenSSL (system or vendored), ring, aws-lc, WinVerifyTrust,
   native certificate validation, or subprocess crypto tools into either package.
-- RustCrypto implements the cryptographic primitives. webpki path validation
-  uses our RustCrypto algorithm adapter with native crypto features disabled.
-  rssig alone decides revocation, in the path callback; webpki builds paths
-  without revocation options. Review the resolved dependency graph of both
-  packages when changing dependencies.
+- RustCrypto implements the cryptographic primitives. rssig's own path
+  builder (`engine/src/trust/rssig_path/`) and CRL reader
+  (`engine/src/trust/rssig_crl.rs`) use our RustCrypto algorithm adapter.
+  rssig alone decides revocation, in the path callback. webpki is a test-only
+  dependency: the test-only features run it beside rssig's builder and reader
+  and fail on any difference; no product build compiles it. Review the
+  resolved dependency graph of both packages when changing dependencies.
 - `anyhow` is internal error plumbing only and must not leak into either
   package's public API. Public signatures, fields, and trait bounds name rssig's own error types
   (`parse::Error`, `TrustLoadError`, `domain::VerificationError`) or `std`/`core`
