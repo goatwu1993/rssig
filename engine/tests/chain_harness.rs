@@ -3,6 +3,9 @@
 //! signer's chain is judged.
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+/// What the `verify_chain` fuzz target runs (`run`), its time, store and CA.
+#[path = "common/verify_chain_input.rs"]
+mod fuzz_input;
 
 use rssig_engine::TrustStore;
 use rssig_engine::domain::{ErrorCode, RevocationStatus};
@@ -216,6 +219,170 @@ fn without_signer_usage_a_certificate_that_has_an_eku_must_list_any() {
     let (leaf, ca) = (fixture("path-leaf.der"), fixture("path-ca-good-eku.der"));
     let error = verify_chain_without_signer_usage(&store(), &leaf, &[&ca], NOW, false).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidEku);
+}
+
+/// The extensions of the fixtures `fuzz/seed-corpus.sh` copies into the
+/// `verify_chain` target's corpus: those its line in `fuzz/targets.txt` lists.
+fn verify_chain_seed_extensions() -> Vec<String> {
+    let path = format!("{}/../fuzz/targets.txt", env!("CARGO_MANIFEST_DIR"));
+    let targets = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    targets
+        .lines()
+        .map(|line| line.split('#').next().unwrap())
+        .find_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next() == Some("verify_chain")).then(|| words.map(String::from).collect())
+        })
+        .expect("fuzz/targets.txt lists verify_chain")
+}
+
+/// The verdicts the `verify_chain` fuzz target reaches for `seed`, as it
+/// reaches them (`fuzz_input::run`). The seed must reach the target's
+/// corpus: its extension is one `fuzz/targets.txt` seeds the target with.
+struct FuzzVerdicts(Vec<fuzz_input::Verdict>);
+
+impl FuzzVerdicts {
+    fn of(seed: &str) -> Self {
+        // `fuzz/seed-corpus.sh` copies top-level fixtures only.
+        assert!(!seed.contains('/'), "{seed} is not a top-level fixture");
+        let extension = seed.rsplit_once('.').map_or("", |(_, e)| e);
+        assert!(
+            verify_chain_seed_extensions()
+                .iter()
+                .any(|e| e == extension),
+            "{seed} does not reach the verify_chain corpus"
+        );
+        let mut verdicts = Vec::new();
+        fuzz_input::run(&fuzz_input::trust(), &fixture(seed), |verdict| {
+            verdicts.push(verdict)
+        });
+        assert_eq!(verdicts.len(), 8, "three usages and none, each twice");
+        Self(verdicts)
+    }
+
+    /// The verdict for `usage` (none: without the signer's usage), with
+    /// revocation required or not.
+    fn get(
+        &self,
+        usage: Option<Usage>,
+        revocation: bool,
+    ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
+        let found: Vec<_> = self
+            .0
+            .iter()
+            .filter(|(u, r, _)| *u == usage && *r == revocation)
+            .collect();
+        assert_eq!(found.len(), 1, "{usage:?} {revocation}");
+        &found[0].2
+    }
+}
+
+/// The DER of each certificate on `report`'s chain, signer first.
+fn chain_der(report: &rssig_engine::domain::TrustReport) -> Vec<String> {
+    report.chain.iter().map(|c| c.der_hex.clone()).collect()
+}
+
+fn hex(der: &[u8]) -> String {
+    der.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `path-leaf.der`, a `verify_chain` fuzz seed, reaches an accepted
+/// code-signing path (the leaf, `path-ca-good-eku.der`, `path-root.der`) in
+/// the target, and with revocation required reaches revocation, which ends
+/// revocation_unknown.
+#[test]
+fn the_code_signing_seed_is_an_accepted_path() {
+    let verdicts = FuzzVerdicts::of("path-leaf.der");
+    let report = verdicts
+        .get(Some(Usage::CodeSigning), false)
+        .as_ref()
+        .unwrap();
+    let expected = ["path-leaf.der", "path-ca-good-eku.der", "path-root.der"];
+    assert_eq!(chain_der(report), expected.map(|f| hex(&fixture(f))));
+    let error = verdicts
+        .get(Some(Usage::CodeSigning), true)
+        .as_ref()
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+}
+
+/// TEST-T037: `path-chain-leaf-no-eku.der`, the `verify_chain` fuzz seed of
+/// the signer of `bad-path-leaf-no-eku.exe` (no extKeyUsage) and its issuer,
+/// reaches in the target a path `verify_chain_without_signer_usage` accepts
+/// (the signer, `path-issuer.der`, `path-root.der`), so the fuzzer starts from
+/// an accepted path. With revocation required it reaches revocation, which
+/// ends revocation_unknown. `verify_chain` rejects the same signer
+/// for every usage (PATH-007).
+#[test]
+fn the_chain_seed_without_an_eku_is_an_accepted_path() {
+    let (signer, issuer) = signer_without_eku();
+    assert_eq!(
+        fixture("path-chain-leaf-no-eku.der"),
+        [&signer[..], &issuer[..]].concat(),
+        "the signer, then its issuer"
+    );
+    assert_eq!(issuer, fixture("path-issuer.der"));
+    let verdicts = FuzzVerdicts::of("path-chain-leaf-no-eku.der");
+    let report = verdicts.get(None, false).as_ref().unwrap();
+    assert_eq!(
+        chain_der(report),
+        [hex(&signer), hex(&issuer), hex(&fixture("path-root.der"))]
+    );
+    assert_eq!(report.required_eku.oid, "2.5.29.37.0");
+    let error = verdicts.get(None, true).as_ref().unwrap_err();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+    for usage in [Usage::CodeSigning, Usage::ServerAuth, Usage::ClientAuth] {
+        for revocation in [true, false] {
+            let error = verdicts.get(Some(usage), revocation).as_ref().unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidEku, "{usage:?} {revocation}");
+        }
+    }
+}
+
+/// The seed tests above hold only while the `verify_chain` fuzz target runs
+/// `run` from the file they share and nothing else: its code, outside
+/// whole-line `//` comments, is exactly `TARGET`.
+#[test]
+fn the_verify_chain_target_runs_the_shared_file_and_nothing_else() {
+    const TARGET: &str = r#"#![no_main]
+use std::sync::LazyLock;
+use libfuzzer_sys::fuzz_target;
+use rssig_engine::TrustStore;
+#[path = "../../engine/tests/common/verify_chain_input.rs"]
+mod input;
+static TRUST: LazyLock<TrustStore> = LazyLock::new(input::trust);
+fuzz_target!(|data: &[u8]| {
+    input::run(&TRUST, data, drop);
+});"#;
+    let path = format!(
+        "{}/../fuzz/fuzz_targets/verify_chain.rs",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let code: Vec<&str> = source
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with("//"))
+        .collect();
+    assert_eq!(
+        code.join("\n"),
+        TARGET,
+        "the target must only run `run` from common/verify_chain_input.rs"
+    );
+    // And the fuzz crate builds the target from that file.
+    let manifest = format!("{}/../fuzz/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(&manifest).unwrap_or_else(|e| panic!("{manifest}: {e}"));
+    let bin = manifest
+        .split("[[bin]]")
+        .find(|bin| {
+            bin.lines()
+                .any(|line| line.trim() == "name = \"verify_chain\"")
+        })
+        .expect("fuzz/Cargo.toml has a verify_chain [[bin]]");
+    assert!(
+        bin.lines()
+            .any(|line| line.trim() == "path = \"fuzz_targets/verify_chain.rs\""),
+        "the verify_chain [[bin]] builds another file"
+    );
 }
 
 /// Whether Rust source `text` names anyExtendedKeyUsage, 2.5.29.37.0: its

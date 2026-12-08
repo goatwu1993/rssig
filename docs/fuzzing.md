@@ -48,8 +48,8 @@ are the default.
 | `verify_trusted` | `verify` against the committed test root and CRLs, with revocation required and disabled, each then with `allow_sha1`, then with both `allow_sha1` and the critical-TSA-EKU policy (`require_critical_tsa_eku`) | container, script and `rdp` fixtures |
 | `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `trust_loading` | `TrustStore::add_roots`/`add_crl`/`from_system_roots`, then `verify_pe` of one fixed valid image | `der`, `crl`, `pem` |
-| `verify_chain` | The test-only `harness::verify_chain` (feature `chain-harness`, TEST-T028): a run of DER objects as a signer and candidate intermediates, beside a fixed CA, against the committed test roots (`root.der`, `path-root.der`) and their CRLs, for each usage, with revocation required and disabled; then `harness::verify_chain_without_signer_usage` (PATH-T038), the same trust step without the signer's usage requirement | `der` |
-| `compare_paths` | The test-only `harness::compare_paths_input` (features `chain-harness` and `path-differential`, PATH-T028): rssig's own path builder and webpki on raw chains, as given, panicking on any difference ([path differential](testing.md#path-differential)). The input is split into DER objects by outer length, at most 24 (the rest is one more object, whole): each SEQUENCE is a certificate, the first the signer; a `[0]` holds a root; the last OCTET STRING holds control octets (bit 0 of the first: accept any signature; bits 1 and 2: the usage; the rest: the verdicts rssig's check gives the candidates offered); anything else is ignored. The committed path CAs and test roots are appended, so a single committed certificate reaches a path | `der` (every committed certificate, the `path-*.der` ones included) |
+| `verify_chain` | The test-only `harness::verify_chain` (feature `chain-harness`, TEST-T028): a run of DER objects as a signer and candidate intermediates, beside a fixed CA, against the committed test roots (`root.der`, `path-root.der`) and their CRLs, for each usage, with revocation required and disabled; then `harness::verify_chain_without_signer_usage` (PATH-T038), the same trust step without the signer's usage requirement. The target only calls `run` in `engine/tests/common/verify_chain_input.rs`, which holds the time, store, CA, input split and calls, and which `engine/tests/chain_harness.rs` includes to check the seeds through it | `der` (`path-leaf.der` reaches an accepted code-signing path; `path-chain-leaf-no-eku.der`, a signer without an extKeyUsage then its issuer, one accepted without the signer's usage, TEST-T037) |
+| `compare_paths` | The test-only `harness::compare_paths_input` (features `chain-harness` and `path-differential`, PATH-T028): rssig's own path builder and webpki on raw chains, as given, panicking on any difference ([path differential](testing.md#path-differential)). The input is split into DER objects by outer length, at most 24 (the rest is one more object, whole): each SEQUENCE is a certificate, the first the signer; a `[0]` holds a root; the last OCTET STRING holds control octets (bit 0 of the first: accept any signature; bits 1 and 2: the usage; the rest: the verdicts rssig's check gives the candidates offered); anything else is ignored. The committed path CAs and test roots are appended, so a seed of one committed certificate can reach a path | `der` (every committed certificate, the `path-*.der` ones included, and `path-chain-leaf-no-eku.der`, which holds a signer then its issuer) |
 
 `verify_binary` and `verify_text` use `VerifyOptions::integrity_only`.
 `verify_binary` repeats every format, including CAB and NAVX, with `allow_sha1`
@@ -143,6 +143,15 @@ cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 >/dev/null
 ```
 
 Cargo keeps the copied versions and only adds the fuzz-only packages.
+
+The `verify_chain` target only calls `run` in
+`engine/tests/common/verify_chain_input.rs`, which holds its time, store,
+CA, input split and harness calls, and which `engine/tests/chain_harness.rs`
+includes too: its seed tests check through `run` that `path-leaf.der` and
+`path-chain-leaf-no-eku.der` reach accepted paths, and
+`the_verify_chain_target_runs_the_shared_file_and_nothing_else` fails if the
+target's code (comments aside) is anything but that call. `make lint` builds
+the target with Clippy, so the shared file must also build there.
 
 When adding a parser or public entry point, add a target (source file,
 `[[bin]]`, and a `targets.txt` line) in the same change. Every few months, run

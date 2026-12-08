@@ -11,8 +11,9 @@
 //! else is ignored. The exact format is `harness::compare_paths_input`'s.
 //!
 //! After the input's own come fixed candidates and roots, the committed
-//! `path-*` certificates and the test roots, so a single seed certificate
-//! (every committed `.der` fixture is one) reaches a path. Offline, at a
+//! `path-*` CAs and the test roots, so a seed of one committed certificate
+//! can reach a path. A seed may hold several certificates
+//! (`path-chain-leaf-no-eku.der`, a signer then its issuer). Offline, at a
 //! fixed time.
 #![no_main]
 
