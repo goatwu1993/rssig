@@ -657,6 +657,39 @@
       }
     },
     {
+      "id": "limit-input-of-no-format",
+      "input": "not-pe.bin",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--max-input-bytes",
+        "24"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "input",
+                "details": {
+                  "resource": "input_bytes",
+                  "limit": 24
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "pe-005-truncated",
       "decision": "PE-005",
       "input": "bad-truncated.exe",

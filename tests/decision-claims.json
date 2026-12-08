@@ -383,6 +383,7 @@
         "limit-batch-count",
         "limit-batch-input",
         "limit-input",
+        "limit-input-of-no-format",
         "limit-parse-input",
         "limit-report"
       ]

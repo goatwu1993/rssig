@@ -24,6 +24,7 @@
 pub(crate) mod cab;
 pub(crate) mod cms;
 mod error;
+pub(crate) mod markers;
 pub(crate) mod navx;
 mod nested;
 mod pe;

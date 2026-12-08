@@ -7,7 +7,6 @@ use alloc::vec::Vec;
 use alloc::{format, vec};
 #[cfg(test)]
 use std::path::Path;
-const KINDS: [Kind; 3] = [Kind::VbScript, Kind::JScript, Kind::Wsf];
 #[cfg(test)]
 pub(crate) fn extension(path: &Path) -> Option<Kind> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
@@ -17,20 +16,12 @@ pub(crate) fn extension(path: &Path) -> Option<Kind> {
         _ => None,
     }
 }
-fn contains(bytes: &[u8], marker: &str) -> bool {
-    let le: Vec<_> = marker.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let be: Vec<_> = marker.encode_utf16().flat_map(u16::to_be_bytes).collect();
-    [marker.as_bytes(), &le, &be]
-        .iter()
-        .any(|needle| bytes.windows(needle.len()).any(|w| w == *needle))
-}
-pub(crate) fn looks_like(bytes: &[u8]) -> bool {
-    KINDS
-        .iter()
-        .any(|k| contains(bytes, k.markers().2.trim_end()))
-}
 pub(crate) fn detect(bytes: &[u8]) -> anyhow::Result<Kind> {
     Wsh::detect(bytes).map_err(|e| crate::VerificationError::from(e).into())
+}
+/// [`detect`] from a marker scan already made.
+pub(crate) fn kind_of(found: crate::parse::markers::Found) -> anyhow::Result<Kind> {
+    crate::parse::wsh::kind_of(found).map_err(|e| crate::VerificationError::from(e).into())
 }
 impl Wsh<'_> {
     pub(crate) fn digest(&self, hash: Hash) -> Vec<u8> {

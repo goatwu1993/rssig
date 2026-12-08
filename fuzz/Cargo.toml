@@ -130,6 +130,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "detect_markers"
+path = "fuzz_targets/detect_markers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "check_url"
 path = "fuzz_targets/check_url.rs"
 test = false

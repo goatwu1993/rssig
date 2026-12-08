@@ -331,7 +331,8 @@
         "cli-malformed-crl",
         "cli-malformed-root",
         "cli-mixed-results",
-        "cli-unsupported-format-plain-text"
+        "cli-unsupported-format-plain-text",
+        "limit-input-of-no-format"
       ]
     },
     {

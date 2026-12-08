@@ -16,6 +16,15 @@ The verification core keeps its separate [aggregate work budgets](verification-b
 | Loaded trust artifacts | 32 MiB DER, at most 4,096 roots and 64 CRLs | Fixed |
 | Each failure result | 64 KiB compact JSON | Fixed diagnostic reserve |
 
+Input past the per-file limit is `input_bytes` at `input` when the file is
+read, before format detection runs, also when it matches no supported format.
+The limit's ceiling, 128 MiB, is the engine's container reservation (four
+times the input's length against the 512 MiB `decoded_bytes` budget), so the
+reservation itself never refuses CLI input; input at the ceiling leaves no
+`decoded_bytes` for later charges, which can then end in
+`resource_limit_exceeded` (LIMIT-T014,
+[verification budgets](verification-budgets.md#format-detection)).
+
 The four options accept positive decimal byte counts up to their hard ceilings.
 A count/path/option violation is a configuration error: plain stderr, exit 2,
 and no JSON on stdout. Root/CRL loading failures use the same configuration

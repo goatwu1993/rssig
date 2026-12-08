@@ -3,7 +3,8 @@
 Coverage-guided fuzz targets live in the detached `fuzz/` crate. They target
 the engine package (`rssig-engine`), with its fuzzing-only `fuzzing` feature
 for the one internal parser that has no public entry point (the AppX
-Publisher grammar), and the application package (`rssig`)
+Publisher grammar) and for the oracle of format detection's marker scan, and
+the application package (`rssig`)
 only for the default CRL source's URL policy (`check_url`). They need a
 nightly toolchain and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), so
 they are optional: `cargo test --locked`, `make lint`, and the stable build
@@ -25,6 +26,9 @@ per-input timeout, or memory growth beyond the limit is a bug. The targets do
 not otherwise assert verdicts; accepting a forged signature is not something a
 fuzzer can detect without an oracle. The path and CRL differentials are that
 oracle for path building and CRL reading only, and only against webpki.
+`detect_markers` has one too: the per-marker scans format detection used
+before LIMIT-T014, kept as a test-only oracle, against which the single-pass
+scan must agree on every input.
 
 `compare_paths` can give both builders, under the `fuzzing` feature, the same
 signature algorithms accepting any signature (`crypto::ANY_SIGNATURE`): a
@@ -47,6 +51,7 @@ are the default.
 | `parse_appx_publisher` | The manifest Publisher grammar on raw text, through the engine's fuzzing-only `fuzz_appx_publisher`; asserts every schema's reading agrees with the comparison's and that nothing read holds a backslash or passes 8192 characters | none |
 | `parse_text` | `Powershell::parse`/`parse_xml`, `Wsh::parse` for each kind, `Rdp::parse` | script and `rdp` fixtures |
 | `verify_binary` | `verify_as` for PE, MSI, AppX, CAB and NAVX | all binary container fixtures |
+| `detect_markers` | Format detection's single-pass text-marker scan, through the engine's fuzzing-only `fuzz_detect_markers`; asserts it finds the markers the per-marker scans it replaced found, and that `format::detect` without a filename classifies as they did (LIMIT-T014) | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `verify_text` | `verify_as` for each text format, plus `verify` detection, including input of no supported format | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `verify_trusted` | `verify` against the committed test root and CRLs, with revocation required and disabled, each then with `allow_sha1`, then with both `allow_sha1` and the critical-TSA-EKU policy (`require_critical_tsa_eku`) | container, script and `rdp` fixtures |
 | `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |

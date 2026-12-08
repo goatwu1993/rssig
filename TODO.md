@@ -112,13 +112,6 @@ that.
   `SEARCH_WORK` up front. Charge them to LIMIT-T002's `Budget` instead, and
   pin when a search stops: that can move a result, so it waits for its own
   PR with a verdict report. From PATH-T029.
-- [ ] **LIMIT-T014** fix: Bound or budget the text-marker scans of format detection.
-  `format::detect` scans the whole input for every WSH, PowerShell and RDP
-  marker in three encodings before the verification budget is built, so a
-  library caller's 128 MiB of unknown bytes takes about 50 s in a debug build
-  before `unsupported_format`. Charge the scans to LIMIT-T002's budget or bound
-  them, and pin which result wins for input over the container reservation.
-  From CAT-T002 (PR #157 review).
 
 ### PATH
 

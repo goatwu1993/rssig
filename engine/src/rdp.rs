@@ -57,15 +57,6 @@ pub(crate) fn has_extension(path: &Path) -> bool {
         .and_then(|v| v.to_str())
         .is_some_and(|v| v.eq_ignore_ascii_case("rdp"))
 }
-pub(crate) fn looks_like(bytes: &[u8]) -> bool {
-    ["signscope:s:", "signature:s:"].iter().any(|marker| {
-        let le: Vec<_> = marker.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let be: Vec<_> = marker.encode_utf16().flat_map(u16::to_be_bytes).collect();
-        [marker.as_bytes(), &le, &be]
-            .iter()
-            .any(|s| bytes.windows(s.len()).any(|w| w == *s))
-    })
-}
 fn at<T>(result: Result<T>, code: ErrorCode, stage: Stage) -> Result<T> {
     result.map_err(|e| VerificationError::from_internal(e, code, stage).into())
 }
