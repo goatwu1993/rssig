@@ -1,0 +1,1019 @@
+use super::*;
+use ::der::Decode;
+use alloc::{string::String, vec, vec::Vec};
+use x509_cert::crl::TbsCertList;
+use x509_cert::ext::Extension;
+
+/// A CRL without nextUpdate that lists the test signer, as in `trust.rs`'s
+/// tests.
+const BASE: &[u8] =
+    include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl");
+
+fn base() -> CertificateList {
+    CertificateList::from_der(BASE).unwrap()
+}
+
+fn extension(oid: &str, critical: bool, value: &[u8]) -> Extension {
+    Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+        critical,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    }
+}
+
+/// The reading of `crl` as it is, and with a nextUpdate after its
+/// thisUpdate: the stand-in judges a CRL without nextUpdate as the reader
+/// judges the same CRL with one.
+fn readings(crl: &CertificateList) -> (CrlReading, CrlReading) {
+    assert!(crl.tbs_cert_list.next_update.is_none());
+    let without = read(crl, &crl.to_der().unwrap());
+    let mut dated = crl.clone();
+    let this_update = dated.tbs_cert_list.this_update.to_unix_duration();
+    dated.tbs_cert_list.next_update = Some(x509_cert::time::Time::UtcTime(
+        ::der::asn1::UtcTime::from_unix_duration(this_update + core::time::Duration::from_secs(1))
+            .unwrap(),
+    ));
+    let with = read(&dated, &dated.to_der().unwrap());
+    (without, with)
+}
+
+fn edited(edit: impl FnOnce(&mut TbsCertList)) -> CertificateList {
+    let mut crl = base();
+    edit(&mut crl.tbs_cert_list);
+    crl
+}
+
+fn with_crl_extension(e: Extension) -> CertificateList {
+    edited(|tbs| tbs.crl_extensions.get_or_insert_with(Vec::new).push(e))
+}
+
+fn with_entry_extension(e: Extension) -> CertificateList {
+    edited(|tbs| {
+        tbs.revoked_certificates.as_mut().unwrap()[0]
+            .crl_entry_extensions
+            .get_or_insert_with(Vec::new)
+            .push(e)
+    })
+}
+
+/// An issuingDistributionPoint with a fullName point, then `extra`.
+fn idp(extra: &[u8]) -> Vec<u8> {
+    let mut body = vec![
+        0xa0, 0x0c, 0xa0, 0x0a, 0x86, 0x08, b'h', b't', b't', b'p', b':', b'/', b'/', b'a',
+    ];
+    body.extend_from_slice(extra);
+    let mut der = vec![0x30, body.len() as u8];
+    der.extend(body);
+    der
+}
+
+/// Every `Admitted` and `Rejected` reading is reachable from a CRL, with and
+/// without nextUpdate alike, and each rejection is the defect webpki's error
+/// mapped to before CRL-T093. `NotJudged` is reached in the two tests below.
+#[test]
+fn each_reading_is_reachable() {
+    let cases: Vec<(&str, CertificateList, CrlReading)> = vec![
+        ("plain", base(), CrlReading::Admitted),
+        (
+            "unknown critical extension",
+            with_crl_extension(extension("1.2.3.4", true, &[5, 0])),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "delta",
+            with_crl_extension(extension("2.5.29.27", true, &[2, 1, 1])),
+            CrlReading::Rejected(CrlDefect::DeltaCrl),
+        ),
+        (
+            "indirect",
+            with_crl_extension(extension("2.5.29.28", true, &idp(&[0x84, 1, 0xff]))),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "role-only issuingDistributionPoint",
+            with_crl_extension(extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, 0xff])),
+            CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
+        ),
+        (
+            "v1",
+            edited(|tbs| tbs.version = x509_cert::Version::V1),
+            CrlReading::Rejected(CrlDefect::Version),
+        ),
+        (
+            "attribute certificates only",
+            with_crl_extension(extension("2.5.29.28", true, &idp(&[0x85, 1, 0xff]))),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "reasons partition",
+            with_crl_extension(extension("2.5.29.28", true, &idp(&[0x83, 2, 0x07, 0x80]))),
+            CrlReading::Rejected(CrlDefect::RevocationReasonsPartitioning),
+        ),
+        (
+            "undefined reason",
+            with_entry_extension(extension("2.5.29.21", false, &[0x0a, 1, 7])),
+            CrlReading::Rejected(CrlDefect::RevocationReason),
+        ),
+        (
+            "certificateIssuer entry",
+            with_entry_extension(extension("2.5.29.29", false, &[0x30, 0])),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "unknown critical entry extension",
+            with_entry_extension(extension("1.2.3.4", true, &[5, 0])),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "negative cRLNumber",
+            edited(|tbs| {
+                for e in tbs.crl_extensions.iter_mut().flatten() {
+                    if e.extn_id == ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20") {
+                        e.extn_value = ::der::asn1::OctetString::new([0x02, 1, 0xff]).unwrap();
+                    }
+                }
+            }),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        (
+            "mismatched signature algorithms",
+            edited(|tbs| {
+                tbs.signature.oid = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3")
+            }),
+            CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(String::from(
+                "SignatureAlgorithmMismatch",
+            ))),
+        ),
+    ];
+    for (name, crl, expected) in cases {
+        let (without, with) = readings(&crl);
+        assert_eq!(without, expected, "{name}, without nextUpdate");
+        assert_eq!(with, expected, "{name}, with nextUpdate");
+    }
+}
+
+/// A CRL without nextUpdate that does not re-encode to its own bytes is not
+/// judged; the same CRL with nextUpdate is read as it is.
+#[test]
+fn a_crl_without_next_update_that_does_not_reencode_is_not_judged() {
+    let crl = base();
+    let mut bytes = crl.to_der().unwrap();
+    assert_eq!(read(&crl, &bytes), CrlReading::Admitted);
+    // Any bytes other than the canonical encoding: here one extra trailing
+    // octet, which a reader of `crl` never decoded.
+    bytes.push(0);
+    assert_eq!(read(&crl, &bytes), CrlReading::NotJudged);
+    // With nextUpdate, the bytes are read as they are: the reader rejects the
+    // trailing octet itself rather than the CRL going unjudged.
+    let mut dated = base();
+    dated.tbs_cert_list.next_update = Some(dated.tbs_cert_list.this_update);
+    let mut bytes = dated.to_der().unwrap();
+    assert_eq!(read(&dated, &bytes), CrlReading::Admitted);
+    bytes.push(0);
+    assert!(matches!(read(&dated, &bytes), CrlReading::Rejected(_)));
+}
+
+/// A stand-in copy that does not encode is not judged; one that does is
+/// judged as the reader reads it.
+#[test]
+fn a_stand_in_that_does_not_encode_is_not_judged() {
+    assert_eq!(
+        stand_in_verdict(Err(::der::ErrorKind::Overflow.into())),
+        CrlReading::NotJudged
+    );
+    let mut dated = base();
+    dated.tbs_cert_list.next_update = Some(dated.tbs_cert_list.this_update);
+    assert_eq!(stand_in_verdict(dated.to_der()), CrlReading::Admitted);
+}
+
+/// One DER element: `tag`, the shortest length, `value`.
+fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
+    let mut der = vec![tag];
+    let length = value.len();
+    if length < 0x80 {
+        der.push(length as u8);
+    } else {
+        let octets: Vec<u8> = length
+            .to_be_bytes()
+            .into_iter()
+            .skip_while(|&o| o == 0)
+            .collect();
+        der.push(0x80 | octets.len() as u8);
+        der.extend(octets);
+    }
+    der.extend_from_slice(value);
+    der
+}
+
+fn cat(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
+/// ecdsa-with-SHA256, as an AlgorithmIdentifier.
+const ALGORITHM: &[u8] = &[
+    0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02,
+];
+/// 2025-01-01T00:00:00Z as a UTCTime.
+const TIME: &[u8] = b"\x17\x0d250101000000Z";
+/// cRLNumber 1, not critical.
+const CRL_NUMBER: &[u8] = &[
+    0x30, 0x0a, 0x06, 0x03, 0x55, 0x1d, 0x14, 0x04, 0x03, 0x02, 0x01, 0x01,
+];
+
+/// An extension with the `id-ce` arc `arc`, critical when `critical` is
+/// given as the BOOLEAN's value octets.
+fn ce(arc: u8, critical: Option<&[u8]>, value: &[u8]) -> Vec<u8> {
+    let id = [0x06, 0x03, 0x55, 0x1d, arc];
+    let flag = critical.map(|octets| tlv(0x01, octets)).unwrap_or_default();
+    tlv(0x30, &cat(&[&id, &flag, &tlv(0x04, value)]))
+}
+
+/// A CRL's parts, each as encoded; `der` assembles them.
+#[derive(Clone)]
+struct Parts {
+    version: Vec<u8>,
+    inner: Vec<u8>,
+    issuer: Vec<u8>,
+    this_update: Vec<u8>,
+    next_update: Vec<u8>,
+    entries: Vec<u8>,
+    extensions: Vec<u8>,
+    tbs_after: Vec<u8>,
+    outer: Vec<u8>,
+    signature: Vec<u8>,
+    signed_after: Vec<u8>,
+    after: Vec<u8>,
+}
+
+impl Parts {
+    /// A CRL both readers admit: v2, one cRLNumber, no entries.
+    fn new() -> Self {
+        Self {
+            version: vec![0x02, 0x01, 0x01],
+            inner: ALGORITHM.to_vec(),
+            issuer: vec![0x30, 0x00],
+            this_update: TIME.to_vec(),
+            next_update: TIME.to_vec(),
+            entries: Vec::new(),
+            extensions: Self::with_extensions(&[CRL_NUMBER]),
+            tbs_after: Vec::new(),
+            outer: ALGORITHM.to_vec(),
+            signature: vec![0x03, 0x01, 0x00],
+            signed_after: Vec::new(),
+            after: Vec::new(),
+        }
+    }
+
+    /// `crlExtensions` holding `extensions`.
+    fn with_extensions(extensions: &[&[u8]]) -> Vec<u8> {
+        tlv(0xa0, &tlv(0x30, &extensions.concat()))
+    }
+
+    /// The list of `entries`.
+    fn with_entries(entries: &[&[u8]]) -> Vec<u8> {
+        tlv(0x30, &entries.concat())
+    }
+
+    fn der(&self) -> Vec<u8> {
+        let tbs = tlv(
+            0x30,
+            &cat(&[
+                &self.version,
+                &self.inner,
+                &self.issuer,
+                &self.this_update,
+                &self.next_update,
+                &self.entries,
+                &self.extensions,
+                &self.tbs_after,
+            ]),
+        );
+        let crl = tlv(
+            0x30,
+            &cat(&[&tbs, &self.outer, &self.signature, &self.signed_after]),
+        );
+        cat(&[&crl, &self.after])
+    }
+}
+
+/// An entry: serial 1, revoked at [`TIME`], then `rest` (its extensions).
+fn entry(rest: &[u8]) -> Vec<u8> {
+    tlv(0x30, &cat(&[&[0x02, 0x01, 0x01], TIME, rest]))
+}
+
+/// A CRL whose crlExtensions are `extensions`.
+fn extended(extensions: &[&[u8]]) -> Parts {
+    let mut parts = Parts::new();
+    parts.extensions = Parts::with_extensions(extensions);
+    parts
+}
+
+/// A CRL with an issuingDistributionPoint whose SEQUENCE holds `fields`.
+fn point(fields: &[&[u8]]) -> Parts {
+    idp_value(&tlv(0x30, &fields.concat()))
+}
+
+/// A CRL with an issuingDistributionPoint whose value is `value`.
+fn idp_value(value: &[u8]) -> Parts {
+    extended(&[CRL_NUMBER, &ce(28, None, value)])
+}
+
+/// A fullName distribution point naming one URI.
+const FULL_NAME: &[u8] = &[0xa0, 0x07, 0xa0, 0x05, 0x86, 0x03, b'h', b':', b'x'];
+
+/// A CRL with one entry whose extensions are `extensions`.
+fn with_entry_extensions(extensions: &[&[u8]]) -> Parts {
+    let mut parts = Parts::new();
+    parts.entries = Parts::with_entries(&[&entry(&tlv(0x30, &extensions.concat()))]);
+    parts
+}
+
+fn malformed(name: &str) -> CrlReading {
+    CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(name.into()))
+}
+
+/// Every rule of the reader, each branch reached (CRL-056, CRL-057): the
+/// reading pinned here, and webpki's reading of the same octets compared by
+/// the CRL differential, which every test build runs (`verdict`).
+#[test]
+fn each_rule_reads_as_webpki_reads_it() {
+    let admitted = CrlReading::Admitted;
+    let edit = |f: &dyn Fn(&mut Parts)| {
+        let mut parts = Parts::new();
+        f(&mut parts);
+        parts
+    };
+    let long_number = |octets: usize, first: u8| {
+        let mut number = vec![first];
+        number.resize(octets, 0x01);
+        ce(20, None, &tlv(0x02, &number))
+    };
+    let cases: Vec<(&str, Vec<u8>, CrlReading)> = vec![
+        ("plain", Parts::new().der(), admitted.clone()),
+        // Rule 1: the CRL's own SEQUENCE and its three fields.
+        (
+            "empty",
+            Vec::new(),
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "not a SEQUENCE",
+            {
+                let mut der = Parts::new().der();
+                der[0] = 0x31;
+                der
+            },
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "a fourth field",
+            edit(&|p| p.signed_after = vec![0x05, 0x00]).der(),
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "no tbsCertList",
+            tlv(0x30, &[0x05, 0x00]),
+            malformed("BadDer"),
+        ),
+        (
+            "no signatureAlgorithm",
+            edit(&|p| p.outer = Vec::new()).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a signature with unused bits",
+            edit(&|p| p.signature = vec![0x03, 0x02, 0x01, 0x00]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a signature that is no BIT STRING",
+            edit(&|p| p.signature = vec![0x04, 0x01, 0x00]).der(),
+            malformed("TrailingData(BitString)"),
+        ),
+        // Rule 2: the tbsCertList.
+        (
+            "no version",
+            edit(&|p| p.version = Vec::new()).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "v1",
+            edit(&|p| p.version = vec![0x02, 0x01, 0x00]).der(),
+            CrlReading::Rejected(CrlDefect::Version),
+        ),
+        (
+            "a version that is not DER",
+            edit(&|p| p.version = vec![0x02, 0x02, 0x00, 0x01]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a version of two octets",
+            edit(&|p| p.version = vec![0x02, 0x02, 0x01, 0x00]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "another inner algorithm",
+            edit(&|p| {
+                let mut inner = ALGORITHM.to_vec();
+                inner[11] = 0x03;
+                p.inner = inner;
+            })
+            .der(),
+            malformed("SignatureAlgorithmMismatch"),
+        ),
+        (
+            "no inner algorithm",
+            edit(&|p| p.inner = vec![0x05, 0x00]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "no issuer",
+            edit(&|p| p.issuer = vec![0x31, 0x00]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a thisUpdate in month 13",
+            edit(&|p| p.this_update = b"\x17\x0d251301000000Z".to_vec()).der(),
+            malformed("BadDerTime"),
+        ),
+        (
+            "a GeneralizedTime nextUpdate",
+            edit(&|p| p.next_update = b"\x18\x0f20250101000000Z".to_vec()).der(),
+            admitted.clone(),
+        ),
+        (
+            "no nextUpdate",
+            edit(&|p| p.next_update = Vec::new()).der(),
+            malformed("TrailingData(Time)"),
+        ),
+        (
+            "no crlExtensions",
+            edit(&|p| p.extensions = Vec::new()).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "an empty list of entries",
+            edit(&|p| p.entries = vec![0x30, 0x00]).der(),
+            admitted.clone(),
+        ),
+        (
+            "octets after crlExtensions' SEQUENCE",
+            edit(&|p| p.extensions = tlv(0xa0, &cat(&[&tlv(0x30, CRL_NUMBER), &[0x05, 0x00]])))
+                .der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "crlExtensions listing none",
+            edit(&|p| p.extensions = Parts::with_extensions(&[])).der(),
+            malformed("TrailingData(CertRevocationListExtension)"),
+        ),
+        (
+            "crlExtensions not a SEQUENCE",
+            edit(&|p| p.extensions = tlv(0xa0, &[0x31, 0x00])).der(),
+            malformed("TrailingData(CertRevocationListExtension)"),
+        ),
+        (
+            "an extension that is no SEQUENCE",
+            extended(&[&[0x31, 0x00]]).der(),
+            malformed("TrailingData(CertRevocationListExtension)"),
+        ),
+        (
+            "octets after an extension's value",
+            extended(&[&tlv(0x30, &cat(&[&CRL_NUMBER[2..], &[0x05, 0x00]]))]).der(),
+            malformed("TrailingData(CertRevocationListExtension)"),
+        ),
+        (
+            "octets after crlExtensions",
+            edit(&|p| p.tbs_after = vec![0x05, 0x00]).der(),
+            malformed("BadDer"),
+        ),
+        // Rule 3: each CRL extension.
+        (
+            "an extnID that is no OID",
+            extended(&[&tlv(0x30, &[0x05, 0x00, 0x04, 0x00])]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a critical flag that is neither TRUE nor FALSE",
+            extended(&[&ce(20, Some(&[0x05]), &[0x02, 0x01, 0x01])]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a critical flag of two octets",
+            extended(&[&ce(20, Some(&[0xff, 0x00]), &[0x02, 0x01, 0x01])]).der(),
+            malformed("TrailingData(Bool)"),
+        ),
+        (
+            "an extnValue that is no OCTET STRING",
+            extended(&[&tlv(0x30, &[0x06, 0x03, 0x55, 0x1d, 0x14, 0x05, 0x00])]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a critical extension outside id-ce",
+            extended(&[&tlv(
+                0x30,
+                &cat(&[
+                    &[0x06, 0x03, 0x2a, 0x03, 0x04],
+                    &[0x01, 0x01, 0xff],
+                    &[0x04, 0x00],
+                ]),
+            )])
+            .der(),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "a noncritical extension outside id-ce",
+            extended(&[&tlv(
+                0x30,
+                &cat(&[&[0x06, 0x03, 0x2a, 0x03, 0x04], &[0x04, 0x00]]),
+            )])
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "a critical id-ce arc above 127",
+            extended(&[&tlv(
+                0x30,
+                &cat(&[
+                    &[0x06, 0x04, 0x55, 0x1d, 0x81, 0x00],
+                    &[0x01, 0x01, 0xff],
+                    &[0x04, 0x00],
+                ]),
+            )])
+            .der(),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "a critical id-ce extension the reader does not process",
+            extended(&[CRL_NUMBER, &ce(46, Some(&[0xff]), &[0x30, 0x00])]).der(),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "a noncritical id-ce extension the reader does not process",
+            extended(&[CRL_NUMBER, &ce(46, None, &[0x30, 0x00])]).der(),
+            admitted.clone(),
+        ),
+        (
+            "an explicit FALSE critical flag",
+            extended(&[CRL_NUMBER, &ce(46, Some(&[0x00]), &[0x30, 0x00])]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a critical authorityKeyIdentifier",
+            extended(&[CRL_NUMBER, &ce(35, Some(&[0xff]), &[0x05])]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a critical cRLNumber",
+            extended(&[&ce(20, Some(&[0xff]), &[0x02, 0x01, 0x01])]).der(),
+            admitted.clone(),
+        ),
+        (
+            "two cRLNumbers",
+            extended(&[CRL_NUMBER, CRL_NUMBER]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a cRLNumber of 20 octets",
+            extended(&[&long_number(20, 0x7f)]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a cRLNumber of 20 octets after a leading zero",
+            extended(&[&long_number(21, 0x00)
+                .iter()
+                .enumerate()
+                .map(|(i, &o)| if i == 5 { 0x80 } else { o })
+                .collect::<Vec<u8>>()])
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "a cRLNumber of 21 octets",
+            extended(&[&long_number(21, 0x7f)]).der(),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        (
+            "a negative cRLNumber",
+            extended(&[&ce(20, None, &[0x02, 0x01, 0x80])]).der(),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        (
+            "a cRLNumber that is no INTEGER",
+            extended(&[&ce(20, None, &[0x04, 0x01, 0x01])]).der(),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        (
+            "octets after the cRLNumber",
+            extended(&[&ce(20, None, &[0x02, 0x01, 0x01, 0x05, 0x00])]).der(),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        (
+            "a deltaCRLIndicator",
+            extended(&[CRL_NUMBER, &ce(27, None, &[0x02, 0x01, 0x01])]).der(),
+            CrlReading::Rejected(CrlDefect::DeltaCrl),
+        ),
+        (
+            "two issuingDistributionPoints",
+            extended(&[
+                CRL_NUMBER,
+                &ce(28, None, &tlv(0x30, FULL_NAME)),
+                &ce(28, None, &tlv(0x30, FULL_NAME)),
+            ])
+            .der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+        // Rule 4: the issuingDistributionPoint.
+        (
+            "a fullName point",
+            point(&[FULL_NAME]).der(),
+            admitted.clone(),
+        ),
+        (
+            "octets after the point's SEQUENCE",
+            idp_value(&cat(&[&tlv(0x30, FULL_NAME), &[0xff]])).der(),
+            admitted.clone(),
+        ),
+        (
+            "a value that is no SEQUENCE",
+            idp_value(&[0x31, 0x00]).der(),
+            malformed("TrailingData(IssuingDistributionPoint)"),
+        ),
+        (
+            "a field that does not read",
+            point(&[FULL_NAME, &[0x81]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a field of a high tag number",
+            point(&[FULL_NAME, &[0x9f, 0x01, 0x00]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "two points",
+            point(&[FULL_NAME, FULL_NAME]).der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+        (
+            "onlyContainsUserCerts",
+            point(&[FULL_NAME, &[0x81, 0x01, 0xff]]).der(),
+            admitted.clone(),
+        ),
+        (
+            "onlyContainsCACerts, twice",
+            point(&[FULL_NAME, &[0x82, 0x01, 0xff], &[0x82, 0x01, 0x00]]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a flag of two octets",
+            point(&[FULL_NAME, &[0x81, 0x02, 0xff, 0x00]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "an empty flag",
+            point(&[FULL_NAME, &[0x82, 0x00]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a flag that is neither TRUE nor FALSE",
+            point(&[FULL_NAME, &[0x84, 0x01, 0x01]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "onlySomeReasons",
+            point(&[FULL_NAME, &[0x83, 0x02, 0x07, 0x80]]).der(),
+            CrlReading::Rejected(CrlDefect::RevocationReasonsPartitioning),
+        ),
+        (
+            "onlySomeReasons naming none",
+            point(&[FULL_NAME, &[0x83, 0x01, 0x00]]).der(),
+            CrlReading::Rejected(CrlDefect::RevocationReasonsPartitioning),
+        ),
+        (
+            "onlySomeReasons, twice",
+            point(&[FULL_NAME, &[0x83, 0x01, 0x00], &[0x83, 0x01, 0x00]]).der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+        (
+            "onlySomeReasons with nothing",
+            point(&[FULL_NAME, &[0x83, 0x00]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "onlySomeReasons with 8 unused bits",
+            point(&[FULL_NAME, &[0x83, 0x02, 0x08, 0x00]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "onlySomeReasons with unused bits and no octet",
+            point(&[FULL_NAME, &[0x83, 0x01, 0x01]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "onlySomeReasons with an unused bit set",
+            point(&[FULL_NAME, &[0x83, 0x02, 0x01, 0x81]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "indirectCRL",
+            point(&[FULL_NAME, &[0x84, 0x01, 0xff]]).der(),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "indirectCRL FALSE",
+            point(&[FULL_NAME, &[0x84, 0x01, 0x00]]).der(),
+            admitted.clone(),
+        ),
+        (
+            "onlyContainsAttributeCerts",
+            point(&[FULL_NAME, &[0x84, 0x01, 0xff], &[0x85, 0x01, 0xff]]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "onlyContainsAttributeCerts FALSE",
+            point(&[FULL_NAME, &[0x85, 0x01, 0x00]]).der(),
+            admitted.clone(),
+        ),
+        (
+            "another field",
+            point(&[FULL_NAME, &[0x86, 0x00]]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "no point",
+            point(&[&[0x81, 0x01, 0xff]]).der(),
+            CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
+        ),
+        (
+            "a point relative to the issuer",
+            point(&[&[0xa0, 0x02, 0xa1, 0x00]]).der(),
+            CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
+        ),
+        (
+            "a point of another form",
+            point(&[&[0xa0, 0x02, 0xa2, 0x00]]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "an empty point",
+            point(&[&[0xa0, 0x00]]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "octets after the point's name",
+            point(&[&[0xa0, 0x04, 0xa0, 0x00, 0x05, 0x00]]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a malformed point after a defect in the tbsCertList",
+            {
+                let mut parts = point(&[&[0xa0, 0x00]]);
+                parts.tbs_after = vec![0x05, 0x00];
+                parts.der()
+            },
+            malformed("BadDer"),
+        ),
+        // Rule 5: octets after the CRL, reported after the point.
+        (
+            "octets after the CRL",
+            edit(&|p| p.after = vec![0x00]).der(),
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "octets after a CRL with a malformed point",
+            {
+                let mut parts = point(&[&[0xa0, 0x00]]);
+                parts.after = vec![0x00];
+                parts.der()
+            },
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        // Rule 6: each entry, read after the rest.
+        (
+            "an entry",
+            edit(&|p| p.entries = Parts::with_entries(&[&entry(&[])])).der(),
+            admitted.clone(),
+        ),
+        (
+            "an entry with empty extensions",
+            edit(&|p| p.entries = Parts::with_entries(&[&entry(&[0x30, 0x00])])).der(),
+            admitted.clone(),
+        ),
+        (
+            "an entry that is no SEQUENCE",
+            edit(&|p| p.entries = Parts::with_entries(&[&[0x31, 0x00]])).der(),
+            malformed("TrailingData(RevokedCertEntry)"),
+        ),
+        (
+            "a bad entry after octets after the CRL",
+            edit(&|p| {
+                p.entries = Parts::with_entries(&[&[0x31, 0x00]]);
+                p.after = vec![0x00];
+            })
+            .der(),
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "a serial that is no INTEGER",
+            edit(&|p| p.entries = Parts::with_entries(&[&tlv(0x30, &cat(&[&[0x04, 0x00], TIME]))]))
+                .der(),
+            malformed("InvalidSerialNumber"),
+        ),
+        (
+            "a negative serial of 21 octets",
+            edit(&|p| {
+                p.entries =
+                    Parts::with_entries(&[&tlv(0x30, &cat(&[&tlv(0x02, &[0xff; 21]), TIME]))])
+            })
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "a revocationDate in hour 24",
+            edit(&|p| {
+                p.entries = Parts::with_entries(&[&tlv(
+                    0x30,
+                    &cat(&[&[0x02, 0x01, 0x01], b"\x17\x0d250101240000Z"]),
+                )])
+            })
+            .der(),
+            malformed("BadDerTime"),
+        ),
+        (
+            "entry extensions that are no SEQUENCE",
+            edit(&|p| p.entries = Parts::with_entries(&[&entry(&[0x31, 0x00])])).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "octets after an entry's extensions",
+            edit(&|p| p.entries = Parts::with_entries(&[&entry(&[0x30, 0x00, 0x05, 0x00])])).der(),
+            malformed("TrailingData(RevokedCertEntry)"),
+        ),
+        (
+            "an entry extension that is no SEQUENCE",
+            with_entry_extensions(&[&[0x31, 0x00]]).der(),
+            malformed("TrailingData(RevokedCertificateExtension)"),
+        ),
+        (
+            "a reasonCode",
+            with_entry_extensions(&[&ce(21, None, &[0x0a, 0x01, 0x01])]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a critical reasonCode removeFromCRL and invalidityDate",
+            with_entry_extensions(&[
+                &ce(21, Some(&[0xff]), &[0x0a, 0x01, 0x08]),
+                &ce(24, Some(&[0xff]), b"\x18\x0f20250101000000Z"),
+            ])
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "two reasonCodes",
+            with_entry_extensions(&[
+                &ce(21, None, &[0x0a, 0x01, 0x01]),
+                &ce(21, None, &[0x0a, 0x01, 0x07]),
+            ])
+            .der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+        (
+            "a reasonCode RFC 5280 does not define",
+            with_entry_extensions(&[&ce(21, None, &[0x0a, 0x01, 0x07])]).der(),
+            CrlReading::Rejected(CrlDefect::RevocationReason),
+        ),
+        (
+            "a reasonCode above aACompromise",
+            with_entry_extensions(&[&ce(21, None, &[0x0a, 0x01, 0x0b])]).der(),
+            CrlReading::Rejected(CrlDefect::RevocationReason),
+        ),
+        (
+            "a reasonCode that is no ENUMERATED",
+            with_entry_extensions(&[&ce(21, None, &[0x02, 0x01, 0x01])]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a reasonCode of two octets",
+            with_entry_extensions(&[&ce(21, None, &[0x0a, 0x02, 0x00, 0x01])]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "an empty reasonCode",
+            with_entry_extensions(&[&ce(21, None, &[0x0a, 0x00])]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "octets after the reasonCode",
+            with_entry_extensions(&[&ce(21, None, &[0x0a, 0x01, 0x01, 0x05, 0x00])]).der(),
+            malformed("TrailingData(RevocationReason)"),
+        ),
+        (
+            "two invalidityDates",
+            with_entry_extensions(&[
+                &ce(24, None, b"\x18\x0f20250101000000Z"),
+                &ce(24, None, b"\x18\x0f20250101000000Z"),
+            ])
+            .der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+        (
+            "an invalidityDate in February's 30th",
+            with_entry_extensions(&[&ce(24, None, b"\x18\x0f20250230000000Z")]).der(),
+            malformed("BadDerTime"),
+        ),
+        (
+            "octets after the invalidityDate",
+            with_entry_extensions(&[&ce(24, None, b"\x18\x0f20250101000000Z\x05\x00")]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "a certificateIssuer",
+            with_entry_extensions(&[&ce(29, None, &[0x30, 0x00])]).der(),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "a critical entry extension the reader does not process",
+            with_entry_extensions(&[&ce(23, Some(&[0xff]), &[0x06, 0x01, 0x00])]).der(),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "a noncritical entry extension the reader does not process",
+            with_entry_extensions(&[&ce(23, None, &[0x06, 0x01, 0x00])]).der(),
+            admitted.clone(),
+        ),
+        (
+            "the second entry's defect",
+            edit(&|p| {
+                p.entries = Parts::with_entries(&[
+                    &entry(&[]),
+                    &entry(&tlv(0x30, &ce(29, None, &[0x30, 0x00]))),
+                ])
+            })
+            .der(),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+    ];
+    for (name, der, expected) in cases {
+        assert_eq!(verdict(&der), expected, "{name}");
+    }
+}
+
+/// The size limits (`MAX_SIZE` and the reader's own): a CRL, its
+/// tbsCertList and its list of entries may hold 65,535 octets or more; an
+/// entry, the issuer and crlExtensions may not.
+#[test]
+fn the_crl_and_its_entries_may_be_large_and_nothing_else_may() {
+    let entries: Vec<Vec<u8>> = (0..5000).map(|_| entry(&[])).collect();
+    let refs: Vec<&[u8]> = entries.iter().map(Vec::as_slice).collect();
+    let mut parts = Parts::new();
+    parts.entries = Parts::with_entries(&refs);
+    let der = parts.der();
+    assert!(der.len() > 0x1_0000);
+    assert_eq!(verdict(&der), CrlReading::Admitted);
+    let mut parts = Parts::new();
+    parts.issuer = tlv(0x30, &vec![0x05; 0xffff]);
+    assert_eq!(verdict(&parts.der()), malformed("BadDer"));
+    let mut parts = Parts::new();
+    parts.extensions = Parts::with_extensions(&[CRL_NUMBER, &ce(46, None, &vec![0; 0xffff])]);
+    assert_eq!(
+        verdict(&parts.der()),
+        CrlReading::Rejected(CrlDefect::MalformedExtensions)
+    );
+    let mut parts = Parts::new();
+    parts.entries = Parts::with_entries(&[&tlv(
+        0x30,
+        &cat(&[
+            &[0x02, 0x01, 0x01],
+            TIME,
+            &tlv(0x30, &ce(46, None, &vec![0; 0xffff])),
+        ]),
+    )]);
+    assert_eq!(
+        verdict(&parts.der()),
+        malformed("TrailingData(RevokedCertEntry)")
+    );
+    // The CRL, its tbsCertList and its entries refuse a value of 2^32 - 1
+    // octets or more (webpki `der.rs`, `MAX_DER_SIZE`): no test can hold
+    // one, so the bound is pinned as a value, and the limit is shown to
+    // decide where the octets are present.
+    assert_eq!(MAX_SIZE, 0xffff_ffff);
+    let three = [0x30, 0x03, 0x00, 0x00, 0x00];
+    assert!(Reader::new(&three).expect_limited(SEQUENCE, 4).is_ok());
+    assert_eq!(
+        Reader::new(&three).expect_limited(SEQUENCE, 3),
+        Err(PathError::BadDer)
+    );
+}
+
+/// Each name a rejection carries is webpki's `Debug` name: the shared
+/// reader's for a DER failure, the reader's own otherwise.
+#[test]
+fn each_fault_is_named_as_webpki_names_it() {
+    assert_eq!(BAD_DER.name(), "BadDer");
+    assert_eq!(Fault::from(PathError::BadDerTime).name(), "BadDerTime");
+    assert_eq!(
+        Fault::TrailingData(Structure::RevokedCertEntry).name(),
+        "TrailingData(RevokedCertEntry)"
+    );
+    assert_eq!(Fault::InvalidSerialNumber.name(), "InvalidSerialNumber");
+}

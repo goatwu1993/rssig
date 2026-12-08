@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T095` | CRL-T094 fix: Report a CRL whose stand-in copy does not encode with its own message |
+| `CRL` | `CRL-T098` | CRL-T097 refactor: Reindex the cases that pin the CRL reader's rejections under CRL-056 and CRL-057 |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T042` | PATH-T041 fix: Decide whether a certificate whose validity begins before 1970 is read |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
@@ -463,19 +463,27 @@ that.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
-- [ ] **CRL-T093** refactor: Read CRLs with rssig's own reader and make webpki an optional, test-only dependency.
-  Since PATH-T029, `engine/src/trust/webpki_crl.rs` (CRL-T083) is the only
-  production use of webpki, with the CRL reports `error.rs` takes from
-  `webpki_error` (`RevocationFailure`): it decides with webpki's parse which
-  CRLs are usable. Replace it with an rssig reader of the same `CrlReading`
-  (`crl_reading.rs` says what it must match) and give `RevocationFailure` its
-  own reports, with no behavior change; then webpki becomes an optional
-  dependency that only the test-only features (`path-differential`,
-  `revocation-crosscheck`) enable, as [PATH-T029](docs/tasks/path-t029.md)
-  planned, and the boundary test (`only_the_crl_adapter_names_webpki_in_production`)
-  names no production module.
+- [ ] **CRL-T095** refactor: Reindex CRL-025 under CRL-056.
+  CRL-025 (a role-only partition alone is unsupported) pins one of the
+  rejections CRL-056 (a CRL is usable only if rssig's CRL reader admits it)
+  states; CRL-056 leaves it to CRL-025 for now. Merge them, rename the cases,
+  in an owner-approved reindex PR (AGENTS.md, "Pinned expectations" rule 8;
+  found in PR #174 review).
+- [ ] **CRL-T096** docs: Compare CRL-056's reading rules with OpenSSL and Bouncy Castle.
+  CRL-056 cites webpki 0.103.16, which rssig's reader matches, and RFC 5280
+  only. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits
+  in docs/decisions.md, and open a task for each rule where they reject or
+  admit otherwise (found in PR #174 review).
+- [ ] **CRL-T097** refactor: Reindex the cases that pin the CRL reader's rejections under CRL-056 and CRL-057.
+  `crl-012-root-delta-crl-unsupported`, `crl-012-root-indirect-crl-unsupported`,
+  `crl-012-root-unknown-critical-extension-crl-unsupported`,
+  `crl-012-root-entry-critical-extension-crl-unsupported` and the like pin
+  which CRLs the reader rejects and how, but name CRL-012 (the best usable CRL
+  decides). Move each to the entry that asks its question, renaming cases and
+  fixtures, in an owner-approved reindex PR (AGENTS.md, "Pinned expectations"
+  rules 7 and 8; found in PR #174 review). With CRL-T095.
 - [ ] **CRL-T094** fix: Report a CRL whose stand-in copy does not encode with its own message.
-  `webpki_crl::read` gives `CrlReading::NotJudged` both for a CRL without
+  `rssig_crl::read` gives `CrlReading::NotJudged` both for a CRL without
   nextUpdate that does not re-encode to its own bytes and for one whose
   stand-in copy does not encode; both are reported "does not re-encode to its
   own bytes", false for the second. Give it its own message, with a test

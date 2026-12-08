@@ -116,10 +116,10 @@ rustls-native-certs = { version = "0.8", optional = true }
 # feature configuration, not only with `cli`.
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true, features = ["std"] }
-# Runs every test with the engine's test-only revocation cross-check and
-# path differential. See the engine's `revocation-crosscheck` and
-# `path-differential` features.
-rssig-engine = { path = "engine", default-features = false, features = ["revocation-crosscheck", "path-differential"] }
+# Runs every test with the engine's test-only revocation cross-check, path
+# differential and CRL differential. See the engine's `revocation-crosscheck`,
+# `path-differential` and `crl-differential` features.
+rssig-engine = { path = "engine", default-features = false, features = ["revocation-crosscheck", "path-differential", "crl-differential"] }
 sha2 = { version = "0.10", features = ["oid"] }
 x509-cert = { workspace = true }
 # tests/cli/trust_loading.rs checks that webpki, which the path differential

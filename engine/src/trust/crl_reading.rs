@@ -3,23 +3,21 @@
 //! rssig judges a CRL's signature, issuer, scope, time and entries itself.
 //! Whether the CRL is otherwise usable (its version, extensions,
 //! issuingDistributionPoint form and entries) is read by a CRL reader:
-//! webpki's parse today, behind `webpki_crl.rs`, the only production module
-//! that names webpki's CRL types (the test-only revocation cross-check,
-//! `crosscheck.rs`, hands its parse to webpki). The rest of `trust` sees only
-//! [`CrlReading`].
+//! rssig's own since CRL-T093 (`rssig_crl.rs`, CRL-056), and webpki's parse
+//! (`webpki_crl.rs`) only in test builds, where the CRL differential
+//! (`crl_differential.rs`) compares the two on every CRL. The rest of
+//! `trust` sees only [`CrlReading`].
 //!
-//! A later rssig CRL reader produces the same type. To change no result it
-//! has to admit and reject exactly the CRLs webpki 0.103.16's
+//! rssig's reader admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do (every entry
-//! read), give each rejection the [`CrlDefect`] webpki's error maps to, and,
-//! for [`CrlDefect::UnsupportedOrMalformed`], the same name webpki's error
-//! prints with `Debug` (such as `BadDer` or `TrailingData(RevokedCertEntry)`).
-//! A CRL without nextUpdate is judged as webpki judges it with a stand-in
-//! nextUpdate (`webpki_crl::read`): a reader that accepts a missing
-//! nextUpdate may judge the CRL as it is, but must still yield
-//! [`CrlReading::NotJudged`] for one whose DER does not re-encode to its own
-//! bytes (`a_crl_that_does_not_reencode_to_its_bytes_is_not_judged` in
-//! `trust.rs`): admitting one changes what rssig accepts, and rejecting it
+//! read), gives each rejection the [`CrlDefect`] webpki's error maps to,
+//! and, for [`CrlDefect::UnsupportedOrMalformed`], the same name webpki's
+//! error prints with `Debug` (such as `BadDer` or
+//! `TrailingData(RevokedCertEntry)`), CRL-057. A CRL without nextUpdate is
+//! judged as webpki judges it with a stand-in nextUpdate (`rssig_crl::read`);
+//! one whose DER does not re-encode to its own bytes is
+//! [`CrlReading::NotJudged`] (`a_crl_that_does_not_reencode_to_its_bytes_is_not_judged`
+//! in `trust.rs`): admitting one changes what rssig accepts, and rejecting it
 //! otherwise changes its diagnostics.
 use alloc::{format, string::String};
 
@@ -32,7 +30,7 @@ pub(super) enum CrlReading {
     /// The reader rejects the CRL.
     Rejected(CrlDefect),
     /// A CRL without nextUpdate that could not be judged, so the reader was
-    /// not asked (`webpki_crl::read`): its encoding is not canonical, or the
+    /// not asked (`rssig_crl::read`): its encoding is not canonical, or the
     /// copy with a stand-in nextUpdate does not encode. Both are reported
     /// with the first cause's message, as before CRL-T083; the second is not
     /// known to happen for a CRL that re-encodes to its own bytes, and its
@@ -86,7 +84,7 @@ impl CrlDefect {
     }
 
     /// The report's message: the defect by the name webpki 0.103.16's error
-    /// for it prints with `Debug`, which every report has carried.
+    /// for it prints with `Debug`, which every report has carried (CRL-057).
     pub(super) fn message(&self) -> String {
         let name = match self {
             Self::UnknownCriticalExtension => "UnsupportedCriticalExtension",

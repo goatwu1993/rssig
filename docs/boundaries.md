@@ -60,7 +60,14 @@ signature-verified; JSON must report this explicitly.
 `verify` detects formats; `verify_pe`, `verify_msi`, `verify_cab`, `verify_navx`, `verify_powershell`, `verify_powershell_xml`, `verify_rdp`, `verify_appx`, and `verify_wsh` select formats explicitly (WSH detects its comment style).
 
 CRLs are supplied as local PEM/DER files, checked for signature, authority,
-freshness, and revocation across the chain. A CRL's issuer matches a
+freshness, and revocation across the chain. Which CRLs are usable apart from those
+checks is decided by rssig's own CRL reader, which admits exactly the CRLs
+webpki 0.103.16 does, its departures from RFC 5280 included: v2 only, with
+crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
+attribute-certificate issuingDistributionPoint, or one without a fullName
+point; a reasonCode RFC 5280 defines; and no unprocessed critical extension
+([CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)).
+No product build compiles webpki (CRL-T093). A CRL's issuer matches a
 certificate's by RFC 5280 name comparison limited to string type (UTF8String,
 PrintableString, BMPString, TeletexString read as Latin-1, VisibleString,
 IA5String), lower case and white space
@@ -73,7 +80,7 @@ differs from the certificate's only that way is not matched, and the status is
 `revocation_unknown`. A name with a UniversalString does not decode (PATH-T006).
 A CRL may mark critical only issuingDistributionPoint and
 authorityKeyIdentifier among its own extensions: any other critical CRL
-extension, including a cRLNumber that webpki would accept, makes it unusable
+extension, including a cRLNumber that rssig's CRL reader would admit, makes it unusable
 ([CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable));
 Bouncy Castle also rejects a critical authorityKeyIdentifier (CRL-T066). A
 CRL entry may mark reasonCode and invalidityDate critical, which OpenSSL

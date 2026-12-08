@@ -787,7 +787,8 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         }
         let listed = match listed_points(cert, false) {
             Ok(listed) => listed,
-            // A malformed extension: webpki skips it offline, so it is no
+            // A malformed extension: rssig's offline evaluation skips it (the
+            // rule kept from webpki 0.103, `authority_for`), so it is no
             // evidence here, not a rejection.
             Err(e) => {
                 self.skip(sha256, None, e, None);
@@ -4169,7 +4170,7 @@ mod tests {
         )
         .unwrap();
         assert!(!state.reverify);
-        // A delta CRL is not a full CRL: webpki cannot use it.
+        // A delta CRL is not a full CRL: rssig's CRL reader rejects it (CRL-056).
         let mut state = Retrieval::new(&store, &budget);
         let mut delta = Source(include_bytes!("../../tests/fixtures/crl-root-delta.crl"));
         ask(&mut state, "d0", &cert, &mut delta).unwrap();

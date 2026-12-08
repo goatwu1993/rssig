@@ -26,4 +26,5 @@ covered verify               the default build, which is `verify`
 covered revocation-crosscheck   `--all-features`, the only build that enables it
 covered chain-harness           `--all-features`, the only build that enables it
 covered path-differential       `--all-features`, the only build that enables it
+covered crl-differential        `--all-features`, the only build that enables it
 covered fuzzing                 `--all-features`, the only build that enables it

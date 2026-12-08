@@ -363,6 +363,7 @@ fn an_accepted_path_with_a_critical_policy_extension_fails_the_gate() {
             anchors: 3,
             roots: 1,
         },
+        crls: Default::default(),
         problem: None,
         row,
     };
@@ -728,6 +729,7 @@ fn a_panic_is_never_a_verdict() {
         rssig,
         class,
         compared: Compared::default(),
+        crls: Default::default(),
         problem: None,
     };
     let problems = run_problems(&[
@@ -754,7 +756,7 @@ fn the_differential_panics_with_the_message_the_harness_looks_for() {
 #[test]
 fn the_builders_error_is_read_from_the_messages_the_engine_writes() {
     let [search, signer] = BUILDER_MESSAGES;
-    let source = read("engine/src/trust/error.rs");
+    let source = read("engine/src/trust/webpki_path.rs");
     assert!(source.contains(&format!("format!(\"{search}{{error:?}}\")")));
     // The builder production uses (PATH-T029) writes its own.
     let source = read("engine/src/trust/rssig_path/error.rs");
@@ -951,6 +953,7 @@ fn outcome(id: &str, reason: Option<&str>, rssig: Verdict) -> Outcome {
         rssig,
         class,
         compared: Compared::default(),
+        crls: Default::default(),
         problem: None,
     }
 }
@@ -2014,6 +2017,7 @@ fn a_result_of_the_harness_own_reading_never_counts_as_conformance() {
             rssig,
             class,
             compared: Compared::default(),
+            crls: Default::default(),
             problem: None,
         }
     };
@@ -2028,6 +2032,7 @@ fn a_result_of_the_harness_own_reading_never_counts_as_conformance() {
             rssig: Verdict::Accept,
             class,
             compared: Compared::default(),
+            crls: Default::default(),
             problem: None,
         }
     };
@@ -2252,4 +2257,67 @@ fn the_documented_reasons_name_every_rejection_the_harness_accepts() {
     documented.sort();
     known.sort();
     assert_eq!(documented, known);
+}
+
+/// CRL-T093: a run whose rows carry CRLs and whose CRL differential compared
+/// none of them fails; one that compared a reading does not, and the summary
+/// shows what was compared.
+#[test]
+fn a_run_whose_crls_the_crl_differential_did_not_compare_is_a_problem() {
+    let mut with_crls = outcome("4.1.1", None, Verdict::Accept);
+    with_crls.row.crls = vec!["TrustAnchorRootCRL".into()];
+    let problem = "the CRL differential (CRL-T093) compared no CRL reading".to_string();
+    assert!(run_problems(std::slice::from_ref(&with_crls)).contains(&problem));
+    // A panic in a row without CRLs does not hide that no reading was
+    // compared.
+    let mut panicked = outcome("4.99.7", None, Verdict::Panic("other".into()));
+    panicked.class = Class::Panic;
+    assert!(run_problems(&[with_crls.clone(), panicked]).contains(&problem));
+    // A run without CRLs need not have compared one.
+    let without = outcome("4.1.1", None, Verdict::Accept);
+    assert!(!run_problems(&[without]).contains(&problem));
+    with_crls.crls = CrlDifferentialCounts {
+        admitted: 2,
+        rejected: 1,
+    };
+    assert!(!run_problems(std::slice::from_ref(&with_crls)).contains(&problem));
+    let line = results_line(&with_crls);
+    assert!(
+        line.contains("\"crls\":{\"admitted\":2,\"rejected\":1}"),
+        "{line}"
+    );
+    let text = summary(&[with_crls], "label");
+    assert!(text.contains("## CRL differential (CRL-T093)"), "{text}");
+    assert!(
+        text.contains("| CRL readings compared: admitted | 2 |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("| CRL readings compared: rejected | 1 |"),
+        "{text}"
+    );
+}
+
+/// A CRL differential's difference, which panics in the trust step with
+/// CRLs, is a panic of the row: it fails the run and the problem names it.
+/// The message is the one the engine panics with.
+#[test]
+fn a_crl_differential_difference_fails_the_run() {
+    let source = read("engine/src/trust/crl_differential.rs");
+    let marker = "CRL-T093 CRL differential: webpki differs from rssig's reader";
+    assert!(source.contains(&format!("const DIFFERENCE: &str = \"{marker}\";")));
+    let row = row("4.1.1", None);
+    let panic = Verdict::Panic(format!("{marker}: rssig's reader Admitted"));
+    let class = classify(&row, [&Verdict::Accept, &Verdict::Accept, &panic]);
+    assert_eq!(class, Class::Panic);
+    // The row carries a CRL, which the panic stopped from being counted:
+    // the panic is the one problem, not also a differential that compared
+    // nothing.
+    let mut outcome = outcome("4.1.1", None, panic);
+    outcome.row.crls = vec!["TrustAnchorRootCRL".into()];
+    outcome.class = class;
+    assert_eq!(
+        run_problems(&[outcome]),
+        [format!("`4.1.1`: panic: {marker}: rssig's reader Admitted")]
+    );
 }

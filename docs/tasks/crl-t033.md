@@ -15,10 +15,10 @@ from copying the issuer key on a hit.
   request, repeats the work against one budget. Cache the decoded roots and
   CRLs on the `TrustStore`.
 - `LoadedCrl::load` copies each applicable CRL's bytes and tbsCertList, and
-  has webpki build an owned CRL (one map entry per revoked certificate) only
-  to read its unsupported-feature errors (CRL-T011; `webpki_crl::read`).
-  Borrow from the store instead. Detecting those features without webpki is
-  CRL-T093.
+  reads every entry with rssig's CRL reader only to find its unsupported
+  features (`rssig_crl::read`; before CRL-T093 webpki built an owned CRL,
+  one map entry per revoked certificate, to do it). Borrow from the store
+  instead.
 - The path callback re-encodes and hashes every certificate on every
   candidate path (`evaluate_crls`), and prepares its issuer name there, with
   no charge. `IssuerKey::of` and `anchor_key` likewise build each issuer's
@@ -33,10 +33,10 @@ from copying the issuer key on a hit.
   be longer than its bytes. Charge it to `decoded_bytes` when it is first
   prepared.
 - A CRL without nextUpdate is re-encoded twice (to check its encoding is
-  canonical, then as a copy with a stand-in nextUpdate) and the copy parsed
-  by webpki on every verification pass, retrieval rounds included, to
-  judge it apart from nextUpdate (`webpki_crl::read` in
-  `engine/src/trust/webpki_crl.rs`), uncharged. Cache the
+  canonical, then as a copy with a stand-in nextUpdate) and the copy read
+  by rssig's CRL reader on every verification pass, retrieval rounds included, to
+  judge it apart from nextUpdate (`rssig_crl::read` in
+  `engine/src/trust/rssig_crl.rs`), uncharged. Cache the
   verdict per CRL or charge it.
 - CRL signatures are charged to `budget.crypto`, but `signed_by` maps
   signature OIDs to digests with its own table. Verify them through the

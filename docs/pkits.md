@@ -15,9 +15,12 @@ after it.
 
 It runs on demand (`make pkits`, [how](testing.md#nist-pkits-harness)), never
 in `cargo test --locked` and not in CI, and the test data is not committed.
-Five things fail a run: a difference between the two builders, a panic, a
-test the harness cannot read, a search the path differential did not compare,
-and any disagreement between the run and the triage below
+Six things fail a run: a difference between the two builders, a panic (a
+difference the [CRL differential](testing.md#crl-differential) finds between
+rssig's CRL reader and webpki's is one), a test the harness cannot read, a
+search the path differential did not compare, a run whose rows carry CRLs
+and whose CRL differential compared no CRL reading (CRL-T093), and any
+disagreement between the run and the triage below
 (`pkits/triaged.txt`). A triaged test is not a failure: the gate holds the
 triage in place, it does not make rssig agree with PKITS. A difference
 between the builders is never triaged.
@@ -325,6 +328,10 @@ accepted and 451 rejected searches and 743 signer readings over the 249 rows,
 judged or not, and skipped none. On every file of the suite, as given and
 re-encoded, with and without rssig's check and its revocation verdicts,
 rssig's builder reads, searches, accepts and reports as webpki does.
+The CRL differential (CRL-T093) compared 566 admitted and 50 rejected CRL
+readings on 2026-12-08, with no difference: rssig's CRL reader reads every
+CRL the rows' trust steps load (those whose issuer names a root or a
+supplied certificate) as webpki does.
 
 **What the agreement is worth.** 103 of the 195 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot

@@ -14,7 +14,7 @@ description = "Runs the x509-limbo corpus through rssig's path validation and pl
 
 [dependencies]
 # The test-only `chain-harness` feature exposes `harness::verify_chain`.
-rssig-engine = { path = "../engine", default-features = false, features = ["verify", "chain-harness", "path-differential"] }
+rssig-engine = { path = "../engine", default-features = false, features = ["verify", "chain-harness", "path-differential", "crl-differential"] }
 # The baseline: plain webpki at the engine's pinned version, with the engine's
 # RustCrypto algorithms (no ring or aws-lc), so it differs from rssig in path
 # rules only.

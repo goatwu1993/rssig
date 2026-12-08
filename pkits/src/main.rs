@@ -25,7 +25,10 @@ use rssig_engine::domain::{Stage, VerificationError};
 use rssig_engine::harness::{
     PathsCompared, Signatures, Usage, compare_paths_reported, verify_chain_without_signer_usage,
 };
-use rssig_engine::{PathDifferentialCounts, TrustStore, path_differential_thread_counts};
+use rssig_engine::{
+    CrlDifferentialCounts, PathDifferentialCounts, TrustStore, crl_differential_thread_counts,
+    path_differential_thread_counts,
+};
 use serde_json::{Value, json};
 
 /// The committed table of PKITS tests: `pkits/expected.tsv`.
@@ -624,7 +627,7 @@ impl Verdict {
 /// The messages a path builder's own error comes in, each followed by the
 /// error's name: a search's failure (`PathError::report` in
 /// `engine/src/trust/rssig_path/error.rs`, as `webpki_error` in
-/// `engine/src/trust/error.rs` gives webpki's) and a signer that does not
+/// `engine/src/trust/webpki_path.rs` gives webpki's) and a signer that does not
 /// read (`PathBuilder::signer` in `engine/src/trust/rssig_path/mod.rs` and
 /// `webpki_path.rs`).
 const BUILDER_MESSAGES: [&str; 2] = [
@@ -742,6 +745,9 @@ struct Outcome {
     class: Class,
     /// What the path differential compared for this row.
     compared: Compared,
+    /// What the CRL differential (CRL-T093) compared for this row: every
+    /// CRL rssig's reader read, read by webpki too.
+    crls: CrlDifferentialCounts,
     /// Why the row is unread, or how a search went uncompared.
     problem: Option<String>,
 }
@@ -830,6 +836,16 @@ fn asked<T>(f: impl FnOnce() -> T, panicked: impl FnOnce(String) -> T) -> (T, Co
     let result = catch_unwind(AssertUnwindSafe(f))
         .unwrap_or_else(|payload| panicked(panic_message(&*payload)));
     (result, Compared::since(before))
+}
+
+/// What the CRL differential (CRL-T093) compared on this thread since
+/// `before`.
+fn crls_since(before: CrlDifferentialCounts) -> CrlDifferentialCounts {
+    let now = crl_differential_thread_counts();
+    CrlDifferentialCounts {
+        admitted: now.admitted - before.admitted,
+        rejected: now.rejected - before.rejected,
+    }
 }
 
 /// The two builders alone (`harness::compare_paths_reported`): the end
@@ -1001,14 +1017,17 @@ fn evaluate(corpus: &str, row: &Row, now: u64) -> Outcome {
                 rssig: unread(),
                 class: Class::Unread,
                 compared: Compared::default(),
+                crls: CrlDifferentialCounts::default(),
                 problem: Some(problem),
             };
         }
     };
+    let crls_before = crl_differential_thread_counts();
     let ((builders, raw), compared_builders) =
         asked(|| ask_builders(&files, now), |m| (Verdict::Panic(m), None));
     let (path, compared_path) = asked(|| ask_trust(&files, false, now), Verdict::Panic);
     let (rssig, compared_rssig) = asked(|| ask_trust(&files, true, now), Verdict::Panic);
+    let crls = crls_since(crls_before);
     let mut compared = compared_builders;
     compared.add(compared_path);
     compared.add(compared_rssig);
@@ -1033,6 +1052,7 @@ fn evaluate(corpus: &str, row: &Row, now: u64) -> Outcome {
         rssig,
         class,
         compared,
+        crls,
         problem,
     }
 }
@@ -1195,8 +1215,9 @@ fn triage_report(list: &str, listed: usize, problems: &[String]) -> String {
 }
 
 /// Everything that fails the run whatever the triage says, one line each: a
-/// difference between the builders, a panic, an unread test and a search
-/// the differential did not compare.
+/// difference between the builders, a panic (a CRL differential's difference
+/// among them), an unread test, a search the differential did not compare,
+/// and a run whose CRLs the CRL differential compared none of.
 fn run_problems(outcomes: &[Outcome]) -> Vec<String> {
     let mut problems = Vec::new();
     for outcome in outcomes {
@@ -1223,6 +1244,24 @@ fn run_problems(outcomes: &[Outcome]) -> Vec<String> {
                 }
             }
         }
+    }
+    // CRL-T093: rssig's reader reads each CRL of a row its trust step
+    // loads for a verification (every CRL whose issuer names a root or a
+    // supplied certificate, `crl_may_apply`), so a run with CRLs and no
+    // compared CRL reading ran without the CRL differential.
+    let with_crls = outcomes.iter().any(|o| !o.row.crls.is_empty());
+    let read: usize = outcomes
+        .iter()
+        .map(|o| o.crls.admitted + o.crls.rejected)
+        .sum();
+    // A CRL differential's difference panics before it is counted, and is
+    // reported as that row's panic above; only a row that carries CRLs can
+    // have stopped a reading from being counted.
+    let panicked = outcomes
+        .iter()
+        .any(|o| !o.row.crls.is_empty() && matches!(o.class, Class::Panic | Class::Difference));
+    if with_crls && read == 0 && !panicked {
+        problems.push("the CRL differential (CRL-T093) compared no CRL reading".into());
     }
     problems
 }
@@ -1261,6 +1300,10 @@ fn results_line(outcome: &Outcome) -> String {
             "rejected": outcome.compared.rejected,
             "skipped": outcome.compared.skipped,
             "signers": outcome.compared.signers,
+        },
+        "crls": {
+            "admitted": outcome.crls.admitted,
+            "rejected": outcome.crls.rejected,
         },
         "problem": outcome.problem,
     })
@@ -1470,6 +1513,20 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Root sets compared | {} |\n\
          | Roots compared as loaded | {} |",
         total.accepted, total.rejected, total.skipped, total.signers, total.anchors, total.roots
+    );
+    let crls = outcomes.iter().fold((0, 0), |(admitted, rejected), o| {
+        (admitted + o.crls.admitted, rejected + o.crls.rejected)
+    });
+    let _ = writeln!(
+        out,
+        "\n## CRL differential (CRL-T093)\n\n\
+         webpki read every CRL rssig's own CRL reader read, on every row, \
+         judged or not; any difference panics and fails the run. None is \
+         skipped.\n\n\
+         | | Count |\n| --- | ---: |\n\
+         | CRL readings compared: admitted | {} |\n\
+         | CRL readings compared: rejected | {} |",
+        crls.0, crls.1
     );
     let _ = writeln!(
         out,

@@ -10,16 +10,64 @@
 //! (`ranked`), and webpki's final error is read back as the seam's
 //! [`Decisive`]: which rejection webpki kept, or which failure of its own.
 //! No rule of rssig's is applied here.
-use super::error::webpki_error;
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
 use crate::crypto::BudgetedAlgorithm;
-use crate::domain::VerificationError;
-use alloc::{boxed::Box, vec::Vec};
+use crate::domain::{ErrorCode, Stage, VerificationError};
+use alloc::{boxed::Box, format, vec::Vec};
 use anyhow::Result;
 use core::time::Duration;
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, TrustAnchor, UnixTime};
+use serde_json::{Value, json};
+
+/// The report webpki's error gets: the report every rssig path failure
+/// matches (`rssig_path/error.rs`, PATH-026), that this builder gives, and
+/// that each `RevocationFailure` matches (`error.rs`, CRL-T093).
+pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
+    use webpki::Error as W;
+    let (code, stage, details) = match &error {
+        W::CertExpired { time, not_after } => (
+            ErrorCode::CertificateExpired,
+            Stage::CertificateChain,
+            json!({"validation_time":time.as_secs(),"not_after":not_after.as_secs()}),
+        ),
+        W::CertNotValidYet { time, not_before } => (
+            ErrorCode::CertificateNotYetValid,
+            Stage::CertificateChain,
+            json!({"validation_time":time.as_secs(),"not_before":not_before.as_secs()}),
+        ),
+        W::UnknownIssuer => (ErrorCode::UntrustedRoot, Stage::CertificateChain, json!({})),
+        W::CertRevoked => (ErrorCode::CertificateRevoked, Stage::Revocation, json!({})),
+        W::CrlExpired { time, next_update } => (
+            ErrorCode::CrlExpired,
+            Stage::Revocation,
+            json!({"validation_time":time.as_secs(),"next_update":next_update.as_secs()}),
+        ),
+        W::InvalidCrlSignatureForPublicKey => {
+            (ErrorCode::InvalidCrlSignature, Stage::Revocation, json!({}))
+        }
+        W::UnknownRevocationStatus => (ErrorCode::RevocationUnknown, Stage::Revocation, json!({})),
+        W::RequiredEkuNotFoundContext(_) | W::EmptyEkuExtension => {
+            (ErrorCode::InvalidEku, Stage::CertificateChain, json!({}))
+        }
+        W::IssuerNotCrlSigner => (ErrorCode::InvalidKeyUsage, Stage::Revocation, json!({})),
+        _ => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            json!({}),
+        ),
+    };
+    let mut result = VerificationError::new(
+        code,
+        stage,
+        format!("certificate chain validation failed: {error:?}"),
+    );
+    if let Value::Object(map) = details {
+        result.details.extend(map);
+    }
+    result
+}
 
 /// rustls-webpki, as pinned in the workspace `Cargo.toml`.
 pub(super) struct Webpki;

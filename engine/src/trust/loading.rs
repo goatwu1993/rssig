@@ -118,7 +118,7 @@ impl core::error::Error for EnumerationErrors {}
 
 /// The issuer name (DER) of each CRL in a DER or PEM input that loads,
 /// whether it is a full CRL (no issuingDistributionPoint and not a delta CRL,
-/// deltaCRLIndicator, which webpki cannot use), and its DER.
+/// deltaCRLIndicator, which rssig's CRL reader rejects), and its DER.
 #[cfg(feature = "retrieval")]
 pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
     decode_input(bytes, Kind::Crl)

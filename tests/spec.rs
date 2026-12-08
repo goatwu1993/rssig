@@ -1205,6 +1205,7 @@ fn cli_conforms_to_committed_json_specification() {
     suite.validate().unwrap();
     let fixtures = parent.join(&suite.fixtures);
     let before = rssig_engine::path_differential_thread_counts();
+    let crls_before = rssig_engine::crl_differential_thread_counts();
     let results: Vec<_> = suite
         .cases
         .iter()
@@ -1257,6 +1258,22 @@ fn cli_conforms_to_committed_json_specification() {
     assert!(
         accepted > 0 && rejected > 0,
         "the path differential compared {accepted} accepted and {rejected} rejected searches"
+    );
+    // CRL-T093: the CRL differential compared webpki's CRL reading with
+    // rssig's reader, the one production uses, on every CRL this run read,
+    // admitted and rejected ones; it skips none.
+    let crls = rssig_engine::crl_differential_thread_counts();
+    let (admitted, refused) = (
+        crls.admitted - crls_before.admitted,
+        crls.rejected - crls_before.rejected,
+    );
+    eprintln!(
+        "CRL-T093 CRL differential over tests/cases.json: {admitted} admitted and {refused} \
+         rejected CRL readings compared, 0 differences"
+    );
+    assert!(
+        admitted > 0 && refused > 0,
+        "the CRL differential compared {admitted} admitted and {refused} rejected CRL readings"
     );
     // No case's budget refuses a charge mid-search, so every search is
     // compared; a skip here means the skip rule or a case changed.
