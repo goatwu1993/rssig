@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T093` | CRL-T092 feat: Decide whether a CRL signed by another certified key of the certificate's issuer gives its status |
+| `CRL` | `CRL-T095` | CRL-T094 fix: Report a CRL whose stand-in copy does not encode with its own message |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T042` | PATH-T041 fix: Decide whether a certificate whose validity begins before 1970 is read |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
@@ -457,18 +457,24 @@ that.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
+- [ ] **CRL-T093** refactor: Read CRLs with rssig's own reader in place of webpki's parse.
+  `engine/src/trust/webpki_crl.rs` (CRL-T083) still decides with webpki's
+  parse which CRLs are usable: one of the production uses that keep webpki
+  a production dependency ([PATH-T029](docs/tasks/path-t029.md) lists the
+  others). Replace it with an rssig reader of the same `CrlReading`
+  (`crl_reading.rs` says what it must match). No behavior change.
+- [ ] **CRL-T094** fix: Report a CRL whose stand-in copy does not encode with its own message.
+  `webpki_crl::read` gives `CrlReading::NotJudged` both for a CRL without
+  nextUpdate that does not re-encode to its own bytes and for one whose
+  stand-in copy does not encode; both are reported "does not re-encode to its
+  own bytes", false for the second. Give it its own message, with a test
+  that reaches it (found in PR #167 review; predates CRL-T083).
 - [ ] **CRL-T084** docs: Reword the retrieval comment that says webpki rejected a path rssig accepted.
   `Retrieval` (`engine/src/retrieval.rs`, `uncovered`) explains a result that
   names no certificate as webpki rejecting a path rssig's evaluation accepted;
   since CRL-T011 webpki checks no revocation outside the test-only
   cross-check, so only "no path passes the path checks" remains (found in PR
   #144 review).
-- [ ] **CRL-T083** refactor: Put webpki's CRL parse and revocation messages behind the webpki adapter.
-  After PATH-T027 every `webpki::` use left in `engine/src/trust.rs`
-  outside tests is CRL glue: `LoadedCrl::webpki`, `stand_in_verdict`,
-  `crl_rejection_reason` and the webpki errors `webpki_revocation_error`
-  takes its message from. PATH-T029 cannot make webpki dev-only while rssig's
-  CRL rules read them; no behavior change.
 - [ ] **CRL-T085** feat: Report a certificate released by removeFromCRL in the revocation report.
   A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-016) with revocation status
   `good`; the release is visible only in a warn log line and in the CRL entry's raw extension bytes. Add a typed field

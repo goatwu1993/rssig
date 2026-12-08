@@ -11,7 +11,7 @@
 //! It never changes a result: the unbudgeted algorithms are used so budgets
 //! are not charged, and nothing is logged.
 use super::path::AcceptedPath;
-use super::{ChosenCrl, LoadedCrl, lists_releasing, same_name_different_keys};
+use super::{ChosenCrl, LoadedCrl, lists_releasing, same_name_different_keys, webpki_crl};
 use crate::crypto::ALGORITHMS;
 use alloc::vec::Vec;
 use core::time::Duration;
@@ -40,6 +40,13 @@ pub(super) fn confirm(
     rejects: bool,
 ) {
     let leaf = webpki::EndEntityCert::try_from(signer).expect("the signer the search accepted");
+    // webpki's own parse of each chosen CRL's original bytes
+    // (`webpki_crl::parsed`). A CRL without nextUpdate does not parse, as
+    // webpki requires one; rssig's reader judged such a CRL on a stand-in.
+    let parsed: alloc::collections::BTreeMap<usize, _> = chosen
+        .iter()
+        .map(|choice| (choice.index, webpki_crl::parsed(&crls[choice.index].bytes)))
+        .collect();
     // Read as webpki reads every certificate, for its raw issuer bytes.
     // `EndEntityCert::try_from` is `Cert::from_der` alone in webpki 0.103.16
     // (`end_entity.rs`, `try_from`), with no end-entity rule, so a CA reads
@@ -61,8 +68,7 @@ pub(super) fn confirm(
         .iter()
         .zip(issuers)
         .map(|(choice, issuer)| {
-            crls[choice.index]
-                .webpki
+            parsed[&choice.index]
                 .as_ref()
                 .is_ok_and(|crl| webpki::CertRevocationList::from(crl.clone()).issuer() == issuer)
         })
@@ -87,7 +93,7 @@ pub(super) fn confirm(
     indices.dedup();
     let picked: Vec<webpki::CertRevocationList<'_>> = indices
         .iter()
-        .filter_map(|&index| crls[index].webpki.clone().ok())
+        .filter_map(|index| parsed[index].clone().ok())
         .map(webpki::CertRevocationList::from)
         .collect();
     // rssig never chooses a CRL that webpki cannot parse (it reports it as

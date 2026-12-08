@@ -8,11 +8,24 @@ After PATH-T027, webpki is still used outside the path seam
 is replaced by rssig's own rule, or goes, before webpki can be an optional
 dependency that only the test-only features enable:
 
-- **CRL glue** in `engine/src/trust.rs`: CRL-T083.
+- **CRL glue**: done in CRL-T083. `engine/src/trust.rs` names no webpki
+  item outside tests, which an empty `mod webpki {}` shadowing the crate
+  there enforces (its test, `boundary_tests`, keeps the shadow and forbids
+  a crate-root path around it). Outside the test-only revocation
+  cross-check, webpki reads CRLs only in `engine/src/trust/webpki_crl.rs`, which turns its verdict into rssig's
+  `CrlReading` and `CrlDefect` (`engine/src/trust/crl_reading.rs`), and
+  rssig's revocation failures (`RevocationFailure`) take webpki's reports
+  in `error.rs`.
 - **Root loading** (`engine/src/trust/loading.rs`) accepts a configured root
   only if webpki reads it as an anchor (`anchor_from_trusted_cert`).
 - **Error mapping** (`engine/src/trust/error.rs`, `webpki_error`) gives
-  webpki's errors their codes and messages, for paths and CRLs both.
+  webpki's errors their codes and messages, for paths and CRLs both, and
+  `RevocationFailure::report` the revocation reports through it.
+- **CRL reading** (`engine/src/trust/webpki_crl.rs`): webpki's CRL parse
+  decides which CRLs are usable apart from rssig's own rules (CRL-052 and the
+  rest), so it is still production code: an rssig reader of the same
+  `CrlReading` replaces it before webpki can be optional (CRL-T093; what
+  that reader has to match is in `crl_reading.rs`).
 - **RDP's usage search** (`usage_steers_the_path` in `engine/src/rdp.rs`,
   LIMIT-T007) argues from webpki 0.103.16's usage rule
   (`KeyUsage::required_if_present`) and from an anchor keeping no extension
