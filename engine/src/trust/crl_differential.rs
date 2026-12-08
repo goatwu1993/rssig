@@ -4,14 +4,21 @@
 //! Every CRL rssig's own reader (`rssig_crl.rs`) judges, the stand-in copy
 //! of a CRL without nextUpdate included, is read again by webpki 0.103.16
 //! (`webpki_crl.rs`), the reader production used before CRL-T093, and any
-//! difference in the reading or in the report it gives panics. There is no
-//! allowlist and nothing is skipped: a CRL the reader is not asked about
-//! (`CrlReading::NotJudged`, decided before either reader) is not a reading.
-//! rssig's reader is authoritative; the second reading changes nothing.
+//! difference in the reading or in the report it gives panics, but the one
+//! predicted difference below. There is no allowlist and nothing is
+//! skipped: a CRL that does not re-encode to its
+//! own bytes (`Unjudged::NotCanonical`, decided before either reader) is not
+//! a reading. rssig's reader is authoritative; the second reading changes
+//! nothing.
+//!
+//! One difference is deliberate and typed, a predicted difference
+//! ([`PredictedDifference`]): where rssig reports a reading webpki cannot
+//! give, the differential predicts exactly what webpki reports for the same
+//! octets and panics on anything else.
 //!
 //! Compared, and counted in [`counts`]: each reading, as admitted or
 //! rejected.
-use super::crl_reading::CrlReading;
+use super::crl_reading::{CrlReading, Unjudged};
 use super::webpki_crl;
 use alloc::string::String;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -88,6 +95,71 @@ fn compare_readings(der: &[u8], first: &CrlReading, second: &CrlReading) {
         );
     }
     count(first);
+}
+
+/// A reading rssig gives on purpose that webpki cannot, with webpki's report
+/// for the same octets predicted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PredictedDifference {
+    /// CRL-T094: a CRL without nextUpdate whose stand-in copy does not
+    /// encode is `NotJudged(StandInDoesNotEncode)`, reported with its own
+    /// message, where webpki has no copy to read (before CRL-T094 it was
+    /// reported as one that does not re-encode). Predicted: webpki, which
+    /// requires nextUpdate, rejects the CRL's own octets exactly as rssig's
+    /// reader does (`rssig_crl::reading`), and does not admit them.
+    StandInDoesNotEncode,
+}
+
+impl PredictedDifference {
+    /// The reading rssig gives where it differs.
+    fn ours(self) -> CrlReading {
+        match self {
+            Self::StandInDoesNotEncode => CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+        }
+    }
+
+    /// What webpki is predicted to report for `der`.
+    fn predicted(self, der: &[u8]) -> CrlReading {
+        match self {
+            Self::StandInDoesNotEncode => super::rssig_crl::reading(der),
+        }
+    }
+}
+
+/// Panic unless `first` (rssig's reading of `der`) is `difference`'s reading
+/// and webpki reads `der` exactly as predicted. A predicted difference is not
+/// counted in [`counts`], and its panic gives the CRL's length, not its
+/// octets: every CRL `read` hands here is at least 2^28 - 17 octets.
+pub(super) fn expect_predicted(der: &[u8], first: &CrlReading, difference: PredictedDifference) {
+    check_predicted(
+        der,
+        first,
+        difference,
+        &difference.predicted(der),
+        &webpki_crl::verdict(der),
+    );
+}
+
+/// [`expect_predicted`] with the prediction and webpki's reading given.
+fn check_predicted(
+    der: &[u8],
+    first: &CrlReading,
+    difference: PredictedDifference,
+    predicted: &CrlReading,
+    second: &CrlReading,
+) {
+    let theirs = report(second);
+    let unpredicted = *first != difference.ours()
+        || !matches!(predicted, CrlReading::Rejected(_))
+        || predicted != second
+        || report(predicted) != theirs;
+    if unpredicted {
+        panic!(
+            "{DIFFERENCE}: rssig's reader {first:?} as {difference:?}, predicting webpki \
+             {predicted:?}; webpki {second:?} ({theirs:?}); the CRL is {} octets",
+            der.len(),
+        );
+    }
 }
 
 /// The reason and message a reading's rejection is reported with.

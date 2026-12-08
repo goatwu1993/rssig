@@ -475,12 +475,6 @@ that.
   decides). Move each to the entry that asks its question, renaming cases and
   fixtures, in an owner-approved reindex PR (AGENTS.md, "Pinned expectations"
   rules 7 and 8; found in PR #174 review). With CRL-T095.
-- [ ] **CRL-T094** fix: Report a CRL whose stand-in copy does not encode with its own message.
-  `rssig_crl::read` gives `CrlReading::NotJudged` both for a CRL without
-  nextUpdate that does not re-encode to its own bytes and for one whose
-  stand-in copy does not encode; both are reported "does not re-encode to its
-  own bytes", false for the second. Give it its own message, with a test
-  that reaches it (found in PR #167 review; predates CRL-T083).
 - [ ] **CRL-T084** docs: Reword the retrieval comment that says webpki rejected a path rssig accepted.
   `Retrieval` (`engine/src/retrieval.rs`, `uncovered`) explains a result that
   names no certificate as webpki rejecting a path rssig's evaluation accepted;

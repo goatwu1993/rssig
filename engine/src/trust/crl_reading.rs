@@ -15,10 +15,12 @@
 //! error prints with `Debug` (such as `BadDer` or
 //! `TrailingData(RevokedCertEntry)`), CRL-057. A CRL without nextUpdate is
 //! judged as webpki judges it with a stand-in nextUpdate (`rssig_crl::read`);
-//! one whose DER does not re-encode to its own bytes is
-//! [`CrlReading::NotJudged`] (`a_crl_that_does_not_reencode_to_its_bytes_is_not_judged`
-//! in `trust.rs`): admitting one changes what rssig accepts, and rejecting it
-//! otherwise changes its diagnostics.
+//! one whose DER does not re-encode to its own bytes, or whose stand-in copy
+//! does not encode, is [`CrlReading::NotJudged`] with its [`Unjudged`] cause
+//! (`a_crl_that_does_not_reencode_to_its_bytes_is_not_judged` and
+//! `a_crl_whose_stand_in_does_not_encode_is_reported_as_such` in `trust.rs`):
+//! admitting one changes what rssig accepts, and rejecting it otherwise
+//! changes its diagnostics.
 use alloc::{format, string::String};
 
 /// A CRL reader's verdict on a CRL, apart from a missing nextUpdate, which
@@ -30,12 +32,42 @@ pub(super) enum CrlReading {
     /// The reader rejects the CRL.
     Rejected(CrlDefect),
     /// A CRL without nextUpdate that could not be judged, so the reader was
-    /// not asked (`rssig_crl::read`): its encoding is not canonical, or the
-    /// copy with a stand-in nextUpdate does not encode. Both are reported
-    /// with the first cause's message, as before CRL-T083; the second is not
-    /// known to happen for a CRL that re-encodes to its own bytes, and its
-    /// own message is CRL-T094.
-    NotJudged,
+    /// not asked (`rssig_crl::read`), and why.
+    NotJudged(Unjudged),
+}
+
+/// Why a CRL without nextUpdate could not be judged. Each is reported as
+/// `invalid_crl` with `details.reason` `unsupported_or_malformed` and its own
+/// message ([`Unjudged::message`]), CRL-057.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Unjudged {
+    /// Its DER does not re-encode to its own bytes: the reader must not judge
+    /// a normalized copy of an encoding it would reject.
+    NotCanonical,
+    /// It re-encodes to its own bytes, but its copy with a stand-in
+    /// nextUpdate does not encode (CRL-T094): with der 0.7, a CRL fewer octets
+    /// below the 2^28 - 1 octets der encodes than its encoded thisUpdate has
+    /// (within 14 octets for a UTCTime, 16 for a GeneralizedTime). No verification
+    /// reaches it: the verification budget and the retrieval cap refuse such
+    /// a CRL before it is read (`stand_in_overflow_is_out_of_reach` in
+    /// `trust.rs`). It fails closed all the same, with the verdict of a CRL
+    /// that does not re-encode.
+    StandInDoesNotEncode,
+}
+
+impl Unjudged {
+    /// The report's message.
+    pub(super) fn message(self) -> &'static str {
+        match self {
+            Self::NotCanonical => {
+                "CRL without nextUpdate does not re-encode to its own bytes, so it cannot be judged"
+            }
+            Self::StandInDoesNotEncode => {
+                "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate \
+                 does not encode as DER, which the verification's size limits should prevent"
+            }
+        }
+    }
 }
 
 /// Why a CRL reader rejects a CRL. Each variant is reported as `invalid_crl`
@@ -173,5 +205,21 @@ mod tests {
             assert_eq!(defect.reason(), reason, "{defect:?}");
             assert_eq!(defect.message(), message, "{defect:?}");
         }
+    }
+
+    /// Each cause of a CRL going unjudged has its own message (CRL-T094):
+    /// the first as `main` reported both before, the second its own, which
+    /// says it should not happen.
+    #[test]
+    fn each_unjudged_cause_has_its_own_message() {
+        assert_eq!(
+            Unjudged::NotCanonical.message(),
+            "CRL without nextUpdate does not re-encode to its own bytes, so it cannot be judged"
+        );
+        assert_eq!(
+            Unjudged::StandInDoesNotEncode.message(),
+            "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate does \
+             not encode as DER, which the verification's size limits should prevent"
+        );
     }
 }

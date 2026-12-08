@@ -1,5 +1,5 @@
 use super::*;
-use crate::trust::crl_reading::CrlDefect;
+use crate::trust::crl_reading::{CrlDefect, Unjudged};
 use alloc::vec::Vec;
 
 /// A CRL with nextUpdate that both readers admit.
@@ -53,7 +53,11 @@ fn a_planted_name_panics() {
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
 fn a_planted_unjudged_reading_panics() {
-    compare_readings(&admitted(), &CrlReading::NotJudged, &CrlReading::Admitted);
+    compare_readings(
+        &admitted(),
+        &CrlReading::NotJudged(Unjudged::NotCanonical),
+        &CrlReading::Admitted,
+    );
 }
 
 /// The panic names the CRL's octets, all of them, however long.
@@ -106,4 +110,86 @@ fn raw_octets_are_compared_as_they_are_and_as_a_stand_in() {
     let after = thread_counts();
     assert_eq!(after.admitted, before.admitted + 1);
     assert_eq!(after.rejected, before.rejected);
+}
+
+/// A CRL without nextUpdate, with its own octets.
+fn without_next_update() -> Vec<u8> {
+    include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl").to_vec()
+}
+
+/// What webpki reports for a CRL without nextUpdate: `TrailingData(Time)`,
+/// where nextUpdate should be.
+fn no_next_update() -> CrlReading {
+    CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+        "TrailingData(Time)".into(),
+    ))
+}
+
+/// CRL-T094: the difference's prediction holds for the real readers on a CRL
+/// without nextUpdate: webpki rejects its own octets as rssig's reader does,
+/// for the missing nextUpdate. `read` predicts a difference for a real input in
+/// `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
+/// (`rssig_crl/tests.rs`), where a wrong prediction would panic.
+#[test]
+fn the_stand_in_difference_is_predicted() {
+    let difference = PredictedDifference::StandInDoesNotEncode;
+    let small = without_next_update();
+    assert_eq!(difference.predicted(&small), no_next_update());
+    expect_predicted(
+        &small,
+        &CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+        difference,
+    );
+}
+
+/// A planted difference that is not the one declared panics: rssig's reading
+/// must be exactly the difference's.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_other_unjudged_reading_panics() {
+    check_predicted(
+        &without_next_update(),
+        &CrlReading::NotJudged(Unjudged::NotCanonical),
+        PredictedDifference::StandInDoesNotEncode,
+        &no_next_update(),
+        &no_next_update(),
+    );
+}
+
+/// webpki reporting other than predicted panics: another name.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_unpredicted_name_panics() {
+    check_predicted(
+        &without_next_update(),
+        &CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+        PredictedDifference::StandInDoesNotEncode,
+        &no_next_update(),
+        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed("BadDer".into())),
+    );
+}
+
+/// webpki admitting the octets panics, as does a prediction of admission.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_unpredicted_admission_panics() {
+    check_predicted(
+        &without_next_update(),
+        &CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+        PredictedDifference::StandInDoesNotEncode,
+        &no_next_update(),
+        &CrlReading::Admitted,
+    );
+}
+
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_admitting_prediction_panics() {
+    check_predicted(
+        &without_next_update(),
+        &CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+        PredictedDifference::StandInDoesNotEncode,
+        &CrlReading::Admitted,
+        &CrlReading::Admitted,
+    );
 }
