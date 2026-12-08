@@ -87,3 +87,39 @@ fn unsupported_input_is_reported_by_detection_not_by_an_explicit_parser() {
         assert!(explicit.message.contains("missing MZ"));
     }
 }
+
+/// LIMIT-T014: which result wins for library input past the container
+/// reservation. Verification reserves four times the input's length from the
+/// 512 MiB `decoded_bytes` budget, so the reservation is 128 MiB. Detection
+/// runs first and is not charged: input of no supported format is
+/// `unsupported_format` whatever its size, and only input detection names a
+/// format reaches the reservation. The CLI's per-file ceiling equals the
+/// reservation, so the CLI's host limit decides first
+/// (`over_the_input_limit_the_host_limit_decides_before_detection`).
+#[test]
+fn detection_decides_before_the_container_reservation() {
+    let options = VerifyOptions::integrity_only(1800000000);
+    let len = 128 * 1024 * 1024 + 1;
+    let mut bytes = vec![0; len];
+    let unsupported = rssig_engine::verify(&bytes, &options).unwrap_err();
+    assert_eq!(unsupported.code, ErrorCode::UnsupportedFormat);
+    assert_eq!(unsupported.stage, Stage::Input);
+    // `# SIG #` makes detection name PowerShell, so the reservation decides.
+    bytes[..7].copy_from_slice(b"# SIG #");
+    let reserved = rssig_engine::verify(&bytes, &options).unwrap_err();
+    assert_eq!(reserved.code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(reserved.details["resource"], "decoded_bytes");
+    assert_eq!(reserved.details["limit"], 512 * 1024 * 1024);
+    // Nothing else is charged to `decoded_bytes` first, so the reservation
+    // is exactly a quarter of the limit, the CLI's per-file ceiling.
+    assert_eq!(reserved.details["used"], 3 * len);
+    assert_eq!(reserved.details["requested"], len);
+    // Detection's own failure wins too: mixed WSH styles are `invalid_wsh`.
+    bytes[..22].copy_from_slice(b"'' SIG ''\r\n// SIG //\r\n");
+    let mixed = rssig_engine::verify(&bytes, &options).unwrap_err();
+    assert_eq!(mixed.code, ErrorCode::InvalidWsh);
+    assert_eq!(mixed.stage, Stage::Wsh);
+    // So does `verify_wsh`'s own style detection, the same uncharged scan.
+    let explicit = rssig_engine::verify_wsh(&bytes, &options).unwrap_err();
+    assert_eq!((explicit.code, explicit.stage), (mixed.code, mixed.stage));
+}

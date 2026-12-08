@@ -5,6 +5,7 @@
 use crate::{
     der,
     domain::{ErrorCode, Stage, VerificationError},
+    parse::markers,
     wsh::{self, Kind},
 };
 
@@ -152,25 +153,123 @@ pub fn detect(bytes: &[u8], filename: Option<&str>) -> Result<Format, Verificati
             return Ok(format);
         }
     }
-    if wsh::looks_like(bytes) {
-        wsh::detect(bytes)
+    // One pass for every marker in every encoding (LIMIT-T014).
+    let found = markers::scan(bytes);
+    if found.any(&[markers::VBSCRIPT, markers::JSCRIPT, markers::WSF]) {
+        wsh::kind_of(found)
             .map(Format::Wsh)
             .map_err(|e| VerificationError::from_internal(e, ErrorCode::InvalidWsh, Stage::Wsh))
-    } else if crate::powershell::looks_like(bytes) {
+    } else if found.has(markers::POWERSHELL) {
         Ok(Format::Powershell)
-    } else if crate::powershell::looks_like_xml(bytes) {
+    } else if found.has(markers::POWERSHELL_XML) {
         Ok(Format::PowershellXml)
-    } else if crate::rdp::looks_like(bytes) {
+    } else if found.any(&[markers::RDP_SIGNSCOPE, markers::RDP_SIGNATURE]) {
         Ok(Format::Rdp)
     } else {
         Err(unsupported(bytes))
     }
 }
 
+/// The text-marker step of detection as it was before LIMIT-T014: one scan
+/// of the whole input per marker and encoding (the old `contains`, verbatim)
+/// in the old order of formats. Kept as the oracle the single-pass scan is
+/// compared with, in unit tests over every fixture and in the
+/// `detect_markers` fuzz target; never used to classify.
+#[cfg(any(test, feature = "fuzzing"))]
+pub(crate) mod oracle {
+    use super::*;
+    use alloc::vec::Vec;
+
+    fn contains(bytes: &[u8], marker: &str) -> bool {
+        let le: Vec<_> = marker.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let be: Vec<_> = marker.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        [marker.as_bytes(), &le, &be]
+            .iter()
+            .any(|needle| bytes.windows(needle.len()).any(|w| w == *needle))
+    }
+    const KINDS: [Kind; 3] = [Kind::VbScript, Kind::JScript, Kind::Wsf];
+
+    /// Whether each of [`markers::MARKERS`] occurs, as the old scans asked.
+    pub(crate) fn found(bytes: &[u8]) -> [bool; 7] {
+        [
+            "'' SIG ''",
+            "// SIG //",
+            "** SIG **",
+            "# SIG #",
+            "<!-- SIG #",
+            "signscope:s:",
+            "signature:s:",
+        ]
+        .map(|marker| contains(bytes, marker))
+    }
+
+    /// The old text-marker classification: the WSH style (or the error for
+    /// mixed styles), then PowerShell, PowerShell XML and RDP, else `None`.
+    pub(crate) fn classify(bytes: &[u8]) -> Option<Result<Format, VerificationError>> {
+        let wsh: Vec<_> = KINDS
+            .into_iter()
+            .filter(|k| contains(bytes, k.markers().2.trim_end()))
+            .collect();
+        if !wsh.is_empty() {
+            Some(if wsh.len() == 1 {
+                Ok(Format::Wsh(wsh[0]))
+            } else {
+                Err(VerificationError::new(
+                    ErrorCode::InvalidWsh,
+                    Stage::Wsh,
+                    "mixed WSH signature styles",
+                ))
+            })
+        } else if contains(bytes, "# SIG #") {
+            Some(Ok(Format::Powershell))
+        } else if contains(bytes, "<!-- SIG #") {
+            Some(Ok(Format::PowershellXml))
+        } else if ["signscope:s:", "signature:s:"]
+            .iter()
+            .any(|m| contains(bytes, m))
+        {
+            Some(Ok(Format::Rdp))
+        } else {
+            None
+        }
+    }
+
+    /// Panic unless the single-pass scan finds what the old scans found and
+    /// detection without a filename classifies text as they did.
+    pub(crate) fn check(bytes: &[u8]) {
+        let found = markers::scan(bytes);
+        let expected = found_of(bytes);
+        assert_eq!(found, expected, "marker scan differs from the old scans");
+        if binary(bytes).is_some() {
+            return;
+        }
+        let detected = detect(bytes, None);
+        match (classify(bytes), &detected) {
+            (None, Err(error)) => assert_eq!(error.code, ErrorCode::UnsupportedFormat),
+            (Some(Ok(old)), Ok(new)) => assert_eq!(old, *new),
+            (Some(Err(old)), Err(new)) => {
+                assert_eq!((old.code, old.stage), (new.code, new.stage));
+                assert_eq!(old.message, new.message);
+            }
+            (old, new) => panic!("detection changed: {old:?} became {new:?}"),
+        }
+    }
+
+    fn found_of(bytes: &[u8]) -> markers::Found {
+        let mut found = markers::Found::default();
+        for (index, hit) in self::found(bytes).into_iter().enumerate() {
+            if hit {
+                found.set(index);
+            }
+        }
+        found
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::vec::Vec;
+    use alloc::{vec, vec::Vec};
 
     #[test]
     fn binary_magic_outranks_every_text_and_package_filename_hint() {
@@ -278,6 +377,97 @@ mod tests {
         let mut data = catalog.clone();
         data[12] ^= 1;
         assert_eq!(named(&data), None);
+    }
+
+    /// Bytes no binary magic claims: zeros, xorshift noise, and runs of
+    /// every marker with its last character changed, in each encoding.
+    fn unmatched_inputs(len: usize) -> Vec<Vec<u8>> {
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let noise = (0..len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 24) as u8
+            })
+            .map(|b| if b == b'M' { b'm' } else { b })
+            .collect();
+        let mut inputs = vec![vec![0; len], noise];
+        for marker in crate::parse::markers::MARKERS {
+            let mut near = marker.to_vec();
+            *near.last_mut().unwrap() ^= 0x20;
+            for unit in [
+                near.clone(),
+                near.iter().flat_map(|&c| [c, 0]).collect(),
+                near.iter().flat_map(|&c| [0, c]).collect(),
+            ] {
+                inputs.push(unit.iter().copied().cycle().take(len).collect());
+            }
+        }
+        // Runs of a first character both RDP markers share, in each
+        // encoding: a UTF-16 unit starts six comparisons, a UTF-8 `s` two.
+        for unit in [&b"s"[..], b"s\0", b"\0s", b"ss\0\0"] {
+            inputs.push(unit.iter().copied().cycle().take(len).collect());
+        }
+        inputs
+    }
+
+    /// LIMIT-T014: detection reads each byte of unmatched input a bounded
+    /// number of times, one pass for every marker and encoding together,
+    /// where it read it once per marker and encoding (21 passes).
+    #[test]
+    fn detection_reads_unmatched_input_in_one_bounded_pass() {
+        let len = 64 * 1024;
+        for bytes in unmatched_inputs(len) {
+            let (result, reads) = crate::parse::markers::work::count(|| detect(&bytes, None));
+            assert_eq!(result.unwrap_err().code, ErrorCode::UnsupportedFormat);
+            let most = crate::parse::markers::work::most_per_start();
+            assert!(most <= crate::parse::markers::MAX_READS_PER_START, "{most}");
+            // Runs of UTF-16 `s`, the first character of both RDP markers,
+            // read each byte about 7.5 times, and runs of near misses up to
+            // 5.2; the old scans read every byte of unmatched input at least
+            // 21 times.
+            assert!(
+                reads <= 8 * len,
+                "{reads} reads of {len} bytes: {:?}",
+                &bytes[..24]
+            );
+        }
+    }
+
+    /// The single-pass scan finds what the old per-marker scans found, and
+    /// detection classifies as they did, on every fixture, on each fixture
+    /// cut at either end, and on the unmatched inputs above.
+    #[test]
+    fn detection_matches_the_old_scans_on_every_fixture() {
+        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures"));
+        let mut count = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.is_file() {
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            oracle::check(&bytes);
+            // Past any binary magic or a BOM's first byte, and cut short.
+            oracle::check(&bytes[1.min(bytes.len())..]);
+            oracle::check(&bytes[3.min(bytes.len())..]);
+            oracle::check(&bytes[..bytes.len().saturating_sub(1)]);
+            count += 1;
+        }
+        assert!(count > 100, "{count} fixtures");
+        for bytes in unmatched_inputs(4096) {
+            oracle::check(&bytes);
+        }
+    }
+
+    /// The oracle sees the mixed-style WSH error detection reports.
+    #[test]
+    fn mixed_wsh_styles_fail_as_they_did() {
+        let bytes = b"'' SIG '' x\n// SIG // y\n";
+        oracle::check(bytes);
+        let error = detect(bytes, None).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidWsh);
     }
 
     /// A catalog is named only where detection finds no format: binary magic

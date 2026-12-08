@@ -24,21 +24,6 @@ pub(crate) fn has_xml_extension(path: &Path) -> bool {
         .and_then(|s| s.to_str())
         .is_some_and(|s| s.eq_ignore_ascii_case("ps1xml"))
 }
-pub(crate) fn looks_like_xml(bytes: &[u8]) -> bool {
-    contains_marker(bytes, "<!-- SIG #")
-}
-
-pub(crate) fn looks_like(bytes: &[u8]) -> bool {
-    contains_marker(bytes, "# SIG #")
-}
-fn contains_marker(bytes: &[u8], marker: &str) -> bool {
-    let le: Vec<_> = marker.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let be: Vec<_> = marker.encode_utf16().flat_map(u16::to_be_bytes).collect();
-    [marker.as_bytes(), &le, &be]
-        .iter()
-        .any(|needle| bytes.windows(needle.len()).any(|w| w == *needle))
-}
-
 impl Powershell<'_> {
     pub(crate) fn digest(&self, hash: Hash) -> Vec<u8> {
         let mut digest = hash.hasher();

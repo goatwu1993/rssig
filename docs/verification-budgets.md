@@ -133,3 +133,52 @@ CLI file/root/CRL reads, batch/report buffering, and nonregular/changing inputs
 are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own their
 input and returned report memory. This is not a wall-clock deadline,
 fuzzing audit, Windows policy equivalence, or independent interoperability proof.
+
+## Format detection
+
+Format detection (`format::detect`, and `verify`, `verify_with_hint` and
+`verify_with_crl_source` before they choose a parser) runs before anything is
+charged to the budget and is not charged itself (LIMIT-T014); so is the WSH
+style detection of `verify_wsh`, the same scan, whose failure likewise
+decides before the container reservation. It reads binary magic and the
+filename hint, then makes one pass over the input for every text signature
+marker (the WSH, PowerShell, PowerShell XML and RDP markers) in UTF-8,
+UTF-16LE and UTF-16BE together, and only when none is found reads a security
+catalog's DER headers. A
+comparison starts only where a marker's first character is found in some
+encoding, so each start position reads a bounded number of bytes
+(`MAX_READS_PER_START` in `engine/src/parse/markers.rs`, 74) and the scan is
+linear in the input. In practice it costs far less: a non-zero byte that
+starts no comparison is read once, a zero byte twice (it and the byte after
+it, for UTF-16BE), and the worst average measured is about seven and a
+half reads per byte, on runs of UTF-16 `s`, the first character of both RDP
+markers, where each unit starts six comparisons (UTF-8 and UTF-16LE at the `s`,
+UTF-16BE at the zero byte, for each marker; the unit test asserts at most
+eight), and the pass stops once
+every marker is found. Before LIMIT-T014 it made one pass per marker and
+encoding, 21 over input that matched none (at most 18 when a WSH marker matched):
+128 MiB of random bytes took 36.5 s in a debug build and 4.2 s in a release
+build on the measuring host, and takes 2.2 s and 0.16 s now.
+
+The scan is not bounded by position, and its results are unchanged: each
+marker is still found anywhere in the input, at any byte offset, in any of the
+three encodings and whatever the byte order mark says. The formats' rules
+would not support a position bound that keeps every result: a PowerShell or
+WSH signature block must end the file, but a marker anywhere else still makes
+detection choose that parser, which then rejects the file with the format's
+own error ([PowerShell](powershell.md) counts markers inside script text
+toward the single block; [WSH](wsh.md) rejects marker-like text in the body),
+and RDP's `signscope` and `signature` properties may be on any line ([RDP](rdp.md): file property order is free). A bound
+would turn those `invalid_*` results into `unsupported_format`. Charging the
+scan instead would need detection to take the budget, and would make large
+input of no supported format `resource_limit_exceeded` rather than
+`unsupported_format`. One linear pass is less work than the four-fold
+`decoded_bytes` reservation and the digest that verification of any
+recognised input charges next, so it is left uncharged.
+
+Library input past the container reservation (128 MiB, four times its length
+against `decoded_bytes`) is therefore `unsupported_format` when it matches no
+format, detection's own error when detection fails (`invalid_wsh` at `wsh`
+for mixed WSH signature styles), and `resource_limit_exceeded`
+(`decoded_bytes`) when detection names a format. The CLI's per-file input ceiling is the same 128 MiB, so its host limit
+decides first ([host limits](host-limits.md)).

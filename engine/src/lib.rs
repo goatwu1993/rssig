@@ -203,6 +203,17 @@ pub fn fuzz_appx_publisher(publisher: &str) {
     parse::appx::check_publisher(publisher);
 }
 
+/// Panics unless format detection's single-pass marker scan finds what the
+/// per-marker scans it replaced found, and detection without a filename
+/// classifies as they did (LIMIT-T014). Exists only with the fuzzing-only
+/// `fuzzing` feature, for the `detect_markers` fuzz target. Not a supported
+/// interface.
+#[cfg(all(feature = "fuzzing", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn fuzz_detect_markers(bytes: &[u8]) {
+    format::oracle::check(bytes);
+}
+
 #[cfg(all(feature = "verify-core", feature = "appx"))]
 pub use verify::{verify_appx, verify_parsed_appx};
 #[cfg(all(feature = "verify-core", feature = "msi"))]
