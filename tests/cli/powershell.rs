@@ -538,7 +538,7 @@ fn powershell_digest() {
         None,
     );
     let digest = &output.json["results"][0]["error"]["details"]["digest"];
-    assert_eq!(digest["algorithm"], "Sha256");
+    assert_eq!(digest["algorithm"], "sha256");
     assert_ne!(digest["expected"], digest["computed"]);
 }
 
@@ -566,7 +566,7 @@ fn powershell_line_endings() {
         None,
     );
     let digest = &output.json["results"][0]["error"]["details"]["digest"];
-    assert_eq!(digest["algorithm"], "Sha256");
+    assert_eq!(digest["algorithm"], "sha256");
     assert_ne!(digest["expected"], digest["computed"]);
 }
 
@@ -594,7 +594,7 @@ fn powershell_missing_bom() {
         None,
     );
     let digest = &output.json["results"][0]["error"]["details"]["digest"];
-    assert_eq!(digest["algorithm"], "Sha256");
+    assert_eq!(digest["algorithm"], "sha256");
     assert_ne!(digest["expected"], digest["computed"]);
 }
 

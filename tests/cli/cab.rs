@@ -609,7 +609,7 @@ fn cab_independent_tampered() {
         None,
     );
     let digest = &output.json["results"][0]["error"]["details"]["digest"];
-    assert_eq!(digest["algorithm"], "Sha256");
+    assert_eq!(digest["algorithm"], "sha256");
     assert_ne!(digest["expected"], digest["computed"]);
 }
 

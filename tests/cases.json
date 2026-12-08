@@ -28,7 +28,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256"
+                  "digest_algorithm": "sha256"
                 }
               ]
             }
@@ -62,7 +62,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -129,7 +129,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256"
+                  "digest_algorithm": "sha256"
                 }
               ]
             }
@@ -163,7 +163,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256"
+                  "digest_algorithm": "sha256"
                 }
               ]
             }
@@ -308,7 +308,7 @@
                 "stage": "image_digest",
                 "details": {
                   "digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "computed": "821ba3d28e9ea20b53901de76a090d109e9dced8426ca75f2f844543b59cd243",
                     "expected": "dea5b51087a941e1757bc435b116fc1a7dfc9c8343bf4cb27b7fc9431a9dd30f"
                   }
@@ -2063,7 +2063,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -2098,12 +2098,12 @@
                     ]
                   },
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5",
                     "computed": "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5"
                   },
                   "extended_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d",
                     "computed": "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d"
                   }
@@ -4807,7 +4807,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -4842,7 +4842,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -4877,7 +4877,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -4912,7 +4912,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -4945,7 +4945,7 @@
               "signatures": [
                 {
                   "package_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -5012,7 +5012,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "9790a1dbf5efb7c35e96ebd247edfc5533909e11c7e49dd62f38ebc708f14eac",
                     "computed": "9790a1dbf5efb7c35e96ebd247edfc5533909e11c7e49dd62f38ebc708f14eac"
                   }
@@ -5430,6 +5430,359 @@
       }
     },
     {
+      "id": "cli-report-vocabulary-asn1-tags-of-a-signer-subject",
+      "input": "good-appx-publisher-keywords.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate": {
+                    "subject": {
+                      "rdns": [
+                        [
+                          {
+                            "oid": "2.5.4.3",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.5",
+                            "asn1_tag": "printable_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.6",
+                            "asn1_tag": "printable_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.7",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.8",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.9",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.10",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.11",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.12",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.13",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.17",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.18",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.20",
+                            "asn1_tag": "printable_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.24",
+                            "asn1_tag": "numeric_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.4",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.42",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.43",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.46",
+                            "asn1_tag": "printable_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "1.2.840.113549.1.9.1",
+                            "asn1_tag": "ia5_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "0.9.2342.19200300.100.1.25",
+                            "asn1_tag": "ia5_string"
+                          }
+                        ],
+                        [
+                          {
+                            "oid": "2.5.4.97",
+                            "asn1_tag": "utf8_string"
+                          }
+                        ]
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-bmp.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "crls": [
+                        {
+                          "issuer": {
+                            "rdns": [
+                              [
+                                {
+                                  "oid": "2.5.4.3",
+                                  "asn1_tag": "bmp_string",
+                                  "value": "rssig test root"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-teletex.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "crls": [
+                        {
+                          "issuer": {
+                            "rdns": [
+                              [
+                                {
+                                  "oid": "2.5.4.3",
+                                  "asn1_tag": "teletex_string",
+                                  "value": null,
+                                  "raw_value_hex": "5253534947205465737420526f6f74"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-visible.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "crls": [
+                        {
+                          "issuer": {
+                            "rdns": [
+                              [
+                                {
+                                  "oid": "2.5.4.3",
+                                  "asn1_tag": "visible_string",
+                                  "value": "rssig  Test Root"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-report-vocabulary-digest-algorithm-and-asn1-tag-names",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "digest_algorithm": "sha256",
+                  "image_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "certificate": {
+                    "subject": {
+                      "rdns": [
+                        [
+                          {
+                            "oid": "2.5.4.3",
+                            "name": "CN",
+                            "value": "rssig test publisher",
+                            "asn1_tag": "utf8_string",
+                            "raw_value_hex": "72737369672074657374207075626c6973686572"
+                          }
+                        ]
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
       "input": "msi-unsigned.msi",
       "command": [
@@ -5712,10 +6065,10 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "nested_depth": 0,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -5770,7 +6123,7 @@
                 {
                   "chain_trusted": false,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256"
+                  "digest_algorithm": "sha256"
                 }
               ]
             }
@@ -5801,9 +6154,9 @@
               "format": "cab_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha384",
+                  "digest_algorithm": "sha384",
                   "package_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   },
                   "chain_trusted": true,
                   "revocation_checked": true
@@ -5837,9 +6190,9 @@
               "format": "cab_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha512",
+                  "digest_algorithm": "sha512",
                   "package_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   },
                   "chain_trusted": true,
                   "revocation_checked": true
@@ -5904,9 +6257,9 @@
               "format": "cab_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha1",
+                  "digest_algorithm": "sha1",
                   "package_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -6478,7 +6831,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -6515,7 +6868,7 @@
                 "stage": "package_digest",
                 "details": {
                   "digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               }
@@ -6739,11 +7092,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "dbc9808f0620b053ef78fa247688bd76dea7e7a82371148843ac50ac3f92d8d2",
                     "computed": "dbc9808f0620b053ef78fa247688bd76dea7e7a82371148843ac50ac3f92d8d2"
                   },
@@ -6813,11 +7166,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -6849,11 +7202,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -6885,11 +7238,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -6921,11 +7274,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -6957,11 +7310,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -6993,11 +7346,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -7029,11 +7382,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -7065,11 +7418,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -7101,11 +7454,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -7133,11 +7486,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -7168,11 +7521,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -7204,9 +7557,9 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha384",
+                  "digest_algorithm": "sha384",
                   "script_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -7238,9 +7591,9 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha512",
+                  "digest_algorithm": "sha512",
                   "script_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -7303,9 +7656,9 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha1",
+                  "digest_algorithm": "sha1",
                   "script_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -8406,11 +8759,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -8445,11 +8798,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -8484,11 +8837,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -8586,7 +8939,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "image_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -8651,7 +9004,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "certificate": {
@@ -8718,7 +9071,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8754,7 +9107,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8790,7 +9143,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8826,7 +9179,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8862,7 +9215,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8898,7 +9251,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8934,7 +9287,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -8970,7 +9323,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -9006,7 +9359,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -9042,7 +9395,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -9078,7 +9431,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -9110,7 +9463,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": false,
                   "revocation_checked": false
                 }
@@ -9145,7 +9498,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": false
                 }
@@ -9211,7 +9564,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": true,
                   "revocation_checked": true
                 }
@@ -9421,7 +9774,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha384"
+                  "digest_algorithm": "sha384"
                 }
               ]
             }
@@ -9455,7 +9808,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha512"
+                  "digest_algorithm": "sha512"
                 }
               ]
             }
@@ -9520,7 +9873,7 @@
               },
               "signatures": [
                 {
-                  "digest_algorithm": "Sha1"
+                  "digest_algorithm": "sha1"
                 }
               ]
             }
@@ -10965,7 +11318,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11000,7 +11353,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "ce4eef1b60af94cffb7a3f07d2dbeaef799feb1694024f1aad2788ca681ab0f9",
                     "computed": "ce4eef1b60af94cffb7a3f07d2dbeaef799feb1694024f1aad2788ca681ab0f9"
                   },
@@ -11061,9 +11414,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11097,9 +11450,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11133,9 +11486,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11169,9 +11522,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11205,9 +11558,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11241,9 +11594,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11273,9 +11626,9 @@
                 {
                   "chain_trusted": false,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11308,9 +11661,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -11342,9 +11695,9 @@
               "format": "powershell_xml_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha384",
+                  "digest_algorithm": "sha384",
                   "script_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -11376,9 +11729,9 @@
               "format": "powershell_xml_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha512",
+                  "digest_algorithm": "sha512",
                   "script_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -11441,9 +11794,9 @@
               "format": "powershell_xml_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha1",
+                  "digest_algorithm": "sha1",
                   "script_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -12334,7 +12687,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -12372,7 +12725,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -12410,7 +12763,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -12448,7 +12801,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -12540,7 +12893,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -12577,7 +12930,7 @@
                   "processor_architecture": "neutral"
                 },
                 "block_map": {
-                  "algorithm": "Sha256",
+                  "algorithm": "sha256",
                   "files_verified": 2,
                   "blocks_verified": 2
                 },
@@ -12626,9 +12979,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12662,9 +13015,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12694,9 +13047,9 @@
                 {
                   "chain_trusted": false,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12729,9 +13082,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12765,9 +13118,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12801,9 +13154,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12837,9 +13190,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12873,9 +13226,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12909,9 +13262,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -12980,9 +13333,9 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ],
@@ -13198,15 +13551,15 @@
               "format": "appx_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha384",
+                  "digest_algorithm": "sha384",
                   "package_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ],
               "appx": {
                 "block_map": {
-                  "algorithm": "Sha384"
+                  "algorithm": "sha384"
                 }
               }
             }
@@ -13237,15 +13590,15 @@
               "format": "appx_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha512",
+                  "digest_algorithm": "sha512",
                   "package_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ],
               "appx": {
                 "block_map": {
-                  "algorithm": "Sha512"
+                  "algorithm": "sha512"
                 }
               }
             }
@@ -14774,13 +15127,13 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ],
               "appx": {
                 "block_map": {
-                  "algorithm": "Sha256"
+                  "algorithm": "sha256"
                 }
               }
             }
@@ -14810,13 +15163,13 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ],
               "appx": {
                 "block_map": {
-                  "algorithm": "Sha256"
+                  "algorithm": "sha256"
                 }
               }
             }
@@ -19013,7 +19366,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19048,7 +19401,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19083,7 +19436,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19118,7 +19471,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19154,14 +19507,14 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 },
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19197,14 +19550,14 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 },
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19240,14 +19593,14 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 },
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19282,7 +19635,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19317,7 +19670,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19352,7 +19705,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19418,7 +19771,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -19484,7 +19837,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -19550,7 +19903,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -19585,7 +19938,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -19620,7 +19973,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -19655,7 +20008,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -19690,7 +20043,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -19725,7 +20078,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -19760,7 +20113,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -19795,7 +20148,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19830,7 +20183,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19865,7 +20218,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19900,7 +20253,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19935,7 +20288,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -19970,7 +20323,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20005,7 +20358,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20040,7 +20393,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20075,7 +20428,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20110,7 +20463,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20145,7 +20498,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20180,7 +20533,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20215,7 +20568,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20250,7 +20603,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20375,7 +20728,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "image_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20406,7 +20759,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20437,7 +20790,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20468,7 +20821,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20499,7 +20852,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20530,7 +20883,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20561,7 +20914,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20592,7 +20945,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20623,7 +20976,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20898,7 +21251,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20933,7 +21286,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20968,7 +21321,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -20999,7 +21352,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -21033,7 +21386,7 @@
                   "chain_trusted": true,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -21128,7 +21481,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21165,7 +21518,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha384"
+                    "algorithm": "sha384"
                   }
                 }
               ]
@@ -21200,7 +21553,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha512"
+                    "algorithm": "sha512"
                   }
                 }
               ]
@@ -21236,7 +21589,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21245,7 +21598,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21282,7 +21635,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21319,7 +21672,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21356,7 +21709,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21389,7 +21742,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21422,7 +21775,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
                   }
@@ -21455,7 +21808,7 @@
                 "title": "NAVX digest mismatch",
                 "details": {
                   "digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "f788d1cdaa937c20409a533405e89cfe13cc6052a9d980af37d5280736ab42b0"
                   }
@@ -21523,7 +21876,7 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "package_digest": {
-                    "algorithm": "Sha1"
+                    "algorithm": "sha1"
                   }
                 }
               ]
@@ -22041,7 +22394,7 @@
                 "title": "NAVX digest mismatch",
                 "details": {
                   "digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "f788d1cdaa937c20409a533405e89cfe13cc6052a9d980af37d5280736ab42b0"
                   }
@@ -22171,7 +22524,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -22202,10 +22555,10 @@
                     }
                   },
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "extended_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -22241,7 +22594,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -22272,7 +22625,7 @@
                     }
                   },
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -22308,7 +22661,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -22339,10 +22692,10 @@
                     }
                   },
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "extended_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -22439,9 +22792,9 @@
                 {
                   "chain_trusted": false,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "package_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -23935,7 +24288,7 @@
                 "stage": "image_digest",
                 "details": {
                   "digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "computed": "52dcc6b7526e7ebf531f9493ebba135f41eba0639a9cad7c7518fb6e2f5fc21d",
                     "expected": "dea5b51087a941e1757bc435b116fc1a7dfc9c8343bf4cb27b7fc9431a9dd30f"
                   }
@@ -24381,11 +24734,11 @@
               "format": "powershell_authenticode",
               "signatures": [
                 {
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -24449,7 +24802,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   }
                 }
               ]
@@ -24543,7 +24896,7 @@
                   "chain_trusted": false,
                   "revocation_checked": false,
                   "script_digest": {
-                    "algorithm": "Sha256"
+                    "algorithm": "sha256"
                   },
                   "certificate": {
                     "subject": {
@@ -24584,7 +24937,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -24619,12 +24972,12 @@
                     ]
                   },
                   "package_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5",
                     "computed": "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5"
                   },
                   "extended_digest": {
-                    "algorithm": "Sha256",
+                    "algorithm": "sha256",
                     "expected": "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d",
                     "computed": "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d"
                   }
@@ -24935,7 +25288,7 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
-                  "digest_algorithm": "Sha256",
+                  "digest_algorithm": "sha256",
                   "certificate": {
                     "subject": {
                       "common_names": [
@@ -47868,11 +48221,11 @@
               "signatures": [
                 {
                   "nested_depth": 0,
-                  "digest_algorithm": "Sha1"
+                  "digest_algorithm": "sha1"
                 },
                 {
                   "nested_depth": 1,
-                  "digest_algorithm": "Sha256"
+                  "digest_algorithm": "sha256"
                 }
               ]
             }
@@ -47906,7 +48259,7 @@
               "signatures": [
                 {
                   "nested_depth": 1,
-                  "digest_algorithm": "Sha256"
+                  "digest_algorithm": "sha256"
                 }
               ],
               "signature_outcomes": [

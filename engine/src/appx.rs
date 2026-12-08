@@ -32,7 +32,7 @@ pub(crate) fn digests(appx: &Appx<'_>, hash: Hash) -> Result<(Vec<u8>, Vec<AppxC
         components.push(AppxComponentReport {
             component: tag.into(),
             digest: DigestReport {
-                algorithm: format!("{hash:?}"),
+                algorithm: hash.algorithm(),
                 expected: hex(&value),
                 computed: hex(&value),
             },
@@ -60,7 +60,7 @@ pub(crate) fn mismatch(expected: &[u8], computed: &[u8], hash: Hash) -> Verifica
     .detail(
         "digest",
         DigestReport {
-            algorithm: format!("{hash:?}"),
+            algorithm: hash.algorithm(),
             expected: hex(expected),
             computed: hex(computed),
         },
@@ -112,18 +112,24 @@ pub(crate) fn publisher(report: &AppxReport, cert: &Certificate) -> Result<()> {
     // Parsing the manifest already admitted the Publisher by its schema.
     let name =
         crate::parse::appx::publisher_name(publisher, crate::parse::appx::Keywords::Admitted)?;
+    // A value it cannot decode is written `<tag>:<hex>`, the tag in `der`'s
+    // `Debug` spelling it had before the report's `asn1_tag` became a
+    // documented value (LIB-T015), so that change left every match as it
+    // was; APPX-T008 replaces the spelling with a mismatch.
     fn canonical(name: &Name) -> Vec<Vec<(String, String)>> {
-        DistinguishedName::parse(name)
-            .rdns
-            .into_iter()
+        use ::der::Tagged;
+        name.0
+            .iter()
             .map(|rdn| {
                 let mut v: Vec<_> = rdn
-                    .into_iter()
+                    .0
+                    .iter()
                     .map(|a| {
+                        let (tag, raw) = (a.value.tag(), a.value.value());
                         (
-                            a.oid,
-                            a.value
-                                .unwrap_or_else(|| format!("{}:{}", a.asn1_tag, a.raw_value_hex)),
+                            a.oid.to_string(),
+                            crate::report::attribute_text(tag, raw)
+                                .unwrap_or_else(|| format!("{tag:?}:{}", hex(raw))),
                         )
                     })
                     .collect();
@@ -201,7 +207,7 @@ fn block_map(
                 .detail(
                     "digest",
                     DigestReport {
-                        algorithm: format!("{hash:?}"),
+                        algorithm: hash.algorithm(),
                         expected: hex(&expected),
                         computed: hex(&computed),
                     },
@@ -219,7 +225,7 @@ fn block_map(
         total += e.size;
     }
     Ok(AppxBlockMapReport {
-        algorithm: format!("{hash:?}"),
+        algorithm: hash.algorithm(),
         files_verified: expected.len(),
         blocks_verified,
         uncompressed_bytes: total,
@@ -294,6 +300,53 @@ mod tests {
             error.downcast_ref::<VerificationError>().unwrap().code,
             ErrorCode::AppxPublisherMismatch
         );
+    }
+    /// LIB-T015 pin: the Publisher comparison writes a signer attribute it
+    /// cannot decode as `<tag>:<hex>`, in the spelling it had before the
+    /// report's `asn1_tag` became a documented value, so changing that value
+    /// changes no match. The first publisher matching is the defect APPX-T008
+    /// removes; its fix flips that row to `false`.
+    #[test]
+    fn publisher_match_of_an_undecoded_signer_attribute_is_unchanged() {
+        use ::der::{Any, Tag, asn1::SetOfVec};
+        use x509_cert::attr::AttributeTypeAndValue;
+        use x509_cert::name::RelativeDistinguishedName;
+        let bytes = fixture("appx-independent-signtool.msix");
+        let package = Appx::parse(&bytes).unwrap();
+        let signature = package.signature().to_vec();
+        let sd = crate::cms::SignedData::parse(&signature).unwrap();
+        let signer = sd.verify(sd.signers[0], false).unwrap();
+        let (hash, _, _) = sd.appx_digest().unwrap();
+        let mut report = validate(&package, hash, digests(&package, hash).unwrap().1).unwrap();
+        let mut cert = signer.cert.clone();
+        cert.tbs_certificate.subject = "CN=Pin".parse().unwrap();
+        cert.tbs_certificate
+            .subject
+            .0
+            .push(RelativeDistinguishedName(
+                SetOfVec::try_from(vec![AttributeTypeAndValue {
+                    oid: "1.2.3.4".parse().unwrap(),
+                    value: Any::new(Tag::OctetString, b"ab".to_vec()).unwrap(),
+                }])
+                .unwrap(),
+            ));
+        for (spelled, matches) in [
+            ("OID.1.2.3.4=Tag(0x04: OCTET STRING):6162, CN=Pin", true),
+            ("OID.1.2.3.4=octet_string:6162, CN=Pin", false),
+            ("OID.1.2.3.4=ab, CN=Pin", false),
+            ("OID.1.2.3.4=6162, CN=Pin", false),
+        ] {
+            report.identity.publisher = spelled.into();
+            let result = publisher(&report, &cert);
+            assert_eq!(result.is_ok(), matches, "{spelled}");
+            if let Err(error) = result {
+                assert_eq!(
+                    error.downcast_ref::<VerificationError>().unwrap().code,
+                    ErrorCode::AppxPublisherMismatch,
+                    "{spelled}"
+                );
+            }
+        }
     }
     #[test]
     fn independent_signtool_checks_zip64_components_and_every_payload_block() {

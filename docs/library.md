@@ -716,6 +716,19 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### Digest algorithms and ASN.1 tags are documented values
+
+`SignatureReport.digest_algorithm`, `DigestReport.algorithm` and
+`AppxBlockMapReport.algorithm` were `String`s holding Rust `Debug` text
+(`"Sha256"`); they are now the `#[non_exhaustive]` enum `DigestAlgorithm`,
+which serializes as `sha1`, `sha256`, `sha384` or `sha512` and has `as_str`
+and `Display` for the same names. Match the variant, or compare the JSON
+string exactly against those lowercase names. `NameAttribute.asn1_tag` stays a `String`, now one of the
+snake-case names [ASN.1 tags](compatibility.md#asn1-tags) defines
+(`utf8_string`, `printable_string`, `context_specific_0_constructed`) instead
+of `der`'s `Debug` text (`Tag(0x0c: UTF8String)`); the CHANGELOG gives
+examples of old and new spellings, and the section defines every name. No verification result changes (LIB-T015).
+
 #### A non-critical TSA EKU verifies by default, and the critical requirement is opt-in
 
 A TSA certificate whose extKeyUsage holds only timeStamping but is not

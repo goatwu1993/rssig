@@ -179,17 +179,61 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `CrlSourceErrorKind` | `crl_retrieval.failures[].source_error` |
 | `RdpValueType` | `rdp.signed_settings[].value_type`, `rdp.unsigned_settings[].value_type` |
 | `AppxKind` | `appx.kind` |
+| `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of `image_digest`, `package_digest`, `script_digest`, `extended_digest`, `page_hashes`, `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
 
 Vocabularies written as plain strings follow the same convention: the root
 `command`, `details.reason`, `details.resource` and `details.recognized_format` ([problems.md](problems.md)),
 `format`, `role`, `trust.revocation.method`, `timestamp_verification.kind`,
 `inspection.signers[].children[].kind`, `bundle_packages[].package_type`,
-`appx.components[].component`, `key_usage.usages`, and the `name` of an
+`appx.components[].component`, `key_usage.usages`, `rdns[][].asn1_tag`
+(a closed form over an open tag space, [ASN.1 tags](#asn1-tags)), and the `name` of an
 `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name`,
 `public_key_algorithm.name`), which is absent for an OID rssig has no name
-for. LIB-T016 types them as enums or says why one stays a string. `digest_algorithm`, the digest reports'
-`algorithm` and `rdns[][].asn1_tag` are Rust `Debug` text today (`Sha256`,
-`Tag(0x0c: UTF8String)`), not a vocabulary; LIB-T015 replaces them with one.
+for. LIB-T016 types them as enums or says why one stays a string.
+
+A `DigestAlgorithm` is written as the digest's lowercase OpenSSL name
+(its long name in OpenSSL's `crypto/objects/objects.txt`): `sha1`,
+`sha256`, `sha384` or `sha512`, the spelling the snake-case `OidReport` names
+(`sha256_with_rsa`, `ecdsa_sha256`) already use for the digest part.
+
+### ASN.1 tags
+
+`rdns[][].asn1_tag` is a plain string with a closed form, named from the
+value's identifier octet alone (`asn1_tag_name` in `engine/src/report.rs`),
+never from a library's `Debug` text:
+
+- a universal tag is its X.680 (02/2021) clause 8.6 Table 1 type name in
+  lowercase snake case: `boolean`, `integer`, `bit_string`, `octet_string`,
+  `null`, `object_identifier`, `object_descriptor`, `external`, `real`,
+  `enumerated`, `embedded_pdv`, `utf8_string`, `relative_oid`, `time`,
+  `sequence`, `set`, `numeric_string`, `printable_string`, `teletex_string`,
+  `videotex_string`, `ia5_string`, `utc_time`, `generalized_time`,
+  `graphic_string`, `visible_string`, `general_string`, `universal_string`,
+  `character_string`, `bmp_string`; a number Table 1 reserves (0, 15), and a
+  primitive encoding of 16 or 17, is `universal_<n>`, so `sequence` and `set`
+  name only the constructed SEQUENCE and SET;
+- any other class is `application_<n>`, `context_specific_<n>` or
+  `private_<n>`, `<n>` the tag number in decimal;
+- a constructed encoding adds `_constructed`, except for `sequence` and `set`,
+  which are always constructed.
+
+Distinct tags have distinct names. The list names every universal number of the
+low tag number form (0 to 30), the only form `der` 0.7 decodes and so the only
+one a report holds (numbers 31 to 36, such as DATE, need the high tag number
+form); but a report holds only the tags rssig's decoder
+(`der` 0.7) reads in a name: the universal `boolean`, `integer`,
+`bit_string`, `octet_string`, `null`, `object_identifier`, `real`,
+`enumerated`, `utf8_string`, `sequence`, `set`, `numeric_string`,
+`printable_string`, `teletex_string`, `videotex_string`, `ia5_string`,
+`utc_time`, `generalized_time`, `visible_string` and `bmp_string`, and the
+other three classes in the low tag number form (numbers 0 to 30). A
+certificate or CRL whose name holds any other tag, such as a UniversalString
+(PATH-T006) or a high tag number, does not decode, so no name is written for
+it. A name
+attribute's value is decoded for `utf8_string`, `printable_string`,
+`ia5_string`, `visible_string`, `numeric_string` and `bmp_string` when its
+content octets are valid UTF-8 (UTF-16 for `bmp_string`); otherwise, and for
+any other tag, `value` is `null` and `raw_value_hex` holds the content octets.
 
 ## Absent versus null
 
@@ -271,7 +315,8 @@ verified: `unverified_certificate_choices`, `revocation_choices_der` and every
 member of a `parse` report are unauthenticated. Fingerprints (`sha256`,
 `certificate_sha256`, `file_sha256`) are lowercase hex too, and so is a name
 attribute's `raw_value_hex`, which is not DER: it holds the value's content
-octets only, without tag or length; `asn1_tag` names the tag.
+octets only, without tag or length; `asn1_tag` names the tag
+([ASN.1 tags](#asn1-tags)).
 
 ## Verification states
 
@@ -383,7 +428,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | [Serialized as null today](#serialized-as-null-today): LIB-T012, LIB-T013, APPX-T004, INSPECT-T002, CRL-T029 |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
-| `digest_algorithm`, digest `algorithm` and `asn1_tag` are Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | LIB-T015 |
+| `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`) are `String` in Rust, so their values are not typed | LIB-T016 |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |

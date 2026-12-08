@@ -1,5 +1,6 @@
 //! In-process CLI regressions against committed PE fixtures.
 use super::support::*;
+use rssig_engine::domain::DigestAlgorithm;
 use serde_json::json;
 
 fn expected_certificate_choice() -> serde_json::Value {
@@ -186,7 +187,7 @@ fn pe32() {
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, "Sha256");
+    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
 }
 
 #[test]
@@ -198,7 +199,7 @@ fn pe64() {
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, "Sha256");
+    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
     assert_eq!(signature.certificate.subject.common_names.len(), 1);
     assert_eq!(
         signature.certificate.subject.common_names[0],
@@ -273,7 +274,7 @@ fn page_hashes() {
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, "Sha256");
+    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
 }
 
 #[test]
@@ -285,7 +286,7 @@ fn checksum_excluded() {
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, "Sha256");
+    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
 }
 
 #[test]
@@ -369,7 +370,7 @@ fn tampered_image() {
     );
     assert_eq!(
         output.json["results"][0]["error"]["details"]["digest"]["algorithm"],
-        json!("Sha256")
+        json!("sha256")
     );
     assert_eq!(
         output.json["results"][0]["error"]["details"]["digest"]["computed"],
