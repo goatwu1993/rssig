@@ -5026,6 +5026,7 @@ mod boundary_tests {
 
     /// The test-only modules that name webpki, each with its declaration in
     /// this module: a cfg that only tests and the test-only features meet.
+    #[cfg(feature = "std")]
     const TEST_ONLY: [(&str, &str); 5] = [
         (
             "webpki_path",
@@ -5051,6 +5052,7 @@ mod boundary_tests {
 
     /// The engine's features that only tests and the detached test crates
     /// enable (`engine/Cargo.toml`), the only ones that may enable webpki.
+    #[cfg(feature = "std")]
     const TEST_FEATURES: [&str; 3] = [
         "revocation-crosscheck",
         "path-differential",
@@ -5213,6 +5215,7 @@ mod boundary_tests {
     /// or a test-only feature, combined with `any` and `all`, and at least
     /// one alternative needs `test` or a test-only feature. `not` and any
     /// other attribute fail it.
+    #[cfg(feature = "std")]
     fn test_only_attribute(attribute: &str) -> bool {
         let Some(predicate) = attribute
             .strip_prefix("#[cfg(")
@@ -5226,6 +5229,7 @@ mod boundary_tests {
 
     /// [`test_only_attribute`]'s predicate, without whitespace: whether every
     /// way it holds needs `test` or a test-only feature.
+    #[cfg(feature = "std")]
     fn test_only_predicate(predicate: &str) -> bool {
         let gate = |p: &str| {
             p == "test"
@@ -5254,6 +5258,7 @@ mod boundary_tests {
     }
 
     /// `list` split at its top-level commas.
+    #[cfg(feature = "std")]
     fn split_top(list: &str) -> Vec<&str> {
         let (mut parts, mut depth, mut from) = (Vec::new(), 0usize, 0);
         for (at, c) in list.char_indices() {

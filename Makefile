@@ -30,6 +30,37 @@ lint: fuzz-lint limbo-lint pkits-lint
 	$(CARGO) clippy -p rssig-engine --lib --locked --features path-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features crl-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features revocation-crosscheck -- -D warnings
+	# Last, the reduced feature sets, the slowest part (BUILD-T016).
+	$(MAKE) --no-print-directory lint-features
+
+# BUILD-T016: Clippy on every target, tests included, of each package alone
+# under the reduced feature sets CI's `library-features` job tests, so code
+# only such a build compiles (a test helper whose tests need `std`, say)
+# fails on a warning there too. The engine's sets are the host sets of
+# scripts/package-features.txt (which a repository test holds to that job's
+# sets) and `verify`, the default features without the application's; the
+# application's are its collaborators one at a time.
+# It fails when it reads no host set, so a file that moves or changes shape
+# cannot leave it checking `verify` alone
+# (tests/repository/release.rs, `lint_features_lints_every_ci_set`).
+LINT_SET_FILE ?= scripts/package-features.txt
+LINT_HOST_SETS := $(shell sed -n 's/^host[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/p' '$(LINT_SET_FILE)' 2>/dev/null)
+LINT_ENGINE_SETS = $(LINT_HOST_SETS) verify
+LINT_APP_SETS = crl-fetch system-roots cli
+.PHONY: lint-features
+lint-features:
+	@if [ -z "$(LINT_HOST_SETS)" ]; then \
+		echo "lint-features: no host set read from $(LINT_SET_FILE)" >&2; exit 1; \
+	fi
+	@set -e; for set in $(LINT_ENGINE_SETS); do \
+		if [ "$$set" = - ]; then features=; else features=" --features $$set"; fi; \
+		echo "lint-features: rssig-engine --no-default-features$$features"; \
+		$(CARGO) clippy -p rssig-engine --all-targets --locked --no-default-features$$features -- -D warnings; \
+	done; \
+	for set in $(LINT_APP_SETS); do \
+		echo "lint-features: rssig --no-default-features --features $$set"; \
+		$(CARGO) clippy -p rssig --all-targets --locked --no-default-features --features $$set -- -D warnings; \
+	done
 
 # Both native tests and the JSON specification invoke the CLI library.
 .PHONY: coverage

@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
 | `LIB` | `LIB-T022` | LIB-T021 fix: Write error messages without Rust `Debug` text |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T016` | BUILD-T015 test: Reject a package-check no_std set whose features enable std |
+| `BUILD` | `BUILD-T017` | BUILD-T016 build: Fail `make lint` on a warning in the reduced-feature test builds |
 
 ## P0 — Verification correctness and bounded work
 
@@ -711,7 +711,9 @@ that.
   `REQUIRED_PACKAGE_SETS` in `tests/repository/release.rs` copies that job's
   engine feature sets by hand, so a set the job gains is not required of
   `scripts/package-features.txt`. Read them from `.github/workflows/ci.yml`
-  without a fragile text scan, or drop the copy.
+  without a fragile text scan, or drop the copy. `make lint-features`
+  (BUILD-T016) copies the job's other sets the same way: the engine's
+  `verify` and the application's `crl-fetch`, `system-roots` and `cli`.
 - [ ] **BUILD-T015** test: Reject a package-check no_std set whose features enable std.
   `scripts/package-features.txt` may list `no_std msi` (which enables `std`)
   and every check passes; CI's `package` job skips the no_std builds

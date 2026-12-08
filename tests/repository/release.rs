@@ -553,6 +553,133 @@ fn package_sets_of(text: &str, kind: &str) -> Vec<String> {
         .collect()
 }
 
+/// `make -s <args> CARGO=echo` from the root, with no make or
+/// `LINT_SET_FILE` setting of the caller's: its exit status, standard
+/// output and standard error.
+#[cfg(unix)]
+fn make_with_echo_cargo(args: &[&str]) -> (bool, String, String) {
+    let output = Command::new("make")
+        .args(["-s", "--no-print-directory", "CARGO=echo"])
+        .args(args)
+        .current_dir(root())
+        .env_remove("MAKEFLAGS")
+        .env_remove("MAKELEVEL")
+        .env_remove("MFLAGS")
+        .env_remove("GNUMAKEFLAGS")
+        .env_remove("MAKEFILES")
+        .env_remove("LINT_SET_FILE")
+        .output()
+        .expect("make runs");
+    (
+        output.status.success(),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+/// `make lint-features` with `CARGO` set to `echo` and `extra` make
+/// arguments: its exit status, every command it would run but its own
+/// progress lines, one per line, and its standard error.
+#[cfg(unix)]
+fn lint_features_run(extra: &[&str]) -> (bool, Vec<String>, String) {
+    let args: Vec<&str> = ["lint-features"].iter().chain(extra).copied().collect();
+    let (ok, stdout, stderr) = make_with_echo_cargo(&args);
+    let commands = stdout
+        .lines()
+        .filter(|line| !line.starts_with("lint-features: "))
+        .map(str::to_owned)
+        .collect();
+    (ok, commands, stderr)
+}
+
+/// BUILD-T016: `make lint-features` runs Clippy on every target, warnings
+/// denied, of the engine alone under each host set of
+/// `scripts/package-features.txt` and `verify`, and of the application alone
+/// under each of its collaborators, and it fails when it reads no host set
+/// (a moved or reshaped file would otherwise leave `verify` alone); and
+/// `make lint` runs it.
+#[test]
+#[cfg(unix)]
+fn lint_features_lints_every_ci_set() {
+    let file = std::fs::read_to_string(root().join(PACKAGE_SETS)).unwrap();
+    let features = |set: &str| {
+        if set == "-" {
+            String::new()
+        } else {
+            format!(" --features {set}")
+        }
+    };
+    let mut expected: Vec<String> = package_sets_of(&file, "host")
+        .iter()
+        .map(String::as_str)
+        .chain(["verify"])
+        .map(|set| {
+            format!(
+                "clippy -p rssig-engine --all-targets --locked --no-default-features{} -- -D warnings",
+                features(set)
+            )
+        })
+        .collect();
+    expected.extend(["crl-fetch", "system-roots", "cli"].map(|set| {
+        format!(
+            "clippy -p rssig --all-targets --locked --no-default-features{} -- -D warnings",
+            features(set)
+        )
+    }));
+    let (ok, commands, stderr) = lint_features_run(&[]);
+    assert!(ok, "{stderr}");
+    assert!(package_sets_of(&file, "host").len() > 1);
+    assert_eq!(commands, expected);
+    let (ok, commands, stderr) = lint_features_run(&["LINT_SET_FILE=/dev/null"]);
+    assert!(!ok, "no host set read must fail: {commands:?}");
+    assert!(commands.is_empty(), "{commands:?}");
+    assert!(
+        stderr.contains("no host set read from /dev/null"),
+        "{stderr}"
+    );
+    // `make lint` reaches it: under `-n` the recursive `$(MAKE)` line still
+    // runs, so the dry run of `lint` holds the dry run of `lint-features`.
+    let (ok, lint, stderr) = make_with_echo_cargo(&["-n", "lint"]);
+    assert!(ok, "{stderr}");
+    let (ok, dry_run, stderr) = make_with_echo_cargo(&["-n", "lint-features"]);
+    assert!(ok, "{stderr}");
+    assert!(dry_run.contains("echo clippy -p rssig-engine"), "{dry_run}");
+    assert!(
+        lint.contains(&dry_run),
+        "make lint does not run lint-features"
+    );
+    // ... and fails when it fails: the recursive line ignores no error.
+    let makefile = std::fs::read_to_string(root().join("Makefile")).unwrap();
+    let lint_rule = makefile
+        .split("\n\n")
+        .find(|rule| rule.contains("\nlint: "))
+        .expect("the Makefile has a lint rule");
+    assert!(
+        lint_rule
+            .lines()
+            .any(|line| line == "\t$(MAKE) --no-print-directory lint-features"),
+        "{lint_rule}"
+    );
+    // A failing set stops it there, in either loop: a stand-in Cargo that
+    // fails one set. It is a shell function, not a file, so no path (which
+    // may hold a blank) or freshly written executable is involved.
+    for failing_set in ["msi", "system-roots"] {
+        let cargo = format!(
+            "CARGO=stub() {{ echo \"$$*\"; case \"$$*\" in *\" --features {failing_set} -- \"*) return 101 ;; esac; }}; stub"
+        );
+        let (ok, commands, stderr) = lint_features_run(&[&cargo]);
+        assert!(!ok, "a failing {failing_set} set must fail: {commands:?}");
+        let failing = expected
+            .iter()
+            .position(|command| {
+                command.ends_with(&format!(" --features {failing_set} -- -D warnings"))
+            })
+            .expect("the failing set is linted");
+        assert!(failing + 1 < expected.len(), "a set follows {failing_set}");
+        assert_eq!(commands, expected[..=failing], "{stderr}");
+    }
+}
+
 /// `docs/testing.md`, "Packaged crates", tables exactly the reduced sets
 /// `scripts/package-features.txt` builds, in its order.
 #[test]
