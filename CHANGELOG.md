@@ -14,6 +14,24 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+### Changed
+
+- Digest algorithms and ASN.1 tags in the JSON result are documented values,
+  not Rust `Debug` text (LIB-T015). `digest_algorithm` and every digest
+  report's `algorithm` (also `appx.block_map.algorithm`,
+  `details.digest.algorithm` and `details.page_hashes.algorithm`) change `Sha1`, `Sha256`, `Sha384`, `Sha512` to
+  `sha1`, `sha256`, `sha384`, `sha512`, typed in the library as the new
+  `rssig_engine::domain::DigestAlgorithm` instead of `String`. A name
+  attribute's `asn1_tag` changes from `der`'s `Debug` text to the snake-case
+  names of [ASN.1 tags](docs/compatibility.md#asn1-tags), for example
+  `Tag(0x0c: UTF8String)` to `utf8_string`, `Tag(0x13: PrintableString)` to
+  `printable_string`, `Tag(0x16: IA5String)` to `ia5_string`,
+  `Tag(0x12: NumericString)` to `numeric_string`,
+  `Tag(0x1e: BMPString)` to `bmp_string`, `Tag(0x14: TeletexString)` to
+  `teletex_string`, `Tag(0x1a: VisibleString)` to `visible_string`, and
+  `Tag(0xa0: CONTEXT-SPECIFIC [0] (constructed))` to
+  `context_specific_0_constructed`. What is accepted or rejected is unchanged.
+
 ## 0.2.0 — 2026-12-03
 
 The first tagged release: a GitHub tag with source only, no binaries and no

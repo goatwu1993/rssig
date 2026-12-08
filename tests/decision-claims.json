@@ -226,6 +226,13 @@
       "read-errors": [
         "missing-input",
         "parse-missing-files"
+      ],
+      "report-vocabulary": [
+        "cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer",
+        "cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer",
+        "cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer",
+        "cli-report-vocabulary-asn1-tags-of-a-signer-subject",
+        "cli-report-vocabulary-digest-algorithm-and-asn1-tag-names"
       ]
     },
     "CRL": {

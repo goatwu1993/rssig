@@ -1,5 +1,6 @@
 //! MSP uses the MSI SIP and JSON contract; no original MSI is supplied.
 use super::support::*;
+use rssig_engine::domain::DigestAlgorithm;
 
 fn successful_patch(name: &str, extended: bool) {
     let output = run_fixture(name, TRUSTED);
@@ -16,7 +17,7 @@ fn successful_patch(name: &str, extended: bool) {
     );
     assert_eq!(sig.trust.as_ref().unwrap().chain.len(), 2);
     let digest = sig.package_digest.as_ref().unwrap();
-    assert_eq!(digest.algorithm, "Sha256");
+    assert_eq!(digest.algorithm, DigestAlgorithm::Sha256);
     assert_eq!(digest.expected, digest.computed);
     assert_eq!(sig.extended_digest.is_some(), extended);
     assert!(sig.image_digest.is_none());

@@ -147,3 +147,26 @@ fn reusable_package_adapters_recover_after_policy_failure() {
     );
     assert_eq!(appx.signature().as_ptr(), signature_pointer);
 }
+
+/// LIB-T015: a digest algorithm serializes as its documented lowercase name,
+/// in both directions, and the `Debug` spelling it replaced is not read back.
+#[test]
+fn digest_algorithm_serializes_as_its_documented_name() {
+    use rssig_engine::domain::DigestAlgorithm;
+    for (algorithm, name) in [
+        (DigestAlgorithm::Sha1, "sha1"),
+        (DigestAlgorithm::Sha256, "sha256"),
+        (DigestAlgorithm::Sha384, "sha384"),
+        (DigestAlgorithm::Sha512, "sha512"),
+    ] {
+        assert_eq!(serde_json::to_value(algorithm).unwrap(), name);
+        assert_eq!(algorithm.as_str(), name);
+        assert_eq!(algorithm.to_string(), name);
+        assert_eq!(
+            serde_json::from_value::<DigestAlgorithm>(name.into()).unwrap(),
+            algorithm
+        );
+        let debug = format!("{algorithm:?}");
+        assert!(serde_json::from_value::<DigestAlgorithm>(debug.into()).is_err());
+    }
+}

@@ -1071,13 +1071,21 @@ fn regenerate_appx_fixtures() {
 }
 
 /// Each RDN of `name` as sorted (OID, decoded value) pairs, as the Publisher
-/// comparison reads it.
+/// comparison reads a value it decodes. The comparison spells an undecoded
+/// value `<tag>:<hex>` instead (APPX-T008), so this refuses one rather than
+/// compare it differently.
 fn canonical_name(name: &Name) -> Vec<Vec<(String, Option<String>)>> {
     crate::domain::DistinguishedName::parse(name)
         .rdns
         .into_iter()
         .map(|rdn| {
-            let mut v: Vec<_> = rdn.into_iter().map(|a| (a.oid, a.value)).collect();
+            let mut v: Vec<_> = rdn
+                .into_iter()
+                .map(|a| {
+                    assert!(a.value.is_some(), "undecoded {} ({})", a.oid, a.asn1_tag);
+                    (a.oid, a.value)
+                })
+                .collect();
             v.sort();
             v
         })

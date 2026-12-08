@@ -13,7 +13,7 @@ pub(crate) fn digests(msi: &mut Msi<'_>, hash: Hash) -> Result<(Vec<u8>, Option<
             .map_err(VerificationError::from)?;
         let computed = metadata.finalize().to_vec();
         let report = DigestReport {
-            algorithm: format!("{hash:?}"),
+            algorithm: hash.algorithm(),
             expected: hex(&expected),
             computed: hex(&computed),
         };

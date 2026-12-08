@@ -1,9 +1,9 @@
 //! Bind Authenticode content to container bytes before authenticating signers.
 use super::{container::Container, tagged};
 use crate::{cms::SignedData, crypto::Hash, domain::*};
+use alloc::boxed::Box;
 #[cfg(feature = "appx")]
 use alloc::vec::Vec;
-use alloc::{boxed::Box, format};
 use anyhow::Result;
 
 pub(super) struct Integrity {
@@ -107,7 +107,7 @@ pub(super) fn verify(
         Container::Wsh(script) => (script.digest(hash), None),
     };
     let image_digest = DigestReport {
-        algorithm: format!("{hash:?}"),
+        algorithm: hash.algorithm(),
         expected: hex(expected),
         computed: hex(&computed),
     };
@@ -171,7 +171,7 @@ pub(super) fn verify(
         }
         let computed = pe.page_hashes(hash)?;
         let report = DigestReport {
-            algorithm: format!("{hash:?}"),
+            algorithm: hash.algorithm(),
             expected: hex(expected),
             computed: hex(&computed),
         };

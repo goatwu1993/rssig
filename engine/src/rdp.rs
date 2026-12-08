@@ -6,7 +6,6 @@ use crate::{
     verify::{VerifyOptions, budget::Budget, timestamp::verify_timestamp},
 };
 use alloc::{
-    format,
     string::{String, ToString},
     vec,
     vec::Vec,
@@ -148,7 +147,7 @@ pub(crate) fn verify_budget(
             Ok(SignatureReport {
                 unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
                 subject: certificate.subject.display.clone(),
-                digest_algorithm: format!("{:?}", signer.hash),
+                digest_algorithm: signer.hash.algorithm(),
                 certificate_sha256: certificate.sha256.clone(),
                 timestamp,
                 chain_trusted: options.trust.is_some(),
@@ -534,6 +533,7 @@ const KEYS: [&str; 3] = [
 mod tests {
     use super::*;
     use ::der::Encode;
+    use alloc::format;
     #[test]
     fn a_revoked_usage_is_reported_and_names_another_usages_gaps() {
         let report = |sha: &str| serde_json::json!({"sha256": sha});

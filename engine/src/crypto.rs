@@ -33,6 +33,16 @@ impl Hash {
             Self::Sha512 => Box::new(sha2::Sha512::default()),
         }
     }
+    /// The documented name a report writes for this digest (LIB-T015).
+    pub const fn algorithm(self) -> crate::domain::DigestAlgorithm {
+        use crate::domain::DigestAlgorithm as A;
+        match self {
+            Self::Sha1 => A::Sha1,
+            Self::Sha256 => A::Sha256,
+            Self::Sha384 => A::Sha384,
+            Self::Sha512 => A::Sha512,
+        }
+    }
     pub fn digest(self, bytes: &[u8]) -> Vec<u8> {
         match self {
             Self::Sha1 => sha1::Sha1::digest(bytes).to_vec(),

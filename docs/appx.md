@@ -145,8 +145,10 @@ The RDN sequence, all attribute OIDs, and decoded string values must match the
 signer. Every Publisher value is a string, compared with the signer's value
 decoded from any ASN.1 string type rssig recognizes. A multi-valued signer RDN
 never matches, since the grammar cannot spell one. A signer value rssig does
-not decode as a string is compared as the text `<ASN.1 type>:<hex>`, so a
-Publisher value written that way matches it (APPX-T008). This is deliberately strict: alternative DN orderings, case and spacing conventions, and
+not decode as a string is compared as the text `<tag>:<hex>`, the tag in the
+`der` crate's `Debug` spelling (`Tag(0x04: OCTET STRING):6162`), not the
+report's documented `asn1_tag` (`octet_string`), so a Publisher value written
+that way matches it (APPX-T008). This is deliberately strict: alternative DN orderings, case and spacing conventions, and
 arbitrary Windows name-comparison policy are not inferred. Code-signing EKU,
 configured roots, key usage, certificate times, verified timestamps, and revocation
 remain required under the existing verification options. Embedded certificates are

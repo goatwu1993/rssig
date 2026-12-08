@@ -26,24 +26,7 @@ impl DistinguishedName {
                 let oid = atv.oid.to_string();
                 let raw = atv.value.value();
                 let tag = atv.value.tag();
-                let value = match tag {
-                    ::der::Tag::Utf8String
-                    | ::der::Tag::PrintableString
-                    | ::der::Tag::Ia5String
-                    | ::der::Tag::VisibleString
-                    | ::der::Tag::NumericString => {
-                        core::str::from_utf8(raw).ok().map(str::to_owned)
-                    }
-                    ::der::Tag::BmpString if raw.len() % 2 == 0 => String::from_utf16(
-                        &raw.as_chunks::<2>()
-                            .0
-                            .iter()
-                            .map(|b| u16::from_be_bytes(*b))
-                            .collect::<Vec<_>>(),
-                    )
-                    .ok(),
-                    _ => None, // Preserve unfamiliar encodings instead of guessing or losing bytes.
-                };
+                let value = attribute_text(tag, raw);
                 if let Some(value) = &value {
                     match oid.as_str() {
                         "2.5.4.3" => result.common_names.push(value.clone()),
@@ -67,7 +50,7 @@ impl DistinguishedName {
                     oid,
                     name: short.map(str::to_owned),
                     value,
-                    asn1_tag: format!("{tag:?}"),
+                    asn1_tag: asn1_tag_name(tag),
                     raw_value_hex: hex(raw),
                 });
             }
@@ -75,6 +58,98 @@ impl DistinguishedName {
         }
         result
     }
+}
+
+/// The text of a name attribute's value, for the string types rssig decodes;
+/// `None` for any other tag, whose bytes the report keeps instead of guessing.
+pub(crate) fn attribute_text(tag: ::der::Tag, raw: &[u8]) -> Option<String> {
+    match tag {
+        ::der::Tag::Utf8String
+        | ::der::Tag::PrintableString
+        | ::der::Tag::Ia5String
+        | ::der::Tag::VisibleString
+        | ::der::Tag::NumericString => core::str::from_utf8(raw).ok().map(str::to_owned),
+        ::der::Tag::BmpString if raw.len().is_multiple_of(2) => String::from_utf16(
+            &raw.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| u16::from_be_bytes(*b))
+                .collect::<Vec<_>>(),
+        )
+        .ok(),
+        _ => None, // Preserve unfamiliar encodings instead of guessing or losing bytes.
+    }
+}
+
+/// The names of the universal tag numbers 0 to 30, from X.680 (02/2021)
+/// clause 8.6, Table 1, written in lowercase snake case; `None` for a number
+/// X.680 reserves.
+const UNIVERSAL_TAGS: [Option<&str>; 31] = [
+    None, // 0: reserved for the encoding rules
+    Some("boolean"),
+    Some("integer"),
+    Some("bit_string"),
+    Some("octet_string"),
+    Some("null"),
+    Some("object_identifier"),
+    Some("object_descriptor"),
+    Some("external"),
+    Some("real"),
+    Some("enumerated"),
+    Some("embedded_pdv"),
+    Some("utf8_string"),
+    Some("relative_oid"),
+    Some("time"),
+    None, // 15: reserved
+    Some("sequence"),
+    Some("set"),
+    Some("numeric_string"),
+    Some("printable_string"),
+    Some("teletex_string"),
+    Some("videotex_string"),
+    Some("ia5_string"),
+    Some("utc_time"),
+    Some("generalized_time"),
+    Some("graphic_string"),
+    Some("visible_string"),
+    Some("general_string"),
+    Some("universal_string"),
+    Some("character_string"),
+    Some("bmp_string"),
+];
+
+/// A tag as `docs/compatibility.md` ("ASN.1 tags") names it, from its
+/// identifier octet alone, so the name depends on no library's `Debug` text:
+/// a universal tag by its X.680 name (`utf8_string`), or `universal_<n>` for
+/// a reserved number or a primitive SEQUENCE or SET; any other class as
+/// `application_<n>`,
+/// `context_specific_<n>` or `private_<n>`. A constructed encoding of a
+/// type other than `sequence` and `set` adds `_constructed`. The mapping is
+/// one to one.
+pub(crate) fn asn1_tag_name(tag: ::der::Tag) -> String {
+    octet_name(u8::from(tag))
+}
+
+/// [`asn1_tag_name`] of a low tag number form identifier octet.
+fn octet_name(octet: u8) -> String {
+    let number = octet & 0x1f;
+    let constructed = octet & 0x20 != 0;
+    let mut name = match octet >> 6 {
+        // SEQUENCE and SET are named only in their constructed form, so a
+        // primitive 0x10 or 0x11 cannot share their name.
+        0 if matches!(octet, 0x10 | 0x11) => format!("universal_{number}"),
+        0 => match UNIVERSAL_TAGS.get(usize::from(number)).copied().flatten() {
+            Some(name) => name.to_owned(),
+            None => format!("universal_{number}"),
+        },
+        1 => format!("application_{number}"),
+        2 => format!("context_specific_{number}"),
+        _ => format!("private_{number}"),
+    };
+    if constructed && !matches!(octet, 0x30 | 0x31) {
+        name.push_str("_constructed");
+    }
+    name
 }
 
 impl OidReport {
@@ -231,5 +306,152 @@ impl CrlReport {
                 .collect(),
             extensions: extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ::der::Tag;
+
+    /// LIB-T015: the documented name of each tag `der` reads, beside the
+    /// `Debug` text the report wrote before, as the CHANGELOG's examples give them.
+    #[test]
+    fn asn1_tag_names_replace_the_debug_text() {
+        for (tag, debug, name) in [
+            (Tag::Utf8String, "Tag(0x0c: UTF8String)", "utf8_string"),
+            (
+                Tag::PrintableString,
+                "Tag(0x13: PrintableString)",
+                "printable_string",
+            ),
+            (Tag::Ia5String, "Tag(0x16: IA5String)", "ia5_string"),
+            (
+                Tag::NumericString,
+                "Tag(0x12: NumericString)",
+                "numeric_string",
+            ),
+            (Tag::BmpString, "Tag(0x1e: BMPString)", "bmp_string"),
+            (
+                Tag::TeletexString,
+                "Tag(0x14: TeletexString)",
+                "teletex_string",
+            ),
+            (
+                Tag::VisibleString,
+                "Tag(0x1a: VisibleString)",
+                "visible_string",
+            ),
+            (Tag::OctetString, "Tag(0x04: OCTET STRING)", "octet_string"),
+            (Tag::Sequence, "Tag(0x30: SEQUENCE)", "sequence"),
+            (Tag::Set, "Tag(0x31: SET)", "set"),
+            (
+                Tag::try_from(0xa0).unwrap(),
+                "Tag(0xa0: CONTEXT-SPECIFIC [0] (constructed))",
+                "context_specific_0_constructed",
+            ),
+            (
+                Tag::try_from(0x83).unwrap(),
+                "Tag(0x83: CONTEXT-SPECIFIC [3] (primitive))",
+                "context_specific_3",
+            ),
+            (
+                Tag::try_from(0x41).unwrap(),
+                "Tag(0x41: APPLICATION [1] (primitive))",
+                "application_1",
+            ),
+            (
+                Tag::try_from(0xfe).unwrap(),
+                "Tag(0xfe: PRIVATE [30] (constructed))",
+                "private_30_constructed",
+            ),
+        ] {
+            assert_eq!(format!("{tag:?}"), debug);
+            assert_eq!(asn1_tag_name(tag), name, "{debug}");
+        }
+    }
+
+    /// Every one-octet tag `der` reads has a name, no two share one, and none
+    /// carries `Debug` punctuation, so the names stay a closed snake-case
+    /// vocabulary whatever `der` accepts.
+    #[test]
+    fn asn1_tag_names_are_one_to_one_and_snake_case() {
+        let mut seen = alloc::collections::BTreeMap::new();
+        for octet in 0..=u8::MAX {
+            let Ok(tag) = Tag::try_from(octet) else {
+                continue;
+            };
+            let name = asn1_tag_name(tag);
+            assert!(
+                name.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+                "{name}"
+            );
+            if let Some(other) = seen.insert(name.clone(), octet) {
+                panic!("{name} names both 0x{other:02x} and 0x{octet:02x}");
+            }
+        }
+        assert!(seen.len() > 100, "the scan reads every class");
+    }
+
+    /// The names hold one to one only for the low tag number form (0 to 30):
+    /// the identifier octet of a high tag number (low bits 31) does not carry
+    /// the number, so `der` must keep refusing it; a primitive SEQUENCE or SET
+    /// is named apart from the constructed one.
+    #[test]
+    fn asn1_tag_names_cover_only_the_low_tag_number_form() {
+        for octet in [0x1f_u8, 0x3f, 0x5f, 0x7f, 0x9f, 0xbf, 0xdf, 0xff] {
+            assert!(Tag::try_from(octet).is_err(), "0x{octet:02x}");
+        }
+        assert_eq!(UNIVERSAL_TAGS.len(), 31);
+        // The other three classes are read in every low tag number, primitive
+        // and constructed, as the same document says.
+        for octet in 0x40..=u8::MAX {
+            assert_eq!(
+                Tag::try_from(octet).is_ok(),
+                octet & 0x1f != 0x1f,
+                "0x{octet:02x}"
+            );
+        }
+        // docs/compatibility.md ("ASN.1 tags") lists these as the universal
+        // tags a report can hold; a `der` that reads another fails here.
+        let read: Vec<_> = (0..0x40_u8)
+            .filter_map(|octet| Tag::try_from(octet).ok().map(asn1_tag_name))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                "boolean",
+                "integer",
+                "bit_string",
+                "octet_string",
+                "null",
+                "object_identifier",
+                "real",
+                "enumerated",
+                "utf8_string",
+                "numeric_string",
+                "printable_string",
+                "teletex_string",
+                "videotex_string",
+                "ia5_string",
+                "utc_time",
+                "generalized_time",
+                "visible_string",
+                "bmp_string",
+                "sequence",
+                "set",
+            ]
+        );
+        for (octet, name) in [
+            (0x10, "universal_16"),
+            (0x11, "universal_17"),
+            (0x30, "sequence"),
+            (0x31, "set"),
+            (0x00, "universal_0"),
+            (0x2c, "utf8_string_constructed"),
+        ] {
+            assert_eq!(octet_name(octet), name, "0x{octet:02x}");
+        }
     }
 }

@@ -13,7 +13,7 @@ use crate::{
     format::Format,
     trust,
 };
-use alloc::{boxed::Box, format, rc::Rc, vec::Vec};
+use alloc::{boxed::Box, rc::Rc, vec::Vec};
 use anyhow::{Context, Result};
 
 pub(super) fn verify_container(
@@ -404,7 +404,10 @@ fn verify_signature(
     if let Ok((integrity, _)) = &integrity {
         budget.log.debug(
             Stage::Cms,
-            format_args!("signed content digest matches ({:?})", integrity.hash),
+            format_args!(
+                "signed content digest matches ({})",
+                integrity.hash.algorithm()
+            ),
         );
     }
     for si in &sd.signers {
@@ -581,7 +584,7 @@ fn verify_signer<'a>(
     let report = SignatureReport {
         unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
         subject: certificate.subject.display.clone(),
-        digest_algorithm: format!("{:?}", integrity.hash),
+        digest_algorithm: integrity.hash.algorithm(),
         certificate_sha256: certificate.sha256.clone(),
         timestamp,
         chain_trusted: options.trust.is_some(),

@@ -1,5 +1,6 @@
 //! In-process CLI regressions against committed MSI fixtures.
 use super::support::*;
+use rssig_engine::domain::DigestAlgorithm;
 use serde_json::json;
 
 #[test]
@@ -11,7 +12,7 @@ fn pe64() {
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, "Sha256");
+    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
     assert_eq!(signature.certificate.subject.common_names.len(), 1);
     assert_eq!(
         signature.certificate.subject.common_names[0],
@@ -77,7 +78,7 @@ fn pe64() {
     );
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
-        "Sha256"
+        DigestAlgorithm::Sha256
     );
     assert_eq!(
         signature.package_digest.as_ref().unwrap().expected,
@@ -89,7 +90,7 @@ fn pe64() {
     );
     assert_eq!(
         signature.extended_digest.as_ref().unwrap().algorithm,
-        "Sha256"
+        DigestAlgorithm::Sha256
     );
     assert_eq!(
         signature.extended_digest.as_ref().unwrap().expected,
@@ -1113,7 +1114,7 @@ fn good_legacy() {
     assert!(signature.revocation_checked);
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
-        "Sha256"
+        DigestAlgorithm::Sha256
     );
 }
 
@@ -1129,7 +1130,7 @@ fn good_v4() {
     assert!(signature.revocation_checked);
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
-        "Sha256"
+        DigestAlgorithm::Sha256
     );
 }
 
@@ -1145,7 +1146,7 @@ fn good_sha384() {
     assert!(signature.revocation_checked);
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
-        "Sha384"
+        DigestAlgorithm::Sha384
     );
 }
 
@@ -1161,7 +1162,7 @@ fn good_sha512() {
     assert!(signature.revocation_checked);
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
-        "Sha512"
+        DigestAlgorithm::Sha512
     );
 }
 
@@ -1173,7 +1174,10 @@ fn sha1_explicit_opt_in() {
     let signature = &report.signatures[0];
     assert_eq!(report.format, "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.package_digest.as_ref().unwrap().algorithm, "Sha1");
+    assert_eq!(
+        signature.package_digest.as_ref().unwrap().algorithm,
+        DigestAlgorithm::Sha1
+    );
 }
 
 #[test]
@@ -1209,7 +1213,7 @@ fn independent_jsign() {
     assert!(!signature.revocation_checked);
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
-        "Sha256"
+        DigestAlgorithm::Sha256
     );
     assert_eq!(
         signature.package_digest.as_ref().unwrap().expected,

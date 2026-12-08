@@ -394,6 +394,9 @@ pub struct NameAttribute {
     pub oid: String,
     pub name: Option<String>,
     pub value: Option<String>,
+    /// The value's ASN.1 tag, named as `docs/compatibility.md`
+    /// ("ASN.1 tags") defines: `utf8_string`, `printable_string`,
+    /// `context_specific_0` and so on, never a library's `Debug` text.
     pub asn1_tag: String,
     pub raw_value_hex: String,
 }
@@ -539,16 +542,49 @@ pub struct TimestampReport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unverified_certificate_choices: Vec<UnverifiedCertificateChoice>,
 }
+/// A digest algorithm, written as its lowercase OpenSSL name (LIB-T015).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum DigestAlgorithm {
+    /// SHA-1, OID 1.3.14.3.2.26.
+    #[serde(rename = "sha1")]
+    Sha1,
+    /// SHA-256, OID 2.16.840.1.101.3.4.2.1.
+    #[serde(rename = "sha256")]
+    Sha256,
+    /// SHA-384, OID 2.16.840.1.101.3.4.2.2.
+    #[serde(rename = "sha384")]
+    Sha384,
+    /// SHA-512, OID 2.16.840.1.101.3.4.2.3.
+    #[serde(rename = "sha512")]
+    Sha512,
+}
+impl DigestAlgorithm {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sha1 => "sha1",
+            Self::Sha256 => "sha256",
+            Self::Sha384 => "sha384",
+            Self::Sha512 => "sha512",
+        }
+    }
+}
+impl fmt::Display for DigestAlgorithm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DigestReport {
-    pub algorithm: String,
+    pub algorithm: DigestAlgorithm,
     pub expected: String,
     pub computed: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SignatureReport {
     pub subject: String,
-    pub digest_algorithm: String,
+    pub digest_algorithm: DigestAlgorithm,
     pub certificate_sha256: String,
     pub timestamp: Option<u64>,
     pub chain_trusted: bool,
@@ -613,7 +649,7 @@ pub struct AppxIdentity {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppxBlockMapReport {
-    pub algorithm: String,
+    pub algorithm: DigestAlgorithm,
     pub files_verified: usize,
     pub blocks_verified: usize,
     pub uncompressed_bytes: usize,

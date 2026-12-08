@@ -80,11 +80,11 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
-| `APPX` | `APPX-T009` | APPX-T008 fix: Never match a manifest Publisher value to a signer attribute that is not a string |
+| `APPX` | `APPX-T010` | APPX-T009 fix: Decode a name attribute as text only when it holds its string type's characters |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
-| `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
+| `LIB` | `LIB-T022` | LIB-T021 fix: Write error messages without Rust `Debug` text |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T016` | BUILD-T015 test: Reject a package-check no_std set whose features enable std |
 
@@ -1007,10 +1007,12 @@ that.
   The `LIB-T012` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today): an output change with cases that deletes them. From DOC-T006.
 - [ ] **LIB-T013** fix: Omit absent signature, timestamp and revocation report values instead of writing `null`.
   The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012. From DOC-T006.
-- [ ] **LIB-T015** fix: Report digest algorithms and ASN.1 tags as documented values, not Rust `Debug` text.
-  See [inconsistencies](docs/compatibility.md#inconsistencies-found); AppX publisher matching formats `asn1_tag` too, so keep its result. From DOC-T006.
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
+- [ ] **LIB-T020** fix: Report `details.io_kind` as a documented value, not Rust `Debug` text.
+  `src/cli/batch.rs` writes `format!("{:?}", error.kind())` (`NotFound`) for `read_failed`; a closed snake-case vocabulary in docs/problems.md, with a case. From LIB-T015.
+- [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
+  `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
 
 ### RDP
 
@@ -1149,12 +1151,11 @@ that.
   (docs/appx.md); relic reads a newline, or a CR in a value it quotes,
   quoted, and otherwise a CR at an edge unquoted. A signer whose
   subject holds either cannot match. Reading them accepts more. From APPX-T006.
+- [ ] **APPX-T009** fix: Decode a name attribute as text only when it holds its string type's characters.
+  `attribute_text` (`engine/src/report.rs`) accepts any UTF-8 for IA5String, PrintableString, NumericString and VisibleString, and UTF-16 surrogates in a BMPString, so a Publisher `CN=é` matches an IA5String holding `c3 a9`. A fixture with an out-of-alphabet value. From LIB-T015 review.
 - [ ] **APPX-T008** fix: Never match a manifest Publisher value to a signer attribute that is not a string.
-  The Publisher comparison (`engine/src/appx.rs`, `publisher`) writes a signer
-  value it cannot decode as `<ASN.1 type>:<hex>`, so a Publisher value spelled
-  that way (`OID.1.2.3.4=OctetString:6162`) matches it. Treat an undecoded
-  value on either side as a mismatch, with a fixture whose signer holds a
-  non-string attribute. From APPX-T006 review.
+  An undecoded signer value is compared as `<der Debug tag>:<hex>`, so a Publisher spelled that way matches it.
+  Detail: [docs/tasks/appx-t008.md](docs/tasks/appx-t008.md). From APPX-T006 review.
 
 ## P3 — Additional capabilities requiring separate design
 
