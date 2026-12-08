@@ -63,7 +63,7 @@ Fuzzing (`fuzz/`) needs nightly and is outside the MSRV ([fuzzing](fuzzing.md)).
 | --- | --- | --- |
 | `x86_64-unknown-linux-gnu` | **tested at runtime** | CI `verify` (ubuntu-latest): `cargo test --locked` for both packages with default features (the "default" rows below); `library-features`: every other combination below but `rssig` with none; `lint`, `package` and `coverage` |
 | `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon): `cargo test --locked` with default features only |
-| `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking; the proposed MSRV job would build it). Nothing runs there; it shows the no_std build has no `std` or host dependency |
+| `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking; the proposed MSRV job would build it). `make package-check` builds the packaged engine for it with its no_std sets (code generation, no linking; [packaged crates](testing.md#packaged-crates)) where the target is installed; CI's `package` job does not install it and skips them. Nothing runs there; it shows the no_std build has no `std` or host dependency |
 | `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `*-linux-musl` and any other Unix | **untested** | Expected to build (pure Rust; the only target-specific code is OS-root enumeration through `rustls-native-certs` and the CLI's Unix `O_NONBLOCK` input open), never built or run in CI |
 | Windows | **untested, not a goal** | rssig verifies Windows formats on macOS and Linux ([AGENTS.md](../AGENTS.md)); a Windows build is not attempted |
 
@@ -125,15 +125,17 @@ What no release artifact contains:
   the generators in the engine's `src/tests/` derive in memory
   ([fixtures](testing.md#fixtures)). Neither that tree nor `tests/fixtures/`
   is packaged. Packaged sources still name fixtures in two places that no
-  product build compiles: unit tests under `#[cfg(test)]` and the engine's
-  doc examples, which `include_bytes!` files from `../tests/fixtures`. Neither
-  a packaged library nor the release binary includes them, and `make
-  package-check` builds each packaged crate from its own files, and the
-  engine again with every feature, test-only ones included, and fails if
-  either build reads one (code only a `cfg(not(feature = ...))` compiles is
-  not covered). The doc examples, like the tests, run only from
-  the repository ([packaged crates](testing.md#packaged-crates)); `cargo test
-  --doc` on an unpacked crate fails to find those fixtures.
+  product build compiles: unit tests under `#[cfg(test)]` and the engine's doc
+  examples, which `include_bytes!` files from `../tests/fixtures`. Neither a
+  packaged library nor the release binary includes them, and `make
+  package-check` builds each packaged crate from its own files with the
+  default features, and the engine again with every feature (test-only ones
+  included) and under each reduced feature set, on the host and, where the
+  target is installed, for `thumbv7em-none-eabi` (the sets in
+  `scripts/package-features.txt`, tabled in [packaged
+  crates](testing.md#packaged-crates)), and fails if any of those builds reads
+  one. The doc examples, like the tests, run only from the repository; `cargo
+  test --doc` on an unpacked crate fails to find those fixtures.
 - **Reference clones.** The read-only clones at the repository root
   (`.gitignore`, "Reference clones") are untracked, excluded from the
   workspace, and outside both allowlists.

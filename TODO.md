@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T011` | BUILD-T010 build: Build the packaged engine under its reduced feature sets too |
+| `BUILD` | `BUILD-T016` | BUILD-T015 test: Reject a package-check no_std set whose features enable std |
 
 ## P0 — Verification correctness and bounded work
 
@@ -689,11 +689,6 @@ that.
   practical 32-bit execution path for bounds regressions and tiny external
   consumer builds that avoid dev-dependency feature unification. Cover minimal,
   `std`, verifier-only, native-root, and CLI feature combinations and doctests.
-- [ ] **BUILD-T010** build: Build the packaged engine under its reduced feature sets too.
-  `make package-check` builds the packaged copy with the default features and
-  with all of them, so code only a `cfg(not(feature = ...))` compiles (the
-  no_std paths, `not(feature = "msi")`) is never built from it, and a file it
-  reads that the crate does not ship goes unseen (found in PATH-T028's review).
 - [ ] **BUILD-T003** build: Automate dependency and native-code boundary checks. Inspect
   resolved normal dependencies/features on Linux/macOS and minimal builds.
   Reject OpenSSL, ring, aws-lc, native validation, and subprocess crypto; examine
@@ -706,6 +701,27 @@ that.
   process adapter from in-process engine coverage. Evaluate a coverage regression
   policy after measuring the baseline, without redundant tests or exclusions
   that hide production code.
+- [ ] **BUILD-T012** test: Check that package-check builds every feature combination the engine's `cfg`s use.
+  A combination of features (`all(feature = "path-differential",
+  not(feature = "std"))` today, which no packaged build compiles) is built only
+  where a set in `scripts/package-features.txt` has it; nothing fails when new
+  code adds one no set builds. Without a fragile text scan (PR #165).
+- [ ] **BUILD-T013** build: Build the packaged application under its reduced feature sets too.
+  `make package-check` builds the packaged `rssig` with its default features
+  only, so its `cfg(not(feature = ...))` code (`not(feature =
+  "system-roots")` in `src/cli/verify.rs`) and the `crl-fetch`,
+  `system-roots`, `cli` and no-feature sets are never built from the packaged
+  copy, as BUILD-T010 did for the engine.
+- [ ] **BUILD-T014** test: Read the package-check sets CI's `library-features` job builds from the workflow.
+  `REQUIRED_PACKAGE_SETS` in `tests/repository/release.rs` copies that job's
+  engine feature sets by hand, so a set the job gains is not required of
+  `scripts/package-features.txt`. Read them from `.github/workflows/ci.yml`
+  without a fragile text scan, or drop the copy.
+- [ ] **BUILD-T015** test: Reject a package-check no_std set whose features enable std.
+  `scripts/package-features.txt` may list `no_std msi` (which enables `std`)
+  and every check passes; CI's `package` job skips the no_std builds
+  (BUILD-T011), so it fails only where the target is installed. Read the
+  feature graph from `cargo metadata`.
 - [ ] **BUILD-T006** build: Keep fixture bytes unchanged on checkout. No
   `.gitattributes` marks `tests/fixtures/` binary, so `core.autocrlf=true`
   rewrites every text fixture (`.pem`, `.rdp`, `.ps1`, `.vbs`, `.json`, ...)
@@ -980,6 +996,10 @@ that.
   twice from different paths, fail on differing digests, and upload archives
   with `SHA256SUMS`. Whether 0.2.0 ships binaries at all is this decision.
   Detail and the proposed workflow in [build-t009.md](docs/tasks/build-t009.md).
+- [ ] **BUILD-T011** build: Install `thumbv7em-none-eabi` in CI's `package` job (owner
+  decision: a workflow change). Without it `make package-check` skips the
+  packaged engine's no_std builds there (BUILD-T010); the job's
+  `dtolnay/rust-toolchain` step needs `targets: thumbv7em-none-eabi`.
 
 ### LIB
 
