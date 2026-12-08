@@ -20,6 +20,7 @@ verify_chain der
 compare_paths der
 compare_crls crl
 policy_tree
+match_tsa_name tsaname
 verify_retrieval exe crl der
 
 check_url

@@ -20,6 +20,7 @@ mod signer_selection;
 mod signer_views;
 mod timestamp_structure;
 mod trust_loading;
+pub(crate) mod tsa_name_seeds;
 mod validation_time;
 mod wsh_fixtures;
 
@@ -709,14 +710,17 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("wsh_fixtures::write", wsh_fixtures::write),
     ("trust_loading::write", trust_loading::write),
     ("catalog_fixtures::write", catalog_fixtures::write),
-    // Last, as they read committed jsign-signed fixtures, so that a run of a
-    // generator before them does not need those (a run of the AppX one still
-    // builds the MSP mutation first).
+    // Last but the seeds' generator, as they read committed jsign-signed
+    // fixtures, so that a run of a generator before them does not need those
+    // (a run of the AppX one still builds the MSP mutation first).
     (
         "msp_fixtures::write_jsign_mutation",
         msp_fixtures::write_jsign_mutation,
     ),
     ("appx_fixtures::write", appx_fixtures::write),
+    // Last of all: it verifies every committed fixture, so it reads the
+    // files of every generator before it.
+    ("tsa_name_seeds::write", tsa_name_seeds::write),
 ];
 
 /// Explicit maintenance command; never runs during ordinary tests. It writes
@@ -915,6 +919,7 @@ fn cli_generators_build_distinct_files() {
 /// named here own none.
 const OWNED_PREFIXES: &[(&str, &[&str])] = &[
     ("timestamp_structure::write", &["tsa-"]),
+    ("tsa_name_seeds::write", &[tsa_name_seeds::PREFIX]),
     ("validation_time::write", &["time-"]),
     ("signature_policy::write", &["policy-"]),
     (

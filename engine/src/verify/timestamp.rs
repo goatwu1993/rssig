@@ -105,7 +105,12 @@ pub(crate) fn verify_timestamp(
             budget.hash_bytes.charge(token.signers[0].full.len())?;
             let tsa = token.verify(token.signers[0], options.allow_sha1)?;
             if let Some(field) = tsa_name {
-                check_tsa_name(field, tsa.cert, budget)?;
+                let checked = check_tsa_name(field, tsa.cert, budget);
+                // The fuzz seeds of the matcher are the calls the committed
+                // fixtures make (TSA-T005).
+                #[cfg(all(test, feature = "verify"))]
+                crate::tests::tsa_name_seeds::record(field, tsa.cert, &checked);
+                checked?;
             }
             let trust_report = if let Some(trust) = options.trust {
                 Some(trust.verify(
@@ -288,6 +293,91 @@ pub(crate) fn check_tsa_name(
     .detail("tsa_name", hex(name.full))
     .detail("certificate", CertificateReport::parse(cert)?)
     .into())
+}
+
+/// Fuzzing and tests only (TSA-T005): [`check_tsa_name`] on a `tsa` field
+/// and a TSA certificate that carries `subject` (a DER Name) and one
+/// subjectAltName extension per entry of `alt_names`, whose value is that
+/// entry's octets, decodable or not. The issuer repeats the subject, and
+/// every other field of the certificate is fixed: the matcher reads only the
+/// subject and the subjectAltNames, and the mismatch report copies the whole
+/// certificate. `None` when no
+/// certificate can carry the input: `subject` does not decode as a Name, or
+/// an `alt_names` entry is longer than the `der` crate encodes (256 MiB);
+/// otherwise the matcher's result, tagged as the verifier tags its timestamp
+/// step.
+#[cfg(any(all(test, feature = "verify"), feature = "fuzzing"))]
+pub(crate) fn fuzz_tsa_name(
+    field: &[u8],
+    subject: &[u8],
+    alt_names: &[&[u8]],
+) -> Option<core::result::Result<(), VerificationError>> {
+    use ::der::{
+        Decode,
+        asn1::{BitString, GeneralizedTime, OctetString},
+    };
+    use x509_cert::{
+        certificate::{Certificate, TbsCertificate, Version},
+        ext::Extension,
+        name::Name,
+        serial_number::SerialNumber,
+        spki::{AlgorithmIdentifierOwned, SubjectPublicKeyInfoOwned},
+        time::{Time, Validity},
+    };
+    let subject = Name::from_der(subject).ok()?;
+    let time = |seconds| {
+        GeneralizedTime::from_unix_duration(core::time::Duration::from_secs(seconds))
+            .map(Time::GeneralTime)
+            .expect("a time between 1970 and 9999")
+    };
+    // ecdsa-with-SHA256 and id-ecPublicKey: identifiers only, nothing reads
+    // the key or the signature.
+    let algorithm = |oid| AlgorithmIdentifierOwned {
+        oid,
+        parameters: None,
+    };
+    let signature = algorithm(::der::oid::ObjectIdentifier::new_unwrap(
+        "1.2.840.10045.4.3.2",
+    ));
+    let extensions = alt_names
+        .iter()
+        .map(|value| {
+            Some(Extension {
+                extn_id: <x509_cert::ext::pkix::SubjectAltName as ::der::oid::AssociatedOid>::OID,
+                critical: false,
+                extn_value: OctetString::new(*value).ok()?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let cert = Certificate {
+        tbs_certificate: TbsCertificate {
+            version: Version::V3,
+            serial_number: SerialNumber::new(&[1]).expect("a one-octet serial"),
+            signature: signature.clone(),
+            issuer: subject.clone(),
+            validity: Validity {
+                not_before: time(1_700_000_000),
+                not_after: time(1_900_000_000),
+            },
+            subject,
+            subject_public_key_info: SubjectPublicKeyInfoOwned {
+                algorithm: algorithm(::der::oid::ObjectIdentifier::new_unwrap(
+                    "1.2.840.10045.2.1",
+                )),
+                subject_public_key: BitString::from_bytes(&[4]).expect("one octet"),
+            },
+            issuer_unique_id: None,
+            subject_unique_id: None,
+            extensions: Some(extensions),
+        },
+        signature_algorithm: signature,
+        signature: BitString::from_bytes(&[]).expect("no octets"),
+    };
+    Some(
+        check_tsa_name(field, &cert, &Budget::default()).map_err(|error| {
+            VerificationError::from_internal(error, ErrorCode::InvalidTimestamp, Stage::Timestamp)
+        }),
+    )
 }
 
 /// Decodes a GeneralName as x509-cert does, the decoder PATH-013 applies

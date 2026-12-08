@@ -3,7 +3,9 @@
 Coverage-guided fuzz targets live in the detached `fuzz/` crate. They target
 the engine package (`rssig-engine`), with its fuzzing-only `fuzzing` feature
 for the one internal parser that has no public entry point (the AppX
-Publisher grammar) and for the oracle of format detection's marker scan, and
+Publisher grammar), for the oracle of format detection's marker scan, and
+for TSA-006's matcher of a TSTInfo `tsa` name, which verification reaches
+only after a token's signature verifies, and
 the application package (`rssig`)
 only for the default CRL source's URL policy (`check_url`). They need a
 nightly toolchain and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), so
@@ -28,7 +30,13 @@ fuzzer can detect without an oracle. The path and CRL differentials are that
 oracle for path building and CRL reading only, and only against webpki.
 `detect_markers` has one too: the per-marker scans format detection used
 before LIMIT-T014, kept as a test-only oracle, against which the single-pass
-scan must agree on every input.
+scan must agree on every input. `match_tsa_name` asserts what TSA-006
+states of its matcher: the same input gives the same result; a GeneralName
+is never a `tsa_name_mismatch` against a certificate whose subject (for a
+directoryName) or only subjectAltName entry is that name; and matching is
+symmetric, a directoryName against a subject and any other GeneralName
+against a one-entry subjectAltName giving the same verdict with the two
+names swapped, whenever both ways are a match or a mismatch.
 
 `compare_paths` can give both builders, under the `fuzzing` feature, the same
 signature algorithms accepting any signature (`crypto::ANY_SIGNATURE`): a
@@ -58,6 +66,7 @@ are the default.
 | `trust_loading` | `TrustStore::add_roots`/`add_crl`/`from_system_roots`, then `verify_pe` of one fixed valid image | `der`, `crl`, `pem` |
 | `verify_chain` | The test-only `harness::verify_chain` (feature `chain-harness`, TEST-T028): a run of DER objects as a signer and candidate intermediates, beside a fixed CA, against the committed test roots (`root.der`, `path-root.der`) and their CRLs, for each usage, with revocation required and disabled; then `harness::verify_chain_without_signer_usage` (PATH-T038), the same trust step without the signer's usage requirement; then `harness::verify_chain_without_signer_usage_with_policy_inputs` (PATH-T039), that step with policy inputs other than rssig's, with revocation required and disabled: bits 0 to 2 of the input's last octet set initial-explicit-policy, initial-policy-mapping-inhibit and initial-any-policy-inhibit, bit 3 an initial policy set (`path-chain-leaf-no-eku.der` asks for an explicit policy, and the path the step otherwise accepts fails, `the_chain_seed_reaches_the_policy_inputs`). The target only calls `run` in `engine/tests/common/verify_chain_input.rs`, which holds the time, store, CA, input split and calls, and which `engine/tests/chain_harness.rs` includes to check the seeds through it | `der` (`path-leaf.der` reaches an accepted code-signing path; `path-chain-leaf-no-eku.der`, a signer without an extKeyUsage then its issuer, one accepted without the signer's usage, TEST-T037) |
 | `compare_paths` | The test-only `harness::compare_paths_input` (features `chain-harness` and `path-differential`, PATH-T028): rssig's own path builder and webpki on raw chains, as given, panicking on any difference ([path differential](testing.md#path-differential)). The input is split into DER objects by outer length, at most 24 (the rest is one more object, whole): each SEQUENCE is a certificate, the first the signer; a `[0]` holds a root; the last OCTET STRING holds control octets (bit 0 of the first: accept any signature; bits 1 and 2: the usage; the rest: the verdicts rssig's check gives the candidates offered); anything else is ignored. The committed path CAs and test roots are appended, so a seed of one committed certificate can reach a path | `der` (every committed certificate, the `path-*.der` ones included, among them the `path-policy-*.der` certificates with policy extensions, critical ones included, which exercise the differential's predicted difference, PATH-027, and `path-chain-leaf-no-eku.der`, which holds a signer then its issuer) |
+| `match_tsa_name` | TSA-006's matcher of a TSTInfo `tsa` name (`check_tsa_name`), through the engine's fuzzing-only `fuzz_tsa_name` (TSA-T005), with the properties above: the input is a run of DER objects, the `tsa` field, the TSA certificate's subject, then up to eight subjectAltName `extnValue` OCTET STRINGs, each passing its contents as the value whatever they hold, and any other object passing as the value as it is (the rest is one more, whole), on a fixed certificate otherwise. The target only calls `run` in `engine/tests/common/tsa_name_input.rs`, which `engine/src/tests/tsa_name_seeds.rs` includes to check the seeds through it | `tsaname` (`fuzz-tsa-name-*.tsaname`: `fuzz-tsa-name-fixture-<n>-<fixture>.tsaname` for each distinct call of the matcher that verifying a committed fixture makes, recorded at the call and named after the first fixture by name to make it (`<n>` counts that fixture's seeds), then `fuzz-tsa-name-edge-*` seeds of a directoryName, dNSName, rfc822Name and otherName, of an empty and an oversized subjectAltName, and of an empty `tsa` field) |
 | `compare_crls` | The test-only `fuzz_compare_crls` (feature `crl-differential`, CRL-T093): rssig's own CRL reader and webpki's on raw octets, as given, and, when they decode as a CRL without nextUpdate, as rssig judges it (its stand-in copy), panicking on any difference in the reading or its report but the one predicted difference ([CRL differential](testing.md#crl-differential)) | `crl` (every committed CRL) |
 | `policy_tree` | The test-only `harness::process_policies` (feature `chain-harness`, PATH-T039): rssig's RFC 5280 section 6.1 policy processing (PATH-027) on a path given as its certificates' policy extensions, with each of the four policy inputs. The first octet sets the inputs and which of the first four certificates are self-issued; the rest is split into DER objects, the k-th extension k % 4 (certificatePolicies, policyMappings, policyConstraints, inhibitAnyPolicy) of certificate k / 4, a NULL leaving it out. Asserts the tree never holds more than its 1,000 nodes, and that a path whose steps pass 100,000, a whole search's allowance, fails (PATH-029, CVE-2023-0464) | none |
 
@@ -163,6 +172,25 @@ includes too: its seed tests check through `run` that `path-leaf.der` and
 target's code (comments aside) is anything but that call. `make lint` builds
 the target with Clippy, so the shared file must also build there.
 
+The `match_tsa_name` target likewise only calls `run` in
+`engine/tests/common/tsa_name_input.rs`, which the engine's unit tests in
+`engine/src/tests/tsa_name_seeds.rs` include:
+`every_seed_reaches_the_matcher_as_its_fixture_does` checks that each seed
+reaches the matcher, and that one taken from a fixture gets the verdict the
+fixture's own verification got; `the_tsa_006_fixtures_are_seeds` that
+every TSA-006 fixture that reaches the matcher gives one, and that
+`tsa-extensions.exe`, whose token has extensions and no `tsa` field, gives
+none; and
+`the_match_tsa_name_target_runs_the_shared_file_and_nothing_else` that the
+target is that call. The seeds are committed fixtures built by the
+`tsa_name_seeds::write` generator, last in `CLI_GENERATORS`, which verifies
+every other fixture. So the seeds change whenever the calls the fixtures
+make of the matcher do: when a fixture is added or changed, or a verifier
+change makes one start or stop reaching the matcher, which
+`committed_fixtures_match_their_generators` reports. Then run
+`cargo test --locked regenerate_tsa_name_seeds -- --ignored` and update the
+manifest.
+
 When adding a parser or public entry point, add a target (source file,
 `[[bin]]`, and a `targets.txt` line) in the same change. Every few months, run
 `cargo +nightly fuzz coverage <target>` and check that the parser and verifier
@@ -185,6 +213,8 @@ shows that nothing crashed.
 | --- | --- | --- |
 | 2026-11-18 | 7 minutes per target (the first eight targets), 4 cores, Linux x86-64, about 9.9 million executions in total | No panics, timeouts, or memory-limit failures in any target. |
 | 2026-11-18 | 6 minutes each for `verify_trusted`, `trust_loading`, and the revised `verify_binary`, same host, about 0.8 million executions in total | No panics, timeouts, or memory-limit failures. |
+| 2026-12-08 | 12 minutes of `match_tsa_name` (TSA-T005), 4 cores, Linux x86-64, about 2.0 million executions from its first 13 seeds (before the `edge-empty-field` seed, and with subjectAltName values unframed); coverage grew from 2,319 to 3,646 edges and the corpus to 1,294 inputs | No panics, timeouts, or memory-limit failures in the engine or its properties. An earlier run found a panic in the target's own harness on an empty `tsa` field, fixed before merge (`an_empty_tsa_field_is_malformed_in_the_target`). |
+| 2026-12-09 | 5 minutes of `match_tsa_name` after its subjectAltName values were framed as `extnValue` OCTET STRINGs, same host, about 0.25 million executions from its 14 seeds; coverage grew from 2,386 to 3,371 edges | No panics, timeouts, or memory-limit failures. |
 
 Short runs find shallow bugs only. An absence of findings here is not evidence
 that deeper states are safe.

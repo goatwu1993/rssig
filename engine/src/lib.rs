@@ -215,6 +215,25 @@ pub fn fuzz_detect_markers(bytes: &[u8]) {
     format::oracle::check(bytes);
 }
 
+/// TSA-006's matcher of a TSTInfo `tsa` name (`check_tsa_name`) on a `tsa`
+/// field and a TSA certificate built around `subject` (a DER Name) and one
+/// subjectAltName extension per entry of `alt_names`, each its extension
+/// value, decodable or not: `None` when no certificate can carry them
+/// (`subject` does not decode as a Name, or an entry is longer than the `der`
+/// crate encodes, 256 MiB), otherwise the matcher's result as the verifier
+/// reports it. Exists only with the fuzzing-only `fuzzing` feature, for the
+/// `match_tsa_name` fuzz target (TSA-T005), which reaches the matcher without
+/// a signed token. Not a supported interface.
+#[cfg(all(feature = "fuzzing", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn fuzz_tsa_name(
+    field: &[u8],
+    subject: &[u8],
+    alt_names: &[&[u8]],
+) -> Option<Result<(), VerificationError>> {
+    verify::timestamp::fuzz_tsa_name(field, subject, alt_names)
+}
+
 #[cfg(all(feature = "verify-core", feature = "appx"))]
 pub use verify::{verify_appx, verify_parsed_appx};
 #[cfg(all(feature = "verify-core", feature = "msi"))]

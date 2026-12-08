@@ -170,3 +170,10 @@ path = "fuzz_targets/policy_tree.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "match_tsa_name"
+path = "fuzz_targets/match_tsa_name.rs"
+test = false
+doc = false
+bench = false

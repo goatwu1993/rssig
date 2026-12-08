@@ -14161,6 +14161,118 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": []
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-good-name-case.exe.tsaname",
+      "sha256": "1a36cf6e0bf491469f5c689623a713a1b6ccc398f38eaa0675326a59c81998dd",
+      "bytes": 58,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-good-name-case.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-good-name-case.exe's own verification got (a match).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-good-name.exe.tsaname",
+      "sha256": "efa0be6e3afa03be040b9fb57935215cec7ebd08319b23dd44b54b4bd5abfcbe",
+      "bytes": 58,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-good-name.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-good-name.exe's own verification got (a match).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-good-san.exe.tsaname",
+      "sha256": "88245b366b31af379cf852c6c86481b70d858b5080b23de3ae9a84f846f9cf53",
+      "bytes": 75,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-good-san.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-good-san.exe's own verification got (a match).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-name-mismatch.exe.tsaname",
+      "sha256": "b41459b05dc5effd4c661f678d7700a3c8c5edd51e8c745a504fb9563a39833a",
+      "bytes": 59,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-name-mismatch.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-name-mismatch.exe's own verification got (tsa_name_mismatch).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-san-mismatch.exe.tsaname",
+      "sha256": "4a39f339ffbc7d932607bb0297bc51713de2e073e1c7a70713a307afc12c7299",
+      "bytes": 77,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-san-mismatch.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-san-mismatch.exe's own verification got (tsa_name_mismatch).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-tsa.exe.tsaname",
+      "sha256": "8714ed72db78a51e46f92a4fd1312de562605bb52a5a421b8494ee934ad609f2",
+      "bytes": 50,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-tsa.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-tsa.exe's own verification got (tsa_name_mismatch).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-directory-name-subject.tsaname",
+      "sha256": "cdcff6aeb311b23bcd71761b65e5bca7f81ccf9b37891547ca4856b8af292a4f",
+      "bytes": 58,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a directoryName, CN as a PrintableString in another case (RSSIG Fuzz TSA), against a subject of the same CN as a lowercase UTF8String and no subjectAltName. Intended outcome: a match by RFC 5280 name comparison (TSA-006, CRL-041). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-directory-name-alt-name.tsaname",
+      "sha256": "c27f358ed4ae43c3480350e4f568f62b314806dfaceb954bed58c3894f1674e5",
+      "bytes": 133,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a directoryName that is not the subject but matches, by RFC 5280 name comparison, the directoryName after a dNSName in the subjectAltName. Intended outcome: a match (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-dns-name.tsaname",
+      "sha256": "dde24bf6f2633de4fb572dd5bc7fa6ce7cf359643e3d324a2e9b9c54232cc46f",
+      "bytes": 119,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a dNSName that is the second of two dNSNames in the subjectAltName. Intended outcome: a match by DER (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-rfc822-name.tsaname",
+      "sha256": "33bfe5e108a94f424b3d4b013327ef0c93e6e226e96e84d15922587f6ce05459",
+      "bytes": 96,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: an rfc822Name that is the subjectAltName's only entry. Intended outcome: a match by DER (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-other-name.tsaname",
+      "sha256": "0454be66210519bd978e6ab56d9b89fef16da628fed0758cf2c7cf287fbfbe45",
+      "bytes": 128,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: an otherName (a user principal name, 1.3.6.1.4.1.311.20.2.3) that is the subjectAltName's only entry. Intended outcome: a match by DER (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-empty-alt-name.tsaname",
+      "sha256": "86619c46c5e0780a586752a338f0662a545c306bd97eb53d4ac09d53ef43d921",
+      "bytes": 75,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a dNSName against an empty subjectAltName, which decodes and names nothing. Intended outcome: tsa_name_mismatch (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-oversized-alt-name.tsaname",
+      "sha256": "9b90048a87b733e590a95c10ecd75de8af0818e01ad06fd45f0a61300b0f2488",
+      "bytes": 49216,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a dNSName against a subjectAltName of 16,385 dNSNames, each the field's own so it would match at any position, which x509-cert decodes and the DER reader the matcher iterates with stops at 16,384 elements. Intended outcome: invalid_timestamp without a mismatch reason, failing closed though an entry matches (TSA-006, TSA-T006). Pinned by the_edge_seeds_reach_each_kind_of_name, with the verdicts of the target's property calls, and the_oversized_seed_is_rejected_by_the_element_cap_alone in engine/src/tests/tsa_name_seeds.rs.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-edge-empty-field.tsaname",
+      "sha256": "18e6b6c85311599741f4e3152fb5ec8de36f81bf9418c6b103707dea1edba5cc",
+      "bytes": 29,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a tsa field with no GeneralName, the empty Name as subject and a one-entry dNSName subjectAltName, built like the input on which a run before the recorded 12-minute one (docs/fuzzing.md) found the target's own harness panicking, with its subjectAltName value now framed as an extnValue OCTET STRING. Intended outcome: invalid_timestamp without a mismatch reason (a malformed field, TSA-006). Pinned by an_empty_tsa_field_is_malformed_in_the_target and the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
     }
   ]
 }

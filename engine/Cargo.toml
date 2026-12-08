@@ -51,8 +51,9 @@ revocation-crosscheck = ["dep:webpki"]
 # Fuzzing only, never for a product build: exports `fuzz_appx_publisher`, the
 # manifest Publisher grammar on a raw string, for the `parse_appx_publisher`
 # fuzz target, and, with `verify-core` too, `fuzz_detect_markers`, format
-# detection's marker scan against the scans it replaced, for `detect_markers`
-# (docs/fuzzing.md).
+# detection's marker scan against the scans it replaced, for `detect_markers`,
+# and `fuzz_tsa_name`, TSA-006's tsa name matcher on a built certificate, for
+# `match_tsa_name` (docs/fuzzing.md).
 fuzzing = ["appx"]
 # Testing only, never for a product build: `harness::verify_chain`, the trust
 # step of every format without a signature around it, for the x509-limbo
