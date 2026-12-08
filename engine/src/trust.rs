@@ -5,6 +5,10 @@ use alloc::{
     vec,
     vec::Vec,
 };
+/// The test-only CRL differential (CRL-T093): webpki beside rssig's CRL
+/// reader on every CRL it reads.
+#[cfg(feature = "crl-differential")]
+mod crl_differential;
 mod crl_reading;
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 mod crosscheck;
@@ -16,25 +20,35 @@ mod error;
 mod loading;
 mod names;
 mod path;
+/// rssig's own CRL reader (CRL-T093), the one production uses.
+mod rssig_crl;
 /// rssig's own path builder (PATH-T028), the one production uses
 /// (PATH-T029).
 mod rssig_path;
+/// webpki's CRL reading, compiled only where it is compared with rssig's
+/// reader or hands its parse to the revocation cross-check (CRL-T093).
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
 mod webpki_crl;
 /// webpki behind the path seam, compiled only where it is compared with
 /// rssig's builder: the engine's tests and the test-only path differential.
 /// A production build cannot name it (PATH-T029, `boundary_tests`).
 #[cfg(any(test, feature = "path-differential"))]
 mod webpki_path;
-/// The webpki boundary (CRL-T083, PATH-T029): this module's own code
-/// outside tests names no webpki item. This empty module shadows the webpki
-/// crate here, so `webpki::` in that code fails to compile; it reaches
-/// webpki only through child modules: the CRL adapter (`webpki_crl.rs`,
-/// which returns rssig's `CrlReading`), `error.rs`'s CRL reports, and the
-/// test-only `crosscheck.rs`, `differential.rs` and `webpki_path.rs`, none of
-/// which re-exports a webpki item (`boundary_tests`). Every other production
-/// module that names webpki carries the same shadow
-/// (`only_the_crl_adapter_names_webpki_in_production`). Test builds, whose
-/// tests compare with webpki directly, keep the crate.
+/// The webpki boundary (CRL-T083, PATH-T029, CRL-T093): no production
+/// module names webpki, which is an optional dependency only the test-only
+/// features enable. This module's own code outside tests names no webpki
+/// item: this empty module shadows the webpki crate here, so `webpki::` in
+/// that code fails to compile even where a test-only feature brings the
+/// crate in. It reaches webpki only through the test-only child modules
+/// (`crl_differential.rs`, `crosscheck.rs`, `differential.rs`,
+/// `webpki_crl.rs` and `webpki_path.rs`), none of which re-exports a webpki
+/// item (`boundary_tests`). Every other file that names webpki in its tests
+/// carries the same shadow (`no_production_module_names_webpki`). Test
+/// builds, whose tests compare with webpki directly, keep the crate.
 #[cfg(not(test))]
 mod webpki {}
 use crate::crypto::ALGORITHMS;
@@ -49,8 +63,6 @@ use anyhow::{Context, Result};
 use core::time::Duration;
 use crl_reading::{CrlDefect, CrlReading};
 use error::RevocationFailure;
-#[cfg(test)]
-pub(crate) use error::webpki_error;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;
@@ -58,6 +70,16 @@ pub(crate) use loading::crl_issuers;
 /// TSA-006 a timestamp's `tsa` name.
 pub(crate) use names::ComparableName;
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
+#[cfg(test)]
+pub(crate) use webpki_path::webpki_error;
+
+/// What the test-only CRL differential compared (CRL-T093).
+#[cfg(feature = "crl-differential")]
+pub use crl_differential::Counts as CrlDifferentialCounts;
+#[cfg(all(feature = "crl-differential", feature = "std"))]
+pub(crate) use crl_differential::thread_counts as crl_differential_thread_counts;
+#[cfg(feature = "crl-differential")]
+pub(crate) use crl_differential::{compare_raw as compare_crls, counts as crl_differential_counts};
 #[cfg(test)]
 pub(crate) use rssig_path::PathError;
 #[cfg(test)]
@@ -1197,7 +1219,7 @@ struct LoadedCrl {
     /// and authorityCertSerialNumber, when well formed.
     authority_cert: Option<AuthorityCert>,
     revoked: Vec<Vec<u8>>,
-    /// The CRL reader's verdict (`webpki_crl::read`), apart from a missing
+    /// The CRL reader's verdict (`rssig_crl::read`), apart from a missing
     /// nextUpdate. It is not used to check revocation; its defects name the
     /// CRL features rssig does not support (delta, indirect, unknown
     /// critical extensions), reported as `invalid_crl`.
@@ -1227,31 +1249,31 @@ pub(crate) fn mark_crl_number_critical(tbs: &mut x509_cert::crl::TbsCertList) {
 
 /// Why a CRL is rejected apart from a missing nextUpdate.
 enum Rejection<'a> {
-    /// The CRL reader's own rejection (webpki's).
+    /// The CRL reader's own rejection (`rssig_crl.rs`).
     Reader(&'a CrlDefect),
     /// A CRL without nextUpdate that could not be judged, so the reader was
     /// not asked (`CrlReading::NotJudged`).
     NotJudged,
-    /// CRL-052: a cRLNumber marked critical, which webpki accepts.
+    /// CRL-052: a cRLNumber marked critical, which the reader admits.
     CriticalCrlNumber,
 }
 
 impl LoadedCrl {
-    /// Whether the CRL is usable but for a possibly missing nextUpdate:
-    /// webpki accepts it, or would if only its missing nextUpdate were
-    /// present, and rssig's own rule (CRL-052) does not reject it.
+    /// Whether the CRL is usable but for a possibly missing nextUpdate: the
+    /// reader admits it, or its stand-in copy with a nextUpdate, and rssig's
+    /// own rule (CRL-052) does not reject it.
     fn admits(&self) -> bool {
         self.rejection().is_none()
     }
 
-    /// Whether webpki admits the CRL apart from a missing nextUpdate, so its
+    /// Whether the reader admits the CRL apart from a missing nextUpdate, so its
     /// issuingDistributionPoint can be trusted to set it aside: CRL-052's
     /// rule is about the cRLNumber, not scope.
     fn scope_trusted(&self) -> bool {
         matches!(self.rejection(), None | Some(Rejection::CriticalCrlNumber))
     }
 
-    /// Why the CRL is unusable, other than a missing nextUpdate: webpki's
+    /// Why the CRL is unusable, other than a missing nextUpdate: the reader's
     /// rejection first, then rssig's own (CRL-052).
     fn rejection(&self) -> Option<Rejection<'_>> {
         let reader = match &self.reading {
@@ -1259,8 +1281,8 @@ impl LoadedCrl {
             CrlReading::Rejected(defect) => Some(Rejection::Reader(defect)),
             // A CRL without nextUpdate that could not be judged (it does not
             // re-encode to its own bytes, or its stand-in copy does not
-            // encode; see `CrlReading::NotJudged`): treated as malformed, as webpki
-            // would on a normalized copy it must not see; replaceable.
+            // encode; see `CrlReading::NotJudged`): treated as malformed, as the
+            // reader would on a normalized copy it must not see; replaceable.
             CrlReading::NotJudged => Some(Rejection::NotJudged),
         };
         reader.or_else(|| {
@@ -1270,7 +1292,7 @@ impl LoadedCrl {
     }
 
     /// CRL-052: whether the CRL marks its cRLNumber critical, which RFC 5280
-    /// section 5.2.3 forbids. webpki reads the number whatever the flag;
+    /// section 5.2.3 forbids. The reader reads the number whatever the flag;
     /// OpenSSL and Bouncy Castle find an unhandled critical extension.
     fn marks_crl_number_critical(&self) -> bool {
         self.tbs
@@ -1282,7 +1304,7 @@ impl LoadedCrl {
 
     fn load(bytes: &[u8]) -> Result<Self> {
         let crl = CertificateList::from_der(bytes).map_err(crate::compat_error)?;
-        let reading = webpki_crl::read(&crl, bytes);
+        let reading = rssig_crl::read(&crl, bytes);
         let signed = crate::der::one(bytes, 0x30)
             .and_then(|outer| outer.children())
             .map_err(crate::compat_error)?
@@ -1985,7 +2007,7 @@ fn evaluate_crls(
         // `authority` alone admits a point-scoped CRL for a certificate that
         // lists none), has a well-formed authorityKeyIdentifier, comes from an
         // issuer with cRLSign, and it is usable apart from a missing
-        // nextUpdate (`admits`: webpki's rules and CRL-052).
+        // nextUpdate (`admits`: the reader's rules and CRL-052).
         let complete = authority == Some(true)
             && covers
             && current
@@ -2013,7 +2035,7 @@ fn evaluate_crls(
         // side (decided in PR #60), a removeFromCRL entry included (CRL-T022).
         // Only the usable CRL that alone decides releases such an entry
         // (below, CRL-016). Alone, a CRL without nextUpdate revokes only
-        // under webpki's other rules and CRL-052 (above), since the
+        // under the reader's other rules and CRL-052 (above), since the
         // alternative is a CRL failure that also rejects.
         if current && covers && lists {
             counting_listings.push((index, this_update));
@@ -2071,17 +2093,17 @@ fn evaluate_crls(
             });
             continue;
         }
-        // A CRL that webpki can use (apart from a missing nextUpdate) and
+        // A CRL that the reader admits (apart from a missing nextUpdate) and
         // whose scope is known not to cover this certificate (another point
         // or role) is set aside, whatever its age, even one CRL-052 rejects:
         // a critical cRLNumber says nothing about scope, and OpenSSL scores
-        // such a partition below the certificate's own CRL. One that webpki
-        // cannot use is reported below: its scope is not trusted enough to
+        // such a partition below the certificate's own CRL. One that the reader
+        // rejects is reported below: its scope is not trusted enough to
         // set it aside silently.
         if crl.scope_trusted() && authority == Some(false) {
             continue;
         }
-        // Feature support is reported before freshness. Whatever webpki or
+        // Feature support is reported before freshness. Whatever the reader or
         // CRL-052 rejects, unsupported or malformed, a source's CRL can
         // replace.
         if let Some(rejection) = crl.rejection() {
@@ -2158,7 +2180,7 @@ fn evaluate_crls(
                 )
             }),
             Some(false) => {}
-            // webpki can use it, but its scope cannot be read here: reported,
+            // The reader admits it, but its scope cannot be read here: reported,
             // never silently dropped.
             // The certificate is at fault, not the CRL: its own points
             // cannot be read, so the CRL's scope cannot be matched.
@@ -2724,7 +2746,7 @@ fn listing_in_scope(
 /// URI the certificate lists (or the certificate lists none). This follows
 /// webpki 0.103's rule, kept from when webpki also checked revocation. `None` when
 /// the scope cannot be read (an undecodable issuingDistributionPoint, or one
-/// without a fullName), which webpki rejects as unsupported.
+/// without a fullName), which the CRL reader rejects as unsupported.
 fn authority_for(
     tbs: &x509_cert::crl::TbsCertList,
     cert: &Certificate,
@@ -4854,6 +4876,10 @@ mod boundary_tests {
     fn no_child_module_reexports_webpki() {
         // Every module this one declares in a file, by name, and its text.
         let children = [
+            (
+                "crl_differential",
+                include_str!("trust/crl_differential.rs"),
+            ),
             ("crl_reading", include_str!("trust/crl_reading.rs")),
             ("crosscheck", include_str!("trust/crosscheck.rs")),
             ("differential", include_str!("trust/differential.rs")),
@@ -4861,6 +4887,7 @@ mod boundary_tests {
             ("loading", include_str!("trust/loading.rs")),
             ("names", include_str!("trust/names.rs")),
             ("path", include_str!("trust/path.rs")),
+            ("rssig_crl", include_str!("trust/rssig_crl.rs")),
             ("rssig_path", include_str!("trust/rssig_path/mod.rs")),
             ("webpki_crl", include_str!("trust/webpki_crl.rs")),
             ("webpki_path", include_str!("trust/webpki_path.rs")),
@@ -4935,36 +4962,81 @@ mod boundary_tests {
         })
     }
 
-    /// PATH-T029's boundary: in production, only the CRL adapter
-    /// (`webpki_crl.rs`) and `error.rs`'s CRL reports name webpki. The
-    /// modules that run webpki beside rssig (`webpki_path.rs`,
-    /// `differential.rs`, `crosscheck.rs`) are compiled only for tests and
-    /// the test-only features, and test files only for tests. Every other
-    /// file of the engine that names the webpki crate must carry the shadow,
-    /// so the compiler refuses that name outside its tests.
+    /// The test-only modules that name webpki, each with its declaration in
+    /// this module: a cfg that only tests and the test-only features meet.
+    const TEST_ONLY: [(&str, &str); 5] = [
+        (
+            "webpki_path",
+            "#[cfg(any(test, feature = \"path-differential\"))]\nmod webpki_path;",
+        ),
+        (
+            "differential",
+            "#[cfg(feature = \"path-differential\")]\npub(crate) mod differential;",
+        ),
+        (
+            "crosscheck",
+            "#[cfg(all(feature = \"revocation-crosscheck\", debug_assertions))]\nmod crosscheck;",
+        ),
+        (
+            "crl_differential",
+            "#[cfg(feature = \"crl-differential\")]\nmod crl_differential;",
+        ),
+        (
+            "webpki_crl",
+            "#[cfg(any(\n    test,\n    feature = \"crl-differential\",\n    all(feature = \"revocation-crosscheck\", debug_assertions)\n))]\nmod webpki_crl;",
+        ),
+    ];
+
+    /// The engine's features that only tests and the detached test crates
+    /// enable (`engine/Cargo.toml`), the only ones that may enable webpki.
+    const TEST_FEATURES: [&str; 3] = [
+        "revocation-crosscheck",
+        "path-differential",
+        "crl-differential",
+    ];
+
+    /// CRL-T093's boundary: no production module names webpki. webpki is an
+    /// optional dependency that only the test-only features enable
+    /// (`webpki_is_a_test_only_dependency`), so a product build that names it
+    /// does not compile; and in a build with those features, every file that
+    /// names it is a test-only module (declared under a cfg only tests and
+    /// the test-only features meet), a test file, or a production module
+    /// whose code outside tests the shadow keeps from naming it.
     #[test]
     #[cfg(feature = "std")]
-    fn only_the_crl_adapter_names_webpki_in_production() {
+    fn no_production_module_names_webpki() {
         use alloc::string::String;
-        const PRODUCTION: [&str; 2] = ["trust/webpki_crl.rs", "trust/error.rs"];
-        const TEST_ONLY: [(&str, &str); 3] = [
-            (
-                "webpki_path",
-                "#[cfg(any(test, feature = \"path-differential\"))]\nmod webpki_path;",
-            ),
-            (
-                "differential",
-                "#[cfg(feature = \"path-differential\")]\npub(crate) mod differential;",
-            ),
-            (
-                "crosscheck",
-                "#[cfg(all(feature = \"revocation-crosscheck\", debug_assertions))]\nmod crosscheck;",
-            ),
-        ];
         let this = include_str!("trust.rs").replace("\r\n", "\n");
-        for (_, declaration) in TEST_ONLY {
-            let (attribute, item) = declaration.split_once('\n').unwrap();
-            assert!(declared_under(&this, attribute, item), "{declaration}");
+        for (module, declaration) in TEST_ONLY {
+            assert_eq!(this.matches(declaration).count(), 1, "{declaration}");
+            // Declared nowhere else, under no other cfg.
+            let item = declaration.rsplit('\n').next().unwrap();
+            assert_eq!(
+                this.matches(&alloc::format!("\n{item}\n")).count(),
+                1,
+                "{module}"
+            );
+            let attribute = &declaration[..declaration.len() - item.len()];
+            assert!(test_only_attribute(attribute), "{module}: {attribute}");
+        }
+        for (attribute, expected) in [
+            ("#[cfg(test)]\n", true),
+            ("#[cfg(feature = \"path-differential\")]\n", true),
+            ("#[cfg(any(test, feature = \"crl-differential\"))]\n", true),
+            (
+                "#[cfg(all(feature = \"crl-differential\", feature = \"std\"))]\n",
+                true,
+            ),
+            ("#[cfg(any(test, feature = \"verify\"))]\n", false),
+            ("#[cfg(feature = \"std\")]\n", false),
+            ("#[cfg(not(test))]\n", false),
+            (
+                "#[cfg(any(test, not(feature = \"crl-differential\")))]\n",
+                false,
+            ),
+            ("#[allow(dead_code)]\n", false),
+        ] {
+            assert_eq!(test_only_attribute(attribute), expected, "{attribute}");
         }
         // Every `#[path]` module is a test module: one could otherwise bring
         // a file into production under a name the scan below skips.
@@ -5007,7 +5079,7 @@ mod boundary_tests {
             let test_only = TEST_ONLY
                 .iter()
                 .any(|(module, _)| name == alloc::format!("trust/{module}.rs"));
-            if PRODUCTION.contains(&name.as_str()) || test_file || test_only {
+            if test_file || test_only {
                 continue;
             }
             if !findings(&source).is_empty() {
@@ -5037,8 +5109,14 @@ mod boundary_tests {
             assert_eq!(test_module_parent(file).as_deref(), Some(parent));
         }
         assert_eq!(test_module_parent("trust/loading.rs"), None);
-        // The scan finds what it must: the CRL adapter and this module.
-        for name in ["trust/webpki_crl.rs", "trust/error.rs", "trust.rs"] {
+        // The scan finds what it must: the test-only modules, and the
+        // production modules whose tests name webpki.
+        for name in [
+            "trust/webpki_crl.rs",
+            "trust/webpki_path.rs",
+            "trust/error.rs",
+            "trust.rs",
+        ] {
             assert!(named.iter().any(|n| n == name), "{name}: {named:?}");
         }
         // The detector: paths, use trees and aliases name the crate; a
@@ -5065,6 +5143,452 @@ mod boundary_tests {
         ] {
             assert!(!names_webpki(line), "{line}");
         }
+    }
+
+    /// Whether `attribute` (attribute lines, each ending in a newline) is one
+    /// `#[cfg(...)]` that only tests or a test-only feature can meet: every
+    /// predicate it names is `test`, `debug_assertions`, `feature = "std"`
+    /// or a test-only feature, combined with `any` and `all`, and at least
+    /// one alternative needs `test` or a test-only feature. `not` and any
+    /// other attribute fail it.
+    fn test_only_attribute(attribute: &str) -> bool {
+        let Some(predicate) = attribute
+            .strip_prefix("#[cfg(")
+            .and_then(|rest| rest.strip_suffix(")]\n"))
+        else {
+            return false;
+        };
+        let predicate: alloc::string::String = predicate.split_whitespace().collect();
+        test_only_predicate(&predicate)
+    }
+
+    /// [`test_only_attribute`]'s predicate, without whitespace: whether every
+    /// way it holds needs `test` or a test-only feature.
+    fn test_only_predicate(predicate: &str) -> bool {
+        let gate = |p: &str| {
+            p == "test"
+                || TEST_FEATURES
+                    .iter()
+                    .any(|f| p == alloc::format!("feature=\"{f}\""))
+        };
+        let neutral = |p: &str| p == "debug_assertions" || p == "feature=\"std\"";
+        if let Some(inner) = predicate
+            .strip_prefix("any(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            return split_top(inner).iter().all(|p| test_only_predicate(p));
+        }
+        if let Some(inner) = predicate
+            .strip_prefix("all(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            let parts = split_top(inner);
+            return parts
+                .iter()
+                .all(|p| neutral(p) || gate(p) || test_only_predicate(p))
+                && parts.iter().any(|p| gate(p) || test_only_predicate(p));
+        }
+        gate(predicate)
+    }
+
+    /// `list` split at its top-level commas.
+    fn split_top(list: &str) -> Vec<&str> {
+        let (mut parts, mut depth, mut from) = (Vec::new(), 0usize, 0);
+        for (at, c) in list.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    parts.push(&list[from..at]);
+                    from = at + 1;
+                }
+                _ => {}
+            }
+        }
+        parts.push(&list[from..]);
+        parts.retain(|p| !p.is_empty());
+        parts
+    }
+
+    /// The items of each `name = [ ... ]` in `manifest`'s `[features]`
+    /// table, quotes removed, comments skipped.
+    #[cfg(feature = "std")]
+    fn features(manifest: &str) -> Vec<(String, Vec<String>)> {
+        use alloc::string::String;
+        let unquote = |text: &str| -> String { text.trim_matches(['"', '\'']).into() };
+        let mut header = String::new();
+        let mut table = Vec::new();
+        for code in toml_lines(manifest) {
+            if code.starts_with('[') {
+                header = code;
+                continue;
+            }
+            let Some((name, value)) = code.split_once('=') else {
+                continue;
+            };
+            if header != "[features]" {
+                continue;
+            }
+            let items = value
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(',')
+                .map(unquote)
+                .filter(|item| !item.is_empty())
+                .collect();
+            table.push((unquote(name), items));
+        }
+        table
+    }
+
+    /// The packages a `Cargo.lock` lists as depending on `name`, sorted.
+    #[cfg(feature = "std")]
+    fn dependents(lock: &str, name: &str) -> Vec<String> {
+        let mut found: Vec<String> = lock
+            .split("[[package]]")
+            .filter(|block| {
+                block
+                    .split_once("dependencies = [")
+                    .is_some_and(|(_, list)| {
+                        list.split(']').next().unwrap_or("").split(',').any(|item| {
+                            let item = item.trim().trim_matches('"');
+                            item == name || item.starts_with(&alloc::format!("{name} "))
+                        })
+                    })
+            })
+            .filter_map(|block| {
+                let line = block.lines().find(|line| line.starts_with("name = "))?;
+                Some(line["name = ".len()..].trim_matches('"').into())
+            })
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
+    /// `manifest`'s logical TOML lines, without white space or comments: a
+    /// `#` outside a string starts a comment, and a value whose brackets or
+    /// braces are open goes on to the lines that close them. Enough TOML for
+    /// [`product_dependency_findings`] to read every form a key, a header
+    /// or an inline table can take; it panics on what it cannot read.
+    #[cfg(feature = "std")]
+    fn toml_lines(manifest: &str) -> Vec<String> {
+        // A multi-line string is not read: quotes inside one could put the
+        // reader out of step and back, hiding the lines between.
+        assert!(
+            !manifest.contains("\"\"\"") && !manifest.contains("'''"),
+            "toml_lines cannot read this manifest: it has a multi-line string"
+        );
+        let mut lines = Vec::new();
+        let mut line = String::new();
+        let (mut quote, mut escaped, mut comment, mut depth) = (None, false, false, 0i32);
+        for c in manifest.chars().chain(core::iter::once('\n')) {
+            if let Some(q) = quote {
+                line.push(c);
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' && q == '"' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                }
+                continue;
+            }
+            if comment && c != '\n' {
+                continue;
+            }
+            match c {
+                '\n' => {
+                    comment = false;
+                    if depth <= 0 {
+                        depth = 0;
+                        if !line.is_empty() {
+                            lines.push(core::mem::take(&mut line));
+                        }
+                    }
+                }
+                '#' => comment = true,
+                '"' | '\'' => {
+                    quote = Some(c);
+                    line.push(c);
+                }
+                '[' | '{' => {
+                    depth += 1;
+                    line.push(c);
+                }
+                ']' | '}' => {
+                    depth -= 1;
+                    line.push(c);
+                }
+                c if c.is_whitespace() => {}
+                c => line.push(c),
+            }
+        }
+        // A manifest this reader ends inside a string or an open value of
+        // (an unclosed quote or bracket) is one it cannot read: fail rather
+        // than check nothing after that point.
+        assert!(
+            quote.is_none() && depth <= 0 && line.is_empty(),
+            "toml_lines cannot read this manifest: it ends inside a string or value"
+        );
+        lines
+    }
+
+    /// What lets a product build of `manifest` compile webpki or a test-only
+    /// feature through a dependency table: in every table that is not a
+    /// dev-dependency table (`[dependencies]`, `[build-dependencies]`, each
+    /// `[target.*.dependencies]`, a dotted `[dependencies.<name>]`), a line or
+    /// header naming webpki, other than `allowed` in `[dependencies]`, and a
+    /// line naming a test-only feature. A line that inherits from
+    /// `workspace`'s `[workspace.dependencies]` (`workspace = true`) is read
+    /// with the entry it inherits, which is otherwise only a declaration.
+    /// Comments are skipped.
+    #[cfg(feature = "std")]
+    fn product_dependency_findings(
+        manifest: &str,
+        workspace: &str,
+        allowed: Option<&str>,
+    ) -> Vec<String> {
+        // A line without its comment or any white space, so every spacing
+        // reads alike.
+        // The key a line sets, unquoted: `name = ...` or a dotted
+        // `name.key = ...`.
+        let key = |code: &str| -> String {
+            code.split(['=', '.'])
+                .next()
+                .unwrap_or("")
+                .trim_matches(['"', '\''])
+                .into()
+        };
+        // The dependency a dotted table header names
+        // (`[dependencies.<name>]`, `[target.*.dependencies.<name>]`).
+        let dotted = |header: &str| -> Option<String> {
+            header
+                .strip_suffix(']')?
+                .split_once("dependencies.")
+                .map(|(_, name)| name.trim_matches(['"', '\'']).into())
+        };
+        // Each `[workspace.dependencies]` entry, by name, inline or dotted.
+        let mut inherited: alloc::collections::BTreeMap<String, String> =
+            alloc::collections::BTreeMap::new();
+        let mut header = String::new();
+        for code in toml_lines(workspace) {
+            if code.starts_with('[') {
+                header = code;
+                continue;
+            }
+            let name = if header == "[workspace.dependencies]" {
+                key(&code)
+            } else if header.starts_with("[workspace.dependencies.") {
+                dotted(&header).unwrap_or_default()
+            } else {
+                continue;
+            };
+            inherited.entry(name).or_default().push_str(&code);
+        }
+        let allowed = allowed.and_then(|line| toml_lines(line).pop());
+        let mut found = Vec::new();
+        let mut header = String::new();
+        for code in toml_lines(manifest) {
+            if code.starts_with('[') {
+                header = code;
+                if header.contains("webpki") && !header.contains("dev-dependencies") {
+                    found.push(header.clone());
+                }
+                continue;
+            }
+            // `[workspace.dependencies]` declares versions; it is no
+            // package's dependency until a package inherits from it.
+            let dependency_table =
+                header.contains("dependencies") && !header.starts_with("[workspace");
+            if !dependency_table || header.contains("dev-dependencies") || code.is_empty() {
+                continue;
+            }
+            let name = dotted(&header).unwrap_or_else(|| key(&code));
+            let entry = if code.contains("workspace=true") {
+                inherited.get(&name).cloned().unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let text = alloc::format!("{code} {entry}");
+            let webpki = name.starts_with("webpki") || text.contains("rustls-webpki");
+            if webpki && !(header == "[dependencies]" && Some(&code) == allowed.as_ref()) {
+                found.push(alloc::format!("{header} {code}"));
+            }
+            if TEST_FEATURES.iter().any(|feature| text.contains(feature)) {
+                found.push(alloc::format!("{header} {code}"));
+            }
+        }
+        found
+    }
+
+    /// CRL-T093: webpki is an optional dependency of the engine that only
+    /// its test-only features enable, and no feature enables one of those;
+    /// no dependency table of either package outside its dev-dependencies
+    /// names webpki or enables a test-only feature, nor does any feature of
+    /// the application.
+    #[test]
+    #[cfg(feature = "std")]
+    fn webpki_is_a_test_only_dependency() {
+        let engine = include_str!("../Cargo.toml").replace("\r\n", "\n");
+        let dependency = engine
+            .split("\n[dependencies]\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n[").next())
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("webpki "))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            dependency,
+            ["webpki = { workspace = true, optional = true }"]
+        );
+        let table = features(&engine);
+        assert!(table.len() > 5, "{table:?}");
+        let enabling: Vec<&str> = table
+            .iter()
+            .filter(|(_, items)| {
+                items
+                    .iter()
+                    .any(|i| i == "dep:webpki" || i.starts_with("webpki"))
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(enabling, TEST_FEATURES);
+        for (name, items) in &table {
+            for feature in TEST_FEATURES {
+                assert!(
+                    !items.iter().any(|i| i == feature),
+                    "{name} enables {feature}"
+                );
+            }
+        }
+        // The application: its dependency on the engine and its features.
+        let application =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.toml"))
+                .unwrap()
+                .replace("\r\n", "\n");
+        let normal = application
+            .split("\n[dependencies]\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n[").next())
+            .unwrap();
+        let engine_line: Vec<&str> = normal
+            .lines()
+            .filter(|line| line.starts_with("rssig-engine "))
+            .collect();
+        assert_eq!(engine_line.len(), 1);
+        for (name, items) in features(&application)
+            .iter()
+            .map(|(n, i)| (n.as_str(), i))
+            .chain(core::iter::once(("[dependencies]", &Vec::new())))
+        {
+            for feature in TEST_FEATURES {
+                assert!(
+                    !items
+                        .iter()
+                        .any(|i| i.ends_with(&alloc::format!("/{feature}"))),
+                    "{name} enables {feature}"
+                );
+                assert!(!engine_line[0].contains(feature), "{feature}");
+            }
+            assert!(!items.iter().any(|i| i.contains("webpki")), "{name}");
+        }
+        assert!(!normal.lines().any(|line| line.starts_with("webpki ")));
+        // Every dependency table of both packages, target-specific and build
+        // ones included.
+        assert_eq!(
+            product_dependency_findings(&engine, &application, Some(dependency[0])),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            product_dependency_findings(&application, &application, None),
+            Vec::<String>::new()
+        );
+        // The detector: each way a product build could reach webpki or a
+        // test-only feature is a finding; dev-dependencies, comments and a
+        // workspace declaration no package inherits are not.
+        const WORKSPACE: &str = "[workspace.dependencies]\nwebpki = { package = \"rustls-webpki\" }\ne = { path = \"e\", features = [\"crl-differential\"] }\nw2 = { package = \"rustls-webpki\" }\nplain = \"1\"\nm = { path = \"m\", features = [\n    \"crl-differential\",\n] }\n[workspace.dependencies.d]\npath = \"d\"\nfeatures = [\"path-differential\"]\n";
+        const ALLOWED: &str = "webpki = { workspace = true, optional = true }";
+        for manifest in [
+            "[dependencies]\ne = { workspace = true, features = [\"verify\"] }\n",
+            "[dependencies]\nw2 = { workspace = true }\n",
+            "[target.'cfg(unix)'.dependencies.e]\nworkspace = true\n",
+            "[dependencies]\ne.workspace = true\n",
+            "[dependencies]\ne = { workspace=true }\n",
+            "[dependencies]\nd.workspace = true\n",
+            "[dependencies]\nm = { workspace = true }\n",
+            "[build-dependencies]\n\"w2\" = { workspace = true }\n",
+            "[dependencies.\"webpki\"]\nversion = \"1\"\n",
+            "[dependencies]\nx = { git = \"https://e/x#main\", features = [\"crl-differential\"] }\n",
+            "[dependencies]\nx = { path = \"x\", features = [\n    \"verify\", # a note\n    \"crl-differential\",\n] }\n",
+            "[target.'cfg(unix)'.dependencies]\nrssig-engine = { path = \"e\", features = [\"crl-differential\"] }\n",
+            "[build-dependencies]\nwebpki = { workspace = true }\n",
+            "[dependencies]\nw = { package = \"rustls-webpki\", version = \"1\" }\n",
+            "[dependencies.webpki]\nversion = \"1\"\n",
+            "[dependencies]\nwebpki = { workspace = true }\n",
+            "[target.'cfg(unix)'.dependencies.rssig-engine]\nfeatures = [\"path-differential\"]\n",
+        ] {
+            assert!(
+                !product_dependency_findings(manifest, WORKSPACE, Some(ALLOWED)).is_empty(),
+                "{manifest}"
+            );
+        }
+        for manifest in [
+            "[dev-dependencies]\nwebpki = { workspace = true }\nrssig-engine = { features = [\"crl-differential\"] }\n",
+            "[target.'cfg(unix)'.dev-dependencies]\nwebpki = { workspace = true }\n",
+            "[dependencies]\n# webpki = {}  crl-differential\nwebpki = { workspace = true, optional = true }\n",
+            "[features]\nx = [\"crl-differential\"]\n",
+            "[workspace.dependencies]\nwebpki = { package = \"rustls-webpki\" }\n",
+            "[dependencies]\nx = { path = \"x\" } # crl-differential, webpki\n",
+            "[dependencies]\nplain = { workspace = true }\nwebpki = { workspace = true, optional = true }\n",
+        ] {
+            assert_eq!(
+                product_dependency_findings(manifest, WORKSPACE, Some(ALLOWED)),
+                Vec::<String>::new(),
+                "{manifest}"
+            );
+        }
+        // The reader of lines drops comments outside strings only, keeps an
+        // escaped quote inside one, and joins a value across lines.
+        assert_eq!(
+            toml_lines("a = \"x#y\" # z\nb = [\n  1, # c\n  2,\n]\n[t] # h\nc = \"q\\\"#\"\n"),
+            ["a=\"x#y\"", "b=[1,2,]", "[t]", "c=\"q\\\"#\""]
+        );
+        // The resolved graph (`Cargo.lock`): only the engine (optional) and
+        // the application (a dev-dependency) depend on webpki, so no other
+        // package brings it into a product build.
+        let lock =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock")).unwrap();
+        assert_eq!(
+            dependents(&lock, "rustls-webpki"),
+            ["rssig", "rssig-engine"]
+        );
+        assert_eq!(
+            dependents(
+                "[[package]]\nname = \"a\"\ndependencies = [\n \"rustls-webpki\",\n]\n\n[[package]]\nname = \"rustls-webpki\"\n\n[[package]]\nname = \"b\"\ndependencies = [\n \"rustls-webpki 0.103.16\",\n \"x\",\n]\n",
+                "rustls-webpki"
+            ),
+            ["a", "b"]
+        );
+        // The reader of features reads every form the manifests use.
+        assert_eq!(
+            features(
+                "x\n[features]\na = []\n# c = [\"d\"]\nb = [\n    \"x\", # note\n    \"dep:y\",\n]\n[deps]\n"
+            ),
+            [
+                ("a".into(), Vec::<String>::new()),
+                ("b".into(), alloc::vec!["x".into(), "dep:y".into()])
+            ]
+        );
+        assert_eq!(
+            features(
+                "[features]\nfast =[\"e/crl-differential\"]\n\"q\"=[\"z\"]\n[x]\ny = [\"w\"]\n"
+            ),
+            [
+                ("fast".into(), alloc::vec!["e/crl-differential".into()]),
+                ("q".into(), alloc::vec!["z".into()])
+            ]
+        );
     }
 
     /// Whether the item after `before` (text ending just before it) is
@@ -5134,14 +5658,6 @@ mod boundary_tests {
         line == "#[cfg(test)]" || line.starts_with("#[cfg(all(test,")
     }
 
-    /// Whether `source` has `attribute` on the line right above `item`, both
-    /// unindented and whole.
-    #[cfg(feature = "std")]
-    fn declared_under(source: &str, attribute: &str, item: &str) -> bool {
-        let lines: Vec<&str> = source.lines().map(str::trim_end).collect();
-        lines.windows(2).any(|pair| pair == [attribute, item])
-    }
-
     /// Whether `source` has a `#[path]` attribute whose run of attributes,
     /// above and below it up to its item, holds no `cfg` that requires
     /// `test`.
@@ -5158,6 +5674,33 @@ mod boundary_tests {
                     .chain(lines[i + 1..].iter().take_while(attribute))
                     .any(|other| test_only_cfg(other))
         })
+    }
+
+    /// A value left open leaves the reader inside it: it fails rather than
+    /// skip the rest of the manifest.
+    #[test]
+    #[cfg(feature = "std")]
+    #[should_panic(expected = "it ends inside a string or value")]
+    fn the_manifest_reader_fails_on_what_it_cannot_read() {
+        toml_lines("b = [\n1,\n[dependencies]\nwebpki = { workspace = true }\n");
+    }
+
+    /// The same with an escaped quote after the multi-line string, which
+    /// would put a reader of single quotes back in step, ending outside it.
+    #[test]
+    #[cfg(feature = "std")]
+    #[should_panic(expected = "it has a multi-line string")]
+    fn the_manifest_reader_refuses_a_multi_line_string() {
+        toml_lines(
+            "[package]\nd = \"\"\"a \"b\"\"\"\n[dependencies]\nwebpki = { workspace = true }\nf = \"q\\\"r\"\n",
+        );
+    }
+
+    /// A string in single quotes is read: the guard reads the manifests.
+    #[test]
+    #[cfg(feature = "std")]
+    fn the_manifest_reader_reads_single_quoted_strings() {
+        assert_eq!(toml_lines("a = 'x#\"'\n"), ["a='x#\"'"]);
     }
 
     #[test]
@@ -5184,12 +5727,11 @@ mod boundary_tests {
         ));
     }
 
-    /// PATH-T029: production builds every path with rssig's builder. webpki's
-    /// builder is compiled only for tests and the test-only differential
-    /// (`only_the_crl_adapter_names_webpki_in_production` pins its
-    /// declaration), so a product build cannot name it as `Builder`, and
-    /// the modules that name webpki in production name none of its
-    /// path-building items.
+    /// PATH-T029: production builds every path with rssig's builder, and,
+    /// since CRL-T093, reads every CRL with rssig's reader. webpki's builder
+    /// and CRL reading are compiled only for tests and the test-only
+    /// features (`no_production_module_names_webpki` pins their
+    /// declarations), so a product build cannot name either.
     #[test]
     fn production_builds_paths_with_rssigs_builder() {
         let this = include_str!("trust.rs").replace("\r\n", "\n");
@@ -5199,6 +5741,7 @@ mod boundary_tests {
         for item in [
             "\ntype Builder = rssig_path::Rssig;\n",
             "\nmod rssig_path;\n",
+            "\nmod rssig_crl;\n",
         ] {
             let at = this.find(item).unwrap_or_else(|| panic!("{item}"));
             assert!(plainly_ungated(&this[..at]), "{item}");
@@ -5215,21 +5758,11 @@ mod boundary_tests {
         }
         assert!(plainly_ungated("mod other;\n/// doc\n/// (PATH-T029)."));
         assert!(plainly_ungated("fn f() {\n}\n"));
-        for (name, source) in [
-            ("webpki_crl.rs", include_str!("trust/webpki_crl.rs")),
-            ("error.rs", include_str!("trust/error.rs")),
-        ] {
-            for item in [
-                "EndEntityCert",
-                "verify_for_usage",
-                "anchor_from_trusted_cert",
-                "TrustAnchor",
-                "VerifiedPath",
-                "KeyUsage::",
-            ] {
-                assert!(!source.contains(item), "{name} names {item}");
-            }
-        }
+        // Every CRL is read with rssig's reader, and this module's code names
+        // webpki's CRL reading nowhere.
+        assert_eq!(this.matches(concat!("rssig_crl::", "read(")).count(), 1);
+        assert!(this.contains(concat!("let reading = rssig_crl::", "read(&crl, bytes);")));
+        assert!(!this.contains(concat!("webpki_crl", "::")));
     }
 
     #[test]

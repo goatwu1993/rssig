@@ -657,7 +657,7 @@ MSI and decoded script signatures still copy once in this dispatcher because
 its hashing path borrows the container mutably. RFC 3161 still clones parent
 certificate candidates into the token's ordered candidate pool. Signed
 attributes still require an owned SET-tagged encoding for signature validation;
-webpki conversion and owned certificate/report projections also allocate.
+owned certificate/report projections also allocate.
 Removing those costs requires separate interface changes and measurements.
 
 ### Error contracts
@@ -1124,7 +1124,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Area | Core boundary |
 | --- | --- |
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
-| Trust/CRLs | rssig's path builder, webpki (CRL reading only) and rustls-pki-types use `alloc`, the latter two with defaults disabled. The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. |
+| Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
 | Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |

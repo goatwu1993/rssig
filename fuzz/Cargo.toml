@@ -23,7 +23,7 @@ libfuzzer-sys = "0.4"
 # run webpki beside it and panic on a difference (PATH-T028, PATH-T029), and
 # with `chain-harness` it
 # adds `harness::compare_paths` for the `compare_paths` target.
-rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval", "fuzzing", "chain-harness", "path-differential"] }
+rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval", "fuzzing", "chain-harness", "path-differential", "crl-differential"] }
 # The application package, for the default CRL source's URL policy only.
 rssig = { path = "..", default-features = false, features = ["crl-fetch"] }
 sha2 = { version = "0.10", default-features = false }
@@ -146,6 +146,13 @@ bench = false
 [[bin]]
 name = "verify_chain"
 path = "fuzz_targets/verify_chain.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compare_crls"
+path = "fuzz_targets/compare_crls.rs"
 test = false
 doc = false
 bench = false

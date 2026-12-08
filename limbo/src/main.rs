@@ -277,12 +277,41 @@ fn run(args: &Args) -> Result<bool, String> {
     // Panics are caught per case; std's own hook still prints each one, with
     // its location, on stderr.
     let outcomes = evaluate_all(&limbo.testcases, |case| evaluate(case, default_time));
+    let crls = CrlsCompared {
+        cases: limbo
+            .testcases
+            .iter()
+            .filter(|c| !c.crls.is_empty())
+            .count(),
+        counts: rssig_engine::crl_differential_counts(),
+    };
     report(
         args,
         triage.as_ref().map(|(path, t)| (*path, t)),
         &outcomes,
         rssig_engine::path_differential_counts(),
+        crls,
     )
+}
+
+/// What the CRL differential (CRL-T093) compared over a run, and how many
+/// of its cases carry CRLs.
+#[derive(Clone, Copy, Debug, Default)]
+struct CrlsCompared {
+    cases: usize,
+    counts: rssig_engine::CrlDifferentialCounts,
+}
+
+impl CrlsCompared {
+    /// CRL-T093: rssig's reader reads each CRL of a case the trust step loads
+    /// for a verification (whose issuer names a root or a supplied
+    /// certificate, `crl_may_apply`, and that x509-cert decodes), so a run
+    /// with such a case and no compared reading ran without the CRL
+    /// differential.
+    fn problem(self) -> Option<String> {
+        (self.cases > 0 && self.counts.admitted + self.counts.rejected == 0)
+            .then(|| "the CRL differential (CRL-T093) compared no CRL reading".into())
+    }
 }
 
 /// PATH-T028: rssig accepts a path only after a search, so a run with an
@@ -306,6 +335,7 @@ fn report(
     triage: Option<(&str, &Triage)>,
     outcomes: &[Outcome],
     counts: rssig_engine::PathDifferentialCounts,
+    crls: CrlsCompared,
 ) -> Result<bool, String> {
     let (corpus, out) = (args.corpus.as_str(), args.out.as_str());
     std::fs::create_dir_all(out).map_err(|e| format!("{out}: {e}"))?;
@@ -319,6 +349,7 @@ fn report(
     let mut summary = with_differential(
         summary(outcomes, args.label.as_deref().unwrap_or(corpus)),
         counts,
+        crls,
     );
     let problems = match triage {
         Some((list, triage)) => {
@@ -345,8 +376,19 @@ fn report(
         }
     }
     println!("\nFull report: {path}\nPer case: {results}");
-    if let Some(problem) = differential_problem(outcomes, counts) {
-        return Err(problem);
+    // A CRL differential's difference panics before it is counted, and a
+    // case that is not read never reaches it: with an rssig panic or an
+    // unread case, which fail the run themselves, no reading compared is no
+    // proof that the differential is missing.
+    let failed_cases = outcomes
+        .iter()
+        .any(|o| matches!(o.class, Class::Panic | Class::Unread));
+    let missing: Vec<String> = differential_problem(outcomes, counts)
+        .into_iter()
+        .chain(crls.problem().filter(|_| !failed_cases))
+        .collect();
+    if !missing.is_empty() {
+        return Err(missing.join("; "));
     }
     Ok(run_fails(outcomes) || !problems.is_empty())
 }
@@ -859,11 +901,17 @@ fn results_line(outcome: &Outcome) -> String {
     .to_string()
 }
 
-/// `summary` with what the path differential (PATH-T028) compared, after
-/// the totals: every search rssig's harness made, with rssig's own path
-/// builder, ran webpki beside it, and a difference panics, which is an rssig panic
+/// `summary` with what the path differential (PATH-T028) and the CRL
+/// differential (CRL-T093) compared, after the totals: every search rssig's
+/// harness made with rssig's own path builder ran webpki's beside it, every
+/// CRL rssig's reader read was read by webpki's too (with the number of
+/// cases carrying CRLs), and a difference panics, which is an rssig panic
 /// above and fails the run.
-fn with_differential(summary: String, counts: rssig_engine::PathDifferentialCounts) -> String {
+fn with_differential(
+    summary: String,
+    counts: rssig_engine::PathDifferentialCounts,
+    crls: CrlsCompared,
+) -> String {
     let rows = format!(
         "\n## Path differential (PATH-T028)\n\n\
          webpki ran beside rssig's own path builder, the one rssig uses, on \
@@ -882,6 +930,16 @@ fn with_differential(summary: String, counts: rssig_engine::PathDifferentialCoun
         counts.signers,
         counts.anchors,
         counts.roots
+    );
+    let rows = format!(
+        "{rows}\n## CRL differential (CRL-T093)\n\n\
+         webpki read every CRL rssig's own CRL reader read; any difference \
+         panics (an rssig panic above). None is skipped.\n\n\
+         | | Count |\n| --- | ---: |\n\
+         | Cases with CRLs | {} |\n\
+         | CRL readings compared: admitted | {} |\n\
+         | CRL readings compared: rejected | {} |\n",
+        crls.cases, crls.counts.admitted, crls.counts.rejected
     );
     match summary.find("\n## Per group") {
         Some(at) => format!("{}{rows}{}", &summary[..at], &summary[at..]),
@@ -1154,7 +1212,7 @@ mod tests {
         let accepted = [outcome("SUCCESS", Verdict::Accept, webpki(Verdict::Accept))];
         let none = rssig_engine::PathDifferentialCounts::default();
         assert_eq!(
-            report(&args, None, &accepted, none),
+            report(&args, None, &accepted, none, CrlsCompared::default()),
             Err("the path differential (PATH-T028) compared no accepted search".into())
         );
         let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
@@ -1163,7 +1221,10 @@ mod tests {
             "{summary}"
         );
         assert!(std::fs::metadata(scratch.path("out/results.jsonl")).is_ok());
-        assert_eq!(report(&args, None, &accepted, compared()), Ok(false));
+        assert_eq!(
+            report(&args, None, &accepted, compared(), CrlsCompared::default()),
+            Ok(false)
+        );
         let rejected = [outcome(
             "FAILURE",
             Verdict::Reject {
@@ -1172,7 +1233,62 @@ mod tests {
             },
             webpki(Verdict::Accept),
         )];
-        assert!(report(&args, None, &rejected, none).is_ok());
+        assert!(report(&args, None, &rejected, none, CrlsCompared::default()).is_ok());
+    }
+
+    /// CRL-T093: a run with a case that carries CRLs and no compared CRL
+    /// reading fails, after its report is written; one without such a case
+    /// need not have compared one.
+    #[test]
+    fn a_run_without_the_crl_differential_fails_after_its_report() {
+        let scratch = Scratch::new("no-crl-differential");
+        let args = Args {
+            corpus: "corpus".into(),
+            out: scratch.path("out"),
+            label: None,
+            triaged: None,
+        };
+        let accepted = [outcome("SUCCESS", Verdict::Accept, webpki(Verdict::Accept))];
+        let uncompared = CrlsCompared {
+            cases: 1,
+            ..Default::default()
+        };
+        assert_eq!(
+            report(&args, None, &accepted, compared(), uncompared),
+            Err("the CRL differential (CRL-T093) compared no CRL reading".into())
+        );
+        let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
+        assert!(summary.contains("| Cases with CRLs | 1 |"), "{summary}");
+        let read = CrlsCompared {
+            cases: 1,
+            counts: rssig_engine::CrlDifferentialCounts {
+                admitted: 0,
+                rejected: 1,
+            },
+        };
+        assert_eq!(report(&args, None, &accepted, compared(), read), Ok(false));
+        // A case rssig panicked on (a CRL differential's difference, say)
+        // fails the run itself, and is not misreported as a missing
+        // differential.
+        let panicked = [outcome(
+            "SUCCESS",
+            Verdict::Panic("CRL-T093 CRL differential: webpki differs".into()),
+            webpki(Verdict::Accept),
+        )];
+        assert_eq!(
+            report(&args, None, &panicked, compared(), uncompared),
+            Ok(true)
+        );
+        // Both differentials missing: both are reported.
+        let none = rssig_engine::PathDifferentialCounts::default();
+        assert_eq!(
+            report(&args, None, &accepted, none, uncompared),
+            Err(
+                "the path differential (PATH-T028) compared no accepted search; \
+                 the CRL differential (CRL-T093) compared no CRL reading"
+                    .into()
+            )
+        );
     }
 
     /// PATH-T028: the differential's counts sit after the totals, which a
@@ -1187,7 +1303,14 @@ mod tests {
             rejected: 2,
             skipped: 1,
         };
-        let text = with_differential("# totals\n\n## Per group\nrows\n".into(), counts);
+        let crls = CrlsCompared {
+            cases: 9,
+            counts: rssig_engine::CrlDifferentialCounts {
+                admitted: 8,
+                rejected: 7,
+            },
+        };
+        let text = with_differential("# totals\n\n## Per group\nrows\n".into(), counts, crls);
         let totals = text.split("\n## Per group").next().unwrap();
         assert!(
             totals.contains("| Searches compared: accepted | 3 |"),
@@ -1205,6 +1328,15 @@ mod tests {
         assert!(totals.contains("| Root sets compared | 4 |"), "{text}");
         assert!(
             totals.contains("| Roots compared as loaded | 6 |"),
+            "{text}"
+        );
+        assert!(totals.contains("| Cases with CRLs | 9 |"), "{text}");
+        assert!(
+            totals.contains("| CRL readings compared: admitted | 8 |"),
+            "{text}"
+        );
+        assert!(
+            totals.contains("| CRL readings compared: rejected | 7 |"),
             "{text}"
         );
         assert!(text.ends_with("## Per group\nrows\n"), "{text}");
@@ -1485,7 +1617,16 @@ mod tests {
         };
         let open = [outcome("FAILURE", Verdict::Accept, webpki(Verdict::Accept))];
         let empty = Triage::new();
-        assert!(report(&args, Some(("t.txt", &empty)), &open, compared()).unwrap());
+        assert!(
+            report(
+                &args,
+                Some(("t.txt", &empty)),
+                &open,
+                compared(),
+                CrlsCompared::default()
+            )
+            .unwrap()
+        );
         let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
         assert!(
             summary.contains("## Against the triage (`t.txt`)"),
@@ -1500,8 +1641,17 @@ mod tests {
             "{summary}"
         );
         let listed = parse_triaged("group::FAILURE 4").unwrap();
-        assert!(!report(&args, Some(("t.txt", &listed)), &open, compared()).unwrap());
-        assert!(!report(&args, None, &open, compared()).unwrap());
+        assert!(
+            !report(
+                &args,
+                Some(("t.txt", &listed)),
+                &open,
+                compared(),
+                CrlsCompared::default()
+            )
+            .unwrap()
+        );
+        assert!(!report(&args, None, &open, compared(), CrlsCompared::default()).unwrap());
         let summary = std::fs::read_to_string(scratch.path("out/summary.md")).unwrap();
         assert!(!summary.contains("## Against the triage"), "{summary}");
     }

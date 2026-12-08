@@ -954,7 +954,7 @@ certificate: <error>`, and a root it cannot read is refused when loaded
 - **Sources:**
   - rssig's path builder, `rssig_path/error.rs` (`PathError::report`,
     `decoded_oid`, the `Debug` of `RequiredEkuNotFoundContext`), matched
-    against `webpki_error` (`engine/src/trust/error.rs`) on webpki 0.103.16's
+    against `webpki_error` (`engine/src/trust/webpki_path.rs`) on webpki 0.103.16's
     errors and their `Debug` (`error.rs`; `verify_cert.rs`, `OidDecoder`).
   - Written argument: PATH-T029 switched builders without changing a
     report; improving them is later work.

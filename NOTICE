@@ -3,9 +3,9 @@ Copyright 2026 The rssig authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-No project named below is a build or runtime dependency of rssig, except
-rustls-webpki as stated, and this attribution does not imply endorsement or
-verified compatibility.
+No project named below is a build or runtime dependency of rssig (rustls-webpki
+is compiled only into test builds, as stated), and this attribution does not
+imply endorsement or verified compatibility.
 
 Third-party material
 ====================
@@ -58,13 +58,16 @@ Licensed under the ISC licence:
   ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
   OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-  - rustls-webpki 0.103.16 is a dependency of the engine, which uses it in
-    production only to read CRLs (engine/src/trust/webpki_crl.rs); rssig's
-    adapter to its path builder (engine/src/trust/webpki_path.rs) is
-    compiled only into test builds. Its source was also consulted
-    as a read-only reference for the behaviour of rssig's own path builder
-    (engine/src/trust/rssig_path/), which is written independently and
-    builds every path.
+  - rustls-webpki 0.103.16 is an optional dependency of the engine that
+    only its test-only features enable: no product build compiles it.
+    rssig's adapters to its path builder and CRL parse
+    (engine/src/trust/webpki_path.rs, engine/src/trust/webpki_crl.rs) are
+    compiled only into test builds. Its source was also consulted as a
+    read-only reference for the behaviour of rssig's own path builder
+    (engine/src/trust/rssig_path/) and CRL reader
+    (engine/src/trust/rssig_crl.rs, with the DER reader it shares with the
+    builder), which are written independently, build every path and read
+    every CRL.
   - engine/src/trust/rssig_path/distrusted.rs holds the eight distrusted
     subject public keys of rustls-webpki 0.103.16
     (src/data/distrusted/*.spki.der), copied as data and compiled into every

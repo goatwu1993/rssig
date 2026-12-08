@@ -1,58 +1,19 @@
-//! Map path-validation and revocation errors at the webpki adapter boundary.
+//! Revocation reports and trust-store loading errors. Outside its tests this
+//! module names no webpki item (CRL-T093); webpki's errors are mapped in the
+//! test-only `webpki_path.rs` (`webpki_error`).
 use crate::domain::{ErrorCode, Stage, VerificationError};
-use alloc::format;
-use serde_json::{Value, json};
 
-pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
-    use webpki::Error as W;
-    let (code, stage, details) = match &error {
-        W::CertExpired { time, not_after } => (
-            ErrorCode::CertificateExpired,
-            Stage::CertificateChain,
-            json!({"validation_time":time.as_secs(),"not_after":not_after.as_secs()}),
-        ),
-        W::CertNotValidYet { time, not_before } => (
-            ErrorCode::CertificateNotYetValid,
-            Stage::CertificateChain,
-            json!({"validation_time":time.as_secs(),"not_before":not_before.as_secs()}),
-        ),
-        W::UnknownIssuer => (ErrorCode::UntrustedRoot, Stage::CertificateChain, json!({})),
-        W::CertRevoked => (ErrorCode::CertificateRevoked, Stage::Revocation, json!({})),
-        W::CrlExpired { time, next_update } => (
-            ErrorCode::CrlExpired,
-            Stage::Revocation,
-            json!({"validation_time":time.as_secs(),"next_update":next_update.as_secs()}),
-        ),
-        W::InvalidCrlSignatureForPublicKey => {
-            (ErrorCode::InvalidCrlSignature, Stage::Revocation, json!({}))
-        }
-        W::UnknownRevocationStatus => (ErrorCode::RevocationUnknown, Stage::Revocation, json!({})),
-        W::RequiredEkuNotFoundContext(_) | W::EmptyEkuExtension => {
-            (ErrorCode::InvalidEku, Stage::CertificateChain, json!({}))
-        }
-        W::IssuerNotCrlSigner => (ErrorCode::InvalidKeyUsage, Stage::Revocation, json!({})),
-        _ => (
-            ErrorCode::CertificateChainInvalid,
-            Stage::CertificateChain,
-            json!({}),
-        ),
-    };
-    let mut result = VerificationError::new(
-        code,
-        stage,
-        format!("certificate chain validation failed: {error:?}"),
-    );
-    if let Value::Object(map) = details {
-        result.details.extend(map);
-    }
-    result
-}
+/// The webpki boundary (CRL-T093): this module's tests compare with webpki,
+/// its code outside tests names no webpki item (`boundary_tests`).
+#[cfg(not(test))]
+mod webpki {}
 
 /// A revocation failure rssig reports as webpki's own revocation check
-/// reported it, from when webpki also checked revocation: the code, stage,
-/// details and message `webpki_error` gives the webpki error named here
-/// (CRL-T083). `trust.rs` names the failure; only this module names webpki's
-/// error for it.
+/// reported it, from when webpki also checked revocation (CRL-T083): the
+/// code, stage, message and (empty) details webpki's error named here got,
+/// written out since CRL-T093 (`webpki_error`, in `webpki_path.rs`, gives the
+/// same report, which `each_revocation_failure_reports_as_webpki_did`
+/// checks).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RevocationFailure {
     /// The certificate is listed (`CertRevoked`).
@@ -65,13 +26,22 @@ pub(super) enum RevocationFailure {
 }
 
 impl RevocationFailure {
-    /// The report, as `webpki_error` gives it for webpki's error.
+    /// The report: at the revocation stage, with webpki's error's name in
+    /// the message.
     pub(super) fn report(self) -> VerificationError {
-        webpki_error(match self {
-            Self::Revoked => webpki::Error::CertRevoked,
-            Self::InvalidCrlSignature => webpki::Error::InvalidCrlSignatureForPublicKey,
-            Self::IssuerNotCrlSigner => webpki::Error::IssuerNotCrlSigner,
-        })
+        let (code, name) = match self {
+            Self::Revoked => (ErrorCode::CertificateRevoked, "CertRevoked"),
+            Self::InvalidCrlSignature => (
+                ErrorCode::InvalidCrlSignature,
+                "InvalidCrlSignatureForPublicKey",
+            ),
+            Self::IssuerNotCrlSigner => (ErrorCode::InvalidKeyUsage, "IssuerNotCrlSigner"),
+        };
+        VerificationError::new(
+            code,
+            Stage::Revocation,
+            alloc::format!("certificate chain validation failed: {name}"),
+        )
     }
 }
 
@@ -197,6 +167,28 @@ mod tests {
             assert_eq!(report.stage, Stage::Revocation, "{failure:?}");
             assert_eq!(report.message, message, "{failure:?}");
             assert!(report.details.is_empty(), "{failure:?}");
+        }
+    }
+
+    /// CRL-T093: each revocation failure's report, written out, is the one
+    /// `webpki_error` gives the webpki error it stands for, as production
+    /// reported it before.
+    #[test]
+    fn each_revocation_failure_reports_as_webpki_did() {
+        for (failure, error) in [
+            (RevocationFailure::Revoked, webpki::Error::CertRevoked),
+            (
+                RevocationFailure::InvalidCrlSignature,
+                webpki::Error::InvalidCrlSignatureForPublicKey,
+            ),
+            (
+                RevocationFailure::IssuerNotCrlSigner,
+                webpki::Error::IssuerNotCrlSigner,
+            ),
+        ] {
+            let ours = serde_json::to_value(failure.report()).unwrap();
+            let theirs = serde_json::to_value(crate::trust::webpki_error(error)).unwrap();
+            assert_eq!(ours, theirs, "{failure:?}");
         }
     }
 }

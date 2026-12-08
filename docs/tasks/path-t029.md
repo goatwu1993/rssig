@@ -32,7 +32,13 @@ What it left, against the plan below:
   (`only_the_crl_adapter_names_webpki_in_production`), and production cannot
   name webpki's builder (`production_builds_paths_with_rssigs_builder`).
   Making webpki optional and test-only moved to CRL-T093, with rssig's own
-  CRL reader.
+  CRL reader. CRL-T093 did it: rssig's reader (`rssig_crl.rs`, CRL-056)
+  replaced `webpki_crl.rs` in production, matched against it by the
+  test-only CRL differential; `RevocationFailure` writes its reports out
+  (`webpki_error` moved to `webpki_path.rs`); and webpki became an optional
+  dependency that only the test-only features enable. The boundary test is
+  now `no_production_module_names_webpki`, with
+  `webpki_is_a_test_only_dependency` reading the manifests.
 - **The limits stay the builder's.** Charging them to the caller's budget
   can change when a search stops, and so a result: LIMIT-T015.
 - **Entries.** The rules below now have entries: PATH-016 to PATH-026, and

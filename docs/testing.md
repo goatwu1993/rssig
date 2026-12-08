@@ -20,9 +20,12 @@ make lint
 The phony `lint` target runs `cargo fmt --check` followed by
 `cargo clippy --all-targets --locked -- -D warnings`. It checks every Rust
 target, including tests, without rewriting files. It then runs Clippy on the
-engine's library with the test-only `path-differential` feature alone, as the
-application's tests build it (the workspace run unifies it with
-`chain-harness`). Run `cargo fmt` to apply
+engine's library with the test-only features the application's tests enable
+(`revocation-crosscheck`, `path-differential`, `crl-differential`; the
+workspace run unifies them with `chain-harness`), then with
+`path-differential` alone and with each other test-only feature that enables webpki
+(`crl-differential`, `revocation-crosscheck`) alone, since each compiles a
+different part of it (CRL-T093). Run `cargo fmt` to apply
 formatting using the standard defaults for the package's Rust 2024 edition.
 
 `Cargo.toml` defines the package-wide lint policy:
@@ -195,7 +198,7 @@ first that fails:
 | Package | Features | Target |
 | --- | --- | --- |
 | both (`--workspace`) | default | host |
-| `rssig-engine` | all (`--all-features`), the test-only `chain-harness`, `path-differential`, `revocation-crosscheck` and `fuzzing` included | host |
+| `rssig-engine` | all (`--all-features`), the test-only `chain-harness`, `path-differential`, `crl-differential`, `revocation-crosscheck` and `fuzzing` included | host |
 | `rssig-engine` | each reduced set below, with `--no-default-features` | below |
 
 | Engine features (`--no-default-features --features`) | Host | `thumbv7em-none-eabi` |
@@ -314,10 +317,13 @@ seconds. Nothing it writes is committed.
 The harness is the detached crate `limbo/`, like `fuzz/` outside the
 workspace, with its own `Cargo.lock`. It reads rssig through the engine's
 test-only `chain-harness` feature (`harness::verify_chain`), and runs with
-the test-only `path-differential` feature, so every case's search is also
-made by rssig's own builder and any difference is an rssig panic
-([path differential](#path-differential)); neither feature is in a product
-build; `engine/tests/chain_harness.rs` checks that it gives a signed file's chain
+the test-only `path-differential` and `crl-differential` features, so every
+case's search is also made by rssig's own builder and every CRL of a case
+that the trust step loads (its issuer names a root or a supplied
+certificate, and x509-cert decodes it) is read by both CRL readers, and any
+difference is an rssig panic
+([path differential](#path-differential), [CRL differential](#crl-differential));
+no such feature is in a product build; `engine/tests/chain_harness.rs` checks that it gives a signed file's chain
 the trust report the file's signature gets, and the `verify_chain` fuzz target
 covers it.
 `make lint` runs `make limbo-lint`: `scripts/lockfile-drift.sh limbo` (the
@@ -355,8 +361,9 @@ its commit (`limbo/run.sh` checks the digest of the cached copy too, and
 names a download only once its digest matches), and uploads `summary.md` and
 `results.jsonl` as the `limbo-report` artifact for 14 days. It fails on a
 panic, an unread case or a triage problem, when a run accepted a case
-without comparing an accepted search in the path differential, and when the
-report has no triage section (the comparison did not run).
+without comparing an accepted search in the path differential, when a run
+with cases carrying CRLs compared no CRL reading in the CRL differential, and
+when the report has no triage section (the comparison did not run).
 
 ## NIST PKITS harness
 
@@ -384,20 +391,24 @@ the files from the copy pyca/cryptography vendors, at the commit it pins,
 into `target/pkits/`, and reuses them while they match.
 
 The run writes `target/pkits/summary.md` (totals, what the path differential
-compared, a table per section, every verdict by section and reason, and the
+and the CRL differential compared, a table per section, every verdict by section and reason, and the
 lists, with the rows judged against the harness's own reading apart) and
 `target/pkits/results.jsonl` (one JSON object per test: its expected result,
 with `local` true, a `pkits` field that starts with `~` and a scope of its
 own when that result is the harness's reading, the verdict of each layer
-with its message, its class and what the differential compared for it). It
-exits 1 on a difference between the two builders, a panic, a test it cannot
-read, a search the differential did not compare, or a disagreement with
+with its message, its class and what each differential compared for it). It
+exits 1 on a difference between the two builders, a panic (a CRL
+differential's difference is one), a test it cannot read, a search the
+differential did not compare, a run whose CRLs the CRL differential compared
+none of, or a disagreement with
 `pkits/triaged.txt`; 2 on its own errors. A release build takes a few
 seconds.
 
 The harness is the detached crate `pkits/`, like `fuzz/` and `limbo/` outside
 the workspace with its own `Cargo.lock`. It builds the engine with the
-test-only `chain-harness` and `path-differential` features and calls
+test-only `chain-harness`, `path-differential` and `crl-differential`
+features (a CRL differential's difference is a panic, which fails the run,
+as does a run with CRLs that compared no CRL reading) and calls
 `harness::compare_paths_reported` and
 `harness::verify_chain_without_signer_usage`; neither feature is in a product
 build. `make lint` runs `make pkits-lint`: `scripts/lockfile-drift.sh pkits`,
@@ -498,6 +509,44 @@ Counts on 2026-12-08, with rssig's builder authoritative (PATH-T029): the
 9,812 roots; the PKITS run 285 accepted and 451 rejected; none was skipped,
 and the search counts are those of the webpki-authoritative runs of
 2026-12-03.
+
+## CRL differential
+
+webpki 0.103.16 reads every CRL rssig's own CRL reader reads (CRL-T093,
+`engine/src/trust/rssig_crl.rs`, rules in
+[CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)),
+the one production uses, through the engine's test-only `crl-differential`
+feature (`engine/src/trust/crl_differential.rs`). Every test build enables
+it, as the path differential: the engine's self dev-dependency, the
+application's dev-dependency on `rssig-engine`, and the `fuzz/`, `limbo/`
+and `pkits/` manifests; each test crate's guard (`common/crosscheck.rs`)
+fails the build without it. No product build enables it, and no product
+build compiles webpki: it is an optional dependency that only the test-only
+features enable (`webpki_is_a_test_only_dependency`,
+`no_production_module_names_webpki`).
+
+Each octet string the reader judges, the stand-in copy of a CRL without
+nextUpdate included, is read by webpki too (`webpki_crl::verdict`), and the
+two readings are compared: admitted or rejected, the `CrlDefect`, and the
+report it gives (`details.reason` and message). A difference panics with a
+message that starts `CRL-T093 CRL differential: webpki differs from rssig's
+reader` and gives both readings and the CRL's octets in hexadecimal, whole,
+so it can be replayed. Nothing is skipped and there is no allowlist; a CRL without
+nextUpdate that does not re-encode to its own bytes is not read by either
+reader (`CrlReading::NotJudged`), so there is no reading to compare.
+`engine/src/trust/crl_differential/tests.rs` plants a difference in the
+reading, the defect, the name and between a reading and none, and checks
+that each panics.
+
+`tests/spec.rs` checks that the `tests/cases.json` run compared both
+admitted and rejected readings on its own thread
+(`crl_differential_thread_counts`) and prints them; the x509-limbo and PKITS
+reports list them, and a run with CRLs that compared none fails. The
+`compare_crls` fuzz target runs both readers on raw octets
+([fuzzing](fuzzing.md)), seeded from every committed CRL.
+Counts on 2026-12-08: the `tests/cases.json` run compared 1,374
+admitted and 32 rejected readings; the limbo run, over its 22
+cases with CRLs, 21 and 2; the PKITS run 566 and 50; with no difference.
 
 ## Coverage reports
 
@@ -1096,7 +1145,8 @@ checks its fields, and checks that each case's `decision` names an entry. See
 AGENTS.md, "Pinned expectations".
 
 Every test build in the repository also enables the engine's test-only
-`path-differential` feature ([path differential](#path-differential)).
+`path-differential` and `crl-differential` features
+([path differential](#path-differential), [CRL differential](#crl-differential)).
 
 Every test build in the repository enables the engine's internal
 `revocation-crosscheck` feature: the engine's tests through its self

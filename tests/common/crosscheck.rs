@@ -19,3 +19,11 @@ const _: () = assert!(
     rssig_engine::PATH_DIFFERENTIAL,
     "the rssig-engine dev-dependency must enable `path-differential` for tests"
 );
+
+// The CRL differential (CRL-T093) must be compiled into every test build,
+// debug or release: without the feature the engine has no
+// `CRL_DIFFERENTIAL`, so the including test crate fails to compile.
+const _: () = assert!(
+    rssig_engine::CRL_DIFFERENTIAL,
+    "the rssig-engine dev-dependency must enable `crl-differential` for tests"
+);

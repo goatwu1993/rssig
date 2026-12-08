@@ -22,9 +22,14 @@ format:
 lint: fuzz-lint limbo-lint pkits-lint
 	$(CARGO) fmt --check
 	$(CARGO) clippy --all-targets --locked -- -D warnings
-	# The engine as the application's tests build it: the test-only
-	# `path-differential` without `chain-harness` (PATH-T028).
+	# The engine as the application's tests build it: its test-only features
+	# without `chain-harness` (PATH-T028, CRL-T093). Then each test-only
+	# feature that enables webpki alone, since each compiles a different part
+	# of it (CRL-T093).
+	$(CARGO) clippy -p rssig-engine --lib --locked --features revocation-crosscheck,path-differential,crl-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features path-differential -- -D warnings
+	$(CARGO) clippy -p rssig-engine --lib --locked --features crl-differential -- -D warnings
+	$(CARGO) clippy -p rssig-engine --lib --locked --features revocation-crosscheck -- -D warnings
 
 # Both native tests and the JSON specification invoke the CLI library.
 .PHONY: coverage

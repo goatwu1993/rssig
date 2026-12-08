@@ -1,0 +1,470 @@
+//! rssig's own CRL reader (CRL-T093), the one production uses: whether a CRL
+//! is usable apart from rssig's own rules (its signature, issuer, scope,
+//! time and entries, judged in `trust.rs`), returned as [`CrlReading`].
+//!
+//! It admits and rejects exactly the CRLs webpki 0.103.16's
+//! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
+//! read, with the same error at the same place (CRL-056, CRL-057): the
+//! rejection is part of what is reported (`crl_reading.rs`). The rules, in
+//! the order they are checked, with webpki's source for each:
+//!
+//! 1. The CRL is one SEQUENCE of fewer than 2^32 - 1 octets of three
+//!    fields: a tbsCertList SEQUENCE of the same bound, a signatureAlgorithm
+//!    SEQUENCE and a signature BIT STRING with no unused bits (`types.rs`,
+//!    `from_der`; `signed_data.rs`, `SignedData::from_der`). A header that
+//!    does not read, or octets after the three, is
+//!    `TrailingData(CertRevocationList)`.
+//! 2. The tbsCertList (`types.rs`, `from_der`): a version that must be
+//!    present and v2 (1), the signature AlgorithmIdentifier equal byte for
+//!    byte to the outer one, the issuer, thisUpdate and nextUpdate (both
+//!    required, read as a certificate's times are), the list of entries if
+//!    present (a SEQUENCE of fewer than 2^32 - 1 octets), and crlExtensions,
+//!    which must be present with at least one extension. Octets left over
+//!    are `BadDer`.
+//! 3. Each CRL extension (`types.rs`, `remember_extension`): cRLNumber a
+//!    nonnegative INTEGER of at most 20 octets whatever its critical flag
+//!    (CRL-052 is rssig's own rule, after this reader), deltaCRLIndicator
+//!    rejected, issuingDistributionPoint at most once,
+//!    authorityKeyIdentifier not read here, any other extension rejected if
+//!    critical.
+//! 4. The issuingDistributionPoint (`types.rs`,
+//!    `IssuingDistributionPoint::from_der`), after the whole tbsCertList:
+//!    only its first SEQUENCE is read, each field in turn; the CRL is
+//!    rejected for onlyContainsAttributeCerts, indirectCRL, onlySomeReasons,
+//!    and a distribution point that is absent or not a fullName.
+//! 5. Octets after the CRL (`der.rs`, `read_all`).
+//! 6. Each entry (`types.rs`, `BorrowedRevokedCert::from_der`): an INTEGER
+//!    serial of any sign and length, the revocationDate, and entry
+//!    extensions if present: reasonCode at most once and one of the values
+//!    RFC 5280 defines, invalidityDate at most once, certificateIssuer
+//!    rejected, any other extension rejected if critical.
+//!
+//! Where webpki departs from RFC 5280 or from what rssig should do, the
+//! reader departs alike, and the spot names the task that decides it. With
+//! the test-only `crl-differential` feature, webpki reads every CRL this
+//! reader reads and any difference panics (`crl_differential.rs`).
+use super::crl_reading::{CrlDefect, CrlReading};
+use super::rssig_path::PathError;
+use super::rssig_path::read_time;
+use super::rssig_path::reader::{
+    CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, nonnegative_integer,
+    optional_boolean, read_all, small_unsigned, whole_octets,
+};
+use ::der::Encode;
+use alloc::{format, string::String};
+use x509_cert::crl::CertificateList;
+
+/// The reader's verdict on the CRL `crl`, decoded from `bytes`.
+///
+/// A CRL with nextUpdate is read as it is. A CRL without nextUpdate is
+/// judged on a copy re-encoded with a stand-in nextUpdate (its thisUpdate),
+/// as before CRL-T093, when webpki, which requires nextUpdate, read it; every
+/// other rule applies. The signature is not checked here; it is
+/// authenticated over the original bytes.
+///
+/// A CRL without nextUpdate that does not re-encode to exactly its original
+/// bytes is [`CrlReading::NotJudged`]: the reader must never judge a
+/// normalized copy of an encoding it would reject, so such a CRL neither
+/// revokes alone, clears a listing nor is set aside.
+pub(super) fn read(crl: &CertificateList, bytes: &[u8]) -> CrlReading {
+    if crl.tbs_cert_list.next_update.is_some() {
+        return verdict(bytes);
+    }
+    if crl.to_der().ok().as_deref() != Some(bytes) {
+        return CrlReading::NotJudged;
+    }
+    let mut synthetic = crl.clone();
+    synthetic.tbs_cert_list.next_update = Some(synthetic.tbs_cert_list.this_update);
+    stand_in_verdict(synthetic.to_der())
+}
+
+/// The reader's verdict on the stand-in copy's encoding;
+/// [`CrlReading::NotJudged`] when the copy does not encode, reported as a CRL
+/// that does not re-encode is (CRL-T094).
+fn stand_in_verdict(encoded: ::der::Result<alloc::vec::Vec<u8>>) -> CrlReading {
+    match encoded {
+        Ok(der) => verdict(&der),
+        Err(_) => CrlReading::NotJudged,
+    }
+}
+
+/// The reader's verdict on `der`. With the test-only `crl-differential`
+/// feature, webpki's verdict on the same octets must be the same.
+pub(super) fn verdict(der: &[u8]) -> CrlReading {
+    let reading = match certificate_list(der) {
+        Ok(()) => CrlReading::Admitted,
+        Err(fault) => CrlReading::Rejected(fault.defect()),
+    };
+    #[cfg(feature = "crl-differential")]
+    super::crl_differential::compare(der, &reading);
+    reading
+}
+
+/// A value of this many octets or more is refused in the three places
+/// webpki reads with its largest limit (`der.rs`, `MAX_DER_SIZE`): the CRL,
+/// its tbsCertList and its list of entries. Every other value has the
+/// reader's own limit (`reader.rs`, `SIZE_LIMIT`).
+const MAX_SIZE: usize = 0xffff_ffff;
+
+/// The ENUMERATED tag (a reasonCode).
+const ENUMERATED: u8 = 0x0a;
+
+/// Why the reader rejects a CRL, by the name webpki 0.103.16 gives the same
+/// rejection (`error.rs`, `Error`), which [`Fault::defect`] carries into the
+/// report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Fault {
+    /// A failure of the shared DER reader or time reading, named as they name
+    /// it (`BadDer`, `BadDerTime`, `TrailingData(Time)`, `TrailingData(Bool)`,
+    /// `TrailingData(BitString)`): the same names webpki gives.
+    Der(PathError),
+    /// One of the extensions read at most once occurs again.
+    ExtensionValueInvalid,
+    InvalidCrlNumber,
+    /// An entry's serial that is not an INTEGER.
+    InvalidSerialNumber,
+    MalformedExtensions,
+    /// The signature AlgorithmIdentifier inside the tbsCertList differs from
+    /// the one outside it.
+    SignatureAlgorithmMismatch,
+    TrailingData(Structure),
+    UnsupportedCriticalExtension,
+    UnsupportedCrlIssuingDistributionPoint,
+    UnsupportedCrlVersion,
+    UnsupportedDeltaCrl,
+    UnsupportedIndirectCrl,
+    UnsupportedRevocationReason,
+    UnsupportedRevocationReasonsPartitioning,
+}
+
+/// The CRL structures whose header or trailing octets the reader reports by
+/// name, as webpki names them (`error.rs`, `DerTypeId`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Structure {
+    CertRevocationList,
+    CertRevocationListExtension,
+    IssuingDistributionPoint,
+    RevocationReason,
+    RevokedCertEntry,
+    RevokedCertificateExtension,
+}
+
+impl From<PathError> for Fault {
+    fn from(error: PathError) -> Self {
+        Self::Der(error)
+    }
+}
+
+/// A tag, length or value that is not DER as the reader reads it.
+const BAD_DER: Fault = Fault::Der(PathError::BadDer);
+
+impl Fault {
+    /// The name the report gives the rejection, as webpki's error prints
+    /// with `Debug`.
+    fn name(&self) -> String {
+        match self {
+            Self::Der(error) => format!("{error:?}"),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// rssig's name for the rejection, as `webpki_crl.rs` maps webpki's.
+    fn defect(self) -> CrlDefect {
+        match self {
+            Self::UnsupportedCriticalExtension => CrlDefect::UnknownCriticalExtension,
+            Self::UnsupportedDeltaCrl => CrlDefect::DeltaCrl,
+            Self::UnsupportedIndirectCrl => CrlDefect::IndirectCrl,
+            Self::UnsupportedCrlIssuingDistributionPoint => CrlDefect::IssuingDistributionPoint,
+            Self::UnsupportedCrlVersion => CrlDefect::Version,
+            Self::MalformedExtensions => CrlDefect::MalformedExtensions,
+            Self::UnsupportedRevocationReasonsPartitioning => {
+                CrlDefect::RevocationReasonsPartitioning
+            }
+            Self::UnsupportedRevocationReason => CrlDefect::RevocationReason,
+            Self::InvalidCrlNumber => CrlDefect::InvalidCrlNumber,
+            other => CrlDefect::UnsupportedOrMalformed(other.name()),
+        }
+    }
+}
+
+/// Read the CRL `der` (rules 1 to 6 of the module documentation).
+fn certificate_list(der: &[u8]) -> Result<(), Fault> {
+    let outer = Fault::TrailingData(Structure::CertRevocationList);
+    let entries = read_all(der, outer.clone(), |reader| {
+        let value = reader
+            .expect_limited(SEQUENCE, MAX_SIZE)
+            .map_err(|_| outer.clone())?;
+        let (tbs, algorithm) = read_all(value, outer.clone(), signed_data)?;
+        let (point, entries) = read_all(tbs, BAD_DER, |tbs| tbs_cert_list(tbs, algorithm))?;
+        if let Some(point) = point {
+            issuing_distribution_point(point)?;
+        }
+        Ok(entries)
+    })?;
+    // Every entry, which webpki reads only once the CRL has read whole
+    // (`to_owned`). A serial listed twice is admitted (CRL-T091).
+    let mut list = Reader::new(entries);
+    while !list.at_end() {
+        nested(
+            &mut list,
+            SEQUENCE,
+            Fault::TrailingData(Structure::RevokedCertEntry),
+            entry,
+        )?;
+    }
+    Ok(())
+}
+
+/// The CRL's three fields: the tbsCertList's value and the signature
+/// AlgorithmIdentifier's (webpki `SignedData::from_der`).
+fn signed_data<'a>(reader: &mut Reader<'a>) -> Result<(&'a [u8], &'a [u8]), Fault> {
+    let tbs = reader.expect_limited(SEQUENCE, MAX_SIZE)?;
+    let algorithm = reader.expect(SEQUENCE)?;
+    whole_octets(reader)?;
+    Ok((tbs, algorithm))
+}
+
+/// The tbsCertList's fields: the issuingDistributionPoint's value, if any,
+/// and the list of entries' value, empty if absent.
+fn tbs_cert_list<'a>(
+    tbs: &mut Reader<'a>,
+    algorithm: &[u8],
+) -> Result<(Option<&'a [u8]>, &'a [u8]), Fault> {
+    // A version that is absent (a v1 CRL may omit it) is `BadDer`, not
+    // `UnsupportedCrlVersion`: the next field is not an INTEGER.
+    if small_unsigned(tbs)? != 1 {
+        return Err(Fault::UnsupportedCrlVersion);
+    }
+    if tbs.expect(SEQUENCE)? != algorithm {
+        return Err(Fault::SignatureAlgorithmMismatch);
+    }
+    tbs.expect(SEQUENCE)?;
+    read_time(tbs)?;
+    // nextUpdate is required here: a CRL without it reaches this reader
+    // only as its stand-in copy ([`read`]).
+    read_time(tbs)?;
+    let entries = if tbs.peek(SEQUENCE) {
+        tbs.expect_limited(SEQUENCE, MAX_SIZE)?
+    } else {
+        &[]
+    };
+    let mut point = None;
+    // crlExtensions must be present and list at least one extension. A CRL
+    // without cRLNumber is admitted (CRL-T090).
+    nested(tbs, CONTEXT_0, Fault::MalformedExtensions, |tagged| {
+        let error = Fault::TrailingData(Structure::CertRevocationListExtension);
+        nested(tagged, SEQUENCE, error.clone(), |list| {
+            loop {
+                nested(list, SEQUENCE, error.clone(), |extension| {
+                    crl_extension(extension, &mut point)
+                })?;
+                if list.at_end() {
+                    return Ok(());
+                }
+            }
+        })
+    })?;
+    Ok((point, entries))
+}
+
+/// An Extension's extnID, critical flag and extnValue's octets (webpki
+/// `x509.rs`, `Extension::from_der`).
+fn extension<'a>(reader: &mut Reader<'a>) -> Result<(&'a [u8], bool, &'a [u8]), Fault> {
+    let id = reader.expect(OID)?;
+    let critical = optional_boolean(reader)?;
+    let value = reader.expect(OCTET_STRING)?;
+    Ok((id, critical, value))
+}
+
+/// The third octet of an extnID of three octets that starts `id-ce`
+/// (2.5.29), whatever it is, as webpki reads it (`x509.rs`,
+/// `remember_extension`): an arc below 128, or the first octet of a longer
+/// one that does not encode.
+fn id_ce(id: &[u8]) -> Option<u8> {
+    match id {
+        [0x55, 0x1d, arc] => Some(*arc),
+        _ => None,
+    }
+}
+
+/// An extension the reader does not process: rejected if critical.
+fn unprocessed(critical: bool) -> Result<(), Fault> {
+    if critical {
+        Err(Fault::UnsupportedCriticalExtension)
+    } else {
+        Ok(())
+    }
+}
+
+/// Keep `read`'s value in `slot`, which must be empty: a second occurrence
+/// is `ExtensionValueInvalid` before it is read (webpki `x509.rs`,
+/// `set_extension_once`). A repeated extension the reader does not keep is
+/// admitted (CRL-T068).
+fn once<T>(slot: &mut Option<T>, read: impl FnOnce() -> Result<T, Fault>) -> Result<(), Fault> {
+    if slot.is_some() {
+        return Err(Fault::ExtensionValueInvalid);
+    }
+    *slot = Some(read()?);
+    Ok(())
+}
+
+/// One CRL extension (rule 3).
+fn crl_extension<'a>(reader: &mut Reader<'a>, point: &mut Option<&'a [u8]>) -> Result<(), Fault> {
+    let (id, critical, value) = extension(reader)?;
+    match id_ce(id) {
+        Some(20) => crl_number(value),
+        // A delta CRL is rejected (CRL-T079).
+        Some(27) => Err(Fault::UnsupportedDeltaCrl),
+        Some(28) => once(point, || Ok(value)),
+        // authorityKeyIdentifier, whatever its critical flag (CRL-T066).
+        Some(35) => Ok(()),
+        _ => unprocessed(critical),
+    }
+}
+
+/// A cRLNumber: one nonnegative INTEGER of at most 20 octets, its leading
+/// zero not counted. Every defect is `InvalidCrlNumber`.
+fn crl_number(value: &[u8]) -> Result<(), Fault> {
+    read_all(
+        value,
+        Fault::InvalidCrlNumber,
+        |number| match nonnegative_integer(number) {
+            Ok(octets) if octets.len() <= 20 => Ok(()),
+            _ => Err(Fault::InvalidCrlNumber),
+        },
+    )
+}
+
+/// An issuingDistributionPoint's value (rule 4).
+fn issuing_distribution_point(value: &[u8]) -> Result<(), Fault> {
+    let mut point = None;
+    let mut reasons = None;
+    let mut indirect = false;
+    let mut attributes = false;
+    // Only the first SEQUENCE is read: octets after it in the extension's
+    // value are not looked at, as in webpki (CRL-057).
+    nested(
+        &mut Reader::new(value),
+        SEQUENCE,
+        Fault::TrailingData(Structure::IssuingDistributionPoint),
+        |fields| {
+            while !fields.at_end() {
+                let (tag, value) = fields.tlv()?;
+                match tag {
+                    0xa0 => once(&mut point, || Ok(value))?,
+                    // onlyContainsUserCerts and onlyContainsCACerts, which
+                    // scope the CRL (`trust.rs`); a repeat is admitted, as
+                    // in webpki (CRL-T068).
+                    0x81 | 0x82 => {
+                        boolean(value)?;
+                    }
+                    0x83 => once(&mut reasons, || bit_string_flags(value))?,
+                    0x84 => indirect = boolean(value)?,
+                    0x85 => attributes = boolean(value)?,
+                    _ => return Err(BAD_DER),
+                }
+            }
+            Ok(())
+        },
+    )?;
+    if attributes {
+        return Err(Fault::MalformedExtensions);
+    }
+    if indirect {
+        return Err(Fault::UnsupportedIndirectCrl);
+    }
+    if reasons.is_some() {
+        return Err(Fault::UnsupportedRevocationReasonsPartitioning);
+    }
+    // The distributionPoint's name: a fullName, its names not read here;
+    // nameRelativeToCRLIssuer or none is unsupported; any other is
+    // malformed. Octets after the name are not looked at.
+    match point.map(|point| Reader::new(point).tlv()) {
+        Some(Ok((0xa0, _))) => Ok(()),
+        Some(Ok((0xa1, _))) | None => Err(Fault::UnsupportedCrlIssuingDistributionPoint),
+        Some(_) => Err(Fault::MalformedExtensions),
+    }
+}
+
+/// An issuingDistributionPoint BOOLEAN's value: one octet, 0xff or 0x00
+/// (webpki `decode_bool`, which reads the explicit default for
+/// compatibility).
+fn boolean(value: &[u8]) -> Result<bool, Fault> {
+    match value {
+        [0xff] => Ok(true),
+        [0x00] => Ok(false),
+        _ => Err(BAD_DER),
+    }
+}
+
+/// onlySomeReasons' BIT STRING value: an unused-bit count below 8, no unused
+/// bits without octets, and every unused bit zero (webpki `der.rs`,
+/// `bit_string_flags`).
+fn bit_string_flags(value: &[u8]) -> Result<(), Fault> {
+    match value.split_first() {
+        Some((&unused, octets)) => match (unused, octets.last()) {
+            (8.., _) | (1.., None) => Err(BAD_DER),
+            (1..=7, Some(last)) if last & ((1 << unused) - 1) != 0 => Err(BAD_DER),
+            _ => Ok(()),
+        },
+        None => Err(BAD_DER),
+    }
+}
+
+/// One entry's value (rule 6).
+fn entry(der: &mut Reader<'_>) -> Result<(), Fault> {
+    // Any INTEGER, of any sign and length (webpki
+    // `lenient_certificate_serial_number`).
+    der.expect(INTEGER)
+        .map_err(|_| Fault::InvalidSerialNumber)?;
+    read_time(der)?;
+    if der.at_end() {
+        return Ok(());
+    }
+    let extensions = der.expect(SEQUENCE)?;
+    if extensions.is_empty() {
+        return Ok(());
+    }
+    let mut list = Reader::new(extensions);
+    let mut reason = None;
+    let mut invalidity = None;
+    // A critical reasonCode or invalidityDate is admitted (CRL-T067).
+    loop {
+        nested(
+            &mut list,
+            SEQUENCE,
+            Fault::TrailingData(Structure::RevokedCertificateExtension),
+            |reader| {
+                let (id, critical, value) = extension(reader)?;
+                match id_ce(id) {
+                    Some(21) => once(&mut reason, || reason_code(value)),
+                    Some(24) => once(&mut invalidity, || {
+                        read_all(value, BAD_DER, |time| Ok(read_time(time)?))
+                    }),
+                    Some(29) => Err(Fault::UnsupportedIndirectCrl),
+                    _ => unprocessed(critical),
+                }
+            },
+        )?;
+        if list.at_end() {
+            return Ok(());
+        }
+    }
+}
+
+/// A reasonCode's value: one ENUMERATED of one octet that RFC 5280 defines
+/// (0 to 6, 8 to 10; webpki `RevocationReason`).
+fn reason_code(value: &[u8]) -> Result<(), Fault> {
+    read_all(
+        value,
+        Fault::TrailingData(Structure::RevocationReason),
+        |reader| match reader.expect(ENUMERATED)? {
+            [0..=6 | 8..=10] => Ok(()),
+            [_] => Err(Fault::UnsupportedRevocationReason),
+            _ => Err(BAD_DER),
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests;

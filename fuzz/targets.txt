@@ -17,6 +17,7 @@ verify_logged exe msi msp cab navx msix appx msixbundle appxbundle ps1 ps1xml vb
 trust_loading der crl pem
 verify_chain der
 compare_paths der
+compare_crls crl
 verify_retrieval exe crl der
 
 check_url

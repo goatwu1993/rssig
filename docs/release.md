@@ -84,18 +84,21 @@ unify into it:
 | `rssig` | default (`cli`, `system-roots`) | tested on Linux and macOS; the release binary's feature set |
 | `rssig` | none | **not built**: a library with neither default collaborator compiles in principle but no job builds it |
 
-Every test target enables the engine's test-only `revocation-crosscheck`
-and `path-differential` through a dev-dependency, and the engine's test
-targets its test-only `chain-harness` too; no product build does.
-`path-differential` (PATH-T028) runs webpki beside rssig's own path
+Every test target enables the engine's test-only `revocation-crosscheck`,
+`path-differential` and `crl-differential` through a dev-dependency, and the
+engine's test targets its test-only `chain-harness` too; no product build
+does. `path-differential` (PATH-T028) runs webpki beside rssig's own path
 builder, the one production uses (PATH-T029), on every search and every root
-loaded, and panics on a difference
-([testing](testing.md#path-differential)); like the others it enables no
-other feature and has an effect only with `verify-core`. `fuzz/` builds the
-engine with `verify,retrieval,fuzzing,chain-harness,path-differential` and
-`rssig` with `crl-fetch`, on nightly; no other build enables the engine's
+loaded, and `crl-differential` (CRL-T093) beside rssig's own CRL reader on
+every CRL it reads; each panics on a difference
+([testing](testing.md#path-differential),
+[testing](testing.md#crl-differential)). Those three features enable webpki,
+an optional dependency no product build compiles, and no other feature, and
+have an effect only with `verify-core`. `fuzz/` builds the engine with
+`verify,retrieval,fuzzing,chain-harness,path-differential,crl-differential`
+and `rssig` with `crl-fetch`, on nightly; no other build enables the engine's
 fuzzing-only `fuzzing`. `limbo/` and `pkits/` build the engine with
-`verify,chain-harness,path-differential`, on stable (`make limbo-lint` and
+`verify,chain-harness,path-differential,crl-differential`, on stable (`make limbo-lint` and
 `make pkits-lint`, parts of `make lint`).
 
 ## Packaged crates

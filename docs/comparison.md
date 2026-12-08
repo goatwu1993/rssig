@@ -304,7 +304,8 @@ disabled. Its shared engine applies those checks across Windows formats.
 `engine/src/crypto.rs`, `engine/src/trust.rs`, and `engine/src/verify/` are the
 implementation references; `engine/src/domain.rs` defines the consumer contract.
 
-The dependency graph uses RustCrypto with webpki's native crypto features
+The product's dependency graph uses RustCrypto; webpki, which only test
+builds compile (CRL-T093), is built with its native crypto features
 disabled. The macOS root adapter includes Security Framework bindings for root
 enumeration. That is distinct from delegating verification to the OS.
 

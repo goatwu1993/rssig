@@ -148,6 +148,50 @@ pub fn path_differential_thread_counts() -> PathDifferentialCounts {
     trust::differential::thread_counts()
 }
 
+/// Whether this build runs the test-only CRL differential (CRL-T093): webpki
+/// beside rssig's own CRL reader on every CRL it reads, panicking on any
+/// difference. Exists only with the test-only `crl-differential` feature, so
+/// product builds never export it. Not a supported interface.
+#[cfg(feature = "crl-differential")]
+#[doc(hidden)]
+pub const CRL_DIFFERENTIAL: bool = true;
+
+/// What the test-only CRL differential (CRL-T093) counts: CRLs both readers
+/// admitted, and CRLs both rejected alike. Exists only with the test-only
+/// `crl-differential` feature. Not a supported interface.
+#[cfg(all(feature = "crl-differential", feature = "verify-core"))]
+#[doc(hidden)]
+pub use trust::CrlDifferentialCounts;
+
+/// What the test-only CRL differential (CRL-T093) has compared in this
+/// process. Exists only with the test-only `crl-differential` feature. Not a
+/// supported interface.
+#[cfg(all(feature = "crl-differential", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn crl_differential_counts() -> CrlDifferentialCounts {
+    trust::crl_differential_counts()
+}
+
+/// What the test-only CRL differential (CRL-T093) has compared on this
+/// thread. Exists only with the test-only `crl-differential` feature and
+/// `std`. Not a supported interface.
+#[cfg(all(feature = "crl-differential", feature = "verify-core", feature = "std"))]
+#[doc(hidden)]
+pub fn crl_differential_thread_counts() -> CrlDifferentialCounts {
+    trust::crl_differential_thread_counts()
+}
+
+/// Reads `der` with rssig's CRL reader and webpki's, as it is and, when it
+/// decodes as a CRL without nextUpdate, as the reader judges it (its stand-in
+/// copy), and panics on any difference. Exists only with the test-only
+/// `crl-differential` feature, for the `compare_crls` fuzz target. Not a
+/// supported interface.
+#[cfg(all(feature = "crl-differential", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn fuzz_compare_crls(der: &[u8]) {
+    trust::compare_crls(der);
+}
+
 /// Reads `publisher` as an MSIX/AppX manifest Publisher under each schema's
 /// keywords and panics if a reading disagrees with the comparison's, or if
 /// what reads holds a backslash or passes 8192 characters. Exists only with the fuzzing-only

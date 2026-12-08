@@ -5,7 +5,7 @@
 //! it stands for before the switch (PATH-T029), so that the switch changed
 //! no result: the same name in the message (`Debug`, which reads as webpki's
 //! error does), the same code, stage and details as `webpki_error`
-//! (`trust/error.rs`) gives (PATH-026), and the same rank (webpki
+//! (`trust/webpki_path.rs`) gives (PATH-026), and the same rank (webpki
 //! `error.rs`, `rank`; PATH-025). The reports are not improved here; that is
 //! later work.
 use crate::domain::{ErrorCode, Stage, VerificationError};

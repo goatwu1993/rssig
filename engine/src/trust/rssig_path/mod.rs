@@ -24,7 +24,8 @@ mod cert;
 mod distrusted;
 mod error;
 mod names;
-mod reader;
+/// Shared with rssig's CRL reader (`rssig_crl.rs`, CRL-T093).
+pub(super) mod reader;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -494,10 +495,11 @@ fn check_usage(
 
 /// A UTCTime or GeneralizedTime as seconds since the epoch: `YYMMDDHHMMSSZ`
 /// (years 1950 to 2049) or `YYYYMMDDHHMMSSZ`, no fraction or offset, no
-/// time before 1970 (webpki `time.rs`, `UnixTime::from_der`). A tag or
+/// time before 1970 (webpki `time.rs`, `UnixTime::from_der`), for a
+/// certificate's validity and a CRL's times (`rssig_crl.rs`). A tag or
 /// length that does not read, or octets after the `Z`, is
 /// `TrailingData(Time)`; any other defect is `BadDerTime`.
-fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, PathError> {
+pub(super) fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, PathError> {
     let utc = reader.peek(UTC_TIME);
     let tag = if utc { UTC_TIME } else { GENERALIZED_TIME };
     nested(

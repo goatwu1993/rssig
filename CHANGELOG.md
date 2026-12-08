@@ -31,6 +31,10 @@ tracking"); a release renames that section to its version.
   `teletex_string`, `Tag(0x1a: VisibleString)` to `visible_string`, and
   `Tag(0xa0: CONTEXT-SPECIFIC [0] (constructed))` to
   `context_specific_0_constructed`. What is accepted or rejected is unchanged.
+- No product build compiles webpki: rssig reads CRLs with its own reader, which
+  admits and rejects exactly what webpki 0.103.16 did, with the same reports,
+  and webpki is an optional dependency of `rssig-engine` that only test-only
+  features enable (CRL-T093).
 
 ## 0.2.0 — 2026-12-03
 
