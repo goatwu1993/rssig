@@ -93,6 +93,9 @@ subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
 authorityKeyIdentifier does not decode fails the path
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path));
 other extensions are not decoded, so a malformed one is unfamiliar (PATH-006).
+Paths are built by rssig's own path builder (PATH-T029), which matches
+webpki 0.103.16 exactly, its departures from RFC 5280 included; its rules,
+and the entries that own them, are in [path builder](path-builder.md).
 A leaf, intermediate, timestamp signer or RDP signer that marks critical an
 extension rssig does not process fails the path; rssig processes only
 basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints and
@@ -100,7 +103,8 @@ cRLDistributionPoints, so a critical policy extension, subjectKeyIdentifier,
 authorityKeyIdentifier or SCT list fails it, where OpenSSL and Bouncy Castle
 accept a critical policy extension
 ([PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected)).
-rssig checks this itself; it does not rely on which extensions webpki keeps.
+rssig checks this itself; it does not rely on which extensions its path
+builder keeps.
 rssig does no certificate policy processing (RFC 5280 section 6.1.5 (g)): a
 noncritical policyConstraints, policyMappings or inhibitAnyPolicy is ignored,
 so a path that needs an explicit policy and has none is accepted (PATH-T039).
@@ -116,10 +120,10 @@ separate CRL-signing certificate, is not used (CRL-T092). The
 A leaf, intermediate, timestamp signer or RDP signer that carries any
 extension more than once fails the path too
 ([PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path)).
-An embedded certificate webpki cannot parse, such as one that repeats its
-subjectAltName, on no path or on a path to a root that is not configured,
-turns what would be `untrusted_root` into webpki's parse error
-(`ExtensionValueInvalid` for that repeat); how it ranks against rssig's
+An embedded certificate rssig's path builder cannot read, such as one that
+repeats its subjectAltName, on no path or on a path to a root that is not
+configured, turns what would be `untrusted_root` into the builder's reading
+error (`ExtensionValueInvalid` for that repeat, PATH-025); how it ranks against rssig's
 other failures is open (PATH-T019, PATH-T011).
 A configured root's extensions are not judged as path rules (PATH-011); its
 KeyUsage, when present, must include cRLSign for the CRLs it signs to be

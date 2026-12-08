@@ -10,12 +10,14 @@ run: a panic, a case the harness cannot read, any disagreement between the
 run and the triage below (`limbo/triaged.txt`), and a run that accepted a
 case without comparing an accepted search in the
 [path differential](testing.md#path-differential). The harness builds the
-engine with the test-only `path-differential` feature: on every case rssig's
-own path builder (PATH-T028, [path builder](path-builder.md)) runs beside
-webpki and panics on any difference, which is an rssig panic and fails the
+engine with the test-only `path-differential` feature: on every case webpki
+runs beside rssig's own path builder (PATH-T028, [path builder](path-builder.md)),
+the one rssig uses since PATH-T029, on every search and every root loaded, and
+panics on any difference, which is an rssig panic and fails the
 run. The report counts the searches the two builders were compared on; the
-run of 2026-12-03 compared 3,820 accepted and 5,454 rejected searches, with
-no difference. A triaged case is not a
+run of 2026-12-08, with rssig's builder authoritative (PATH-T029), compared
+3,820 accepted and 5,454 rejected searches and 9,812 roots as loaded, with no
+difference, the same search counts as on 2026-12-03. A triaged case is not a
 failure: the gate holds the triage in place, it does not make rssig agree
 with limbo. How to run it is in [testing](testing.md#x509-limbo-harness).
 
@@ -32,11 +34,11 @@ with nothing around it. For each case:
 | `trusted_certs` | Each loaded with `TrustStore::add_roots`; a root that does not load rejects the case (`trust_load:<code>`). A configured root is a key (PATH-011). | Each that `anchor_from_trusted_cert` takes is an anchor; none is a rejection, as in limbo's own rustls harness. |
 | `untrusted_intermediates` | Untrusted candidates, in any order, as a signature's embedded certificates are. | The same. |
 | `peer_certificate` | The signer: PATH-013, PATH-014 and PATH-006 checks, the required EKU listed explicitly (PATH-007), digitalSignature when KeyUsage is present (PATH-008), then the path. | `EndEntityCert::verify_for_usage`. |
-| Usage (`validation_kind`) | serverAuth for `SERVER`, one of the usages RDP accepts; clientAuth for `CLIENT`, which no format asks for. The path checks read no usage, so this changes only the signer's EKU and webpki's EKU check of the path. Code signing would reject every case: limbo's leaves are TLS certificates. | `KeyUsage::server_auth()` or `client_auth()`. |
+| Usage (`validation_kind`) | serverAuth for `SERVER`, one of the usages RDP accepts; clientAuth for `CLIENT`, which no format asks for. rssig's path checks read no usage, so this changes only the signer's EKU and the path builder's EKU check of the path (`check_usage`, PATH-007). Code signing would reject every case: limbo's leaves are TLS certificates. | `KeyUsage::server_auth()` or `client_auth()`. |
 | `validation_time` | The validation time in whole seconds (a fraction is dropped); a case without one is judged at 2026-11-17T00:00:00Z, the day of the pinned corpus commit. No signing time or timestamp, so no lifetime-signing rule applies. | The same time. |
 | `crls` | Each loaded with `TrustStore::add_crl`; revocation is checked exactly when the case has a CRL. Without one rssig is asked with revocation off: with it on, every case would be `revocation_unknown`. | With CRLs: the whole chain, unknown status denied, CRL expiry enforced, as limbo's rustls harness asks. |
 | `expected_peer_name(s)` | Not asked: rssig matches no peer name. | `verify_is_valid_for_subject_name` for each DNS or IP name; an RFC 822 name is not checked. |
-| `max_chain_depth` | Not asked: rssig has no depth limit. Recorded in `results.jsonl`. | Not asked: webpki's API has none. |
+| `max_chain_depth` | Not asked: rssig takes no depth from the caller (its builder rejects a seventh intermediate, PATH-024). Recorded in `results.jsonl`. | Not asked: webpki's API has none. |
 | Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (a key size, for example). |
 
 Nothing else is asked: no signature, CMS, timestamp, file format, OS root

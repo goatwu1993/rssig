@@ -112,7 +112,7 @@ page links to them instead of restating them.
    `crl-020-malformed-aki-beside-expired-local-refreshed-by-provider`). The reasons are in
    [CRL-T001](tasks/crl-t001.md) ("Case reasons (refresh of an
    unusable supplied CRL)"). A path that passes every check but lacks CRLs is reported
-   ahead of another path's error that webpki ranks higher, such as an
+   ahead of another path's error that the path builder ranks higher (PATH-025), such as an
    expired cross certificate
    (`crl-027-cross-expired-path-beside-path-without-crl-names-the-gap`,
    `crl-017-fetch-completes-the-path-beside-an-expired-path`). An unknown

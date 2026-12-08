@@ -202,7 +202,8 @@ candidate rejected by a path rule instead is PATH-009.
 
 ### TIME-009: The signing-time rejection ranks as a validity error
 
-Candidate rejection follows webpki's error ranking: the signing-time
+Candidate rejection follows the path builder's ranking of failures
+(PATH-025, matched against webpki 0.103.16's): the signing-time
 rejection ranks above an intermediate lacking keyCertSign and above unknown
 issuers. Within one path every intermediate is checked for signing time
 before a missing keyCertSign is reported, so the result does not depend on
@@ -216,7 +217,7 @@ where each defect sits. Both outcomes reject.
 
 ### TIME-010: A revocation on the same path is reported before the signing-time check
 
-The signing-time check runs after webpki's own checks of a candidate path, so
+The signing-time check runs after the path builder's own checks of a candidate path, so
 a revocation on that path is reported instead. Both outcomes reject.
 
 - **Status:** Decided
@@ -255,8 +256,8 @@ lifetime EKU. Both outcomes reject.
 
 `details.certificate` names the certificate that failed the signing-time or
 fractional-expiry check, an intermediate when it is the cause. A signing-time
-message and certificate are attached only when the surviving webpki error
-carries that certificate's notBefore at the signing time; otherwise the
+message and certificate are attached only when the surviving path-builder
+error carries that certificate's notBefore at the signing time; otherwise the
 generic chain error is reported. Successful reports set
 `TrustReport.lifetime_signing` and `validation_time`, and a report without
 `lifetime_signing` does not deserialize.
@@ -266,8 +267,8 @@ generic chain error is reported. Successful reports set
   made required with the owner's approval in PR #96 (TIME-T009)
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument: a change in webpki's search order must not name the
-    wrong certificate.
+  - Written argument: a change in the path builder's search order must not
+    name the wrong certificate.
   - AGENTS.md, "Release status": no compatibility shims for earlier shapes.
 - **Note:** pinned by named tests in `tests/cli/validation_time.rs`, and the
   required field by `core_checks_trust_revocation_and_integrity` in

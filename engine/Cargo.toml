@@ -62,10 +62,12 @@ fuzzing = ["appx"]
 # enables no other feature, so reduced-feature test runs keep their feature
 # set; it has an effect only with `verify-core`.
 chain-harness = []
-# Testing only, never for a product build: run rssig's own path builder
-# (PATH-T028, `trust/rssig_path`) beside webpki on every path search, replay
-# to it the verdicts rssig's check gave webpki's candidates, and panic on any
-# difference (`trust/differential.rs`). webpki's result is the one returned.
+# Testing only, never for a product build: run webpki's path builder
+# (`trust/webpki_path.rs`) beside rssig's own (PATH-T028, `trust/rssig_path`),
+# the one production uses (PATH-T029), on every path search and every root
+# loaded, replay to it the verdicts rssig's check gave rssig's builder's
+# candidates, and panic on any difference (`trust/differential.rs`). rssig's
+# builder's result is the one returned.
 # Enabled for every test target by the self dev-dependency below and by the
 # `rssig` package's dev-dependency, and by the detached `fuzz/`, `limbo/` and
 # `pkits/` crates. Like `revocation-crosscheck` it enables no other feature, so
@@ -104,7 +106,10 @@ digest = { version = "0.10", default-features = false }
 x509-cert = { workspace = true }
 rustls-pki-types = { workspace = true, optional = true }
 # Pinned exactly in the workspace: CRL authority and path behavior are
-# documented as observed at that version (docs/tasks/crl-t001.md).
+# documented as observed at that version (docs/tasks/crl-t001.md). In
+# production it only reads CRLs (`trust/webpki_crl.rs`); rssig's own builder
+# builds every path, and webpki's runs beside it only in test builds
+# (PATH-T029). CRL-T093 makes it a test-only dependency.
 webpki = { workspace = true, optional = true }
 rsa = { version = "0.9", optional = true, default-features = false, features = ["sha2", "u64_digit"] }
 sha1 = { version = "0.10", optional = true, default-features = false, features = ["oid"] }

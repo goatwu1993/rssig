@@ -13,7 +13,7 @@ and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-013`)
 | Signer chain, lifetime-signing EKU | Validation time, and notBefore at the signing time | See below. `TrustReport.lifetime_signing` is `true`. |
 | TSA chain | Timestamp `signing_time` | The TSA EKU must be exclusively timeStamping, so lifetime signing never applies to it. |
 | Timestamp itself | Validation time | `signing_time` equal to the validation time is accepted; any nonzero fraction in that second, or a later second, is `timestamp_in_future`. |
-| Configured trust anchors | Not checked | webpki treats configured anchors as keys; see [certificate paths](certificate-paths.md). They are not checked at a lifetime signing time either ([PATH-011](path.md#path-011-configured-anchors-are-keys)). |
+| Configured trust anchors | Not checked | rssig's path builder treats configured anchors as keys, as webpki does; see [certificate paths](certificate-paths.md). They are not checked at a lifetime signing time either ([PATH-011](path.md#path-011-configured-anchors-are-keys)). |
 | CRLs | Validation time | Which CRL decides, its scope, freshness and revocation are [CRL decisions](crl.md). A current CRL listing a certificate rejects it even after a valid timestamp, and a lifetime path is revocation-checked at the validation time ([TIME-007](time.md#time-007-a-lifetime-path-is-still-revocation-checked-at-the-validation-time)). |
 
 ## Lifetime signing
@@ -43,15 +43,15 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   untimestamped signature, which is validated at the validation time only.
   The same holds for a non-lifetime signer whose timestamp precedes its
   notBefore.
-- The leaf is checked before path building, like webpki's own leaf validity
-  check, so it precedes unknown-issuer (`untrusted_root`) and unknown
+- The leaf is checked before path building, like the path builder's own leaf
+  validity check, so it precedes unknown-issuer (`untrusted_root`) and unknown
   revocation status of the signer path. An empty root store is still reported
   first. The check needs a timestamp, and the TSA chain is verified before the
   signer against the same store-wide CRLs, so an expired or not-yet-valid CRL
   is reported first, with or without the lifetime EKU.
   The intermediate check runs inside path building, so a candidate issued
   after signing (for example, a rolled-over CA with the same subject and key)
-  is rejected and webpki continues with other candidates.
+  is rejected and the path builder continues with other candidates.
 - When the leaf fails, or no candidate path is accepted, the result is
   `certificate_not_yet_valid` with message "lifetime-signing certificate was
   not valid at the signing time". Details name the offending `certificate`, its
@@ -60,19 +60,20 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   does not re-encode; a malformed extension is marked in the report instead),
   `certificate_report_error` replaces `certificate` so the signing-time reason
   is still reported.
-- Candidate rejection follows webpki's error ranking: the signing-time
+- Candidate rejection follows the path builder's ranking of failures
+  (PATH-025, matched against webpki's): the signing-time
   rejection ranks as a certificate-validity error, above an intermediate
   lacking keyCertSign and unknown issuers. Within one candidate path every
   intermediate is checked for signing time before a missing keyCertSign is
   reported, so the result does not depend on where each defect sits in the
   path. Among equally ranked failures the first encountered is reported. The
-  check runs after webpki's own checks of a candidate path, so a revocation or
+  check runs after the builder's own checks of a candidate path, so a revocation or
   signature failure on that same path is reported instead.
 - The signing-time message and offending certificate are attached only when
-  the surviving webpki error carries that certificate's notBefore at the
-  signing time. Otherwise the generic `certificate_not_yet_valid` chain error
-  is reported with webpki's own `not_before`, so a change in webpki's search
-  order cannot name the wrong certificate.
+  the surviving path-builder error carries that certificate's notBefore at
+  the signing time. Otherwise the generic `certificate_not_yet_valid` chain
+  error is reported with the builder's own `not_before`, so a change in the
+  builder's search order cannot name the wrong certificate.
 - The timestamp is still fully verified (imprint, TSA signature, TSA chain at
   the signing time, future-time check), and is reported.
 - Only the leaf's EKU is consulted. The EKU on an intermediate does not enable
@@ -89,7 +90,7 @@ WinVerifyTrust flags that change timestamp or lifetime-signing treatment.
 
 ## Fractional time boundaries
 
-webpki compares validity at whole seconds. A fractional timestamp is checked at
+The path builder compares validity at whole seconds (PATH-020, TIME-006). A fractional timestamp is checked at
 its whole second, then the leaf and intermediates of a candidate path must
 have `notAfter > signing_time`. This second step runs inside path building
 (TIME-005), so an issuer that expires within the timestamp's second is passed
@@ -99,7 +100,7 @@ fraction. Consequences pinned by fixtures:
 
 - `signing_time == notAfter` is valid; `notAfter + .5` is `certificate_expired`
   with "fractional timestamp exceeds certificate validity", for both the leaf
-  and an intermediate. One whole second later fails in webpki.
+  and an intermediate. One whole second later fails in the path builder.
 - `notBefore + .5` is valid; `notBefore - 1 + .5` is `certificate_not_yet_valid`.
   This holds for both the leaf and an intermediate.
 - Exact decimal digits are preserved in `fractional_seconds`; no floating

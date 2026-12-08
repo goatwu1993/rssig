@@ -374,58 +374,69 @@ two builders is never listed: it fails the run until the builder is fixed.
 
 ## Path differential
 
-rssig's own path builder (PATH-T028, [path builder](path-builder.md)) runs
-beside webpki on every path search a test makes, through the engine's
-test-only `path-differential` feature (`engine/src/trust/differential.rs`).
-Every test build enables it: the engine's tests through the self
-dev-dependency in `engine/Cargo.toml`, the application's through its
-dev-dependency on `rssig-engine`, and the detached `fuzz/`, `limbo/` and
-`pkits/` crates in their own manifests. Each test crate's guard (the
-`common/crosscheck.rs` files and `engine/src/tests/crosscheck_active.rs`)
-fails the build without it, in debug and release alike. No product build
-enables it.
+webpki 0.103.16 runs beside rssig's own path builder (PATH-T028,
+[path builder](path-builder.md)), the one production uses since PATH-T029,
+on every path search a test makes and on every root a test loads, through
+the engine's test-only `path-differential` feature
+(`engine/src/trust/differential.rs`). Every test build enables it: the
+engine's tests through the self dev-dependency in `engine/Cargo.toml`, the
+application's through its dev-dependency on `rssig-engine`, and the detached
+`fuzz/`, `limbo/` and `pkits/` crates in their own manifests. Each test
+crate's guard (the `common/crosscheck.rs` files and
+`engine/src/tests/crosscheck_active.rs`) fails the build without it, in debug
+and release alike. No product build enables it, and no product build
+compiles webpki's builder (`webpki_path.rs`).
 
-In `TrustStore::verify`, webpki builds the path and its result is the one
-used. The differential:
+Root loading (`TrustStore::add_roots`, `TrustStore::from_system_roots`) reads
+each root with rssig's builder and compares the result, Ok or the error text,
+with webpki's reading of the same root (`compare_root`), whether the root is
+accepted or refused. In `TrustStore::verify`, rssig's builder builds the
+path and its result is the one used. The differential:
 
-1. before the search, reads the signer and the configured roots with rssig's
-   builder too, and compares Ok or the error text with webpki's (a difference
-   panics before webpki searches);
-2. during webpki's search, records each candidate path webpki offered
+1. before the search, reads the signer and the configured roots with webpki
+   too, and compares Ok or the error text with rssig's builder's (a
+   difference panics before the search);
+2. during rssig's builder's search, records each candidate path it offered
    rssig's check and the verdict the check gave it;
-3. after it, runs rssig's builder on the same input, replaying those verdicts instead
+3. after it, runs webpki on the same input, replaying those verdicts instead
    of running the check (which retrieves CRLs, charges budgets and logs), with
    a budget of its own that never runs out, so the caller's is never charged;
 4. compares the candidates offered, one by one (each intermediate's DER,
    byte for byte, and the roots the anchor stands for), their number, and the
    result: the accepted path (likewise), or the decisive failure, every
    rejection in order and the whole report (code, stage, details and
-   message). A message names a certificate by a SHA-256 prefix and length.
+   message), and the signature checks and hashed octets each builder charged
+   itself (what rssig's check charged during the search set apart), which
+   decide when a verification's budget runs out. A message names a
+   certificate by a SHA-256 prefix and length.
 
-A search during which the caller's budget refused a charge is skipped: webpki
-was then judged under limits the second run does not share. A refusal earlier
-in the same verification does not skip a later search. That is the only skip
-(`only_a_refusal_during_the_search_skips_it`), and there is no allowlist.
+A search during which the caller's budget refused a charge is skipped: rssig's
+builder was then judged under limits the second run does not share. A refusal
+earlier in the same verification does not skip a later search. That is the
+only skip (`only_a_refusal_during_the_search_skips_it`), and there is no
+allowlist.
 
 A difference panics, so the test, the case or the limbo run fails, with a
-message that starts `PATH-T028 path differential: rssig's builder differs from
-webpki` and names what differs, both sides' values, and the search (the
+message that starts `PATH-T028 path differential: webpki differs from rssig's
+builder` and names what differs, both sides' values, and the search (the
 signer's SHA-256 prefix, the numbers of candidates and roots, the time and
 the usage), in this form:
 
 ```text
-PATH-T028 path differential: rssig's builder differs from webpki: its decisive
-failure is <rssig's>, webpki's is <webpki's> (signer sha256:<first 8 octets>..
-(<length> octets), <n> candidate(s), <n> root(s), time <seconds>, usage <OID hex>)
+PATH-T028 path differential: webpki differs from rssig's builder: its decisive
+failure is <webpki's>, rssig's builder's is <rssig's> (signer sha256:<first 8
+octets>.. (<length> octets), <n> candidate(s), <n> root(s), time <seconds>,
+usage <OID hex>)
 ```
 
 `engine/src/trust/differential/tests.rs` plants one difference at a time in a
-builder that is otherwise rssig's (another candidate order, an expired
+second builder that is otherwise webpki (another candidate order, an expired
 intermediate accepted, another decisive failure, another report message,
-rejections in another order, fewer candidates, another reading of the signer
-or a root) and checks that each panics. `tests/spec.rs` checks that the
-`tests/cases.json` run compared both accepted and rejected searches and
-skipped none (no case's budget refuses a charge mid-search, so a skip there
+rejections in another order, fewer candidates, one more signature check
+charged, another reading of the signer or a root, a root being loaded read
+otherwise) and checks that each panics.
+`tests/spec.rs` checks that the `tests/cases.json` run compared both accepted
+and rejected searches and roots as they were loaded, and skipped none (no case's budget refuses a charge mid-search, so a skip there
 means the skip rule or a case changed), reading the counts of its own thread
 (`path_differential_thread_counts`), and prints them; the x509-limbo report
 lists them too, and a limbo run that accepted a case without comparing an
@@ -434,9 +445,12 @@ fuzz target runs the two builders on raw chains ([fuzzing](fuzzing.md)), and
 the [NIST PKITS harness](#nist-pkits-harness) runs them on every PKITS path,
 as given and through the trust step, and fails on a search it did not
 compare.
-Counts on 2026-12-03: the `tests/cases.json` run compared 927 accepted and 339
-rejected searches; the limbo run 3,820 accepted and 5,454 rejected; the PKITS
-run 285 accepted and 451 rejected; none was skipped.
+Counts on 2026-12-08, with rssig's builder authoritative (PATH-T029): the
+`tests/cases.json` run compared 927 accepted and 339 rejected searches and
+1,141 roots as loaded; the limbo run 3,820 accepted and 5,454 rejected, and
+9,812 roots; the PKITS run 285 accepted and 451 rejected; none was skipped,
+and the search counts are those of the webpki-authoritative runs of
+2026-12-03.
 
 ## Coverage reports
 

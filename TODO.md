@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T007` | CMS-T006 fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
-| `LIMIT` | `LIMIT-T015` | LIMIT-T014 fix: Bound or budget the text-marker scans of format detection |
+| `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
 | `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
 | `CLI` | `CLI-T015` | CLI-T014 fix: Find an unsupported signscope entry that is another error's `source()` |
 | `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
@@ -85,7 +85,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
-| `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
+| `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T011` | BUILD-T010 build: Build the packaged engine under its reduced feature sets too |
 
 ## P0 — Verification correctness and bounded work
@@ -105,6 +105,13 @@ that.
   LIMIT-T004 a library store over it is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
+- [ ] **LIMIT-T015** refactor: Charge rssig's path builder's work limits to the verification budget.
+  The builder's search limits (100 signature checks, 200,000 issuers tried,
+  250,000 name-constraint subtrees; the `LIMIT-` candidate rule
+  `path-search`) are its own constants, and each search reserves its whole
+  `SEARCH_WORK` up front. Charge them to LIMIT-T002's `Budget` instead, and
+  pin when a search stops: that can move a result, so it waits for its own
+  PR with a verdict report. From PATH-T029.
 - [ ] **LIMIT-T014** fix: Bound or budget the text-marker scans of format detection.
   `format::detect` scans the whole input for every WSH, PowerShell and RDP
   marker in three encodings before the verification budget is built, so a
@@ -165,14 +172,6 @@ that.
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes a rule kept in
   TIME-T002: PATH-T009 adds its entry first.
-- [ ] **PATH-T029** refactor: Switch path building to rssig's builder and keep webpki as a dev-only cross-check.
-  Only when PATH-T028's differential check is clean on the tests, the cases,
-  the fuzz targets, x509-limbo and NIST PKITS (`make pkits`, which found no
-  difference: [PKITS harness](docs/pkits.md)), before 1.0. The
-  departures from webpki (PATH-T031 and the others) come after it. webpki becomes
-  an optional dependency only the test-only features enable, and the PATH- and
-  CRL- entries that cite webpki 0.103.16 cite rssig's rule instead. Detail
-  in [path-t029.md](docs/tasks/path-t029.md).
 - [ ] **PATH-T030** fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in.
   PATH-013 and CRL-054 hash the certificate re-encoded (`with_extension_defect`),
   so a configured root or certificate whose DER is not canonical is named by a
@@ -457,12 +456,17 @@ that.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
-- [ ] **CRL-T093** refactor: Read CRLs with rssig's own reader in place of webpki's parse.
-  `engine/src/trust/webpki_crl.rs` (CRL-T083) still decides with webpki's
-  parse which CRLs are usable: one of the production uses that keep webpki
-  a production dependency ([PATH-T029](docs/tasks/path-t029.md) lists the
-  others). Replace it with an rssig reader of the same `CrlReading`
-  (`crl_reading.rs` says what it must match). No behavior change.
+- [ ] **CRL-T093** refactor: Read CRLs with rssig's own reader and make webpki an optional, test-only dependency.
+  Since PATH-T029, `engine/src/trust/webpki_crl.rs` (CRL-T083) is the only
+  production use of webpki, with the CRL reports `error.rs` takes from
+  `webpki_error` (`RevocationFailure`): it decides with webpki's parse which
+  CRLs are usable. Replace it with an rssig reader of the same `CrlReading`
+  (`crl_reading.rs` says what it must match) and give `RevocationFailure` its
+  own reports, with no behavior change; then webpki becomes an optional
+  dependency that only the test-only features (`path-differential`,
+  `revocation-crosscheck`) enable, as [PATH-T029](docs/tasks/path-t029.md)
+  planned, and the boundary test (`only_the_crl_adapter_names_webpki_in_production`)
+  names no production module.
 - [ ] **CRL-T094** fix: Report a CRL whose stand-in copy does not encode with its own message.
   `webpki_crl::read` gives `CrlReading::NotJudged` both for a CRL without
   nextUpdate that does not re-encode to its own bytes and for one whose
@@ -868,6 +872,13 @@ that.
 
 ### DOC
 
+- [ ] **DOC-T019** docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision).
+  AGENTS.md ("Architecture and constraints") still says webpki path
+  validation uses the RustCrypto adapter and that webpki builds paths
+  without revocation options; since PATH-T029 rssig's own builder does, with
+  the same adapter, and webpki only reads CRLs in production (until
+  CRL-T093) and runs beside the builder in tests. Changing AGENTS.md is
+  ask-first. From the PR #169 review.
 - [ ] **DOC-T010** test: Check `scopes.yml` against its users. Every scope has a
   decision-index row when its kind is `decision` or `format` with an index, every
   `TODO.md` task ID and `### <SCOPE>` heading names a listed scope, and the file

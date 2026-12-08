@@ -14,7 +14,7 @@ description = "Runs NIST PKITS through rssig's own path builder, webpki and rssi
 
 [dependencies]
 # The test-only `chain-harness` feature exposes the `harness` module, and
-# `path-differential` runs rssig's own path builder beside webpki on every
+# `path-differential` runs webpki beside rssig's own path builder on every
 # search. Neither is in a product build.
 rssig-engine = { path = "../engine", default-features = false, features = ["verify", "chain-harness", "path-differential"] }
 serde_json = "1"

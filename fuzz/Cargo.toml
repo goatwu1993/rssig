@@ -19,8 +19,9 @@ libfuzzer-sys = "0.4"
 # signer's extended key usage when asked for anyExtendedKeyUsage, which only
 # `harness::verify_chain_without_signer_usage` asks (PATH-T038); it changes
 # nothing else. `path-differential` is
-# test-only too: every target's path searches run rssig's own builder beside
-# webpki and panic on a difference (PATH-T028), and with `chain-harness` it
+# test-only too: every target's path searches, made with rssig's own builder,
+# run webpki beside it and panic on a difference (PATH-T028, PATH-T029), and
+# with `chain-harness` it
 # adds `harness::compare_paths` for the `compare_paths` target.
 rssig-engine = { path = "../engine", default-features = false, features = ["verify", "retrieval", "fuzzing", "chain-harness", "path-differential"] }
 # The application package, for the default CRL source's URL policy only.

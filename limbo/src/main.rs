@@ -860,21 +860,28 @@ fn results_line(outcome: &Outcome) -> String {
 }
 
 /// `summary` with what the path differential (PATH-T028) compared, after
-/// the totals: every search rssig's harness made ran rssig's own path
-/// builder beside webpki, and a difference panics, which is an rssig panic
+/// the totals: every search rssig's harness made, with rssig's own path
+/// builder, ran webpki beside it, and a difference panics, which is an rssig panic
 /// above and fails the run.
 fn with_differential(summary: String, counts: rssig_engine::PathDifferentialCounts) -> String {
     let rows = format!(
         "\n## Path differential (PATH-T028)\n\n\
-         rssig's own path builder ran beside webpki on every search; any \
+         webpki ran beside rssig's own path builder, the one rssig uses, on \
+         every search and every root loaded; any \
          difference panics (an rssig panic above).\n\n\
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
          | Signers compared | {} |\n\
-         | Root sets compared | {} |\n",
-        counts.accepted, counts.rejected, counts.skipped, counts.signers, counts.anchors
+         | Root sets compared | {} |\n\
+         | Roots compared as loaded | {} |\n",
+        counts.accepted,
+        counts.rejected,
+        counts.skipped,
+        counts.signers,
+        counts.anchors,
+        counts.roots
     );
     match summary.find("\n## Per group") {
         Some(at) => format!("{}{rows}{}", &summary[..at], &summary[at..]),
@@ -1173,6 +1180,7 @@ mod tests {
     #[test]
     fn the_differential_counts_follow_the_totals() {
         let counts = rssig_engine::PathDifferentialCounts {
+            roots: 6,
             signers: 5,
             anchors: 4,
             accepted: 3,
@@ -1195,6 +1203,10 @@ mod tests {
         );
         assert!(totals.contains("| Signers compared | 5 |"), "{text}");
         assert!(totals.contains("| Root sets compared | 4 |"), "{text}");
+        assert!(
+            totals.contains("| Roots compared as loaded | 6 |"),
+            "{text}"
+        );
         assert!(text.ends_with("## Per group\nrows\n"), "{text}");
     }
 

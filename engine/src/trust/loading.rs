@@ -1,4 +1,7 @@
 //! Atomic trust input loading. Decoding and anchor extraction are not verification.
+//!
+//! A root is accepted when rssig's path builder reads it as an anchor
+//! (`rssig_path::read_anchor`, PATH-011); this module names no webpki item.
 use super::{TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind, TrustStore};
 use alloc::{format, vec, vec::Vec};
 use anyhow::ensure;
@@ -150,7 +153,14 @@ fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError
         )
     })?;
     if kind != Kind::Crl {
-        webpki::anchor_from_trusted_cert(&CertificateDer::from(bytes)).map_err(|e| {
+        // The anchor rssig's path builder reads (PATH-011): a root it cannot
+        // read is refused here, so no verification with the store fails on
+        // it later.
+        let anchor = super::rssig_path::read_anchor(bytes);
+        // Test builds only: webpki must read the root alike.
+        #[cfg(feature = "path-differential")]
+        super::differential::compare_root::<super::webpki_path::Webpki, _, _>(bytes, &anchor);
+        anchor.map_err(|e| {
             TrustLoadError::new(
                 kind,
                 Code::UnsupportedAnchor,
@@ -275,6 +285,40 @@ mod tests {
         }
         assert_eq!(store.roots.len(), 1);
         assert_eq!(store.crls.len(), 1);
+    }
+
+    /// PATH-T029: every root loaded, through either entry point, accepted or
+    /// refused, is read by webpki too and compared (`compare_root`), and the
+    /// refusal is rssig's builder's own reading, reported as before.
+    #[test]
+    #[cfg(feature = "std")]
+    fn every_root_loaded_is_compared_with_webpki() {
+        use crate::trust::differential::thread_counts;
+        let unsupported = include_bytes!("../../../tests/fixtures/root-unsupported.der");
+        let before = thread_counts().roots;
+        let mut store = TrustStore::default();
+        store.add_roots(ROOT).unwrap();
+        let refused = store.add_roots(unsupported).unwrap_err();
+        assert_eq!(refused.code(), Code::UnsupportedAnchor);
+        assert_eq!(
+            format!("{refused:#}"),
+            format!(
+                "unsupported trust anchor in trust input entry 1: {:?}",
+                super::super::rssig_path::read_anchor(unsupported).unwrap_err()
+            )
+        );
+        assert_eq!(thread_counts().roots, before + 2);
+        store
+            .add_roots(include_bytes!(
+                "../../../tests/fixtures/root-bundle-duplicate.pem"
+            ))
+            .unwrap();
+        assert_eq!(thread_counts().roots, before + 4);
+        let _ = system_roots(&[ROOT, unsupported]);
+        assert_eq!(thread_counts().roots, before + 6);
+        // A CRL is not a root.
+        store.add_crl(CRL).unwrap();
+        assert_eq!(thread_counts().roots, before + 6);
     }
 
     /// No enumeration errors, with a concrete error type.

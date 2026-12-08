@@ -1,7 +1,9 @@
-//! webpki behind the path seam (`path.rs`): the only place a production
-//! path is built with webpki, and the only place webpki's path errors are
-//! ranked. The test-only revocation cross-check (`crosscheck.rs`) rebuilds
-//! the accepted path with webpki on its own.
+//! webpki behind the path seam (`path.rs`), compiled only for the engine's
+//! tests and the test-only path differential (`differential.rs`), which runs
+//! it beside rssig's own builder, the one production uses (PATH-T029), and
+//! the only place webpki's path errors are ranked. The test-only revocation
+//! cross-check (`crosscheck.rs`) rebuilds the accepted path with webpki on
+//! its own.
 //!
 //! rssig's check runs as webpki's path callback. Each typed rejection it
 //! returns is handed to webpki as the error it has always been ranked as
@@ -230,18 +232,6 @@ fn search_limit(e: &webpki::Error) -> bool {
             | webpki::Error::MaximumPathDepthExceeded
             | webpki::Error::MaximumNameConstraintComparisonsExceeded
     )
-}
-
-/// webpki keeps no extension of a configured anchor, so a root's
-/// extKeyUsage cannot steer a search (RDP's `usage_steers_the_path`,
-/// LIMIT-T007): this stops compiling if `TrustAnchor` gains a field.
-#[cfg(test)]
-pub(crate) fn anchors_hold_no_usage(root: &[u8]) {
-    let TrustAnchor {
-        subject: _,
-        subject_public_key_info: _,
-        name_constraints: _,
-    } = webpki::anchor_from_trusted_cert(&CertificateDer::from(root)).unwrap();
 }
 
 #[cfg(test)]

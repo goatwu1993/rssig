@@ -1,4 +1,5 @@
-//! RustCrypto implementations used by both CMS and webpki path/CRL validation.
+//! RustCrypto implementations used by CMS, rssig's path builder and rssig's
+//! CRL signature checks (`signed_by` in `trust.rs`).
 use crate::domain::{ErrorCode, Stage, VerificationError, hex};
 use alloc::{boxed::Box, string::ToString, vec::Vec};
 use anyhow::Result;
@@ -283,8 +284,9 @@ impl digest::Update for DigestSink<'_> {
     }
 }
 
-/// Per-request wrapper: webpki may retry paths, but every certificate/CRL
-/// primitive consumes the same budget as CMS and timestamp signatures.
+/// Per-request wrapper for the path builder's certificate signatures: it may
+/// retry paths, but every primitive consumes the same budget as CMS and
+/// timestamp signatures (CRL signature checks charge that budget directly).
 #[derive(Debug)]
 pub(crate) struct BudgetedAlgorithm<'a> {
     pub(crate) algorithm: &'a dyn SignatureVerificationAlgorithm,

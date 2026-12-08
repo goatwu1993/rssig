@@ -8,30 +8,33 @@ use alloc::{
 mod crl_reading;
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 mod crosscheck;
-/// The test-only path differential (PATH-T028): rssig's builder beside
-/// webpki on every search.
+/// The test-only path differential (PATH-T028): webpki beside rssig's
+/// builder on every search.
 #[cfg(feature = "path-differential")]
 pub(crate) mod differential;
 mod error;
 mod loading;
 mod names;
 mod path;
-/// rssig's own path builder (PATH-T028), compiled only where it is used:
-/// the engine's tests and the test-only path differential.
-#[cfg(any(test, feature = "path-differential"))]
+/// rssig's own path builder (PATH-T028), the one production uses
+/// (PATH-T029).
 mod rssig_path;
 mod webpki_crl;
+/// webpki behind the path seam, compiled only where it is compared with
+/// rssig's builder: the engine's tests and the test-only path differential.
+/// A production build cannot name it (PATH-T029, `boundary_tests`).
+#[cfg(any(test, feature = "path-differential"))]
 mod webpki_path;
 /// The webpki boundary (CRL-T083, PATH-T029): this module's own code
 /// outside tests names no webpki item. This empty module shadows the webpki
 /// crate here, so `webpki::` in that code fails to compile; it reaches
-/// webpki only through child modules: the adapters (`webpki_path.rs` for
-/// paths, whose builder's associated types are webpki's; `webpki_crl.rs` for
-/// CRLs, which returns rssig's `CrlReading`), `error.rs`'s mapping, root
-/// loading (`loading.rs`, PATH-T029) and the test-only `crosscheck.rs` and
-/// `differential.rs`, none of which re-exports a webpki item
-/// (`boundary_tests`). Test builds, whose tests compare with webpki
-/// directly, keep the crate.
+/// webpki only through child modules: the CRL adapter (`webpki_crl.rs`,
+/// which returns rssig's `CrlReading`), `error.rs`'s CRL reports, and the
+/// test-only `crosscheck.rs`, `differential.rs` and `webpki_path.rs`, none of
+/// which re-exports a webpki item (`boundary_tests`). Every other production
+/// module that names webpki carries the same shadow
+/// (`only_the_crl_adapter_names_webpki_in_production`). Test builds, whose
+/// tests compare with webpki directly, keep the crate.
 #[cfg(not(test))]
 mod webpki {}
 use crate::crypto::ALGORITHMS;
@@ -55,17 +58,21 @@ pub(crate) use loading::crl_issuers;
 /// TSA-006 a timestamp's `tsa` name.
 pub(crate) use names::ComparableName;
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
-use rustls_pki_types::CertificateDer;
 #[cfg(test)]
-pub(crate) use webpki_path::anchors_hold_no_usage;
+pub(crate) use rssig_path::PathError;
+#[cfg(test)]
+pub(crate) use rssig_path::anchors_hold_no_usage;
+#[cfg(all(test, feature = "std"))]
+pub(crate) use rssig_path::tests::usage_is_read_once;
+use rustls_pki_types::CertificateDer;
 use x509_cert::{
     Certificate,
     crl::CertificateList,
     ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier, name::GeneralName},
 };
 
-/// The path builder behind the seam (`path.rs`), webpki for now (PATH-T027).
-type Builder = webpki_path::Webpki;
+/// The path builder behind the seam (`path.rs`): rssig's own (PATH-T029).
+type Builder = rssig_path::Rssig;
 /// The path work one search reserves: the per-verification `path_work`
 /// limit is a number of these.
 pub(crate) const SEARCH_WORK: usize = <Builder as PathBuilder>::SEARCH_WORK;
@@ -167,15 +174,15 @@ impl TrustStore {
         let leaf_report = CertificateReport::parse(leaf)?;
         let leaf_der = CertificateDer::from(leaf.to_der().map_err(crate::compat_error)?);
         let signer = Builder::signer(&leaf_der);
-        // Test builds only: rssig's builder must read the signer alike.
+        // Test builds only: webpki must read the signer alike.
         #[cfg(feature = "path-differential")]
-        differential::compare_signer::<rssig_path::Rssig, _>(&leaf_der, &signer);
+        differential::compare_signer::<webpki_path::Webpki, _>(&leaf_der, &signer);
         let signer = signer?;
         self.charge_loaded(budget)?;
         let anchors = Builder::anchors(&self.roots);
         // Test builds only: and the configured roots.
         #[cfg(feature = "path-differential")]
-        differential::compare_anchors::<rssig_path::Rssig, _>(&self.roots, &anchors);
+        differential::compare_anchors::<webpki_path::Webpki, _>(&self.roots, &anchors);
         let anchors = anchors?;
         let intermediates: Vec<_> = certificates
             .iter()
@@ -224,19 +231,19 @@ impl TrustStore {
             algorithms: ALGORITHMS,
         };
         // Test builds only: what rssig's check said of each candidate,
-        // replayed to rssig's builder below.
+        // replayed to webpki below.
         #[cfg(feature = "path-differential")]
         let recording = differential::Recording::new(budget);
         let path = Builder::search(&signer, &anchors, &request, &|candidate| {
-            let verdict = evaluator.check(candidate);
             #[cfg(feature = "path-differential")]
-            let verdict = recording.record(candidate, verdict);
-            verdict
+            return recording.checked(candidate, || evaluator.check(candidate));
+            #[cfg(not(feature = "path-differential"))]
+            evaluator.check(candidate)
         });
-        // Test builds only: rssig's builder must search alike. webpki's
+        // Test builds only: webpki must search alike. rssig's builder's
         // result is the one used.
         #[cfg(feature = "path-differential")]
-        differential::compare_search::<rssig_path::Rssig>(
+        differential::compare_search::<webpki_path::Webpki>(
             &leaf_der,
             &self.roots,
             &request,
@@ -379,8 +386,8 @@ impl TrustStore {
         }
         // The first configured root the anchor stands for: equal
         // subject/key pairs may carry different anchor constraints. An
-        // anchor that stands for none fails closed; webpki's never does
-        // (`webpki_keeps_a_ranked_rejection_and_its_default_otherwise`).
+        // anchor that stands for none fails closed; the builder's never does
+        // (`roots_are_tried_in_order_and_equal_ones_stand_together`).
         let root = path
             .anchor_roots
             .first()
@@ -631,8 +638,8 @@ impl SignerRequirements {
         false
     }
 
-    /// KeyUsage digitalSignature is not enforced by webpki's TLS-oriented
-    /// leaf processing, so enforce it explicitly for CMS signers. It reads
+    /// KeyUsage digitalSignature is not enforced by the path builder (nor by
+    /// the TLS-oriented webpki it was matched against), so enforce it explicitly for CMS signers. It reads
     /// the signer alone, whatever the usage.
     fn check_digital_signature(leaf: &Certificate) -> Result<()> {
         if lacks_digital_signature(leaf)? {
@@ -1005,8 +1012,8 @@ impl PathEvaluator<'_, '_> {
             // Over budget: no verification, and the exhausted counter ends
             // the run after path building.
             self.budget.crypto.charge(1).map_err(|_| ())?;
-            // An identifier the adapter rejects is unsupported, whatever its
-            // OID.
+            // An identifier the path builder's algorithm adapter
+            // (`crypto::ALGORITHMS`) rejects is unsupported, whatever its OID.
             if !crl.algorithm_accepted {
                 return Ok(None);
             }
@@ -1320,8 +1327,9 @@ impl LoadedCrl {
             .flatten()
             .map(|r| r.serial_number.as_bytes().to_vec())
             .collect();
-        // The whole AlgorithmIdentifier, parameters included, must be one the
-        // webpki adapter accepts for certificates: a CRL signed with an
+        // The whole AlgorithmIdentifier, parameters included, must be one
+        // rssig's path builder's algorithm adapter (`crypto::ALGORITHMS`)
+        // accepts for certificates: a CRL signed with an
         // identifier it rejects is unsupported and is never chosen ahead of a
         // usable one.
         let algorithm_accepted = crl
@@ -1533,11 +1541,12 @@ fn extension_defect(cert: &Certificate) -> Option<ExtensionDefect> {
 }
 
 /// PATH-006: the extensions a path certificate may mark critical, the ones
-/// rssig or webpki process on a path. basicConstraints (webpki: PATH-003,
-/// PATH-004), keyUsage (rssig: PATH-008, TSA-003), extKeyUsage (webpki and
-/// rssig: PATH-007, TSA-003), subjectAltName and nameConstraints (webpki:
-/// PATH-005) and cRLDistributionPoints (rssig: the CRL scope rules). These
-/// are the extensions webpki 0.103.16 keeps (`cert.rs`,
+/// rssig's checks or its path builder process on a path. basicConstraints
+/// (the builder: PATH-003, PATH-004), keyUsage (rssig: PATH-008, TSA-003),
+/// extKeyUsage (the builder and rssig: PATH-007, TSA-003), subjectAltName and
+/// nameConstraints (the builder: PATH-005) and cRLDistributionPoints (rssig:
+/// the CRL scope rules). These are the extensions the builder keeps
+/// (`rssig_path/cert.rs`, `Remembered`), as webpki 0.103.16 does (`cert.rs`,
 /// `remember_cert_extension`); rssig decodes subjectKeyIdentifier and
 /// authorityKeyIdentifier only to match CRLs, and processes no policy
 /// extension and no SCT list.
@@ -1558,8 +1567,8 @@ const PROCESSED_EXTENSIONS: [::der::asn1::ObjectIdentifier; 6] = {
 
 /// PATH-006: the first critical extension of `cert` that rssig does not
 /// process (`PROCESSED_EXTENSIONS`). RFC 5280 section 4.2: a certificate
-/// with one must be rejected. rssig judges this itself, so a webpki that
-/// comes to keep another extension does not loosen it.
+/// with one must be rejected. rssig judges this itself, so a path builder
+/// that comes to keep another extension does not loosen it.
 fn unknown_critical_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
     cert.tbs_certificate
         .extensions
@@ -1582,7 +1591,7 @@ fn repeated_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifie
         .map(|e| e.extn_id)
 }
 
-/// PATH-013: the first extension of `cert` that rssig or webpki decodes and
+/// PATH-013: the first extension of `cert` that rssig or its path builder decodes and
 /// whose value does not decode as that extension. OpenSSL and BoringSSL mark
 /// such a certificate invalid; an extension neither decodes is PATH-006's.
 fn malformed_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
@@ -1592,7 +1601,7 @@ fn malformed_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifi
         SubjectAltName,
     };
     /// Whether `value` decodes as the extension `oid`; `None` for one
-    /// neither rssig nor webpki decodes.
+    /// neither rssig nor its path builder decodes.
     fn decodes(oid: ObjectIdentifier, value: &[u8]) -> Option<bool> {
         fn as_type<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<bool> {
             Some(T::from_der(value).is_ok())
@@ -1748,7 +1757,7 @@ struct ChosenCrl {
     /// That issuer's subjectPublicKeyInfo.
     issuer_spki: Vec<u8>,
     /// The certificate's issuer name, as the path builder matched it to that
-    /// issuer (webpki: exact bytes).
+    /// issuer (exact bytes, PATH-T040).
     issuer_name: Vec<u8>,
 }
 
@@ -1786,7 +1795,7 @@ fn same_name_different_keys(
                     // former rule did.
                     first.index != second.index
                         // The issuers' names on the path, compared as the
-                        // builder linked them (webpki: exact bytes), not the
+                        // builder linked them (exact bytes), not the
                         // CRLs' issuer fields,
                         // which CRL-041 lets differ in encoding: a CRL cannot
                         // escape this rule by spelling its issuer differently.
@@ -4717,7 +4726,7 @@ mod malformed_extensions {
     }
 }
 
-/// The webpki boundary's guard (CRL-T083).
+/// The webpki boundary's guard (CRL-T083, PATH-T029).
 #[cfg(test)]
 mod boundary_tests {
     use alloc::vec::Vec;
@@ -4890,6 +4899,336 @@ mod boundary_tests {
             "pub(crate) use error::webpki_error;",
         ] {
             assert!(!reexports(line), "{line}");
+        }
+    }
+
+    /// `line` without a trailing `//` comment. A line with any quote is kept
+    /// whole: its `//` may be in a string, one opened on this line or closed
+    /// on it, so a guard reading it may see more than the code, never less.
+    #[cfg(feature = "std")]
+    pub(crate) fn code_of(line: &str) -> &str {
+        match line.find("//") {
+            Some(at) if !line.contains('"') => &line[..at],
+            _ => line,
+        }
+    }
+
+    /// Whether `source` names the webpki crate in code (not a comment): a
+    /// path or use tree that starts with it, or an alias of it.
+    #[cfg(feature = "std")]
+    fn names_webpki(source: &str) -> bool {
+        let ident = |c: char| c.is_alphanumeric() || c == '_';
+        source.lines().any(|line| {
+            let code = code_of(line);
+            code.match_indices("webpki").any(|(at, _)| {
+                let before = code[..at].chars().next_back();
+                let rest = &code[at + "webpki".len()..];
+                let after = rest.trim_start();
+                !before.is_some_and(|c| ident(c) || c == '"')
+                    && !rest.starts_with(ident)
+                    && (after.starts_with("::")
+                        || after.starts_with(';')
+                        || after.starts_with(',')
+                        || after.starts_with('}')
+                        || after.starts_with("as "))
+            })
+        })
+    }
+
+    /// PATH-T029's boundary: in production, only the CRL adapter
+    /// (`webpki_crl.rs`) and `error.rs`'s CRL reports name webpki. The
+    /// modules that run webpki beside rssig (`webpki_path.rs`,
+    /// `differential.rs`, `crosscheck.rs`) are compiled only for tests and
+    /// the test-only features, and test files only for tests. Every other
+    /// file of the engine that names the webpki crate must carry the shadow,
+    /// so the compiler refuses that name outside its tests.
+    #[test]
+    #[cfg(feature = "std")]
+    fn only_the_crl_adapter_names_webpki_in_production() {
+        use alloc::string::String;
+        const PRODUCTION: [&str; 2] = ["trust/webpki_crl.rs", "trust/error.rs"];
+        const TEST_ONLY: [(&str, &str); 3] = [
+            (
+                "webpki_path",
+                "#[cfg(any(test, feature = \"path-differential\"))]\nmod webpki_path;",
+            ),
+            (
+                "differential",
+                "#[cfg(feature = \"path-differential\")]\npub(crate) mod differential;",
+            ),
+            (
+                "crosscheck",
+                "#[cfg(all(feature = \"revocation-crosscheck\", debug_assertions))]\nmod crosscheck;",
+            ),
+        ];
+        let this = include_str!("trust.rs").replace("\r\n", "\n");
+        for (_, declaration) in TEST_ONLY {
+            let (attribute, item) = declaration.split_once('\n').unwrap();
+            assert!(declared_under(&this, attribute, item), "{declaration}");
+        }
+        // Every `#[path]` module is a test module: one could otherwise bring
+        // a file into production under a name the scan below skips.
+        let mut unchecked_paths = Vec::new();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut pending = vec![root.clone()];
+        let mut files = Vec::new();
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let mut unguarded = Vec::new();
+        let mut named = Vec::new();
+        for path in files {
+            let name: String = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let source = std::fs::read_to_string(&path)
+                .unwrap()
+                .replace("\r\n", "\n");
+            if path_attribute_outside_tests(&source) {
+                unchecked_paths.push(name.clone());
+            }
+            if !names_webpki(&source) {
+                continue;
+            }
+            named.push(name.clone());
+            let test_file = test_module_parent(&name).is_some_and(|parent| {
+                let source = std::fs::read_to_string(root.join(&parent)).unwrap_or_default();
+                declares_tests_for_tests_only(&source)
+            });
+            let test_only = TEST_ONLY
+                .iter()
+                .any(|(module, _)| name == alloc::format!("trust/{module}.rs"));
+            if PRODUCTION.contains(&name.as_str()) || test_file || test_only {
+                continue;
+            }
+            if !findings(&source).is_empty() {
+                unguarded.push(name);
+            }
+        }
+        assert_eq!(unguarded, Vec::<String>::new());
+        assert_eq!(unchecked_paths, Vec::<String>::new());
+        assert!(path_attribute_outside_tests(
+            "#[path = \"tests/x.rs\"]\nmod x;\n"
+        ));
+        assert!(path_attribute_outside_tests(
+            "#[allow(dead_code)]\n#[path = \"x.rs\"]\nmod x;\n"
+        ));
+        assert!(!path_attribute_outside_tests(
+            "#[cfg(all(test, feature = \"verify-core\"))]\n#[path = \"tests/x.rs\"]\nmod x;\n"
+        ));
+        assert!(!path_attribute_outside_tests(
+            "#[path = \"tests/x.rs\"]\n#[cfg(test)]\nmod x;\n"
+        ));
+        // Each test file is skipped only through the declaration above it.
+        for (file, parent) in [
+            ("trust/rssig_path/tests.rs", "trust/rssig_path/mod.rs"),
+            ("trust/differential/tests.rs", "trust/differential.rs"),
+            ("tests/certificate_paths.rs", "lib.rs"),
+        ] {
+            assert_eq!(test_module_parent(file).as_deref(), Some(parent));
+        }
+        assert_eq!(test_module_parent("trust/loading.rs"), None);
+        // The scan finds what it must: the CRL adapter and this module.
+        for name in ["trust/webpki_crl.rs", "trust/error.rs", "trust.rs"] {
+            assert!(named.iter().any(|n| n == name), "{name}: {named:?}");
+        }
+        // The detector: paths, use trees and aliases name the crate; a
+        // comment, a longer name or a string does not.
+        for line in [
+            concat!("use ", "webpki::Error;"),
+            concat!("fn f(_: ", "webpki::Error) {}"),
+            concat!("use ", "webpki;"),
+            concat!("use {", "webpki, x};"),
+            concat!("use ", "webpki as w;"),
+            // A `//` in a string does not hide the code after it.
+            concat!("const U: &str = \"a//b\"; use ", "webpki::Error;"),
+            // Nor one in a string closed on this line.
+            concat!("   https://x\", ", "webpki::Error::BadDer)"),
+        ] {
+            assert!(names_webpki(line), "{line}");
+        }
+        for line in [
+            concat!("// ", "webpki::Error"),
+            "use super::webpki_crl;",
+            "let x = error::webpki_error(e);",
+            "mod webpki_path;",
+            "\"webpki\"",
+        ] {
+            assert!(!names_webpki(line), "{line}");
+        }
+    }
+
+    /// Whether the item after `before` (text ending just before it) is
+    /// plainly ungated: above its doc comment and blank lines, if any, comes
+    /// the end of another item (a line ending `;` or `}`), not an attribute,
+    /// a comment or the continuation of a multi-line attribute. Anything
+    /// else counts as gated, so a guard using this fails rather than passes
+    /// when the layout changes.
+    fn plainly_ungated(before: &str) -> bool {
+        let mut lines = before
+            .lines()
+            .rev()
+            .map(str::trim_end)
+            .skip_while(|line| line.trim_start().starts_with("///") || line.trim().is_empty());
+        lines.next().is_some_and(|line| {
+            !line.trim_start().starts_with('#')
+                && !line.trim_start().starts_with("//")
+                && (line.ends_with(';') || line.ends_with('}'))
+        })
+    }
+
+    /// The file that declares the test module `name` (a path under `src`)
+    /// is in or under, when `name` is a `tests.rs` or under a `tests/`
+    /// directory: `lib.rs`, `<dir>.rs` or `<dir>/mod.rs`.
+    #[cfg(feature = "std")]
+    fn test_module_parent(name: &str) -> Option<alloc::string::String> {
+        use alloc::string::String;
+        let dir = if name == "tests.rs" || name.starts_with("tests/") {
+            ""
+        } else if let Some(dir) = name.strip_suffix("/tests.rs") {
+            dir
+        } else {
+            name.split_once("/tests/")?.0
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        Some(if dir.is_empty() {
+            String::from("lib.rs")
+        } else if root.join(alloc::format!("{dir}.rs")).is_file() {
+            alloc::format!("{dir}.rs")
+        } else {
+            alloc::format!("{dir}/mod.rs")
+        })
+    }
+
+    /// Whether `source` declares its module's tests for tests only: it has an
+    /// unindented `mod tests;` (any visibility), and every unindented one is
+    /// right below a `#[cfg(...)]` that requires `test` ([`test_only_cfg`]).
+    /// An indented declaration belongs to a nested module and is not read.
+    fn declares_tests_for_tests_only(source: &str) -> bool {
+        let lines: Vec<&str> = source.lines().map(str::trim_end).collect();
+        // Every unindented `mod tests;`, an item of the file's own module,
+        // sits right below a cfg that requires `test`; and there is one.
+        let mut declarations = lines.iter().enumerate().filter(|(_, line)| {
+            !line.starts_with(char::is_whitespace) && without_visibility(line) == "mod tests;"
+        });
+        let mut any = false;
+        declarations.all(|(i, _)| {
+            any = true;
+            i > 0 && test_only_cfg(lines[i - 1])
+        }) && any
+    }
+
+    /// Whether `line`, as given (callers decide whether to trim it), is a
+    /// `#[cfg(...)]` that requires `test`: `#[cfg(test)]` or
+    /// `#[cfg(all(test, ...))]`.
+    fn test_only_cfg(line: &str) -> bool {
+        line == "#[cfg(test)]" || line.starts_with("#[cfg(all(test,")
+    }
+
+    /// Whether `source` has `attribute` on the line right above `item`, both
+    /// unindented and whole.
+    #[cfg(feature = "std")]
+    fn declared_under(source: &str, attribute: &str, item: &str) -> bool {
+        let lines: Vec<&str> = source.lines().map(str::trim_end).collect();
+        lines.windows(2).any(|pair| pair == [attribute, item])
+    }
+
+    /// Whether `source` has a `#[path]` attribute whose run of attributes,
+    /// above and below it up to its item, holds no `cfg` that requires
+    /// `test`.
+    #[cfg(feature = "std")]
+    fn path_attribute_outside_tests(source: &str) -> bool {
+        let lines: Vec<&str> = source.lines().map(str::trim).collect();
+        let attribute = |line: &&&str| line.starts_with("#[");
+        lines.iter().enumerate().any(|(i, line)| {
+            line.starts_with("#[path")
+                && !lines[..i]
+                    .iter()
+                    .rev()
+                    .take_while(attribute)
+                    .chain(lines[i + 1..].iter().take_while(attribute))
+                    .any(|other| test_only_cfg(other))
+        })
+    }
+
+    #[test]
+    fn a_test_file_counts_only_when_declared_for_tests_only() {
+        assert!(declares_tests_for_tests_only(
+            "#[cfg(test)]\npub(super) mod tests;\n"
+        ));
+        assert!(declares_tests_for_tests_only(
+            "#[cfg(all(test, feature = \"verify\"))]\nmod tests;\n"
+        ));
+        assert!(!declares_tests_for_tests_only("pub(super) mod tests;\n"));
+        assert!(!declares_tests_for_tests_only(
+            "#[cfg(feature = \"x\")]\nmod tests;\n"
+        ));
+        assert!(!declares_tests_for_tests_only(
+            "#[cfg(test)]\nmod helpers;\nmod tests;\n"
+        ));
+        // A nested test-gated declaration does not stand for an ungated one.
+        assert!(!declares_tests_for_tests_only(
+            "mod inner {\n    #[cfg(test)]\n    mod tests;\n}\nmod tests;\n"
+        ));
+        assert!(!declares_tests_for_tests_only(
+            "mod inner {\n    #[cfg(test)]\n    mod tests;\n}\n"
+        ));
+    }
+
+    /// PATH-T029: production builds every path with rssig's builder. webpki's
+    /// builder is compiled only for tests and the test-only differential
+    /// (`only_the_crl_adapter_names_webpki_in_production` pins its
+    /// declaration), so a product build cannot name it as `Builder`, and
+    /// the modules that name webpki in production name none of its
+    /// path-building items.
+    #[test]
+    fn production_builds_paths_with_rssigs_builder() {
+        let this = include_str!("trust.rs").replace("\r\n", "\n");
+        assert_eq!(this.matches("\ntype Builder =").count(), 1);
+        // Neither the builder type nor rssig's builder's module is gated, and
+        // the module gates nothing of itself.
+        for item in [
+            "\ntype Builder = rssig_path::Rssig;\n",
+            "\nmod rssig_path;\n",
+        ] {
+            let at = this.find(item).unwrap_or_else(|| panic!("{item}"));
+            assert!(plainly_ungated(&this[..at]), "{item}");
+        }
+        assert!(!include_str!("trust/rssig_path/mod.rs").contains("#![cfg"));
+        for gated in [
+            "mod a;\n#[cfg(feature = \"x\")]\n/// doc\n/// more",
+            "mod a;\n/// doc\n#[cfg(test)]",
+            "mod a;\n#[cfg(any(\n    test,\n    feature = \"x\"\n))]",
+            "mod a;\n#[cfg(test)]\n// note",
+            "mod a;\n#[cfg(test)]\n\n",
+        ] {
+            assert!(!plainly_ungated(gated), "{gated}");
+        }
+        assert!(plainly_ungated("mod other;\n/// doc\n/// (PATH-T029)."));
+        assert!(plainly_ungated("fn f() {\n}\n"));
+        for (name, source) in [
+            ("webpki_crl.rs", include_str!("trust/webpki_crl.rs")),
+            ("error.rs", include_str!("trust/error.rs")),
+        ] {
+            for item in [
+                "EndEntityCert",
+                "verify_for_usage",
+                "anchor_from_trusted_cert",
+                "TrustAnchor",
+                "VerifiedPath",
+                "KeyUsage::",
+            ] {
+                assert!(!source.contains(item), "{name} names {item}");
+            }
         }
     }
 

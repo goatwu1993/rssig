@@ -16,10 +16,10 @@
 # or differs in another class or with another verdict. A line changes only
 # with its row in docs/pkits.md, which a test of the pkits crate checks. A
 # difference between rssig's two path builders is never triaged.
-4.1.2 other-reason certificate_chain_invalid:BadDer PATH-T029
-4.1.4 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext PATH-T029,ALG-T002
-4.1.5 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext PATH-T029,ALG-T002
-4.1.6 other-reason certificate_chain_invalid:BadDer PATH-T029,ALG-T002
+4.1.2 other-reason certificate_chain_invalid:BadDer PATH-017
+4.1.4 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext PATH-021,ALG-T002
+4.1.5 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext PATH-021,ALG-T002
+4.1.6 other-reason certificate_chain_invalid:BadDer PATH-017,ALG-T002
 4.2.3 fail-closed invalid_certificate PATH-T041
 4.3.3 fail-closed untrusted_root PATH-002,PATH-T040
 4.3.4 fail-closed untrusted_root PATH-002,PATH-T040

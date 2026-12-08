@@ -87,8 +87,9 @@ unify into it:
 Every test target enables the engine's test-only `revocation-crosscheck`
 and `path-differential` through a dev-dependency, and the engine's test
 targets its test-only `chain-harness` too; no product build does.
-`path-differential` (PATH-T028) runs rssig's own path builder beside webpki
-on every search and panics on a difference
+`path-differential` (PATH-T028) runs webpki beside rssig's own path
+builder, the one production uses (PATH-T029), on every search and every root
+loaded, and panics on a difference
 ([testing](testing.md#path-differential)); like the others it enables no
 other feature and has an effect only with `verify-core`. `fuzz/` builds the
 engine with `verify,retrieval,fuzzing,chain-harness,path-differential` and

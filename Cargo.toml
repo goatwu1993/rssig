@@ -122,8 +122,9 @@ serde_json = { workspace = true, features = ["std"] }
 rssig-engine = { path = "engine", default-features = false, features = ["revocation-crosscheck", "path-differential"] }
 sha2 = { version = "0.10", features = ["oid"] }
 x509-cert = { workspace = true }
-# tests/cli/trust_loading.rs checks that webpki accepts each committed anchor,
-# at the engine's pinned version (the workspace pin).
+# tests/cli/trust_loading.rs checks that webpki, which the path differential
+# compares with rssig's anchor reading, refuses the committed unsupported
+# anchor too, at the engine's pinned version (the workspace pin).
 rustls-pki-types = { workspace = true }
 webpki = { workspace = true }
 # Parses Rust test and generator sources for tests/manifest.rs. Already in the

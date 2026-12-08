@@ -56,7 +56,7 @@ implement using that project's lower-level dependencies.
 | --- | --- | --- | --- | --- | --- | --- |
 | PE digest computation | Yes | Yes | Yes | Yes | Yes | Yes |
 | CMS public-key verification | Yes | Absent | Absent | Yes | Yes | Yes |
-| Certificate trust path | webpki + RustCrypto | Absent | Absent | Optional signature walk to supplied CA; limited checks | Bouncy Castle PKIX | Go X.509 |
+| Certificate trust path | rssig's own path builder (matched against webpki 0.103.16) + RustCrypto | Absent | Absent | Optional signature walk to supplied CA; limited checks | Bouncy Castle PKIX | Go X.509 |
 | Required code-signing EKU | Yes | Absent | Absent | No check in chain walker | Yes | CLI passes `ExtKeyUsageAny` |
 | RFC 3161 / legacy timestamp verification | Both, including binding and TSA trust in trusted mode | Absent | Absent | Partial; see below | Both, including binding and TSA trust | Both, including binding and TSA trust |
 | Revocation in normal verification | Local CRLs; unknown status denied | Absent | Absent | No implemented CRL path found | Disabled in inspected rules | No CRL/OCSP check found in CLI path |

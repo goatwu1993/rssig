@@ -36,8 +36,9 @@ impl Counter {
     pub(crate) fn limit(&self) -> usize {
         self.limit
     }
-    /// What has been charged so far, for tests.
-    #[cfg(test)]
+    /// What has been charged so far, for tests and the test-only path
+    /// differential, which compares what each path builder charged.
+    #[cfg(any(test, feature = "path-differential"))]
     pub(crate) fn used(&self) -> usize {
         self.used.load(core::sync::atomic::Ordering::Relaxed)
     }

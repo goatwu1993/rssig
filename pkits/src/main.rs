@@ -622,9 +622,11 @@ impl Verdict {
 }
 
 /// The messages a path builder's own error comes in, each followed by the
-/// error's name: a search's failure (`webpki_error` in
-/// `engine/src/trust/error.rs`) and a signer that does not read
-/// (`PathBuilder::signer` in `engine/src/trust/webpki_path.rs`).
+/// error's name: a search's failure (`PathError::report` in
+/// `engine/src/trust/rssig_path/error.rs`, as `webpki_error` in
+/// `engine/src/trust/error.rs` gives webpki's) and a signer that does not
+/// read (`PathBuilder::signer` in `engine/src/trust/rssig_path/mod.rs` and
+/// `webpki_path.rs`).
 const BUILDER_MESSAGES: [&str; 2] = [
     "certificate chain validation failed: ",
     "invalid signer certificate: ",
@@ -752,6 +754,10 @@ struct Compared {
     skipped: usize,
     /// Signer readings compared: both builders read it, or both refused.
     signers: usize,
+    /// Sets of configured roots read by both builders for a search.
+    anchors: usize,
+    /// Configured roots read by both builders as they were loaded (PATH-T029).
+    roots: usize,
 }
 
 impl Compared {
@@ -762,6 +768,8 @@ impl Compared {
             rejected: now.rejected - before.rejected,
             skipped: now.skipped - before.skipped,
             signers: now.signers - before.signers,
+            anchors: now.anchors - before.anchors,
+            roots: now.roots - before.roots,
         }
     }
 
@@ -770,6 +778,8 @@ impl Compared {
         self.rejected += other.rejected;
         self.skipped += other.skipped;
         self.signers += other.signers;
+        self.anchors += other.anchors;
+        self.roots += other.roots;
     }
 }
 
@@ -1449,14 +1459,17 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     let _ = writeln!(
         out,
         "\n## Path differential (PATH-T028)\n\n\
-         rssig's own path builder ran beside webpki on every search of every \
-         row, judged or not; any difference panics and fails the run.\n\n\
+         webpki ran beside rssig's own path builder, the one rssig uses, on \
+         every search of every row, judged or not; any difference panics and \
+         fails the run.\n\n\
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Signers compared | {} |",
-        total.accepted, total.rejected, total.skipped, total.signers
+         | Signers compared | {} |\n\
+         | Root sets compared | {} |\n\
+         | Roots compared as loaded | {} |",
+        total.accepted, total.rejected, total.skipped, total.signers, total.anchors, total.roots
     );
     let _ = writeln!(
         out,

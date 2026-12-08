@@ -742,9 +742,10 @@ mod tests {
         }
         assert!(own_failure(ErrorCode::InvalidSignature));
         assert!(own_failure(ErrorCode::MalformedCms));
-        // webpki's per-search limits end one signature's path search and are
-        // reported as its `certificate_chain_invalid`, which is set aside.
-        let search = crate::trust::webpki_error(webpki::Error::MaximumPathBuildCallsExceeded);
+        // The path builder's per-search limits end one signature's path
+        // search and are reported as its `certificate_chain_invalid`, which
+        // is set aside.
+        let search = crate::trust::PathError::MaximumPathBuildCallsExceeded.report();
         assert!(own_failure(search.code));
     }
 }

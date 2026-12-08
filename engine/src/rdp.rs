@@ -242,7 +242,7 @@ fn verify_trust(
         .tbs_certificate
         .get::<ExtendedKeyUsage>()
         .map_err(crate::compat_error)?;
-    // LIMIT-T007: each usage reserves a whole webpki search, so a failure no
+    // LIMIT-T007: each usage reserves a whole path search, so a failure no
     // other usage can change ends the search. Every usage after it would fail
     // the same way, naming only another `required_eku`, so the failure
     // `choose_usage_failure` ranks from the usages tried (the first, with
@@ -309,20 +309,22 @@ fn verify_trust(
     }))
 }
 
-/// Whether the usage tried can change the paths webpki builds, and so the
-/// result of `TrustStore::verify` (LIMIT-T007). webpki 0.103.16 judges the
-/// requested usage only in a certificate on a candidate path that carries an
-/// extKeyUsage (`KeyUsage::required_if_present`, in
-/// `check_issuer_independent_properties`), and a configured anchor carries
-/// none: webpki keeps only its name, key and name constraints
-/// (`TrustAnchor`). The signer's own list holds every usage tried, and has
-/// decoded as a SEQUENCE OF OBJECT IDENTIFIER, so webpki finds each of them
-/// in it. That leaves the embedded certificates other than the signer that
-/// can be on a path: webpki takes an intermediate only when its subject is
-/// the issuer of the path's head, so one is a candidate when its subject is
+/// Whether the usage tried can change the paths rssig's path builder builds,
+/// and so the result of `TrustStore::verify` (LIMIT-T007). The builder
+/// (`trust/rssig_path`) reads the requested usage in one place only: a
+/// certificate on a candidate path that carries an extKeyUsage must list it
+/// (`check_usage`, from `issuer_independent`; absent, any usage passes), and
+/// a configured anchor carries none: the builder keeps only its name, key
+/// and name constraints (`Anchor`, `anchors_hold_no_usage`). The signer's
+/// own list holds every usage tried, and has decoded as a SEQUENCE OF OBJECT
+/// IDENTIFIER, so the builder finds each of them in it. That leaves the
+/// embedded certificates other than the signer that can be on a path: the
+/// builder takes an intermediate only when its subject is the issuer of the
+/// path's head, octet for octet, so one is a candidate when its subject is
 /// the signer's issuer or another candidate's. Names are compared
-/// re-encoded, the same bytes webpki compares: `TrustStore::verify` hands it
-/// the re-encoded signer and certificates (`to_der`), which this rests on.
+/// re-encoded, the same bytes the builder compares: `TrustStore::verify`
+/// hands it the re-encoded signer and certificates (`to_der`), which this
+/// rests on.
 /// A timestamp authority's certificate beside them is one only if its subject
 /// is on that issuer chain, which it usually is not. While no
 /// candidate carries an extKeyUsage, every usage builds the same paths with
@@ -336,7 +338,7 @@ fn usage_steers_the_path(
     use ::der::{Encode, oid::AssociatedOid};
     use alloc::collections::{BTreeMap, BTreeSet};
     use x509_cert::ext::pkix::ExtendedKeyUsage;
-    // Names are compared re-encoded, as webpki sees them. Each
+    // Names are compared re-encoded, as the path builder sees them. Each
     // certificate is encoded and looked up once, so the work is linear in
     // the certificates, and the encoded names are charged as decoded bytes.
     // A name that does not re-encode counts as steering.
@@ -776,7 +778,7 @@ mod tests {
         ))
         .unwrap()
     }
-    /// Leave exactly one webpki search reservation in a fresh budget.
+    /// Leave exactly one path search reservation in a fresh budget.
     fn one_search_left() -> Budget<'static> {
         let budget = Budget::default();
         budget
@@ -817,8 +819,8 @@ mod tests {
     /// What `usage_steers_the_path` rests on, on the fixtures that exercise
     /// it: while only the signer carries an extKeyUsage, `TrustStore::verify`
     /// gives every usage the same result apart from the `required_eku` it
-    /// names, failing or verifying. A webpki update, or a path check that
-    /// reads the usage, that breaks this fails here.
+    /// names, failing or verifying. A change to rssig's path builder, or a
+    /// path check that reads the usage, that breaks this fails here.
     #[test]
     fn without_a_steering_certificate_every_usage_has_the_same_result() {
         use x509_cert::ext::pkix::ExtendedKeyUsage;
@@ -942,20 +944,15 @@ mod tests {
             .find(|c| c.tbs_certificate.subject.to_string() == "CN=SEC-09 rdp-expired-timestamped")
             .unwrap();
         assert!(!usage_steers_the_path(signer, &timestamped, &Budget::default()).unwrap());
-        // The argument is webpki 0.103.16's: an update must re-audit it.
-        let lock =
-            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock")).unwrap();
-        // Exactly one webpki is resolved, and it is that version.
-        let lines: Vec<_> = lock.lines().map(str::trim).collect();
-        let versions: Vec<_> = lines
-            .windows(2)
-            .filter(|w| w[0] == "name = \"rustls-webpki\"")
-            .map(|w| w[1])
-            .collect();
-        assert_eq!(versions, ["version = \"0.103.16\""]);
+        // The argument is rssig's path builder's: the usage is read in one
+        // place, and rssig's own path checks read none.
+        // It reads the builder's files, so it needs `std`; every build with
+        // `std` runs it.
+        #[cfg(feature = "std")]
+        crate::trust::usage_is_read_once();
         crate::trust::path_checks_hold_no_usage();
-        // webpki keeps no extension of a configured anchor, so a root's
-        // extKeyUsage cannot steer.
+        // The builder keeps no extension of a configured anchor but its name
+        // constraints, so a root's extKeyUsage cannot steer.
         crate::trust::anchors_hold_no_usage(&fixture("root.der"));
     }
     /// Only the signer's own KeyUsage and lifetime failures count as the

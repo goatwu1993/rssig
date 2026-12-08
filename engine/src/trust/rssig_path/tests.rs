@@ -287,7 +287,7 @@ impl Chain {
     }
 
     /// Run rssig's builder, with rssig's check giving `verdict(i)` for the
-    /// i-th candidate offered; and run webpki alike and compare the two
+    /// i-th candidate offered; and run webpki beside it and compare the two
     /// (the differential panics on a difference).
     fn run_with(&self, verdict: &dyn Fn(usize) -> Result<(), PathRejection>) -> Outcome {
         let signer = CertificateDer::from(self.signer.as_slice());
@@ -301,15 +301,18 @@ impl Chain {
             .iter()
             .map(|c| CertificateDer::from(c.clone()))
             .collect();
-        let webpki_signer = crate::trust::webpki_path::Webpki::signer(&signer);
-        differential::compare_signer::<Rssig, _>(&signer, &webpki_signer);
-        let ours = match Rssig::signer(&signer) {
+        // rssig's builder, as production runs it, with webpki compared
+        // beside it as the differential does (`TrustStore::verify`).
+        use crate::trust::webpki_path::Webpki;
+        let ours = Rssig::signer(&signer);
+        differential::compare_signer::<Webpki, _>(&signer, &ours);
+        let ours = match ours {
             Ok(ours) => ours,
             Err(error) => return Outcome::Signer(alloc::format!("{error:#}")),
         };
-        let webpki_anchors = crate::trust::webpki_path::Webpki::anchors(&roots);
-        differential::compare_anchors::<Rssig, _>(&roots, &webpki_anchors);
-        let anchors = match Rssig::anchors(&roots) {
+        let anchors = Rssig::anchors(&roots);
+        differential::compare_anchors::<Webpki, _>(&roots, &anchors);
+        let anchors = match anchors {
             Ok(anchors) => anchors,
             Err(error) => return Outcome::Anchors(alloc::format!("{error:#}")),
         };
@@ -321,28 +324,14 @@ impl Chain {
             budget: &budget,
             algorithms: crate::crypto::ALGORITHMS,
         };
-        // webpki, with its candidates recorded, then rssig's builder on the
-        // recording: they must agree.
         let recording = differential::Recording::new(&budget);
         let offered = Cell::new(0);
-        let webpki = crate::trust::webpki_path::Webpki::search(
-            &webpki_signer.unwrap(),
-            &webpki_anchors.unwrap(),
-            &request,
-            &|candidate| {
-                let at = offered.get();
-                offered.set(at + 1);
-                recording.record(candidate, verdict(at))
-            },
-        );
-        differential::compare_search::<Rssig>(&signer, &roots, &request, recording, &webpki);
-        // rssig's builder alone, as the outcome.
-        let offered = Cell::new(0);
-        let result = Rssig::search(&ours, &anchors, &request, &|_| {
+        let result = Rssig::search(&ours, &anchors, &request, &|candidate| {
             let at = offered.get();
             offered.set(at + 1);
-            verdict(at)
+            recording.checked(candidate, || verdict(at))
         });
+        differential::compare_search::<Webpki>(&signer, &roots, &request, recording, &result);
         match result {
             Ok(path) => Outcome::Accepted(
                 path.intermediates
@@ -699,7 +688,7 @@ fn an_unread_critical_extension_fails_a_certificate_but_not_an_anchor() {
     signer_changed(|leaf| *leaf = leaf.clone().with(critical.clone()))
         .signer_fails(PathError::UnsupportedCriticalExtension);
     // An id-ce extension it does not read (certificatePolicies, 2.5.29.32):
-    // PATH-T031 changes this after the switch.
+    // refused (PATH-006, as webpki 0.103.16 does) until PATH-T031 decides it.
     signer_changed(|leaf| {
         *leaf = leaf
             .clone()
@@ -1487,6 +1476,21 @@ fn directory_names_uris_and_other_forms_are_not_processed() {
     );
     Chain::new(&leaf, &[&ca], &root.clone().with(with_minimum))
         .fails(PathError::TrailingData(Structure::GeneralName));
+    // A subtree with a maximum alone fails alike (PATH-023).
+    let with_maximum = forge::extension(
+        &forge::id_ce(30),
+        true,
+        &forge::seq(&[tlv(
+            0xa0,
+            &forge::seq(&[forge::dns("example.com"), tlv(0x81, &[1])]),
+        )]),
+    );
+    Chain::new(&leaf, &[&ca], &root.clone().with(with_maximum))
+        .fails(PathError::TrailingData(Structure::GeneralName));
+    // An empty permitted or excluded list is no constraint (PATH-023,
+    // PATH-T033).
+    constrained(Some(&[]), None, &[forge::dns("example.org")]).accepts(&[0]);
+    constrained(None, Some(&[]), &[forge::dns("example.org")]).accepts(&[0]);
     constrained(Some(&[tlv(0x89, b"x")]), None, &[]).fails(PathError::BadDer);
     // Octets after the subtrees fail only once the names pass.
     let trailing = forge::extension(
@@ -1522,12 +1526,12 @@ fn an_issuers_constraints_apply_below_it_and_the_roots_to_all() {
 
 // Reports.
 
-/// Every failure reads, and is reported, as the webpki error it stands for.
-#[test]
-fn each_failure_is_reported_as_webpki_reports_its_error() {
+/// Each failure of the builder beside the webpki error it was matched
+/// against (PATH-T028).
+fn failures_and_webpki_errors() -> Vec<(PathError, webpki::Error)> {
     use webpki::Error as W;
     let at = |s| UnixTime::since_unix_epoch(Duration::from_secs(s));
-    let pairs: Vec<(PathError, W)> = vec![
+    vec![
         (PathError::BadDer, W::BadDer),
         (PathError::BadDerTime, W::BadDerTime),
         (PathError::CaUsedAsEndEntity, W::CaUsedAsEndEntity),
@@ -1661,7 +1665,14 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
             PathError::IntermediateExtensions,
             W::TrailingData(webpki::DerTypeId::RevokedCertEntry),
         ),
-    ];
+    ]
+}
+
+/// Every failure reads, and is reported, as the webpki error it stands for.
+#[test]
+fn each_failure_is_reported_as_webpki_reports_its_error() {
+    use webpki::Error as W;
+    let pairs = failures_and_webpki_errors();
     for structure in [
         (Structure::BitString, webpki::DerTypeId::BitString),
         (Structure::Bool, webpki::DerTypeId::Bool),
@@ -1727,4 +1738,347 @@ fn the_oid_decoding_of_a_report_is_webpkis() {
     assert_eq!(error::decoded_oid(&[0x00]), [0, 0]);
     // An arc left open at the end is dropped.
     assert_eq!(error::decoded_oid(&[0x2b, 0x81]), [1, 3]);
+}
+
+/// PATH-T029: each report rssig's builder gives, now that production uses
+/// it, pinned as `main` reported the same failure before the switch
+/// (`webpki_error` on the webpki error it stands for, `webpki_path.rs`'s
+/// `report` for the intermediate-extensions sentinel): the code, stage,
+/// message and details, written out, so that a change to the reports fails
+/// here even where webpki would change alike.
+#[test]
+fn each_report_keeps_the_text_main_gave_before_the_switch() {
+    let expected: [(&str, &str, &str, &str); 30] = [
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "BadDer",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "BadDerTime",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "CaUsedAsEndEntity",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "CertDistrusted",
+            r#"{}"#,
+        ),
+        (
+            "certificate_expired",
+            "certificate_chain",
+            "CertExpired { time: UnixTime(2), not_after: UnixTime(1) }",
+            r#"{"not_after":1,"validation_time":2}"#,
+        ),
+        (
+            "certificate_not_yet_valid",
+            "certificate_chain",
+            "CertNotValidYet { time: UnixTime(1), not_before: UnixTime(2) }",
+            r#"{"not_before":2,"validation_time":1}"#,
+        ),
+        ("certificate_revoked", "revocation", "CertRevoked", r#"{}"#),
+        (
+            "invalid_eku",
+            "certificate_chain",
+            "EmptyEkuExtension",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "EndEntityUsedAsCa",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "ExtensionValueInvalid",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "InvalidCertValidity",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "InvalidNetworkMaskConstraint",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "InvalidSignatureForPublicKey",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "MalformedDnsIdentifier",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "MalformedNameConstraint",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "MaximumNameConstraintComparisonsExceeded",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "MaximumPathBuildCallsExceeded",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "MaximumPathDepthExceeded",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "MaximumSignatureChecksExceeded",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "NameConstraintViolation",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "PathLenConstraintViolated",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "SignatureAlgorithmMismatch",
+            r#"{}"#,
+        ),
+        (
+            "untrusted_root",
+            "certificate_chain",
+            "UnknownIssuer",
+            r#"{}"#,
+        ),
+        (
+            "revocation_unknown",
+            "revocation",
+            "UnknownRevocationStatus",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "UnsupportedCertVersion",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "UnsupportedCriticalExtension",
+            r#"{}"#,
+        ),
+        (
+            "invalid_eku",
+            "certificate_chain",
+            "RequiredEkuNotFoundContext(RequiredEkuNotFoundContext { required: KeyPurposeId(1.3.6.1.5.5.7.3.3), present: [KeyPurposeId(1.3.6.1.5.5.7.3.1), KeyPurposeId(2.177.131075)] })",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "UnsupportedSignatureAlgorithmContext(UnsupportedSignatureAlgorithmContext { signature_algorithm_id: [1, 2], supported_algorithms: [0x06092a864886f70d01010b0500, 0x06092a864886f70d01010c0500, 0x06092a864886f70d01010d0500, 0x06082a8648ce3d040302, 0x06082a8648ce3d040303] })",
+            r#"{}"#,
+        ),
+        (
+            "certificate_chain_invalid",
+            "certificate_chain",
+            "UnsupportedSignatureAlgorithmForPublicKeyContext(UnsupportedSignatureAlgorithmForPublicKeyContext { signature_algorithm_id: [1], public_key_algorithm_id: [2] })",
+            r#"{}"#,
+        ),
+        (
+            "untrusted_root",
+            "certificate_chain",
+            "UnknownIssuer",
+            r#"{}"#,
+        ),
+    ];
+    let failures = failures_and_webpki_errors();
+    assert_eq!(failures.len(), expected.len());
+    let check = |error: &PathError, (code, stage, message, details): (&str, &str, &str, &str)| {
+        let report = serde_json::to_value(error.report()).unwrap();
+        assert_eq!(report["code"], code, "{error:?}");
+        assert_eq!(report["stage"], stage, "{error:?}");
+        assert_eq!(
+            report["message"],
+            alloc::format!("certificate chain validation failed: {message}"),
+            "{error:?}"
+        );
+        assert_eq!(
+            report["details"],
+            serde_json::from_str::<serde_json::Value>(details).unwrap(),
+            "{error:?}"
+        );
+    };
+    for ((error, _), row) in failures.iter().zip(expected) {
+        check(error, row);
+    }
+    for (structure, name) in [
+        (Structure::BitString, "BitString"),
+        (Structure::Bool, "Bool"),
+        (Structure::Certificate, "Certificate"),
+        (Structure::CertificateExtensions, "CertificateExtensions"),
+        (
+            Structure::CertificateTbsCertificate,
+            "CertificateTbsCertificate",
+        ),
+        (Structure::Extension, "Extension"),
+        (Structure::GeneralName, "GeneralName"),
+        (Structure::SignedData, "SignedData"),
+        (Structure::SubjectPublicKeyInfo, "SubjectPublicKeyInfo"),
+        (Structure::Time, "Time"),
+    ] {
+        check(
+            &PathError::TrailingData(structure),
+            (
+                "certificate_chain_invalid",
+                "certificate_chain",
+                &alloc::format!("TrailingData({name})"),
+                "{}",
+            ),
+        );
+    }
+}
+
+/// The requested usage is read in one place: `Search::usage`, set from the
+/// request, is handed to `issuer_independent` for each certificate on a
+/// path, which hands it to `check_usage`, which compares it with that
+/// certificate's extKeyUsage and names it in the failure. RDP's
+/// `usage_steers_the_path` (LIMIT-T007) rests on this: a path check that
+/// read the usage anywhere else, in any file under `rssig_path/` but its
+/// tests (declared for tests only, and no module brought in by `#[path]`),
+/// fails here.
+#[cfg(feature = "std")]
+pub(crate) fn usage_is_read_once() {
+    use alloc::{string::String, vec::Vec};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/trust/rssig_path");
+    let mut pending = vec![root.clone()];
+    let mut files: Vec<(String, String)> = Vec::new();
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") && name != "tests.rs" {
+                files.push((name, std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    files.sort();
+    // This file is skipped only because it is the tests, declared so; and
+    // no file of the builder is brought in from elsewhere by `#[path]`.
+    let declaration = ["#[cfg(test)]", "pub(super) mod tests;"];
+    let module: Vec<&str> = files
+        .iter()
+        .find(|(name, _)| name == "mod.rs")
+        .unwrap()
+        .1
+        .lines()
+        .map(str::trim_end)
+        .collect();
+    assert!(module.windows(2).any(|pair| pair == declaration));
+    assert_eq!(
+        module
+            .iter()
+            .filter(|line| line.trim_start().ends_with("mod tests;"))
+            .count(),
+        1
+    );
+    for (name, source) in &files {
+        assert!(!source.contains("#[path"), "{name}");
+    }
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    for known in [
+        "cert.rs",
+        "distrusted.rs",
+        "error.rs",
+        "mod.rs",
+        "names.rs",
+        "reader.rs",
+    ] {
+        assert!(names.contains(&known), "{known} not scanned: {names:?}");
+    }
+    for (name, source) in &files {
+        let expected: &[&str] = if name == "mod.rs" {
+            &[
+                "usage: request.usage,",
+                "usage: &'static [u8],",
+                "issuer_independent(head, self.time, role, sub_cas, self.usage)?;",
+                "usage: &[u8],",
+                "|value| check_usage(value, usage),",
+                "usage: &[u8],",
+                "if purpose == usage {",
+                "required: usage.to_vec(),",
+            ]
+        } else {
+            &[]
+        };
+        assert_eq!(usage_lines(source), expected, "{name}");
+    }
+    // The detector: a word `usage` in code counts, a longer name or a
+    // comment does not.
+    assert_eq!(
+        usage_lines(
+            "let x = usage;\nlet y = check_usage;\n// usage\nf(a, usage) // b\n\
+             let c = (\"see https://x\", self.usage);\n\
+             https://x/y {}\", usage)\n"
+        ),
+        [
+            "let x = usage;",
+            "f(a, usage)",
+            "let c = (\"see https://x\", self.usage);",
+            "https://x/y {}\", usage)"
+        ]
+    );
+}
+
+/// The code lines of `source` (comments cut) that name `usage` as a word.
+#[cfg(feature = "std")]
+fn usage_lines(source: &str) -> Vec<String> {
+    source
+        .lines()
+        .map(|line| crate::trust::boundary_tests::code_of(line).trim())
+        .filter(|code| {
+            code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|word| word == "usage")
+        })
+        .map(String::from)
+        .collect()
 }
