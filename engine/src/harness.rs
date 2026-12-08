@@ -59,7 +59,15 @@ pub fn verify_chain(
     now: u64,
     revocation: bool,
 ) -> Result<TrustReport, VerificationError> {
-    verify_chain_for(store, leaf, intermediates, usage.oid(), now, revocation)
+    verify_chain_for(
+        store,
+        leaf,
+        intermediates,
+        usage.oid(),
+        now,
+        revocation,
+        &crate::trust::PolicyInputs::RSSIG,
+    )
 }
 
 /// The usage [`verify_chain_without_signer_usage`] asks the trust step for:
@@ -84,7 +92,182 @@ pub fn verify_chain_without_signer_usage(
     now: u64,
     revocation: bool,
 ) -> Result<TrustReport, VerificationError> {
-    verify_chain_for(store, leaf, intermediates, NO_SIGNER_USAGE, now, revocation)
+    verify_chain_for(
+        store,
+        leaf,
+        intermediates,
+        NO_SIGNER_USAGE,
+        now,
+        revocation,
+        &crate::trust::PolicyInputs::RSSIG,
+    )
+}
+
+/// The policy inputs of RFC 5280 section 6.1.1 (c), (e), (f) and (g), which
+/// rssig fixes (PATH-027) and only this harness sets: for NIST PKITS, whose
+/// tests set them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PolicyInputs {
+    /// user-initial-policy-set, as dotted OIDs (`2.16.840.1.101.3.2.1.48.1`);
+    /// `None` is any-policy.
+    pub initial_policy_set: Option<Vec<alloc::string::String>>,
+    /// initial-explicit-policy.
+    pub explicit_policy: bool,
+    /// initial-policy-mapping-inhibit.
+    pub policy_mapping_inhibit: bool,
+    /// initial-any-policy-inhibit.
+    pub any_policy_inhibit: bool,
+}
+
+/// An OID's content octets from its dotted form; `None` for one that is not
+/// two or more arcs, the first 0 to 2 and the second below 40 unless the
+/// first is 2, or whose first two arcs together pass `u64`.
+fn encoded_oid(dotted: &str) -> Option<Vec<u8>> {
+    // Each arc decimal digits only, no sign and no leading zero.
+    let arc = |text: &str| {
+        let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        let shortest = text == "0" || !text.starts_with('0');
+        (digits && shortest)
+            .then(|| text.parse::<u64>().ok())
+            .flatten()
+    };
+    let arcs: Vec<u64> = dotted.split('.').map(arc).collect::<Option<_>>()?;
+    let [first, second, ..] = arcs[..] else {
+        return None;
+    };
+    if first > 2 || (first < 2 && second >= 40) {
+        return None;
+    }
+    let leading = first.checked_mul(40)?.checked_add(second)?;
+    let mut encoded = Vec::new();
+    for arc in core::iter::once(leading).chain(arcs[2..].iter().copied()) {
+        let start = encoded.len();
+        let mut rest = arc;
+        loop {
+            encoded.insert(
+                start,
+                (rest & 0x7f) as u8 | if encoded.len() > start { 0x80 } else { 0 },
+            );
+            rest >>= 7;
+            if rest == 0 {
+                break;
+            }
+        }
+    }
+    Some(encoded)
+}
+
+/// Testing only (PATH-T039): [`verify_chain_without_signer_usage`] with the
+/// policy inputs `inputs` in place of rssig's own. An OID of the initial set
+/// that does not parse is the harness's own `invalid_arguments`.
+pub fn verify_chain_without_signer_usage_with_policy_inputs(
+    store: &TrustStore,
+    leaf: &[u8],
+    intermediates: &[&[u8]],
+    now: u64,
+    revocation: bool,
+    inputs: &PolicyInputs,
+) -> Result<TrustReport, VerificationError> {
+    let set = inputs
+        .initial_policy_set
+        .as_ref()
+        .map(|set| {
+            set.iter()
+                .map(|dotted| {
+                    encoded_oid(dotted).ok_or_else(|| {
+                        VerificationError::new(
+                            ErrorCode::InvalidArguments,
+                            Stage::Input,
+                            alloc::format!("not an OID: {dotted}"),
+                        )
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+    let slices: Option<Vec<&[u8]>> = set
+        .as_ref()
+        .map(|set| set.iter().map(Vec::as_slice).collect());
+    let policy = crate::trust::PolicyInputs {
+        initial_policy_set: slices.as_deref(),
+        explicit_policy: inputs.explicit_policy,
+        policy_mapping_inhibit: inputs.policy_mapping_inhibit,
+        any_policy_inhibit: inputs.any_policy_inhibit,
+    };
+    verify_chain_for(
+        store,
+        leaf,
+        intermediates,
+        NO_SIGNER_USAGE,
+        now,
+        revocation,
+        &policy,
+    )
+}
+
+/// One certificate's policy extensions, the extnValue octets of each, for
+/// [`process_policies`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PolicyExtensions<'a> {
+    /// Whether the certificate's subject and issuer are the same name.
+    pub self_issued: bool,
+    pub certificate_policies: Option<&'a [u8]>,
+    pub policy_mappings: Option<&'a [u8]>,
+    pub policy_constraints: Option<&'a [u8]>,
+    pub inhibit_any_policy: Option<&'a [u8]>,
+}
+
+/// What [`process_policies`] found: Ok, or the failure's name; and the
+/// nodes the policy tree created and the steps it took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyTreeOutcome {
+    pub result: Result<(), alloc::string::String>,
+    pub nodes: usize,
+    pub visits: usize,
+}
+
+/// The policy tree's caps (PATH-029): at most this many nodes per tree, and
+/// this many steps for the trees of one search together (one tree here).
+pub const POLICY_TREE_CAPS: (usize, usize) = (
+    crate::trust::policy::MAX_POLICY_NODES,
+    crate::trust::policy::MAX_POLICY_VISITS,
+);
+
+/// Testing only (PATH-T039): rssig's policy processing (PATH-027) on a path
+/// given as its certificates' policy extensions, the certificate the anchor
+/// issued first, with `inputs`; an OID of the initial set that does not
+/// parse is left out. For the `policy_tree` fuzz target.
+pub fn process_policies(path: &[PolicyExtensions<'_>], inputs: &PolicyInputs) -> PolicyTreeOutcome {
+    let set: Option<Vec<Vec<u8>>> = inputs.initial_policy_set.as_ref().map(|set| {
+        set.iter()
+            .filter_map(|dotted| encoded_oid(dotted))
+            .collect()
+    });
+    let slices: Option<Vec<&[u8]>> = set
+        .as_ref()
+        .map(|set| set.iter().map(Vec::as_slice).collect());
+    let policy = crate::trust::PolicyInputs {
+        initial_policy_set: slices.as_deref(),
+        explicit_policy: inputs.explicit_policy,
+        policy_mapping_inhibit: inputs.policy_mapping_inhibit,
+        any_policy_inhibit: inputs.any_policy_inhibit,
+    };
+    let certs: Vec<crate::trust::policy::PolicyCert<'_>> = path
+        .iter()
+        .map(|cert| crate::trust::policy::PolicyCert {
+            self_issued: cert.self_issued,
+            policies: cert.certificate_policies,
+            mappings: cert.policy_mappings,
+            constraints: cert.policy_constraints,
+            inhibit_any_policy: cert.inhibit_any_policy,
+        })
+        .collect();
+    let (result, nodes, visits) = crate::trust::policy::process_counted(&certs, &policy);
+    PolicyTreeOutcome {
+        result: result.map_err(|failure| alloc::format!("{failure:?}")),
+        nodes,
+        visits,
+    }
 }
 
 fn verify_chain_for(
@@ -94,6 +277,7 @@ fn verify_chain_for(
     eku: &'static [u8],
     now: u64,
     revocation: bool,
+    policy: &crate::trust::PolicyInputs<'_>,
 ) -> Result<TrustReport, VerificationError> {
     let decode = |der: &[u8]| {
         Certificate::from_der(der).map_err(|e| {
@@ -110,7 +294,7 @@ fn verify_chain_for(
         .map(|der| decode(der))
         .collect::<Result<Vec<_>, _>>()?;
     store
-        .verify(
+        .verify_with_policy(
             crate::trust::ChainRequest {
                 leaf: &leaf,
                 certificates: &certificates,
@@ -123,6 +307,7 @@ fn verify_chain_for(
                 critical_tsa_eku: false,
             },
             &Budget::default(),
+            policy,
         )
         // An untyped failure is tagged as the Authenticode verifier tags its
         // trust step (`verify/authenticode.rs`), so the code matches a
@@ -165,7 +350,7 @@ pub enum Signatures {
 /// `candidates` as the untrusted issuers in order, `roots` as the configured
 /// roots in order, at `now`, for `usage`. rssig's check is not run: the i-th
 /// candidate either builder offers is answered by `verdicts[i % len]`: `0`
-/// passes it, and `1` to `8` (or any other value, modulo 9) reject it, each
+/// passes it, and `1` to `9` (or any other value, modulo 10) reject it, each
 /// with another of rssig's rejections, so that their ranking is exercised;
 /// every candidate passes when `verdicts` is empty. The three that carry a
 /// certificate (`6` to `8`) take the first given certificate x509-cert
@@ -313,6 +498,37 @@ pub fn compare_paths_input(
 
 #[cfg(test)]
 mod tests {
+    /// The initial set's OIDs as the PKITS harness writes them, and the
+    /// ones that are not OIDs, refused rather than read as another.
+    #[test]
+    fn a_dotted_oid_is_encoded_or_refused() {
+        assert_eq!(
+            super::encoded_oid("2.16.840.1.101.3.2.1.48.1"),
+            Some(alloc::vec![
+                0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x02, 0x01, 0x30, 0x01
+            ])
+        );
+        assert_eq!(
+            super::encoded_oid("1.2.128"),
+            Some(alloc::vec![0x2a, 0x81, 0x00])
+        );
+        assert_eq!(super::encoded_oid("0.0"), Some(alloc::vec![0x00]));
+        for refused in [
+            "2.18446744073709551615",
+            "3.1",
+            "1.40",
+            "1",
+            "1.a",
+            "",
+            "1.+2",
+            "1.02",
+            "1.2.",
+            "1.2.99999999999999999999",
+        ] {
+            assert_eq!(super::encoded_oid(refused), None, "{refused}");
+        }
+    }
+
     use super::*;
     use alloc::vec;
 

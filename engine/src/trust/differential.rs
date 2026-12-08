@@ -16,6 +16,21 @@
 //! builder was then judged under limits the second run does not share. A
 //! refusal earlier in the same verification does not skip a later search.
 //!
+//! Where rssig departs from webpki on purpose, the two builders differ by
+//! design, and the differential predicts webpki instead of requiring it to
+//! agree with rssig: the prediction is rssig's builder with each departure
+//! undone (`rssig_path::Undeparted`), which reads a certificate as webpki
+//! 0.103.16 does and otherwise agrees with it exactly, and webpki must do
+//! exactly that, or the differential panics. The one departure (PATH-027) is
+//! a critical policy extension, which rssig's check processes and webpki
+//! rejects as `UnsupportedCriticalExtension` while reading the certificate,
+//! wherever it is: a signer with one does not read, and a candidate with one
+//! is refused, ranked 130, before its name is compared. Which certificates
+//! depart is `rssig_path::departs`; a later departure (PATH-T032 to PATH-T037,
+//! PATH-T040, PATH-T041) adds its own reading there (`cert::Reading`) and
+//! plugs into the same prediction. A search that reads no departing
+//! certificate is compared with rssig's builder's own result, as before.
+//!
 //! Compared, and counted in [`counts`]: each configured root as it is loaded
 //! (`TrustStore::add_roots`, `TrustStore::from_system_roots`), the signer's
 //! reading (Ok or the error text), the anchors' reading, and every search:
@@ -51,6 +66,22 @@ pub struct Counts {
     /// Searches not compared because the caller's budget refused a charge
     /// during rssig's builder's.
     pub skipped: usize,
+    /// Searches that read a candidate on which the builders differ by design
+    /// (PATH-027), where webpki searched exactly as rssig's builder does
+    /// with its departures undone. A signer that departs has no search to
+    /// compare (its reading is compared, in `signers`), so it is not
+    /// counted here but in `departed_signers`. Not counted as accepted or
+    /// rejected.
+    pub departed: usize,
+    /// Of `departed`, the searches in which rssig's builder accepted a path:
+    /// what a harness's gate on an accepted search compared counts
+    /// (PATH-T028).
+    pub departed_accepted: usize,
+    /// Searches whose signer departs (PATH-027): webpki read it as predicted
+    /// (`signers` counts that reading), and there is no search to compare.
+    pub departed_signers: usize,
+    /// Of `departed_signers`, those whose search rssig's builder accepted.
+    pub departed_signers_accepted: usize,
 }
 
 /// What one comparison compared, besides the readings, which every one
@@ -66,6 +97,8 @@ pub enum Compared {
     Rejected,
     /// The caller's budget refused a charge during rssig's builder's search.
     Skipped,
+    /// A certificate departed (PATH-027), and webpki did as predicted.
+    Departed,
 }
 
 #[cfg(feature = "std")]
@@ -77,6 +110,10 @@ impl Counts {
         accepted: 0,
         rejected: 0,
         skipped: 0,
+        departed: 0,
+        departed_accepted: 0,
+        departed_signers: 0,
+        departed_signers_accepted: 0,
     };
 }
 
@@ -113,6 +150,10 @@ static ANCHORS: AtomicUsize = AtomicUsize::new(0);
 static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 static REJECTED: AtomicUsize = AtomicUsize::new(0);
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+static DEPARTED: AtomicUsize = AtomicUsize::new(0);
+static DEPARTED_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
+static DEPARTED_SIGNERS: AtomicUsize = AtomicUsize::new(0);
+static DEPARTED_SIGNERS_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 
 /// The comparisons made so far in this process.
 pub fn counts() -> Counts {
@@ -123,6 +164,10 @@ pub fn counts() -> Counts {
         accepted: ACCEPTED.load(Ordering::Relaxed),
         rejected: REJECTED.load(Ordering::Relaxed),
         skipped: SKIPPED.load(Ordering::Relaxed),
+        departed: DEPARTED.load(Ordering::Relaxed),
+        departed_accepted: DEPARTED_ACCEPTED.load(Ordering::Relaxed),
+        departed_signers: DEPARTED_SIGNERS.load(Ordering::Relaxed),
+        departed_signers_accepted: DEPARTED_SIGNERS_ACCEPTED.load(Ordering::Relaxed),
     }
 }
 
@@ -133,15 +178,35 @@ const DIFFERENCE: &str = "PATH-T028 path differential: webpki differs from rssig
 /// The authoritative builder, as each message names it.
 const FIRST: &str = "rssig's builder";
 
+/// The prediction of webpki where a certificate departs, as each message
+/// names it.
+const PREDICTED: &str = "rssig's builder with its departures undone (PATH-027)";
+
+/// Whether webpki is predicted to read `der` otherwise than rssig's builder:
+/// a certificate with a critical policy extension (PATH-027).
+fn departs(der: &[u8]) -> bool {
+    super::rssig_path::departs(der)
+}
+
 /// Panic unless `B` reads the signer as rssig's builder did (`first`): both
 /// succeed, or both fail with the same error text.
 pub(super) fn compare_signer<B: PathBuilder, T>(
     der: &CertificateDer<'_>,
     first: &anyhow::Result<T>,
 ) {
-    compare_reading("signer", first, &B::signer(der), || {
-        der_summary(der.as_ref())
-    });
+    let summary = || der_summary(der.as_ref());
+    if departs(der.as_ref()) {
+        // PATH-027: webpki cannot read a signer with a critical policy
+        // extension; it must refuse it as predicted.
+        compare_reading(
+            "signer, which departs",
+            &super::rssig_path::Undeparted::signer(der),
+            &B::signer(der),
+            summary,
+        );
+    } else {
+        compare_reading("signer", first, &B::signer(der), summary);
+    }
     count(&SIGNERS, |c| &mut c.signers);
 }
 
@@ -336,6 +401,27 @@ pub(super) fn compare_search<B: PathBuilder>(
         count(&SKIPPED, |c| &mut c.skipped);
         return Compared::Skipped;
     }
+    if departs(signer.as_ref())
+        || request
+            .candidates
+            .iter()
+            .any(|candidate| departs(candidate.as_ref()))
+    {
+        if compare_departed::<B>(signer, roots, request, recording) {
+            count(&DEPARTED, |c| &mut c.departed);
+            if first.is_ok() {
+                count(&DEPARTED_ACCEPTED, |c| &mut c.departed_accepted);
+            }
+        } else {
+            count(&DEPARTED_SIGNERS, |c| &mut c.departed_signers);
+            if first.is_ok() {
+                count(&DEPARTED_SIGNERS_ACCEPTED, |c| {
+                    &mut c.departed_signers_accepted
+                });
+            }
+        }
+        return Compared::Departed;
+    }
     // What rssig's builder charged itself: everything charged since the
     // search began, but rssig's check's own.
     let first_charges = Charges::of(request.budget)
@@ -413,58 +499,7 @@ pub(super) fn compare_search<B: PathBuilder>(
     );
     // The result first, so a difference in it is named before the work
     // charged for it.
-    let compared = match (first, &second) {
-        (Ok(first), Ok(second)) => {
-            assert!(
-                first.intermediates == second.intermediates
-                    && first.anchor_roots == second.anchor_roots,
-                "{DIFFERENCE}: it accepts {}, {FIRST} accepts {} ({})",
-                accepted(second),
-                accepted(first),
-                context()
-            );
-            Compared::Accepted
-        }
-        (Err(first), Err(second)) => {
-            assert!(
-                first.decisive == second.decisive,
-                "{DIFFERENCE}: its decisive failure is {:?}, {FIRST}'s is {:?} ({})",
-                second.decisive,
-                first.decisive,
-                context()
-            );
-            assert!(
-                first.rejections == second.rejections,
-                "{DIFFERENCE}: its rejections are {:?}, {FIRST}'s are {:?} ({})",
-                second.rejections,
-                first.rejections,
-                context()
-            );
-            let report = |failure: &SearchFailure| {
-                serde_json::to_value(&failure.report).expect("a report serializes")
-            };
-            assert!(
-                report(first) == report(second),
-                "{DIFFERENCE}: its report is {}, {FIRST}'s is {} ({})",
-                report(second),
-                report(first),
-                context()
-            );
-            Compared::Rejected
-        }
-        (Ok(first), Err(second)) => panic!(
-            "{DIFFERENCE}: it fails ({}), {FIRST} accepts {} ({})",
-            second.report.message,
-            accepted(first),
-            context()
-        ),
-        (Err(first), Ok(second)) => panic!(
-            "{DIFFERENCE}: it accepts {}, {FIRST} fails ({}) ({})",
-            accepted(second),
-            first.report.message,
-            context()
-        ),
-    };
+    let compared = compare_results(FIRST, first, &second, &context);
     let second_charges = Charges::of(&budget);
     assert!(
         second_charges == first_charges,
@@ -484,9 +519,214 @@ pub(super) fn compare_search<B: PathBuilder>(
     compared
 }
 
+/// The departure (PATH-027): `B` must do exactly what rssig's builder does
+/// with its departures undone. A signer that departs reads in neither
+/// (`compare_signer` compared that), so there is no search. Otherwise the
+/// prediction searches first and `B` must offer its candidates in its
+/// order: each candidate rssig's builder offered gets the verdict rssig's
+/// check gave it, and one it never offered (its search ended first) passes,
+/// for both alike. Their results and the work each charged itself, on
+/// budgets of their own, must be equal.
+///
+/// Whether a search was compared: not for a signer that departs.
+fn compare_departed<B: PathBuilder>(
+    signer: &CertificateDer<'_>,
+    roots: &[CertificateDer<'static>],
+    request: &PathRequest<'_>,
+    recording: Recording<'_>,
+) -> bool {
+    use super::rssig_path::Undeparted;
+    if departs(signer.as_ref()) {
+        return false;
+    }
+    let context = || {
+        format!(
+            "signer {}, {} candidate(s), departing: {}, {} root(s), time {}, usage {}",
+            der_summary(signer.as_ref()),
+            request.candidates.len(),
+            request
+                .candidates
+                .iter()
+                .filter(|c| departs(c.as_ref()))
+                .map(|c| der_summary(c.as_ref()))
+                .collect::<Vec<_>>()
+                .join(", "),
+            roots.len(),
+            request.time,
+            crate::domain::hex(request.usage),
+        )
+    };
+    let offered = recording.offered.into_inner();
+    let oracle = |candidate: &CandidatePath<'_>| {
+        offered
+            .iter()
+            .find(|o| same_candidate(candidate, &o.intermediates, &o.anchor_roots))
+            .map_or(Ok(()), |o| o.verdict.clone())
+    };
+    let shadow = |budget| PathRequest {
+        candidates: request.candidates,
+        time: request.time,
+        usage: request.usage,
+        budget,
+        algorithms: request.algorithms,
+    };
+    let reading = |what| format!("{DIFFERENCE}: {what} reads differently ({})", context());
+    let predicted_budget = Budget::unlimited();
+    let predicted_offers = RefCell::new(Vec::new());
+    let predicted = Undeparted::search(
+        &Undeparted::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
+        &Undeparted::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+        &shadow(&predicted_budget),
+        &|candidate| {
+            predicted_offers.borrow_mut().push((
+                candidate
+                    .intermediates
+                    .iter()
+                    .map(|der| der.as_ref().to_vec())
+                    .collect::<Vec<_>>(),
+                candidate.anchor_roots.clone(),
+            ));
+            oracle(candidate)
+        },
+    );
+    let predicted_offers = predicted_offers.into_inner();
+    let budget = Budget::unlimited();
+    let next = Cell::new(0usize);
+    let second = B::search(
+        &B::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
+        &B::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+        &shadow(&budget),
+        &|candidate| {
+            let at = next.get();
+            next.set(at + 1);
+            let Some((intermediates, anchor_roots)) = predicted_offers.get(at) else {
+                panic!(
+                    "{DIFFERENCE}: it offers candidate {at}, where {PREDICTED} offers only {} \
+                     ({})",
+                    predicted_offers.len(),
+                    context()
+                );
+            };
+            assert!(
+                same_candidate(candidate, intermediates, anchor_roots),
+                "{DIFFERENCE}: candidate {at} is {}, {PREDICTED}'s is {} ({})",
+                describe(
+                    &candidate
+                        .intermediates
+                        .iter()
+                        .map(|der| der.as_ref().to_vec())
+                        .collect::<Vec<_>>(),
+                    &candidate.anchor_roots
+                ),
+                describe(intermediates, anchor_roots),
+                context()
+            );
+            oracle(candidate)
+        },
+    );
+    assert!(
+        next.get() == predicted_offers.len(),
+        "{DIFFERENCE}: it offers {} candidate(s), {PREDICTED} {} ({})",
+        next.get(),
+        predicted_offers.len(),
+        context()
+    );
+    compare_results(PREDICTED, &predicted, &second, &context);
+    let (predicted, second) = (Charges::of(&predicted_budget), Charges::of(&budget));
+    assert!(
+        second == predicted,
+        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {PREDICTED} {} \
+         and {} ({})",
+        second.signatures,
+        second.hashed,
+        predicted.signatures,
+        predicted.hashed,
+        context()
+    );
+    true
+}
+
+/// Whether `candidate` is the path of `intermediates` to `anchor_roots`.
+fn same_candidate(
+    candidate: &CandidatePath<'_>,
+    intermediates: &[Vec<u8>],
+    anchor_roots: &[usize],
+) -> bool {
+    candidate.intermediates.len() == intermediates.len()
+        && candidate
+            .intermediates
+            .iter()
+            .zip(intermediates)
+            .all(|(der, other)| der.as_ref() == other.as_slice())
+        && candidate.anchor_roots == anchor_roots
+}
+
+/// Panic unless `second`, the second builder's result, is `first`, the
+/// result of `name` (rssig's builder, or its prediction of webpki): the same
+/// accepted path, or the same decisive failure, rejections and report.
+fn compare_results(
+    name: &str,
+    first: &Result<AcceptedPath, Box<SearchFailure>>,
+    second: &Result<AcceptedPath, Box<SearchFailure>>,
+    context: &dyn Fn() -> String,
+) -> Compared {
+    match (first, second) {
+        (Ok(first), Ok(second)) => {
+            assert!(
+                first.intermediates == second.intermediates
+                    && first.anchor_roots == second.anchor_roots,
+                "{DIFFERENCE}: it accepts {}, {name} accepts {} ({})",
+                accepted(second),
+                accepted(first),
+                context()
+            );
+            Compared::Accepted
+        }
+        (Err(first), Err(second)) => {
+            assert!(
+                first.decisive == second.decisive,
+                "{DIFFERENCE}: its decisive failure is {:?}, {name}'s is {:?} ({})",
+                second.decisive,
+                first.decisive,
+                context()
+            );
+            assert!(
+                first.rejections == second.rejections,
+                "{DIFFERENCE}: its rejections are {:?}, {name}'s are {:?} ({})",
+                second.rejections,
+                first.rejections,
+                context()
+            );
+            let report = |failure: &SearchFailure| {
+                serde_json::to_value(&failure.report).expect("a report serializes")
+            };
+            assert!(
+                report(first) == report(second),
+                "{DIFFERENCE}: its report is {}, {name}'s is {} ({})",
+                report(second),
+                report(first),
+                context()
+            );
+            Compared::Rejected
+        }
+        (Ok(first), Err(second)) => panic!(
+            "{DIFFERENCE}: it fails ({}), {name} accepts {} ({})",
+            second.report.message,
+            accepted(first),
+            context()
+        ),
+        (Err(first), Ok(second)) => panic!(
+            "{DIFFERENCE}: it accepts {}, {name} fails ({}) ({})",
+            accepted(second),
+            first.report.message,
+            context()
+        ),
+    }
+}
+
 #[cfg(feature = "chain-harness")]
 /// The rejection a verdict code stands for in [`compare_raw`]: `0` passes;
-/// `1` to `8` are each one of rssig's rejections; other values cycle. The
+/// `1` to `9` are each one of rssig's rejections; other values cycle. The
 /// three that carry a certificate (`6` to `8`) take `certificate`, the
 /// first input certificate x509-cert decodes, for its validity only (the
 /// failure such a rejection ranks as reads it); with none they are
@@ -494,13 +734,17 @@ pub(super) fn compare_search<B: PathBuilder>(
 fn verdict(code: u8, certificate: Option<&x509_cert::Certificate>) -> Result<(), PathRejection> {
     let at = 1_700_000_000 + u64::from(code) * 25_000_000;
     let certificate = || certificate.map(|c| Box::new(c.clone()));
-    match code % 9 {
+    match code % 10 {
         0 => Ok(()),
         1 => Err(PathRejection::Unreadable),
         2 => Err(PathRejection::AnchorWithoutRoot),
         3 => Err(PathRejection::LacksCertSign),
         4 => Err(PathRejection::Revoked),
         5 => Err(PathRejection::RevocationUnknown),
+        9 => Err(PathRejection::Policy(
+            super::policy::PolicyFailure::NoValidPolicy,
+            None,
+        )),
         code => Err(match (code, certificate()) {
             (_, None) => PathRejection::Unreadable,
             (6, Some(certificate)) => PathRejection::ExtensionDefect(

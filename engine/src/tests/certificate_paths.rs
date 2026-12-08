@@ -1294,7 +1294,7 @@ fn generate(out: &mut Files) {
     let mut named = leaf.clone();
     dns(&mut named, "app.allowed.invalid");
     sign(&mut named, &ca_key);
-    write_pe(out, "good-path-root-name", &named, &[ca]);
+    write_pe(out, "good-path-root-name", &named, &[ca.clone()]);
     use ::der::EncodePem;
     let pem = [
         root_deny.to_pem(::der::pem::LineEnding::LF).unwrap(),
@@ -1302,6 +1302,307 @@ fn generate(out: &mut Files) {
     ]
     .concat();
     put(out, "path-roots-alternative.pem", pem);
+    policy_fixtures(out, &ca, &leaf, &root_key, &ca_key);
+}
+
+/// anyPolicy, 2.5.29.32.0 (RFC 5280 section 4.2.1.4).
+pub(super) const ANY_POLICY: &str = "2.5.29.32.0";
+/// The policies the PATH-T039 fixtures assert: OIDs nothing registers.
+const POLICY_1: &str = "1.2.3.4.1";
+const POLICY_2: &str = "1.2.3.4.2";
+
+/// An OID from its dotted form, each arc in its shortest base-128 form.
+/// Not through const-oid, which encodes an arc of 128 as `80 00`, a form
+/// DER forbids.
+fn policy_oid(value: &str) -> Vec<u8> {
+    let arcs: Vec<u64> = value.split('.').map(|arc| arc.parse().unwrap()).collect();
+    let mut encoded = Vec::new();
+    for arc in core::iter::once(arcs[0] * 40 + arcs[1]).chain(arcs[2..].iter().copied()) {
+        let mut octets = vec![(arc & 0x7f) as u8];
+        let mut rest = arc >> 7;
+        while rest > 0 {
+            octets.push(0x80 | (rest & 0x7f) as u8);
+            rest >>= 7;
+        }
+        octets.reverse();
+        encoded.extend(octets);
+    }
+    oid(&encoded)
+}
+
+/// certificatePolicies (RFC 5280 section 4.2.1.4): each policy, with a CPS
+/// pointer qualifier (an IA5String) when one is given.
+pub(super) fn certificate_policies(policies: &[(&str, Option<&str>)]) -> Vec<u8> {
+    seq(&policies
+        .iter()
+        .map(|(policy, cps)| match cps {
+            Some(cps) => seq(&[
+                policy_oid(policy),
+                seq(&[seq(&[
+                    policy_oid("1.3.6.1.5.5.7.2.1"),
+                    tlv(0x16, cps.as_bytes()),
+                ])]),
+            ]),
+            None => seq(&[policy_oid(policy)]),
+        })
+        .collect::<Vec<_>>())
+}
+
+/// certificatePolicies with one policy whose qualifier is not a
+/// PolicyQualifierInfo: an INTEGER where the SEQUENCE belongs.
+pub(super) fn certificate_policies_bad_qualifier(policy: &str) -> Vec<u8> {
+    seq(&[seq(&[policy_oid(policy), seq(&[tlv(2, &[1])])])])
+}
+
+/// policyMappings (RFC 5280 section 4.2.1.5), (issuerDomainPolicy,
+/// subjectDomainPolicy) pairs in order.
+fn policy_mappings(pairs: &[(&str, &str)]) -> Vec<u8> {
+    seq(&pairs
+        .iter()
+        .map(|(issuer, subject)| seq(&[policy_oid(issuer), policy_oid(subject)]))
+        .collect::<Vec<_>>())
+}
+
+/// policyConstraints (RFC 5280 section 4.2.1.11) with requireExplicitPolicy
+/// only.
+fn require_explicit_policy(skip: u8) -> Vec<u8> {
+    seq(&[tlv(0x80, &[skip])])
+}
+
+/// PATH-T039: the PATH-T001 path (leaf, issuer, root) with policy
+/// extensions in the issuer and certificatePolicies in the leaf. Each pair
+/// differs in one extension of one certificate.
+fn policy_fixtures(
+    out: &mut Files,
+    ca: &Certificate,
+    leaf: &Certificate,
+    root_key: &SigningKey,
+    ca_key: &SigningKey,
+) {
+    const PC: &str = "2.5.29.36";
+    const PM: &str = "2.5.29.33";
+    const CP: &str = "2.5.29.32";
+    const IAP: &str = "2.5.29.54";
+    // The many mappings that grow the tree to the node cap: the issuer maps
+    // POLICY_1 to `n` policies and the leaf asserts anyPolicy, so the tree
+    // holds the root, POLICY_1 and one node for each (PATH-029).
+    let fanned = |n: u32| -> Vec<(String, String)> {
+        (1..=n)
+            .map(|i| (POLICY_1.to_string(), format!("1.2.3.5.{i}")))
+            .collect()
+    };
+    type Edit = Vec<(&'static str, bool, Vec<u8>)>;
+    let p1 = || certificate_policies(&[(POLICY_1, None)]);
+    let cases: Vec<(&str, bool, Edit, Option<Vec<u8>>)> = vec![
+        // requireExplicitPolicy 0 in the issuer: the leaf must keep a policy.
+        (
+            "require-explicit",
+            false,
+            vec![(CP, false, p1()), (PC, false, require_explicit_policy(0))],
+            None,
+        ),
+        (
+            "require-explicit-leaf-policy",
+            true,
+            vec![(CP, false, p1()), (PC, false, require_explicit_policy(0))],
+            Some(p1()),
+        ),
+        (
+            "require-explicit-critical",
+            false,
+            vec![(CP, true, p1()), (PC, true, require_explicit_policy(0))],
+            None,
+        ),
+        (
+            "require-explicit-critical-leaf-policy",
+            true,
+            vec![(CP, true, p1()), (PC, true, require_explicit_policy(0))],
+            Some(p1()),
+        ),
+        (
+            "require-explicit-critical-other-policy",
+            false,
+            vec![(CP, true, p1()), (PC, true, require_explicit_policy(0))],
+            Some(certificate_policies(&[(POLICY_2, None)])),
+        ),
+        // POLICY_1 maps to POLICY_2: the leaf must assert POLICY_2.
+        (
+            "mapping-critical",
+            true,
+            vec![
+                (CP, true, p1()),
+                (PM, true, policy_mappings(&[(POLICY_1, POLICY_2)])),
+                (PC, true, require_explicit_policy(0)),
+            ],
+            Some(certificate_policies(&[(POLICY_2, None)])),
+        ),
+        (
+            "mapping-critical-unmapped",
+            false,
+            vec![
+                (CP, true, p1()),
+                (PM, true, policy_mappings(&[(POLICY_1, POLICY_2)])),
+                (PC, true, require_explicit_policy(0)),
+            ],
+            Some(p1()),
+        ),
+        // anyPolicy may not be mapped (RFC 5280 section 6.1.4 (a)).
+        (
+            "mapping-critical-any-policy",
+            false,
+            vec![
+                (CP, true, p1()),
+                (PM, true, policy_mappings(&[(ANY_POLICY, POLICY_2)])),
+                (PC, true, require_explicit_policy(0)),
+            ],
+            Some(certificate_policies(&[(POLICY_2, None)])),
+        ),
+        // inhibitAnyPolicy 0: the leaf's anyPolicy no longer matches.
+        (
+            "inhibit-any-critical",
+            true,
+            vec![
+                (CP, true, certificate_policies(&[(ANY_POLICY, None)])),
+                (IAP, true, tlv(2, &[0])),
+                (PC, true, require_explicit_policy(0)),
+            ],
+            Some(p1()),
+        ),
+        (
+            "inhibit-any-critical-leaf-any",
+            false,
+            vec![
+                (CP, true, certificate_policies(&[(ANY_POLICY, None)])),
+                (IAP, true, tlv(2, &[0])),
+                (PC, true, require_explicit_policy(0)),
+            ],
+            Some(certificate_policies(&[(ANY_POLICY, None)])),
+        ),
+        // A critical certificatePolicies alone, in the issuer and in the
+        // signer.
+        (
+            "critical-policies",
+            true,
+            vec![(
+                CP,
+                true,
+                certificate_policies(&[(POLICY_1, Some("https://cps.invalid/repository.htm"))]),
+            )],
+            None,
+        ),
+        // A noncritical certificatePolicies that does not decode, and one
+        // whose qualifier does not.
+        (
+            "malformed-policies",
+            false,
+            vec![(CP, false, MALFORMED_VALUE.to_vec())],
+            None,
+        ),
+        (
+            "bad-qualifier",
+            false,
+            vec![(CP, false, certificate_policies_bad_qualifier(POLICY_1))],
+            None,
+        ),
+        // An empty policyConstraints, critical (PATH-028).
+        (
+            "empty-policy-constraints",
+            false,
+            vec![(CP, true, p1()), (PC, true, seq(&[]))],
+            None,
+        ),
+        // A critical certificatePolicies, then a basicConstraints with an
+        // octet after its SEQUENCE: rssig's builder reads past the first and fails on the
+        // second (BadDer), webpki fails on the first (the path
+        // differential's departure, predicted; found by fuzzing).
+        (
+            "critical-then-malformed-bc",
+            false,
+            vec![
+                (
+                    CP,
+                    true,
+                    certificate_policies(&[(POLICY_1, Some("https://cps.invalid/repository.htm"))]),
+                ),
+                ("2.5.29.19", true, vec![0x30, 0x00, 0x05, 0x00]),
+            ],
+            None,
+        ),
+    ];
+    for (label, good, edits, leaf_policies) in cases {
+        let mut issuer = ca.clone();
+        for (oid, critical, value) in edits {
+            extension(&mut issuer, oid, critical, Some(value));
+        }
+        sign(&mut issuer, root_key);
+        let mut signer = leaf.clone();
+        if let Some(policies) = leaf_policies {
+            extension(&mut signer, CP, false, Some(policies));
+            sign(&mut signer, ca_key);
+        }
+        let verdict = if good { "good" } else { "bad" };
+        // Each certificate alone too: seeds for the chain fuzz targets.
+        write_cert(out, &format!("policy-{label}-ca"), &issuer);
+        if signer != *leaf {
+            write_cert(out, &format!("policy-{label}-leaf"), &signer);
+        }
+        write_pe(
+            out,
+            &format!("{verdict}-path-policy-{label}"),
+            &signer,
+            &[issuer],
+        );
+    }
+    // The signer's own certificatePolicies, critical, and malformed.
+    for (label, good, value) in [
+        (
+            "leaf-critical-policies",
+            true,
+            certificate_policies(&[(POLICY_1, Some("https://cps.invalid/repository.htm"))]),
+        ),
+        ("leaf-malformed-policies", false, MALFORMED_VALUE.to_vec()),
+    ] {
+        let mut signer = leaf.clone();
+        extension(&mut signer, CP, good, Some(value));
+        sign(&mut signer, ca_key);
+        let verdict = if good { "good" } else { "bad" };
+        write_cert(out, &format!("policy-{label}"), &signer);
+        write_pe(
+            out,
+            &format!("{verdict}-path-policy-{label}"),
+            &signer,
+            core::slice::from_ref(ca),
+        );
+    }
+    // PATH-029: the node cap, met and exceeded by one.
+    for (label, good, n) in [("node-cap", true, 998), ("node-cap-exceeded", false, 999)] {
+        let mut issuer = ca.clone();
+        let pairs = fanned(n);
+        let pairs: Vec<(&str, &str)> = pairs
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        extension(&mut issuer, CP, false, Some(p1()));
+        extension(&mut issuer, PM, false, Some(policy_mappings(&pairs)));
+        sign(&mut issuer, root_key);
+        let mut signer = leaf.clone();
+        extension(
+            &mut signer,
+            CP,
+            false,
+            Some(certificate_policies(&[(ANY_POLICY, None)])),
+        );
+        sign(&mut signer, ca_key);
+        let verdict = if good { "good" } else { "bad" };
+        write_cert(out, &format!("policy-{label}-ca"), &issuer);
+        write_cert(out, &format!("policy-{label}-leaf"), &signer);
+        write_pe(
+            out,
+            &format!("{verdict}-path-policy-{label}"),
+            &signer,
+            &[issuer],
+        );
+    }
 }
 #[test]
 #[ignore = "explicit fixture maintenance; review binaries and update manifest"]

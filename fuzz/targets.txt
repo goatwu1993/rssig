@@ -19,6 +19,7 @@ trust_loading der crl pem
 verify_chain der
 compare_paths der
 compare_crls crl
+policy_tree
 verify_retrieval exe crl der
 
 check_url

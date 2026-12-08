@@ -35,6 +35,20 @@ tracking"); a release renames that section to its version.
   admits and rejects exactly what webpki 0.103.16 did, with the same reports,
   and webpki is an optional dependency of `rssig-engine` that only test-only
   features enable (CRL-T093).
+- Certificate policies are processed by RFC 5280 section 6.1 on every
+  certificate path, with anyPolicy as the initial policy set and no explicit
+  policy, policy-mapping inhibition or anyPolicy inhibition required
+  ([PATH-027](docs/path.md#path-027-certificate-policies-are-processed-by-rfc-5280-section-61-with-fixed-inputs)).
+  rssig now accepts a path whose certificates mark certificatePolicies,
+  policyMappings, policyConstraints or inhibitAnyPolicy critical (such as a
+  timestamp chain through Microsoft Time-Stamp PCA 2010), and rejects, with
+  `certificate_chain_invalid` at `certificate_chain`, a path whose policy
+  constraints leave no valid policy where one is required
+  (`details.reason` `no_valid_policy`, critical or not), that maps anyPolicy
+  (`any_policy_mapped`), whose policy tree would exceed 1,000 nodes or
+  take its search past 100,000 policy steps (`policy_tree_limit`), or whose policy extension or
+  qualifier does not decode, or whose policyConstraints is empty
+  (`malformed_extension`; PATH-028, PATH-029, PATH-030).
 
 ## 0.2.0 — 2026-12-03
 

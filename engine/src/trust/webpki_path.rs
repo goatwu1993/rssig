@@ -219,6 +219,7 @@ fn ranked(rejection: &PathRejection) -> webpki::Error {
         },
         PathRejection::Revoked => webpki::Error::CertRevoked,
         PathRejection::RevocationUnknown => webpki::Error::UnknownRevocationStatus,
+        PathRejection::Policy(..) => POLICY_REJECTED,
     }
 }
 
@@ -254,7 +255,7 @@ fn failure(error: webpki::Error, rejections: Vec<PathRejection>) -> SearchFailur
 /// webpki to raise it itself, a release build reports an unknown issuer,
 /// never a CRL error.
 fn report(error: webpki::Error) -> VerificationError {
-    if error == MALFORMED_INTERMEDIATE {
+    if error == MALFORMED_INTERMEDIATE || error == POLICY_REJECTED {
         webpki_error(webpki::Error::UnknownIssuer)
     } else {
         webpki_error(error)
@@ -270,6 +271,15 @@ fn report(error: webpki::Error) -> VerificationError {
 /// search is still reported as one, and above `BadDer` and `UnknownIssuer`.
 const MALFORMED_INTERMEDIATE: webpki::Error =
     webpki::Error::TrailingData(webpki::DerTypeId::RevokedCertEntry);
+
+/// The error a path rejected for its certificate policies (PATH-027 to
+/// PATH-029) is ranked as. webpki returns `IssuerNotCrlSigner` only while
+/// verifying a CRL's signature (`crl/types.rs`), and rssig gives it no CRL
+/// to verify, so it names only that rejection. webpki ranks it (200) below a
+/// CA used as an end entity or the reverse (210), with the constraint
+/// failures, and above every malformed or unsupported certificate (190 and
+/// below). Its report is an unknown issuer's, as `MALFORMED_INTERMEDIATE`'s.
+const POLICY_REJECTED: webpki::Error = webpki::Error::IssuerNotCrlSigner;
 
 /// Whether webpki stopped the path search at one of its own limits.
 fn search_limit(e: &webpki::Error) -> bool {

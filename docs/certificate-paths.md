@@ -80,13 +80,16 @@ interoperability evidence.
   has rssig's exclusive timeStamping check, and its critical check under
   `--require-critical-tsa-eku` (TSA-003).
 - The path builder checks non-anchor validity, certificate signatures, BasicConstraints,
-  path length and applicable name constraints. Its profile is not a general
-  certificate-policy tree processor: certificatePolicies/policyMappings and
-  Windows trust lists are not supported. rssig itself rejects a path
-  certificate that marks critical any extension outside the six it processes
-  (PATH-006), a policy extension included, whichever extensions the builder
-  keeps; the builder also rejects such an intermediate first, while it builds
-  the path, as webpki 0.103.16 does.
+  path length and applicable name constraints. rssig's check processes
+  certificate policies (certificatePolicies, policyMappings,
+  policyConstraints, inhibitAnyPolicy) by RFC 5280 section 6.1 with fixed
+  inputs (PATH-027); Windows trust lists are not supported. rssig itself
+  rejects a path certificate that marks critical any extension outside the
+  ten it processes (PATH-006), whichever extensions the builder keeps; the
+  builder also rejects such an intermediate first, while it builds the path,
+  as webpki 0.103.16 does. The builder lets a critical policy extension
+  through, which webpki does not: the path differential predicts webpki's
+  result there instead of requiring agreement.
 - DNS constraints operate on DNS SANs; a publisher CN is not interpreted as a
   DNS identity, and rssig does not perform TLS hostname verification. The new
   fixtures isolate DNS constraints at intermediates and anchors. The builder

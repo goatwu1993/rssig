@@ -35,7 +35,7 @@ use super::path::{
 use crate::crypto::BudgetedAlgorithm;
 use alloc::{boxed::Box, collections::BTreeMap, vec::Vec};
 use anyhow::Result;
-use cert::{Anchor, Cert, Remembered};
+use cert::{Anchor, Cert, Reading, Remembered};
 use core::time::Duration;
 pub(crate) use error::PathError;
 use error::{RequiredEkuNotFoundContext, Structure};
@@ -113,45 +113,100 @@ impl PathBuilder for Rssig {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        let algorithms: Vec<_> = request
-            .algorithms
-            .iter()
-            .map(|algorithm| BudgetedAlgorithm {
-                algorithm: *algorithm,
-                budget: request.budget,
-            })
-            .collect();
-        let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
-            .iter()
-            .map(|a| a as &dyn SignatureVerificationAlgorithm)
-            .collect();
-        let mut search = Search {
-            anchors,
-            candidates: request.candidates,
-            time: request.time,
-            usage: request.usage,
-            algorithms: &algorithms,
-            check,
-            rejections: Vec::new(),
-            limits: Limits::default(),
-            groups: BTreeMap::new(),
-        };
-        let mut path = Path {
-            signer,
-            issuers: Vec::new(),
-        };
-        match search.extend(&mut path, 0) {
-            Ok(anchor) => Ok(AcceptedPath {
-                intermediates: path
-                    .issuers
-                    .iter()
-                    .map(|cert| CertificateDer::from(cert.der).into_owned())
-                    .collect(),
-                anchor_roots: search.anchor_roots(anchor),
-            }),
-            Err(Flow::Stop(error) | Flow::Next(error)) => {
-                Err(Box::new(failure(error, search.rejections)))
-            }
+        search(Reading::Rssig, signer, anchors, request, check)
+    }
+}
+
+/// Test-only: rssig's builder with every departure from webpki 0.103.16
+/// undone (`Reading::Webpki`): the path differential's prediction of what
+/// webpki does (`differential.rs`). It reads roots as rssig's builder does,
+/// since no departure touches an anchor.
+#[cfg(feature = "path-differential")]
+pub(crate) struct Undeparted;
+
+#[cfg(feature = "path-differential")]
+impl PathBuilder for Undeparted {
+    type Signer<'a> = Cert<'a>;
+    type Anchors<'a> = Vec<Anchor<'a>>;
+
+    const SEARCH_WORK: usize = MAX_PATH_BUILD_CALLS;
+
+    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
+        Cert::read_as(der.as_ref(), Reading::Webpki)
+            .map_err(|e| anyhow::anyhow!("invalid signer certificate: {e:?}"))
+    }
+
+    fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {
+        Rssig::anchors(roots)
+    }
+
+    fn search(
+        signer: &Self::Signer<'_>,
+        anchors: &Self::Anchors<'_>,
+        request: &PathRequest<'_>,
+        check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
+    ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
+        search(Reading::Webpki, signer, anchors, request, check)
+    }
+}
+
+/// Whether `der` reads otherwise as rssig's builder reads it than with its
+/// departures undone: a certificate on which the builders differ by design
+/// (the path differential's departure). That is not only one rssig reads and
+/// webpki does not: one with a critical policy extension and, after it, an
+/// extension rssig refuses fails in both, with another error in each.
+#[cfg(any(feature = "path-differential", feature = "revocation-crosscheck"))]
+pub(crate) fn departs(der: &[u8]) -> bool {
+    Cert::read(der).map(|_| ()) != Cert::read_as(der, Reading::Webpki).map(|_| ())
+}
+
+/// One search, reading candidates as `reading` does.
+fn search(
+    reading: Reading,
+    signer: &Cert<'_>,
+    anchors: &[Anchor<'_>],
+    request: &PathRequest<'_>,
+    check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
+) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
+    let algorithms: Vec<_> = request
+        .algorithms
+        .iter()
+        .map(|algorithm| BudgetedAlgorithm {
+            algorithm: *algorithm,
+            budget: request.budget,
+        })
+        .collect();
+    let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
+        .iter()
+        .map(|a| a as &dyn SignatureVerificationAlgorithm)
+        .collect();
+    let mut search = Search {
+        reading,
+        anchors,
+        candidates: request.candidates,
+        time: request.time,
+        usage: request.usage,
+        algorithms: &algorithms,
+        check,
+        rejections: Vec::new(),
+        limits: Limits::default(),
+        groups: BTreeMap::new(),
+    };
+    let mut path = Path {
+        signer,
+        issuers: Vec::new(),
+    };
+    match search.extend(&mut path, 0) {
+        Ok(anchor) => Ok(AcceptedPath {
+            intermediates: path
+                .issuers
+                .iter()
+                .map(|cert| CertificateDer::from(cert.der).into_owned())
+                .collect(),
+            anchor_roots: search.anchor_roots(anchor),
+        }),
+        Err(Flow::Stop(error) | Flow::Next(error)) => {
+            Err(Box::new(failure(error, search.rejections)))
         }
     }
 }
@@ -244,6 +299,8 @@ enum Role {
 }
 
 struct Search<'s, 'p> {
+    /// How each candidate issuer is read.
+    reading: Reading,
     anchors: &'s [Anchor<'p>],
     candidates: &'p [CertificateDer<'static>],
     time: u64,
@@ -339,7 +396,7 @@ impl<'p> Search<'_, 'p> {
         der: &'p [u8],
         sub_cas: usize,
     ) -> Result<usize, Flow> {
-        let issuer = Cert::read(der)?;
+        let issuer = Cert::read_as(der, self.reading)?;
         if issuer.subject != path.head().issuer {
             return Err(Flow::Next(PathError::UnknownIssuer));
         }
@@ -635,6 +692,7 @@ fn ranked(rejection: &PathRejection) -> PathError {
         },
         PathRejection::Revoked => PathError::CertRevoked,
         PathRejection::RevocationUnknown => PathError::UnknownRevocationStatus,
+        PathRejection::Policy(..) => PathError::PolicyRejected,
     }
 }
 

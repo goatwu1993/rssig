@@ -50066,6 +50066,956 @@
           ]
         }
       }
+    },
+    {
+      "id": "path-027-bad-require-explicit",
+      "input": "bad-path-policy-require-explicit.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "no_valid_policy"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-require-explicit-leaf-policy",
+      "input": "good-path-policy-require-explicit-leaf-policy.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-bad-require-explicit-critical",
+      "input": "bad-path-policy-require-explicit-critical.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "no_valid_policy"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-require-explicit-critical-leaf-policy",
+      "input": "good-path-policy-require-explicit-critical-leaf-policy.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-bad-require-explicit-critical-other-policy",
+      "input": "bad-path-policy-require-explicit-critical-other-policy.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "no_valid_policy"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-mapping-critical",
+      "input": "good-path-policy-mapping-critical.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-bad-mapping-critical-unmapped",
+      "input": "bad-path-policy-mapping-critical-unmapped.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "no_valid_policy"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-bad-mapping-critical-any-policy",
+      "input": "bad-path-policy-mapping-critical-any-policy.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "any_policy_mapped",
+                  "extension": "2.5.29.33"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-inhibit-any-critical",
+      "input": "good-path-policy-inhibit-any-critical.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-bad-inhibit-any-critical-leaf-any",
+      "input": "bad-path-policy-inhibit-any-critical-leaf-any.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "no_valid_policy"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-ca-critical-policies",
+      "input": "good-path-policy-critical-policies.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-leaf-critical-policies",
+      "input": "good-path-policy-leaf-critical-policies.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-tsa-ca-critical-cps",
+      "input": "time-tsa-ca-critical-policies-cps.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-028-bad-ca-malformed-policies",
+      "input": "bad-path-policy-malformed-policies.exe",
+      "decision": "PATH-028",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.32"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-028-bad-ca-bad-qualifier",
+      "input": "bad-path-policy-bad-qualifier.exe",
+      "decision": "PATH-028",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.32"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-028-bad-leaf-malformed-policies",
+      "input": "bad-path-policy-leaf-malformed-policies.exe",
+      "decision": "PATH-028",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.32"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-028-bad-tsa-ca-critical-malformed",
+      "input": "time-tsa-ca-critical-policies-malformed.exe",
+      "decision": "PATH-028",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.32"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-028-bad-tsa-ca-critical-bad-qualifier",
+      "input": "time-tsa-ca-critical-policies-bad-qualifier.exe",
+      "decision": "PATH-028",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.32"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-029-good-node-cap",
+      "input": "good-path-policy-node-cap.exe",
+      "decision": "PATH-029",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-029-bad-node-cap-exceeded",
+      "input": "bad-path-policy-node-cap-exceeded.exe",
+      "decision": "PATH-029",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "policy_tree_limit"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-030-bad-mapping-any-policy-names-the-certificate",
+      "input": "bad-path-policy-mapping-critical-any-policy.exe",
+      "decision": "PATH-030",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "message": "certificate policies: a policyMappings maps anyPolicy",
+                "details": {
+                  "reason": "any_policy_mapped",
+                  "extension": "2.5.29.33",
+                  "certificate_sha256": "43a51195979d461612731fd20e33862f0de5b602c3554f98509b580dc1c490c8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-030-bad-require-explicit-message",
+      "input": "bad-path-policy-require-explicit.exe",
+      "decision": "PATH-030",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "message": "certificate policies: the path's policy constraints leave no valid policy where one is required",
+                "details": {
+                  "reason": "no_valid_policy"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-030-bad-node-cap-exceeded-message",
+      "input": "bad-path-policy-node-cap-exceeded.exe",
+      "decision": "PATH-030",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "message": "certificate policies: the policy tree exceeds 1000 nodes or its search's 100000 steps",
+                "details": {
+                  "reason": "policy_tree_limit"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-ca-critical-policies-then-malformed-bc",
+      "input": "bad-path-policy-critical-then-malformed-bc.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "BadDer"
+        }
+      }
+    },
+    {
+      "id": "path-028-bad-ca-empty-policy-constraints",
+      "input": "bad-path-policy-empty-policy-constraints.exe",
+      "decision": "PATH-028",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.36"
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   ]
 }

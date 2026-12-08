@@ -1,7 +1,7 @@
 # PATH-T039 fix: Decide whether rssig processes certificate policy extensions
 
-Task detail for **PATH-T039** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From PATH-T038, the NIST PKITS run
+Record of **PATH-T039**, finished in PR #175, which also finished
+PATH-T031 (PATH-027 to PATH-030). From PATH-T038, the NIST PKITS run
 ([PKITS harness](../pkits.md#what-pkits-expects-of-rssig)).
 
 rssig builds no policy tree (RFC 5280 section 6.1.5 (g)) and takes no policy

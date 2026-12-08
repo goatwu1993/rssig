@@ -47,8 +47,8 @@ between the builders is never triaged.
   procedure has one item. The conditional results (below) were written from
   the PDF. Three procedures differ from what the references list. The PDF
   gives only the default settings for 4.10.13, where BoringSSL adds items 2
-  and 3, which the table keeps (4.10.13 is judged only as a path rssig must
-  reject, below), and for 4.8.15, where Bouncy Castle adds a second item,
+  and 3, which the table keeps (judged with their inputs, below), and for
+  4.8.15, where Bouncy Castle adds a second item,
   which the table does not. For 4.8.20 the PDF says "using the default
   settings" and only recommends initial-explicit-policy, where BoringSSL sets
   it and an initial policy set: the table follows the PDF.
@@ -109,10 +109,17 @@ anyExtendedKeyUsage, so a certificate with an extended key usage would have
 to list it; PKITS has none.
 
 Also not asked: a signature, CMS, a timestamp, a file format, the OS root
-store, CRL retrieval, a signing time (so no lifetime-signing rule), or any
-input to policy processing: rssig has no initial-policy-set,
-initial-explicit-policy, initial-policy-mapping-inhibit or
-initial-inhibit-any-policy.
+store, CRL retrieval, or a signing time (so no lifetime-signing rule).
+
+**Policy inputs.** rssig fixes the four inputs of policy processing
+(initial-policy-set, initial-explicit-policy, initial-policy-mapping-inhibit
+and initial-inhibit-any-policy; PATH-027), and nothing public takes others.
+An item that sets them (34 rows) is asked, in both trust layers, through
+`harness::verify_chain_without_signer_usage_with_policy_inputs`, the same
+trust step with those inputs, test-only like the rest of the harness; PKITS's
+`NIST-test-policy-N` is 2.16.840.1.101.3.2.1.48.N. Those rows are judged
+against PKITS's results but counted apart, as a reading of a run rssig itself
+never makes.
 
 **Validation time:** 2026-12-03T00:00:00Z for every test, the day of the
 first triage. PKITS is written to be run at the current time: its ordinary
@@ -124,36 +131,25 @@ every test fails.
 ## What PKITS expects of rssig
 
 PKITS makes some results depend on what the application can process. rssig
-processes no certificate policy extension, no name constraint of the
-directoryName, rfc822Name or uniformResourceIdentifier form, no delta CRL,
+processes certificate policies (PATH-027, since PATH-T039), but no name
+constraint of the directoryName, rfc822Name or uniformResourceIdentifier form, no delta CRL,
 no distribution point named other than by a URI, and no reason-partitioned,
 indirect, role-only (standing alone) or attribute certificate CRL. The result
 that applies to it is the one PKITS gives an application without each of
-those (`CAPABILITIES` in `pkits/src/main.rs`; the table writes both results,
-`<with>|<without>:<capability>`), or, where neither PKITS nor a requirement
-it tests settles one (4.15.2 to 4.15.10), this harness's own reading:
+those and with policy processing (`CAPABILITIES` in `pkits/src/main.rs`; the
+table writes both results, `<with>|<without>:<capability>`), or, where neither
+PKITS nor a requirement it tests settles one (4.15.2 to 4.15.10), this
+harness's own reading:
 
-- **Certificate policies (4.8).** "All of the tests in this section should
-  validate successfully if the explicit-policy-indicator is not set during
-  path validation", and for 4.8.4, 4.8.5, 4.8.7, 4.8.8, 4.8.9 and 4.8.12: "If
-  the application can not process the policyConstraints extension, then the
-  path should validate successfully." An application without policy
-  processing never sets the indicator unless initial-explicit-policy is
-  given, so every row of 4.8 that does not set that input is valid for rssig,
-  whatever initial policy set it names (an input that feeds only the policy
-  tree, which rssig does not build). For 4.8.19 the PDF also lets an
+- **Certificate policies (4.8 to 4.12).** rssig processes policies, so each
+  row's result is PKITS's for an application that does: 4.8.4, 4.8.5, 4.8.7,
+  4.8.8, 4.8.9 and 4.8.12, whose requireExplicitPolicy leaves no valid policy,
+  are invalid ("If the application can not process the policyConstraints
+  extension, then the path should validate successfully" no longer applies),
+  and every row of 4.9 to 4.12 has its own result, not the rejection of a
+  critical extension rssig does not process. For 4.8.19 the PDF also lets an
   application reject the path, whose user notice is over 200 characters;
-  rssig accepts it.
-- **Policy sections (4.9 to 4.12).** PKITS states no result for an application
-  that processes no policy extension, but a requirement settles one. Every
-  path of these sections carries a critical policyConstraints, policyMappings
-  or inhibitAnyPolicy, and an application must reject a certificate with a
-  critical extension it does not process (RFC 5280 section 4.2; PKITS 4.16.2
-  tests the same requirement). So every row is invalid for rssig, for that
-  reason, whatever the inputs of its item: an acceptance fails the run. A
-  requirement PKITS tests settles these results, so they count with PKITS's,
-  not as the harness's own reading (`NO_RESULT_WITHOUT` in
-  `pkits/src/main.rs`).
+  rssig accepts it (PATH-028 does not check the length).
 - **Name constraints (4.13).** "If a certificate includes a nameConstraints
   extension that includes a permitted or excluded subtree for a name form for
   which the application can not process name constraints, and a name of that
@@ -197,14 +193,13 @@ triage changes.
 
 ## How a test is judged
 
-- **Judged against PKITS's results** (233 rows): every row that applies to
-  rssig, PKITS gives a result for, and sets no input that could change its
-  result (rssig takes none); and every row of 4.9 to 4.12, whatever its
-  inputs.
+- **Judged against PKITS's results** (206 rows): every row that applies to
+  rssig, PKITS gives a result for, and sets no input.
 - **Judged against this harness's own reading** (9 rows): 4.15.2 to 4.15.10,
   counted apart.
-- **Not judged: an input rssig does not take** (7 rows): the items of
-  section 4.8 that set initial-explicit-policy.
+- **Judged with the inputs the test sets** (34 rows): the items of 4.8, 4.10
+  and 4.12 that set a policy input, asked through the test-only entry that
+  takes it and judged against PKITS's results, counted apart.
 
 A row that is not judged still runs through all three layers under the path
 differential: the builders must agree on its certificates whatever the
@@ -239,7 +234,7 @@ for three rules, is named with its stage:
 | `key-usage` | An issuer's keyUsage lacks keyCertSign | `invalid_key_usage:certificate_chain` |
 | `name-constraints` | A name is outside the permitted subtrees or inside an excluded one | `certificate_chain_invalid:NameConstraintViolation` |
 | `unknown-critical-extension` | A critical extension that is not processed | `certificate_chain_invalid:unknown_critical_extension` (the signer), `certificate_chain_invalid:UnsupportedCriticalExtension` (an issuer) |
-| `policy` | Certificate policy processing | none: rssig does none |
+| `policy` | Certificate policy processing leaves no valid policy, or maps anyPolicy | `certificate_chain_invalid:no_valid_policy`, `certificate_chain_invalid:any_policy_mapped` (PATH-027) |
 | `revoked` | A CRL that covers the certificate lists it | `certificate_revoked` |
 | `no-crl` | No CRL of the certificate's issuer is given | `revocation_unknown` |
 | `crl-unprocessable` | For rssig, in 4.14: the status cannot be determined because a distribution point or CRL form it needs is one rssig does not process | only the rejections of a capability the row lacks (`CAPABILITY_REJECTIONS` in `pkits/src/main.rs`), per capability: `crl-distribution-point-names`: `revocation_unknown`, `invalid_crl:issuing_distribution_point`, `invalid_crl:distribution_point_scope`; `reason-partitioned-crls`: `invalid_crl:revocation_reasons_partitioning`; `indirect-crls`: `invalid_crl:indirect_crl`, `revocation_unknown`; `role-only-crls`: `invalid_crl:issuing_distribution_point`; `attribute-certificate-crls`: `invalid_crl:malformed_extensions` |
@@ -274,80 +269,102 @@ after a search and none was compared, or when a search was skipped. Whether
 a trust step searched is read from its rejection, not from the
 differential's counts: only a file that does not load or decode, a check of
 the signer alone, and a signer neither builder reads come before the search (an extension defect is taken for the signer's); and
-a signer the differential compared must be followed by a compared search.
+a signer the differential compared must be followed by a compared search. A
+search that reads a certificate with a critical policy extension, which
+webpki rejects by design, is compared with the differential's prediction
+(PATH-027, [testing](testing.md#path-differential)) and counts as compared.
 
 ## Triage of 2026-12-08
 
 Corpus: pyca/cryptography `aaa284de8f1aba0dc35a2ba6e1807946b0e41413`
-`PKITS_data`, every file with its pinned digest. rssig at main `7b4f12b` with
-this harness. (The triage of 2026-12-03 judged every row against PKITS's
-result for an application that processes policies, delta CRLs, every name
-form and every distribution point and CRL form, which is not rssig: it
-counted four fail-open rows that PKITS's text allows, and fail-closed rows of
-4.13 and 4.14 that it requires.)
+`PKITS_data`, every file with its pinned digest. rssig with PATH-T039's
+policy processing (PATH-027), on main `9d28064`, with this harness. (The
+triage of 2026-12-03 judged every row against PKITS's result for an
+application that processes policies, delta CRLs, every name form and every
+distribution point and CRL form, which is not rssig: it counted four
+fail-open rows that PKITS's text allows, and fail-closed rows of 4.13 and
+4.14 that it requires. The run before PATH-T039 judged 233 rows against
+PKITS's results, as an application without policy processing: 195 agreed,
+103 of them only because rssig lacked a capability, 52 of those in 4.9 to
+4.12; none was fail-open, 23 failed closed and 15 were rejected for another
+reason.)
 
 | | Tests |
 | --- | ---: |
 | Rows of the table | 249 |
-| Judged for rssig against PKITS's results | 233 |
-| rssig agrees with PKITS | 195 |
-| of them, only because rssig lacks a capability | 103 |
+| Judged for rssig against PKITS's results | 206 |
+| rssig agrees with PKITS | 159 |
+| of them, only because rssig lacks a capability | 46 |
 | rssig fail-open | 0 |
 | rssig fail-closed | 23 |
-| rssig rejects for another reason than PKITS names | 15 |
+| rssig rejects for another reason than PKITS names | 24 |
 | Judged against this harness's own reading, not PKITS's | 9 |
 | of them: agree, fail-open, fail-closed, other reason | 6, 0, 2, 1 |
 | Not judged: applies only with a capability rssig lacks | 0 |
-| Not judged: an input rssig does not take | 7 |
+| Judged with the inputs the test sets, through the test-only entry | 34 |
+| of them: agree, fail-open, fail-closed, other reason | 32, 0, 1, 1 |
 | The two builders differ | 0 |
 | Panics | 0 |
 | Not read by the harness | 0 |
 
-| Section | Tests | Judged | Agree | Fail-open | Fail-closed | Other reason | Own reading | Not judged |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4.1 Signature verification | 6 | 6 | 2 | 0 | 2 | 2 | 0 | 0 |
-| 4.2 Validity periods | 8 | 8 | 7 | 0 | 1 | 0 | 0 | 0 |
-| 4.3 Verifying name chaining | 11 | 11 | 5 | 0 | 6 | 0 | 0 | 0 |
-| 4.4 Basic certificate revocation tests | 21 | 21 | 18 | 0 | 1 | 2 | 0 | 0 |
-| 4.5 Verifying paths with self-issued certificates | 8 | 8 | 0 | 0 | 4 | 4 | 0 | 0 |
-| 4.6 Verifying basic constraints | 17 | 17 | 10 | 0 | 4 | 3 | 0 | 0 |
-| 4.7 Key usage | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| 4.8 Certificate policies | 35 | 28 | 23 | 0 | 5 | 0 | 0 | 7 |
-| 4.9 Require explicit policy | 8 | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
-| 4.10 Policy mappings | 23 | 23 | 23 | 0 | 0 | 0 | 0 | 0 |
-| 4.11 Inhibit policy mapping | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
-| 4.12 Inhibit any policy | 11 | 11 | 10 | 0 | 0 | 1 | 0 | 0 |
-| 4.13 Name constraints | 38 | 38 | 37 | 0 | 0 | 1 | 0 | 0 |
-| 4.14 Distribution points | 35 | 35 | 33 | 0 | 0 | 2 | 0 | 0 |
-| 4.15 Delta-CRLs | 10 | 1 | 1 | 0 | 0 | 0 | 9 | 0 |
-| 4.16 Private certificate extensions | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
-| Total | 249 | 233 | 195 | 0 | 23 | 15 | 9 | 7 |
+| Section | Tests | Judged | Agree | Fail-open | Fail-closed | Other reason | Own reading | With inputs | Not judged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4.1 Signature verification | 6 | 6 | 2 | 0 | 2 | 2 | 0 | 0 | 0 |
+| 4.2 Validity periods | 8 | 8 | 7 | 0 | 1 | 0 | 0 | 0 | 0 |
+| 4.3 Verifying name chaining | 11 | 11 | 5 | 0 | 6 | 0 | 0 | 0 | 0 |
+| 4.4 Basic certificate revocation tests | 21 | 21 | 18 | 0 | 1 | 2 | 0 | 0 | 0 |
+| 4.5 Verifying paths with self-issued certificates | 8 | 8 | 0 | 0 | 4 | 4 | 0 | 0 | 0 |
+| 4.6 Verifying basic constraints | 17 | 17 | 10 | 0 | 4 | 3 | 0 | 0 | 0 |
+| 4.7 Key usage | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 4.8 Certificate policies | 35 | 16 | 13 | 0 | 1 | 2 | 0 | 19 | 0 |
+| 4.9 Require explicit policy | 8 | 8 | 5 | 0 | 1 | 2 | 0 | 0 | 0 |
+| 4.10 Policy mappings | 23 | 9 | 9 | 0 | 0 | 0 | 0 | 14 | 0 |
+| 4.11 Inhibit policy mapping | 11 | 11 | 6 | 0 | 1 | 4 | 0 | 0 | 0 |
+| 4.12 Inhibit any policy | 11 | 10 | 6 | 0 | 2 | 2 | 0 | 1 | 0 |
+| 4.13 Name constraints | 38 | 38 | 37 | 0 | 0 | 1 | 0 | 0 | 0 |
+| 4.14 Distribution points | 35 | 35 | 33 | 0 | 0 | 2 | 0 | 0 | 0 |
+| 4.15 Delta-CRLs | 10 | 1 | 1 | 0 | 0 | 0 | 9 | 0 | 0 |
+| 4.16 Private certificate extensions | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Total | 249 | 206 | 159 | 0 | 23 | 24 | 9 | 34 | 0 |
 
-**The two builders never differ.** The path differential compared 285
-accepted and 451 rejected searches and 743 signer readings over the 249 rows,
-judged or not, and skipped none. On every file of the suite, as given and
-re-encoded, with and without rssig's check and its revocation verdicts,
-rssig's builder reads, searches, accepts and reports as webpki does.
+**The two builders never differ but where they must.** The path
+differential compared 267 accepted and 310 rejected searches and 743 signer
+readings over the 249 rows, judged or not, and skipped none. 159 searches
+read a certificate with a critical policy extension, which rssig processes
+(PATH-027) and webpki 0.103.16 rejects: in each, webpki did exactly what
+rssig's builder with that reading undone predicts (a predicted
+difference). On every other search,
+of every file of the suite, as given and re-encoded, with and without
+rssig's check and its revocation verdicts, rssig's builder reads, searches,
+accepts and reports as webpki does.
 The CRL differential (CRL-T093) compared 566 admitted and 50 rejected CRL
 readings on 2026-12-08, with no difference: rssig's CRL reader reads every
 CRL the rows' trust steps load (those whose issuer names a root or a
 supplied certificate) as webpki does.
 
-**What the agreement is worth.** 103 of the 195 agreeing rows agree only
+**Policy processing against Bouncy Castle.** Bouncy Castle e03fee0b
+(`NistCertPathTest2.java`) expects the same verdict as PKITS on every row of
+4.8 to 4.12 it runs (87; it runs 4.10.13 with the default settings only, and
+adds a second item to 4.8.15 that the table does not have). rssig's verdict
+differs from Bouncy Castle's on 4.8.6.1, 4.8.6.2 (the end entity is a CA,
+PATH-003) and 4.9.6, 4.11.7, 4.12.7, 4.12.9 (a self-issued key rollover whose
+CRL rssig does not use, CRL-007), all of them rejections of valid paths, each
+listed below; on every other row of those sections the two agree.
+
+**What the agreement is worth.** 46 of the 159 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot
-process, as PKITS requires of such an application: 52 rows of 4.9 to 4.12 (a
-critical policy extension), 32 of 4.14 (a distribution point or CRL form, each
-accepting only the rejections that form's absence produces), 13 of 4.13 (a
-name form; the 19 invalid rows there under such a form it would reject either
-way), 5 of 4.8 (a noncritical policyConstraints it ignores) and 4.15.1 (a
-delta CRL as an unprocessed critical extension). They are no evidence for
-policy processing, for name constraints beyond DNS, or for distribution
-points, indirect CRLs or delta CRLs. The other 92 are the suite's core:
-signatures, validity, name chaining by exact names, basicConstraints and path
-length, keyCertSign and cRLSign, DNS name constraints, unknown critical
-extensions, and revocation by a complete CRL of the path's issuer key
-(revoked, missing, stale, bad signature, unknown critical extension, wrong
-issuer).
+process, as PKITS requires of such an application: 32 of 4.14 (a
+distribution point or CRL form, each accepting only the rejections that
+form's absence produces), 13 of 4.13 (a name form; the 19 invalid rows there
+under such a form it would reject either way) and 4.15.1 (a delta CRL as an
+unprocessed critical extension). They are no evidence for name constraints
+beyond DNS, or for distribution points, indirect CRLs or delta CRLs. The
+other 113 are the suite's core: signatures, validity, name chaining by exact
+names, basicConstraints and path length, keyCertSign and cRLSign, DNS name
+constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
+with rssig's fixed inputs; 32 more rows agree with the inputs their tests
+set), and revocation by a complete CRL of the path's issuer key (revoked,
+missing, stale, bad signature, unknown critical extension, wrong issuer).
 
 One of those is weaker than its count: 4.6.16 exceeds its path length with a
 self-issued CA on the path, which both builders count against
@@ -356,8 +373,9 @@ for that count, and 4.6.16 would be rejected without its real violation. The
 harness cannot tell it from a rule that was evaluated: rssig reports the same
 rejection either way. TEST-T036 tracks that.
 
-The 7 unjudged rows of 4.8, which set initial-explicit-policy, are all
-accepted by rssig, which takes no such input.
+The rows of 4.8, 4.10 and 4.12 judged with their inputs are listed below with
+the others; 4.8.6.2 (fail-closed) and 4.8.6.3 (other reason) are the two that
+disagree, both for the end entity that is a CA (PATH-003).
 
 ### Fail-open
 
@@ -366,11 +384,9 @@ PKITS expects a rejection and rssig accepts.
 | Test | rssig | Entry or task | Why |
 | --- | --- | --- | --- |
 
-None. Every path rssig accepts is one PKITS lets an application like rssig
-accept: the four of 4.8 that the triage of 2026-12-03 counted here
-(4.8.4, 4.8.5, 4.8.9, 4.8.12) need policy processing to be rejected, and
-PKITS says they validate without it. Whether rssig should process policies
-is the owner's question in PATH-T039.
+None. The four rows of 4.8 that the triage of 2026-12-03 counted here (4.8.4,
+4.8.5, 4.8.9, 4.8.12), which PKITS lets an application without policy
+processing accept, rssig now rejects for their policies (PATH-027).
 
 ### Fail-closed
 
@@ -387,7 +403,8 @@ each row that the path decides.
 | `4.5.1` | `revocation_unknown` | CRL-007, CRL-T092 | A key rollover: the end entity is issued under the CA's old key and the only CRL is signed by the new one. Each certificate uses its own key's CRL (CRL-007), so the end entity has none. CRL-T092. |
 | `4.5.3` | `revocation_unknown` | CRL-010 | The self-issued CA certificate names its CRL by a directoryName distribution point, and the CRL's issuingDistributionPoint matches it. rssig matches a partition only by a fullName URI (CRL-010), so the CA has no CRL. Section 4.14's rule for an application that cannot process such a name covers only that section's tests. Deliberate. |
 | `4.5.4`, `4.5.6` | `invalid_crl:distribution_point_scope` | CRL-009, CRL-T092 | The only CRL under the key that issued the end entity is scoped to a distribution point, and the end entity lists none (CRL-009); the full CRL is signed by the CA's other key, which rssig does not use for it. CRL-T092. |
-| `4.6.8`, `4.6.14`, `4.8.6.1`, `4.8.6.2`, `4.8.6.3`, `4.8.7`, `4.8.8` | `certificate_chain_invalid:CaUsedAsEndEntity` | PATH-003 | The end entity is a CA certificate, and a CA certificate cannot sign (PATH-003). Deliberate: every PKITS path ends at the certificate rssig would take as the signer. (The rows of 4.8 are valid for an application without policy processing.) |
+| `4.6.8`, `4.6.14`, `4.8.6.1`, `4.8.6.2` | `certificate_chain_invalid:CaUsedAsEndEntity` | PATH-003 | The end entity is a CA certificate, and a CA certificate cannot sign (PATH-003). Deliberate: every PKITS path ends at the certificate rssig would take as the signer. (4.8.6.2 is judged with its initial policy set.) |
+| `4.9.6`, `4.11.7`, `4.12.7`, `4.12.9` | `revocation_unknown` | CRL-007, CRL-T092 | A self-issued key rollover in the path, which the policy rules let through (counted as Bouncy Castle and RFC 5280 section 6.1.4 (h) count it). The certificate below the self-issued one is issued under the CA's new key and the only CRL is signed by the old one (or the reverse), so it has no CRL of its own key (CRL-007), as in 4.5.1. CRL-T092. Before PATH-T039 each was rejected for its critical policy extension. |
 | `4.6.15`, `4.6.17` | `certificate_chain_invalid:InvalidSignatureForPublicKey` | PATH-T036 | A self-issued intermediate: rssig's builder, as webpki, counts it against pathLenConstraint, where RFC 5280 section 6.1.4 (l) exempts it. The search then reports the signature failure of the path without that certificate, which ranks higher. |
 
 ### Rejected for another reason
@@ -403,7 +420,8 @@ names (for rssig), so the row is no evidence for the rule it tests.
 | `4.5.2` | `revocation_unknown` | CRL-007, CRL-T092 | PKITS: revoked in the CRL the CA's new key signs. The end entity is issued under the old key and uses only that key's CRL (CRL-007), so it has none. CRL-T092. |
 | `4.5.5`, `4.5.7` | `invalid_crl:distribution_point_scope` | CRL-009, CRL-T092 | PKITS: revoked in the full CRL the CA's other key signs. rssig stops at the point-scoped CRL under the issuing key (CRL-009). CRL-T092. |
 | `4.5.8` | `certificate_chain_invalid:InvalidSignatureForPublicKey` | PATH-003, PATH-T009 | PKITS: the end entity is signed by the CA's CRL-signing certificate, whose keyUsage has no keyCertSign. Both builders reject that certificate as an issuer because it is no CA (PATH-003), and the path through the CA's other certificate fails its signature; the search reports the signature failure, which ranks higher (the ranking has no entry yet: PATH-T009). |
-| `4.6.6`, `4.6.10`, `4.6.12`, `4.12.10`, `4.14.11`, `4.14.13` | `certificate_chain_invalid:CaUsedAsEndEntity` | PATH-003 | PKITS: a path length, or for rssig a critical inhibitAnyPolicy (4.12.10) or a role-only CRL (4.14.11, 4.14.13) it does not process, that the path breaks. The end entity is a CA certificate, which cannot sign (PATH-003), and that ranks first, so the rule PKITS tests is never reached. |
+| `4.6.6`, `4.6.10`, `4.6.12`, `4.8.6.3`, `4.8.7`, `4.8.8`, `4.12.10`, `4.14.11`, `4.14.13` | `certificate_chain_invalid:CaUsedAsEndEntity` | PATH-003 | PKITS: a path length, a policy the path does not keep (4.8.6.3 with its initial policy set, 4.8.7, 4.8.8, 4.12.10), or for rssig a role-only CRL (4.14.11, 4.14.13) it does not process, that the path breaks. The end entity is a CA certificate, which cannot sign (PATH-003), and that ranks first, so the rule PKITS tests is never reached. |
+| `4.9.7`, `4.9.8`, `4.11.8`, `4.11.9`, `4.11.10`, `4.11.11`, `4.12.8` | `revocation_unknown` | CRL-007, CRL-T092 | PKITS: the policies of a path with a self-issued certificate leave no valid policy. With its CRLs the path has a certificate without a CRL of its own key, as in 4.12.7 (CRL-007), which rssig reports first: its policy check runs after revocation (PATH-027). Without CRLs the trust step reports another candidate's signature failure, which ranks above a policy rejection (PATH-025). CRL-T092. |
 | `4.13.19` | `certificate_chain_invalid:InvalidSignatureForPublicKey` | PATH-T036 | PKITS, for rssig: a name under a directoryName constraint, which an application that cannot process that form must reject. Both builders also apply the constraint to the self-issued intermediate, which RFC 5280 section 6.1.3 (b) exempts, and the search reports the signature failure of the path without that certificate, which ranks higher. |
 
 ### Against this harness's own reading

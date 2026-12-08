@@ -13233,6 +13233,752 @@
         "policy-002-any-rejects-a-bundle-member-signed-by-a-certificate-the-bundle-only-embeds"
       ],
       "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "bad-path-policy-require-explicit.exe",
+      "sha256": "36ed6b9dc2a0c4109615c328fdf2429cd3e1071917115ed64fab0f3da62c7a76",
+      "bytes": 2232,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer asserts 1.2.3.4.1 with a noncritical policyConstraints requireExplicitPolicy 0; the signer has no certificatePolicies. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-bad-require-explicit",
+        "path-030-bad-require-explicit-message"
+      ]
+    },
+    {
+      "file": "good-path-policy-require-explicit-leaf-policy.exe",
+      "sha256": "9eaf0d555c65607b1ceb22638a435f8912476700fe79bcced688fdb3a792e926",
+      "bytes": 2256,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as require-explicit, with the signer asserting 1.2.3.4.1. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-good-require-explicit-leaf-policy"
+      ]
+    },
+    {
+      "file": "bad-path-policy-require-explicit-critical.exe",
+      "sha256": "c5b52a2f73c756f3c7b9a09ebfc9c05afaec28beb725771898b5944344556ae9",
+      "bytes": 2240,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as require-explicit, both issuer extensions critical. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-bad-require-explicit-critical"
+      ]
+    },
+    {
+      "file": "good-path-policy-require-explicit-critical-leaf-policy.exe",
+      "sha256": "01790c4900ad87539723d8f7abcf0c5c2d4c3af6db5542a7ea9498d0b75006d7",
+      "bytes": 2264,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as require-explicit-critical, with the signer asserting 1.2.3.4.1. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-good-require-explicit-critical-leaf-policy"
+      ]
+    },
+    {
+      "file": "bad-path-policy-require-explicit-critical-other-policy.exe",
+      "sha256": "8de94883517365312c59b713e07c369741350dccd1b49e51d93d3a0a00cc6268",
+      "bytes": 2264,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as require-explicit-critical, with the signer asserting 1.2.3.4.2. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-bad-require-explicit-critical-other-policy"
+      ]
+    },
+    {
+      "file": "good-path-policy-mapping-critical.exe",
+      "sha256": "0f7b5461e33c36a28351c275c1dbeb7b27d13b659d5c265eda123dec3674a780",
+      "bytes": 2288,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer asserts 1.2.3.4.1, maps it to 1.2.3.4.2 (critical policyMappings) and requires an explicit policy; the signer asserts 1.2.3.4.2. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-good-mapping-critical"
+      ]
+    },
+    {
+      "file": "bad-path-policy-mapping-critical-unmapped.exe",
+      "sha256": "89f1932140465ae2150cd4e7775a17ed13d00c9c5a9495feaf2773b5bfce87e4",
+      "bytes": 2288,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as mapping-critical, the signer asserting 1.2.3.4.1. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-bad-mapping-critical-unmapped"
+      ]
+    },
+    {
+      "file": "bad-path-policy-mapping-critical-any-policy.exe",
+      "sha256": "3a62634167815773924cb83e5d59f78206feb3795a763dcbd9a3e60c2bf98c2c",
+      "bytes": 2288,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as mapping-critical, the mapping from anyPolicy. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-bad-mapping-critical-any-policy",
+        "path-030-bad-mapping-any-policy-names-the-certificate"
+      ]
+    },
+    {
+      "file": "good-path-policy-inhibit-any-critical.exe",
+      "sha256": "c320ec244d12743f4ef574b8b9ec19dfcd2829a5a22ecbf6b03f2aa1a7711ea0",
+      "bytes": 2280,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer asserts anyPolicy, with critical inhibitAnyPolicy 0 and requireExplicitPolicy 0; the signer asserts 1.2.3.4.1. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-good-inhibit-any-critical"
+      ]
+    },
+    {
+      "file": "bad-path-policy-inhibit-any-critical-leaf-any.exe",
+      "sha256": "03b28a33402db736a8e5f92ebc3c11a925076dec657681b81379a2f59327e064",
+      "bytes": 2280,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as inhibit-any-critical, the signer asserting anyPolicy. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-bad-inhibit-any-critical-leaf-any"
+      ]
+    },
+    {
+      "file": "good-path-policy-critical-policies.exe",
+      "sha256": "8e3d549aadfef139a721bab4dda43ec0ecb07ed561cc5465a491989a396ffb7d",
+      "bytes": 2272,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer has a critical certificatePolicies, 1.2.3.4.1 with a CPS qualifier. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-good-ca-critical-policies"
+      ]
+    },
+    {
+      "file": "good-path-policy-leaf-critical-policies.exe",
+      "sha256": "12fc27ab3962125b94498bdc247fb08e91980c35fde60770c7d343406222352b",
+      "bytes": 2272,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the signer has a critical certificatePolicies, 1.2.3.4.1 with a CPS qualifier. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-027-good-leaf-critical-policies"
+      ]
+    },
+    {
+      "file": "time-tsa-ca-critical-policies-cps.exe",
+      "sha256": "e270ce2cbbdf9af746f923b44c6593583eb5077c7332bf26519093c4ca45cf57",
+      "bytes": 4776,
+      "description": "PATH-T039: RFC 3161 timestamped inert PE; the TSA's issuing intermediate, shaped like Microsoft Time-Stamp PCA 2010, has a critical certificatePolicies holding 1.3.6.1.4.1.311.46.3 with a CPS qualifier. Deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-027-good-tsa-ca-critical-cps"
+      ]
+    },
+    {
+      "file": "bad-path-policy-malformed-policies.exe",
+      "sha256": "35372f790ce78d0bb5ea9dd87215718cc037db8871609d6c4c2a4179202e1616",
+      "bytes": 2216,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer's noncritical certificatePolicies is SEQUENCE { NULL }. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-028-bad-ca-malformed-policies"
+      ]
+    },
+    {
+      "file": "bad-path-policy-bad-qualifier.exe",
+      "sha256": "11728f0947828daab0070734ec43e04a1ad44e7e05a66676a08fe0cf94c33ba2",
+      "bytes": 2224,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer's noncritical certificatePolicies has a qualifier that is an INTEGER, not a PolicyQualifierInfo. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-028-bad-ca-bad-qualifier"
+      ]
+    },
+    {
+      "file": "bad-path-policy-leaf-malformed-policies.exe",
+      "sha256": "65417bb949daf6c7359212c2c25d8d8f3465fe46b5953782f5cc35e1c46bafff",
+      "bytes": 2216,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the signer's noncritical certificatePolicies is SEQUENCE { NULL }. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-028-bad-leaf-malformed-policies"
+      ]
+    },
+    {
+      "file": "time-tsa-ca-critical-policies-malformed.exe",
+      "sha256": "26deadfad1ccfc56b5514407c8898492ef5a0809c6bd1774d25a13d9738529b8",
+      "bytes": 4640,
+      "description": "PATH-T039: RFC 3161 timestamped inert PE; as time-tsa-ca-critical-policies-cps, the certificatePolicies SEQUENCE { NULL }. Deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-028-bad-tsa-ca-critical-malformed"
+      ]
+    },
+    {
+      "file": "time-tsa-ca-critical-policies-bad-qualifier.exe",
+      "sha256": "d197f076e79802e7e56f990cf83de2ae2291a402baa71903ec3434344885f406",
+      "bytes": 4680,
+      "description": "PATH-T039: RFC 3161 timestamped inert PE; as time-tsa-ca-critical-policies-cps, the qualifier an INTEGER. Deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-028-bad-tsa-ca-critical-bad-qualifier"
+      ]
+    },
+    {
+      "file": "good-path-policy-node-cap.exe",
+      "sha256": "0ca7092c87cb41c44cdf054a27d723d0bdeeaca243faa9b75e976502a68eedda",
+      "bytes": 17104,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer maps 1.2.3.4.1 to 998 policies and the signer asserts anyPolicy: a policy tree of exactly 1000 nodes. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-029-good-node-cap"
+      ]
+    },
+    {
+      "file": "bad-path-policy-node-cap-exceeded.exe",
+      "sha256": "44645e7f4917caaeeb8e8ddace40daa7c735b5eb3ea73963ce4796acf59a1337",
+      "bytes": 17120,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); as node-cap with 999 mapped policies: 1001 nodes. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-029-bad-node-cap-exceeded",
+        "path-030-bad-node-cap-exceeded-message"
+      ]
+    },
+    {
+      "file": "path-policy-bad-qualifier-ca.der",
+      "sha256": "5ea7eae2c67fe6b076d18ef3802d8f4a680e828740b807bd792b371f5c29033c",
+      "bytes": 414,
+      "description": "PATH-T039 certificate: the issuer of the bad-qualifier policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-critical-policies-ca.der",
+      "sha256": "681c5f52850e2260110beae10db356e7661b70e52455b5a69206a3004414d628",
+      "bytes": 466,
+      "description": "PATH-T039 certificate: the issuer of the critical-policies policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-inhibit-any-critical-ca.der",
+      "sha256": "c2603948e67d0ad6daf2b856c1a24fa981e8b0bb8ae680d0a78d948bdfce4d37",
+      "bytes": 446,
+      "description": "PATH-T039 certificate: the issuer of the inhibit-any-critical policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-inhibit-any-critical-leaf-any-ca.der",
+      "sha256": "c2603948e67d0ad6daf2b856c1a24fa981e8b0bb8ae680d0a78d948bdfce4d37",
+      "bytes": 446,
+      "description": "PATH-T039 certificate: the issuer of the inhibit-any-critical-leaf-any policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-inhibit-any-critical-leaf-any-leaf.der",
+      "sha256": "72379df4f3371a8519c2b05c91096e83aa18610686b4cd453572d9950c5ea18c",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the inhibit-any-critical-leaf-any policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-inhibit-any-critical-leaf.der",
+      "sha256": "753abda608730f9a3cd46ce04b90a53b64142d6b8689225324577dfcf5bbcf92",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the inhibit-any-critical policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-leaf-critical-policies.der",
+      "sha256": "e7d16055a3f95b26448aa2391ebbe4ff7cfc3179cb8c93c2e68de723049b75e5",
+      "bytes": 488,
+      "description": "PATH-T039 certificate: the signer of the leaf-critical-policies policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-leaf-malformed-policies.der",
+      "sha256": "763835f3b484528dcb62ce9d5640531671b0de234e91cb568e8afe563610a749",
+      "bytes": 428,
+      "description": "PATH-T039 certificate: the signer of the leaf-malformed-policies policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-malformed-policies-ca.der",
+      "sha256": "4f810d5469275a57e08feba39c06791bebd5249c26d56faa113a7ac9953aa351",
+      "bytes": 403,
+      "description": "PATH-T039 certificate: the issuer of the malformed-policies policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-mapping-critical-any-policy-ca.der",
+      "sha256": "43a51195979d461612731fd20e33862f0de5b602c3554f98509b580dc1c490c8",
+      "bytes": 460,
+      "description": "PATH-T039 certificate: the issuer of the mapping-critical-any-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-mapping-critical-any-policy-leaf.der",
+      "sha256": "e483c3098c831ce4998e8f3621ddb951dc03e7be4b5629af481f0c76f991a9dd",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the mapping-critical-any-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-mapping-critical-ca.der",
+      "sha256": "39f5804959cd2233eb1c3a632b54c94d5e017a2f567525884377aa9854a14103",
+      "bytes": 460,
+      "description": "PATH-T039 certificate: the issuer of the mapping-critical policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-mapping-critical-leaf.der",
+      "sha256": "e483c3098c831ce4998e8f3621ddb951dc03e7be4b5629af481f0c76f991a9dd",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the mapping-critical policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-mapping-critical-unmapped-ca.der",
+      "sha256": "39f5804959cd2233eb1c3a632b54c94d5e017a2f567525884377aa9854a14103",
+      "bytes": 460,
+      "description": "PATH-T039 certificate: the issuer of the mapping-critical-unmapped policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-mapping-critical-unmapped-leaf.der",
+      "sha256": "753abda608730f9a3cd46ce04b90a53b64142d6b8689225324577dfcf5bbcf92",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the mapping-critical-unmapped policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-node-cap-ca.der",
+      "sha256": "5f316950dd42a0de372fb257e19c74773caf927357958a5c75f6d9686b483dfe",
+      "bytes": 15275,
+      "description": "PATH-T039 certificate: the issuer of the node-cap policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-node-cap-exceeded-ca.der",
+      "sha256": "cfa8fd3835ec6c17ae5b36e99c2d96e44272e3c0b4e636b9e1615a59760b7cc4",
+      "bytes": 15290,
+      "description": "PATH-T039 certificate: the issuer of the node-cap-exceeded policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-node-cap-exceeded-leaf.der",
+      "sha256": "72379df4f3371a8519c2b05c91096e83aa18610686b4cd453572d9950c5ea18c",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the node-cap-exceeded policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-node-cap-leaf.der",
+      "sha256": "72379df4f3371a8519c2b05c91096e83aa18610686b4cd453572d9950c5ea18c",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the node-cap policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-ca.der",
+      "sha256": "e631b2e9c26bc51ad645683ad340d49d8a7573c1e0bd07afc34904a4df540d0c",
+      "bytes": 426,
+      "description": "PATH-T039 certificate: the issuer of the require-explicit policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-critical-ca.der",
+      "sha256": "41ca1479b0eca5ef047a0b788e75ce7e84175fd5fc87d933a5c385e83cfef7d3",
+      "bytes": 431,
+      "description": "PATH-T039 certificate: the issuer of the require-explicit-critical policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-critical-leaf-policy-ca.der",
+      "sha256": "41ca1479b0eca5ef047a0b788e75ce7e84175fd5fc87d933a5c385e83cfef7d3",
+      "bytes": 431,
+      "description": "PATH-T039 certificate: the issuer of the require-explicit-critical-leaf-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-critical-leaf-policy-leaf.der",
+      "sha256": "753abda608730f9a3cd46ce04b90a53b64142d6b8689225324577dfcf5bbcf92",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the require-explicit-critical-leaf-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-critical-other-policy-ca.der",
+      "sha256": "41ca1479b0eca5ef047a0b788e75ce7e84175fd5fc87d933a5c385e83cfef7d3",
+      "bytes": 431,
+      "description": "PATH-T039 certificate: the issuer of the require-explicit-critical-other-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-critical-other-policy-leaf.der",
+      "sha256": "e483c3098c831ce4998e8f3621ddb951dc03e7be4b5629af481f0c76f991a9dd",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the require-explicit-critical-other-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-leaf-policy-ca.der",
+      "sha256": "e631b2e9c26bc51ad645683ad340d49d8a7573c1e0bd07afc34904a4df540d0c",
+      "bytes": 426,
+      "description": "PATH-T039 certificate: the issuer of the require-explicit-leaf-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "path-policy-require-explicit-leaf-policy-leaf.der",
+      "sha256": "753abda608730f9a3cd46ce04b90a53b64142d6b8689225324577dfcf5bbcf92",
+      "bytes": 436,
+      "description": "PATH-T039 certificate: the signer of the require-explicit-leaf-policy policy path (bad-/good-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "bad-path-policy-critical-then-malformed-bc.exe",
+      "sha256": "ca2a0b15ccb79f7e1d833e0f3e670f802586ca3f4c85867c4c04536d475d3c06",
+      "bytes": 2272,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer has a critical certificatePolicies (as good-path-policy-critical-policies.exe's), then a critical basicConstraints holding an empty SEQUENCE and a NULL after it: rssig's builder reads past the first and fails on the second (BadDer), webpki 0.103.16 fails on the first (UnsupportedCriticalExtension), the path differential's predicted departure (a compare_paths fuzz finding). Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-ca-critical-policies-then-malformed-bc"
+      ]
+    },
+    {
+      "file": "path-policy-critical-then-malformed-bc-ca.der",
+      "sha256": "506a1c3fd162c2a049f308415cb37f09ef6e8a5d4667b1a048090217db23e4c8",
+      "bytes": 460,
+      "description": "PATH-T039 certificate: the issuer of the critical-then-malformed-bc policy path (bad-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
+      "file": "bad-path-policy-empty-policy-constraints.exe",
+      "sha256": "50c194960446e0620a071908fa83b37ea092cb6fbfb8fcb638dd5137c6210ce6",
+      "bytes": 2240,
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer asserts 1.2.3.4.1 in a critical certificatePolicies and has a critical policyConstraints that is an empty SEQUENCE. Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-028-bad-ca-empty-policy-constraints"
+      ]
+    },
+    {
+      "file": "path-policy-empty-policy-constraints-ca.der",
+      "sha256": "6273439b1cfbfef5cf3ff0e2538c81b214d8d79f0c6ff54280d2f460e178567b",
+      "bytes": 429,
+      "description": "PATH-T039 certificate: the issuer of the empty-policy-constraints policy path (bad-path-policy-*.exe embeds it). A seed of the verify_chain and compare_paths fuzz targets; re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
     }
   ]
 }

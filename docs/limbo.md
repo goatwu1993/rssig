@@ -136,7 +136,7 @@ webpki accepts every case rssig accepts.
 | `webpki::aki::root-with-aki-all-fields` | 2 | PATH-011. |
 | `webpki::aki::root-with-aki-ski-mismatch` | 2 | PATH-011. |
 | `webpki::eku::root-has-eku` | 2 | PATH-011: a root's EKU is not checked. |
-| `rfc5280::pc::ica-noncritical-pc` | 2 | PATH-006: an extension rssig does not process is ignored when noncritical (`path-006-good-ca-noncritical`); rssig does no policy processing. |
+| `rfc5280::pc::ica-noncritical-pc` | 2 | PATH-027: rssig processes a policyConstraints critical or not (`path-027-bad-require-explicit`), and does not fail a CA for leaving it noncritical; RFC 5280 section 4.2.1.11 makes marking it critical the CA's duty, and OpenSSL and Bouncy Castle process it either way. |
 | `webpki::malformed-aia` | 2 | PATH-006: AIA is not processed, and not among the extensions PATH-013 decodes; noncritical, it is ignored. |
 | `pathlen::max-chain-depth-0-exhausted` | 3 | `max_chain_depth` is a limit the caller gives the API under test, not a property of the chain: neither rssig (`VerifyOptions`, `harness::verify_chain`) nor webpki takes one, and the chain satisfies its own pathLenConstraint (PATH-004; webpki accepts it). What makes it true: `verification_policy_takes_no_peer_name_and_no_depth` (`engine/tests/chain_harness.rs`) names every field of `VerifyOptions` and stops compiling when one is added, and `limbo/src/main.rs` passes `verify_chain` every parameter it has, so a new one stops `make lint` compiling the harness. |
 | `pathlen::max-chain-depth-1-exhausted` | 3 | As above. |

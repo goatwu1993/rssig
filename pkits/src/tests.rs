@@ -17,8 +17,9 @@ fn table() -> Vec<Row> {
 }
 
 /// The table as PKITS has it: 249 rows over sections 4.1 to 4.16, of which
-/// 242 are judged (233 against PKITS's results, 9 against this harness's own
-/// reading) and 7 set initial-explicit-policy, an input rssig does not take.
+/// 215 are judged as rssig runs (206 against PKITS's results, 9 against this
+/// harness's own reading) and 34 set inputs and are judged with them,
+/// through the test-only entry (PATH-027).
 #[test]
 fn the_committed_table_holds_every_pkits_test() {
     let rows = table();
@@ -46,23 +47,24 @@ fn the_committed_table_holds_every_pkits_test() {
         assert_eq!(per_section(section), tests, "{section}");
     }
     let scoped = |scope: Scope| rows.iter().filter(|r| r.scope() == scope).count();
-    assert_eq!(scoped(Scope::Judged), 242);
+    assert_eq!(scoped(Scope::Judged), 215);
     let judged = |local: bool| {
         rows.iter()
             .filter(|r| r.scope() == Scope::Judged && r.local == local)
             .count()
     };
-    assert_eq!((judged(false), judged(true)), (233, 9));
+    assert_eq!((judged(false), judged(true)), (206, 9));
     assert_eq!(scoped(Scope::NotApplicable), 0);
-    assert_eq!(scoped(Scope::OtherInputs), 7);
+    assert_eq!(scoped(Scope::Inputs), 34);
     // A result depends on a capability only in the sections whose text sets
-    // the rule, and every capability is used.
-    for (capability, _, sections) in CAPABILITIES {
+    // the rule, and every capability rssig lacks is used; one it has
+    // (policy processing) leaves no row lacking it.
+    for (capability, has, sections) in CAPABILITIES {
         let used: Vec<&Row> = rows
             .iter()
             .filter(|r| r.lacking.iter().any(|c| c == capability))
             .collect();
-        assert!(!used.is_empty(), "{capability}");
+        assert_eq!(used.is_empty(), *has, "{capability}");
         for row in used {
             assert!(
                 covers(sections, row.section()),
@@ -71,16 +73,16 @@ fn the_committed_table_holds_every_pkits_test() {
             );
         }
     }
-    // Every row of 4.9 to 4.12 is judged: each path carries a critical
-    // policy extension, which rssig must reject while it processes none.
+    // Every row of 4.9 to 4.12 is judged, as rssig runs or with its inputs,
+    // against PKITS's result for an application that processes policies.
     for row in rows
         .iter()
         .filter(|r| matches!(r.section(), "4.9" | "4.10" | "4.11" | "4.12"))
     {
-        assert_eq!(row.scope(), Scope::Judged, "{}", row.id);
-        assert_eq!(
-            row.reason.as_deref(),
-            Some("unknown-critical-extension"),
+        assert_ne!(row.scope(), Scope::NotApplicable, "{}", row.id);
+        assert!(row.lacking.is_empty(), "{}", row.id);
+        assert!(
+            matches!(row.reason.as_deref(), None | Some("policy")),
             "{}",
             row.id
         );
@@ -113,34 +115,39 @@ fn the_committed_table_holds_every_pkits_test() {
             row.id
         );
     }
-    // A judged row that sets an input is one of 4.9 to 4.12, judged whatever
-    // its inputs, or one of 4.8 that sets only inputs of the policy tree.
-    for row in rows
-        .iter()
-        .filter(|r| r.inputs != "default" && r.scope() == Scope::Judged)
-    {
-        let policy_tree_only = row
-            .inputs
-            .split(';')
-            .all(|input| POLICY_TREE_INPUTS.contains(&input.split('=').next().unwrap_or("")));
+    // A row that sets an input is judged with it, and sets only the
+    // policy inputs the test-only entry takes.
+    for row in rows.iter().filter(|r| r.inputs != "default") {
+        assert_eq!(row.scope(), Scope::Inputs, "{}", row.id);
         assert!(
-            matches!(row.section(), "4.10" | "4.12")
-                || (row.section() == "4.8" && policy_tree_only),
+            row.inputs
+                .split(';')
+                .all(|input| INPUTS.contains(&input.split('=').next().unwrap_or(""))),
             "{}",
             row.id
         );
+        assert!(row.policy_inputs().is_some(), "{}", row.id);
     }
-    // Section 4.8 for rssig: every row that does not set
-    // initial-explicit-policy validates ("All of the tests in this section
-    // should validate successfully if the explicit-policy-indicator is not
-    // set"), and is judged.
+    // Section 4.8 for rssig, which processes policies: the rows whose
+    // requireExplicitPolicy leaves no valid policy (4.8.4, 4.8.5, 4.8.7,
+    // 4.8.8, 4.8.9 and 4.8.12, PKITS's result with policy processing) and
+    // the items that set inputs that leave none are invalid, for `policy`.
     for row in rows.iter().filter(|r| r.section() == "4.8") {
-        let explicit = row.inputs.contains("initial-explicit-policy");
-        assert_eq!(row.scope() == Scope::Judged, !explicit, "{}", row.id);
-        if !explicit {
-            assert!(row.valid, "{}", row.id);
+        assert!(row.lacking.is_empty(), "{}", row.id);
+        assert_eq!(row.valid, row.reason.is_none(), "{}", row.id);
+        if !row.valid {
+            assert_eq!(row.reason.as_deref(), Some("policy"), "{}", row.id);
         }
     }
+    let invalid_by_default: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.section() == "4.8" && r.inputs == "default" && !r.valid)
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(
+        invalid_by_default,
+        ["4.8.4", "4.8.5", "4.8.7", "4.8.8", "4.8.9", "4.8.12"]
+    );
 }
 
 /// `pkits/corpus.sha256` pins every file the table names, so no test reads
@@ -217,14 +224,23 @@ fn a_row_parses_into_its_parts() {
     assert_eq!(rows[1].section(), "4.8");
     assert_eq!(rows[1].reason.as_deref(), Some("policy"));
     assert!(rows[1].candidates.is_empty() && rows[1].crls.is_empty());
-    assert_eq!(rows[1].scope(), Scope::OtherInputs);
+    assert_eq!(rows[1].scope(), Scope::Inputs);
+    assert_eq!(
+        rows[1].policy_inputs(),
+        Some(PolicyInputs {
+            initial_policy_set: Some(vec!["2.16.840.1.101.3.2.1.48.1".into()]),
+            explicit_policy: true,
+            ..PolicyInputs::default()
+        })
+    );
+    assert_eq!(rows[0].policy_inputs(), None);
 }
 
-/// A result PKITS makes depend on a capability rssig lacks is the result
-/// without it, and an item that sets an input rssig does not take is still
-/// judged when that result holds whatever the inputs.
+/// A result PKITS makes depend on a capability is the one for rssig's
+/// capabilities: with policy processing, which rssig has (PATH-027), and
+/// without the others; an item that sets inputs is judged with them.
 #[test]
-fn a_conditional_result_resolves_to_the_one_without_the_capability() {
+fn a_conditional_result_resolves_to_the_one_for_rssigs_capabilities() {
     let row = |id: &str, expected: &str, reason: &str, inputs: &str| {
         parse_expected(&format!(
             "{id}\t{expected}\t{reason}\t{inputs}\tRoot,EE\t\tName\n"
@@ -239,24 +255,21 @@ fn a_conditional_result_resolves_to_the_one_without_the_capability() {
         "policy|-",
         "default",
     );
-    assert!(policy.valid && policy.applies && policy.reason.is_none());
-    assert_eq!(policy.lacking, ["policy-processing"]);
+    assert!(!policy.valid && policy.applies);
+    assert_eq!(policy.reason.as_deref(), Some("policy"));
+    assert!(policy.lacking.is_empty());
     assert_eq!(policy.pkits, "invalid|valid:policy-processing");
     assert_eq!(policy.scope(), Scope::Judged);
-    // 4.10.1.2: a critical policy extension, rejected without policy
-    // processing whatever the inputs.
-    let critical = row(
+    // 4.10.1.2: with its inputs.
+    let mapped = row(
         "4.10.1.2",
         "invalid|invalid:policy-processing",
         "policy|unknown-critical-extension",
         "initial-policy-set=NIST-test-policy-2",
     );
-    assert!(!critical.valid);
-    assert_eq!(
-        critical.reason.as_deref(),
-        Some("unknown-critical-extension")
-    );
-    assert_eq!(critical.scope(), Scope::Judged);
+    assert!(!mapped.valid);
+    assert_eq!(mapped.reason.as_deref(), Some("policy"));
+    assert_eq!(mapped.scope(), Scope::Inputs);
     // 4.13.27: two name forms; lacking either rejects.
     let forms = row(
         "4.13.27",
@@ -273,33 +286,61 @@ fn a_conditional_result_resolves_to_the_one_without_the_capability() {
     let delta = row("4.15.5", "valid|n/a:delta-crls", "-|-", "default");
     assert!(!delta.applies && !delta.valid && delta.reason.is_none());
     assert_eq!(delta.scope(), Scope::NotApplicable);
-    // An unconditional result with an input rssig does not take: one that
-    // sets the explicit-policy indicator is not judged; one that feeds only
-    // the policy tree, which rssig does not build, is.
-    for section in ["4.1", "4.8", "4.13", "4.16"] {
-        let id = format!("{section}.1");
-        assert_eq!(row(&id, "valid", "-", "default").scope(), Scope::Judged);
-        assert_eq!(
-            row(&id, "valid", "-", "initial-explicit-policy").scope(),
-            Scope::OtherInputs
-        );
-        assert_eq!(
-            row(
-                &id,
-                "valid",
-                "-",
-                "initial-policy-set=NIST-test-policy-1;initial-explicit-policy"
-            )
-            .scope(),
-            Scope::OtherInputs
-        );
-        for inputs in [
-            "initial-policy-set=NIST-test-policy-1",
+    // Any input is judged with it; each reads as the test-only entry takes
+    // it.
+    for (inputs, expected) in [
+        (
+            "initial-explicit-policy",
+            PolicyInputs {
+                explicit_policy: true,
+                ..PolicyInputs::default()
+            },
+        ),
+        (
             "initial-policy-mapping-inhibit",
-            "initial-inhibit-any-policy;initial-policy-set=NIST-test-policy-2",
-        ] {
-            assert_eq!(row(&id, "valid", "-", inputs).scope(), Scope::Judged);
-        }
+            PolicyInputs {
+                policy_mapping_inhibit: true,
+                ..PolicyInputs::default()
+            },
+        ),
+        (
+            "initial-inhibit-any-policy;initial-policy-set=NIST-test-policy-2,NIST-test-policy-6",
+            PolicyInputs {
+                any_policy_inhibit: true,
+                initial_policy_set: Some(vec![
+                    "2.16.840.1.101.3.2.1.48.2".into(),
+                    "2.16.840.1.101.3.2.1.48.6".into(),
+                ]),
+                ..PolicyInputs::default()
+            },
+        ),
+    ] {
+        let row = row("4.8.1", "valid", "-", inputs);
+        assert_eq!(row.scope(), Scope::Inputs, "{inputs}");
+        assert_eq!(row.policy_inputs(), Some(expected), "{inputs}");
+    }
+    assert_eq!(row("4.8.1", "valid", "-", "default").scope(), Scope::Judged);
+    // An input written otherwise is refused as the table is read, not run
+    // as another.
+    for inputs in [
+        "initial-explicit-policy=1",
+        "initial-policy-set",
+        "initial-policy-set=NIST-test-policy-",
+        "initial-policy-set=other-policy-1",
+        "initial-policy-set=NIST-test-policy-01",
+        "initial-policy-set=NIST-test-policy-1;initial-policy-set=NIST-test-policy-2",
+        "initial-explicit-policy;initial-explicit-policy",
+        "initial-policy-mapping-inhibit;initial-policy-mapping-inhibit",
+        "initial-inhibit-any-policy;initial-inhibit-any-policy",
+        "initial-policy-set=NIST-test-policy-+1",
+        "initial-policy-set=NIST-test-policy-99999999999999999999",
+        "initial-inhibit-any",
+        "initial-explicit-policy;",
+    ] {
+        assert!(
+            parse_expected(&format!("4.8.1\tvalid\t-\t{inputs}\tRoot,EE\t\tName\n")).is_err(),
+            "{inputs}"
+        );
     }
 }
 
@@ -341,9 +382,8 @@ fn a_malformed_conditional_result_is_refused() {
 }
 
 /// The review of PR #166: a path of 4.9 to 4.12 that both builders start to
-/// accept fails the gate, though rssig builds no policy tree. 4.9.3 is
-/// invalid in PKITS, and its critical policyConstraints must be rejected by
-/// an application that does not process it.
+/// accept fails the gate. 4.9.3 is invalid in PKITS: its requireExplicitPolicy
+/// leaves no valid policy (PATH-027).
 #[test]
 fn an_accepted_path_with_a_critical_policy_extension_fails_the_gate() {
     let row = table().into_iter().find(|r| r.id == "4.9.3").unwrap();
@@ -359,6 +399,10 @@ fn an_accepted_path_with_a_critical_policy_extension_fails_the_gate() {
             accepted: 3,
             rejected: 0,
             skipped: 0,
+            departed: 0,
+            departed_accepted: 0,
+            departed_signers: 0,
+            departed_signers_accepted: 0,
             signers: 3,
             anchors: 3,
             roots: 1,
@@ -695,9 +739,10 @@ fn a_verdict_is_judged_against_the_expected_result_and_its_reason() {
         assert_eq!(judge(&unjudged, &Verdict::Accept), Class::NotJudged);
         assert_eq!(judge(&unjudged, &rejects("x")), Class::NotJudged);
     }
+    // A row with inputs is judged, with them.
     let inputs = committed("4.8.1.1");
-    assert_eq!(inputs.scope(), Scope::OtherInputs);
-    assert_eq!(judge(&inputs, &rejects("x")), Class::NotJudged);
+    assert_eq!(inputs.scope(), Scope::Inputs);
+    assert_eq!(judge(&inputs, &rejects("x")), Class::FailClosed);
 }
 
 /// A panic in any layer is the row's class, judged or not, and a panic of
@@ -780,6 +825,10 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         accepted,
         rejected,
         skipped: 0,
+        departed: 0,
+        departed_accepted: 0,
+        departed_signers: 0,
+        departed_signers_accepted: 0,
         signers: 1,
         anchors: 1,
         roots: 1,
@@ -816,6 +865,45 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         layers[at].1 = compared(0, 1);
         let problem = uncompared(Some(PathsCompared::Accepted), layers, sum(layers)).unwrap();
         assert!(problem.contains("compared no accepted search"), "{problem}");
+    }
+    // A departed search, a departing signer's included (PATH-027), is a
+    // compared one; it is an accepted one only if rssig's builder accepted
+    // in it, and a departing signer, which has no search, only if rssig's
+    // builder accepted its search.
+    let departed = Compared {
+        departed: 1,
+        ..compared(0, 0)
+    };
+    let accepted_departed = Compared {
+        departed_accepted: 1,
+        ..departed
+    };
+    let signer = Compared {
+        departed_signers: 1,
+        ..compared(0, 0)
+    };
+    let accepted_signer = Compared {
+        departed_signers_accepted: 1,
+        ..signer
+    };
+    for counts in [accepted_departed, accepted_signer] {
+        for verdict in [&accept, &reject] {
+            let layers = [(verdict, counts); 3];
+            assert_eq!(
+                uncompared(Some(PathsCompared::Departed), layers, sum(layers)),
+                None
+            );
+        }
+    }
+    for counts in [departed, signer] {
+        let layers = [(&accept, counts); 3];
+        let problem = uncompared(Some(PathsCompared::Departed), layers, sum(layers)).unwrap();
+        assert!(problem.contains("compared no accepted search"), "{problem}");
+        let layers = [(&reject, counts); 3];
+        assert_eq!(
+            uncompared(Some(PathsCompared::Departed), layers, sum(layers)),
+            None
+        );
     }
     // The builders compared no search.
     let layers = [(&reject, Compared::default()); 3];
@@ -1057,7 +1145,7 @@ fn the_triaged_list_names_tests_entries_and_tasks_that_exist() {
             .iter()
             .find(|row| row.id == *id)
             .unwrap_or_else(|| panic!("{id} is not in the table"));
-        assert_eq!(row.scope(), Scope::Judged, "{id}");
+        assert_ne!(row.scope(), Scope::NotApplicable, "{id}");
         assert_eq!(
             row.valid,
             triaged.class == Class::FailClosed,
@@ -1306,6 +1394,8 @@ fn a_run_asks_every_layer_and_writes_its_report() {
         assert_eq!(line["compared"]["rejected"], 3);
         assert_eq!(line["compared"]["accepted"], 0);
         assert_eq!(line["compared"]["skipped"], 0);
+        assert_eq!(line["compared"]["departed_accepted"], 0);
+        assert_eq!(line["compared"]["departed_signers_accepted"], 0);
         assert_eq!(line["problem"], Value::Null);
     }
     assert!(
@@ -1401,8 +1491,8 @@ fn the_layers_are_asked_as_documented() {
     assert_eq!(files.crls.len(), 1);
     for verdict in [
         ask_builders(&files, NOW).0,
-        ask_trust(&files, false, NOW),
-        ask_trust(&files, true, NOW),
+        ask_trust(&files, false, NOW, None),
+        ask_trust(&files, true, NOW, None),
     ] {
         assert_eq!(verdict.key(), "certificate_not_yet_valid");
     }
@@ -1410,17 +1500,17 @@ fn the_layers_are_asked_as_documented() {
     let mut unloadable = read_files(&corpus, &row).unwrap();
     unloadable.anchor = b"not a certificate".to_vec();
     assert_eq!(
-        ask_trust(&unloadable, false, NOW).key(),
+        ask_trust(&unloadable, false, NOW, None).key(),
         "trust_load:Roots:InvalidEncoding"
     );
     let mut unloadable = read_files(&corpus, &row).unwrap();
     unloadable.crls = vec![b"not a CRL".to_vec()];
     assert_eq!(
-        ask_trust(&unloadable, false, NOW).key(),
+        ask_trust(&unloadable, false, NOW, None).key(),
         "certificate_not_yet_valid"
     );
     assert_eq!(
-        ask_trust(&unloadable, true, NOW).key(),
+        ask_trust(&unloadable, true, NOW, None).key(),
         "trust_load:Crl:InvalidEncoding"
     );
 }
@@ -1448,7 +1538,7 @@ fn an_accepted_path_is_an_accepted_search_of_the_layer_that_accepted_it() {
         (compared.accepted, compared.rejected, compared.skipped),
         (1, 0, 0)
     );
-    let (verdict, compared) = asked(|| ask_trust(&files, false, valid_at), Verdict::Panic);
+    let (verdict, compared) = asked(|| ask_trust(&files, false, valid_at, None), Verdict::Panic);
     assert_eq!(verdict.key(), "invalid_eku");
     assert_eq!(
         (compared.accepted, compared.rejected, compared.skipped),
@@ -1506,17 +1596,17 @@ fn the_trust_step_accepts_a_signer_without_an_eku_after_an_accepted_search() {
             files.candidates.remove(leaf);
             files
         })
-        .filter(|files| ask_trust(files, false, valid_at) == Verdict::Accept)
+        .filter(|files| ask_trust(files, false, valid_at, None) == Verdict::Accept)
         .collect();
     assert_eq!(accepted.len(), 1);
     let files = &accepted[0];
-    let (verdict, compared) = asked(|| ask_trust(files, false, valid_at), Verdict::Panic);
+    let (verdict, compared) = asked(|| ask_trust(files, false, valid_at, None), Verdict::Panic);
     assert_eq!(verdict, Verdict::Accept);
     assert_eq!(
         (compared.accepted, compared.rejected, compared.skipped),
         (1, 0, 0)
     );
-    let (verdict, compared) = asked(|| ask_trust(files, true, valid_at), Verdict::Panic);
+    let (verdict, compared) = asked(|| ask_trust(files, true, valid_at, None), Verdict::Panic);
     assert_eq!(verdict.key(), "revocation_unknown");
     assert_eq!(compared.skipped, 0);
     // Judged as PKITS's missing CRL is: the path rules accept and the
@@ -1635,7 +1725,10 @@ fn a_signers_extension_defect_is_read_as_before_the_search() {
             files.leaf = embedded[leaf].clone();
             files.candidates = embedded.clone();
             files.candidates.remove(leaf);
-            asked(|| ask_trust(&files, false, 1_800_000_000), Verdict::Panic)
+            asked(
+                || ask_trust(&files, false, 1_800_000_000, None),
+                Verdict::Panic,
+            )
         })
         .filter(|(verdict, _)| {
             verdict.key() == "certificate_chain_invalid:unknown_critical_extension"
@@ -1664,16 +1757,27 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
     let triage = parse_triaged(&read("pkits/triaged.txt")).unwrap();
     let doc = read("docs/pkits.md");
     let judged = |row: &Row| row.scope() == Scope::Judged;
-    // Rows of the triage in `section`, of `class`, of PKITS's results or
-    // of the harness's own reading.
+    // Rows of the triage in `section`, of `class`, judged as rssig runs
+    // against PKITS's results or the harness's own reading (`local`); the
+    // rows judged with their inputs are counted by `with_inputs`.
     let count = |section: Option<&str>, class: Class, local: bool| {
         triage
             .iter()
             .filter(|(id, triaged)| {
                 let row = rows.iter().find(|row| row.id == **id).unwrap();
                 triaged.class == class
+                    && judged(row)
                     && row.local == local
                     && section.is_none_or(|s| row.section() == s)
+            })
+            .count()
+    };
+    let with_inputs = |class: Class| {
+        triage
+            .iter()
+            .filter(|(id, triaged)| {
+                let row = rows.iter().find(|row| row.id == **id).unwrap();
+                triaged.class == class && row.scope() == Scope::Inputs
             })
             .count()
     };
@@ -1685,15 +1789,17 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
         let tests = of.len();
         let conformance = of.iter().filter(|r| judged(r) && !r.local).count();
         let own = of.iter().filter(|r| judged(r) && r.local).count();
+        let inputs = of.iter().filter(|r| r.scope() == Scope::Inputs).count();
         let (open, closed, other) = (
             count(section, Class::FailOpen, false),
             count(section, Class::FailClosed, false),
             count(section, Class::OtherReason, false),
         );
         format!(
-            "| {name} | {tests} | {conformance} | {} | {open} | {closed} | {other} | {own} | {} |",
+            "| {name} | {tests} | {conformance} | {} | {open} | {closed} | {other} | {own} | \
+             {inputs} | {} |",
             conformance - open - closed - other,
-            tests - conformance - own
+            tests - conformance - own - inputs
         )
     };
     let mut sections: Vec<&str> = Vec::new();
@@ -1718,6 +1824,7 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
     assert!(doc.contains(&format!("\n{}\n", line("Total", None))));
     let conformance = rows.iter().filter(|r| judged(r) && !r.local).count();
     let own = rows.iter().filter(|r| judged(r) && r.local).count();
+    let inputs = rows.iter().filter(|r| r.scope() == Scope::Inputs).count();
     let triaged = |local: bool| {
         count(None, Class::FailOpen, local)
             + count(None, Class::FailClosed, local)
@@ -1752,6 +1859,20 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
             count(None, Class::OtherReason, false)
         ),
         format!("| Judged against this harness's own reading, not PKITS's | {own} |"),
+        format!(
+            "| Judged with the inputs the test sets, through the test-only entry | {} |",
+            inputs
+        ),
+        format!(
+            "| of them: agree, fail-open, fail-closed, other reason | {}, {}, {}, {} |",
+            inputs
+                - with_inputs(Class::FailOpen)
+                - with_inputs(Class::FailClosed)
+                - with_inputs(Class::OtherReason),
+            with_inputs(Class::FailOpen),
+            with_inputs(Class::FailClosed),
+            with_inputs(Class::OtherReason)
+        ),
         format!(
             "| of them: agree, fail-open, fail-closed, other reason | {}, {}, {}, {} |",
             own - triaged(true),
@@ -1793,6 +1914,13 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
         .map(|r| r.id.as_str())
         .collect();
     assert_eq!(of_4_15, ["4.15.1"], "docs/pkits.md names 4.15.1 alone");
+    // rssig processes policies: no row of 4.8 to 4.12 agrees only for
+    // lacking a capability, as docs/pkits.md says.
+    assert_eq!(
+        capability_only(&["4.8", "4.9", "4.10", "4.11", "4.12"]),
+        0,
+        "docs/pkits.md counts no policy row among the capability-only ones"
+    );
     let (open, closed, other) = (
         count(None, Class::FailOpen, false),
         count(None, Class::FailClosed, false),
@@ -1808,13 +1936,6 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
             format!("{capability} of the {agree} agreeing rows agree only because"),
             &doc,
         ),
-        (
-            format!(
-                "{} rows of 4.9 to 4.12",
-                capability_only(&["4.9", "4.10", "4.11", "4.12"])
-            ),
-            &doc,
-        ),
         (format!("{} of 4.14 (", capability_only(&["4.14"])), &doc),
         (
             format!("**Judged against PKITS's results** ({conformance} rows)"),
@@ -1825,16 +1946,10 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
             &doc,
         ),
         (
-            format!(
-                "**Not judged: an input rssig does not take** ({} rows)",
-                rows.iter()
-                    .filter(|r| r.scope() == Scope::OtherInputs)
-                    .count()
-            ),
+            format!("**Judged with the inputs the test sets** ({inputs} rows)"),
             &doc,
         ),
         (format!("{} of 4.13 (", capability_only(&["4.13"])), &doc),
-        (format!("{} of 4.8 (", capability_only(&["4.8"])), &doc),
         (
             format!("The other {} are the suite's core", agree - capability),
             &doc,
@@ -2181,9 +2296,10 @@ fn a_reading_of_the_harness_needs_a_section_nothing_settles_for_rssig() {
         .map(|&(name, has, sections)| (name, has || name == "delta-crls", sections))
         .collect();
     assert!(!reading_allowed(&with_delta, "4.15"));
-    // A `~` row that sets an input rssig does not take is not judged.
+    // A `~` row that sets an input is judged with it, not as rssig runs, so
+    // it is refused.
     assert!(
-        parse_expected("4.15.2\t~valid\t-\tinitial-explicit-policy=1\tRoot,EE\t\tName\n")
+        parse_expected("4.15.2\t~valid\t-\tinitial-explicit-policy\tRoot,EE\t\tName\n")
             .unwrap_err()
             .contains("must be judged")
     );
@@ -2191,7 +2307,7 @@ fn a_reading_of_the_harness_needs_a_section_nothing_settles_for_rssig() {
     // whatever its inputs.
     assert!(
         parse_expected(
-            "4.15.4\t~invalid|valid:delta-crls\trevoked|-\tinitial-explicit-policy=1\tRoot,EE\t\tName\n"
+            "4.15.4\t~invalid|valid:delta-crls\trevoked|-\tinitial-explicit-policy\tRoot,EE\t\tName\n"
         )
         .unwrap_err()
         .contains("must be judged")

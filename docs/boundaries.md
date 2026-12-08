@@ -105,16 +105,24 @@ webpki 0.103.16 exactly, its departures from RFC 5280 included; its rules,
 and the entries that own them, are in [path builder](path-builder.md).
 A leaf, intermediate, timestamp signer or RDP signer that marks critical an
 extension rssig does not process fails the path; rssig processes only
-basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints and
-cRLDistributionPoints, so a critical policy extension, subjectKeyIdentifier,
-authorityKeyIdentifier or SCT list fails it, where OpenSSL and Bouncy Castle
-accept a critical policy extension
+basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints,
+cRLDistributionPoints and the four policy extensions, so a critical
+subjectKeyIdentifier, authorityKeyIdentifier or SCT list fails it
 ([PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected)).
 rssig checks this itself; it does not rely on which extensions its path
 builder keeps.
-rssig does no certificate policy processing (RFC 5280 section 6.1.5 (g)): a
-noncritical policyConstraints, policyMappings or inhibitAnyPolicy is ignored,
-so a path that needs an explicit policy and has none is accepted (PATH-T039).
+rssig processes certificate policies by RFC 5280 section 6.1 on every path,
+critical or not, with fixed inputs: anyPolicy as the initial policy set and
+no explicit policy, policy-mapping inhibition or anyPolicy inhibition
+required; nothing takes other inputs
+([PATH-027](path.md#path-027-certificate-policies-are-processed-by-rfc-5280-section-61-with-fixed-inputs)).
+A path whose requireExplicitPolicy leaves no valid policy, or that maps
+anyPolicy, fails; so does one whose policy extension or qualifier does not
+decode (PATH-028), or whose policy tree would exceed 1,000 nodes or take
+its search past 100,000 steps, which every candidate path of one search
+shares (PATH-029). A certificatePolicies that names a policy twice is read as
+naming it once (PATH-T042). The policies a path validates for are not
+reported.
 A path's issuer is found by its subject name octet for octet, not by RFC 5280
 section 7.1 comparison (PATH-T040). A certificate is not read when its
 validity begins before 1970 (PATH-T041) or it carries an issuerUniqueID or
