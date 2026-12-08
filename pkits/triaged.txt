@@ -1,6 +1,9 @@
 # PATH-T038: every PKITS test on which rssig's verdict differs from PKITS's
-# expected result, `<test id> <class> <rssig's verdict> <references>`, as
-# docs/pkits.md triages it:
+# expected result, or, for a row marked `~` in pkits/expected.tsv (4.15.2 to
+# 4.15.10), from this harness's own reading, where neither PKITS nor a
+# requirement it tests settles the result for rssig,
+# `<test id> <class> <rssig's verdict> <references>`, as docs/pkits.md
+# triages it (the `~` rows in a table of their own, not counted as PKITS's):
 #   fail-open     PKITS expects a rejection and rssig accepts;
 #   fail-closed   PKITS expects the path to validate and rssig rejects;
 #   other-reason  both reject, and rssig for another reason than PKITS names.

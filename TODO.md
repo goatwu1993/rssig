@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T009` | APPX-T008 fix: Never match a manifest Publisher value to a signer attribute that is not a string |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T038` | TEST-T037 test: Seed the `verify_chain` fuzz target with a path the trust step accepts without a signer usage |
+| `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
 | `LIB` | `LIB-T020` | LIB-T019 fix: Report the same `causes` from `verify_with_crl_source` with and without a logger |
 | `DOC` | `DOC-T019` | DOC-T018 test: Check the repository's Markdown links and their fragments |
 | `BUILD` | `BUILD-T011` | BUILD-T010 build: Build the packaged engine under its reduced feature sets too |
@@ -666,7 +666,9 @@ that.
   (`harness::verify_chain_without_signer_usage`).
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
   rssig gives one rejection for a rule it evaluated and for a form it never
-  evaluates, so an agreeing row (4.6.16) is weak evidence.
+  evaluates, so an agreeing row (4.6.16) is weak evidence. TEST-T038 already
+  narrowed `crl-unprocessable` to the rejections of the capability each 4.14
+  row lacks; this task is about a rejection that names no capability.
   From the review of PR #166. Detail in [test-t036.md](docs/tasks/test-t036.md).
 - [ ] **TEST-T037** test: Seed the `verify_chain` fuzz target with a path the trust step accepts without a signer usage.
   `harness::verify_chain_without_signer_usage` is fuzzed, but every seed

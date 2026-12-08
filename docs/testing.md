@@ -338,12 +338,15 @@ into `target/pkits/`, and reuses them while they match.
 
 The run writes `target/pkits/summary.md` (totals, what the path differential
 compared, a table per section, every verdict by section and reason, and the
-lists) and `target/pkits/results.jsonl` (one JSON object per test: its
-expected result, the verdict of each layer with its message, its class and
-what the differential compared for it). It exits 1 on a difference between
-the two builders, a panic, a test it cannot read, a search the differential
-did not compare, or a disagreement with `pkits/triaged.txt`; 2 on its own
-errors. A release build takes a few seconds.
+lists, with the rows judged against the harness's own reading apart) and
+`target/pkits/results.jsonl` (one JSON object per test: its expected result,
+with `local` true, a `pkits` field that starts with `~` and a scope of its
+own when that result is the harness's reading, the verdict of each layer
+with its message, its class and what the differential compared for it). It
+exits 1 on a difference between the two builders, a panic, a test it cannot
+read, a search the differential did not compare, or a disagreement with
+`pkits/triaged.txt`; 2 on its own errors. A release build takes a few
+seconds.
 
 The harness is the detached crate `pkits/`, like `fuzz/` and `limbo/` outside
 the workspace with its own `Cargo.lock`. It builds the engine with the
@@ -360,7 +363,9 @@ Resynchronize `pkits/Cargo.lock` after changing the root lockfile as
 place of `fuzz`.
 
 `pkits/triaged.txt` lists every test on which rssig's verdict differs from
-PKITS's, with its class (fail-open, fail-closed, or rejected for another
+its expected result (PKITS's, or the harness's own reading for 4.15.2 to
+4.15.10, where neither PKITS nor a requirement it tests settles one), with
+its class (fail-open, fail-closed, or rejected for another
 reason than PKITS names), rssig's verdict, and the decision entries and tasks
 that explain it. The list is exact, as limbo's is: a test that differs and is
 not listed fails the run, and so does a line whose test no longer differs, or
