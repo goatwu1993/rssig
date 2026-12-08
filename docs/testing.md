@@ -531,12 +531,28 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist; a CRL without
+so it can be replayed. Nothing is skipped and there is no allowlist, the one
+predicted difference below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
-reader (`CrlReading::NotJudged`), so there is no reading to compare.
+reader (`Unjudged::NotCanonical`), so there is no reading to compare.
+
+One difference is deliberate and typed, a predicted difference
+(`PredictedDifference`, CRL-T094), the only one either differential has: a
+CRL without nextUpdate whose stand-in copy does not encode is
+`NotJudged(StandInDoesNotEncode)`, reported with its own message, where
+webpki has no copy to read. For it the differential predicts webpki's
+reading of the CRL's own octets: the rejection rssig's reader gives the
+same octets (`rssig_crl::reading`), usually `TrailingData(Time)` where
+nextUpdate is missing, or an earlier field's defect such as
+`SignatureAlgorithmMismatch`. It panics on any other reading by either
+side; its panic gives the CRL's length, not its octets (every CRL `read`
+hands it is at least 2^28 - 17 octets), and it is not counted. No
+verification reaches it (the verification budget and the retrieval cap
+refuse so large a CRL first); a unit test does.
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
-reading, the defect, the name and between a reading and none, and checks
-that each panics.
+reading, the defect, the name and between a reading and none, and in the
+predicted difference (another unjudged cause, another name, an admission,
+a prediction of admission), and checks that each panics.
 
 `tests/spec.rs` checks that the `tests/cases.json` run compared both
 admitted and rejected readings on its own thread

@@ -183,7 +183,8 @@ pub fn crl_differential_thread_counts() -> CrlDifferentialCounts {
 
 /// Reads `der` with rssig's CRL reader and webpki's, as it is and, when it
 /// decodes as a CRL without nextUpdate, as the reader judges it (its stand-in
-/// copy), and panics on any difference. Exists only with the test-only
+/// copy), and panics on any difference but the CRL differential's one
+/// predicted difference. Exists only with the test-only
 /// `crl-differential` feature, for the `compare_crls` fuzz target. Not a
 /// supported interface.
 #[cfg(all(feature = "crl-differential", feature = "verify-core"))]

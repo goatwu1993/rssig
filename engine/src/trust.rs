@@ -61,7 +61,7 @@ use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use anyhow::{Context, Result};
 use core::time::Duration;
-use crl_reading::{CrlDefect, CrlReading};
+use crl_reading::{CrlDefect, CrlReading, Unjudged};
 use error::RevocationFailure;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(feature = "retrieval")]
@@ -1252,8 +1252,8 @@ enum Rejection<'a> {
     /// The CRL reader's own rejection (`rssig_crl.rs`).
     Reader(&'a CrlDefect),
     /// A CRL without nextUpdate that could not be judged, so the reader was
-    /// not asked (`CrlReading::NotJudged`).
-    NotJudged,
+    /// not asked (`CrlReading::NotJudged`), and why.
+    NotJudged(Unjudged),
     /// CRL-052: a cRLNumber marked critical, which the reader admits.
     CriticalCrlNumber,
 }
@@ -1281,9 +1281,9 @@ impl LoadedCrl {
             CrlReading::Rejected(defect) => Some(Rejection::Reader(defect)),
             // A CRL without nextUpdate that could not be judged (it does not
             // re-encode to its own bytes, or its stand-in copy does not
-            // encode; see `CrlReading::NotJudged`): treated as malformed, as the
-            // reader would on a normalized copy it must not see; replaceable.
-            CrlReading::NotJudged => Some(Rejection::NotJudged),
+            // encode; see `Unjudged`): treated as malformed, as the reader
+            // would on a normalized copy it must not see; replaceable.
+            CrlReading::NotJudged(cause) => Some(Rejection::NotJudged(*cause)),
         };
         reader.or_else(|| {
             self.marks_crl_number_critical()
@@ -2110,13 +2110,11 @@ fn evaluate_crls(
             fail(REPLACEABLE, &|| {
                 let (message, reason) = match &rejection {
                     Rejection::Reader(defect) => (defect.message(), defect.reason()),
-                    Rejection::NotJudged => (
-                        String::from(
-                            "CRL without nextUpdate does not re-encode to its own bytes, so \
-                             it cannot be judged",
-                        ),
-                        "unsupported_or_malformed",
-                    ),
+                    // Reported as the reader reports a malformed CRL, each
+                    // cause with its own message (CRL-057).
+                    Rejection::NotJudged(cause) => {
+                        (String::from(cause.message()), "unsupported_or_malformed")
+                    }
                     Rejection::CriticalCrlNumber => (
                         String::from(
                             "CRL marks its cRLNumber extension (2.5.29.20) critical, which \
@@ -4028,6 +4026,63 @@ mod revocation_reporting {
         assert_eq!(unusable(&unknown), reason);
     }
 
+    /// CRL-T094: a CRL without nextUpdate whose stand-in copy does not
+    /// encode is not judged, and is reported as what it is, not as a CRL that
+    /// does not re-encode. The verdict is the same: malformed, replaceable.
+    /// No verification reaches it (`stand_in_overflow_is_out_of_reach`), so
+    /// the reading is set here; `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
+    /// (`rssig_crl/tests.rs`) reaches it from a real CRL.
+    #[test]
+    fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
+        let mut crl = LoadedCrl::load(REVOKING).unwrap();
+        assert_eq!(crl.reading, CrlReading::Admitted);
+        crl.reading = CrlReading::NotJudged(Unjudged::StandInDoesNotEncode);
+        assert!(!crl.admits());
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let outcome = evaluated(&cert, true, &[crl]);
+        assert_eq!(
+            unusable(&outcome),
+            (REPLACEABLE, "unsupported_or_malformed".into())
+        );
+        let Outcome::Missing(Some((_, error))) = &outcome else {
+            unreachable!()
+        };
+        assert_eq!(error.code, ErrorCode::InvalidCrl);
+        assert_eq!(
+            error.message,
+            "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate \
+             does not encode as DER, which the verification's size limits should prevent"
+        );
+    }
+
+    /// CRL-T094: no verification hands the CRL reader a CRL whose stand-in
+    /// copy does not encode. The smallest such CRL has `DER_MAX - 16`
+    /// octets (a GeneralizedTime thisUpdate, 17 octets, makes the copy one
+    /// octet too long). A loaded CRL that large spends the verification
+    /// budget (`charge_loaded`, eight times its length) before any CRL is
+    /// read, and a retrieved one is over `MAX_CRL_BYTES`. This test fails
+    /// when either stops being true, and the branch becomes reachable.
+    #[test]
+    fn stand_in_overflow_is_out_of_reach() {
+        let smallest = rssig_crl::DER_MAX - 16;
+        let mut trust = TrustStore::default();
+        trust
+            .add_roots(include_bytes!("../../tests/fixtures/root.der"))
+            .unwrap();
+        // Zeros the allocator need not touch: only the length is charged,
+        // and a CRL read before the charge would fail to decode instead.
+        trust.crls.push(vec![0; smallest]);
+        let error = crate::verify(
+            include_bytes!("../../tests/fixtures/good-pe64.exe"),
+            &crate::VerifyOptions::trusted(&trust, AT),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
+        assert_eq!(error.details["resource"], "decoded_bytes", "{error:?}");
+        #[cfg(feature = "retrieval")]
+        const _: () = assert!(crate::retrieval::MAX_CRL_BYTES < rssig_crl::DER_MAX - 16);
+    }
+
     /// webpki judges a CRL without nextUpdate on a re-encoded copy, so one
     /// that does not re-encode to its own bytes is not judged: here a
     /// cRLNumber extension with an explicitly encoded `critical FALSE`,
@@ -4072,7 +4127,7 @@ mod revocation_reporting {
         assert_ne!(bytes, REVOKING);
 
         let crl = LoadedCrl::load(&bytes).unwrap();
-        assert_eq!(crl.reading, CrlReading::NotJudged);
+        assert_eq!(crl.reading, CrlReading::NotJudged(Unjudged::NotCanonical));
         assert!(!crl.admits());
         // The canonical CRL is judged and revokes; this one does neither, and
         // is reported as malformed (replaceable), as it would be with
@@ -4086,6 +4141,13 @@ mod revocation_reporting {
         assert_eq!(
             unusable(&outcome),
             (REPLACEABLE, "unsupported_or_malformed".into())
+        );
+        let Outcome::Missing(Some((_, error))) = &outcome else {
+            unreachable!()
+        };
+        assert_eq!(
+            error.message,
+            "CRL without nextUpdate does not re-encode to its own bytes, so it cannot be judged"
         );
     }
 

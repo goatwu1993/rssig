@@ -42,8 +42,9 @@
 //! Where webpki departs from RFC 5280 or from what rssig should do, the
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
-//! reader reads and any difference panics (`crl_differential.rs`).
-use super::crl_reading::{CrlDefect, CrlReading};
+//! reader reads and any difference but the one predicted difference
+//! (CRL-T094) panics (`crl_differential.rs`).
+use super::crl_reading::{CrlDefect, CrlReading, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::read_time;
 use super::rssig_path::reader::{
@@ -63,41 +64,107 @@ use x509_cert::crl::CertificateList;
 /// authenticated over the original bytes.
 ///
 /// A CRL without nextUpdate that does not re-encode to exactly its original
-/// bytes is [`CrlReading::NotJudged`]: the reader must never judge a
-/// normalized copy of an encoding it would reject, so such a CRL neither
-/// revokes alone, clears a listing nor is set aside.
+/// bytes is [`CrlReading::NotJudged`] ([`Unjudged::NotCanonical`]): the
+/// reader must never judge a normalized copy of an encoding it would reject,
+/// so such a CRL neither revokes alone, clears a listing nor is set aside.
+/// One whose stand-in copy does not encode is not judged either
+/// ([`Unjudged::StandInDoesNotEncode`]), a difference from webpki that the
+/// CRL differential predicts (`crl_differential::PredictedDifference`).
 pub(super) fn read(crl: &CertificateList, bytes: &[u8]) -> CrlReading {
     if crl.tbs_cert_list.next_update.is_some() {
         return verdict(bytes);
     }
     if crl.to_der().ok().as_deref() != Some(bytes) {
-        return CrlReading::NotJudged;
+        return CrlReading::NotJudged(Unjudged::NotCanonical);
     }
     let mut synthetic = crl.clone();
     synthetic.tbs_cert_list.next_update = Some(synthetic.tbs_cert_list.this_update);
-    stand_in_verdict(synthetic.to_der())
+    let encoded = synthetic.to_der();
+    drop(synthetic);
+    let reading = stand_in_verdict(encoded);
+    #[cfg(feature = "crl-differential")]
+    if reading == CrlReading::NotJudged(Unjudged::StandInDoesNotEncode) {
+        super::crl_differential::expect_predicted(
+            bytes,
+            &reading,
+            super::crl_differential::PredictedDifference::StandInDoesNotEncode,
+        );
+    }
+    reading
 }
 
 /// The reader's verdict on the stand-in copy's encoding;
-/// [`CrlReading::NotJudged`] when the copy does not encode, reported as a CRL
-/// that does not re-encode is (CRL-T094).
+/// [`Unjudged::StandInDoesNotEncode`] when the copy does not encode.
 fn stand_in_verdict(encoded: ::der::Result<alloc::vec::Vec<u8>>) -> CrlReading {
     match encoded {
         Ok(der) => verdict(&der),
-        Err(_) => CrlReading::NotJudged,
+        Err(_) => CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
     }
 }
 
 /// The reader's verdict on `der`. With the test-only `crl-differential`
 /// feature, webpki's verdict on the same octets must be the same.
 pub(super) fn verdict(der: &[u8]) -> CrlReading {
-    let reading = match certificate_list(der) {
-        Ok(()) => CrlReading::Admitted,
-        Err(fault) => CrlReading::Rejected(fault.defect()),
-    };
+    let reading = reading(der);
     #[cfg(feature = "crl-differential")]
     super::crl_differential::compare(der, &reading);
     reading
+}
+
+/// The reader's verdict on `der`, compared with nothing.
+pub(super) fn reading(der: &[u8]) -> CrlReading {
+    match certificate_list(der) {
+        Ok(()) => CrlReading::Admitted,
+        Err(fault) => CrlReading::Rejected(fault.defect()),
+    }
+}
+
+/// The most octets der 0.7 encodes, header included (`Length::MAX`).
+#[cfg(test)]
+pub(super) const DER_MAX: usize = 0x0fff_ffff;
+
+/// Testing only (CRL-T094): `crl`, a CRL without nextUpdate, grown to `len`
+/// octets (at most [`DER_MAX`], and large enough that the extension it adds
+/// holds at least 2^24 octets of zeros, which it asserts) with a
+/// non-critical extension of zeros, and its encoding, which is canonical.
+/// Its stand-in copy is longer by the encoded thisUpdate (15 octets for a
+/// UTCTime, 17 for a GeneralizedTime), so it does not encode when `len` is
+/// fewer than that many octets below [`DER_MAX`].
+#[cfg(test)]
+pub(super) fn without_next_update_of_length(
+    mut crl: CertificateList,
+    len: usize,
+) -> (CertificateList, alloc::vec::Vec<u8>) {
+    use ::der::asn1::{ObjectIdentifier, OctetString};
+    assert!(crl.tbs_cert_list.next_update.is_none());
+    assert_eq!(
+        usize::try_from(u32::from(::der::Length::MAX)).unwrap(),
+        DER_MAX
+    );
+    let with = |octets: usize| {
+        let mut copy = crl.clone();
+        copy.tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(alloc::vec::Vec::new)
+            .push(x509_cert::ext::Extension {
+                extn_id: ObjectIdentifier::new_unwrap("1.2.3.4"),
+                critical: false,
+                extn_value: OctetString::new(alloc::vec![0; octets]).unwrap(),
+            });
+        copy
+    };
+    // Every length around the extension's value takes five octets (0x84
+    // and four) from 2^24 octets of value up, so the octets around it are as many at
+    // 2^24 as at any larger size.
+    let around = with(1 << 24).to_der().unwrap().len() - (1 << 24);
+    let value = len
+        .checked_sub(around)
+        .filter(|value| *value >= 1 << 24)
+        .unwrap_or_else(|| panic!("{len} is too small"));
+    crl = with(value);
+    let bytes = crl.to_der().unwrap();
+    assert_eq!(bytes.len(), len);
+    (crl, bytes)
 }
 
 /// A value of this many octets or more is refused in the three places

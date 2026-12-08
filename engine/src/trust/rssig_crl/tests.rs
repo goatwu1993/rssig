@@ -1,4 +1,5 @@
 use super::*;
+use crate::trust::crl_reading::Unjudged;
 use ::der::Decode;
 use alloc::{string::String, vec, vec::Vec};
 use x509_cert::crl::TbsCertList;
@@ -69,7 +70,7 @@ fn idp(extra: &[u8]) -> Vec<u8> {
 
 /// Every `Admitted` and `Rejected` reading is reachable from a CRL, with and
 /// without nextUpdate alike, and each rejection is the defect webpki's error
-/// mapped to before CRL-T093. `NotJudged` is reached in the two tests below.
+/// mapped to before CRL-T093. `NotJudged` is reached in the three tests below.
 #[test]
 fn each_reading_is_reachable() {
     let cases: Vec<(&str, CertificateList, CrlReading)> = vec![
@@ -162,7 +163,10 @@ fn a_crl_without_next_update_that_does_not_reencode_is_not_judged() {
     // Any bytes other than the canonical encoding: here one extra trailing
     // octet, which a reader of `crl` never decoded.
     bytes.push(0);
-    assert_eq!(read(&crl, &bytes), CrlReading::NotJudged);
+    assert_eq!(
+        read(&crl, &bytes),
+        CrlReading::NotJudged(Unjudged::NotCanonical)
+    );
     // With nextUpdate, the bytes are read as they are: the reader rejects the
     // trailing octet itself rather than the CRL going unjudged.
     let mut dated = base();
@@ -179,11 +183,52 @@ fn a_crl_without_next_update_that_does_not_reencode_is_not_judged() {
 fn a_stand_in_that_does_not_encode_is_not_judged() {
     assert_eq!(
         stand_in_verdict(Err(::der::ErrorKind::Overflow.into())),
-        CrlReading::NotJudged
+        CrlReading::NotJudged(Unjudged::StandInDoesNotEncode)
     );
     let mut dated = base();
     dated.tbs_cert_list.next_update = Some(dated.tbs_cert_list.this_update);
     assert_eq!(stand_in_verdict(dated.to_der()), CrlReading::Admitted);
+}
+
+/// CRL-T094: a real CRL reaches the stand-in that does not encode, though
+/// no verification can hand `read` one (`stand_in_overflow_is_out_of_reach`
+/// in `trust.rs`). The helper's CRL is its own encoding, so it is not
+/// `NotCanonical`, and its stand-in copy is 17 octets longer (the
+/// fixture's thisUpdate is a GeneralizedTime): it overflows der's length
+/// limit when the CRL is within 16 octets of it, the smallest CRL that can,
+/// and encodes and is judged one octet further down. Each size is built and
+/// dropped in turn.
+#[test]
+fn a_crl_too_large_for_its_stand_in_is_not_judged_for_that() {
+    assert!(matches!(
+        base().tbs_cert_list.this_update,
+        x509_cert::time::Time::GeneralTime(_)
+    ));
+    for (len, unjudged) in [(DER_MAX, true), (DER_MAX - 16, true), (DER_MAX - 17, false)] {
+        let (crl, bytes) = without_next_update_of_length(base(), len);
+        let reading = read(&crl, &bytes);
+        drop(bytes);
+        let mut dated = crl;
+        dated.tbs_cert_list.next_update = Some(dated.tbs_cert_list.this_update);
+        let encoded = dated.to_der().map(|der| der.len());
+        if unjudged {
+            assert_eq!(
+                reading,
+                CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+                "{len}"
+            );
+            assert_eq!(encoded.unwrap_err().kind(), ::der::ErrorKind::Overflow);
+        } else {
+            // Judged: here rejected for its crlExtensions of 65,535 octets
+            // or more, as the same CRL with nextUpdate is.
+            assert_eq!(
+                reading,
+                CrlReading::Rejected(CrlDefect::MalformedExtensions),
+                "{len}"
+            );
+            assert_eq!(encoded, Ok(DER_MAX));
+        }
+    }
 }
 
 /// One DER element: `tag`, the shortest length, `value`.
