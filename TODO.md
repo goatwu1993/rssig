@@ -202,7 +202,9 @@ that.
   certificate", and option A decodes it without interpreting its policies or
   qualifiers. Decide it with PATH-T039, which asks whether rssig processes
   policies at all. Owner answer (2026-12-08, in the Claude conversation): wait
-  for PATH-T039; this task is not done before it is decided.
+  for PATH-T039; this task is not done before it is decided. PATH-T039 was
+  answered C (PR #173): a critical certificatePolicies is processed in the
+  policy tree, so this task is done by PATH-T039's change, in the same PR.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
@@ -255,10 +257,14 @@ that.
   Windows first, then decide; restricting rejects more, so it is the agent's
   call. x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
   rule that a root has no EKU at all).
-- [ ] **PATH-T039** fix: Decide whether rssig processes certificate policy extensions (owner decision).
+- [ ] **PATH-T039** fix: Process certificate policy extensions by RFC 5280 section 6.1, with rssig's fixed inputs.
   rssig builds no policy tree: it ignores a noncritical policyConstraints, as
   NIST PKITS allows an application that cannot process it, and rejects a
   critical policy extension. Detail in [path-t039.md](docs/tasks/path-t039.md).
+  Owner decision (PR #173): option C, full RFC 5280 section 6.1 policy
+  processing of all four policy extensions, critical or not, with
+  anyPolicy as the initial set and no explicit policy, mapping or anyPolicy
+  inhibition required; bounded by a work limit. Done with PATH-T031.
 - [ ] **PATH-T040** fix: Decide whether an issuer is found by RFC 5280 name comparison (owner decision).
   Both builders take a candidate as an issuer only when its subject equals the
   certificate's issuer octet for octet (PATH-002's search). NIST PKITS 4.3.3,
