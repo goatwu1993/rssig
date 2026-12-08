@@ -201,7 +201,8 @@ that.
   extension (including the optional qualifier), or MUST reject the
   certificate", and option A decodes it without interpreting its policies or
   qualifiers. Decide it with PATH-T039, which asks whether rssig processes
-  policies at all.
+  policies at all. Owner answer (2026-12-08, in the Claude conversation): wait
+  for PATH-T039; this task is not done before it is decided.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
@@ -878,7 +879,8 @@ that.
   without revocation options; since PATH-T029 rssig's own builder does, with
   the same adapter, and webpki only reads CRLs in production (until
   CRL-T093) and runs beside the builder in tests. Changing AGENTS.md is
-  ask-first. From the PR #169 review.
+  ask-first. From the PR #169 review. Owner answer (2026-12-08, in the Claude
+  conversation): change AGENTS.md once, after CRL-T093 makes webpki test-only.
 - [ ] **DOC-T010** test: Check `scopes.yml` against its users. Every scope has a
   decision-index row when its kind is `decision` or `format` with an index, every
   `TODO.md` task ID and `### <SCOPE>` heading names a listed scope, and the file
