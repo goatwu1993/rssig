@@ -85,7 +85,10 @@ unique identifiers (PATH-T034); and two for a self-issued intermediate
 rejected, which PKITS requires of an application that cannot process the
 form. The rest of
 PKITS's disagreements are rssig's own rules (a CA cannot sign, PATH-003) and
-its CRL profile (CRL-T092 and the CRL entries).
+its CRL profile (CRL-T092 and the CRL entries). The delta-CRL rows 4.15.2
+to 4.15.10, for which PKITS gives no result without delta CRLs, are judged
+against the harness's own reading and counted apart from PKITS's totals; they
+say nothing about either builder.
 
 **Entries to add.** Once the builder is rssig's, the entries cite rssig's
 rule. These rules of the builder have no entry yet

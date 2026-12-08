@@ -17,8 +17,8 @@ fn table() -> Vec<Row> {
 }
 
 /// The table as PKITS has it: 249 rows over sections 4.1 to 4.16, of which
-/// 242 are judged and 7 set initial-explicit-policy, an input rssig does not
-/// take.
+/// 242 are judged (233 against PKITS's results, 9 against this harness's own
+/// reading) and 7 set initial-explicit-policy, an input rssig does not take.
 #[test]
 fn the_committed_table_holds_every_pkits_test() {
     let rows = table();
@@ -47,6 +47,12 @@ fn the_committed_table_holds_every_pkits_test() {
     }
     let scoped = |scope: Scope| rows.iter().filter(|r| r.scope() == scope).count();
     assert_eq!(scoped(Scope::Judged), 242);
+    let judged = |local: bool| {
+        rows.iter()
+            .filter(|r| r.scope() == Scope::Judged && r.local == local)
+            .count()
+    };
+    assert_eq!((judged(false), judged(true)), (233, 9));
     assert_eq!(scoped(Scope::NotApplicable), 0);
     assert_eq!(scoped(Scope::OtherInputs), 7);
     // A result depends on a capability only in the sections whose text sets
@@ -58,16 +64,11 @@ fn the_committed_table_holds_every_pkits_test() {
             .collect();
         assert!(!used.is_empty(), "{capability}");
         for row in used {
-            let section = row.section().trim_start_matches("4.");
-            let named = sections.split(", ").any(|named| {
-                let named: Vec<u32> = named
-                    .split(" to ")
-                    .map(|s| s.trim_start_matches("4.").parse().unwrap())
-                    .collect();
-                let section: u32 = section.parse().unwrap();
-                named[0] <= section && section <= *named.last().unwrap()
-            });
-            assert!(named, "{} depends on {capability}", row.id);
+            assert!(
+                covers(sections, row.section()),
+                "{} depends on {capability}",
+                row.id
+            );
         }
     }
     // Every row of 4.9 to 4.12 is judged: each path carries a critical
@@ -201,6 +202,7 @@ fn a_row_parses_into_its_parts() {
             valid: true,
             reason: None,
             applies: true,
+            local: false,
             inputs: "default".into(),
             anchor: "Root".into(),
             candidates: vec!["CA".into()],
@@ -539,7 +541,31 @@ fn a_rejection_knows_whether_it_followed_a_search() {
     )));
 }
 
+/// A row of the committed table.
+fn committed(id: &str) -> Row {
+    table()
+        .into_iter()
+        .find(|r| r.id == id)
+        .unwrap_or_else(|| panic!("{id} is not in the table"))
+}
+
+/// A row built for a test. One that names a row of the committed table must
+/// agree with it on what rssig is expected to do, so that no test passes on
+/// a row that behaves otherwise in the real table; a row PKITS has no such
+/// result for is named `4.99.N`, which no test of PKITS has.
 fn row(id: &str, reason: Option<&str>) -> Row {
+    if let Some(committed) = table().into_iter().find(|r| r.id == id) {
+        assert!(
+            committed.valid == reason.is_none()
+                && committed.reason.as_deref() == reason
+                && committed.lacking.is_empty()
+                && committed.applies
+                && !committed.local
+                && committed.inputs == "default",
+            "the test row {id} differs from the committed one: use `committed(\"{id}\")`, \
+             or an ID of 4.99"
+        );
+    }
     Row {
         id: id.into(),
         pkits: if reason.is_none() { "valid" } else { "invalid" }.into(),
@@ -547,6 +573,7 @@ fn row(id: &str, reason: Option<&str>) -> Row {
         valid: reason.is_none(),
         reason: reason.map(str::to_string),
         applies: true,
+        local: false,
         inputs: "default".into(),
         anchor: "Root".into(),
         candidates: Vec::new(),
@@ -586,7 +613,7 @@ fn a_verdict_is_judged_against_the_expected_result_and_its_reason() {
         Class::OtherReason
     );
     // No rejection of rssig's is policy processing.
-    let policy = row("4.8.4", Some("policy"));
+    let policy = row("4.99.1", Some("policy"));
     assert_eq!(
         judge(
             &policy,
@@ -625,9 +652,9 @@ fn a_verdict_is_judged_against_the_expected_result_and_its_reason() {
         Class::OtherReason
     );
     // A CRL that does not cover the certificate: no usable CRL, or a CRL
-    // scoped to a point for a certificate that lists none (CRL-009), which
-    // is the scope rule PKITS 4.14.9 tests.
-    let scope = row("4.14.9", Some("crl-scope"));
+    // scoped to a point for a certificate that lists none (CRL-009), for an
+    // application that processes every distribution point and CRL form.
+    let scope = row("4.99.2", Some("crl-scope"));
     for key in ["revocation_unknown", "invalid_crl:distribution_point_scope"] {
         assert_eq!(judge(&scope, &rejects(key)), Class::Agree, "{key}");
     }
@@ -661,12 +688,12 @@ fn a_verdict_is_judged_against_the_expected_result_and_its_reason() {
         valid: false,
         ..row(id, None)
     };
-    for unjudged in [not_applicable("4.15.2"), not_applicable("4.15.9")] {
+    for unjudged in [not_applicable("4.99.3"), not_applicable("4.99.4")] {
         assert_eq!(judge(&unjudged, &Verdict::Accept), Class::NotJudged);
         assert_eq!(judge(&unjudged, &rejects("x")), Class::NotJudged);
     }
-    let mut inputs = row("4.8.1.1", None);
-    inputs.inputs = "initial-explicit-policy".into();
+    let inputs = committed("4.8.1.1");
+    assert_eq!(inputs.scope(), Scope::OtherInputs);
     assert_eq!(judge(&inputs, &rejects("x")), Class::NotJudged);
 }
 
@@ -681,7 +708,7 @@ fn a_panic_is_never_a_verdict() {
     let accept = Verdict::Accept;
     for row in [
         row("4.1.1", None),
-        row("4.9.1", None),
+        committed("4.9.1"),
         row("4.4.2", Some("revoked")),
     ] {
         for at in 0..3 {
@@ -931,7 +958,7 @@ fn every_disagreement_with_the_triaged_list_is_a_problem() {
         outcome("4.4.2", Some("revoked"), Verdict::Accept),
         outcome("4.4.3", Some("revoked"), rejects("revocation_unknown")),
         {
-            let mut unjudged = outcome("4.15.2", None, Verdict::Accept);
+            let mut unjudged = outcome("4.99.5", None, Verdict::Accept);
             unjudged.row.applies = false;
             unjudged.class = classify(
                 &unjudged.row,
@@ -960,7 +987,7 @@ fn every_disagreement_with_the_triaged_list_is_a_problem() {
     // A line for a test that agrees, is not judged, or is not in the table.
     let stale = format!(
         "{exact}4.1.1 fail-closed untrusted_root PATH-002\n\
-         4.15.2 fail-open accepted PATH-006\n\
+         4.99.5 fail-open accepted PATH-006\n\
          4.16.9 fail-open accepted PATH-006\n"
     );
     assert_eq!(
@@ -968,9 +995,9 @@ fn every_disagreement_with_the_triaged_list_is_a_problem() {
         [
             "`4.1.1`: listed `fail-closed untrusted_root` but is now `agree`: remove it from \
              the list and from docs/pkits.md",
-            "`4.15.2`: listed `fail-open accepted` but is now `not-judged`: remove it from the \
-             list and from docs/pkits.md",
             "`4.16.9`: listed `fail-open accepted` but is not in the table",
+            "`4.99.5`: listed `fail-open accepted` but is now `not-judged`: remove it from the \
+             list and from docs/pkits.md",
         ]
     );
     // A listed test with no verdict (a missing file, a panic, a difference
@@ -1038,12 +1065,66 @@ fn the_triaged_list_names_tests_entries_and_tasks_that_exist() {
 }
 
 /// docs/pkits.md triages every line of the list, and nothing else: each row
-/// of its three tables is `| test | rssig's verdict | references | why |`.
+/// of its three tables against PKITS's results is `| test | rssig's verdict |
+/// references | why |`, and each of its table against this harness's own
+/// reading is `| test | class | rssig's verdict | references | why |`.
 #[test]
 fn the_triaged_list_matches_the_documented_triage() {
     let triage = parse_triaged(&read("pkits/triaged.txt")).unwrap();
     let doc = read("docs/pkits.md");
     let mut documented = Triage::new();
+    let rows_of = |heading: &str| -> Vec<String> {
+        let table = doc
+            .split(heading)
+            .nth(1)
+            .and_then(|rest| rest.split("\n## ").next())
+            .and_then(|rest| rest.split("\n### ").next())
+            .unwrap_or_else(|| panic!("docs/pkits.md has no {heading:?} section"));
+        table
+            .lines()
+            .filter(|l| l.starts_with("| `4."))
+            .map(str::to_string)
+            .collect()
+    };
+    // The rows of the harness's own reading, with their class in a column
+    // of their own.
+    let local: BTreeMap<String, Triaged> = rows_of("\n### Against this harness's own reading\n")
+        .iter()
+        .flat_map(|row| {
+            let cells: Vec<&str> = row.split(" | ").collect();
+            assert!(cells.len() >= 5, "{row}");
+            let class = match cells[1] {
+                "fail-open" => Class::FailOpen,
+                "fail-closed" => Class::FailClosed,
+                "other-reason" => Class::OtherReason,
+                other => panic!("{row}: class {other}"),
+            };
+            let triaged = Triaged {
+                class,
+                key: cells[2].trim_matches('`').to_string(),
+                references: cells[3].split(", ").map(str::to_string).collect(),
+            };
+            cells[0]
+                .trim_start_matches("| ")
+                .split(", ")
+                .map(|id| (id.trim_matches('`').to_string(), triaged.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let all = table();
+    for id in local.keys() {
+        let row = all.iter().find(|r| &r.id == id).unwrap();
+        assert!(
+            row.local,
+            "{id} is in the table of the harness's own reading"
+        );
+    }
+    for (id, triaged) in &local {
+        assert!(
+            documented.insert(id.clone(), triaged.clone()).is_none(),
+            "{id}"
+        );
+    }
     for (heading, class) in [
         ("\n### Fail-open\n", Class::FailOpen),
         ("\n### Fail-closed\n", Class::FailClosed),
@@ -1070,6 +1151,8 @@ fn the_triaged_list_matches_the_documented_triage() {
             let references: Vec<String> = cells[2].split(", ").map(str::to_string).collect();
             for id in ids.split(", ") {
                 let id = id.trim_matches('`');
+                let row = all.iter().find(|r| r.id == id).unwrap();
+                assert!(!row.local, "{id} is the harness's own reading");
                 let triaged = Triaged {
                     class,
                     key: key.to_string(),
@@ -1225,7 +1308,7 @@ fn a_run_asks_every_layer_and_writes_its_report() {
     for text in [
         "Corpus: a miniature",
         "| Rows of the table | 4 |",
-        "| Judged for rssig | 2 |",
+        "| Judged for rssig against PKITS's results | 2 |",
         "| rssig fail-closed | 1 |",
         "| Not read by the harness | 1 |",
         "| Searches compared: rejected | 9 |",
@@ -1560,36 +1643,37 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
     let rows = table();
     let triage = parse_triaged(&read("pkits/triaged.txt")).unwrap();
     let doc = read("docs/pkits.md");
-    let count = |section: Option<&str>, class: Class| {
+    let judged = |row: &Row| row.scope() == Scope::Judged;
+    // Rows of the triage in `section`, of `class`, of PKITS's results or
+    // of the harness's own reading.
+    let count = |section: Option<&str>, class: Class, local: bool| {
         triage
             .iter()
             .filter(|(id, triaged)| {
                 let row = rows.iter().find(|row| row.id == **id).unwrap();
-                triaged.class == class && section.is_none_or(|s| row.section() == s)
+                triaged.class == class
+                    && row.local == local
+                    && section.is_none_or(|s| row.section() == s)
             })
             .count()
     };
     let line = |name: &str, section: Option<&str>| {
-        let of = |scope: Option<Scope>| {
-            rows.iter()
-                .filter(|row| section.is_none_or(|s| row.section() == s))
-                .filter(|row| {
-                    scope.is_none_or(|scope| {
-                        (row.scope() == Scope::Judged) == (scope == Scope::Judged)
-                    })
-                })
-                .count()
-        };
-        let (tests, judged) = (of(None), of(Some(Scope::Judged)));
+        let of: Vec<&Row> = rows
+            .iter()
+            .filter(|row| section.is_none_or(|s| row.section() == s))
+            .collect();
+        let tests = of.len();
+        let conformance = of.iter().filter(|r| judged(r) && !r.local).count();
+        let own = of.iter().filter(|r| judged(r) && r.local).count();
         let (open, closed, other) = (
-            count(section, Class::FailOpen),
-            count(section, Class::FailClosed),
-            count(section, Class::OtherReason),
+            count(section, Class::FailOpen, false),
+            count(section, Class::FailClosed, false),
+            count(section, Class::OtherReason, false),
         );
         format!(
-            "| {name} | {tests} | {judged} | {} | {open} | {closed} | {other} | {} |",
-            judged - open - closed - other,
-            tests - judged
+            "| {name} | {tests} | {conformance} | {} | {open} | {closed} | {other} | {own} | {} |",
+            conformance - open - closed - other,
+            tests - conformance - own
         )
     };
     let mut sections: Vec<&str> = Vec::new();
@@ -1612,27 +1696,543 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
         assert_eq!(documented, line(title, Some(section)));
     }
     assert!(doc.contains(&format!("\n{}\n", line("Total", None))));
-    let judged = rows.iter().filter(|r| r.scope() == Scope::Judged).count();
-    let agree = judged - triage.len();
+    let conformance = rows.iter().filter(|r| judged(r) && !r.local).count();
+    let own = rows.iter().filter(|r| judged(r) && r.local).count();
+    let triaged = |local: bool| {
+        count(None, Class::FailOpen, local)
+            + count(None, Class::FailClosed, local)
+            + count(None, Class::OtherReason, local)
+    };
     for total in [
         format!("| Rows of the table | {} |", rows.len()),
-        format!("| Judged for rssig | {judged} |"),
-        format!("| rssig agrees with PKITS | {agree} |"),
+        format!("| Judged for rssig against PKITS's results | {conformance} |"),
+        format!(
+            "| rssig agrees with PKITS | {} |",
+            conformance - triaged(false)
+        ),
         format!(
             "| of them, only because rssig lacks a capability | {} |",
             rows.iter()
-                .filter(|r| r.scope() == Scope::Judged
+                .filter(|r| judged(r)
+                    && !r.local
                     && !r.lacking.is_empty()
                     && !triage.contains_key(&r.id))
                 .count()
         ),
-        format!("| rssig fail-open | {} |", count(None, Class::FailOpen)),
-        format!("| rssig fail-closed | {} |", count(None, Class::FailClosed)),
+        format!(
+            "| rssig fail-open | {} |",
+            count(None, Class::FailOpen, false)
+        ),
+        format!(
+            "| rssig fail-closed | {} |",
+            count(None, Class::FailClosed, false)
+        ),
         format!(
             "| rssig rejects for another reason than PKITS names | {} |",
-            count(None, Class::OtherReason)
+            count(None, Class::OtherReason, false)
+        ),
+        format!("| Judged against this harness's own reading, not PKITS's | {own} |"),
+        format!(
+            "| of them: agree, fail-open, fail-closed, other reason | {}, {}, {}, {} |",
+            own - triaged(true),
+            count(None, Class::FailOpen, true),
+            count(None, Class::FailClosed, true),
+            count(None, Class::OtherReason, true)
         ),
     ] {
         assert!(doc.contains(&total), "{total}");
     }
+    // The same counts where the prose repeats them, in docs/pkits.md and
+    // docs/security-review.md, read with their line breaks as spaces.
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let doc = flat(&doc);
+    let review = flat(&read("docs/security-review.md"));
+    let agree = conformance - triaged(false);
+    let capability_only = |sections: &[&str]| {
+        rows.iter()
+            .filter(|r| {
+                judged(r)
+                    && !r.local
+                    && !r.lacking.is_empty()
+                    && !triage.contains_key(&r.id)
+                    && sections.contains(&r.section())
+            })
+            .count()
+    };
+    let all: Vec<&str> = rows.iter().map(|r| r.section()).collect();
+    let capability = capability_only(&all);
+    let of_4_15: Vec<&str> = rows
+        .iter()
+        .filter(|r| {
+            judged(r)
+                && !r.local
+                && !r.lacking.is_empty()
+                && !triage.contains_key(&r.id)
+                && r.section() == "4.15"
+        })
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(of_4_15, ["4.15.1"], "docs/pkits.md names 4.15.1 alone");
+    let (open, closed, other) = (
+        count(None, Class::FailOpen, false),
+        count(None, Class::FailClosed, false),
+        count(None, Class::OtherReason, false),
+    );
+    assert_eq!(
+        (open, count(None, Class::FailOpen, true)),
+        (0, 0),
+        "the prose says none is fail-open"
+    );
+    for (text, documented) in [
+        (
+            format!("{capability} of the {agree} agreeing rows agree only because"),
+            &doc,
+        ),
+        (
+            format!(
+                "{} rows of 4.9 to 4.12",
+                capability_only(&["4.9", "4.10", "4.11", "4.12"])
+            ),
+            &doc,
+        ),
+        (format!("{} of 4.14 (", capability_only(&["4.14"])), &doc),
+        (
+            format!("**Judged against PKITS's results** ({conformance} rows)"),
+            &doc,
+        ),
+        (
+            format!("**Judged against this harness's own reading** ({own} rows)"),
+            &doc,
+        ),
+        (
+            format!(
+                "**Not judged: an input rssig does not take** ({} rows)",
+                rows.iter()
+                    .filter(|r| r.scope() == Scope::OtherInputs)
+                    .count()
+            ),
+            &doc,
+        ),
+        (format!("{} of 4.13 (", capability_only(&["4.13"])), &doc),
+        (format!("{} of 4.8 (", capability_only(&["4.8"])), &doc),
+        (
+            format!("The other {} are the suite's core", agree - capability),
+            &doc,
+        ),
+        (
+            format!(
+                "judged {conformance} rows against PKITS's results: rssig agrees with \
+                 PKITS on {agree}, for the reason PKITS names; none is fail-open; \
+                 {closed} are fail-closed; {other} are rejected for another reason"
+            ),
+            &review,
+        ),
+        (
+            format!("{capability} of the agreeing rows agree only because"),
+            &review,
+        ),
+        (
+            format!(
+                "the harness judges those {own} rows against its own reading, as \
+                 regression expectations counted apart from PKITS's totals ({} agree, \
+                 {} fail-closed, {} other reason)",
+                own - triaged(true),
+                count(None, Class::FailClosed, true),
+                count(None, Class::OtherReason, true)
+            ),
+            &review,
+        ),
+        (
+            format!(
+                "agreed with PKITS on {agree} of the {conformance} rows it judges against \
+                 PKITS's results ({capability} of them only because it lacks a capability)"
+            ),
+            &review,
+        ),
+    ] {
+        assert!(documented.contains(&text), "{text}");
+    }
+}
+
+/// The review of PR #166 (TEST-T038): a row of 4.14 that lacks a
+/// capability accepts only the rejections that capability's absence
+/// produces. 4.14.9 lacks only `crl-distribution-point-names`: its scope
+/// rejection agrees, and a rejection for an indirect, reason-partitioned or
+/// attribute certificate CRL does not, though all are "the status cannot be
+/// determined".
+#[test]
+fn a_status_rssig_cannot_determine_agrees_only_for_the_capability_the_row_lacks() {
+    let judge =
+        |row: &Row, key: &str| classify(row, [&Verdict::Accept, &Verdict::Accept, &rejects(key)]);
+    let scope = committed("4.14.9");
+    assert_eq!(scope.reason.as_deref(), Some("crl-unprocessable"));
+    assert_eq!(scope.lacking, ["crl-distribution-point-names"]);
+    for key in [
+        "invalid_crl:distribution_point_scope",
+        "invalid_crl:issuing_distribution_point",
+        "revocation_unknown",
+    ] {
+        assert_eq!(judge(&scope, key), Class::Agree, "{key}");
+    }
+    for key in [
+        "invalid_crl:indirect_crl",
+        "invalid_crl:revocation_reasons_partitioning",
+        "invalid_crl:malformed_extensions",
+    ] {
+        assert_eq!(judge(&scope, key), Class::OtherReason, "{key}");
+    }
+    // A row that lacks two capabilities accepts the keys of both.
+    let both = committed("4.14.20");
+    assert_eq!(
+        both.lacking,
+        ["crl-distribution-point-names", "reason-partitioned-crls"]
+    );
+    for key in [
+        "invalid_crl:revocation_reasons_partitioning",
+        "revocation_unknown",
+    ] {
+        assert_eq!(judge(&both, key), Class::Agree, "{key}");
+    }
+    assert_eq!(judge(&both, "invalid_crl:indirect_crl"), Class::OtherReason);
+    // Every committed row of the reason, against every key of the
+    // capabilities it does not lack: none that is not its own agrees.
+    let rows = table();
+    let unprocessable: Vec<&Row> = rows
+        .iter()
+        .filter(|r| r.reason.as_deref() == Some("crl-unprocessable"))
+        .collect();
+    assert_eq!(unprocessable.len(), 34);
+    for row in unprocessable {
+        let own = reason_keys("crl-unprocessable", row);
+        assert!(!own.is_empty(), "{}", row.id);
+        for (_, keys) in CAPABILITY_REJECTIONS {
+            for key in keys.iter().filter(|k| !own.contains(k)) {
+                assert_eq!(judge(row, key), Class::OtherReason, "{} {key}", row.id);
+            }
+        }
+    }
+}
+
+/// Every capability of 4.14 names the rejections its absence produces, and
+/// only those capabilities do; `crl-unprocessable` has no keys of its own.
+#[test]
+fn every_capability_of_4_14_names_its_rejections() {
+    let of_4_14: Vec<&str> = CAPABILITIES
+        .iter()
+        .filter(|(_, _, sections)| *sections == "4.14")
+        .map(|(name, ..)| *name)
+        .collect();
+    let named: Vec<&str> = CAPABILITY_REJECTIONS
+        .iter()
+        .map(|(name, _)| *name)
+        .collect();
+    assert_eq!(named, of_4_14);
+    for (name, keys) in CAPABILITY_REJECTIONS {
+        assert!(!keys.is_empty(), "{name}");
+    }
+    let own = REASONS
+        .iter()
+        .find(|(reason, ..)| *reason == "crl-unprocessable")
+        .unwrap();
+    assert!(own.2.is_empty());
+    // docs/pkits.md lists the same rejections, capability by capability.
+    let docs = read("docs/pkits.md");
+    let line = docs
+        .lines()
+        .find(|l| l.starts_with("| `crl-unprocessable` |"))
+        .expect("docs/pkits.md has a row for crl-unprocessable");
+    let listed = line
+        .split("per capability: ")
+        .nth(1)
+        .expect("the row lists the rejections per capability")
+        .trim_end_matches(" |");
+    let documented: Vec<(String, Vec<String>)> = listed
+        .split("; ")
+        .map(|part| {
+            let (name, keys) = part.split_once(": ").unwrap();
+            let unquote = |s: &str| s.trim_matches('`').to_string();
+            (unquote(name), keys.split(", ").map(unquote).collect())
+        })
+        .collect();
+    let committed: Vec<(String, Vec<String>)> = CAPABILITY_REJECTIONS
+        .iter()
+        .map(|(name, keys)| {
+            (
+                name.to_string(),
+                keys.iter().map(|k| k.to_string()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(documented, committed);
+}
+
+/// The review of PR #166 (TEST-T038): the results PKITS does not give, the
+/// harness's own reading for 4.15.2 to 4.15.10, are judged but never
+/// counted in PKITS's totals.
+#[test]
+fn a_result_of_the_harness_own_reading_never_counts_as_conformance() {
+    let rows = table();
+    let local: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.local)
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(
+        local,
+        (2..=10).map(|n| format!("4.15.{n}")).collect::<Vec<_>>()
+    );
+    for row in rows.iter().filter(|r| r.local) {
+        assert_eq!(row.scope(), Scope::Judged, "{}", row.id);
+    }
+    // A run with one row of PKITS's results and one of the harness's
+    // reading, each failing closed.
+    let outcome = |row: Row| {
+        let rssig = rejects("certificate_revoked");
+        let class = classify(&row, [&Verdict::Accept, &Verdict::Accept, &rssig]);
+        assert_eq!(class, Class::FailClosed, "{}", row.id);
+        Outcome {
+            row,
+            builders: Verdict::Accept,
+            path: Verdict::Accept,
+            rssig,
+            class,
+            compared: Compared::default(),
+            problem: None,
+        }
+    };
+    let agreeing = {
+        let row = committed("4.15.2");
+        let class = classify(&row, [&Verdict::Accept, &Verdict::Accept, &Verdict::Accept]);
+        assert_eq!(class, Class::Agree);
+        Outcome {
+            row,
+            builders: Verdict::Accept,
+            path: Verdict::Accept,
+            rssig: Verdict::Accept,
+            class,
+            compared: Compared::default(),
+            problem: None,
+        }
+    };
+    let summary = summary(
+        &[
+            outcome(committed("4.15.7")),
+            outcome(row("4.1.1", None)),
+            agreeing,
+        ],
+        "x",
+    );
+    for text in [
+        "| Judged for rssig against PKITS's results | 1 |",
+        "| rssig fail-closed | 1 |",
+        "| Judged against this harness's own reading, not PKITS's | 2 |",
+        "| of them: agree, fail-open, fail-closed, other reason | 1, 0, 1, 0 |",
+        "| 4.15 | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 0 |",
+        // The table of verdicts names no column after PKITS: some results
+        // are the harness's.
+        "| Section | Expected | rssig | Decided by | Class | Tests |",
+    ] {
+        assert!(summary.contains(text), "{text}\n{summary}");
+    }
+    // The fail-closed list holds only PKITS's row; the harness's row is
+    // listed on its own.
+    let section = |title: &str| {
+        let start = summary.find(&format!("\n## {title}\n")).unwrap();
+        let rest = &summary[start + 1..];
+        rest[..rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3)].to_string()
+    };
+    assert!(section("Fail-closed").contains("`4.1.1`"));
+    assert!(!section("Fail-closed").contains("`4.15.7`"), "{summary}");
+    assert!(
+        section("Against this harness's own reading").contains("| `4.15.7` |"),
+        "{summary}"
+    );
+    // An agreeing row of the harness's reading is no difference to list.
+    assert!(
+        !section("Against this harness's own reading").contains("`4.15.2`"),
+        "{summary}"
+    );
+    // What fails a run counts whatever row it happens on.
+    let mut differs = outcome(committed("4.15.7"));
+    differs.class = Class::Difference;
+    let mut unread = outcome(committed("4.15.4"));
+    unread.class = Class::Unread;
+    let summary = super::summary(&[differs, unread], "x");
+    for text in [
+        "| The two builders differ | 1 |",
+        "| Not read by the harness | 1 |",
+        "| Judged against this harness's own reading, not PKITS's | 0 |",
+    ] {
+        assert!(summary.contains(text), "{text}\n{summary}");
+    }
+    // The report says the result is the harness's, not PKITS's.
+    let line = results_line(&outcome(committed("4.15.4")));
+    assert!(
+        line.contains("\"pkits\":\"~invalid|valid:delta-crls\""),
+        "{line}"
+    );
+    assert!(
+        line.contains("\"scope\":\"judged against this harness's own reading\""),
+        "{line}"
+    );
+    // The marker is read from the table, and is no result of its own.
+    let parsed = parse_expected("4.15.3\t~invalid\trevoked\tdefault\tRoot,EE\t\tName\n").unwrap();
+    assert!(parsed[0].local && !parsed[0].valid);
+    assert_eq!(parsed[0].pkits, "~invalid");
+    // Only where nothing settles the result for rssig: not in 4.9 to 4.12,
+    // which a requirement PKITS tests settles though rssig lacks policy
+    // processing.
+    assert!(
+        parse_expected("4.10.1\t~invalid\trevoked\tdefault\tRoot,EE\t\tName\n")
+            .unwrap_err()
+            .contains("without which neither PKITS nor a requirement it tests")
+    );
+    assert!(
+        parse_expected("4.1.1\t~valid\t-\tdefault\tRoot,EE\t\tName\n")
+            .unwrap_err()
+            .contains("without which neither PKITS nor a requirement it tests")
+    );
+    assert!(
+        parse_expected("4.15.3\t~valid|n/a:delta-crls\t-|-\tdefault\tRoot,EE\t\tName\n")
+            .unwrap_err()
+            .contains("cannot be `n/a`")
+    );
+}
+
+/// A test row may not stand in for a committed row that sets an input: the
+/// committed one is not judged, the test row would be.
+#[test]
+#[should_panic(expected = "differs from the committed one")]
+fn a_test_row_cannot_stand_in_for_a_row_that_sets_an_input() {
+    let committed = table()
+        .into_iter()
+        .find(|r| r.inputs != "default" && r.lacking.is_empty() && r.applies && !r.local)
+        .expect("a committed row that sets an input and depends on no capability");
+    assert_ne!(committed.scope(), Scope::Judged);
+    row(&committed.id, committed.reason.as_deref());
+}
+
+/// How `CAPABILITIES` writes the sections a capability covers, and every
+/// entry is written so.
+#[test]
+fn a_capability_covers_its_sections_and_ranges() {
+    for (capability, _, sections) in CAPABILITIES {
+        for part in sections.split(", ") {
+            let ends: Vec<&str> = part.split(" to ").collect();
+            assert!(
+                ends.len() <= 2
+                    && ends.iter().all(|end| {
+                        end.strip_prefix("4.")
+                            .is_some_and(|n| n.parse::<u32>().is_ok_and(|n| (1..=16).contains(&n)))
+                    }),
+                "{capability}: {part}"
+            );
+        }
+    }
+    assert!(covers("4.8, 4.9 to 4.12", "4.8"));
+    assert!(covers("4.8, 4.9 to 4.12", "4.10"));
+    assert!(covers("4.8, 4.9 to 4.12", "4.12"));
+    assert!(!covers("4.8, 4.9 to 4.12", "4.13"));
+    assert!(!covers("4.8, 4.9 to 4.12", "4.1"));
+    assert!(covers("4.15", "4.15"));
+    assert!(!covers("4.15", "4.1"));
+    assert!(!covers("4.15", "x"));
+}
+
+/// The harness's own reading stands only while rssig lacks a capability
+/// without which neither PKITS nor a requirement it tests settles the
+/// result for the row's section, and only on a judged row.
+#[test]
+fn a_reading_of_the_harness_needs_a_section_nothing_settles_for_rssig() {
+    assert!(reading_allowed(CAPABILITIES, "4.15"));
+    assert!(!reading_allowed(CAPABILITIES, "4.1"));
+    // A capability rssig lacks is not enough: in 4.9 to 4.12 RFC 5280
+    // section 4.2, which PKITS 4.16.2 tests, settles the result without
+    // it.
+    for section in ["4.8", "4.9", "4.10", "4.11", "4.12", "4.13", "4.14"] {
+        assert!(!reading_allowed(CAPABILITIES, section), "{section}");
+    }
+    // Once rssig processes delta CRLs, PKITS's results for 4.15 are its
+    // own, and a `~` there is refused.
+    let with_delta: Vec<(&str, bool, &str)> = CAPABILITIES
+        .iter()
+        .map(|&(name, has, sections)| (name, has || name == "delta-crls", sections))
+        .collect();
+    assert!(!reading_allowed(&with_delta, "4.15"));
+    // A `~` row that sets an input rssig does not take is not judged.
+    assert!(
+        parse_expected("4.15.2\t~valid\t-\tinitial-explicit-policy=1\tRoot,EE\t\tName\n")
+            .unwrap_err()
+            .contains("must be judged")
+    );
+    // Nor is a conditional one, though a capability it lacks would judge it
+    // whatever its inputs.
+    assert!(
+        parse_expected(
+            "4.15.4\t~invalid|valid:delta-crls\trevoked|-\tinitial-explicit-policy=1\tRoot,EE\t\tName\n"
+        )
+        .unwrap_err()
+        .contains("must be judged")
+    );
+}
+
+/// docs/pkits.md's table of reasons lists exactly the rejections `REASONS`
+/// accepts, reason by reason in order, and nothing else; `crl-unprocessable`
+/// takes its own from `CAPABILITY_REJECTIONS`, checked on its own.
+#[test]
+fn the_documented_reasons_name_every_rejection_the_harness_accepts() {
+    let doc = read("docs/pkits.md");
+    let table: Vec<&str> = doc
+        .lines()
+        .skip_while(|l| !l.starts_with("| PKITS's reason |"))
+        .skip(2)
+        .take_while(|l| l.starts_with('|'))
+        .collect();
+    // The backquoted words of a cell, outside its parentheses.
+    let quoted = |cell: &str| -> Vec<String> {
+        let mut depth = 0;
+        let mut outside = String::new();
+        for c in cell.chars() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ if depth == 0 => outside.push(c),
+                _ => {}
+            }
+        }
+        outside
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .collect()
+    };
+    let mut documented: Vec<String> = Vec::new();
+    for line in table {
+        let cells: Vec<&str> = line.trim_matches('|').split(" | ").collect();
+        let [reasons, _, rejections] = cells[..] else {
+            panic!("{line}");
+        };
+        let reasons = quoted(reasons);
+        if reasons == ["crl-unprocessable"] {
+            documented.extend(reasons);
+            continue;
+        }
+        let accepted: Vec<String> = reasons
+            .iter()
+            .flat_map(|reason| {
+                let (.., keys) = REASONS
+                    .iter()
+                    .find(|(r, ..)| r == reason)
+                    .unwrap_or_else(|| panic!("{reason} is not in REASONS"));
+                keys.iter().map(|k| k.to_string())
+            })
+            .collect();
+        assert_eq!(quoted(rejections), accepted, "{line}");
+        documented.extend(reasons);
+    }
+    let mut known: Vec<String> = REASONS.iter().map(|(r, ..)| r.to_string()).collect();
+    documented.sort();
+    known.sort();
+    assert_eq!(documented, known);
 }

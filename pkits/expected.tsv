@@ -11,10 +11,15 @@
 #      application with every capability named and the result (valid,
 #      invalid or n/a, the test does not apply) for one without (the
 #      capabilities are CAPABILITIES in pkits/src/main.rs, with the text of
-#      PKITS that sets each);
-#   3. why PKITS expects a rejection (the classes are in docs/pkits.md and
-#      REASONS in pkits/src/main.rs), or - for a valid path or n/a; for a
-#      conditional result, <with>|<without>;
+#      PKITS that sets each); a leading ~ marks the result for rssig, and
+#      its reason, as this harness's own reading, where PKITS gives none and
+#      no requirement PKITS tests settles it (4.15.2 to 4.15.10,
+#      NO_RESULT_WITHOUT in pkits/src/main.rs; not 4.9 to 4.12, which RFC
+#      5280 section 4.2 settles): the row is judged as a regression
+#      expectation but counted apart from PKITS's results (docs/pkits.md);
+#   3. why PKITS, or for a ~ row this harness, expects a rejection (the
+#      classes are in docs/pkits.md and REASONS in pkits/src/main.rs), or -
+#      for a valid path or n/a; for a conditional result, <with>|<without>;
 #   4. default for the default settings of section 3, or the inputs the item
 #      sets;
 #   5. the certificates the test lists (certs/<name>.crt): the trust anchor,
@@ -259,14 +264,14 @@
 4.14.34	invalid|invalid:crl-distribution-point-names+indirect-crls	revoked|crl-unprocessable	default	TrustAnchorRootCertificate,indirectCRLCA5Cert,InvalidcRLIssuerTest34EE	TrustAnchorRootCRL,indirectCRLCA5CRL	Invalid cRLIssuer Test34
 4.14.35	invalid|invalid:crl-distribution-point-names+indirect-crls	crl-scope|crl-unprocessable	default	TrustAnchorRootCertificate,indirectCRLCA5Cert,InvalidcRLIssuerTest35EE	TrustAnchorRootCRL,indirectCRLCA5CRL	Invalid cRLIssuer Test35
 4.15.1	invalid|invalid:delta-crls	delta-without-base|crl-critical-extension	default	TrustAnchorRootCertificate,deltaCRLIndicatorNoBaseCACert,InvaliddeltaCRLIndicatorNoBaseTest1EE	TrustAnchorRootCRL,deltaCRLIndicatorNoBaseCACRL	Invalid deltaCRLIndicator No Base Test1
-4.15.2	valid	-	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,ValiddeltaCRLTest2EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Valid delta-CRL Test2
-4.15.3	invalid	revoked	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,InvaliddeltaCRLTest3EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Invalid delta-CRL Test3
-4.15.4	invalid|valid:delta-crls	revoked|-	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,InvaliddeltaCRLTest4EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Invalid delta-CRL Test4
-4.15.5	valid|invalid:delta-crls	-|revoked	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,ValiddeltaCRLTest5EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Valid delta-CRL Test5
-4.15.6	invalid	revoked	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,InvaliddeltaCRLTest6EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Invalid delta-CRL Test6
-4.15.7	valid	-	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,ValiddeltaCRLTest7EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Valid delta-CRL Test7
-4.15.8	valid	-	default	TrustAnchorRootCertificate,deltaCRLCA2Cert,ValiddeltaCRLTest8EE	TrustAnchorRootCRL,deltaCRLCA2CRL,deltaCRLCA2deltaCRL	Valid delta-CRL Test8
-4.15.9	invalid	revoked	default	TrustAnchorRootCertificate,deltaCRLCA2Cert,InvaliddeltaCRLTest9EE	TrustAnchorRootCRL,deltaCRLCA2CRL,deltaCRLCA2deltaCRL	Invalid delta-CRL Test9
-4.15.10	invalid	crl-stale	default	TrustAnchorRootCertificate,deltaCRLCA3Cert,InvaliddeltaCRLTest10EE	TrustAnchorRootCRL,deltaCRLCA3CRL,deltaCRLCA3deltaCRL	Invalid delta-CRL Test10
+4.15.2	~valid	-	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,ValiddeltaCRLTest2EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Valid delta-CRL Test2
+4.15.3	~invalid	revoked	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,InvaliddeltaCRLTest3EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Invalid delta-CRL Test3
+4.15.4	~invalid|valid:delta-crls	revoked|-	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,InvaliddeltaCRLTest4EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Invalid delta-CRL Test4
+4.15.5	~valid|invalid:delta-crls	-|revoked	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,ValiddeltaCRLTest5EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Valid delta-CRL Test5
+4.15.6	~invalid	revoked	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,InvaliddeltaCRLTest6EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Invalid delta-CRL Test6
+4.15.7	~valid	-	default	TrustAnchorRootCertificate,deltaCRLCA1Cert,ValiddeltaCRLTest7EE	TrustAnchorRootCRL,deltaCRLCA1CRL,deltaCRLCA1deltaCRL	Valid delta-CRL Test7
+4.15.8	~valid	-	default	TrustAnchorRootCertificate,deltaCRLCA2Cert,ValiddeltaCRLTest8EE	TrustAnchorRootCRL,deltaCRLCA2CRL,deltaCRLCA2deltaCRL	Valid delta-CRL Test8
+4.15.9	~invalid	revoked	default	TrustAnchorRootCertificate,deltaCRLCA2Cert,InvaliddeltaCRLTest9EE	TrustAnchorRootCRL,deltaCRLCA2CRL,deltaCRLCA2deltaCRL	Invalid delta-CRL Test9
+4.15.10	~invalid	crl-stale	default	TrustAnchorRootCertificate,deltaCRLCA3Cert,InvaliddeltaCRLTest10EE	TrustAnchorRootCRL,deltaCRLCA3CRL,deltaCRLCA3deltaCRL	Invalid delta-CRL Test10
 4.16.1	valid	-	default	TrustAnchorRootCertificate,ValidUnknownNotCriticalCertificateExtensionTest1EE	TrustAnchorRootCRL	Valid Unknown Not Critical Certificate Extension Test1
 4.16.2	invalid	unknown-critical-extension	default	TrustAnchorRootCertificate,InvalidUnknownCriticalCertificateExtensionTest2EE	TrustAnchorRootCRL	Invalid Unknown Critical Certificate Extension Test2

@@ -8,8 +8,10 @@
 //! results and their files are the committed table `pkits/expected.tsv`.
 //! Writes `results.jsonl` (one line per test, in table order) and
 //! `summary.md` to the output directory, and prints the totals. With
-//! `--triaged`, every disagreement with PKITS is compared with the triaged
-//! list (`pkits/triaged.txt`). Exits 1 on a difference between the two
+//! `--triaged`, every disagreement with PKITS, or with this harness's own
+//! reading where neither PKITS nor a requirement it tests settles the
+//! result for rssig (4.15.2 to 4.15.10), is compared with the triaged list
+//! (`pkits/triaged.txt`). Exits 1 on a difference between the two
 //! builders, a panic, a test the harness cannot read, a search that was not
 //! compared, or a disagreement with the triaged list; 2 on a harness error
 //! (bad arguments, an unreadable list, unwritable output).
@@ -130,20 +132,10 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
     ),
     // For an application without a capability of 4.14: the status cannot
     // be determined because a distribution point or CRL form needed for it
-    // is one the application does not process. rssig reports that as no
-    // usable CRL, or as the CRL form it cannot use.
-    (
-        "crl-unprocessable",
-        Layer::Revocation,
-        &[
-            "revocation_unknown",
-            "invalid_crl:issuing_distribution_point",
-            "invalid_crl:revocation_reasons_partitioning",
-            "invalid_crl:indirect_crl",
-            "invalid_crl:malformed_extensions",
-            "invalid_crl:distribution_point_scope",
-        ],
-    ),
+    // is one the application does not process. Which of rssig's rejections
+    // that is depends on the capability the row lacks:
+    // `CAPABILITY_REJECTIONS`, never this list.
+    ("crl-unprocessable", Layer::Revocation, &[]),
     // The CRL's issuer may not sign CRLs (keyUsage without cRLSign).
     (
         "crl-sign",
@@ -212,13 +204,77 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // since the CRL issued by the intermediate CA includes a critical
     // extension that the application can not process. The remaining tests
     // in this section are only relevant to those applications that can
-    // process the deltaCRLIndicator extension." The FreshestCRL extension
-    // is non-critical and "the application may decide based on local policy
-    // whether to obtain and check" the delta CRL, so for the remaining tests
-    // an application without delta CRLs decides by the complete CRL alone
-    // (this harness's reading, RFC 5280 section 5.2.6).
+    // process the deltaCRLIndicator extension." So PKITS gives no result
+    // for them without delta CRLs (NO_RESULT_WITHOUT). The harness's own
+    // reading: the FreshestCRL extension is non-critical (RFC 5280 section
+    // 5.2.6), so an application without delta CRLs ignores it and decides
+    // by the complete CRL alone. PKITS says the same of any application:
+    // "According to X.509, the application may decide based on local
+    // policy whether to obtain and check" such a CRL.
     ("delta-crls", false, "4.15"),
 ];
+
+/// The rejections of rssig that stand for "the status cannot be determined"
+/// on a row of 4.14 that lacks each capability: the reason
+/// `crl-unprocessable` accepts, on a row, only the keys of the capabilities
+/// that row lacks.
+const CAPABILITY_REJECTIONS: &[(&str, &[&str])] = &[
+    // rssig matches a partition only by a fullName URI (CRL-010): a CRL for
+    // a point named otherwise is not the certificate's, so no CRL decides
+    // (`revocation_unknown`); an issuingDistributionPoint that names its
+    // point relative to the issuer is a form it cannot use at all, and
+    // alone keeps its own error (CRL-012); and a CRL scoped to a point, for
+    // a certificate that lists none, is unusable (CRL-009).
+    (
+        "crl-distribution-point-names",
+        &[
+            "revocation_unknown",
+            "invalid_crl:issuing_distribution_point",
+            "invalid_crl:distribution_point_scope",
+        ],
+    ),
+    // A CRL with onlySomeReasons is one rssig does not use (CRL-T006);
+    // alone it keeps its own error (CRL-012).
+    (
+        "reason-partitioned-crls",
+        &["invalid_crl:revocation_reasons_partitioning"],
+    ),
+    // A CRL marked indirect is one rssig does not use (CRL-T006), and a
+    // certificate whose cRLIssuer names another CA has no CRL of its own
+    // issuer, so none applies (CRL-001).
+    (
+        "indirect-crls",
+        &["invalid_crl:indirect_crl", "revocation_unknown"],
+    ),
+    // A role-only partition standing alone is unusable (CRL-025).
+    (
+        "role-only-crls",
+        &["invalid_crl:issuing_distribution_point"],
+    ),
+    // webpki does not read onlyContainsAttributeCerts: the CRL is malformed
+    // to rssig (CRL-013).
+    (
+        "attribute-certificate-crls",
+        &["invalid_crl:malformed_extensions"],
+    ),
+];
+
+/// The rejections of rssig that are `reason` on `row`: the reason's own
+/// keys, or for `crl-unprocessable` those of the capabilities the row
+/// lacks.
+fn reason_keys(reason: &str, row: &Row) -> Vec<&'static str> {
+    let own = REASONS
+        .iter()
+        .filter(|(known, ..)| *known == reason)
+        .flat_map(|(_, _, keys)| keys.iter().copied());
+    let lacking = CAPABILITY_REJECTIONS
+        .iter()
+        .filter(|(capability, _)| {
+            reason == "crl-unprocessable" && row.lacking.iter().any(|l| l == capability)
+        })
+        .flat_map(|(_, keys)| keys.iter().copied());
+    own.chain(lacking).collect()
+}
 
 /// The inputs that feed only the policy tree (RFC 5280 section 6.1.1 (c),
 /// (e), (f)): to an application that builds none they change nothing.
@@ -249,16 +305,18 @@ struct Row {
     /// The test's section in PKITS (`4.1.1`), with the item of its procedure
     /// as a fourth number when it has several (`4.8.1.2`).
     id: String,
-    /// PKITS's expected result as the table writes it: `valid`, `invalid`,
-    /// or one result for an application with the capabilities named and
-    /// another for one without (`invalid|valid:policy-processing`).
+    /// The expected result as the table writes it: `valid`, `invalid`, or
+    /// one result for an application with the capabilities named and
+    /// another for one without (`invalid|valid:policy-processing`); with a
+    /// leading `~` when the result for rssig is this harness's reading, not
+    /// PKITS's.
     pkits: String,
     /// The capabilities rssig lacks on which the row's result depends;
     /// empty when the result is PKITS's for every application.
     lacking: Vec<String>,
     /// Whether the path should validate for rssig: PKITS's result for an
-    /// application with rssig's capabilities. False for a row that does
-    /// not apply.
+    /// application with rssig's capabilities, or this harness's reading for
+    /// a `~` row. False for a row that does not apply.
     valid: bool,
     /// Why not, one of [`REASONS`]; `None` for a valid path or a row that
     /// does not apply.
@@ -266,6 +324,13 @@ struct Row {
     /// Whether the row applies to an application with rssig's
     /// capabilities.
     applies: bool,
+    /// Whether the result for rssig is this harness's own reading, where
+    /// PKITS gives none and no requirement PKITS tests settles it (4.15.2 to
+    /// 4.15.10, [`NO_RESULT_WITHOUT`]; not 4.9 to 4.12, which RFC 5280
+    /// section 4.2 settles and 4.16.2 tests): the row is judged, as a
+    /// regression expectation, but never counted as agreement or
+    /// disagreement with PKITS.
+    local: bool,
     /// `default`, or the inputs the item sets.
     inputs: String,
     /// The trust anchor.
@@ -281,8 +346,7 @@ struct Row {
 impl Row {
     /// The PKITS section: `4.8` for `4.8.1.2`.
     fn section(&self) -> &str {
-        let end = self.id.match_indices('.').nth(1).map_or(0, |(at, _)| at);
-        &self.id[..end]
+        section_of(&self.id)
     }
 
     /// Whether the item sets an input that could change rssig's result.
@@ -316,7 +380,8 @@ impl Row {
     }
 }
 
-/// Whether rssig's verdict on a row is judged against PKITS's.
+/// Whether rssig's verdict on a row is judged against its expected result
+/// (PKITS's, or this harness's reading for a `~` row).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Scope {
     Judged,
@@ -432,10 +497,29 @@ fn parse_expected(text: &str) -> Result<Vec<Row>, String> {
         if rows.iter().any(|row| row.id == id) {
             return fail("the ID is listed twice");
         }
+        // A leading `~` marks the result for rssig as this harness's reading.
+        let (local, expected) = match expected.strip_prefix('~') {
+            Some(rest) => (true, rest),
+            None => (false, expected),
+        };
         let (for_rssig, lacking) = match resolve(expected, reason) {
             Ok(resolved) => resolved,
             Err(what) => return fail(what),
         };
+        if local && for_rssig == Expected::NotApplicable {
+            return fail("a result of this harness's own reading cannot be `n/a`");
+        }
+        // Only in the section of a capability rssig lacks without which
+        // neither PKITS nor a requirement it tests settles the result; which
+        // rows of it carry `~` is pinned by a
+        // test of the pkits crate.
+        if local && !reading_allowed(CAPABILITIES, section_of(id)) {
+            return fail(
+                "a result of this harness's own reading stands only in a section \
+                 of a capability without which neither PKITS nor a requirement it tests \
+                 settles the result",
+            );
+        }
         let (valid, reason, applies) = match for_rssig {
             Expected::Valid => (true, None, true),
             Expected::Invalid(reason) => (false, Some(reason), true),
@@ -467,11 +551,16 @@ fn parse_expected(text: &str) -> Result<Vec<Row>, String> {
         }
         rows.push(Row {
             id: id.to_string(),
-            pkits: expected.to_string(),
+            pkits: if local {
+                format!("~{expected}")
+            } else {
+                expected.to_string()
+            },
             lacking,
             valid,
             reason,
             applies,
+            local,
             inputs: inputs.to_string(),
             anchor: anchor.clone(),
             candidates: candidates.to_vec(),
@@ -479,6 +568,15 @@ fn parse_expected(text: &str) -> Result<Vec<Row>, String> {
             crls,
             name: name.to_string(),
         });
+        // Judged, and on no input rssig does not take: the reading is the
+        // result for rssig as it runs.
+        if local
+            && rows
+                .last()
+                .is_some_and(|row| row.scope() != Scope::Judged || row.sets_a_relevant_input())
+        {
+            return fail("a result of this harness's own reading must be judged");
+        }
     }
     if rows.is_empty() {
         return Err("no test".into());
@@ -583,7 +681,9 @@ fn rejection(error: &VerificationError) -> Verdict {
     }
 }
 
-/// How rssig's verdict on a row stands against PKITS's.
+/// How rssig's verdict on a row stands against its expected result: PKITS's,
+/// or this harness's reading for a `~` row, where "PKITS" below reads as
+/// that reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Class {
     /// rssig accepts a valid path, or rejects an invalid one for the reason
@@ -767,7 +867,8 @@ fn ask_trust(files: &Files, revocation: bool, now: u64) -> Verdict {
     }
 }
 
-/// rssig's verdict on `row` against PKITS's.
+/// rssig's verdict on `row` against its expected result (PKITS's, or this
+/// harness's reading for a `~` row).
 fn classify(row: &Row, verdicts: [&Verdict; 3]) -> Class {
     if let Some(Verdict::Panic(message)) = verdicts.iter().find(|v| matches!(v, Verdict::Panic(_)))
     {
@@ -790,7 +891,8 @@ fn classify(row: &Row, verdicts: [&Verdict; 3]) -> Class {
             // rules reject: a path reason is one that step gives too, and a
             // revocation reason one it does not.
             let without_crls = verdicts[1];
-            let fits = REASONS.iter().any(|(known, layer, keys)| {
+            let keys = reason_keys(reason, row);
+            let fits = REASONS.iter().any(|(known, layer, _)| {
                 *known == reason
                     && keys.contains(&rejected.key())
                     && match layer {
@@ -1007,7 +1109,8 @@ fn parse_triaged(text: &str) -> Result<Triage, String> {
 
 /// Every way this run and the triaged list disagree, one line each, in ID
 /// order; any one fails the run. The list is exact: it names every test
-/// that disagrees with PKITS, with its class and rssig's verdict, and no
+/// that disagrees with its expected result (PKITS's, or this harness's
+/// reading for a `~` row), with its class and rssig's verdict, and no
 /// other, so a line cannot stay as a standing allowance.
 fn triage_problems(outcomes: &[Outcome], triage: &Triage) -> Vec<String> {
     let by_id: BTreeMap<&str, &Outcome> = outcomes.iter().map(|o| (o.row.id.as_str(), o)).collect();
@@ -1133,8 +1236,12 @@ fn results_line(outcome: &Outcome) -> String {
         },
         "reason": row.reason,
         "lacking": row.lacking,
+        "local": row.local,
         "inputs": row.inputs,
-        "scope": row.scope().name(),
+        "scope": match row.scope() {
+            Scope::Judged if row.local => "judged against this harness's own reading",
+            scope => scope.name(),
+        },
         "class": outcome.class.name(),
         "builders": outcome.builders.json(),
         "path": outcome.path.json(),
@@ -1150,18 +1257,23 @@ fn results_line(outcome: &Outcome) -> String {
     .to_string()
 }
 
-/// What PKITS expects of a row for rssig, for a report: `valid` or
+/// The expected result of a row for rssig, for a report: `valid` or
 /// `invalid: <reason>`, followed by the capabilities rssig lacks that make
-/// it so.
+/// it so, and by a note when it is this harness's reading, not PKITS's.
 fn expected_text(row: &Row) -> String {
     let result = match &row.reason {
         None => "valid".to_string(),
         Some(reason) => format!("invalid: {reason}"),
     };
-    if row.lacking.is_empty() {
+    let result = if row.lacking.is_empty() {
         result
     } else {
         format!("{result} (without {})", row.lacking.join(", "))
+    };
+    if row.local {
+        format!("{result}, this harness's reading")
+    } else {
+        result
     }
 }
 
@@ -1176,9 +1288,84 @@ fn sections(outcomes: &[Outcome]) -> Vec<&str> {
     sections
 }
 
+/// The PKITS section of a test ID: `4.8` for `4.8.1.2`; empty for an ID
+/// without one.
+fn section_of(id: &str) -> &str {
+    let end = id.match_indices('.').nth(1).map_or(0, |(at, _)| at);
+    &id[..end]
+}
+
+/// The capabilities without which PKITS gives no result for a section's
+/// tests and no requirement it tests settles one: "The remaining tests in
+/// this section are only relevant to those applications that can process
+/// the deltaCRLIndicator extension" (4.15). Policy processing is not one:
+/// RFC 5280 section 4.2 settles 4.9 to 4.12 for an application without it,
+/// and PKITS 4.16.2 tests that requirement.
+const NO_RESULT_WITHOUT: &[&str] = &["delta-crls"];
+
+/// Whether the harness may give its own reading of a result in `section`:
+/// only where the section's tests rest on a capability that `capabilities`
+/// (as `CAPABILITIES` writes them) says rssig lacks and without which
+/// neither PKITS nor a requirement it tests settles the result
+/// ([`NO_RESULT_WITHOUT`]; not policy processing, whose absence RFC 5280
+/// section 4.2 settles). Once rssig has every such
+/// capability, PKITS's result is rssig's and the reading must go.
+fn reading_allowed(capabilities: &[(&str, bool, &str)], section: &str) -> bool {
+    capabilities.iter().any(|(name, has, sections)| {
+        !has && NO_RESULT_WITHOUT.contains(name) && covers(sections, section)
+    })
+}
+
+/// Whether `sections`, as `CAPABILITIES` writes them (`4.8, 4.9 to 4.12`),
+/// include `section` (`4.10`).
+fn covers(sections: &str, section: &str) -> bool {
+    let number = |s: &str| s.trim().trim_start_matches("4.").parse::<u32>().ok();
+    let Some(section) = number(section) else {
+        return false;
+    };
+    sections.split(", ").any(|part| {
+        let mut ends = part.split(" to ").map(number);
+        match (ends.next().flatten(), ends.next()) {
+            (Some(first), None) => first == section,
+            (Some(first), Some(Some(last))) => first <= section && section <= last,
+            _ => false,
+        }
+    })
+}
+
+/// Whether a class is a judgement of rssig's verdict against an expected
+/// result.
+fn judged_class(class: Class) -> bool {
+    matches!(
+        class,
+        Class::Agree | Class::FailOpen | Class::FailClosed | Class::OtherReason
+    )
+}
+
+/// Whether an outcome is counted with PKITS's results: every outcome but a
+/// judgement against this harness's own reading, which is counted on its
+/// own. A builder difference, a panic or an unread row counts wherever it
+/// happens.
+fn conformance(outcome: &Outcome) -> bool {
+    !(outcome.row.local && judged_class(outcome.class))
+}
+
 fn summary(outcomes: &[Outcome], label: &str) -> String {
     let mut out = String::new();
-    let count = |class: Class| outcomes.iter().filter(|o| o.class == class).count();
+    // Every class, judged or not, apart from the judgements against the
+    // harness's own reading, which are counted on their own.
+    let count = |class: Class| {
+        outcomes
+            .iter()
+            .filter(|o| o.class == class && conformance(o))
+            .count()
+    };
+    let local = |class: Class| {
+        outcomes
+            .iter()
+            .filter(|o| o.class == class && o.row.local)
+            .count()
+    };
     let scoped = |scope: Scope| {
         outcomes
             .iter()
@@ -1187,12 +1374,11 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     };
     let judged = outcomes
         .iter()
-        .filter(|o| {
-            matches!(
-                o.class,
-                Class::Agree | Class::FailOpen | Class::FailClosed | Class::OtherReason
-            )
-        })
+        .filter(|o| judged_class(o.class) && conformance(o))
+        .count();
+    let local_judged = outcomes
+        .iter()
+        .filter(|o| judged_class(o.class) && o.row.local)
         .count();
     let mut total = Compared::default();
     for outcome in outcomes {
@@ -1207,14 +1393,17 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     );
     let _ = writeln!(out, "| | Tests |\n| --- | ---: |");
     let _ = writeln!(out, "| Rows of the table | {} |", outcomes.len());
-    let _ = writeln!(out, "| Judged for rssig | {judged} |");
+    let _ = writeln!(
+        out,
+        "| Judged for rssig against PKITS's results | {judged} |"
+    );
     let _ = writeln!(out, "| rssig agrees with PKITS | {} |", count(Class::Agree));
     let _ = writeln!(
         out,
         "| of them, only because rssig lacks a capability | {} |",
         outcomes
             .iter()
-            .filter(|o| o.class == Class::Agree && !o.row.lacking.is_empty())
+            .filter(|o| o.class == Class::Agree && conformance(o) && !o.row.lacking.is_empty())
             .count()
     );
     let _ = writeln!(out, "| rssig fail-open | {} |", count(Class::FailOpen));
@@ -1223,6 +1412,18 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
         out,
         "| rssig rejects for another reason than PKITS names | {} |",
         count(Class::OtherReason)
+    );
+    let _ = writeln!(
+        out,
+        "| Judged against this harness's own reading, not PKITS's | {local_judged} |"
+    );
+    let _ = writeln!(
+        out,
+        "| of them: agree, fail-open, fail-closed, other reason | {}, {}, {}, {} |",
+        local(Class::Agree),
+        local(Class::FailOpen),
+        local(Class::FailClosed),
+        local(Class::OtherReason)
     );
     let _ = writeln!(
         out,
@@ -1260,20 +1461,30 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     let _ = writeln!(
         out,
         "\n## Per section\n\n\
-         | Section | Tests | Judged | Agree | Fail-open | Fail-closed | Other reason | Not judged |\n\
-         | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+         Judged against PKITS's results; `Own reading` counts the rows judged \
+         against this harness's own reading instead.\n\n\
+         | Section | Tests | Judged | Agree | Fail-open | Fail-closed | Other reason | Own reading | Not judged |\n\
+         | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
     );
     for section in sections(outcomes) {
         let of: Vec<&Outcome> = outcomes
             .iter()
             .filter(|o| o.row.section() == section)
             .collect();
-        let n = |class: Class| of.iter().filter(|o| o.class == class).count();
+        let n = |class: Class| {
+            of.iter()
+                .filter(|o| o.class == class && conformance(o))
+                .count()
+        };
         let judged =
             n(Class::Agree) + n(Class::FailOpen) + n(Class::FailClosed) + n(Class::OtherReason);
+        let own = of
+            .iter()
+            .filter(|o| judged_class(o.class) && o.row.local)
+            .count();
         let _ = writeln!(
             out,
-            "| {section} | {} | {judged} | {} | {} | {} | {} | {} |",
+            "| {section} | {} | {judged} | {} | {} | {} | {} | {own} | {} |",
             of.len(),
             n(Class::Agree),
             n(Class::FailOpen),
@@ -1285,11 +1496,12 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     let _ = writeln!(
         out,
         "\n## Verdicts per section\n\n\
-         Every judged row by PKITS's expected result and reason and by \
-         rssig's verdict, with the layer that decided it: `path` when the \
-         trust step rejects without revocation too, `revocation` when only \
-         the CRLs reject it.\n\n\
-         | Section | PKITS | rssig | Decided by | Class | Tests |\n\
+         Every judged row by its expected result and reason (PKITS's, or \
+         this harness's reading where it says so) and by rssig's verdict, \
+         with the layer that decided it: `path` when the trust step rejects \
+         without revocation too, `revocation` when only the CRLs reject \
+         it.\n\n\
+         | Section | Expected | rssig | Decided by | Class | Tests |\n\
          | --- | --- | --- | --- | --- | ---: |"
     );
     let mut verdicts: BTreeMap<(usize, String, String, &str, Class), usize> = BTreeMap::new();
@@ -1327,7 +1539,7 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
         out,
         "\n## Not judged\n\n\
          Each row still ran through every layer under the path differential.\n\n\
-         | Section | Why | PKITS | rssig | Tests |\n| --- | --- | --- | --- | ---: |"
+         | Section | Why | Expected | rssig | Tests |\n| --- | --- | --- | --- | ---: |"
     );
     let mut unjudged: BTreeMap<(usize, Scope, String, String), usize> = BTreeMap::new();
     for outcome in outcomes.iter().filter(|o| o.class == Class::NotJudged) {
@@ -1363,7 +1575,10 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
             "\n## {title}\n\n| Test | Name | PKITS | Builders | Trust step | With CRLs |\n\
              | --- | --- | --- | --- | --- | --- |"
         );
-        for outcome in outcomes.iter().filter(|o| o.class == class) {
+        for outcome in outcomes
+            .iter()
+            .filter(|o| o.class == class && conformance(o))
+        {
             let expected = expected_text(&outcome.row);
             let _ = writeln!(
                 out,
@@ -1375,6 +1590,31 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
                 outcome.rssig.key(),
             );
         }
+    }
+    let _ = writeln!(
+        out,
+        "\n## Against this harness's own reading\n\n\
+         The rows that differ from this harness's reading, where neither \
+         PKITS nor a requirement it tests settles the result for rssig, and \
+         are not counted in the lists above.\n\n\
+         | Test | Name | Class | Expected | Builders | Trust step | With CRLs |\n\
+         | --- | --- | --- | --- | --- | --- | --- |"
+    );
+    for outcome in outcomes
+        .iter()
+        .filter(|o| !conformance(o) && o.class != Class::Agree)
+    {
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | {} | `{}` | `{}` | `{}` |",
+            outcome.row.id,
+            cell(&outcome.row.name),
+            outcome.class.name(),
+            expected_text(&outcome.row),
+            outcome.builders.key(),
+            outcome.path.key(),
+            outcome.rssig.key(),
+        );
     }
     let problems = run_problems(outcomes);
     let _ = writeln!(
