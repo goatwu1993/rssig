@@ -7103,6 +7103,550 @@
       }
     },
     {
+      "id": "cab-unsigned-folder-reserve-128",
+      "input": "unsigned-cab-folder-reserve-128.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cab",
+                "title": "Missing embedded signature",
+                "message": "CAB has no signature reserve",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-data-reserve",
+      "input": "unsigned-cab-data-reserve.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cab",
+                "title": "Missing embedded signature",
+                "message": "CAB has no signature reserve",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-folder-table",
+      "input": "bad-cab-unsigned-folder-table.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "invalid CAB folder table or file offset",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-file-table",
+      "input": "bad-cab-unsigned-file-table.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "truncated CAB file entry",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-data-table",
+      "input": "bad-cab-unsigned-data-table.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "truncated CAB data header",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-data-block",
+      "input": "bad-cab-unsigned-data-block.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "CAB data block exceeds cabinet bounds",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-no-files",
+      "input": "bad-cab-unsigned-no-files.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "empty CAB containers are unsupported",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-file-offset",
+      "input": "bad-cab-unsigned-file-offset.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "invalid CAB folder table or file offset",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-data-offset",
+      "input": "bad-cab-unsigned-data-offset.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "noncontiguous or invalid CAB folder data offset",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-split-block",
+      "input": "bad-cab-unsigned-split-block.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "invalid or split CAB data block",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-file-folder",
+      "input": "bad-cab-unsigned-file-folder.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "invalid or split CAB file folder index",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-file-bounds",
+      "input": "bad-cab-unsigned-file-bounds.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "CAB file exceeds folder bounds",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-file-name",
+      "input": "bad-cab-unsigned-file-name.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "empty CAB file name",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-empty",
+      "input": "bad-cab-unsigned-empty.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "empty CAB containers are unsupported",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-unaccounted",
+      "input": "bad-cab-unsigned-unaccounted.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "unaccounted data inside CAB",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-folder-reserve-overrun",
+      "input": "bad-cab-unsigned-folder-reserve-overrun.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "invalid CAB folder table or file offset",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-unsigned-data-reserve-overrun",
+      "input": "bad-cab-unsigned-data-reserve-overrun.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "truncated CAB data header",
+                "details": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "powershell-trusted",
       "input": "good-powershell.ps1",
       "command": [
@@ -24075,6 +24619,34 @@
         "stderr": ""
       },
       "input": "unsigned-cab-zero-reserve-sizes.cab"
+    },
+    {
+      "id": "parse-cab-unsigned-empty",
+      "command": [
+        "parse",
+        "--format",
+        "cab"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "message": "empty CAB containers are unsupported"
+              }
+            }
+          ]
+        },
+        "stderr": ""
+      },
+      "input": "bad-cab-unsigned-empty.cab"
     },
     {
       "id": "parse-mixed-inputs",

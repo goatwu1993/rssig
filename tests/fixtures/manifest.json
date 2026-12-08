@@ -1997,6 +1997,177 @@
       ]
     },
     {
+      "file": "unsigned-cab-folder-reserve-128.cab",
+      "sha256": "0ab07a283457349b7e1347f8b8ab45e48b4ae5b165ffdcd597a2b4a18883ccec",
+      "bytes": 213,
+      "description": "Single-volume CAB with the reserve sizes jsign's mscab/sample3.ddf asks makecab for (ReservePerFolderSize=128, CompressionType=MSZIP): cfhdrRESERVE_PRESENT set, cbCFHeader = 0, cbCFFolder = 128, cbCFData = 0, a 128-byte zero per-folder reserve after its one CFFOLDER (typeCompress 1, MSZIP), one CFFILE named x and one MSZIP CFDATA block (\"CK\" and a stored deflate block of the inert text test, checksum not supplied). Synthetic: makecab was not run (CAB-T006 tracks a makecab-produced one); sample3.cab itself packs Microsoft's MORE.exe and is not committed. Its tables are walked with the per-folder reserve; expected unsigned at cab with CAB has no signature reserve.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-folder-reserve-128"
+      ]
+    },
+    {
+      "file": "unsigned-cab-data-reserve.cab",
+      "sha256": "62f0f59fb9b68e25ee55659d7c71c931984fc6ab1be6fe16d609bd911d45a0a7",
+      "bytes": 82,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the same single-volume uncompressed CAB with cfhdrRESERVE_PRESENT set, cbCFHeader = 0, cbCFFolder = 0 and cbCFData = 4, and four zero bytes of per-datablock reserve after the CFDATA header; cabinet size, file-table offset and folder-data offset adjusted; contains only inert text test. Its tables are walked with the per-datablock reserve; expected unsigned at cab with CAB has no signature reserve.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-data-reserve"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-folder-table.cab",
+      "sha256": "2cd8039f41bc414d4f6237c33e62dc326523414d2a2db0e7d0407fe4ec03fbed",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: cFolders set to 5, so the folder table runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid CAB folder table or file offset.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-folder-table"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-file-table.cab",
+      "sha256": "e2353e5942670109512610426bd90bd4ecb429d230a3976a3cf13b3e8835fc16",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: cFiles set to 2, so the second CFFILE entry runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with truncated CAB file entry.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-file-table"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-data-table.cab",
+      "sha256": "b5cd1b1820d9874e1ad9049e56f874c096a1948a1abf9cfc5b051f3aba8eacae",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the folder's cCFData set to 2, so the second CFDATA header runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with truncated CAB data header.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-data-table"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-data-block.cab",
+      "sha256": "d9d21246eebc9c291aa4f549cc7fbc56529ef947276f364b6b20b1640576dfaf",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the data block's cbData set to 5, so its bytes run past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with CAB data block exceeds cabinet bounds.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-data-block"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-no-files.cab",
+      "sha256": "c8f21708286b62ae8bb13f10cea7e053e07a407a08ca4670a81e7e652ae5466f",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: cFiles set to 0. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with empty CAB containers are unsupported.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-no-files"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-file-offset.cab",
+      "sha256": "ad986ffa37a3dfe101574cd3e256f242dcef0b8b69ebbe0bb96ea6cf0c4a2fd1",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: coffFiles set to 45, one byte past the end of the folder table. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid CAB folder table or file offset.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-file-offset"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-data-offset.cab",
+      "sha256": "be1122e01d5780453bb9cbeb8fa47c9d97fbb52bd35e3c5794ec04f7d27f486d",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the folder's coffCabStart set to 63, one byte past the end of the file table. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with noncontiguous or invalid CAB folder data offset.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-data-offset"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-split-block.cab",
+      "sha256": "68e0df438886996db05563b7d06d3e401822c429edb1160ff1f10fa365dae91f",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the data block's cbUncomp set to 0, a block continued in another cabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid or split CAB data block.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-split-block"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-file-folder.cab",
+      "sha256": "4f25c0a3f6d7fe316d9d90e112527c7b81fa949c625a42c3da7ff54eedc1d475",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the file's iFolder set to 1 in a cabinet with one folder. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid or split CAB file folder index.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-file-folder"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-file-bounds.cab",
+      "sha256": "4392dcd6334a41b3ac5227d2f1614f0b04f637c32084e3b7e8ca7581f655c495",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the file's cbFile set to 5, past its folder's four uncompressed bytes. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with CAB file exceeds folder bounds.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-file-bounds"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-file-name.cab",
+      "sha256": "06edf596c23315782582d172c181d5e2b3c97ce106361324d5fda47f91ee3f52",
+      "bytes": 74,
+      "description": "Paired with unsigned-cab-no-reserve.cab: the file's name emptied (its first byte set to 0). The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with empty CAB file name.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-file-name"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-empty.cab",
+      "sha256": "a32e0a83001d2c5d41649063217923dac167809cab50ec5784078e41c9ec0f0f",
+      "bytes": 36,
+      "description": "Paired with unsigned-cab-no-reserve.cab: cut to its 36-byte CFHEADER with cFolders and cFiles 0 and cbCabinet and coffFiles 36: an empty cabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with empty CAB containers are unsupported.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-empty",
+        "parse-cab-unsigned-empty"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-unaccounted.cab",
+      "sha256": "12ecb8b58ae7add259dc07447fff8e7add0f06af632c94ec026ece3587be35c2",
+      "bytes": 75,
+      "description": "Paired with unsigned-cab-no-reserve.cab: one zero byte appended and cbCabinet set to 75, so a byte inside the cabinet follows the last data block. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with unaccounted data inside CAB.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-unaccounted"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-folder-reserve-overrun.cab",
+      "sha256": "838b18cdd32654d1aea313f378e2de83f6fbad1e8dddab2bcc336c7d4115c75a",
+      "bytes": 213,
+      "description": "Paired with unsigned-cab-folder-reserve-128.cab: cbCFFolder set to 255, so the folder table with its per-folder reserve runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid CAB folder table or file offset.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-folder-reserve-overrun"
+      ]
+    },
+    {
+      "file": "bad-cab-unsigned-data-reserve-overrun.cab",
+      "sha256": "7562eb831afa8acf3da5cd645cad5d4d24ba54e0388b78ede830ea1f7bd00fe5",
+      "bytes": 82,
+      "description": "Paired with unsigned-cab-data-reserve.cab: cbCFData set to 255, so the data header with its per-datablock reserve runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with truncated CAB data header.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "cases": [
+        "cab-unsigned-data-reserve-overrun"
+      ]
+    },
+    {
       "file": "bad-powershell-base64.ps1",
       "sha256": "12b65c567ae810114000d45fe7fcea35cbace4c1f48552cbf9bd5d5bdc184aac",
       "bytes": 1759,

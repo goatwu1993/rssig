@@ -28,6 +28,91 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<usize> {
         .ok_or_else(|| anyhow::anyhow!("truncated CAB field"))?;
     Ok(u32::from_le_bytes(b.try_into()?) as usize)
 }
+
+/// Where the tables start and the per-folder and per-datablock reserve sizes
+/// (Microsoft Cabinet Format, CFHEADER `cbCFFolder` and `cbCFData`).
+#[derive(Clone, Copy)]
+struct Reserves {
+    header: usize,
+    folder: usize,
+    data: usize,
+}
+
+/// Walk the folder, file and data tables that `cbCabinet` (`end`) bounds:
+/// one walk for a signed cabinet and for one with no per-cabinet reserve.
+fn walk_tables(bytes: &[u8], end: usize, reserves: Reserves) -> Result<()> {
+    let folders = usize::from(u16_at(bytes, 26)?);
+    let files = usize::from(u16_at(bytes, 28)?);
+    ensure!(
+        folders > 0 && files > 0,
+        "empty CAB containers are unsupported"
+    );
+    let folder_size = 8 + reserves.folder;
+    let file_start = reserves.header + folders * folder_size;
+    ensure!(
+        file_start <= end && u32_at(bytes, 16)? == file_start,
+        "invalid CAB folder table or file offset"
+    );
+    let mut file_end = file_start;
+    let mut file_ranges = Vec::with_capacity(files.min((end - file_start) / 17));
+    for _ in 0..files {
+        ensure!(end - file_end >= 17, "truncated CAB file entry");
+        let length = u32_at(bytes, file_end)?;
+        let offset = u32_at(bytes, file_end + 4)?;
+        let folder = usize::from(u16_at(bytes, file_end + 8)?);
+        // 0xFFFD to 0xFFFF are ifoldCONTINUED_* markers (Microsoft Cabinet
+        // Format, CFFILE), a folder split across cabinets, not an index.
+        ensure!(
+            folder < folders && folder < 0xFFFD,
+            "invalid or split CAB file folder index"
+        );
+        let name_start = file_end + 16;
+        let name_len = bytes[name_start..end]
+            .iter()
+            .position(|b| *b == 0)
+            .ok_or_else(|| anyhow::anyhow!("unterminated CAB file name"))?;
+        ensure!(name_len > 0, "empty CAB file name");
+        file_end = name_start + name_len + 1;
+        file_ranges.push((folder, offset, length));
+    }
+    let data_size = 8 + reserves.data;
+    let mut next = file_end;
+    let mut unpacked = Vec::with_capacity(folders);
+    for folder in 0..folders {
+        let at = reserves.header + folder * folder_size;
+        ensure!(
+            u32_at(bytes, at)? == next,
+            "noncontiguous or invalid CAB folder data offset"
+        );
+        let blocks = usize::from(u16_at(bytes, at + 4)?);
+        let mut total = 0u64;
+        for _ in 0..blocks {
+            ensure!(end - next >= data_size, "truncated CAB data header");
+            let compressed = usize::from(u16_at(bytes, next + 4)?);
+            let uncompressed = u64::from(u16_at(bytes, next + 6)?);
+            ensure!(
+                uncompressed > 0 && uncompressed <= 32768,
+                "invalid or split CAB data block"
+            );
+            ensure!(
+                compressed > 0 && compressed <= end - next - data_size,
+                "CAB data block exceeds cabinet bounds"
+            );
+            total += uncompressed;
+            next += data_size + compressed;
+        }
+        unpacked.push(total);
+    }
+    ensure!(next == end, "unaccounted data inside CAB");
+    for (folder, offset, length) in file_ranges {
+        ensure!(
+            offset as u64 + length as u64 <= unpacked[folder],
+            "CAB file exceeds folder bounds"
+        );
+    }
+    Ok(())
+}
+
 impl<'a> Cab<'a> {
     /// Parse the supported signed CAB layout without hashing or authenticating it.
     ///
@@ -65,9 +150,10 @@ impl<'a> Cab<'a> {
         // per-cabinet reserve, where code signing reserves its space; it is
         // absent and zero without RESERVE_PRESENT. Per-folder and
         // per-datablock reserves cannot hold a signature, so a zero size means
-        // no signature reserve (docs/cab-decisions.md, `unsigned`). As for a
-        // cabinet with no reserve, the folder, file and data tables are not
-        // walked before reporting it (CAB-T005).
+        // no signature reserve (docs/cab-decisions.md, `unsigned`). Its
+        // folder, file and data tables are walked first, with its per-folder
+        // (cbCFFolder) and per-datablock (cbCFData) reserve sizes, as a signed
+        // cabinet's are (docs/cab-decisions.md, `structure`).
         let header_reserve = if flags == 0 {
             0
         } else {
@@ -76,6 +162,20 @@ impl<'a> Cab<'a> {
         };
         if header_reserve == 0 {
             ensure!(end == bytes.len(), "trailing data after unsigned CAB");
+            let reserves = if flags == 0 {
+                Reserves {
+                    header: 36,
+                    folder: 0,
+                    data: 0,
+                }
+            } else {
+                Reserves {
+                    header: 40,
+                    folder: usize::from(bytes[38]),
+                    data: usize::from(bytes[39]),
+                }
+            };
+            walk_tables(bytes, end, reserves)?;
             return Err(Error::new(
                 ErrorKind::UnsignedCab,
                 anyhow::anyhow!("CAB has no signature reserve"),
@@ -99,68 +199,15 @@ impl<'a> Cab<'a> {
             size == bytes.len() - end,
             "CAB signature size mismatch or trailing data"
         );
-        let folders = usize::from(u16_at(bytes, 26)?);
-        let files = usize::from(u16_at(bytes, 28)?);
-        ensure!(
-            folders > 0 && files > 0,
-            "empty CAB containers are unsupported"
-        );
-        let file_start = 60 + folders * 8;
-        ensure!(
-            file_start <= end && u32_at(bytes, 16)? == file_start,
-            "invalid CAB folder table or file offset"
-        );
-        let mut file_end = file_start;
-        let mut file_ranges = Vec::with_capacity(files.min((end - file_start) / 17));
-        for _ in 0..files {
-            ensure!(end - file_end >= 17, "truncated CAB file entry");
-            let length = u32_at(bytes, file_end)?;
-            let offset = u32_at(bytes, file_end + 4)?;
-            let folder = usize::from(u16_at(bytes, file_end + 8)?);
-            ensure!(folder < folders, "invalid or split CAB file folder index");
-            let name_start = file_end + 16;
-            let name_len = bytes[name_start..end]
-                .iter()
-                .position(|b| *b == 0)
-                .ok_or_else(|| anyhow::anyhow!("unterminated CAB file name"))?;
-            ensure!(name_len > 0, "empty CAB file name");
-            file_end = name_start + name_len + 1;
-            file_ranges.push((folder, offset, length));
-        }
-        let mut next = file_end;
-        let mut unpacked = Vec::with_capacity(folders);
-        for folder in 0..folders {
-            let at = 60 + folder * 8;
-            ensure!(
-                u32_at(bytes, at)? == next,
-                "noncontiguous or invalid CAB folder data offset"
-            );
-            let blocks = usize::from(u16_at(bytes, at + 4)?);
-            let mut total = 0u64;
-            for _ in 0..blocks {
-                ensure!(end - next >= 8, "truncated CAB data header");
-                let compressed = usize::from(u16_at(bytes, next + 4)?);
-                let uncompressed = u64::from(u16_at(bytes, next + 6)?);
-                ensure!(
-                    uncompressed > 0 && uncompressed <= 32768,
-                    "invalid or split CAB data block"
-                );
-                ensure!(
-                    compressed > 0 && compressed <= end - next - 8,
-                    "CAB data block exceeds cabinet bounds"
-                );
-                total += uncompressed;
-                next += 8 + compressed;
-            }
-            unpacked.push(total);
-        }
-        ensure!(next == end, "unaccounted data inside CAB");
-        for (folder, offset, length) in file_ranges {
-            ensure!(
-                offset as u64 + length as u64 <= unpacked[folder],
-                "CAB file exceeds folder bounds"
-            );
-        }
+        walk_tables(
+            bytes,
+            end,
+            Reserves {
+                header: 60,
+                folder: 0,
+                data: 0,
+            },
+        )?;
         if size == 0 {
             return Err(Error::new(
                 ErrorKind::UnsignedCab,

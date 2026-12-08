@@ -157,6 +157,7 @@ pub(super) fn write(out: &mut Generated) {
     zero_sizes[30..32].copy_from_slice(&4u16.to_le_bytes());
     zero_sizes[40..44].copy_from_slice(&66u32.to_le_bytes());
     out.put("unsigned-cab-zero-reserve-sizes.cab", &zero_sizes);
+    unsigned_tables(out, &no_reserve);
     let mut outside = folder_reserve[..38].to_vec();
     outside[8..12].copy_from_slice(&38u32.to_le_bytes());
     out.put("bad-cab-reserve-sizes-outside.cab", &outside);
@@ -170,6 +171,111 @@ pub(super) fn write(out: &mut Generated) {
     let pe = out.read("good-pe64.exe");
     let pe = pe::Pe::parse(&pe).unwrap();
     out.put("bad-cab-sip.cab", attach(pe.certificates().unwrap()[0]));
+}
+
+/// Unsigned cabinets whose folder, file and data tables are walked before
+/// they are reported `unsigned` (docs/cab-decisions.md, `structure`). Each
+/// bad one changes its good counterpart only at the named field, except the
+/// empty one (the header alone) and the unaccounted one (a byte appended
+/// inside cbCabinet).
+///
+/// `unsigned-cab-no-reserve.cab` (74 bytes) lays out the 36-byte CFHEADER,
+/// one CFFOLDER at 36, one CFFILE at 44 (name `x`) and one CFDATA at 62
+/// holding the four bytes `test`.
+fn unsigned_tables(out: &mut Generated, no_reserve: &[u8]) {
+    let mutate = |name: &str, base: &[u8], at: usize, value: &[u8]| {
+        let mut b = base.to_vec();
+        b[at..at + value.len()].copy_from_slice(value);
+        (name.to_owned(), b)
+    };
+    let mut bad = vec![
+        // cFolders = 5: the folder table runs past cbCabinet.
+        mutate("bad-cab-unsigned-folder-table.cab", no_reserve, 26, &[5, 0]),
+        // cFiles = 2: the second CFFILE runs past cbCabinet.
+        mutate("bad-cab-unsigned-file-table.cab", no_reserve, 28, &[2, 0]),
+        // cCFData = 2: the second CFDATA header runs past cbCabinet.
+        mutate("bad-cab-unsigned-data-table.cab", no_reserve, 40, &[2, 0]),
+        // cbData = 5: the data block runs past cbCabinet.
+        mutate("bad-cab-unsigned-data-block.cab", no_reserve, 66, &[5, 0]),
+        // cFiles = 0.
+        mutate("bad-cab-unsigned-no-files.cab", no_reserve, 28, &[0, 0]),
+        // coffFiles = 45, one past the end of the folder table.
+        mutate("bad-cab-unsigned-file-offset.cab", no_reserve, 16, &[45]),
+        // coffCabStart = 63, one past the end of the file table.
+        mutate("bad-cab-unsigned-data-offset.cab", no_reserve, 36, &[63]),
+        // cbUncomp = 0: a block continued in another cabinet.
+        mutate("bad-cab-unsigned-split-block.cab", no_reserve, 68, &[0, 0]),
+        // iFolder = 1, but there is one folder.
+        mutate("bad-cab-unsigned-file-folder.cab", no_reserve, 52, &[1, 0]),
+        // cbFile = 5, past the folder's four uncompressed bytes.
+        mutate("bad-cab-unsigned-file-bounds.cab", no_reserve, 44, &[5]),
+        // szName empty.
+        mutate("bad-cab-unsigned-file-name.cab", no_reserve, 60, &[0]),
+    ];
+    // An empty cabinet: the CFHEADER alone, no folders and no files.
+    let mut empty = no_reserve[..36].to_vec();
+    empty[8..12].copy_from_slice(&36u32.to_le_bytes());
+    empty[16..20].copy_from_slice(&36u32.to_le_bytes());
+    empty[26..30].fill(0);
+    bad.push(("bad-cab-unsigned-empty.cab".to_owned(), empty));
+    // One zero byte appended inside cbCabinet, after the last data block.
+    let mut unaccounted = no_reserve.to_vec();
+    unaccounted.push(0);
+    unaccounted[8..12].copy_from_slice(&75u32.to_le_bytes());
+    bad.push(("bad-cab-unsigned-unaccounted.cab".to_owned(), unaccounted));
+
+    // The reserve sizes of jsign's mscab/sample3.ddf (makecab with
+    // ReservePerFolderSize=128 and CompressionType=MSZIP): cbCFHeader = 0,
+    // cbCFFolder = 128, a 128-byte zero per-folder reserve after the
+    // CFFOLDER, and one MSZIP block ("CK" and a stored deflate block of the
+    // four bytes `test`). makecab itself is not run here (CAB-T006).
+    let mut folder = no_reserve[..36].to_vec();
+    folder[30..32].copy_from_slice(&4u16.to_le_bytes());
+    folder.extend([0, 0, 128, 0]);
+    folder.extend(194u32.to_le_bytes()); // coffCabStart
+    folder.extend(1u16.to_le_bytes()); // cCFData
+    folder.extend(1u16.to_le_bytes()); // typeCompress: MSZIP
+    folder.extend([0; 128]);
+    let files = folder.len() as u32;
+    folder[16..20].copy_from_slice(&files.to_le_bytes());
+    folder.extend(&no_reserve[44..62]); // the CFFILE for `x`
+    let mszip = [b'C', b'K', 1, 4, 0, 0xfb, 0xff, b't', b'e', b's', b't'];
+    folder.extend([0; 4]); // csum: not supplied
+    folder.extend((mszip.len() as u16).to_le_bytes());
+    folder.extend(4u16.to_le_bytes());
+    folder.extend(mszip);
+    let end = folder.len() as u32;
+    folder[8..12].copy_from_slice(&end.to_le_bytes());
+    out.put("unsigned-cab-folder-reserve-128.cab", &folder);
+    // cbCFFolder = 255: the folder table with its reserves runs past
+    // cbCabinet.
+    bad.push(mutate(
+        "bad-cab-unsigned-folder-reserve-overrun.cab",
+        &folder,
+        38,
+        &[255],
+    ));
+
+    // A per-datablock reserve: cbCFData = 4 and four zero bytes after each
+    // CFDATA header.
+    let mut data = no_reserve.to_vec();
+    data.splice(66 + 4..66 + 4, [0; 4]);
+    data.splice(36..36, [0, 0, 0, 4]);
+    data[8..12].copy_from_slice(&82u32.to_le_bytes());
+    data[16..20].copy_from_slice(&48u32.to_le_bytes());
+    data[30..32].copy_from_slice(&4u16.to_le_bytes());
+    data[40..44].copy_from_slice(&66u32.to_le_bytes());
+    out.put("unsigned-cab-data-reserve.cab", &data);
+    // cbCFData = 255: the data header with its reserve runs past cbCabinet.
+    bad.push(mutate(
+        "bad-cab-unsigned-data-reserve-overrun.cab",
+        &data,
+        39,
+        &[255],
+    ));
+    for (name, bytes) in bad {
+        out.put(&name, &bytes);
+    }
 }
 
 #[test]

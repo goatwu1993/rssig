@@ -169,7 +169,22 @@
         "cab-reserve",
         "cab-reserve-sizes-outside",
         "cab-trailing",
-        "cab-truncated"
+        "cab-truncated",
+        "cab-unsigned-data-block",
+        "cab-unsigned-data-offset",
+        "cab-unsigned-data-reserve-overrun",
+        "cab-unsigned-data-table",
+        "cab-unsigned-empty",
+        "cab-unsigned-file-bounds",
+        "cab-unsigned-file-folder",
+        "cab-unsigned-file-name",
+        "cab-unsigned-file-offset",
+        "cab-unsigned-file-table",
+        "cab-unsigned-folder-reserve-overrun",
+        "cab-unsigned-folder-table",
+        "cab-unsigned-no-files",
+        "cab-unsigned-split-block",
+        "cab-unsigned-unaccounted"
       ],
       "support": [
         "cab-independent-jsign",
@@ -179,7 +194,9 @@
       ],
       "unsigned": [
         "cab-unsigned",
+        "cab-unsigned-data-reserve",
         "cab-unsigned-folder-reserve",
+        "cab-unsigned-folder-reserve-128",
         "cab-unsigned-no-reserve",
         "cab-unsigned-zero-reserve-sizes"
       ]
@@ -330,6 +347,7 @@
     },
     "INSPECT": {
       "malformed": [
+        "parse-cab-unsigned-empty",
         "parse-cab-unsigned-folder-reserve",
         "parse-cab-unsigned-zero-reserve-sizes",
         "parse-cms-eoc-parameter",

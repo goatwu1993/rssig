@@ -517,3 +517,15 @@ fn parse_runs_the_selected_parser_on_a_security_catalog() {
         "1.3.6.1.4.1.311.10.1"
     );
 }
+
+/// `parse` walks an unsigned cabinet's tables before `unsigned`, through the
+/// same `Cab::parse` as `verify`: an empty one is `invalid_cab`.
+#[test]
+fn parse_reports_a_malformed_cab_with_no_per_cabinet_reserve_as_invalid() {
+    let (exit, json) = invoke(&["bad-cab-unsigned-empty.cab"], &["--format", "cab"]);
+    assert_eq!(exit, 1);
+    let error = &json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_cab");
+    assert_eq!(error["stage"], "cab");
+    assert_eq!(error["message"], "empty CAB containers are unsupported");
+}

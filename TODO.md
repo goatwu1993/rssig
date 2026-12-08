@@ -75,7 +75,7 @@ that.
 | `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
-| `CAB` | `CAB-T006` | CAB-T005 fix: Check an unsigned CAB's folder, file and data tables before reporting it unsigned |
+| `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
@@ -1083,15 +1083,20 @@ that.
   `invalid_cab` today; jsign and relic read it as an empty signature reserve,
   osslsigncode refuses it. See the `unsigned` rule in
   [docs/cab-decisions.md](docs/cab-decisions.md#candidate-rules).
-- [ ] **CAB-T005** fix: Check an unsigned CAB's folder, file and data tables before reporting it unsigned.
-  A cabinet with no per-cabinet reserve (no reserve flag, or `cbCFHeader` = 0)
-  is reported `unsigned` without walking its tables, so an empty or malformed
-  one, or one whose per-folder/per-datablock reserves cannot fit, is not
-  `invalid_cab` as a signed cabinet would be. Walk them with the reserve sizes first,
-  and pin a makecab-produced folder-reserve cabinet built from jsign's
-  `mscab/sample3.ddf` directives (`ReservePerFolderSize=128`) over inert test
-  content beside the synthetic one; `sample3.cab` itself packs Microsoft's
-  MORE.exe and cannot be committed.
+- [ ] **CAB-T006** test: Pin a makecab-produced folder-reserve cabinet.
+  Build one with makecab from jsign's `mscab/sample3.ddf` directives
+  (`ReservePerFolderSize=128`, MSZIP) over inert, freely licensed content and
+  pin it `unsigned` beside the synthetic `unsigned-cab-folder-reserve-128.cab`;
+  makecab is Windows tooling, so this waits on TEST-T013. Never commit
+  `sample3.cab`, which packs Microsoft's MORE.exe.
+- [ ] **CAB-T007** test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders.
+  The walk rejects iFolder 0xFFFD to 0xFFFF whatever `cFolders` is, guarded
+  only by an in-memory engine test: such a cabinet needs a folder table of
+  0xFFFE * 8 = 524,272 bytes, several times the largest committed fixture
+  (under 80 KiB, docs/fuzzing.md) and past the 128 KiB fuzz input limit the
+  Makefile sets (`FUZZ_FLAGS`).
+  Decide whether to commit a fixture that size, or how else to pin it in
+  `tests/cases.json`, signed and unsigned.
 
 ### NAVX
 
