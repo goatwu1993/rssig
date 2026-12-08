@@ -5,6 +5,7 @@ use alloc::{
     vec,
     vec::Vec,
 };
+mod crl_reading;
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 mod crosscheck;
 /// The test-only path differential (PATH-T028): rssig's builder beside
@@ -19,7 +20,20 @@ mod path;
 /// the engine's tests and the test-only path differential.
 #[cfg(any(test, feature = "path-differential"))]
 mod rssig_path;
+mod webpki_crl;
 mod webpki_path;
+/// The webpki boundary (CRL-T083, PATH-T029): this module's own code
+/// outside tests names no webpki item. This empty module shadows the webpki
+/// crate here, so `webpki::` in that code fails to compile; it reaches
+/// webpki only through child modules: the adapters (`webpki_path.rs` for
+/// paths, whose builder's associated types are webpki's; `webpki_crl.rs` for
+/// CRLs, which returns rssig's `CrlReading`), `error.rs`'s mapping, root
+/// loading (`loading.rs`, PATH-T029) and the test-only `crosscheck.rs` and
+/// `differential.rs`, none of which re-exports a webpki item
+/// (`boundary_tests`). Test builds, whose tests compare with webpki
+/// directly, keep the crate.
+#[cfg(not(test))]
+mod webpki {}
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
     CertificateReport, CrlReport, ErrorCode, OidReport, RevocationReport, RevocationStatus, Stage,
@@ -30,6 +44,9 @@ use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use anyhow::{Context, Result};
 use core::time::Duration;
+use crl_reading::{CrlDefect, CrlReading};
+use error::RevocationFailure;
+#[cfg(test)]
 pub(crate) use error::webpki_error;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(feature = "retrieval")]
@@ -1173,14 +1190,11 @@ struct LoadedCrl {
     /// and authorityCertSerialNumber, when well formed.
     authority_cert: Option<AuthorityCert>,
     revoked: Vec<Vec<u8>>,
-    /// webpki's own parse. It is not used to check revocation; its errors
-    /// name the CRL features rssig does not support (delta, indirect,
-    /// unknown critical extensions), reported as `invalid_crl`.
-    webpki: core::result::Result<webpki::OwnedCertRevocationList, webpki::Error>,
-    /// For a CRL without nextUpdate, which webpki cannot parse: webpki's
-    /// verdict on a copy with a stand-in nextUpdate. `None` for a CRL with
-    /// nextUpdate, and for one that could not be judged that way.
-    stand_in: Option<core::result::Result<(), webpki::Error>>,
+    /// The CRL reader's verdict (`webpki_crl::read`), apart from a missing
+    /// nextUpdate. It is not used to check revocation; its defects name the
+    /// CRL features rssig does not support (delta, indirect, unknown
+    /// critical extensions), reported as `invalid_crl`.
+    reading: CrlReading,
 }
 
 /// The cRLNumber CRL extension (RFC 5280 section 5.2.3).
@@ -1206,10 +1220,10 @@ pub(crate) fn mark_crl_number_critical(tbs: &mut x509_cert::crl::TbsCertList) {
 
 /// Why a CRL is rejected apart from a missing nextUpdate.
 enum Rejection<'a> {
-    /// webpki's own rejection.
-    Webpki(&'a webpki::Error),
-    /// A CRL without nextUpdate whose encoding is not canonical, so webpki
-    /// was not asked.
+    /// The CRL reader's own rejection (webpki's).
+    Reader(&'a CrlDefect),
+    /// A CRL without nextUpdate that could not be judged, so the reader was
+    /// not asked (`CrlReading::NotJudged`).
     NotJudged,
     /// CRL-052: a cRLNumber marked critical, which webpki accepts.
     CriticalCrlNumber,
@@ -1233,16 +1247,16 @@ impl LoadedCrl {
     /// Why the CRL is unusable, other than a missing nextUpdate: webpki's
     /// rejection first, then rssig's own (CRL-052).
     fn rejection(&self) -> Option<Rejection<'_>> {
-        let webpki = match (&self.stand_in, &self.webpki) {
-            (Some(verdict), _) => verdict.as_ref().err().map(Rejection::Webpki),
-            (None, Err(e)) if self.tbs.next_update.is_some() => Some(Rejection::Webpki(e)),
+        let reader = match &self.reading {
+            CrlReading::Admitted => None,
+            CrlReading::Rejected(defect) => Some(Rejection::Reader(defect)),
             // A CRL without nextUpdate that could not be judged (it does not
-            // re-encode to its own bytes): treated as malformed, as webpki
+            // re-encode to its own bytes, or its stand-in copy does not
+            // encode; see `CrlReading::NotJudged`): treated as malformed, as webpki
             // would on a normalized copy it must not see; replaceable.
-            (None, _) if self.tbs.next_update.is_none() => Some(Rejection::NotJudged),
-            _ => None,
+            CrlReading::NotJudged => Some(Rejection::NotJudged),
         };
-        webpki.or_else(|| {
+        reader.or_else(|| {
             self.marks_crl_number_critical()
                 .then_some(Rejection::CriticalCrlNumber)
         })
@@ -1261,7 +1275,7 @@ impl LoadedCrl {
 
     fn load(bytes: &[u8]) -> Result<Self> {
         let crl = CertificateList::from_der(bytes).map_err(crate::compat_error)?;
-        let stand_in = stand_in_verdict(&crl, bytes);
+        let reading = webpki_crl::read(&crl, bytes);
         let signed = crate::der::one(bytes, 0x30)
             .and_then(|outer| outer.children())
             .map_err(crate::compat_error)?
@@ -1306,10 +1320,6 @@ impl LoadedCrl {
             .flatten()
             .map(|r| r.serial_number.as_bytes().to_vec())
             .collect();
-        // Parse every entry now: webpki otherwise reads entries lazily, so an
-        // unsupported entry could go unnoticed.
-        let webpki =
-            webpki::BorrowedCertRevocationList::from_der(bytes).and_then(|crl| crl.to_owned());
         // The whole AlgorithmIdentifier, parameters included, must be one the
         // webpki adapter accepts for certificates: a CRL signed with an
         // identifier it rejects is unsupported and is never chosen ahead of a
@@ -1330,7 +1340,7 @@ impl LoadedCrl {
             });
         Ok(Self {
             bytes: bytes.to_vec(),
-            stand_in,
+            reading,
             signed,
             algorithm_accepted,
             algorithm: crl.signature_algorithm.oid,
@@ -1339,7 +1349,6 @@ impl LoadedCrl {
             authority_key,
             authority_cert,
             revoked,
-            webpki,
             tbs,
         })
     }
@@ -1910,9 +1919,9 @@ fn evaluate_crls(
             Ok(None) if loose => continue,
             Ok(Some(false)) => {
                 fail(FORGED, &|| {
-                    with_crl(webpki_revocation_error(
+                    with_crl(reported_revocation_error(
                         &sha256,
-                        webpki::Error::InvalidCrlSignatureForPublicKey,
+                        RevocationFailure::InvalidCrlSignature,
                     ))
                 });
                 continue;
@@ -2008,7 +2017,8 @@ fn evaluate_crls(
         // not offered to a source.
         if !issuer.crl_sign {
             fail(NO_CRL_SIGN, &|| {
-                let error = webpki_revocation_error(&sha256, webpki::Error::IssuerNotCrlSigner);
+                let error =
+                    reported_revocation_error(&sha256, RevocationFailure::IssuerNotCrlSigner);
                 // A root's KeyUsage that does not decode, not one that omits
                 // cRLSign, as PATH-013 reports a path certificate's (CRL-054).
                 with_crl(match issuer.malformed_key_usage() {
@@ -2068,10 +2078,7 @@ fn evaluate_crls(
         if let Some(rejection) = crl.rejection() {
             fail(REPLACEABLE, &|| {
                 let (message, reason) = match &rejection {
-                    Rejection::Webpki(e) => (
-                        format!("unsupported or malformed CRL: {e:?}"),
-                        crl_rejection_reason(e),
-                    ),
+                    Rejection::Reader(defect) => (defect.message(), defect.reason()),
                     Rejection::NotJudged => (
                         String::from(
                             "CRL without nextUpdate does not re-encode to its own bytes, so \
@@ -2084,9 +2091,9 @@ fn evaluate_crls(
                             "CRL marks its cRLNumber extension (2.5.29.20) critical, which \
                              RFC 5280 section 5.2.3 forbids",
                         ),
-                        // Reported as webpki reports an unknown critical
-                        // extension, through the same mapping.
-                        crl_rejection_reason(&webpki::Error::UnsupportedCriticalExtension),
+                        // Reported as the reader reports an unknown
+                        // critical extension, through the same mapping.
+                        CrlDefect::UnknownCriticalExtension.reason(),
                     ),
                 };
                 with_crl(
@@ -2197,7 +2204,7 @@ fn evaluate_crls(
                     .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(j)))
                     .map_or(listing, |&(j, _)| j);
                 Outcome::Revoked(
-                    webpki_revocation_error(&sha256, webpki::Error::CertRevoked)
+                    reported_revocation_error(&sha256, RevocationFailure::Revoked)
                         .detail(CRL_INDEX, revoking),
                 )
             }
@@ -2211,7 +2218,7 @@ fn evaluate_crls(
             // count (a newest CRL that revokes is itself this listing).
             Some((listing, listed)) if newest_complete.is_none_or(|newest| listed >= newest) => {
                 Outcome::Revoked(
-                    webpki_revocation_error(&sha256, webpki::Error::CertRevoked)
+                    reported_revocation_error(&sha256, RevocationFailure::Revoked)
                         .detail(CRL_INDEX, listing),
                 )
             }
@@ -2630,9 +2637,10 @@ fn revocation_error(
         .detail("affected_certificate", certificate)
 }
 
-/// The error webpki's own check reports, naming the affected certificate.
-fn webpki_revocation_error(certificate: &str, error: webpki::Error) -> VerificationError {
-    webpki_error(error).detail("affected_certificate", certificate)
+/// A revocation failure reported as webpki's own check reported it
+/// (`RevocationFailure`), naming the affected certificate.
+fn reported_revocation_error(certificate: &str, failure: RevocationFailure) -> VerificationError {
+    failure.report().detail("affected_certificate", certificate)
 }
 
 /// Whether a revocation listed in this CRL applies to `cert`, as OpenSSL
@@ -2823,54 +2831,6 @@ fn signed_by(
     Some(signature.as_bytes().is_some_and(|signature| {
         crate::crypto::verify_spki(spki, hash, oid, message, signature).is_ok()
     }))
-}
-
-/// Stable machine-readable reason for a CRL that webpki cannot use.
-fn crl_rejection_reason(error: &webpki::Error) -> &'static str {
-    use webpki::Error as W;
-    match error {
-        W::UnsupportedCriticalExtension => "unknown_critical_extension",
-        W::UnsupportedDeltaCrl => "delta_crl",
-        W::UnsupportedIndirectCrl => "indirect_crl",
-        W::UnsupportedCrlIssuingDistributionPoint => "issuing_distribution_point",
-        W::UnsupportedCrlVersion => "crl_version",
-        W::MalformedExtensions => "malformed_extensions",
-        W::UnsupportedRevocationReasonsPartitioning => "revocation_reasons_partitioning",
-        W::UnsupportedRevocationReason => "revocation_reason",
-        W::InvalidCrlNumber => "invalid_crl_number",
-        _ => "unsupported_or_malformed",
-    }
-}
-
-/// webpki's verdict on a CRL that lacks nextUpdate, as if it had one: the
-/// CRL is re-encoded with a stand-in nextUpdate (its thisUpdate) and parsed
-/// by webpki, so every other webpki rule applies (version, extensions,
-/// cRLNumber, issuingDistributionPoint, every entry, and the signature
-/// AlgorithmIdentifier match). The signature is not checked here; it was
-/// authenticated over the original bytes.
-///
-/// `None` for a CRL with nextUpdate, and for one that does not re-encode to
-/// exactly its original bytes: webpki must never judge a normalized copy of
-/// an encoding it would reject, so such a CRL is not judged and neither
-/// revokes alone, clears a listing nor is set aside.
-fn stand_in_verdict(
-    crl: &CertificateList,
-    original: &[u8],
-) -> Option<core::result::Result<(), webpki::Error>> {
-    if crl.tbs_cert_list.next_update.is_some() {
-        return None;
-    }
-    if crl.to_der().ok().as_deref() != Some(original) {
-        return None;
-    }
-    let mut synthetic = crl.clone();
-    synthetic.tbs_cert_list.next_update = Some(synthetic.tbs_cert_list.this_update);
-    let der = synthetic.to_der().ok()?;
-    Some(
-        webpki::BorrowedCertRevocationList::from_der(&der)
-            .and_then(|parsed| parsed.to_owned())
-            .map(|_| ()),
-    )
 }
 
 /// reasonCode (2.5.29.21): compared as an OID, without allocating.
@@ -3470,7 +3430,7 @@ mod revocation_reporting {
         .unwrap();
         assert_eq!(error.code, ErrorCode::InvalidCrl);
         // A revocation outranks everything.
-        let revoked = webpki_revocation_error("c", webpki::Error::CertRevoked);
+        let revoked = reported_revocation_error("c", RevocationFailure::Revoked);
         let error = revocation_failure(&[
             evidence("a", Outcome::Missing(None)),
             evidence("c", Outcome::Revoked(revoked)),
@@ -3482,7 +3442,8 @@ mod revocation_reporting {
 
     #[test]
     fn a_revocation_decides_and_names_what_another_path_still_lacks() {
-        let revoked = || Outcome::Revoked(webpki_revocation_error("r", webpki::Error::CertRevoked));
+        let revoked =
+            || Outcome::Revoked(reported_revocation_error("r", RevocationFailure::Revoked));
         let without = |error: &VerificationError| {
             error
                 .details
@@ -3529,7 +3490,8 @@ mod revocation_reporting {
 
     #[test]
     fn only_paths_that_pass_other_checks_decide_an_unknown_status() {
-        let revoked = || Outcome::Revoked(webpki_revocation_error("r", webpki::Error::CertRevoked));
+        let revoked =
+            || Outcome::Revoked(reported_revocation_error("r", RevocationFailure::Revoked));
         // Path 0 could verify but its CRL is unusable; path 1 fails other
         // path checks and lacks a CRL. The usable path's failure decides,
         // and path 1's certificate is not offered for retrieval.
@@ -3973,10 +3935,10 @@ mod revocation_reporting {
             current(crl);
             critical_number(crl);
         });
-        assert!(listing.webpki.is_ok());
+        assert_eq!(listing.reading, CrlReading::Admitted);
         assert!(!listing.admits());
         let without_next_update = edited(REVOKING, critical_number);
-        assert!(matches!(without_next_update.stand_in, Some(Ok(()))));
+        assert_eq!(without_next_update.reading, CrlReading::Admitted);
         assert!(!without_next_update.admits());
         let reason = (REPLACEABLE, String::from("unknown_critical_extension"));
         assert_eq!(unusable(&evaluated(&cert, true, &[listing])), reason);
@@ -4079,12 +4041,15 @@ mod revocation_reporting {
         assert_ne!(bytes, REVOKING);
 
         let crl = LoadedCrl::load(&bytes).unwrap();
-        assert!(crl.stand_in.is_none());
+        assert_eq!(crl.reading, CrlReading::NotJudged);
         assert!(!crl.admits());
         // The canonical CRL is judged and revokes; this one does neither, and
         // is reported as malformed (replaceable), as it would be with
         // nextUpdate.
-        assert_eq!(LoadedCrl::load(REVOKING).unwrap().stand_in, Some(Ok(())));
+        assert_eq!(
+            LoadedCrl::load(REVOKING).unwrap().reading,
+            CrlReading::Admitted
+        );
         let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
         let outcome = evaluated(&cert, true, &[crl]);
         assert_eq!(
@@ -4749,5 +4714,278 @@ mod malformed_extensions {
             ])),
             Some(Repeated(oid("2.5.29.30")))
         );
+    }
+}
+
+/// The webpki boundary's guard (CRL-T083).
+#[cfg(test)]
+mod boundary_tests {
+    use alloc::vec::Vec;
+
+    /// What lets `source` (a module's text) name webpki outside tests: the
+    /// shadow must be declared, and nothing that no shadow can stop may
+    /// appear: a path from the crate root (`::` before the crate's name, or
+    /// a use tree there), or an `extern` crate item, which can alias the crate.
+    fn findings(source: &str) -> Vec<&'static str> {
+        let mut found = Vec::new();
+        // The guard's declaration: an empty module that shadows the webpki
+        // crate in this module's code outside tests, on unindented lines, so
+        // it is an item of this module, not of one nested in it. It carries
+        // that one cfg: another attribute above it could remove it from
+        // builds outside tests. Read by lines, whatever their endings.
+        let lines: Vec<&str> = source.lines().collect();
+        let shadowed = lines.windows(2).enumerate().any(|(i, pair)| {
+            pair == ["#[cfg(not(test))]", "mod webpki {}"]
+                && !(i > 0 && lines[i - 1].trim_start().starts_with("#["))
+        });
+        if !shadowed {
+            found.push("no shadow");
+        }
+        if crate_root_paths(source) {
+            found.push("crate-root path");
+        }
+        if source.contains(concat!("extern ", "crate")) {
+            found.push("extern-crate item");
+        }
+        if untested_inline_modules(source) {
+            found.push("inline module");
+        }
+        found
+    }
+
+    /// Whether `source` declares an inline module outside tests other than
+    /// the shadow: the shadow does not reach into one, so its code could
+    /// name webpki. Every inline `mod <name> {`, at any indentation and
+    /// one-line or not, must follow an unindented `#[cfg(test)]` line: so
+    /// none outside tests, and none nested in a test module.
+    fn untested_inline_modules(source: &str) -> bool {
+        let lines: Vec<&str> = source.lines().collect();
+        lines.iter().enumerate().any(|(i, line)| {
+            // After any visibility, and before any trailing comment.
+            let item = without_visibility(line.trim_start());
+            let code = item.split("//").next().unwrap_or(item).trim_end();
+            let inline = item.starts_with("mod ") && code.contains('{');
+            let shadow = *line == "mod webpki {}";
+            inline && !shadow && (i == 0 || lines[i - 1] != "#[cfg(test)]")
+        })
+    }
+
+    /// `line` after any visibility (`pub`, `pub(...)`).
+    fn without_visibility(line: &str) -> &str {
+        line.strip_prefix("pub")
+            .map_or(line, |rest| match rest.strip_prefix('(') {
+                Some(scoped) => scoped.split_once(')').map_or(rest, |(_, after)| after),
+                None => rest,
+            })
+            .trim_start()
+    }
+
+    /// Whether `source` has a path from the crate root that may name the
+    /// webpki crate: `::` before the crate's name, or before a use tree
+    /// (`{`), which can name or alias it. Not a segment such as
+    /// `error::webpki_error`, whose `::` follows a name, nor a longer name
+    /// such as `webpki_path` after `::`.
+    fn crate_root_paths(source: &str) -> bool {
+        let ident = |c: char| c.is_alphanumeric() || c == '_';
+        source.match_indices("::").any(|(at, _)| {
+            let before = source[..at].chars().next_back();
+            // `<T as Trait>::` is a qualified path, but `->::` and `=>::`
+            // start one at the crate root.
+            let qualified = before == Some('>')
+                && !matches!(source[..at - 1].chars().next_back(), Some('-' | '='));
+            if before.is_some_and(ident) || qualified {
+                return false;
+            }
+            let rest = source[at + 2..].trim_start();
+            let rest = rest.strip_prefix("r#").unwrap_or(rest);
+            rest.starts_with('{')
+                || rest
+                    .strip_prefix("webpki")
+                    .is_some_and(|after| !after.chars().next().is_some_and(ident))
+        })
+    }
+
+    /// Whether `source` (a child module's text) can re-export a webpki item
+    /// to this module: a visible `use` of one, a visible type alias that
+    /// names one anywhere, or an alias of the crate itself, through which a
+    /// visible `use` would not name it.
+    fn reexports(source: &str) -> bool {
+        let crate_alias = [concat!("use ", "webpki as"), concat!("use ::", "webpki as")];
+        source.lines().map(str::trim_start).any(|line| {
+            let visible = line.starts_with("pub");
+            let visible_use = visible
+                && [
+                    concat!("use ", "webpki"),
+                    concat!("use ::", "webpki"),
+                    concat!("{", "webpki"),
+                ]
+                .iter()
+                .any(|form| line.contains(form));
+            let visible_type =
+                visible && line.contains("type ") && line.contains(concat!("webpki", "::"));
+            visible_use || visible_type || crate_alias.iter().any(|form| line.contains(form))
+        })
+    }
+
+    /// The modules `source` (this module's text) declares in files:
+    /// `mod <name>;` with any visibility.
+    fn file_modules(source: &str) -> Vec<&str> {
+        source
+            .lines()
+            .filter(|line| !line.starts_with(char::is_whitespace))
+            .filter_map(|line| {
+                without_visibility(line)
+                    .strip_prefix("mod ")?
+                    .strip_suffix(';')
+            })
+            .collect()
+    }
+
+    #[test]
+    fn no_child_module_reexports_webpki() {
+        // Every module this one declares in a file, by name, and its text.
+        let children = [
+            ("crl_reading", include_str!("trust/crl_reading.rs")),
+            ("crosscheck", include_str!("trust/crosscheck.rs")),
+            ("differential", include_str!("trust/differential.rs")),
+            ("error", include_str!("trust/error.rs")),
+            ("loading", include_str!("trust/loading.rs")),
+            ("names", include_str!("trust/names.rs")),
+            ("path", include_str!("trust/path.rs")),
+            ("rssig_path", include_str!("trust/rssig_path/mod.rs")),
+            ("webpki_crl", include_str!("trust/webpki_crl.rs")),
+            ("webpki_path", include_str!("trust/webpki_path.rs")),
+        ];
+        for (name, source) in children {
+            assert!(!reexports(source), "{name}");
+        }
+        // The list scanned is exactly the modules this one declares.
+        let mut declared = file_modules(include_str!("trust.rs"));
+        declared.sort_unstable();
+        let scanned: Vec<&str> = children.iter().map(|(name, _)| *name).collect();
+        assert_eq!(declared, scanned);
+        assert_eq!(
+            file_modules(
+                "mod a;\npub(crate) mod b;\npub(super) mod e;\npub mod f;\nmod c {}\n    mod d;\n"
+            ),
+            ["a", "b", "e", "f"]
+        );
+        // Negative cases: each form is a re-export; a private import, an
+        // associated type and an rssig item are not.
+        for line in [
+            concat!("pub(super) use ", "webpki::Error as E;"),
+            concat!("pub(crate) use ::", "webpki::Error;"),
+            concat!("pub use ", "webpki;"),
+            concat!("pub(super) use ::", "{webpki as w};"),
+            concat!("pub(super) type E = ", "webpki::Error;"),
+            concat!("pub(super) type P = Result<(), ", "webpki::Error>;"),
+            concat!("use ", "webpki as w;"),
+        ] {
+            assert!(reexports(line), "{line}");
+        }
+        for line in [
+            concat!("    use ", "webpki::Error as W;"),
+            concat!("    type Signer<'a> = ", "webpki::EndEntityCert<'a>;"),
+            "pub(super) use crl_reading::CrlReading;",
+            "pub(crate) use error::webpki_error;",
+        ] {
+            assert!(!reexports(line), "{line}");
+        }
+    }
+
+    #[test]
+    fn this_module_shadows_webpki_outside_tests() {
+        assert_eq!(findings(include_str!("trust.rs")), Vec::<&str>::new());
+        // Negative cases: each finding fires alone.
+        assert_eq!(findings("mod webpki_path;\n"), ["no shadow"]);
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nuse ::",
+                "webpki::Error;\n"
+            )),
+            ["crate-root path"]
+        );
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nfn f(_: &::",
+                "webpki::Error) {}\n"
+            )),
+            ["crate-root path"]
+        );
+        // Neither a segment nor a longer name is a crate-root path.
+        assert!(!crate_root_paths(
+            "use error::webpki_error;\nuse super::webpki_crl;\n"
+        ));
+        assert!(!crate_root_paths(concat!("use ::", "webpki_path;\n")));
+        assert!(!crate_root_paths(concat!("<T as Trait>::", "webpki\n")));
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nuse ::",
+                "{webpki as w};\n"
+            )),
+            ["crate-root path"]
+        );
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nextern ",
+                "crate webpki as w;\n"
+            )),
+            ["extern-crate item"]
+        );
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nfn f(_: &::r#",
+                "webpki::Error) {}\n"
+            )),
+            ["crate-root path"]
+        );
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nfn f()->::",
+                "webpki::Error {}\n"
+            )),
+            ["crate-root path"]
+        );
+        // An inline module outside tests is out of the shadow's reach,
+        // whatever its visibility or a trailing comment; one in tests is not.
+        for module in [
+            "mod helpers {",
+            "pub mod helpers {",
+            "pub(crate) mod helpers {",
+            "pub(super) mod helpers { // note",
+            "fn f() {\n    pub mod helpers {",
+        ] {
+            let source = alloc::format!("\n#[cfg(not(test))]\nmod webpki {{}}\n{module}\n}}\n");
+            assert_eq!(findings(&source), ["inline module"], "{module}");
+        }
+        assert_eq!(
+            findings("\n#[cfg(not(test))]\nmod webpki {}\n#[cfg(test)]\nmod helpers {\n}\n"),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            findings(concat!(
+                "\n#[cfg(not(test))]\nmod webpki {}\nmod w { pub(super) use ",
+                "webpki::Error; }\n"
+            )),
+            ["inline module"]
+        );
+        // Another attribute above the shadow could remove it outside tests.
+        assert_eq!(
+            findings("\n#[cfg(feature = \"x\")]\n#[cfg(not(test))]\nmod webpki {}\n"),
+            ["no shadow"]
+        );
+        // Line endings do not matter.
+        assert_eq!(
+            findings("\r\n#[cfg(not(test))]\r\nmod webpki {}\r\n"),
+            Vec::<&str>::new()
+        );
+        // A shadow nested in another module shadows nothing here.
+        assert_eq!(
+            findings("mod inner {\n    #[cfg(not(test))]\n    mod webpki {}\n}\n"),
+            ["no shadow", "inline module"]
+        );
+        // The shadow must be test-gated as written: an ungated one would
+        // also hide webpki from this module's tests.
+        assert_eq!(findings("mod webpki {}\n"), ["no shadow"]);
     }
 }

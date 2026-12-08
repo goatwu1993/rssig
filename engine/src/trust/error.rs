@@ -1,4 +1,4 @@
-//! Map path-validation errors at the webpki adapter boundary.
+//! Map path-validation and revocation errors at the webpki adapter boundary.
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use alloc::format;
 use serde_json::{Value, json};
@@ -46,6 +46,33 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
         result.details.extend(map);
     }
     result
+}
+
+/// A revocation failure rssig reports as webpki's own revocation check
+/// reported it, from when webpki also checked revocation: the code, stage,
+/// details and message `webpki_error` gives the webpki error named here
+/// (CRL-T083). `trust.rs` names the failure; only this module names webpki's
+/// error for it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RevocationFailure {
+    /// The certificate is listed (`CertRevoked`).
+    Revoked,
+    /// The CRL's signature does not verify under its issuer's key
+    /// (`InvalidCrlSignatureForPublicKey`).
+    InvalidCrlSignature,
+    /// The CRL's issuer lacks cRLSign (`IssuerNotCrlSigner`).
+    IssuerNotCrlSigner,
+}
+
+impl RevocationFailure {
+    /// The report, as `webpki_error` gives it for webpki's error.
+    pub(super) fn report(self) -> VerificationError {
+        webpki_error(match self {
+            Self::Revoked => webpki::Error::CertRevoked,
+            Self::InvalidCrlSignature => webpki::Error::InvalidCrlSignatureForPublicKey,
+            Self::IssuerNotCrlSigner => webpki::Error::IssuerNotCrlSigner,
+        })
+    }
 }
 
 /// Stable input category for a trust-store loading failure, not a trust verdict.
@@ -136,5 +163,40 @@ impl core::error::Error for TrustLoadError {
             let inner: &(dyn core::error::Error + 'static) = inner.as_ref();
             inner
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each revocation failure's code, stage, message and details, pinned as
+    /// `main` reported them before CRL-T083 (`webpki_error` on webpki's
+    /// error).
+    #[test]
+    fn each_revocation_failure_keeps_its_report() {
+        for (failure, code, message) in [
+            (
+                RevocationFailure::Revoked,
+                ErrorCode::CertificateRevoked,
+                "certificate chain validation failed: CertRevoked",
+            ),
+            (
+                RevocationFailure::InvalidCrlSignature,
+                ErrorCode::InvalidCrlSignature,
+                "certificate chain validation failed: InvalidCrlSignatureForPublicKey",
+            ),
+            (
+                RevocationFailure::IssuerNotCrlSigner,
+                ErrorCode::InvalidKeyUsage,
+                "certificate chain validation failed: IssuerNotCrlSigner",
+            ),
+        ] {
+            let report = failure.report();
+            assert_eq!(report.code, code, "{failure:?}");
+            assert_eq!(report.stage, Stage::Revocation, "{failure:?}");
+            assert_eq!(report.message, message, "{failure:?}");
+            assert!(report.details.is_empty(), "{failure:?}");
+        }
     }
 }
