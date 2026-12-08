@@ -362,3 +362,742 @@ fn the_package_check_reports_test_material_and_a_missing_library() {
         ["does not ship src/lib.rs"]
     );
 }
+
+/// The engine feature sets `scripts/package-check.sh` builds
+/// (BUILD-T010), relative to the repository root.
+const PACKAGE_SETS: &str = "scripts/package-features.txt";
+
+/// The sets `scripts/package-features.txt` must keep, as `(kind, set)`:
+/// those of the CI `library-features` job, which builds each on the host
+/// (its `verify` is the default build) and type-checks the no_std ones for
+/// `thumbv7em-none-eabi` (BUILD-T010). Each compiles `cfg` code no other
+/// packaged build does (the file says which), so dropping one would leave
+/// code no packaged build compiles, which placing every feature does not
+/// notice. The file may add sets.
+const REQUIRED_PACKAGE_SETS: [(&str, &str); 11] = [
+    ("host", "-"),
+    ("host", "xml"),
+    ("host", "std"),
+    ("host", "msi"),
+    ("host", "appx"),
+    ("host", "appx,msi"),
+    ("host", "verify-core"),
+    ("host", "retrieval"),
+    ("no_std", "-"),
+    ("no_std", "xml"),
+    ("no_std", "verify-core"),
+];
+
+/// What is wrong with `scripts/package-features.txt` against the engine's
+/// features: a line that is not `<kind> <features> <why>` with a known kind,
+/// a name that is no engine feature (a typo would make the build fail, or a
+/// set silently differ from the one meant), a `covered` line naming more than
+/// one feature, a set naming a feature twice or listed twice in any order, a
+/// required set missing
+/// (`REQUIRED_PACKAGE_SETS`), and an engine feature in no host set and not
+/// covered, which no packaged build would compile alone.
+fn package_set_problems(features: &BTreeSet<String>, text: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut placed = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    for (index, line) in text.lines().enumerate() {
+        let number = index + 1;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut words = line.split_whitespace();
+        let (Some(kind), Some(set), Some(_why)) = (words.next(), words.next(), words.next()) else {
+            problems.push(format!("line {number}: not `<kind> <features> <why>`"));
+            continue;
+        };
+        if !["host", "no_std", "covered"].contains(&kind) {
+            problems.push(format!("line {number}: unknown kind `{kind}`"));
+            continue;
+        }
+        let names: Vec<&str> = if set == "-" && kind != "covered" {
+            Vec::new()
+        } else {
+            set.split(',').collect()
+        };
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        if sorted.windows(2).any(|pair| pair[0] == pair[1]) {
+            problems.push(format!("line {number}: `{set}` names a feature twice"));
+        }
+        sorted.dedup();
+        let key = if names.is_empty() {
+            "-".to_owned()
+        } else {
+            sorted.join(",")
+        };
+        if !seen.insert((kind.to_owned(), key)) {
+            problems.push(format!("line {number}: `{kind} {set}` listed twice"));
+        }
+        if kind == "covered" && names.len() != 1 {
+            problems.push(format!("line {number}: `covered` names one feature"));
+        }
+        for name in sorted {
+            if !features.contains(name) {
+                problems.push(format!("line {number}: `{name}` is no engine feature"));
+            } else if kind != "no_std" {
+                placed.insert(name.to_owned());
+            }
+        }
+    }
+    for (kind, set) in REQUIRED_PACKAGE_SETS {
+        if !seen.contains(&(kind.to_owned(), set.to_owned())) {
+            problems.push(format!("required set `{kind} {set}` is missing"));
+        }
+    }
+    for feature in features.difference(&placed) {
+        problems.push(format!(
+            "engine feature `{feature}` is in no host set and not covered"
+        ));
+    }
+    problems
+}
+
+/// Every engine feature, as Cargo reads the engine's `[features]`, is built
+/// alone from the packaged copy or covered by a named build, every name in
+/// `scripts/package-features.txt` is one, and the required sets are there
+/// (docs/testing.md, "Packaged crates").
+#[test]
+fn every_engine_feature_has_a_packaged_build() {
+    let metadata = cargo(&["metadata", "--locked", "--no-deps", "--format-version", "1"]);
+    let metadata: serde_json::Value = serde_json::from_str(&metadata).unwrap();
+    let engine = metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|package| package["name"] == "rssig-engine")
+        .expect("cargo metadata lists rssig-engine");
+    let features = engine["features"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    assert!(features.contains("verify-core"), "{features:?}");
+    let text = std::fs::read_to_string(root().join(PACKAGE_SETS)).unwrap();
+    assert_eq!(package_set_problems(&features, &text), Vec::<String>::new());
+}
+
+/// The engine's reduced sets as a table of `docs/testing.md` lists them, as
+/// `(host, no_std)` sets in the file's spelling (`-` for none): the table
+/// whose first header cell starts "Engine features" and whose others are
+/// exactly "Host" and "thumbv7em-none-eabi", a set per row (a code span, or
+/// "none"), "built" in each column where built. `None` without such a table.
+fn documented_package_sets(text: &str) -> Option<(Vec<String>, Vec<String>)> {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut cell: Option<String> = None;
+    let mut in_table = false;
+    let mut found = false;
+    for event in Parser::new_ext(text, crate::markdown_options()) {
+        match event {
+            Event::Start(Tag::Table(_)) => {
+                in_table = true;
+                rows.clear();
+            }
+            Event::End(TagEnd::Table) => {
+                in_table = false;
+                if rows
+                    .first()
+                    .and_then(|header| header.first())
+                    .is_some_and(|first| first.starts_with("Engine features"))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            Event::Start(Tag::TableHead | Tag::TableRow) if in_table => rows.push(Vec::new()),
+            Event::Start(Tag::TableCell) if in_table => cell = Some(String::new()),
+            Event::End(TagEnd::TableCell) if in_table => {
+                let text = cell.take().unwrap_or_default();
+                rows.last_mut().unwrap().push(text.trim().to_owned());
+            }
+            Event::Text(text) | Event::Code(text) => {
+                if let Some(cell) = cell.as_mut() {
+                    cell.push_str(&text);
+                }
+            }
+            _ => {}
+        }
+    }
+    // The columns by their headers, so a swapped or added column is not
+    // read as another.
+    if !found || rows[0][1..] != ["Host", "thumbv7em-none-eabi"] {
+        return None;
+    }
+    let (mut host, mut no_std) = (Vec::new(), Vec::new());
+    for row in &rows[1..] {
+        let set = if row[0] == "none" { "-" } else { &row[0] };
+        if row.get(1).is_some_and(|cell| cell == "built") {
+            host.push(set.to_owned());
+        }
+        if row.get(2).is_some_and(|cell| cell == "built") {
+            no_std.push(set.to_owned());
+        }
+    }
+    Some((host, no_std))
+}
+
+/// The sets of one kind in `scripts/package-features.txt`, in order.
+fn package_sets_of(text: &str, kind: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next() == Some(kind)).then(|| words.next().unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+
+/// `docs/testing.md`, "Packaged crates", tables exactly the reduced sets
+/// `scripts/package-features.txt` builds, in its order.
+#[test]
+fn the_documented_package_sets_are_the_built_ones() {
+    let doc = std::fs::read_to_string(root().join("docs/testing.md")).unwrap();
+    let file = std::fs::read_to_string(root().join(PACKAGE_SETS)).unwrap();
+    let (host, no_std) = documented_package_sets(&doc).expect("docs/testing.md tables the sets");
+    assert_eq!(host, package_sets_of(&file, "host"));
+    assert_eq!(no_std, package_sets_of(&file, "no_std"));
+}
+
+#[test]
+fn the_documented_sets_are_read_from_their_table() {
+    let doc = "| Package | Features |\n| --- | --- |\n| `x` | `y` |\n\n\
+               | Engine features (`--features`) | Host | `thumbv7em-none-eabi` |\n| --- | --- | --- |\n\
+               | none | built | built |\n| `msi,appx` | built | |\n| `xml` | | built |\n";
+    assert_eq!(
+        documented_package_sets(doc),
+        Some((
+            vec!["-".to_owned(), "msi,appx".to_owned()],
+            vec!["-".to_owned(), "xml".to_owned()]
+        ))
+    );
+    assert_eq!(
+        documented_package_sets("| a | b |\n| --- | --- |\n| c | d |\n"),
+        None
+    );
+    // Columns swapped, or one added, are no such table, though each is a
+    // table: its delimiter and body rows are as wide as its header.
+    for header in [
+        "| Engine features | thumbv7em-none-eabi | Host |",
+        "| Engine features | Host | thumbv7em-none-eabi | Other |",
+    ] {
+        let width = header.matches('|').count() - 1;
+        let doc = format!(
+            "{header}\n|{}\n|{}\n",
+            " --- |".repeat(width),
+            " built |".repeat(width)
+        );
+        let columns =
+            pulldown_cmark::Parser::new_ext(&doc, crate::markdown_options()).find_map(|event| {
+                match event {
+                    pulldown_cmark::Event::Start(pulldown_cmark::Tag::Table(columns)) => {
+                        Some(columns.len())
+                    }
+                    _ => None,
+                }
+            });
+        assert_eq!(columns, Some(width), "{doc}");
+        assert_eq!(documented_package_sets(&doc), None, "{header}");
+    }
+}
+
+#[test]
+fn the_package_sets_check_reports_an_unplaced_feature_and_an_unknown_name() {
+    // The required sets' features, those only `all` places, and `extra`.
+    let mut features = REQUIRED_PACKAGE_SETS
+        .iter()
+        .flat_map(|(_, set)| set.split(','))
+        .filter(|name| *name != "-")
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    features.extend(["default", "verify", "extra"].map(str::to_owned));
+    let required = REQUIRED_PACKAGE_SETS
+        .iter()
+        .map(|(kind, set)| format!("{kind} {set} why\n"))
+        .collect::<String>();
+    let all = "host default,verify,extra rest\n";
+    let good = format!("# comment\n\n{required}{all}");
+    assert_eq!(package_set_problems(&features, &good), Vec::<String>::new());
+
+    // A feature only a no_std set builds is not placed: the host builds it
+    // nowhere alone.
+    let no_std_only = format!("{required}host default,verify d\nno_std extra x\n");
+    assert_eq!(
+        package_set_problems(&features, &no_std_only),
+        ["engine feature `extra` is in no host set and not covered"]
+    );
+    for (text, problem) in [
+        ("host std,xlm typo\n", "line 1: `xlm` is no engine feature"),
+        ("host std\n", "line 1: not `<kind> <features> <why>`"),
+        ("target std why\n", "line 1: unknown kind `target`"),
+        (
+            "covered std,xml why\n",
+            "line 1: `covered` names one feature",
+        ),
+        ("covered - why\n", "line 1: `-` is no engine feature"),
+        (
+            "host std,msi a\nhost std,msi b\n",
+            "line 2: `host std,msi` listed twice",
+        ),
+        (
+            "host std,msi a\nhost msi,std b\n",
+            "line 2: `host msi,std` listed twice",
+        ),
+        (
+            "host xml,xml,msi a\n",
+            "line 1: `xml,xml,msi` names a feature twice",
+        ),
+        (
+            "host xlm,xlm a\n",
+            "line 1: `xlm,xlm` names a feature twice",
+        ),
+    ] {
+        let text = format!("{text}{required}{all}");
+        let mut expected = vec![problem.to_owned()];
+        if text.starts_with("host xlm,xlm") {
+            // Once, for both mentions.
+            expected.push("line 1: `xlm` is no engine feature".to_owned());
+        }
+        assert_eq!(package_set_problems(&features, &text), expected, "{text}");
+    }
+    // A repeat inside a set is the same build as the set without it.
+    let text = format!("host std,xml a\nhost std,xml,xml b\n{required}{all}");
+    assert_eq!(
+        package_set_problems(&features, &text),
+        [
+            "line 2: `std,xml,xml` names a feature twice",
+            "line 2: `host std,xml,xml` listed twice"
+        ],
+        "{text}"
+    );
+    for (kind, set) in REQUIRED_PACKAGE_SETS {
+        let text = required
+            .lines()
+            .filter(|line| *line != format!("{kind} {set} why"))
+            .map(|line| format!("{line}\n"))
+            .collect::<String>()
+            + all;
+        // Dropping a set may also leave its feature unplaced.
+        let problems = package_set_problems(&features, &text);
+        assert_eq!(
+            problems.first(),
+            Some(&format!("required set `{kind} {set}` is missing")),
+            "{text}"
+        );
+        assert!(
+            problems[1..]
+                .iter()
+                .all(|problem| problem.ends_with("is in no host set and not covered")),
+            "{problems:?}"
+        );
+    }
+}
+
+/// A note on the real standard error, which libtest does not capture, so a
+/// skipped case shows on a passing run too.
+#[cfg(unix)]
+fn note(text: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "{text}");
+}
+
+/// `scripts/package-check.sh` run with stand-ins for Cargo and rustc that
+/// log their arguments, and `bin` first on `PATH`: each build it asks Cargo
+/// for, what it asks rustc (`<which rustc>|<RUSTUP_TOOLCHAIN>|<arguments>`),
+/// and its standard error. It fails the test unless the script succeeds.
+#[cfg(unix)]
+fn run_package_check(
+    scratch: &Path,
+    bin: &Path,
+    cargo: &str,
+    env: &[(&str, &Path)],
+    libdir: &Path,
+) -> (Vec<String>, Vec<String>, String) {
+    let (code, calls, asked, stderr) = try_package_check(scratch, bin, cargo, env, libdir);
+    assert_eq!(code, Some(0), "{stderr}");
+    (calls, asked, stderr)
+}
+
+/// `run_package_check` without the check that the script succeeded.
+#[cfg(unix)]
+fn try_package_check(
+    scratch: &Path,
+    bin: &Path,
+    cargo: &str,
+    env: &[(&str, &Path)],
+    libdir: &Path,
+) -> (Option<i32>, Vec<String>, Vec<String>, String) {
+    package_check_from(scratch, false, bin, cargo, env, libdir)
+}
+
+/// `try_package_check`, run from `scratch` by the script's absolute path,
+/// or, with `from_root`, from the repository root by its relative path, as
+/// `make package-check` runs it. The script's exit code comes first.
+#[cfg(unix)]
+fn package_check_from(
+    scratch: &Path,
+    from_root: bool,
+    bin: &Path,
+    cargo: &str,
+    env: &[(&str, &Path)],
+    libdir: &Path,
+) -> (Option<i32>, Vec<String>, Vec<String>, String) {
+    use std::os::unix::process::CommandExt;
+    let logs = scratch.join("logs");
+    let _ = std::fs::remove_dir_all(&logs);
+    std::fs::create_dir_all(&logs).unwrap();
+    let temp = scratch.join("tmp");
+    let _ = std::fs::remove_dir_all(&temp);
+    std::fs::create_dir_all(&temp).unwrap();
+    let mut path = std::ffi::OsString::from(bin);
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let (script, directory) = if from_root {
+        (Path::new("scripts/package-check.sh").to_owned(), root())
+    } else {
+        (root().join("scripts/package-check.sh"), scratch)
+    };
+    let output = Command::new("sh")
+        .arg(script)
+        .arg("--allow-dirty")
+        .env("PATH", path)
+        .env("CARGO", cargo)
+        .env_remove("RUSTC")
+        .env_remove("CARGO_BUILD_RUSTC")
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .env_remove("STUB_FAIL")
+        .env_remove("STUB_FAIL_CARGO")
+        .env_remove("STUB_SIGNAL")
+        .env_remove("CDPATH")
+        .env("TMPDIR", &temp)
+        .current_dir(directory)
+        // Its own process group, which a stand-in may signal.
+        .process_group(0)
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .env("STUB_LOGS", &logs)
+        .env("STUB_LIBDIR", libdir)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let read = |name: &str| {
+        std::fs::read_to_string(logs.join(name))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    // Every Cargo command runs from the root, so Cargo reads the
+    // repository's configuration.
+    let root_directory = root().canonicalize().unwrap();
+    for directory in read("cargo-directory") {
+        assert_eq!(Path::new(&directory), root_directory);
+    }
+    // The script leaves no temporary file behind, however it ends.
+    let left = std::fs::read_dir(&temp).unwrap().count();
+    assert_eq!(left, 0, "temporary files left in {}", temp.display());
+    (output.status.code(), read("cargo"), read("rustc"), stderr)
+}
+
+/// The Cargo calls `scripts/package-check.sh` makes, from the sets file:
+/// the workspace, every feature, each host set, then each no_std set when
+/// `no_std`, every one with `--allow-dirty` passed through.
+#[cfg(unix)]
+fn expected_package_calls(prefix: &str, no_std: bool) -> Vec<String> {
+    let text = std::fs::read_to_string(root().join(PACKAGE_SETS)).unwrap();
+    let sets = |kind: &str| package_sets_of(&text, kind);
+    let engine = |set: &str, target: &str| {
+        let features = if set == "-" {
+            String::new()
+        } else {
+            format!(" --features {set}")
+        };
+        format!(
+            "{prefix}package -p rssig-engine --locked --no-default-features{features}{target} --allow-dirty"
+        )
+    };
+    let mut calls = vec![
+        format!("{prefix}package --workspace --locked --allow-dirty"),
+        format!("{prefix}package -p rssig-engine --locked --all-features --allow-dirty"),
+    ];
+    calls.extend(sets("host").iter().map(|set| engine(set, "")));
+    if no_std {
+        calls.extend(
+            sets("no_std")
+                .iter()
+                .map(|set| engine(set, " --target thumbv7em-none-eabi")),
+        );
+    }
+    calls
+}
+
+/// `make package-check` passes a multi-word `CARGO` through (`cargo
+/// +1.89.0`), builds every set in `scripts/package-features.txt`, and asks
+/// the rustc of Cargo's own toolchain whether `thumbv7em-none-eabi` is
+/// installed: `RUSTC`, else `CARGO_BUILD_RUSTC`, else the `rustc` beside a
+/// `CARGO` path, else `rustc` on `PATH`, each given CARGO's `+toolchain` as
+/// `RUSTUP_TOOLCHAIN`; it skips the no_std builds with a message where that
+/// rustc has no such target.
+#[cfg(unix)]
+#[test]
+fn the_package_check_script_builds_each_set_with_cargos_toolchain() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-package-check-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&scratch);
+    // Each stand-in rustc logs its label; `on path` is first on PATH, `beside`
+    // sits beside a Cargo named by path, and `named` has a space in its name.
+    let stub = |path: &Path, body: String| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // The stand-in Cargo fails a build whose arguments hold STUB_FAIL_CARGO.
+    let cargo = "printf '%s\\n' \"$*\" >> \"$STUB_LOGS/cargo\"\npwd -P >> \"$STUB_LOGS/cargo-directory\"\nif [ -n \"${STUB_FAIL_CARGO:-}\" ]; then case \"$*\" in *\"$STUB_FAIL_CARGO\"*) exit 101 ;; esac; fi\n".to_owned();
+    let rustc = |label: &str| {
+        format!(
+            "printf '%s|%s|%s\\n' '{label}' \"${{RUSTUP_TOOLCHAIN:-}}\" \"$*\" >> \"$STUB_LOGS/rustc\"\nif [ -n \"${{STUB_FAIL:-}}\" ]; then echo 'error: no such toolchain' >&2; exit 1; fi\nif [ -n \"${{STUB_SIGNAL:-}}\" ]; then kill -s \"$STUB_SIGNAL\" 0; sleep 5; fi\nprintf '%s\\n' \"$STUB_LIBDIR\"\n"
+        )
+    };
+    let on_path = scratch.join("on path");
+    stub(&on_path.join("cargo"), cargo.clone());
+    stub(&on_path.join("rustc"), rustc("on path"));
+    let beside = scratch.join("beside");
+    stub(&beside.join("cargo"), cargo.clone());
+    stub(&beside.join("rustc"), rustc("beside"));
+    let named = scratch.join("tool chain/named rustc");
+    stub(&named, rustc("named"));
+    let blank = scratch.join("tool chain");
+    stub(&blank.join("cargo"), cargo.clone());
+    stub(&blank.join("rustc"), rustc("blank"));
+    let installed = scratch.join("lib");
+    std::fs::create_dir_all(&installed).unwrap();
+    let missing = scratch.join("missing");
+    let probe = "--print target-libdir --target thumbv7em-none-eabi";
+
+    // A bare `cargo +1.89.0`, as most runs have it: rustc on PATH, given the
+    // toolchain.
+    let (calls, asked, _) = run_package_check(&scratch, &on_path, "cargo +1.89.0", &[], &installed);
+    assert_eq!(calls, expected_package_calls("+1.89.0 ", true));
+    assert_eq!(asked, [format!("on path|1.89.0|{probe}")]);
+
+    let (calls, asked, stderr) =
+        run_package_check(&scratch, &on_path, "cargo +1.89.0", &[], &missing);
+    assert_eq!(calls, expected_package_calls("+1.89.0 ", false));
+    assert_eq!(asked, [format!("on path|1.89.0|{probe}")]);
+    assert!(
+        stderr.contains("SKIPPED the engine for thumbv7em-none-eabi")
+            && stderr
+                .contains("rustc (toolchain 1.89.0) has no such target; run `rustup target add"),
+        "{stderr}"
+    );
+
+    // RUSTC, or else CARGO_BUILD_RUSTC, names the compiler, a path with a
+    // space included, and still gets the toolchain, as rustup gives it to
+    // what Cargo runs.
+    for name in ["RUSTC", "CARGO_BUILD_RUSTC"] {
+        let (calls, asked, _) = run_package_check(
+            &scratch,
+            &on_path,
+            "cargo +1.89.0",
+            &[(name, &named)],
+            &installed,
+        );
+        assert_eq!(calls, expected_package_calls("+1.89.0 ", true), "{name}");
+        assert_eq!(asked, [format!("named|1.89.0|{probe}")], "{name}");
+    }
+    // RUSTC wins over CARGO_BUILD_RUSTC, as in Cargo.
+    let other = beside.join("rustc");
+    let (_, asked, _) = run_package_check(
+        &scratch,
+        &on_path,
+        "cargo",
+        &[("RUSTC", &named), ("CARGO_BUILD_RUSTC", &other)],
+        &installed,
+    );
+    assert_eq!(asked, [format!("named||{probe}")]);
+
+    // rustup reads a `+toolchain` only right after `cargo`.
+    let (calls, asked, _) =
+        run_package_check(&scratch, &on_path, "cargo --offline +9.9", &[], &installed);
+    assert_eq!(calls, expected_package_calls("--offline +9.9 ", true));
+    assert_eq!(asked, [format!("on path||{probe}")]);
+
+    // A rustc that cannot be asked is reported with its error, not as a
+    // missing target.
+    let (calls, _, stderr) = run_package_check(
+        &scratch,
+        &on_path,
+        "cargo",
+        &[("STUB_FAIL", &installed)],
+        &installed,
+    );
+    assert_eq!(calls, expected_package_calls("", false));
+    assert!(
+        stderr.contains(
+            "rustc could not be asked for its target-libdir:\n    error: no such toolchain"
+        ),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("rustup target add"), "{stderr}");
+    // A skip message shows the rustc as named, a backslash included.
+    let backslash = scratch.join(r"back\cslash/rustc");
+    stub(&backslash, rustc("backslash"));
+    let (_, _, stderr) = run_package_check(
+        &scratch,
+        &on_path,
+        "cargo",
+        &[("RUSTC", &backslash)],
+        &missing,
+    );
+    assert!(
+        stderr.contains(&format!(
+            "  {} has no such target; run `rustup target add thumbv7em-none-eabi`\n",
+            backslash.display()
+        )),
+        "{stderr}"
+    );
+
+    // A rustc that answers with nothing is reported as such.
+    let (_, _, stderr) = run_package_check(&scratch, &on_path, "cargo", &[], Path::new(""));
+    assert!(
+        stderr.contains("rustc printed no target-libdir"),
+        "{stderr}"
+    );
+
+    // Stopped by a signal while it asks rustc, the script exits as that
+    // signal ends a process (128 and its number), removing its temporary
+    // file (checked by `package_check_from`).
+    // A signal ignored when the tests started (`nohup`, a background job)
+    // stays ignored in every shell below, which can neither trap nor reset
+    // it: such a case is skipped with a message.
+    for (signal, expected) in [("HUP", 129), ("INT", 130), ("TERM", 143)] {
+        let killed = Command::new("sh")
+            .args(["-c", "kill -s \"$1\" $$; exit 0", "sh", signal])
+            .status()
+            .unwrap();
+        if killed.success() {
+            note(&format!(
+                "skipped the {signal} case: {signal} is ignored here"
+            ));
+            continue;
+        }
+        let (code, _, asked, _) = try_package_check(
+            &scratch,
+            &on_path,
+            "cargo",
+            &[("STUB_SIGNAL", Path::new(signal))],
+            &installed,
+        );
+        assert_eq!(code, Some(expected), "{signal}");
+        assert_eq!(asked, [format!("on path||{probe}")], "{signal}");
+    }
+
+    // The first build that fails fails the script, and no build follows it:
+    // a host set, and a no_std one.
+    let all = expected_package_calls("", true);
+    for failing in ["--features msi --allow-dirty", "--features xml --target"] {
+        let (code, calls, _, stderr) = try_package_check(
+            &scratch,
+            &on_path,
+            "cargo",
+            &[("STUB_FAIL_CARGO", Path::new(failing))],
+            &installed,
+        );
+        assert_eq!(code, Some(101), "{failing}: {stderr}");
+        let last = all.iter().position(|call| call.contains(failing)).unwrap();
+        assert_eq!(calls, all[..=last], "{failing}");
+    }
+
+    // `make package-check` runs the script by a relative path from the
+    // root; a CDPATH, which makes `cd` print where it went, changes nothing.
+    let cdpath = std::ffi::OsString::from(format!("{}:.", scratch.display()));
+    let (code, calls, _, stderr) = package_check_from(
+        &scratch,
+        true,
+        &on_path,
+        "cargo",
+        &[("CDPATH", Path::new(&cdpath))],
+        &installed,
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(calls, expected_package_calls("", true));
+
+    // CARGO's words are split, never globbed, in the caller's directory or
+    // the root.
+    std::fs::write(scratch.join("--config=x1"), "").unwrap();
+    let (calls, _, _) = run_package_check(
+        &scratch,
+        &on_path,
+        "cargo --config=x[1] --c*",
+        &[],
+        &installed,
+    );
+    assert_eq!(calls, expected_package_calls("--config=x[1] --c* ", true));
+
+    // The log shows each command as run, a backslash included.
+    let (_, _, stderr) = run_package_check(&scratch, &on_path, "cargo", &[], &installed);
+    assert!(
+        stderr.contains("package-check: cargo package --workspace --locked --allow-dirty\n"),
+        "{stderr}"
+    );
+    let (calls, _, stderr) =
+        run_package_check(&scratch, &on_path, r"cargo --config=a\cb", &[], &installed);
+    assert_eq!(calls, expected_package_calls(r"--config=a\cb ", true));
+    assert!(
+        stderr.contains(
+            r"package-check: cargo --config=a\cb package --workspace --locked --allow-dirty"
+        ),
+        "{stderr}"
+    );
+
+    // A CARGO that is a path alone may hold blanks, and asks the rustc
+    // beside it.
+    let cargo = blank.join("cargo");
+    let (calls, asked, _) =
+        run_package_check(&scratch, &on_path, cargo.to_str().unwrap(), &[], &installed);
+    assert_eq!(calls, expected_package_calls("", true));
+    assert_eq!(asked, [format!("blank||{probe}")]);
+
+    // Relative paths are the caller's: the script runs from `scratch`, and
+    // makes them absolute before it changes to the root.
+    let (calls, asked, _) = run_package_check(&scratch, &on_path, "beside/cargo", &[], &installed);
+    assert_eq!(calls, expected_package_calls("", true));
+    assert_eq!(asked, [format!("beside||{probe}")]);
+    let (_, asked, _) = run_package_check(
+        &scratch,
+        &on_path,
+        "cargo",
+        &[("RUSTC", Path::new("tool chain/named rustc"))],
+        &installed,
+    );
+    assert_eq!(asked, [format!("named||{probe}")]);
+
+    // A `cargo` path, as Cargo exports CARGO to what it runs, asks the rustc
+    // beside it. The path is split on blanks, so a checkout with one in its
+    // path cannot run this part.
+    if beside
+        .to_str()
+        .is_some_and(|path| !path.contains(char::is_whitespace))
+    {
+        let cargo = beside.join("cargo");
+        let cargo = cargo.to_str().unwrap();
+        let (calls, asked, _) = run_package_check(&scratch, &on_path, cargo, &[], &installed);
+        assert_eq!(calls, expected_package_calls("", true));
+        assert_eq!(asked, [format!("beside||{probe}")]);
+        // A tab splits as a space does, the first word too.
+        let words = format!("{cargo}\t+1.89.0\t--config=a/b");
+        let (calls, asked, _) = run_package_check(&scratch, &on_path, &words, &[], &installed);
+        assert_eq!(calls, expected_package_calls("+1.89.0 --config=a/b ", true));
+        assert_eq!(asked, [format!("beside|1.89.0|{probe}")]);
+    } else {
+        note(&format!(
+            "skipped the `cargo` path cases: {} has a blank",
+            beside.display()
+        ));
+    }
+}

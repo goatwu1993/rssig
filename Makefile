@@ -48,14 +48,17 @@ check-coverage-tools:
 # its package fails here. Tests are not packaged: they run from the
 # repository, where both packages read the shared tests/fixtures.
 # The engine is also built from its packaged copy with every feature, the
-# test-only ones included, so no code any feature compiles reads a file the
-# crate does not ship (a fixture, say).
+# test-only ones included, and under each reduced feature set that compiles
+# distinct `cfg` code, for the host and for thumbv7em-none-eabi (skipped with
+# a message when that target is not installed), so no code any of those sets
+# compiles reads a file the crate does not ship (a fixture, say). The sets are
+# listed in scripts/package-features.txt; a repository check fails on an
+# engine feature it does not place (BUILD-T010).
 # PACKAGE_FLAGS takes e.g. --allow-dirty for an uncommitted tree.
 PACKAGE_FLAGS ?=
 .PHONY: package-check
 package-check:
-	$(CARGO) package --workspace --locked $(PACKAGE_FLAGS)
-	$(CARGO) package -p rssig-engine --locked --all-features $(PACKAGE_FLAGS)
+	CARGO="$(CARGO)" scripts/package-check.sh $(PACKAGE_FLAGS)
 
 # TEST-T031: every case whose verdict this tree moves against VERDICT_BASE.
 VERDICT_BASE ?= origin/main

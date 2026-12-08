@@ -1,0 +1,29 @@
+# BUILD-T010: the engine feature sets `scripts/package-check.sh` (`make
+# package-check`) builds from the packaged copy of the engine, besides
+# `cargo package --workspace` (the default features) and the engine with
+# `--all-features`. One line each, `<kind> <features> <why>`:
+#   host <set>       `--no-default-features --features <set>` on the host
+#   no_std <set>     the same for thumbv7em-none-eabi, where installed
+#   covered <name>   a feature built only together with others, and by which build
+# <set> is a comma-separated list of engine features, or `-` for none.
+# Every engine feature is in a host set or covered, and every name here is an
+# engine feature (tests/repository/release.rs,
+# `every_engine_feature_has_a_packaged_build`). The host sets are those of the
+# CI `library-features` job, whose `verify` is the default build.
+host    -            the no_std crate root, and `not(feature = "xml")` without std
+host    xml          the XML adapter without std
+host    std          std without the XML adapter (`not(feature = "xml")` with std) or a host adapter
+host    msi          the MSI adapter without AppX or verification
+host    appx         the AppX adapter without MSI or verification
+host    msi,appx     both host adapters without verification
+host    verify-core  verification without std, MSI or AppX: `all(verify-core, not(std))` and the `not(msi)` and `not(appx)` verification branches
+host    retrieval    CRL retrieval without the test-only features
+no_std  -            the parser for a target without std
+no_std  xml          the XML adapter for a target without std
+no_std  verify-core  verification for a target without std
+covered default              the default build (`cargo package --workspace`)
+covered verify               the default build, which is `verify`
+covered revocation-crosscheck   `--all-features`, the only build that enables it
+covered chain-harness           `--all-features`, the only build that enables it
+covered path-differential       `--all-features`, the only build that enables it
+covered fuzzing                 `--all-features`, the only build that enables it
