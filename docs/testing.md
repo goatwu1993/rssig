@@ -737,7 +737,12 @@ Suite version 1 uses:
   with `input`. Omit both for help/version/argument-only cases.
 - `expect.exit_code`: exact expected exit code.
 - `expect.json`: recursive object subsets, exact array lengths/order, and exact
-  scalar values/types for verification results on stdout.
+  scalar values/types for verification results on stdout. Whatever a case
+  expects, the runner fails it when its JSON output holds a `null` anywhere,
+  values inside an error's `details` and array elements included (TEST-T039): an
+  absent value is left out ([absent versus
+  null](compatibility.md#absent-versus-null)), so a `json` expectation never
+  holds one.
 - `expect.contains`: string fragments at RFC 6901 JSON Pointers in the output.
 - `expect.stdout` / `expect.stderr`: exact stream contents, including an empty
   string to assert that nothing was emitted.

@@ -67,7 +67,7 @@ that.
 | `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
 | `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
-| `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
+| `ALG` | `ALG-T007` | ALG-T006 fix: Leave out an unsupported_algorithm error's `details.oid` when the OID does not decode |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
@@ -638,14 +638,6 @@ that.
   also lifts the signer's extended-key-usage requirement (PATH-007) when the
   trust step is asked for anyExtendedKeyUsage
   (`harness::verify_chain_without_signer_usage`).
-- [ ] **TEST-T039** test: Fail the specification runner on a JSON `null` anywhere in a case's output.
-  LIB-T012, LIB-T013, LIB-T022, INSPECT-T002, RDP-T006, APPX-T004 and CRL-T029 left absent values out, but the
-  compatibility state table sees only the report's members, not values inside
-  an error's `details`, so a `null` there (as `fractional_seconds` was until
-  LIB-T013) goes unseen. Check every case's actual output, error details
-  included, with a test that fails on a planted `null`. Ready: it waits on no
-  task, since [Serialized as null today](docs/compatibility.md#serialized-as-null-today)
-  is empty.
 - [ ] **TEST-T040** test: Flag a bare positional argument the CLI reads as an input outside the fixture directory.
   `Case::files_read` flags a plain argument only when it holds a path
   separator, so `["verify", ".", …]` or `["verify", "src", …]` reads a
@@ -1012,6 +1004,15 @@ that.
   CLI `format-detection`). Detecting could turn a rejection into a successful
   inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md
   "Pre-1.0 flow" item 1). From CAT-T002.
+
+### ALG
+
+- [ ] **ALG-T006** fix: Leave out an unsupported_algorithm error's `details.oid` when the OID does not decode.
+  `unsupported_algorithm` in `engine/src/crypto.rs` writes `"oid": null` beside
+  `oid_value_hex` for an OID that does not decode, against the
+  [absent-versus-null convention](docs/compatibility.md#absent-versus-null);
+  no case reaches it, so the runner's null check (TEST-T039) cannot see it. Repro,
+  fixture and case needs: [docs/tasks/alg-t006.md](docs/tasks/alg-t006.md).
 
 ## P2 — Interoperability and existing-format coverage
 
