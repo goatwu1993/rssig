@@ -133,6 +133,15 @@ fn common_name_bytes(tag: u8, value: &[u8]) -> Name {
     Name::from_der(&seq(&[tlv(0x31, &attribute)])).unwrap()
 }
 
+/// `CN=unrelated test root` followed by a serialNumber (2.5.4.5) RDN, a
+/// PrintableString the report decodes but has no short name for.
+fn unrelated_with_serial_number() -> Name {
+    use ::der::Decode;
+    let common_name = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, b"unrelated test root")]);
+    let serial_number = seq(&[tlv(6, &[0x55, 4, 5]), tlv(0x13, b"7")]);
+    Name::from_der(&seq(&[tlv(0x31, &common_name), tlv(0x31, &serial_number)])).unwrap()
+}
+
 /// UTF-16BE, the encoding of a BMPString.
 fn bmp(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_be_bytes).collect()
@@ -894,6 +903,21 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         (
             "crl-unrelated-no-next-update.crl",
             crl(other, &other_key, NOW - 100, None),
+        ),
+        // LIB-T012: an unrelated issuer whose name holds a serialNumber
+        // (2.5.4.5), an attribute the report has no short name for, so its
+        // `name` is left out of the report.
+        (
+            "crl-unrelated-issuer-serial-number.crl",
+            crl_full_named(
+                unrelated_with_serial_number(),
+                &other_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                None,
+            ),
         ),
     ]
 }

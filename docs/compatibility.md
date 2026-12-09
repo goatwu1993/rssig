@@ -233,7 +233,8 @@ it. A name
 attribute's value is decoded for `utf8_string`, `printable_string`,
 `ia5_string`, `visible_string`, `numeric_string` and `bmp_string` when its
 content octets are valid UTF-8 (UTF-16 for `bmp_string`); otherwise, and for
-any other tag, `value` is `null` and `raw_value_hex` holds the content octets.
+any other tag, `value` is left out (LIB-T012) and `raw_value_hex` holds the
+content octets.
 
 ## Absent versus null
 
@@ -254,21 +255,15 @@ each in its own PR, without breaking a reader.
 
 These `Option` fields still serialize as `null`. Each moves to absent in the
 task named, which changes output and so is its own PR with cases; none moves
-in DOC-T006. One `null` is not a field: an RDP failure writes
+in DOC-T006. Two `null`s are not fields: an RDP failure writes
 `details.certificate: null` when the signer certificate cannot be reported
-(`engine/src/rdp.rs`), which RDP-T006 omits. `details` values are
+(`engine/src/rdp.rs`), which RDP-T006 omits, and a `read_failed` error writes
+`details.os_error: null` when there is no OS error (`src/cli/batch.rs`),
+which LIB-T022 omits. `details` values are
 `serde_json::Value`, which the check below cannot see; review keeps them.
 
 | Field | Task |
 | --- | --- |
-| `NameAttribute.name` | LIB-T012 |
-| `NameAttribute.value` | LIB-T012 |
-| `OidReport.name` | LIB-T012 |
-| `BasicConstraintsReport.path_length` | LIB-T012 |
-| `CertificateReport.extended_key_usage` | LIB-T012 |
-| `CertificateReport.key_usage` | LIB-T012 |
-| `CertificateReport.basic_constraints` | LIB-T012 |
-| `CrlReport.next_update` | LIB-T012 |
 | `RevocationReport.method` | LIB-T013 |
 | `TimestampReport.trust` | LIB-T013 |
 | `SignatureReport.timestamp` | LIB-T013 |
@@ -425,7 +420,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 
 | Inconsistency | Tracked |
 | --- | --- |
-| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | [Serialized as null today](#serialized-as-null-today): LIB-T012, LIB-T013, APPX-T004, INSPECT-T002, CRL-T029 |
+| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | [Serialized as null today](#serialized-as-null-today): LIB-T013, APPX-T004, INSPECT-T002, CRL-T029 |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |

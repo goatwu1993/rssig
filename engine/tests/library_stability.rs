@@ -170,3 +170,89 @@ fn digest_algorithm_serializes_as_its_documented_name() {
         assert!(serde_json::from_value::<DigestAlgorithm>(debug.into()).is_err());
     }
 }
+
+/// LIB-T012: a certificate or CRL report leaves out a value it does not have,
+/// never writing `null`, and the library reads its own output back.
+#[test]
+fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
+    use rssig_engine::domain::{
+        BasicConstraintsReport, CertificateReport, CrlReport, DistinguishedName, NameAttribute,
+        OidReport,
+    };
+    let name = DistinguishedName {
+        display: String::new(),
+        common_names: vec![],
+        organizations: vec![],
+        organizational_units: vec![],
+        countries: vec![],
+        rdns: vec![vec![NameAttribute {
+            oid: "2.5.4.5".into(),
+            name: None,
+            value: None,
+            asn1_tag: "teletex_string".into(),
+            raw_value_hex: "37".into(),
+        }]],
+    };
+    let unnamed = OidReport {
+        oid: "1.2.3".into(),
+        name: None,
+    };
+    let certificate = CertificateReport {
+        sha256: String::new(),
+        der_hex: String::new(),
+        serial_number: "01".into(),
+        version: 3,
+        subject: name.clone(),
+        issuer: name.clone(),
+        not_before: 0,
+        not_after: 1,
+        public_key_algorithm: unnamed.clone(),
+        signature_algorithm: unnamed.clone(),
+        extended_key_usage: None,
+        key_usage: None,
+        basic_constraints: None,
+        undecoded_extensions: vec![],
+        extensions: vec![],
+    };
+    let json = serde_json::to_value(&certificate).unwrap();
+    for field in ["extended_key_usage", "key_usage", "basic_constraints"] {
+        assert!(json.get(field).is_none(), "{field}: {json}");
+    }
+    let attribute = &json["subject"]["rdns"][0][0];
+    assert!(attribute.get("name").is_none(), "{attribute}");
+    assert!(attribute.get("value").is_none(), "{attribute}");
+    assert!(json["signature_algorithm"].get("name").is_none(), "{json}");
+    let back: CertificateReport = serde_json::from_value(json.clone()).unwrap();
+    assert!(back.extended_key_usage.is_none() && back.key_usage.is_none());
+    assert!(back.basic_constraints.is_none());
+    assert!(back.subject.rdns[0][0].name.is_none() && back.subject.rdns[0][0].value.is_none());
+    assert!(back.signature_algorithm.name.is_none());
+    assert_eq!(serde_json::to_value(&back).unwrap(), json);
+
+    let constraints = BasicConstraintsReport {
+        critical: true,
+        ca: false,
+        path_length: None,
+    };
+    let json = serde_json::to_value(&constraints).unwrap();
+    assert!(json.get("path_length").is_none(), "{json}");
+    let back: BasicConstraintsReport = serde_json::from_value(json).unwrap();
+    assert!(back.path_length.is_none());
+
+    let crl = CrlReport {
+        sha256: String::new(),
+        der_hex: String::new(),
+        issuer: name,
+        this_update: 0,
+        next_update: None,
+        signature_algorithm: unnamed,
+        role: "supplied".into(),
+        revoked_certificates: vec![],
+        extensions: vec![],
+    };
+    let json = serde_json::to_value(&crl).unwrap();
+    assert!(json.get("next_update").is_none(), "{json}");
+    let back: CrlReport = serde_json::from_value(json.clone()).unwrap();
+    assert!(back.next_update.is_none());
+    assert_eq!(serde_json::to_value(&back).unwrap(), json);
+}

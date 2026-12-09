@@ -1083,7 +1083,7 @@ details) decodes basicConstraints, keyUsage and extKeyUsage. For one that is
 present and does not decode, or is repeated, the report is still built:
 
 - its field (`basic_constraints`, `key_usage`, `extended_key_usage`) is
-  null, as for an absent extension;
+  left out, as for an absent extension (written `null` before LIB-T012);
 - `undecoded_extensions` lists `{"oid", "reason"}` for it, basicConstraints
   first, then keyUsage, then extKeyUsage. The reason is
   `malformed_extension` or `repeated_extension`, the names of
@@ -1106,8 +1106,8 @@ and PATH-014's.
   - The owner's answer for PATH-013 (2026-11-27): a report must not fail on
     an extension that does not decode, and marks it. The field's name, shape
     and order are the agent's choice in PR #108 (PATH-T010).
-  - Written argument: a null field alone would read as an absent extension,
-    and a consumer that trusts `key_usage: null` to mean "unrestricted" must
+  - Written argument: a missing field alone would read as an absent extension,
+    and a consumer that trusts a missing `key_usage` to mean "unrestricted" must
     be able to tell the two apart without decoding `extensions` itself.
 
 ### PATH-021: An unsupported signature algorithm names the algorithm or the key

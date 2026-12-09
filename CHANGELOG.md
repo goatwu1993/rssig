@@ -24,6 +24,14 @@ tracking"); a release renames that section to its version.
   0xFFFF) is `invalid_cab` whatever the folder count, so a signed cabinet with
   0xFFFE or more folders and such a file, which parsed and could verify
   before, is now rejected (CAB-T005).
+- A certificate or CRL report leaves out a value it does not have instead of
+  writing `null` (LIB-T012), in `verify` and `parse` output: a name
+  attribute's `name` and `value`, every OID report's `name` (such as
+  `extended_key_usage.usages[].name`, `signature_algorithm.name` and
+  `trust.required_eku.name`), a certificate's `extended_key_usage`,
+  `key_usage` and `basic_constraints`, `basic_constraints.path_length`, and a
+  CRL's `next_update`. An error's `details.crl` and `unusable_crl.details.crl` are
+  likewise left out when no CRL report can be given. What is accepted or rejected is unchanged.
 - Digest algorithms and ASN.1 tags in the JSON result are documented values,
   not Rust `Debug` text (LIB-T015). `digest_algorithm` and every digest
   report's `algorithm` (also `appx.block_map.algorithm`,

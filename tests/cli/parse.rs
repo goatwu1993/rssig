@@ -130,7 +130,7 @@ fn parse_reports_a_certificate_extension_it_cannot_decode() {
         leaf["undecoded_extensions"],
         serde_json::json!([{"oid": "2.5.29.19", "reason": "malformed_extension"}])
     );
-    assert!(leaf["basic_constraints"].is_null());
+    assert!(leaf.get("basic_constraints").is_none(), "{leaf}");
     assert!(leaf["key_usage"].is_object());
     assert!(
         leaf["extensions"]

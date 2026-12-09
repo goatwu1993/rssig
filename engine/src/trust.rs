@@ -2727,15 +2727,18 @@ fn reports(
 const CRL_INDEX: &str = "crl_index";
 
 /// Replace each CRL index in the error to be returned, and in the unusable
-/// CRL it reports, with that CRL's full report.
+/// CRL it reports, with that CRL's full report. With no report for the index
+/// (none at it, or one that does not report), `crl` is left out, never `null`
+/// (LIB-T012).
 fn report_crls(error: &mut VerificationError, crls: &[LoadedCrl]) {
     let report = |index: &serde_json::Value| {
-        let crl = index.as_u64().and_then(|i| crls.get(i as usize));
-        serde_json::to_value(crl.and_then(|crl| CrlReport::parse(&crl.bytes).ok()))
-            .unwrap_or(serde_json::Value::Null)
+        let crl = crls.get(usize::try_from(index.as_u64()?).ok()?)?;
+        serde_json::to_value(CrlReport::parse(&crl.bytes).ok()?).ok()
     };
-    if let Some(index) = error.details.remove(CRL_INDEX) {
-        error.details.insert("crl".into(), report(&index));
+    if let Some(index) = error.details.remove(CRL_INDEX)
+        && let Some(report) = report(&index)
+    {
+        error.details.insert("crl".into(), report);
     }
     if let Some(details) = error
         .details
@@ -2743,8 +2746,9 @@ fn report_crls(error: &mut VerificationError, crls: &[LoadedCrl]) {
         .and_then(|unusable| unusable.get_mut("details"))
         .and_then(|details| details.as_object_mut())
         && let Some(index) = details.remove(CRL_INDEX)
+        && let Some(report) = report(&index)
     {
-        details.insert("crl".into(), report(&index));
+        details.insert("crl".into(), report);
     }
 }
 
@@ -4443,6 +4447,51 @@ mod revocation_reporting {
         let nested = &error.details["unusable_crl"]["details"];
         assert!(nested.get(CRL_INDEX).is_none());
         assert!(nested["crl"]["der_hex"].is_string());
+    }
+
+    #[test]
+    fn a_crl_index_with_no_report_leaves_crl_out() {
+        // LIB-T012: an index no loaded CRL answers writes no `crl: null`.
+        let crls = [LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap()];
+        let inner = revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, 7);
+        let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+            .detail(CRL_INDEX, 7)
+            .detail("unusable_crl", inner);
+        report_crls(&mut error, &crls);
+        assert!(!error.details.contains_key(CRL_INDEX));
+        assert!(!error.details.contains_key("crl"), "{:?}", error.details);
+        let nested = &error.details["unusable_crl"]["details"];
+        assert!(nested.get(CRL_INDEX).is_none());
+        assert!(nested.get("crl").is_none(), "{nested}");
+        // A loaded CRL that does not report, and an index that is no number.
+        let mut unreported =
+            LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap();
+        unreported.bytes = vec![0x30, 0x00];
+        for (crls, index) in [
+            (vec![unreported], serde_json::json!(0)),
+            (
+                vec![LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap()],
+                serde_json::json!("0"),
+            ),
+            // Past the end, and on a 32-bit target past `usize`: it must not
+            // wrap round to the first CRL.
+            (
+                vec![LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap()],
+                serde_json::json!(1u64 << 32),
+            ),
+        ] {
+            let inner =
+                revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, index.clone());
+            let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+                .detail(CRL_INDEX, index)
+                .detail("unusable_crl", inner);
+            report_crls(&mut error, &crls);
+            assert!(!error.details.contains_key(CRL_INDEX));
+            assert!(!error.details.contains_key("crl"), "{:?}", error.details);
+            let nested = &error.details["unusable_crl"]["details"];
+            assert!(nested.get(CRL_INDEX).is_none(), "{nested}");
+            assert!(nested.get("crl").is_none(), "{nested}");
+        }
     }
 
     #[test]

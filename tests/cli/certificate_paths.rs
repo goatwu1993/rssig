@@ -182,7 +182,7 @@ fn unknown_critical_extension_is_reported_before_the_signers_usage() {
         let output = run(input, "fixtures/path-root.der");
         let signer = &output.json["results"][0]["error"]["details"]["certificate"];
         if input.contains("no-eku") {
-            assert!(signer["extended_key_usage"].is_null(), "{signer}");
+            assert!(signer.get("extended_key_usage").is_none(), "{signer}");
             let extensions = signer["extensions"].as_array().unwrap();
             assert!(
                 !extensions.iter().any(|e| e["oid"] == "2.5.29.37"),
@@ -515,14 +515,14 @@ fn intermediate_with_malformed_basic_constraints_is_passed_over_and_reported() {
 }
 
 /// `report` marks the extension `oid` as one it could not decode: the typed
-/// `field` is null, the reason is given, and the value stays in `extensions`.
+/// `field` is left out, the reason is given, and the value stays in `extensions`.
 fn undecoded(report: &serde_json::Value, field: &str, oid: &str, reason: &str) {
     assert_eq!(
         report["undecoded_extensions"],
         serde_json::json!([{"oid": oid, "reason": reason}]),
         "{report}"
     );
-    assert!(report[field].is_null(), "{report}");
+    assert!(report.get(field).is_none(), "{report}");
     let raw = report["extensions"]
         .as_array()
         .unwrap()
@@ -558,7 +558,7 @@ fn integrity_only_reports_a_signer_extension_it_cannot_decode() {
         // The two fields the defect does not touch are still decoded.
         for (_, other, _) in REPORTED_EXTENSIONS {
             assert_eq!(
-                signature["certificate"][other].is_null(),
+                signature["certificate"].get(other).is_none(),
                 other == field,
                 "{label} {other}"
             );
@@ -818,15 +818,18 @@ fn integrity_only_tsa_with_malformed_extension_verifies_and_reports_the_extensio
             certificate["subject"]["display"], "CN=rssig test TSA",
             "{input}"
         );
-        // Only the undecoded extension's field is null; the others decode.
-        // Each is serialized, as null when it is undecoded.
+        // Only the undecoded extension's field is left out (LIB-T012); the
+        // others decode. None is written as null.
         for (oid, field) in FIELDS {
             let value = certificate.get(field);
-            assert!(value.is_some(), "{input}: {field} missing: {certificate}");
+            assert!(
+                !value.is_some_and(serde_json::Value::is_null),
+                "{input}: {field} null"
+            );
             assert_eq!(
-                value.is_some_and(serde_json::Value::is_null),
+                value.is_none(),
                 undecoded == Some(oid),
-                "{input}: {certificate}"
+                "{input}: {field}: {certificate}"
             );
         }
         match undecoded {
@@ -1025,7 +1028,7 @@ fn unknown_critical_extension_in_a_tsa_certificate_fails_the_path() {
     );
     let tsa = &error["details"]["certificate"];
     assert_eq!(tsa["subject"]["display"], "CN=rssig test TSA", "{tsa}");
-    assert!(tsa["extended_key_usage"].is_null(), "{tsa}");
+    assert!(tsa.get("extended_key_usage").is_none(), "{tsa}");
     let extensions = tsa["extensions"].as_array().unwrap();
     assert!(!extensions.iter().any(|e| e["oid"] == "2.5.29.37"), "{tsa}");
 }

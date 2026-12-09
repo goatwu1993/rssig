@@ -12044,6 +12044,17 @@
       ]
     },
     {
+      "file": "crl-unrelated-issuer-serial-number.crl",
+      "sha256": "9e6d5255c1ba6f8af45be1d0cb1a2ca69061d7feac5a0b4c42cbfe6ff3738ccf",
+      "bytes": 200,
+      "description": "LIB-T012: Correctly signed fresh CRL from an issuer outside the chain whose name is the commonName `unrelated test root` followed by a serialNumber (2.5.4.5) RDN, an attribute the report has no short name for. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cli-absent-values-name-attribute-without-a-short-name"
+      ]
+    },
+    {
       "file": "crl-root-name-other-aki-expired.crl",
       "sha256": "5224adf3a441b618d2cdb86ddc5ce6b284713146d1f92d6cc603756c00eb6830",
       "bytes": 218,
