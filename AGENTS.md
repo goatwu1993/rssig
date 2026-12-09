@@ -147,8 +147,10 @@ GitHub issues to track tasks or sub-items.
   (`engine/src/trust/rssig_crl.rs`) use our RustCrypto algorithm adapter.
   rssig alone decides revocation, in the path callback. webpki is a test-only
   dependency: the test-only features run it beside rssig's builder and reader
-  and fail on any difference; no product build compiles it. Review the
-  resolved dependency graph of both packages when changing dependencies.
+  and fail on any difference that is not a predicted difference (typed, with
+  webpki's outcome predicted exactly; see the glossary); no product build
+  compiles it. Review the resolved dependency graph of both
+  packages when changing dependencies.
 - `anyhow` is internal error plumbing only and must not leak into either
   package's public API. Public signatures, fields, and trait bounds name rssig's own error types
   (`parse::Error`, `TrustLoadError`, `domain::VerificationError`) or `std`/`core`
