@@ -615,9 +615,9 @@ fn each_rule_reads_as_webpki_reads_it() {
             admitted.clone(),
         ),
         (
-            "two cRLNumbers",
+            "two cRLNumbers (CRL-060; webpki admits them)",
             extended(&[CRL_NUMBER, CRL_NUMBER]).der(),
-            admitted.clone(),
+            malformed("ExtensionValueInvalid"),
         ),
         (
             "a cRLNumber of 20 octets",
@@ -1072,5 +1072,298 @@ fn each_fault_is_named_as_webpki_names_it() {
     assert_eq!(
         Fault::ExtensionValueInvalid.malformation(),
         Malformation::RepeatedExtension
+    );
+}
+
+/// An extension with the OID of `oid`'s contents octets, outside id-ce.
+fn private(oid: &[u8], critical: Option<&[u8]>, value: &[u8]) -> Vec<u8> {
+    let flag = critical.map(|octets| tlv(0x01, octets)).unwrap_or_default();
+    tlv(0x30, &cat(&[&tlv(0x06, oid), &flag, &tlv(0x04, value)]))
+}
+
+/// 1.2.3.4, an OID the reader does not process.
+const PRIVATE_OID: &[u8] = &[0x2a, 0x03, 0x04];
+
+/// CRL-060: a CRL or an entry that lists one extension twice is rejected as a
+/// repeated extension, whichever extension, value or critical flag, wherever
+/// in the list the second one is and however many others come between; a list
+/// that holds each once is admitted, an entry's as the CRL's. Compared with
+/// webpki by `verdict`, which predicts the difference where webpki reads past
+/// the repeat.
+#[test]
+fn a_repeated_extension_is_rejected_in_a_crl_and_in_an_entry() {
+    let repeated = malformed("ExtensionValueInvalid");
+    let freshest = ce(46, None, &[0x05, 0x00]);
+    let private_once = private(PRIVATE_OID, None, &[0x05, 0x00]);
+    let cases: Vec<(&str, Vec<u8>, CrlReading)> = vec![
+        // The CRL's extensions.
+        (
+            "each once",
+            extended(&[
+                CRL_NUMBER,
+                &freshest,
+                &private_once,
+                &ce(35, None, &[0x30, 0x00]),
+            ])
+            .der(),
+            CrlReading::Admitted,
+        ),
+        (
+            "two cRLNumbers, the same",
+            extended(&[CRL_NUMBER, CRL_NUMBER]).der(),
+            repeated.clone(),
+        ),
+        (
+            "two cRLNumbers, another value",
+            extended(&[CRL_NUMBER, &ce(20, None, &[0x02, 0x01, 0x02])]).der(),
+            repeated.clone(),
+        ),
+        (
+            "two authorityKeyIdentifiers",
+            extended(&[
+                CRL_NUMBER,
+                &ce(35, None, &[0x30, 0x00]),
+                &ce(35, None, &[0x30, 0x00]),
+            ])
+            .der(),
+            repeated.clone(),
+        ),
+        (
+            "two authorityKeyIdentifiers, one critical",
+            extended(&[
+                CRL_NUMBER,
+                &ce(35, None, &[0x30, 0x00]),
+                &ce(35, Some(&[0xff]), &[0x30, 0x00]),
+            ])
+            .der(),
+            repeated.clone(),
+        ),
+        (
+            "an extension of id-ce the reader does not process, twice",
+            extended(&[CRL_NUMBER, &freshest, &freshest]).der(),
+            repeated.clone(),
+        ),
+        (
+            "an extension outside id-ce, twice",
+            extended(&[CRL_NUMBER, &private_once, &private_once]).der(),
+            repeated.clone(),
+        ),
+        (
+            "one of three, twice, not next to each other",
+            extended(&[&freshest, CRL_NUMBER, &private_once, &freshest]).der(),
+            repeated.clone(),
+        ),
+        (
+            "the third of four, twice",
+            extended(&[CRL_NUMBER, &freshest, &private_once, &private_once]).der(),
+            repeated.clone(),
+        ),
+        // Where the repeat is reported: at the second occurrence, so before
+        // what comes later and after what comes earlier.
+        (
+            "a repeat before an issuingDistributionPoint the reader rejects",
+            extended(&[CRL_NUMBER, CRL_NUMBER, &ce(28, None, &idp_indirect())]).der(),
+            repeated.clone(),
+        ),
+        (
+            "a repeat before an entry the reader rejects",
+            {
+                let mut parts = extended(&[CRL_NUMBER, CRL_NUMBER]);
+                parts.entries =
+                    Parts::with_entries(&[&entry(&tlv(0x30, &ce(21, None, &[0x0a, 0x01, 0x07])))]);
+                parts.der()
+            },
+            repeated.clone(),
+        ),
+        (
+            "a critical extension the reader rejects, then a repeat",
+            extended(&[
+                &ce(46, Some(&[0xff]), &[0x05, 0x00]),
+                CRL_NUMBER,
+                CRL_NUMBER,
+            ])
+            .der(),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "a repeat whose second value is not a cRLNumber",
+            extended(&[CRL_NUMBER, &ce(20, None, &[0x05, 0x00])]).der(),
+            repeated.clone(),
+        ),
+        // An entry's extensions, alone in their list: another entry's are not
+        // the same list.
+        (
+            "the same extension in two entries",
+            {
+                let mut parts = Parts::new();
+                let one = entry(&tlv(0x30, &freshest));
+                parts.entries = Parts::with_entries(&[&one, &one]);
+                parts.der()
+            },
+            CrlReading::Admitted,
+        ),
+        (
+            "each entry extension once",
+            with_entry_extensions(&[
+                &ce(21, None, &[0x0a, 0x01, 0x01]),
+                &ce(24, None, b"\x18\x0f20250101000000Z"),
+                &freshest,
+                &private_once,
+            ])
+            .der(),
+            CrlReading::Admitted,
+        ),
+        (
+            "an entry extension of id-ce the reader does not process, twice",
+            with_entry_extensions(&[&freshest, &freshest]).der(),
+            repeated.clone(),
+        ),
+        (
+            "an entry extension outside id-ce, twice",
+            with_entry_extensions(&[&private_once, &private_once]).der(),
+            repeated.clone(),
+        ),
+        (
+            "an entry extension twice, not next to each other",
+            with_entry_extensions(&[&freshest, &private_once, &freshest]).der(),
+            repeated.clone(),
+        ),
+        (
+            "an entry extension twice in the second entry",
+            {
+                let mut parts = Parts::new();
+                parts.entries = Parts::with_entries(&[
+                    &entry(&tlv(0x30, &freshest)),
+                    &entry(&tlv(0x30, &cat(&[&freshest, &freshest]))),
+                ]);
+                parts.der()
+            },
+            repeated.clone(),
+        ),
+        (
+            "two reasonCodes, which webpki refuses too",
+            with_entry_extensions(&[
+                &ce(21, None, &[0x0a, 0x01, 0x01]),
+                &ce(21, None, &[0x0a, 0x01, 0x01]),
+            ])
+            .der(),
+            repeated.clone(),
+        ),
+        (
+            "an undefined reasonCode, then another: the first is reported",
+            with_entry_extensions(&[
+                &ce(21, None, &[0x0a, 0x01, 0x07]),
+                &ce(21, None, &[0x0a, 0x01, 0x01]),
+            ])
+            .der(),
+            CrlReading::Rejected(CrlDefect::RevocationReason),
+        ),
+    ];
+    for (name, der, expected) in cases {
+        assert_eq!(verdict(&der), expected, "{name}");
+    }
+}
+
+/// An issuingDistributionPoint value with a fullName and indirectCRL TRUE.
+fn idp_indirect() -> Vec<u8> {
+    tlv(0x30, &cat(&[FULL_NAME, &[0x84, 0x01, 0xff]]))
+}
+
+/// What the rule adds to webpki's reading (CRL-060): without it the reader
+/// reads each CRL as webpki does, which admits a repeat of an extension it
+/// does not refuse (the cRLNumber, authorityKeyIdentifier or one it does not
+/// know) and, where a defect follows the repeat, reports that defect.
+#[test]
+fn webpki_admits_what_the_repeat_rule_rejects() {
+    let cases: Vec<(&str, Vec<u8>, CrlReading)> = vec![
+        (
+            "two cRLNumbers",
+            extended(&[CRL_NUMBER, CRL_NUMBER]).der(),
+            CrlReading::Admitted,
+        ),
+        (
+            "two authorityKeyIdentifiers",
+            extended(&[
+                CRL_NUMBER,
+                &ce(35, None, &[0x30, 0x00]),
+                &ce(35, None, &[0x30, 0x00]),
+            ])
+            .der(),
+            CrlReading::Admitted,
+        ),
+        (
+            "an unknown extension twice, in the CRL",
+            extended(&[
+                CRL_NUMBER,
+                &ce(46, None, &[0x05, 0x00]),
+                &ce(46, None, &[0x05, 0x00]),
+            ])
+            .der(),
+            CrlReading::Admitted,
+        ),
+        (
+            "an unknown extension twice, in an entry",
+            with_entry_extensions(&[&ce(46, None, &[0x05, 0x00]), &ce(46, None, &[0x05, 0x00])])
+                .der(),
+            CrlReading::Admitted,
+        ),
+        (
+            "a repeat before an issuingDistributionPoint the reader rejects",
+            extended(&[CRL_NUMBER, CRL_NUMBER, &ce(28, None, &idp_indirect())]).der(),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "a repeat whose second value is not a cRLNumber",
+            extended(&[CRL_NUMBER, &ce(20, None, &[0x05, 0x00])]).der(),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        (
+            "two issuingDistributionPoints, which it refuses too",
+            extended(&[
+                CRL_NUMBER,
+                &ce(28, None, &tlv(0x30, FULL_NAME)),
+                &ce(28, None, &tlv(0x30, FULL_NAME)),
+            ])
+            .der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+    ];
+    for (name, der, webpki) in cases {
+        assert_eq!(webpki_reading(&der), webpki, "{name}");
+        assert_eq!(
+            crate::trust::webpki_crl::verdict(&der),
+            webpki,
+            "{name}: webpki itself"
+        );
+    }
+}
+
+/// The repeat check allocates no list for an extension list of one, and finds
+/// a repeat among many in as many steps as there are extensions.
+#[test]
+fn a_repeat_is_found_among_many_extensions() {
+    let ids: Vec<[u8; 1]> = (1u8..=200).map(|arc| [arc]).collect();
+    let mut seen = Seen::default();
+    assert!(seen.first_of(&ids[0]));
+    assert!(seen.others.is_empty());
+    assert!(!seen.first_of(&ids[0]));
+    for id in &ids[1..] {
+        assert!(seen.first_of(id), "{id:?}");
+    }
+    for id in &ids {
+        assert!(!seen.first_of(id), "{id:?}");
+    }
+    // Ids of different length are different ids.
+    assert!(seen.first_of(&[1, 1]));
+    // The rule applies only to the reader that has it.
+    assert!(Seen::default().check(Rules::Rssig, &[1]).is_ok());
+    let mut seen = Seen::default();
+    assert!(seen.check(Rules::Webpki, &[1]).is_ok());
+    assert!(seen.check(Rules::Webpki, &[1]).is_ok());
+    let mut seen = Seen::default();
+    assert!(seen.check(Rules::Rssig, &[1]).is_ok());
+    assert_eq!(
+        seen.check(Rules::Rssig, &[1]),
+        Err(Fault::RepeatedExtension)
     );
 }

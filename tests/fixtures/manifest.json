@@ -12595,6 +12595,83 @@
       ]
     },
     {
+      "file": "crl-root-extensions-once.crl",
+      "sha256": "65d10550ed6970b7c486d4c546ab44e80d454ad5749cb5848c555c8640a68e05",
+      "bytes": 268,
+      "description": "CRL-060: Correctly signed, fresh CRL from the test root in which every extension, of the CRL and of its one entry (serial 999), occurs once: an authorityKeyIdentifier naming the root, the cRLNumber and an unfamiliar non-critical extension (1.2.3.4); paired good case for the four CRLs that repeat one of them. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-root-extensions-once-crl-accepted"
+      ]
+    },
+    {
+      "file": "crl-root-repeated-crl-number.crl",
+      "sha256": "60bc704d746ecf95eab40553bc2c9e66e0fa7a8359acc450c21e5941780a689e",
+      "bytes": 279,
+      "description": "CRL-060: crl-root-extensions-once.crl with a second cRLNumber, which OpenSSL fails to decode and Bouncy Castle refuses; webpki reads the first and admits it, so it must fail closed (CRL-060). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-root-repeated-crl-number-crl-unusable"
+      ]
+    },
+    {
+      "file": "crl-root-repeated-aki.crl",
+      "sha256": "aaa028b8c7cf5093ca54b93a9bbdc9f190863e53a1877d4a6b2cafab4f6cb997",
+      "bytes": 302,
+      "description": "CRL-060: crl-root-extensions-once.crl with a second authorityKeyIdentifier naming another key; webpki does not read the extension, OpenSSL marks the CRL invalid and Bouncy Castle refuses it, so it must fail closed (CRL-060). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-root-repeated-aki-crl-unusable"
+      ]
+    },
+    {
+      "file": "crl-root-repeated-extension.crl",
+      "sha256": "82eefc3c432532787ccef102d6d7834c6ffc9fab603f49ae938ab08a01d11975",
+      "bytes": 279,
+      "description": "CRL-060: crl-root-extensions-once.crl with its unfamiliar non-critical extension (1.2.3.4) twice; webpki ignores an extension it does not know, Bouncy Castle refuses a repeat of any, so it must fail closed (CRL-060). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-root-repeated-extension-crl-unusable"
+      ]
+    },
+    {
+      "file": "crl-root-entry-repeated-extension.crl",
+      "sha256": "d4d0825b8913fad79568cf8c0e0543e7a57d680823d1929b2256de16ca98d09b",
+      "bytes": 279,
+      "description": "CRL-060: crl-root-extensions-once.crl whose one entry carries its unfamiliar non-critical extension (1.2.3.4) twice; the entry-level counterpart of crl-root-repeated-extension.crl (CRL-060). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-root-entry-repeated-extension-crl-unusable"
+      ]
+    },
+    {
+      "file": "crl-root-repeated-crl-number-revoked.crl",
+      "sha256": "52207628b487984f06de024a4658376bfd9b5c2989ffd68589261a0e275d54c2",
+      "bytes": 221,
+      "description": "CRL-060: Correctly signed, fresh CRL from the test root that lists the test signer (serial 2) and carries two cRLNumbers, older than good.crl: unusable alone, and a source's newer usable CRL replaces it (CRL-060, CRL-020). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-root-repeated-crl-number-crl-listing-the-signer-is-unusable-alone"
+      ]
+    },
+    {
+      "file": "crl-root-repeated-crl-number-revoked-newer.crl",
+      "sha256": "288ae4e3848a4b69817589b59ccc091f5da096fcec2fe05cc877dfdf44599b04",
+      "bytes": 221,
+      "description": "CRL-060: The same CRL newer than good.crl: unusable, but its listing of the test signer still counts beside good.crl (CRL-060, PR #60). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-060-newer-repeated-crl-number-crl-listing-the-signer-revokes-beside-good-crl"
+      ]
+    },
+    {
       "file": "crl-root-entry-critical-extension.crl",
       "sha256": "8feaf092f3bd3f513967788ce2cf20f6becffbab43ece69f72c7aedd993f8051",
       "bytes": 227,

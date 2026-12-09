@@ -3,7 +3,7 @@
 //! webpki 0.103.16's, as given (not re-encoded), and, when the input decodes
 //! as a CRL without nextUpdate, again as rssig judges it (its stand-in
 //! copy), and panics on any difference in the reading or the report it
-//! gives but the one predicted difference (CRL-T094). Seeded from every committed CRL fixture.
+//! gives but the predicted differences (CRL-T094, CRL-060). Seeded from every committed CRL fixture.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

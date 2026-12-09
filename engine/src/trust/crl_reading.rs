@@ -10,7 +10,9 @@
 //!
 //! rssig's reader admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do (every entry
-//! read), gives each rejection the [`CrlDefect`] webpki's error maps to,
+//! read), apart from a CRL or entry that repeats an extension (CRL-060),
+//! which webpki reads past, gives each rejection the [`CrlDefect`] webpki's
+//! error maps to,
 //! and, for [`CrlDefect::UnsupportedOrMalformed`], the [`Malformation`]
 //! webpki's error stands for (such as `bad_der` or
 //! `trailing_data` after a revoked certificate entry), CRL-057. A CRL without nextUpdate is
@@ -108,7 +110,9 @@ pub(super) enum Malformation {
     BadDer,
     /// A UTCTime or GeneralizedTime that is not a valid time.
     BadDerTime,
-    /// One of the extensions read at most once occurs again.
+    /// An extension occurs again in the list of a CRL or of an entry
+    /// (CRL-060); webpki refuses a repeat only of the
+    /// issuingDistributionPoint, reasonCode and invalidityDate.
     RepeatedExtension,
     /// An entry's serial that is not an INTEGER.
     InvalidSerialNumber,

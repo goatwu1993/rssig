@@ -41089,6 +41089,234 @@
       }
     },
     {
+      "id": "crl-060-root-extensions-once-crl-accepted",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-extensions-once.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-060-root-repeated-crl-number-crl-unusable",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-repeated-crl-number.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_or_malformed",
+                  "failure": "repeated_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-060-root-repeated-aki-crl-unusable",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-repeated-aki.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_or_malformed",
+                  "failure": "repeated_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-060-root-repeated-extension-crl-unusable",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-repeated-extension.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_or_malformed",
+                  "failure": "repeated_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-060-root-entry-repeated-extension-crl-unusable",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-entry-repeated-extension.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_or_malformed",
+                  "failure": "repeated_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-060-root-repeated-crl-number-crl-listing-the-signer-is-unusable-alone",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-repeated-crl-number-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_or_malformed",
+                  "failure": "repeated_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-060-newer-repeated-crl-number-crl-listing-the-signer-revokes-beside-good-crl",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-060",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-repeated-crl-number-revoked-newer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-entry-critical-extension-crl-unsupported",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",

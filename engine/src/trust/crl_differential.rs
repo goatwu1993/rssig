@@ -4,21 +4,21 @@
 //! Every CRL rssig's own reader (`rssig_crl.rs`) judges, the stand-in copy
 //! of a CRL without nextUpdate included, is read again by webpki 0.103.16
 //! (`webpki_crl.rs`), the reader production used before CRL-T093, and any
-//! difference in the reading or in the report it gives panics, but the one
-//! predicted difference below. There is no allowlist and nothing is
+//! difference in the reading or in the report it gives panics, but the
+//! predicted differences below. There is no allowlist and nothing is
 //! skipped: a CRL that does not re-encode to its
 //! own bytes (`Unjudged::NotCanonical`, decided before either reader) is not
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! One difference is deliberate and typed, a predicted difference
+//! Two differences are deliberate and typed, predicted differences
 //! ([`PredictedDifference`]): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
 //!
 //! Compared, and counted in [`counts`]: each reading, as admitted or
 //! rejected.
-use super::crl_reading::{CrlReading, Unjudged};
+use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::webpki_crl;
 use alloc::string::String;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -79,7 +79,16 @@ const DIFFERENCE: &str = "CRL-T093 CRL differential: webpki differs from rssig's
 
 /// Panic unless webpki reads `der` as rssig's reader did (`first`).
 pub(super) fn compare(der: &[u8], first: &CrlReading) {
-    compare_readings(der, first, &webpki_crl::verdict(der));
+    let second = webpki_crl::verdict(der);
+    // A repeated extension webpki reads past (CRL-060) is the one difference
+    // that is not a reading rssig alone can give: rssig rejects a CRL webpki
+    // admits, or rejects for another defect. Whatever else differs panics.
+    let repeated = PredictedDifference::RepeatedExtension;
+    if *first != second && *first == repeated.ours() {
+        check_predicted(der, first, repeated, &repeated.predicted(der), &second);
+        return;
+    }
+    compare_readings(der, first, &second);
 }
 
 /// Panic unless `first` (rssig's reading of `der`) and `second` (webpki's)
@@ -108,6 +117,13 @@ pub(super) enum PredictedDifference {
     /// requires nextUpdate, rejects the CRL's own octets exactly as rssig's
     /// reader does (`rssig_crl::reading`), and does not admit them.
     StandInDoesNotEncode,
+    /// CRL-060: a CRL or an entry repeats an extension, which rssig rejects
+    /// as a repeated extension and webpki reads past, except for the
+    /// issuingDistributionPoint, reasonCode and invalidityDate. Predicted:
+    /// webpki reads the octets as rssig's reader does without that rule
+    /// (`rssig_crl::webpki_reading`), whether it admits them or rejects them
+    /// for another defect, which the repeat may precede in the reader's order.
+    RepeatedExtension,
 }
 
 impl PredictedDifference {
@@ -115,6 +131,9 @@ impl PredictedDifference {
     fn ours(self) -> CrlReading {
         match self {
             Self::StandInDoesNotEncode => CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
+            Self::RepeatedExtension => CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+                Malformation::RepeatedExtension,
+            )),
         }
     }
 
@@ -122,7 +141,14 @@ impl PredictedDifference {
     fn predicted(self, der: &[u8]) -> CrlReading {
         match self {
             Self::StandInDoesNotEncode => super::rssig_crl::reading(der),
+            Self::RepeatedExtension => super::rssig_crl::webpki_reading(der),
         }
+    }
+
+    /// Whether webpki must reject the octets: with a stand-in copy that does
+    /// not encode, it has no copy of its own to admit.
+    fn webpki_rejects(self) -> bool {
+        self == Self::StandInDoesNotEncode
     }
 }
 
@@ -150,7 +176,7 @@ fn check_predicted(
 ) {
     let theirs = report(second);
     let unpredicted = *first != difference.ours()
-        || !matches!(predicted, CrlReading::Rejected(_))
+        || (difference.webpki_rejects() && !matches!(predicted, CrlReading::Rejected(_)))
         || predicted != second
         || report(predicted) != theirs;
     if unpredicted {
