@@ -86,6 +86,15 @@ tracking"); a release renames that section to its version.
   `certificate_revoked`. Beside it, an expired CRL's listing does not count,
   newer or older, as beside any current CRL (CRL-016), so such a pair now
   verifies.
+- Which of several usable CRLs of one issuer with the same thisUpdate decides
+  no longer depends on the order they are given (`--crl`, or what a source
+  returns), where the first loaded decided (CRL-058, CRL-059, CRL-T101). On a
+  self-issued key-rollover path, a key's CRLs that tie, one naming the key in
+  its authorityKeyIdentifier and one naming none, now reject the path in both
+  orders (`certificate_chain_invalid`, `ambiguous_issuer_keys`), where it
+  verified when the identified CRL came first. `decided_without_next_update`
+  names the tied CRL without nextUpdate, and `details.crl` of
+  `certificate_revoked` the smallest of equally new listings, in every order.
 - `VerificationError::detail` takes `impl Into<serde_json::Value>` instead
   of any `impl Serialize`, so it can no longer panic on a value that does not
   serialize (LIB-T023). Pass a `Value`, a string, bool, an integer of 64

@@ -1180,6 +1180,120 @@ fn a_self_issued_rollover_path_needs_key_identified_crls() {
     revocation_failure(&output, "certificate_revoked", "Certificate revoked");
 }
 
+/// Every order of `items`.
+fn permutations<'a>(items: &[&'a str]) -> Vec<Vec<&'a str>> {
+    if items.len() <= 1 {
+        return vec![items.to_vec()];
+    }
+    let mut all = Vec::new();
+    for (position, first) in items.iter().enumerate() {
+        let mut rest = items.to_vec();
+        rest.remove(position);
+        for mut tail in permutations(&rest) {
+            tail.insert(0, first);
+            all.push(tail);
+        }
+    }
+    all
+}
+
+/// CRL-058 (CRL-T101): usable CRLs of one issuer with one thisUpdate are
+/// equally new, and the deciding one does not depend on the order of the
+/// `--crl` arguments. On the rollover path `path-rollover.crl` names no key
+/// and `path-rollover-akid.crl` names the rollover key, both signed by it and
+/// both from the same instant, so they tie: the one that names no key
+/// decides and the path is `ambiguous_issuer_keys` in every order, where the
+/// first loaded used to decide (accepted with the identified CRL first).
+#[test]
+fn crl_058_equally_new_crls_decide_the_rollover_whatever_their_order() {
+    let crls = [
+        "fixtures/path-root-akid.crl",
+        "fixtures/path-rollover-akid.crl",
+        "fixtures/path-rollover.crl",
+    ];
+    let orders = permutations(&crls);
+    assert_eq!(orders.len(), 6);
+    for order in orders {
+        let mut args = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/path-root.der",
+            "--time",
+            T,
+        ];
+        for crl in &order {
+            args.extend(["--crl", crl]);
+        }
+        let output = run_fixture("good-path-self-issued-rollover.exe", &args);
+        assert_eq!(output.exit_code, 1, "{order:?}");
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "certificate_chain_invalid", "{order:?}");
+        assert_eq!(
+            error["details"]["reason"], "ambiguous_issuer_keys",
+            "{order:?}"
+        );
+    }
+    // The assumption the cases rest on: the three CRLs are as new as each
+    // other, so the first loaded is all that used to tell them apart.
+    let this_update = |crl: &str| {
+        let bytes = std::fs::read(format!("{}/tests/{crl}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let list =
+            <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(&bytes).unwrap();
+        list.tbs_cert_list.this_update.to_unix_duration()
+    };
+    assert_eq!(this_update(crls[0]), this_update(crls[1]));
+    assert_eq!(this_update(crls[1]), this_update(crls[2]));
+}
+
+/// CRL-059 (CRL-T101): `decided_without_next_update` names the same CRL in
+/// every order of equally new usable CRLs. `crl-root-no-next-update.crl`,
+/// `good.crl` and `crl-root-no-next-update-aki.crl` share one thisUpdate (the
+/// test checks it): the one without nextUpdate and without a key identifier
+/// decides. That the key preference (CRL-058) and the nextUpdate preference
+/// beat the byte order, and what `details.crl` names, are the engine unit
+/// tests' (`the_tie_prefers_no_key_then_no_next_update_before_the_smaller_bytes`,
+/// `equally_new_remove_from_crl_listings_name_the_smallest`).
+#[test]
+fn crl_059_equally_new_crls_are_named_whatever_their_order() {
+    let crls = [
+        "fixtures/good.crl",
+        "fixtures/crl-root-no-next-update.crl",
+        "fixtures/crl-root-no-next-update-aki.crl",
+    ];
+    // crl-root-no-next-update.crl.
+    let expected = "b18bf50e2256110b49cdea57a855b1df21ca98f56d8bf0bd91ea85b9e7aef38e";
+    for order in permutations(&crls) {
+        let mut args = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+        ];
+        for crl in &order {
+            args.extend(["--crl", crl]);
+        }
+        args.extend(["--time", T]);
+        let output = run_fixture("good-pe64.exe", &args);
+        expect_success(&output);
+        let revocation = &output.json["results"][0]["signatures"][0]["trust"]["revocation"];
+        // The assumption the case rests on: one thisUpdate for all three.
+        let reported = revocation["crls"].as_array().unwrap();
+        assert_eq!(reported.len(), 3, "{order:?}");
+        assert!(
+            reported
+                .iter()
+                .all(|crl| crl["this_update"] == reported[0]["this_update"]),
+            "{order:?}"
+        );
+        let named = revocation["decided_without_next_update"]
+            .as_array()
+            .unwrap();
+        assert_eq!(named.len(), 1, "{order:?}");
+        assert_eq!(named[0]["crl_sha256"], expected, "{order:?}");
+    }
+}
+
 /// CRL-T001: two configured roots with one key and name may carry different
 /// subjectKeyIdentifiers. A CRL signed by another key that names one of them
 /// is forged for that anchor, whichever root is listed first; naming an
