@@ -1218,14 +1218,16 @@ these details where the failure has them: `structure` for `trailing_data`
 (`bit_string`, `bool`, `certificate`, `certificate_extensions`,
 `tbs_certificate`, `extension`, `general_name`, `signed_data`,
 `subject_public_key_info` or `time`); `present_ekus` for
-`required_eku_not_found`, each purpose the certificate lists as a dotted OID
-(an empty string for octets that are not one), the required purpose being
-`details.required_eku`'s; `signature_algorithm` (and `public_key_algorithm`
+`required_eku_not_found`, each purpose the certificate lists as `{oid, hex}`
+(the dotted `oid` when its octets are an OID, and always the octets as `hex`;
+a purpose whose octets are none (no octets, an arc left open at the end, a
+padding 0x80 octet, or an arc past 128 bits) has no `oid`, and the message says `(not an OID)`), the required
+purpose being `details.required_eku`'s; `signature_algorithm` (and `public_key_algorithm`
 for `signature_algorithm_key_mismatch`), each `{oid, hex}` with the dotted
 `oid` of an AlgorithmIdentifier that opens with one and always its content
 octets as `hex`. `details.reason` is not used: it names what rssig's own check
 rejected (PATH-006, PATH-013). An OID is written as its value (its arcs, seven
-bits to an octet), up to arcs of 128 bits; a purpose in `present_ekus` is read as webpki's decoder holds it, an arc kept to its low 56 bits and an arc left open at the end dropped, so a malformed purpose can read as a well-formed one (PATH-T044). An intermediate's extensions
+bits to an octet), up to arcs of 128 bits. An intermediate's extensions
 (PATH-025's trailing-data rejection) are reported as an unknown issuer when
 rssig's reporting has nothing more specific. A signer the builder cannot read
 is `invalid signer certificate: <failure in words>`, and a root it cannot
@@ -1238,10 +1240,25 @@ read is refused when loaded (PATH-011), with the same words as its cause.
   - rssig's path builder, `rssig_path/error.rs` (`PathError::report`, `text`,
     `failure`), matched against `webpki_error`
     (`engine/src/trust/webpki_path.rs`), which writes the same words from
-    webpki 0.103.16's errors alone (`error.rs`; `verify_cert.rs`,
+    webpki 0.103.16's errors alone, but for a listed purpose, whose `hex`
+    its error cannot give and whose `oid` it gives as its decoder reads the
+    octets (below) (`error.rs`; `verify_cert.rs`,
     `OidDecoder`, whose arcs it undoes: webpki shifts an arc eight bits per
-    octet, not seven, and holds eight octets' arcs, so a purpose's arcs are
-    read to 56 bits to match).
+    octet, not seven, and holds eight octets' arcs, so a purpose its decoder
+    reads is an `oid` read to 56 bits, with a dropped open arc and a padded
+    one).
+  - Written choice (PATH-T044): webpki's decoder drops an arc left open at
+    the end, ignores a leading 0x80 octet and keeps an arc's low 56 bits, so
+    reading a purpose as it does showed octets that are no OID (`2b 06 01 05
+    05 07 03 03 81`) as a valid one, the very purpose the message said was
+    missing. rssig reports a purpose's `oid` only when its octets are one
+    (an arc of up to 128 bits, exactly), always with the octets as `hex`, as
+    an AlgorithmIdentifier is (ALG-T006); an absent `oid` is left out, never
+    `null`. webpki's error holds only the arcs it decoded, so the path
+    differential predicts its report from rssig's
+    (`PredictedDifference::MalformedExtKeyUsagePurpose`): each purpose
+    written as webpki's decoder reads its octets (`purpose_oid`), with no
+    `hex`, and the message to match; any other difference still panics.
   - Written choice (LIB-T021): before it the message was webpki's error
     printed with `Debug` (`CertExpired { time: UnixTime(..), .. }`,
     `UnsupportedSignatureAlgorithmContext(..)`, with the OID arcs as webpki
@@ -1256,9 +1273,16 @@ read is refused when loaded (PATH-011), with the same words as its cause.
   `an_algorithm_is_reported_by_its_oid_and_octets`,
   `each_failure_is_reported_as_webpki_reports_its_error`,
   `the_oid_of_a_report_is_the_value_webpki_decoded`,
-  `an_arc_past_eight_octets_reads_as_webpki_holds_it` in
-  `engine/src/trust/rssig_path/tests.rs`; `a_builder_that_reports_another_reason_differs`
-  in `engine/src/trust/differential/tests.rs`.
+  `an_arc_past_eight_octets_reads_as_webpki_holds_it`,
+  `a_purpose_that_is_no_oid_is_reported_by_its_octets` in
+  `engine/src/trust/rssig_path/tests.rs`; `a_builder_that_reports_another_reason_differs`,
+  `a_malformed_purpose_is_predicted_as_webpki_decodes_it`,
+  `an_oid_that_is_not_the_exact_reading_of_its_octets_is_not_predicted`,
+  `a_report_whose_message_does_not_list_its_purposes_is_not_predicted`
+  in `engine/src/trust/differential/tests.rs`; `bad_path_ca_eku_open_arc` in
+  `tests/cli/certificate_paths.rs`, case `path-026-malformed-eku-purpose`
+  (fixture `bad-path-ca-eku-open-arc.exe`, the narrow change of
+  `good-path-ca-good-eku.exe`).
 
 ### PATH-030: A path rejected for its policies names the rule
 

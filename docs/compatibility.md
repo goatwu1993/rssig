@@ -221,7 +221,7 @@ These members stay plain strings, each with its reason:
 
 `details.failure` and `details.structure` of a path or CRL error are snake-case
 names, `details.signature_algorithm` and `details.public_key_algorithm` are
-`{oid, hex}`, `details.present_ekus` lists dotted OIDs, and no message carries
+`{oid, hex}`, `details.present_ekus` lists each purpose as `{oid, hex}` (`oid` only when its octets are an OID), and no message carries
 Rust `Debug` text (LIB-T021; PATH-026 and CRL-057 list the values).
 
 A `DigestAlgorithm` is written as the digest's lowercase OpenSSL name

@@ -515,9 +515,23 @@ accepted its search (`predicted_signers_accepted`). A later predicted
 difference (PATH-T032 to PATH-T037, PATH-T040, PATH-T041, where one decides
 that rssig reads otherwise than webpki) adds its own `PredictedDifference`
 variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
-same way. The revocation
+same way (one that is only in a report is predicted from rssig's report, as below). The revocation
 cross-check skips an accepted path with such a certificate, which webpki
 cannot read.
+
+**The report's predicted difference (PATH-026, PATH-T044).** webpki's error
+for `required_eku_not_found` holds only the arcs its decoder read, so its
+report has no `hex` and reads a purpose with an arc left open, a padding 0x80
+octet or an arc past 56 bits otherwise than rssig's, which reports a purpose's
+`oid` only when its octets are an OID, exactly. This difference is in the
+report, not in a certificate's reading: it is typed as
+`PredictedDifference::MalformedExtKeyUsagePurpose` and applied to every
+compared report (`PredictedDifference::predicted_report`), which keeps rssig's
+`oid` where webpki's decoder reads the octets alike (so webpki's `oid` is
+compared with it), replaces it with webpki's reading where it does not, drops
+`hex`, and rewrites the message; it panics on an `oid` that is not the exact
+reading of its `hex`. It is not counted in the search counts. Any other
+difference in the report still panics.
 
 A search during which the caller's budget refused a charge is skipped: rssig's
 builder was then judged under limits the second run does not share. A refusal

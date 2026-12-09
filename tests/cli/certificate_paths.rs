@@ -1148,6 +1148,33 @@ fn bad_path_ca_eku() {
     );
 }
 
+/// PATH-T044: the CA's only purpose is the required one with its last arc
+/// left open, which webpki's decoder reads as the required purpose. It is no
+/// OID, so it is reported by its octets, with no `oid` (and no `null`).
+#[test]
+fn bad_path_ca_eku_open_arc() {
+    let output = run("bad-path-ca-eku-open-arc.exe", "fixtures/path-root.der");
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_eku", "{error}");
+    assert_eq!(error["stage"], "certificate_chain", "{error}");
+    assert_eq!(
+        error["message"],
+        "certificate chain validation failed: a certificate's extKeyUsage does not list the \
+         required purpose 1.3.6.1.5.5.7.3.3 (it lists (not an OID))",
+        "{error}"
+    );
+    assert_eq!(
+        error["details"]["failure"], "required_eku_not_found",
+        "{error}"
+    );
+    assert_eq!(
+        error["details"]["present_ekus"],
+        serde_json::json!([{"hex": "2b0601050507030381"}]),
+        "{error}"
+    );
+}
+
 #[test]
 fn bad_path_leaf_no_eku() {
     rejected(

@@ -23,7 +23,7 @@
 //! with each predicted difference undone (`rssig_path::Prediction`), which
 //! reads a certificate as webpki 0.103.16 does and otherwise agrees with it
 //! exactly, and webpki must do exactly that, or the differential panics. The
-//! one predicted difference (PATH-027) is a critical policy extension, which
+//! first predicted difference (PATH-027) is a critical policy extension, which
 //! rssig's check processes and webpki rejects as
 //! `UnsupportedCriticalExtension` while reading the certificate, wherever it
 //! is: a signer with one does not read, and a candidate with one is refused,
@@ -32,7 +32,10 @@
 //! PATH-T040, PATH-T041) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction. A
 //! search that reads no certificate with a predicted difference is compared
-//! with rssig's builder's own result, as before.
+//! with rssig's builder's own result, as before. A second kind is in the
+//! report, not in a certificate (PATH-T044, `MalformedExtKeyUsagePurpose`):
+//! a `required_eku_not_found` report is compared as webpki's error can give
+//! it (`PredictedDifference::predicted_report`).
 //!
 //! Compared, and counted in [`counts`]: each configured root as it is loaded
 //! (`TrustStore::add_roots`, `TrustStore::from_system_roots`), the signer's
@@ -190,7 +193,10 @@ const PREDICTION: &str = "rssig's builder with its predicted differences undone 
 /// A reading rssig's builder gives a certificate on purpose that webpki
 /// 0.103.16 cannot, with webpki's search predicted: rssig's builder with
 /// every predicted difference undone (`rssig_path::Prediction`, reading as
-/// `cert::Reading::Webpki`).
+/// `cert::Reading::Webpki`); except [`Self::MalformedExtKeyUsagePurpose`],
+/// which is in a report, not in a certificate's reading: it is never
+/// returned by [`Self::of`] and is applied by [`Self::predicted_report`] to
+/// every report compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PredictedDifference {
     /// PATH-027: a critical policy extension (certificatePolicies,
@@ -202,9 +208,112 @@ pub(super) enum PredictedDifference {
     /// extension does not read either, webpki fails on the policy extension
     /// first.
     CriticalPolicyExtension,
+    /// PATH-026, PATH-T044 (keyed on the report, not on a certificate, and not
+    /// counted in [`Counts`]): a `required_eku_not_found` report that lists a
+    /// purpose whose octets are no OID (an arc left open at the end, a
+    /// leading 0x80 octet) or that has an arc past 56 bits. rssig reports
+    /// such a purpose by its octets (`hex`) and a well-formed one by its
+    /// exact `oid` too; webpki's error holds only the arcs its decoder read
+    /// (an open arc dropped, a pad ignored, an arc kept to its low 56 bits),
+    /// which `webpki_error` writes as the `oid` of the purpose and no `hex`.
+    /// Predicted: webpki's report is rssig's with each purpose written as
+    /// webpki's decoder reads its octets (`rssig_path::purpose_oid`), and the
+    /// message rewritten to match. Keyed on the report, not on a certificate:
+    /// the search and its rejections read alike.
+    MalformedExtKeyUsagePurpose,
 }
 
 impl PredictedDifference {
+    /// The report webpki is predicted to give for rssig's `report` (as
+    /// serialized), and the difference it has, if any. Where the report lists
+    /// extKeyUsage purposes, each is written as webpki's error gives it, with
+    /// no `hex`, which that error cannot hold. rssig's `oid` is kept where
+    /// webpki's decoder reads the octets as rssig does (an OID of arcs up to
+    /// 56 bits), so webpki's own `oid` is compared with rssig's; it is
+    /// replaced by webpki's reading (`rssig_path::purpose_oid`) only where
+    /// the two differ, and then the difference is
+    /// [`Self::MalformedExtKeyUsagePurpose`]. rssig's `oid` must be the exact
+    /// reading of its `hex` (`rssig_path::exact_oid`), or this panics.
+    pub(super) fn predicted_report(
+        report: &serde_json::Value,
+    ) -> (Option<Self>, serde_json::Value) {
+        use serde_json::{Value, json};
+        let unchanged = || (None, report.clone());
+        let Some(details) = report.get("details") else {
+            return unchanged();
+        };
+        if details.get("failure") != Some(&json!("required_eku_not_found")) {
+            return unchanged();
+        }
+        let Some(entries) = details.get("present_ekus").and_then(Value::as_array) else {
+            return unchanged();
+        };
+        if entries.is_empty() {
+            return unchanged();
+        }
+        let text = |entry: &Value| {
+            entry.get("oid").and_then(Value::as_str).map_or_else(
+                || super::rssig_path::purpose_text(""),
+                alloc::string::String::from,
+            )
+        };
+        let mut substituted = false;
+        let predicted: Vec<Value> = entries
+            .iter()
+            .map(|entry| {
+                let hex = entry
+                    .get("hex")
+                    .and_then(Value::as_str)
+                    .expect("a listed purpose carries its octets as hex");
+                let octets: Vec<u8> = (0..hex.len())
+                    .step_by(2)
+                    .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex octets"))
+                    .collect();
+                let exact = super::rssig_path::exact_oid(&octets);
+                assert!(
+                    entry.get("oid").and_then(Value::as_str) == exact.as_deref(),
+                    "{DIFFERENCE}: rssig reports the purpose {hex} as {entry}, not as its exact \
+                     reading {exact:?}"
+                );
+                let webpki = super::rssig_path::purpose_oid(&octets);
+                if exact == webpki {
+                    // Compared as it is: webpki's `oid` against rssig's.
+                    return match exact {
+                        Some(oid) => json!({"oid": oid}),
+                        None => json!({}),
+                    };
+                }
+                substituted = true;
+                match webpki {
+                    Some(oid) => json!({"oid": oid}),
+                    None => json!({}),
+                }
+            })
+            .collect();
+        let old_listed = entries.iter().map(text).collect::<Vec<_>>().join(", ");
+        let new_listed = predicted.iter().map(text).collect::<Vec<_>>().join(", ");
+        let message = report.get("message").and_then(Value::as_str);
+        let mut predicted_report = report.clone();
+        // `detail` repeats `message`.
+        for member in ["message", "detail"] {
+            let Some(text) = report.get(member).and_then(Value::as_str) else {
+                continue;
+            };
+            let stem = text
+                .strip_suffix(&format!("(it lists {old_listed})"))
+                .unwrap_or_else(|| {
+                    panic!("{DIFFERENCE}: the message {text:?} does not end as expected")
+                });
+            predicted_report[member] = Value::String(format!("{stem}(it lists {new_listed})"));
+        }
+        assert!(message.is_some(), "{DIFFERENCE}: the report has no message");
+        predicted_report["details"]["present_ekus"] = Value::Array(predicted);
+        (
+            substituted.then_some(Self::MalformedExtKeyUsagePurpose),
+            predicted_report,
+        )
+    }
+
     /// The predicted difference `der` has, if any: none where rssig's
     /// builder reads it as it does with its predicted differences undone;
     /// otherwise the kind that webpki's reading shows. A later variant
@@ -765,11 +874,14 @@ fn compare_results(
             let report = |failure: &SearchFailure| {
                 serde_json::to_value(&failure.report).expect("a report serializes")
             };
+            // A report that lists extKeyUsage purposes is compared as webpki
+            // reads them (`PredictedDifference::MalformedExtKeyUsagePurpose`).
+            let (_, expected) = PredictedDifference::predicted_report(&report(first));
             assert!(
-                report(first) == report(second),
+                expected == report(second),
                 "{DIFFERENCE}: its report is {}, {name}'s is {} ({})",
                 report(second),
-                report(first),
+                expected,
                 context()
             );
             Compared::Rejected

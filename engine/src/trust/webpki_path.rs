@@ -122,26 +122,33 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
             failure("empty_eku_extension"),
         ),
         W::RequiredEkuNotFoundContext(context) => {
+            // webpki's error holds only the arcs it decoded, so a purpose is
+            // an `oid` where it decoded one and nothing else: no `hex`, which
+            // the path differential's prediction of this report drops too
+            // (`PredictedDifference::MalformedExtKeyUsagePurpose`).
             let present: Vec<String> = context.present.iter().map(|arcs| true_oid(arcs)).collect();
             let required = super::rssig_path::purpose_text(&true_oid(
                 &context.required.oid_values().collect::<Vec<_>>(),
             ));
-            let listed = if present.is_empty() {
-                "nothing".to_string()
-            } else {
-                present
-                    .iter()
-                    .map(|oid| super::rssig_path::purpose_text(oid))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
+            let listed: Vec<String> = present
+                .iter()
+                .map(|oid| super::rssig_path::purpose_text(oid))
+                .collect();
+            let entries: Vec<serde_json::Value> = present
+                .iter()
+                .map(|oid| {
+                    if oid.is_empty() {
+                        json!({})
+                    } else {
+                        json!({"oid": oid})
+                    }
+                })
+                .collect();
             (
                 ErrorCode::InvalidEku,
                 Stage::CertificateChain,
-                format!(
-                    "a certificate's extKeyUsage does not list the required purpose {required} (it lists {listed})"
-                ),
-                json!({"failure": "required_eku_not_found", "present_ekus": present}),
+                super::rssig_path::required_eku_message(&required, &listed),
+                json!({"failure": "required_eku_not_found", "present_ekus": entries}),
             )
         }
         W::EndEntityUsedAsCa => (

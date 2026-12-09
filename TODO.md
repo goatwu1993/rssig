@@ -239,9 +239,6 @@ that.
   it under the policy check. Rejecting it rejects more, so it is the agent's
   call, outside PATH-T039's owner decision. From PATH-T039.
 
-- [ ] **PATH-T044** fix: Report a malformed extKeyUsage purpose as not an OID.
-  `details.present_ekus` and the message of a `required_eku_not_found` failure read a purpose as webpki's decoder does: an arc left open at the end is dropped and a leading 0x80 octet pads, so purpose octets `2b 06 01 05 05 07 03 03 81` read as `1.3.6.1.5.5.7.3.3`, the purpose the message says is missing, and an arc past 2^56 is reported modulo 2^56 (PATH-026). webpki's error holds only its decoded arcs, so `webpki_error` cannot tell these apart; reporting them as not an OID (and the octets as `hex`) needs a predicted difference in the path differential (`differential.rs`). Found in LIB-T021's review.
-
 ### TIME
 
 - [ ] **TIME-T006** fix: Replace the free-text `certificate_report_error` detail with a typed one.

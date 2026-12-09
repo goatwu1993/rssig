@@ -575,6 +575,7 @@ fn generate(out: &mut Files) {
         "ca-noncritical",
         "ca-eku",
         "ca-good-eku",
+        "ca-eku-open-arc",
         "ca-ku",
         "ca-no-ku",
     ] {
@@ -602,6 +603,19 @@ fn generate(out: &mut Files) {
                     .to_der()
                     .unwrap(),
                 ),
+            ),
+            // PATH-T044: the one purpose is 1.3.6.1.5.5.7.3.3 with its last
+            // arc left open (`81` ends it), which webpki's decoder drops, so
+            // it reads as the required purpose; it is no OID, and the report
+            // must say so. Only this purpose differs from "ca-good-eku".
+            "ca-eku-open-arc" => extension(
+                &mut changed,
+                "2.5.29.37",
+                false,
+                Some(tlv(
+                    0x30,
+                    &tlv(6, &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x03, 0x81]),
+                )),
             ),
             // cRLSign but no keyCertSign: CRL checking must not mask the CA rule.
             "ca-ku" => extension(&mut changed, "2.5.29.15", true, Some(tlv(3, &[1, 2]))),

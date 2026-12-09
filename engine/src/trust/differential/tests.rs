@@ -1097,3 +1097,138 @@ fn a_certificate_with_a_predicted_difference_that_also_fails_later_is_predicted(
         (None, Some(Compared::Predicted))
     );
 }
+
+/// PATH-T044: where a `required_eku_not_found` report lists a purpose that is
+/// no OID, webpki is predicted to report the arcs its decoder read, with no
+/// `hex`; a purpose that is an OID is the same `oid` on both sides.
+#[test]
+fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
+    let report = |ekus: serde_json::Value, listed: &str| {
+        let message = alloc::format!(
+            "certificate chain validation failed: a certificate's extKeyUsage does not \
+             list the required purpose 1.3.6.1.5.5.7.3.3 (it lists {listed})"
+        );
+        serde_json::json!({
+            "code": "invalid_eku",
+            "message": message,
+            "detail": message,
+            "details": {"failure": "required_eku_not_found", "present_ekus": ekus},
+        })
+    };
+    let (kind, predicted) = PredictedDifference::predicted_report(&report(
+        serde_json::json!([
+            {"oid": "1.3.6.1.5.5.7.3.1", "hex": "2b06010505070301"},
+            {"hex": "2b0601050507030381"},
+            {"hex": "2b0601050507038005"},
+            {"hex": "81"},
+        ]),
+        "1.3.6.1.5.5.7.3.1, (not an OID), (not an OID), (not an OID)",
+    ));
+    assert_eq!(kind, Some(PredictedDifference::MalformedExtKeyUsagePurpose));
+    // webpki reads the open arc dropped and the 0x80 octet as padding; the
+    // octets 81 complete no arc.
+    assert_eq!(
+        predicted,
+        report(
+            serde_json::json!([
+                {"oid": "1.3.6.1.5.5.7.3.1"},
+                {"oid": "1.3.6.1.5.5.7.3.3"},
+                {"oid": "1.3.6.1.5.5.7.3.5"},
+                {},
+            ]),
+            "1.3.6.1.5.5.7.3.1, 1.3.6.1.5.5.7.3.3, 1.3.6.1.5.5.7.3.5, (not an OID)"
+        )
+    );
+    // An arc past 56 bits is exact for rssig and its low 56 bits for webpki.
+    let (kind, predicted) = PredictedDifference::predicted_report(&report(
+        serde_json::json!([{
+            "oid": "1.3.72057594037927936",
+            "hex": "2b818080808080808000",
+        }]),
+        "1.3.72057594037927936",
+    ));
+    assert_eq!(kind, Some(PredictedDifference::MalformedExtKeyUsagePurpose));
+    assert_eq!(
+        predicted,
+        report(serde_json::json!([{"oid": "1.3.0"}]), "1.3.0")
+    );
+    // Purposes that are all OIDs of up to 56 bits have no difference but
+    // `hex`: rssig's `oid` is what webpki's is compared with.
+    let (kind, predicted) = PredictedDifference::predicted_report(&report(
+        serde_json::json!([{"oid": "1.3.6.1.5.5.7.3.1", "hex": "2b06010505070301"}]),
+        "1.3.6.1.5.5.7.3.1",
+    ));
+    assert_eq!(kind, None);
+    assert_eq!(
+        predicted,
+        report(
+            serde_json::json!([{"oid": "1.3.6.1.5.5.7.3.1"}]),
+            "1.3.6.1.5.5.7.3.1"
+        )
+    );
+    // A report with no purpose, and another failure, are as they are.
+    let none = report(serde_json::json!([]), "nothing");
+    assert_eq!(
+        PredictedDifference::predicted_report(&none),
+        (None, none.clone())
+    );
+    let other = serde_json::json!({"details": {"failure": "invalid_signature"}});
+    assert_eq!(
+        PredictedDifference::predicted_report(&other),
+        (None, other.clone())
+    );
+}
+
+/// PATH-T044: an `oid` that is not the exact reading of its `hex` is a
+/// difference the prediction does not hide: a report that names the open-arc
+/// purpose as the OID webpki's decoder reads panics.
+#[test]
+#[should_panic(expected = "not as its exact reading")]
+fn an_oid_that_is_not_the_exact_reading_of_its_octets_is_not_predicted() {
+    let message = "certificate chain validation failed: a certificate's extKeyUsage does not \
+                   list the required purpose 1.3.6.1.5.5.7.3.3 (it lists 1.3.6.1.5.5.7.3.3)";
+    PredictedDifference::predicted_report(&serde_json::json!({
+        "message": message,
+        "details": {
+            "failure": "required_eku_not_found",
+            "present_ekus": [{"oid": "1.3.6.1.5.5.7.3.3", "hex": "2b0601050507030381"}],
+        },
+    }));
+}
+
+/// PATH-T044: a message that does not end as the report's purposes say, or a
+/// report with no message, is a difference the prediction does not hide.
+#[test]
+fn a_report_whose_message_does_not_list_its_purposes_is_not_predicted() {
+    let report = |message: serde_json::Value| {
+        serde_json::json!({
+            "message": message,
+            "details": {
+                "failure": "required_eku_not_found",
+                "present_ekus": [{"oid": "1.3.6.1.5.5.7.3.1", "hex": "2b06010505070301"}],
+            },
+        })
+    };
+    let panics = |report: serde_json::Value, expected: &str| {
+        let error = std::panic::catch_unwind(|| PredictedDifference::predicted_report(&report))
+            .expect_err("the prediction must panic");
+        let text = error
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| error.downcast_ref::<&str>().map(|s| (*s).to_string()))
+            .unwrap_or_default();
+        assert!(text.contains(expected), "{text}");
+    };
+    panics(
+        report(serde_json::json!("it lists 9")),
+        "does not end as expected",
+    );
+    panics(
+        {
+            let mut no_message = report(serde_json::json!(""));
+            no_message.as_object_mut().unwrap().remove("message");
+            no_message
+        },
+        "the report has no message",
+    );
+}
