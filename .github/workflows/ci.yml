@@ -5,13 +5,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Weekly, so macOS runs even in a week with no merge (BUILD-T017).
+  schedule:
+    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run; a run on main always
+# finishes, so every main commit gets its macOS run (BUILD-T017).
 concurrency:
   group: rust-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   lint:
@@ -27,8 +32,14 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+          targets: aarch64-apple-darwin
       - name: Check formatting and Clippy
         run: make lint
+      # Pull requests get no macOS runner (see `verify`). Clippy type-checks
+      # both packages and their tests for Apple silicon from Linux, the macOS
+      # root adapter (security-framework) included; it does not link or run.
+      - name: Check the macOS build from Linux
+        run: cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings
 
   verify:
     name: Verify (${{ matrix.os }})
@@ -37,7 +48,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runs on main, weekly and on demand, not on pull requests: its
+        # runners often go unassigned, and the lint job checks the macOS build
+        # from Linux on every pull request (BUILD-T017).
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     env:
       CARGO_TERM_COLOR: always
     steps:
