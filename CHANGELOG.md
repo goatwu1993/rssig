@@ -68,6 +68,11 @@ tracking"); a release renames that section to its version.
   0xFFFF) is `invalid_cab` whatever the folder count, so a signed cabinet with
   0xFFFE or more folders and such a file, which parsed and could verify
   before, is now rejected (CAB-T005).
+- An AppX report leaves out an architecture it does not have instead of
+  writing `null` (APPX-T004): `appx.identity.processor_architecture` for a
+  manifest Identity without a `ProcessorArchitecture`, and a bundle package's
+  `architecture` (which a verification always writes: a bundle entry without
+  an `Architecture` is `neutral`). What is accepted or rejected is unchanged.
 - A `read_failed` error leaves out `details.os_error` when there is no OS
   error, as for an input refused as not a regular file (such as a directory,
   a FIFO or a device), instead of writing `null` (LIB-T022). What is

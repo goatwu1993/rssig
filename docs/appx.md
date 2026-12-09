@@ -335,14 +335,17 @@ Image/script/extended digests and `rdp` are omitted; `page_hashes` is left out.
 The optional `appx` domain object contains:
 
 - `kind`: `package` or `bundle`.
-- `identity`: `name`, `publisher`, `version`, `processor_architecture`, and optional `resource_id`.
+- `identity`: `name`, `publisher`, `version`, and optional `processor_architecture` (left out when the
+  manifest Identity has no `ProcessorArchitecture`, never `null`, APPX-T004) and `resource_id`.
 - `block_map`: `algorithm`, `files_verified`, `blocks_verified`,
   `uncompressed_bytes`.
 - `components`: ordered entries with `component` and `digest` (algorithm,
   expected/computed hex). All reported digests match on success.
 - Optional `code_integrity_catalog`: `sha256` and `signature_verified: false`.
 - For bundles, `bundle_packages`: entries in manifest order, each with `file_name`,
-  `package_type`, `architecture`, optional `resource_id`, `version`, `offset`, `size`,
+  `package_type`, `architecture` (the entry's `Architecture`, `neutral` when it has none, so
+  always written by a verification; the member is optional so that a missing one reads as `None`,
+  and is never `null`, APPX-T004), optional `resource_id`, `version`, `offset`, `size`,
   and `verification`. Each `verification` is a complete package verification bundle,
   including its own signature/certificate/trust/timestamp and AppX reports. It uses
   `kind: "package"` and omits `bundle_packages`.

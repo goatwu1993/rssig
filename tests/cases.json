@@ -6870,6 +6870,42 @@
       }
     },
     {
+      "id": "cli-absent-values-appx-identity-without-a-processor-architecture",
+      "input": "good-appx-no-architecture.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package",
+                "identity": {
+                  "name": "rssig.test",
+                  "version": "1.0.0.0"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/appx/identity/processor_architecture"
+        ]
+      }
+    },
+    {
       "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
       "input": "msi-unsigned.msi",
       "command": [
@@ -18031,6 +18067,48 @@
                 "code": "invalid_appx",
                 "stage": "appx",
                 "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appxbundle-entry-without-architecture-is-neutral",
+      "input": "good-appxbundle-no-architecture.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "bundle",
+                "bundle_packages": [
+                  {
+                    "architecture": "neutral",
+                    "verification": {
+                      "appx": {
+                        "kind": "package",
+                        "identity": {
+                          "processor_architecture": "neutral"
+                        }
+                      }
+                    }
+                  }
+                ]
               }
             }
           ]

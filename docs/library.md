@@ -748,6 +748,18 @@ missing member and `null` mean the same). The Rust types do not change, and
 `Deserialize` reads both the old and the new output. Nothing `parse` reports
 besides these members changes (INSPECT-T002).
 
+#### An absent AppX architecture is left out, not `null`
+
+`AppxIdentity.processor_architecture` and `AppxBundlePackageReport.architecture`,
+which the JSON wrote as `null` when they had no value, are now left out. In
+practice only the identity's is ever absent: a manifest Identity without a
+`ProcessorArchitecture` attribute has none, while a bundle package entry
+without an `Architecture` is reported as `neutral`. Read a missing member as
+`None` ([reading convention 2](compatibility.md#reading-conventions) already
+says a missing member and `null` mean the same). The Rust types do not change,
+and `Deserialize` reads both the old and the new output. No verification result
+changes (APPX-T004).
+
 #### A read failure without an OS error leaves `os_error` out
 
 This changes the CLI's JSON result only; no `rssig_engine` function reports
