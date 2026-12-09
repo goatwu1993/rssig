@@ -40,13 +40,7 @@ pub(super) fn execute(args: Args) -> Result<(Value, u8)> {
             Format::Cab => inspect::cab(bytes),
             Format::Navx => inspect::navx(bytes),
         },
-        |file, parse| {
-            ParseFileResult::Success(ParseFileSuccess {
-                file,
-                ok: true,
-                parse,
-            })
-        },
+        |file, parse| ParseFileResult::Success(ParseFileSuccess::new(file, parse)),
         ParseFileResult::Failure,
     )
 }

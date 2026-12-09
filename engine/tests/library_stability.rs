@@ -176,44 +176,39 @@ fn digest_algorithm_serializes_as_its_documented_name() {
 #[test]
 fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     use rssig_engine::domain::{
-        BasicConstraintsReport, CertificateReport, CrlReport, DistinguishedName, NameAttribute,
-        OidReport,
+        BasicConstraintsReport, CertificateReport, CrlReport, DistinguishedName, OidReport,
     };
-    let name = DistinguishedName {
-        display: String::new(),
-        common_names: vec![],
-        organizations: vec![],
-        organizational_units: vec![],
-        countries: vec![],
-        rdns: vec![vec![NameAttribute {
-            oid: "2.5.4.5".into(),
-            name: None,
-            value: None,
-            asn1_tag: "teletex_string".into(),
-            raw_value_hex: "37".into(),
-        }]],
-    };
-    let unnamed = OidReport {
-        oid: "1.2.3".into(),
-        name: None,
-    };
-    let certificate = CertificateReport {
-        sha256: String::new(),
-        der_hex: String::new(),
-        serial_number: "01".into(),
-        version: 3,
-        subject: name.clone(),
-        issuer: name.clone(),
-        not_before: 0,
-        not_after: 1,
-        public_key_algorithm: unnamed.clone(),
-        signature_algorithm: unnamed.clone(),
-        extended_key_usage: None,
-        key_usage: None,
-        basic_constraints: None,
-        undecoded_extensions: vec![],
-        extensions: vec![],
-    };
+    // The report structs are `#[non_exhaustive]` (LIB-T014), so a consumer
+    // builds one by reading its JSON, not with a struct literal.
+    let name: DistinguishedName = serde_json::from_value(serde_json::json!({
+        "display": "",
+        "common_names": [],
+        "organizations": [],
+        "organizational_units": [],
+        "countries": [],
+        "rdns": [[{
+            "oid": "2.5.4.5",
+            "asn1_tag": "teletex_string",
+            "raw_value_hex": "37"
+        }]]
+    }))
+    .unwrap();
+    let unnamed: OidReport = serde_json::from_value(serde_json::json!({"oid": "1.2.3"})).unwrap();
+    let certificate: CertificateReport = serde_json::from_value(serde_json::json!({
+        "sha256": "",
+        "der_hex": "",
+        "serial_number": "01",
+        "version": 3,
+        "subject": name,
+        "issuer": name,
+        "not_before": 0,
+        "not_after": 1,
+        "public_key_algorithm": unnamed,
+        "signature_algorithm": unnamed,
+        "undecoded_extensions": [],
+        "extensions": []
+    }))
+    .unwrap();
     let json = serde_json::to_value(&certificate).unwrap();
     for field in ["extended_key_usage", "key_usage", "basic_constraints"] {
         assert!(json.get(field).is_none(), "{field}: {json}");
@@ -229,27 +224,24 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     assert!(back.signature_algorithm.name.is_none());
     assert_eq!(serde_json::to_value(&back).unwrap(), json);
 
-    let constraints = BasicConstraintsReport {
-        critical: true,
-        ca: false,
-        path_length: None,
-    };
+    let constraints: BasicConstraintsReport =
+        serde_json::from_value(serde_json::json!({"critical": true, "ca": false})).unwrap();
     let json = serde_json::to_value(&constraints).unwrap();
     assert!(json.get("path_length").is_none(), "{json}");
     let back: BasicConstraintsReport = serde_json::from_value(json).unwrap();
     assert!(back.path_length.is_none());
 
-    let crl = CrlReport {
-        sha256: String::new(),
-        der_hex: String::new(),
-        issuer: name,
-        this_update: 0,
-        next_update: None,
-        signature_algorithm: unnamed,
-        role: rssig_engine::domain::CrlRole::Supplied,
-        revoked_certificates: vec![],
-        extensions: vec![],
-    };
+    let crl: CrlReport = serde_json::from_value(serde_json::json!({
+        "sha256": "",
+        "der_hex": "",
+        "issuer": name,
+        "this_update": 0,
+        "signature_algorithm": unnamed,
+        "role": "supplied",
+        "revoked_certificates": [],
+        "extensions": []
+    }))
+    .unwrap();
     let json = serde_json::to_value(&crl).unwrap();
     assert!(json.get("next_update").is_none(), "{json}");
     let back: CrlReport = serde_json::from_value(json.clone()).unwrap();
@@ -553,4 +545,25 @@ fn absent_appx_architectures_are_omitted_and_read_back() {
             .get("architecture")
             .is_none()
     );
+}
+
+/// LIB-T014: a command document built with `CommandReport::new` is ok exactly
+/// when it has no root problem, so it never has `ok: true` beside RFC 9457
+/// members or a failure without them (its public fields can still be assigned).
+#[test]
+fn a_command_report_is_ok_exactly_when_it_has_no_problem() {
+    use rssig_engine::domain::{CommandName, CommandReport, ErrorCode, Stage, VerificationError};
+    let clean = CommandReport::<u8>::new(CommandName::Verify, None, vec![1]);
+    assert!(clean.ok && clean.error.is_none());
+    let json = serde_json::to_value(&clean).unwrap();
+    assert_eq!(json["ok"], true);
+    assert!(json.get("type").is_none(), "{json}");
+
+    let error = VerificationError::new(ErrorCode::ReadFailed, Stage::Input, "reading");
+    let problem = error.problem.as_ref().clone();
+    let failed = CommandReport::<u8>::new(CommandName::Verify, Some(problem), vec![]);
+    assert!(!failed.ok);
+    let json = serde_json::to_value(&failed).unwrap();
+    assert_eq!(json["ok"], false);
+    assert!(json.get("type").is_some(), "{json}");
 }

@@ -136,15 +136,14 @@ fn input_names_are_lossy_text_with_exact_hex() {
         assert_eq!(name.text, "a\u{fffd}\u{fffd}b/\u{fffd}");
         assert_eq!(name.hex.as_deref(), Some("61fffe622fc3"));
         // `extra_bytes` is exactly what `annotate` adds to compact JSON.
-        let failure = FileFailure {
-            file: PathBuf::from(&name.text),
-            ok: false,
-            error: name.detail(VerificationError::new(
+        let failure = FileFailure::new(
+            PathBuf::from(&name.text),
+            name.detail(VerificationError::new(
                 ErrorCode::ReadFailed,
                 Stage::Input,
                 "reading",
             )),
-        };
+        );
         let mut value = serde_json::to_value(&failure).unwrap();
         let before = serde_json::to_vec(&value).unwrap().len();
         name.annotate(&mut value);

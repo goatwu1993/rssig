@@ -1,7 +1,8 @@
 //! The report types agree with `docs/compatibility.md` (DOC-T006).
 //!
-//! Two of its conventions are mechanical, so they are read from the source rather
-//! than trusted to review: every unit-only enum in `engine/src/domain.rs` (a
+//! Three of its conventions are mechanical, so they are read from the source rather
+//! than trusted to review: every public struct in `engine/src/domain.rs` is
+//! `#[non_exhaustive]` (LIB-T014), every unit-only enum in `engine/src/domain.rs` (a
 //! vocabulary) is `#[non_exhaustive]` and listed in the document's
 //! "Vocabularies" table, and every `Option` field that still serializes as
 //! `null` is listed, with an open task, in its "Serialized as null today"
@@ -566,6 +567,27 @@ pub fn vocabulary_problems(domain: &Domain, document: &str) -> Vec<String> {
     problems
 }
 
+/// Problems with the struct convention (LIB-T014): a public struct of the
+/// report types that is not bare `#[non_exhaustive]`, so a consumer could build
+/// it with a struct literal and a new field would break them. A `cfg_attr`
+/// form is reported too, failing closed. A new public struct in the source is
+/// caught here with no list to update.
+pub fn struct_problems(source: &str) -> Vec<String> {
+    let file = syn::parse_file(source).expect("the domain source parses");
+    file.items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Struct(item)
+                if matches!(item.vis, Visibility::Public(_))
+                    && !has_path(&item.attrs, "non_exhaustive") =>
+            {
+                Some(format!("{} is not #[non_exhaustive]", item.ident))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// Problems with the null-field convention: a field serialized as `null` that the
 /// table does not list, a row that names no such field, or a row whose task
 /// is not an open task in `todo`.
@@ -652,6 +674,31 @@ fn every_report_vocabulary_enum_is_non_exhaustive_and_listed() {
     assert_eq!(
         vocabulary_problems(&domain, &read(DOCUMENT)),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn every_public_report_struct_is_non_exhaustive() {
+    let source = read(DOMAIN);
+    assert!(
+        source.contains("pub struct VerificationBundle"),
+        "the scan finds the report structs"
+    );
+    assert_eq!(struct_problems(&source), Vec::<String>::new());
+}
+
+#[test]
+fn a_report_struct_without_non_exhaustive_is_reported() {
+    let sample = "#[non_exhaustive]\npub struct Open { pub a: u8 }\n\
+                  pub struct Closed { pub a: u8 }\n\
+                  #[cfg_attr(feature = \"std\", non_exhaustive)]\npub struct Configured;\n\
+                  struct Private { a: u8 }\n";
+    assert_eq!(
+        struct_problems(sample),
+        [
+            "Closed is not #[non_exhaustive]",
+            "Configured is not #[non_exhaustive]"
+        ]
     );
 }
 

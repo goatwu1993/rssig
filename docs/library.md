@@ -1084,6 +1084,19 @@ first verified certificate of each side as before, with the message "bundle
 package and bundle share no verified signing certificate". Under `All`
 nothing changed.
 
+#### Report structs are `#[non_exhaustive]`
+
+Every public struct in `rssig_engine::domain` (the report structs, from
+`ProblemDetails` to `ParsedTstInfo`) is now `#[non_exhaustive]`: a new field is
+an additive change. Outside the engine a struct literal of one no longer
+compiles, and a pattern needs `..`. Read a report, or build one by
+deserializing its JSON. For the per-file and command documents there are
+constructors: `FileSuccess::new(file, verification)`,
+`ParseFileSuccess::new(file, parse)` and `FileFailure::new(file, error)`
+(each sets `ok` itself), and `CommandReport::new(command, problem, results)`
+(`ok` is `problem.is_none()`).
+Serialized output and verification results are unchanged (LIB-T014).
+
 #### Report enums are `#[non_exhaustive]`
 
 `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType`
