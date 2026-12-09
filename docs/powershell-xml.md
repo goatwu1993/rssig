@@ -67,7 +67,7 @@ Success returns `format: "powershell_xml_authenticode"` and each signature's
 existing `script_digest` (`algorithm`, `expected`, `computed`). Existing parsed
 certificate/RDN, EKU, validity, trust-chain, timestamp-signer, and CRL reports
 retain their domain types. Image/package/extended digest fields and `rdp` are
-omitted; `page_hashes` is null. Explicit integrity-only and revocation-disabled
+omitted; `page_hashes` is left out. Explicit integrity-only and revocation-disabled
 modes retain the existing JSON fields. No additional public result fields or
 error variants are introduced.
 

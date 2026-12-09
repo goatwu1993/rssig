@@ -195,8 +195,8 @@ fn time_timestamp_before_signer_not_before_is_rejected() {
 fn time_lifetime_signing_without_timestamp_is_reported() {
     let output = run("lifetime-untimestamped", T, true);
     let signature = signature(&output);
-    assert_eq!(signature["timestamp"], Value::Null);
-    assert_eq!(signature["timestamp_verification"], Value::Null);
+    assert!(signature.get("timestamp").is_none());
+    assert!(signature.get("timestamp_verification").is_none());
     assert_eq!(signature["trust"]["validation_time"], T);
     assert_eq!(signature["trust"]["lifetime_signing"], true);
 }
@@ -511,7 +511,7 @@ fn time_untimestamped_signer_validity_is_inclusive_at_validation_time() {
     for time in [T - 100, T + 100] {
         let output = run("untimestamped", time, false);
         let signature = signature(&output);
-        assert_eq!(signature["timestamp"], Value::Null);
+        assert!(signature.get("timestamp").is_none());
         assert_eq!(signature["trust"]["validation_time"], time);
         assert_eq!(signature["trust"]["lifetime_signing"], false);
     }
@@ -655,7 +655,7 @@ fn time_nested_expired_signer_is_validated_at_timestamp() {
     let signatures = output.json["results"][0]["signatures"].as_array().unwrap();
     assert_eq!(signatures.len(), 2);
     assert_eq!(signatures[0]["nested_depth"], 0);
-    assert_eq!(signatures[0]["timestamp"], Value::Null);
+    assert!(signatures[0].get("timestamp").is_none());
     assert_eq!(signatures[0]["trust"]["validation_time"], T);
     assert_eq!(signatures[1]["nested_depth"], 1);
     assert_eq!(signatures[1]["timestamp"], T - 5000);

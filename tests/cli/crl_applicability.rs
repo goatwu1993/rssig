@@ -1026,7 +1026,7 @@ fn fresh_at(time: u64) {
     let output = run_at(time);
     expect_success(&output);
     let signature = &output.json["results"][0]["signatures"][0];
-    assert!(signature["timestamp"].is_null());
+    assert!(signature.get("timestamp").is_none());
     assert_eq!(signature["trust"]["validation_time"], time);
     assert_eq!(signature["trust"]["revocation"]["status"], "good");
 }

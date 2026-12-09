@@ -45,6 +45,13 @@ tracking"); a release renames that section to its version.
   0xFFFF) is `invalid_cab` whatever the folder count, so a signed cabinet with
   0xFFFE or more folders and such a file, which parsed and could verify
   before, is now rejected (CAB-T005).
+- A signature, timestamp or revocation report leaves out a value it does not
+  have instead of writing `null` (LIB-T013): a signature's `timestamp`,
+  `timestamp_verification`, `page_hashes` and `trust`,
+  `timestamp_verification.trust`, and `trust.revocation.method` (of a
+  signature and of its timestamp). A `timestamp_in_future` error's
+  `details.fractional_seconds` is likewise left out for a time without a
+  fraction. What is accepted or rejected is unchanged.
 - A certificate or CRL report leaves out a value it does not have instead of
   writing `null` (LIB-T012), in `verify` and `parse` output: a name
   attribute's `name` and `value`, every OID report's `name` (such as

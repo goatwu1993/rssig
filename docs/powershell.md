@@ -69,7 +69,7 @@ trust-policy equivalence are outside this hash-comment scope.
 
 Success returns `format: "powershell_authenticode"`. Each signature includes
 `script_digest` with `algorithm`, `expected`, and `computed`. `image_digest`,
-`package_digest`, and `extended_digest` are omitted; `page_hashes` is null.
+`package_digest`, and `extended_digest` are omitted; `page_hashes` is left out.
 Existing certificate names/RDNs, EKUs, key usage, validity, selected trust chain,
 timestamp signer, and supplied CRL artifacts retain their domain types. Explicit
 integrity-only and revocation-disabled modes retain their existing JSON fields.

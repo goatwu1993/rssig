@@ -717,6 +717,19 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### Absent signature, timestamp and revocation values are left out, not `null`
+
+A signature, timestamp or revocation report's `Option` fields that the JSON
+wrote as `null` are now left out when they have no value:
+`SignatureReport.timestamp`, `timestamp_verification`, `page_hashes` and
+`trust`, `TimestampReport.trust` and `RevocationReport.method`. A
+`timestamp_in_future` error's `details.fractional_seconds` is left out in the
+same way when the timestamp has no fraction. Read a missing member as `None`
+([reading convention 2](compatibility.md#reading-conventions) already says a
+missing member and `null` mean the same). The Rust types do not change, and
+`Deserialize` reads both the old and the new output. No verification result
+changes (LIB-T013).
+
 #### A CRL without nextUpdate is current, and the report says when one decided
 
 A correctly signed, in-scope CRL without nextUpdate was `invalid_crl` with

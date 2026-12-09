@@ -330,7 +330,7 @@ Success returns `format: "appx_authenticode"`. Every signature includes the exis
 `package_digest` with the algorithm and expected/computed component-bundle hex.
 Certificate names/RDNs, EKUs, key usage, validity, selected chain, timestamps, and
 supplied CRL artifacts retain their existing domain types and trust-mode fields.
-Image/script/extended digests and `rdp` are omitted; `page_hashes` is null.
+Image/script/extended digests and `rdp` are omitted; `page_hashes` is left out.
 
 The optional `appx` domain object contains:
 

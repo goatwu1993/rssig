@@ -265,12 +265,6 @@ which LIB-T022 omits. `details` values are
 
 | Field | Task |
 | --- | --- |
-| `RevocationReport.method` | LIB-T013 |
-| `TimestampReport.trust` | LIB-T013 |
-| `SignatureReport.timestamp` | LIB-T013 |
-| `SignatureReport.page_hashes` | LIB-T013 |
-| `SignatureReport.trust` | LIB-T013 |
-| `SignatureReport.timestamp_verification` | LIB-T013 |
 | `AppxIdentity.processor_architecture` | APPX-T004 |
 | `AppxBundlePackageReport.architecture` | APPX-T004 |
 | `CrlRetrievalFailure.url` | CRL-T029 |
@@ -321,7 +315,7 @@ the AppX catalog's, is orthogonal to them and has its own row. They describe a
 successful result (`ok: true`); a failed one has `ok: false` and an `error`,
 and its state is the command's mode, which a failure does not repeat. Each
 column is the output of one command on a committed fixture; `absent` means
-absent or `null` (reading convention 2), `present` means present and not `null`.
+the member is left out (never `null`), `present` means present and not `null`.
 `verification_performed` is written on every successful `parse` result only,
 `chain_trusted` and `revocation_checked` on every signature of a successful
 `verify` result, and `appx.code_integrity_catalog` only on an MSIX/AppX
@@ -381,9 +375,13 @@ pins `signature_verified: false` in trusted mode (`APPX-` claim `support`);
 `policy-005-integrity-only-reports-no-critical-tsa-eku-requirement` and
 `policy-005-the-default-reports-no-critical-tsa-eku-requirement` pin
 `require_critical_tsa_eku` `false` in integrity-only and trusted mode
-(POLICY-005), on `tsa-good.exe`.
-No case yet pins `trust` absent under integrity-only, `method` absent without
-revocation, `require_critical_tsa_eku` absent from `parse` or `false` without
+(POLICY-005), on `tsa-good.exe`;
+`cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust`
+pins `trust` absent under integrity-only, and
+`cli-absent-values-untimestamped-signature-without-revocation-method` pins
+`method` absent without revocation (`CLI-` claim `absent-values`), on
+`tsa-good.exe` and `good-pe64.exe`.
+No case yet pins `require_critical_tsa_eku` absent from `parse` or `false` without
 revocation, or the catalog in the other two modes; until POLICY-T006 adds
 them, only the check below does, for the reasons in this document. The fixtures are `good-pe64.exe` for parse-only and
 `good-appx-catalog.msix`, with `root.der` and `good.crl`, for the rest. Check:
@@ -423,7 +421,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 
 | Inconsistency | Tracked |
 | --- | --- |
-| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | [Serialized as null today](#serialized-as-null-today): LIB-T013, APPX-T004, INSPECT-T002, CRL-T029 |
+| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013; the rest in [Serialized as null today](#serialized-as-null-today): APPX-T004, INSPECT-T002, CRL-T029 |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |

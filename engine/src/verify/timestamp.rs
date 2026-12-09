@@ -12,6 +12,22 @@ use alloc::{format, vec};
 use alloc::{string::String, vec::Vec};
 use anyhow::{Context, Result, ensure};
 
+/// `timestamp_in_future`, with the timestamp's fraction only when it has one
+/// (LIB-T013: an absent value is left out, never `null`).
+fn timestamp_in_future(at: u64, fractional_seconds: Option<&str>, now: u64) -> VerificationError {
+    let error = VerificationError::new(
+        ErrorCode::TimestampInFuture,
+        Stage::Timestamp,
+        "timestamp is in the future",
+    )
+    .detail("signing_time", at);
+    let error = match fractional_seconds {
+        Some(fraction) => error.detail("fractional_seconds", fraction),
+        None => error,
+    };
+    error.detail("validation_time", now)
+}
+
 pub(crate) fn verify_timestamp(
     certificates: &[x509_cert::Certificate],
     signer: &cms::Signer<'_, '_>,
@@ -88,15 +104,9 @@ pub(crate) fn verify_timestamp(
             let fractional_seconds: Option<String> =
                 parsed.parsed_time.fractional_seconds().map(Into::into);
             if at > options.now || (at == options.now && fractional_seconds.is_some()) {
-                return Err(VerificationError::new(
-                    ErrorCode::TimestampInFuture,
-                    Stage::Timestamp,
-                    "timestamp is in the future",
-                )
-                .detail("signing_time", at)
-                .detail("fractional_seconds", &fractional_seconds)
-                .detail("validation_time", options.now)
-                .into());
+                return Err(
+                    timestamp_in_future(at, fractional_seconds.as_deref(), options.now).into(),
+                );
             }
             budget.signer()?;
             budget.crypto.charge(1)?;
@@ -162,15 +172,9 @@ pub(crate) fn verify_timestamp(
                 .context("countersignature lacks signingTime")?;
             let (at, fractional_seconds) = parse_time(time)?;
             if at > options.now || (at == options.now && fractional_seconds.is_some()) {
-                return Err(VerificationError::new(
-                    ErrorCode::TimestampInFuture,
-                    Stage::Timestamp,
-                    "timestamp is in the future",
-                )
-                .detail("signing_time", at)
-                .detail("fractional_seconds", &fractional_seconds)
-                .detail("validation_time", options.now)
-                .into());
+                return Err(
+                    timestamp_in_future(at, fractional_seconds.as_deref(), options.now).into(),
+                );
             }
             let trust_report = if let Some(trust) = options.trust {
                 Some(trust.verify(

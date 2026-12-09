@@ -657,11 +657,22 @@ fn every_report_vocabulary_enum_is_non_exhaustive_and_listed() {
 
 #[test]
 fn every_null_report_field_is_listed_with_an_open_task() {
+    // The classifier tells the two apart on a fixed source, and the real file
+    // yields an omitted field that no task will move back to `null`; a table
+    // row the scan misreads as omitted is reported below. Neither example
+    // depends on a field a later task moves (LIB-T013).
+    let sample = domain(
+        "#[derive(Serialize)] pub struct S { pub a: Option<u8>, \
+         #[serde(skip_serializing_if = \"Option::is_none\")] pub b: Option<u8> }",
+    );
+    assert!(
+        sample.null_fields.contains("S.a") && sample.omitted_fields.contains("S.b"),
+        "the scan tells omitted fields from null ones"
+    );
     let domain = engine_domain();
     assert!(
-        domain.omitted_fields.contains("VerificationBundle.appx")
-            && domain.null_fields.contains("SignatureReport.trust"),
-        "the scan tells omitted fields from null ones"
+        domain.omitted_fields.contains("SignatureReport.trust"),
+        "the scan reads the engine's domain types"
     );
     assert_eq!(
         null_field_problems(&domain, &read(DOCUMENT), &read("TODO.md")),
