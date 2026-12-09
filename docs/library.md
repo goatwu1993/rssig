@@ -839,6 +839,23 @@ keep a run-time failure path for every caller. The domain types keep the
 marker only as a fallback for a failure their derived serialization cannot
 produce today.
 
+#### `CrlSourceError::detail` and the `crl` detail record a serialization failure
+
+`CrlSourceError::detail(key, value)` wrote `null` for a value that did not
+serialize, and a rejected path's `crl` detail was left out when the CRL's
+report did not serialize. Both now record
+`{"serialization_error": "<serde_json's message>"}`, as a domain type's detail
+does (LIB-T025), so a consumer sees that a detail was lost, not that it was
+empty. `CrlSourceError::detail` still takes any `impl Serialize`; nothing
+changes for a value that serializes.
+
+Why the marker and not LIB-T023's `Into<Value>` bound (decided without
+asking, pre-1.0 item 2): the bound there removed a panic by type. This method
+never panicked, so the failure only needed to stop being silent, and a source
+may then keep passing any serializable value as a detail, with the failure
+visible in the report it produces rather than a type error it must work
+around.
+
 #### An input path that is not UTF-8 is named by `file_hex`
 
 This changes the CLI's JSON result only (CLI-T003). For an input path that is

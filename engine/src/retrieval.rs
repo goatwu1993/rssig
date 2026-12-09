@@ -210,11 +210,12 @@ impl CrlSourceError {
         self.url = Some(url.into());
         self
     }
+    /// Add a detail. A value that does not serialize is recorded as
+    /// `{"serialization_error": <serde_json's message>}`, never `null`
+    /// (LIB-T025).
     pub fn detail(mut self, key: impl Into<String>, value: impl serde::Serialize) -> Self {
-        self.details.insert(
-            key.into(),
-            serde_json::to_value(value).unwrap_or(serde_json::Value::Null),
-        );
+        self.details
+            .insert(key.into(), crate::domain::detail_value(&value));
         self
     }
     /// The verification error this failure is reported as. `details.url` is
@@ -1745,6 +1746,36 @@ mod tests {
             .add_roots(include_bytes!("../../tests/fixtures/root.der"))
             .unwrap();
         store
+    }
+    /// LIB-T025: a detail that does not serialize is recorded as the
+    /// `serialization_error` marker, as `VerificationError::detail` does, not
+    /// as `null`; one that does is unchanged.
+    #[test]
+    fn a_source_error_detail_that_does_not_serialize_is_recorded_as_a_marker() {
+        struct Fails;
+        impl serde::Serialize for Fails {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("refused"))
+            }
+        }
+        let error = CrlSourceError::new(CrlSourceErrorKind::Failed, "x")
+            .detail("bad", Fails)
+            .detail("good", 7u64);
+        assert_eq!(
+            error.details.get("bad"),
+            Some(&serde_json::json!({"serialization_error": "refused"}))
+        );
+        assert_eq!(error.details.get("good"), Some(&serde_json::json!(7)));
+        // A map with a non-string key is a real `serde_json` failure.
+        let keyed = std::collections::BTreeMap::from([((1, 2), 3)]);
+        let error = CrlSourceError::new(CrlSourceErrorKind::Failed, "x").detail("keyed", keyed);
+        assert!(
+            error.details["keyed"]
+                .get("serialization_error")
+                .is_some_and(|message| message.is_string()),
+            "{:?}",
+            error.details
+        );
     }
     #[test]
     fn retrieval_cannot_bypass_integrity_trust_or_explicit_revocation() {

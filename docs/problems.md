@@ -29,7 +29,11 @@ decides: the outermost typed error in the chain, the error itself or another
 error's source, unless it is a parser error whose own chain holds a typed
 error, which then decides in its place
 ([CLI candidate rule `typed-layer`](cli.md#candidate-rules)).
-`details` holds structured evidence such as expected/computed digests;
+`details` holds structured evidence such as expected/computed digests; a
+value that could not be serialized is `{"serialization_error": "<message>"}`,
+never `null` or left out (LIB-T023, LIB-T025), so a `details.crl` "left out
+when it cannot be reported" below is one with no report to give, not one whose
+report failed to serialize;
 `causes` holds causal diagnostics: the message of every context the error
 passed through, outermost first, then the causes an earlier conversion gave
 the typed error, or its own message when none did (a parser error's own

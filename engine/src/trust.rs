@@ -2725,11 +2725,22 @@ const CRL_INDEX: &str = "crl_index";
 /// Replace each CRL index in the error to be returned, and in the unusable
 /// CRL it reports, with that CRL's full report. With no report for the index
 /// (none at it, or one that does not report), `crl` is left out, never `null`
-/// (LIB-T012).
+/// (LIB-T012). A report that does not serialize is recorded as
+/// `{"serialization_error": <serde_json's message>}` (LIB-T025).
 fn report_crls(error: &mut VerificationError, crls: &[LoadedCrl]) {
+    report_crls_with(error, crls, |bytes| CrlReport::parse(bytes).ok());
+}
+
+/// [`report_crls`] with the reader of a CRL's report given, so a test can
+/// supply a report that does not serialize.
+fn report_crls_with<R: serde::Serialize>(
+    error: &mut VerificationError,
+    crls: &[LoadedCrl],
+    parse: impl Fn(&[u8]) -> Option<R>,
+) {
     let report = |index: &serde_json::Value| {
         let crl = crls.get(usize::try_from(index.as_u64()?).ok()?)?;
-        serde_json::to_value(CrlReport::parse(&crl.bytes).ok()?).ok()
+        Some(crate::domain::detail_value(&parse(&crl.bytes)?))
     };
     if let Some(index) = error.details.remove(CRL_INDEX)
         && let Some(report) = report(&index)
@@ -4471,6 +4482,31 @@ mod revocation_reporting {
         let nested = &error.details["unusable_crl"]["details"];
         assert!(nested.get(CRL_INDEX).is_none());
         assert!(nested["crl"]["der_hex"].is_string());
+    }
+
+    #[test]
+    fn a_crl_report_that_does_not_serialize_is_recorded_as_a_marker() {
+        // LIB-T025: a report whose serialization fails is no absent report:
+        // `crl` holds the `serialization_error` marker, here and in the
+        // unusable CRL's details, never nothing and never `null`.
+        struct Fails;
+        impl serde::Serialize for Fails {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("refused"))
+            }
+        }
+        let crls = [LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap()];
+        let inner = revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, 0);
+        let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+            .detail(CRL_INDEX, 0)
+            .detail("unusable_crl", inner);
+        report_crls_with(&mut error, &crls, |_| Some(Fails));
+        let marker = serde_json::json!({"serialization_error": "refused"});
+        assert!(!error.details.contains_key(CRL_INDEX));
+        assert_eq!(error.details.get("crl"), Some(&marker));
+        let nested = &error.details["unusable_crl"]["details"];
+        assert!(nested.get(CRL_INDEX).is_none(), "{nested}");
+        assert_eq!(nested.get("crl"), Some(&marker));
     }
 
     #[test]
