@@ -636,13 +636,13 @@ that.
   trust step is asked for anyExtendedKeyUsage
   (`harness::verify_chain_without_signer_usage`).
 - [ ] **TEST-T039** test: Fail the specification runner on a JSON `null` anywhere in a case's output.
-  LIB-T012, LIB-T013, LIB-T022 and INSPECT-T002 left absent values out, but the
+  LIB-T012, LIB-T013, LIB-T022, INSPECT-T002, RDP-T006, APPX-T004 and CRL-T029 left absent values out, but the
   compatibility state table sees only the report's members, not values inside
   an error's `details`, so a `null` there (as `fractional_seconds` was until
   LIB-T013) goes unseen. Check every case's actual output, error details
-  included, with a test that fails on a planted `null`. After APPX-T004 and
-  CRL-T029, the tasks of [Serialized as null today](docs/compatibility.md#serialized-as-null-today),
-  which still write `null`.
+  included, with a test that fails on a planted `null`. Ready: it waits on no
+  task, since [Serialized as null today](docs/compatibility.md#serialized-as-null-today)
+  is empty.
 - [ ] **TEST-T040** test: Flag a bare positional argument the CLI reads as an input outside the fixture directory.
   `Case::files_read` flags a plain argument only when it holds a path
   separator, so `["verify", ".", …]` or `["verify", "src", …]` reads a
@@ -973,12 +973,6 @@ that.
   and to cite. Move it to its own document with one rule per line and its
   pinning cases, and link it from the README and from `AGENTS.md`'s current
   boundaries, which describe CRL handling only in general terms.
-
-### CRL
-
-- [ ] **CRL-T029** fix: Serialize absent retrieval URLs one way.
-  Omit `CrlRetrievalFailure.url` when absent, as `CrlRetrievalArtifact.url` is
-  (DOC-T006, [absent versus null](docs/compatibility.md#absent-versus-null)); an output change with cases.
 
 ### BUILD
 

@@ -77,6 +77,10 @@ tracking"); a release renames that section to its version.
   error, as for an input refused as not a regular file (such as a directory,
   a FIFO or a device), instead of writing `null` (LIB-T022). What is
   accepted or rejected is unchanged.
+- A `crl_retrieval.failures` entry leaves out `url` when it names no point
+  (a failure or rejected body about no point, or about a URL outside the
+  request) instead of writing `null`, as an artifact's `url` already is
+  (CRL-T029). What is accepted or rejected is unchanged.
 - A `parse` report leaves out a value it does not have instead of writing
   `null` (INSPECT-T002): a CMS's `content_der` (detached), an algorithm's
   `parameters_der`, a certificate choice's `certificate` (an opaque

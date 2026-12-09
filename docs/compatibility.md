@@ -256,14 +256,14 @@ each in its own PR, without breaking a reader.
 
 ### Serialized as null today
 
-These `Option` fields still serialize as `null`. Each moves to absent in the
-task named, which changes output and so is its own PR with cases; none moves
-in DOC-T006. `details` values are
+No `Option` field serializes as `null` any more: the last ones moved to absent
+in APPX-T004 and CRL-T029. A field that would write `null` is listed here with
+the open task that moves it, which changes output and so is its own PR with
+cases. `details` values are
 `serde_json::Value`, which the check below cannot see; review keeps them.
 
 | Field | Task |
 | --- | --- |
-| `CrlRetrievalFailure.url` | CRL-T029 |
 
 Check: `every_null_report_field_is_listed_with_an_open_task` in
 `tests/repository/compatibility.rs` reads `engine/src/domain.rs` and fails
@@ -428,7 +428,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 
 | Inconsistency | Tracked |
 | --- | --- |
-| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002, AppX architectures in APPX-T004; the rest in [Serialized as null today](#serialized-as-null-today): CRL-T029 |
+| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null` until CRL-T029) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002, AppX architectures in APPX-T004, a retrieval failure's `url` in CRL-T029; none is left in [Serialized as null today](#serialized-as-null-today) |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |

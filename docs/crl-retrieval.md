@@ -219,7 +219,7 @@ timeout as `abort`.
 No evidence never accepts anything: the next verification still requires
 evidence for every selected certificate. Each such point is listed in
 `crl_retrieval.failures` with the certificate's SHA-256, the URL when there is
-one, and the error's code, stage, message, details and causes. A URL is
+one (the `url` member is left out otherwise, never `null`, as an artifact's is), and the error's code, stage, message, details and causes. A URL is
 offered for each certificate that lists it, and what the source answered for
 that certificate is recorded under it (CRL-051): the built-in source fetches
 it once per verification and returns the same body or failure for each. An unsupported point is skipped on its own, so a plain URI
@@ -441,7 +441,9 @@ withheld spelling of the body's own point is no redirect and is recorded as
 `url`. An artifact
 without a `url` is a body naming no URL (an answer by certificate when it
 loaded a CRL of the issuer, CRL-034) or one naming a URL outside the request
-(CRL-055); neither carries a `final_url`.
+(CRL-055); neither carries a `final_url`. A failure's `url` is left out in the
+same cases (an entry about no point, or about a URL outside the request), and
+is never written as `null` (CRL-T029).
 The list can be empty when supplied artifacts cover every selected issuer.
 These are retrieval provenance fields, not individual CRL verification verdicts.
 Existing CRL reports retain `role: "supplied"`; full chain revocation remains
