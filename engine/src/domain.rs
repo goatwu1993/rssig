@@ -963,6 +963,8 @@ pub struct ParseReport {
 pub struct ParsedCmsReport {
     pub version_der: String,
     pub content_type: String,
+    /// Left out for a detached CMS (no encapsulated content).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_der: Option<String>,
     pub digest_algorithms: Vec<ParsedAlgorithmReport>,
     pub certificate_choices: Vec<ParsedCertificateChoice>,
@@ -978,6 +980,7 @@ pub struct ParsedCmsReport {
 pub struct ParsedAlgorithmReport {
     pub oid: String,
     pub der: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters_der: Option<String>,
 }
 
@@ -985,7 +988,9 @@ pub struct ParsedAlgorithmReport {
 pub struct ParsedCertificateChoice {
     pub tag: u8,
     pub der: String,
-    /// Decoded metadata for X.509 choices; opaque alternatives remain raw DER.
+    /// Decoded metadata for X.509 choices; left out for opaque alternatives,
+    /// which remain raw DER.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub certificate: Option<CertificateReport>,
 }
 
@@ -1059,6 +1064,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ParsedCmsInspection {
     pub signers: Vec<ParsedSignerInspection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tst_info: Option<ParsedTstInfo>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1070,14 +1076,18 @@ pub struct ParsedSignerInspection {
 pub struct ParsedChildInspection {
     pub kind: String,
     pub value_der: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cms: Option<Box<ParsedCmsReport>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub countersigner: Option<ParsedSignerInspection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parsed_time: Option<ParsedTimeReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ParsedTimeReport {
     pub der: String,
     pub unix_seconds: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fractional_seconds: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

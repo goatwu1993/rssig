@@ -636,12 +636,12 @@ that.
   trust step is asked for anyExtendedKeyUsage
   (`harness::verify_chain_without_signer_usage`).
 - [ ] **TEST-T039** test: Fail the specification runner on a JSON `null` anywhere in a case's output.
-  LIB-T012, LIB-T013 and LIB-T022 left absent values out, but the
+  LIB-T012, LIB-T013, LIB-T022 and INSPECT-T002 left absent values out, but the
   compatibility state table sees only the report's members, not values inside
   an error's `details`, so a `null` there (as `fractional_seconds` was until
   LIB-T013) goes unseen. Check every case's actual output, error details
-  included, with a test that fails on a planted `null`. After the
-  tasks of [Serialized as null today](docs/compatibility.md#serialized-as-null-today),
+  included, with a test that fails on a planted `null`. After APPX-T004 and
+  CRL-T029, the tasks of [Serialized as null today](docs/compatibility.md#serialized-as-null-today),
   which still write `null`.
 - [ ] **TEST-T040** test: Flag a bare positional argument the CLI reads as an input outside the fixture directory.
   `Case::files_read` flags a plain argument only when it holds a path
@@ -1014,9 +1014,6 @@ that.
 
 ### INSPECT
 
-- [ ] **INSPECT-T002** fix: Omit absent parse-report values instead of writing `null`.
-  The `INSPECT-T002` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)), and the parse command's
-  "Absent values are `null`" in `docs/library.md`. From DOC-T006.
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`parse-pe-catalog`,
