@@ -979,11 +979,165 @@ pub struct RdpSetting {
     pub value_type: RdpValueType,
     pub value: String,
 }
+/// One name an RDP file's `signscope` lists (`RdpCoverage::signscope`,
+/// LIB-T027). rssig rejects a name outside this list
+/// (`unsupported_rdp_scope`), so a report holds these alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum RdpSignScope {
+    #[serde(rename = "Full Address")]
+    FullAddress,
+    #[serde(rename = "Alternate Full Address")]
+    AlternateFullAddress,
+    #[serde(rename = "PCB")]
+    Pcb,
+    #[serde(rename = "Use Redirection Server Name")]
+    UseRedirectionServerName,
+    #[serde(rename = "Server Port")]
+    ServerPort,
+    #[serde(rename = "Negotiate Security Layer")]
+    NegotiateSecurityLayer,
+    #[serde(rename = "EnableCredSspSupport")]
+    EnableCredSspSupport,
+    #[serde(rename = "DisableConnectionSharing")]
+    DisableConnectionSharing,
+    #[serde(rename = "AutoReconnection Enabled")]
+    AutoReconnectionEnabled,
+    #[serde(rename = "GatewayHostname")]
+    GatewayHostname,
+    #[serde(rename = "GatewayUsageMethod")]
+    GatewayUsageMethod,
+    #[serde(rename = "GatewayProfileUsageMethod")]
+    GatewayProfileUsageMethod,
+    #[serde(rename = "GatewayCredentialsSource")]
+    GatewayCredentialsSource,
+    #[serde(rename = "Support URL")]
+    SupportUrl,
+    #[serde(rename = "PromptCredentialOnce")]
+    PromptCredentialOnce,
+    #[serde(rename = "Require pre-authentication")]
+    RequirePreAuthentication,
+    #[serde(rename = "Pre-authentication server address")]
+    PreAuthenticationServerAddress,
+    #[serde(rename = "Alternate Shell")]
+    AlternateShell,
+    #[serde(rename = "Shell Working Directory")]
+    ShellWorkingDirectory,
+    #[serde(rename = "RemoteApplicationProgram")]
+    RemoteApplicationProgram,
+    #[serde(rename = "RemoteApplicationExpandWorkingdir")]
+    RemoteApplicationExpandWorkingdir,
+    #[serde(rename = "RemoteApplicationMode")]
+    RemoteApplicationMode,
+    #[serde(rename = "RemoteApplicationGuid")]
+    RemoteApplicationGuid,
+    #[serde(rename = "RemoteApplicationName")]
+    RemoteApplicationName,
+    #[serde(rename = "RemoteApplicationIcon")]
+    RemoteApplicationIcon,
+    #[serde(rename = "RemoteApplicationFile")]
+    RemoteApplicationFile,
+    #[serde(rename = "RemoteApplicationFileExtensions")]
+    RemoteApplicationFileExtensions,
+    #[serde(rename = "RemoteApplicationCmdLine")]
+    RemoteApplicationCmdLine,
+    #[serde(rename = "RemoteApplicationExpandCmdLine")]
+    RemoteApplicationExpandCmdLine,
+    #[serde(rename = "Prompt For Credentials")]
+    PromptForCredentials,
+    #[serde(rename = "Authentication Level")]
+    AuthenticationLevel,
+    #[serde(rename = "AudioMode")]
+    AudioMode,
+    #[serde(rename = "RedirectDrives")]
+    RedirectDrives,
+    #[serde(rename = "RedirectPrinters")]
+    RedirectPrinters,
+    #[serde(rename = "RedirectCOMPorts")]
+    RedirectComPorts,
+    #[serde(rename = "RedirectSmartCards")]
+    RedirectSmartCards,
+    #[serde(rename = "RedirectPOSDevices")]
+    RedirectPosDevices,
+    #[serde(rename = "RedirectClipboard")]
+    RedirectClipboard,
+    #[serde(rename = "DevicesToRedirect")]
+    DevicesToRedirect,
+    #[serde(rename = "DrivesToRedirect")]
+    DrivesToRedirect,
+    #[serde(rename = "LoadBalanceInfo")]
+    LoadBalanceInfo,
+    #[serde(rename = "RedirectDirectX")]
+    RedirectDirectX,
+    #[serde(rename = "RDGIsKDCProxy")]
+    RdgIsKdcProxy,
+    #[serde(rename = "KDCProxyName")]
+    KdcProxyName,
+    #[serde(rename = "EventLogUploadAddress")]
+    EventLogUploadAddress,
+}
+impl RdpSignScope {
+    /// The name the JSON result writes, as `signscope` spells it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::FullAddress => "Full Address",
+            Self::AlternateFullAddress => "Alternate Full Address",
+            Self::Pcb => "PCB",
+            Self::UseRedirectionServerName => "Use Redirection Server Name",
+            Self::ServerPort => "Server Port",
+            Self::NegotiateSecurityLayer => "Negotiate Security Layer",
+            Self::EnableCredSspSupport => "EnableCredSspSupport",
+            Self::DisableConnectionSharing => "DisableConnectionSharing",
+            Self::AutoReconnectionEnabled => "AutoReconnection Enabled",
+            Self::GatewayHostname => "GatewayHostname",
+            Self::GatewayUsageMethod => "GatewayUsageMethod",
+            Self::GatewayProfileUsageMethod => "GatewayProfileUsageMethod",
+            Self::GatewayCredentialsSource => "GatewayCredentialsSource",
+            Self::SupportUrl => "Support URL",
+            Self::PromptCredentialOnce => "PromptCredentialOnce",
+            Self::RequirePreAuthentication => "Require pre-authentication",
+            Self::PreAuthenticationServerAddress => "Pre-authentication server address",
+            Self::AlternateShell => "Alternate Shell",
+            Self::ShellWorkingDirectory => "Shell Working Directory",
+            Self::RemoteApplicationProgram => "RemoteApplicationProgram",
+            Self::RemoteApplicationExpandWorkingdir => "RemoteApplicationExpandWorkingdir",
+            Self::RemoteApplicationMode => "RemoteApplicationMode",
+            Self::RemoteApplicationGuid => "RemoteApplicationGuid",
+            Self::RemoteApplicationName => "RemoteApplicationName",
+            Self::RemoteApplicationIcon => "RemoteApplicationIcon",
+            Self::RemoteApplicationFile => "RemoteApplicationFile",
+            Self::RemoteApplicationFileExtensions => "RemoteApplicationFileExtensions",
+            Self::RemoteApplicationCmdLine => "RemoteApplicationCmdLine",
+            Self::RemoteApplicationExpandCmdLine => "RemoteApplicationExpandCmdLine",
+            Self::PromptForCredentials => "Prompt For Credentials",
+            Self::AuthenticationLevel => "Authentication Level",
+            Self::AudioMode => "AudioMode",
+            Self::RedirectDrives => "RedirectDrives",
+            Self::RedirectPrinters => "RedirectPrinters",
+            Self::RedirectComPorts => "RedirectCOMPorts",
+            Self::RedirectSmartCards => "RedirectSmartCards",
+            Self::RedirectPosDevices => "RedirectPOSDevices",
+            Self::RedirectClipboard => "RedirectClipboard",
+            Self::DevicesToRedirect => "DevicesToRedirect",
+            Self::DrivesToRedirect => "DrivesToRedirect",
+            Self::LoadBalanceInfo => "LoadBalanceInfo",
+            Self::RedirectDirectX => "RedirectDirectX",
+            Self::RdgIsKdcProxy => "RDGIsKDCProxy",
+            Self::KdcProxyName => "KDCProxyName",
+            Self::EventLogUploadAddress => "EventLogUploadAddress",
+        }
+    }
+}
+impl fmt::Display for RdpSignScope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RdpCoverage {
     pub full_file_signed: bool,
-    pub signscope: Vec<String>,
+    pub signscope: Vec<RdpSignScope>,
     pub signed_settings: Vec<RdpSetting>,
     pub unsigned_settings: Vec<RdpSetting>,
     pub canonical_sha256: String,
@@ -1003,7 +1157,7 @@ pub struct AppxIdentity {
     pub publisher: String,
     pub version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub processor_architecture: Option<String>,
+    pub processor_architecture: Option<AppxArchitecture>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_id: Option<String>,
 }
@@ -1064,6 +1218,41 @@ pub struct AppxCatalogReport {
     pub sha256: String,
     pub signature_verified: bool,
 }
+/// A package's `ProcessorArchitecture` or a bundle entry's `Architecture`
+/// (`AppxIdentity::processor_architecture`,
+/// `AppxBundlePackageReport::architecture`, LIB-T027). Microsoft's schema also
+/// lists `x86a64`, which rssig rejects, so no report carries it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum AppxArchitecture {
+    #[serde(rename = "neutral")]
+    Neutral,
+    #[serde(rename = "x86")]
+    X86,
+    #[serde(rename = "x64")]
+    X64,
+    #[serde(rename = "arm")]
+    Arm,
+    #[serde(rename = "arm64")]
+    Arm64,
+}
+impl AppxArchitecture {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Neutral => "neutral",
+            Self::X86 => "x86",
+            Self::X64 => "x64",
+            Self::Arm => "arm",
+            Self::Arm64 => "arm64",
+        }
+    }
+}
+impl fmt::Display for AppxArchitecture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 /// A bundle package's `Type` (`AppxBundlePackageReport::package_type`, LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -1093,7 +1282,7 @@ pub struct AppxBundlePackageReport {
     pub file_name: String,
     pub package_type: AppxPackageType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub architecture: Option<String>,
+    pub architecture: Option<AppxArchitecture>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_id: Option<String>,
     pub version: String,

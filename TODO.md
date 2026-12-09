@@ -976,8 +976,6 @@ that.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
 - [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
-- [ ] **LIB-T027** refactor: Type the AppX architectures and the RDP signscope as enums.
-  `appx.identity.processor_architecture` and `appx.bundle_packages[].architecture` (`neutral`, `x86`, `x64`, `arm`, `arm64`, checked in `engine/src/parse/appx.rs`) and `rdp.signscope` (the parser's `SCOPES`) are closed sets still written from `String`s; same JSON, as in LIB-T016. Found in LIB-T016's review.
 
 ### INSPECT
 

@@ -199,6 +199,8 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `InspectionChildKind` | `inspection.signers[].children[].kind` |
 | `AppxPackageType` | `appx.bundle_packages[].package_type` |
 | `AppxComponent` | `appx.components[].component` |
+| `AppxArchitecture` | `appx.identity.processor_architecture`, `appx.bundle_packages[].architecture` |
+| `RdpSignScope` | `rdp.signscope` |
 | `KeyUsageName` | `key_usage.usages` |
 | `NameAttributeName` | `rdns[][].name`, absent for an attribute rssig has no short name for |
 | `OidName` | the `name` of an `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name`, `public_key_algorithm.name`, `trust.required_eku.name`), absent for an OID rssig has no name for |
@@ -215,9 +217,37 @@ These members stay plain strings, each with its reason:
   own facts (`BTreeMap<String, Value>`), so there is no struct field to type;
   each code's values are listed in [problems.md](problems.md).
 - `InformationReport.command` has no producer and LIB-T017 retires the type.
-- A closed set outside the list above, `appx.identity.processor_architecture`,
-  `appx.bundle_packages[].architecture` and `rdp.signscope`, is still a
-  plain string; LIB-T027 types them.
+
+`AppxArchitecture` is rssig's supported subset of a list Microsoft fixes, and
+Microsoft documents no list for `RdpSignScope`; in both a report holds only
+what the parser accepts, because it rejects the rest (`architecture_tests` in
+`engine/src/parse/appx.rs` pin the AppX rejections):
+
+- `AppxArchitecture`: "Identity (Windows UWP applications)",
+  https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-identity
+  (updated 2026-06-17, read 2026-12-09), says `ProcessorArchitecture` "is an
+  optional string that can have one of the following values: "x86", "x64",
+  "arm", "arm64", "x86a64", or "neutral"", a fixed list. "Package (Bundle
+  schema, child of Packages)",
+  https://learn.microsoft.com/en-us/uwp/schemas/bundlemanifestschema/element-package
+  (updated 2023-03-21, read 2026-12-09), gives `Architecture` as `"x86" | "x64"
+  | "arm" | "neutral"`, default `neutral`, and lists no `arm64`. rssig reads
+  the five values of the enum for both, so a package that names `x86a64` is
+  rejected (`invalid_appx`, "unsupported package architecture") and no report
+  carries it; accepting it is a separate, ask-first change. The two departures
+  from the pages are deliberate: `arm64` is read for a bundle entry because a
+  bundle entry must equal its child package's Identity, whose page lists it
+  (the bundle page's list has no `arm64`), and `x86a64` is
+  refused because rssig has no fixture or reference showing how a bundle or
+  signer treats it, so it fails closed.
+- `RdpSignScope`: Microsoft documents no list of the names `signscope` may
+  hold ("rdpsign",
+  https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/rdpsign,
+  updated 2026-02-16, read 2026-12-09, does not name them). The set is the
+  parser's pinned display-name mapping (`parse::RdpScope`, nfedera's signer,
+  [rdp.md](rdp.md)); a name outside it is `unsupported_rdp_scope`, so the
+  enum lists every name a report can hold, and a name rssig learns to support
+  is a new variant.
 
 `details.failure` and `details.structure` of a path or CRL error are snake-case
 names, `details.signature_algorithm` and `details.public_key_algorithm` are
@@ -246,6 +276,8 @@ not here or this row lists one it does not write.
 | `InspectionChildKind` | `nested`, `rfc3161`, `pkcs9_countersignature` |
 | `AppxPackageType` | `application`, `resource` |
 | `AppxComponent` | `AXPC`, `AXCD`, `AXCT`, `AXBM`, `AXCI` |
+| `AppxArchitecture` | `neutral`, `x86`, `x64`, `arm`, `arm64` |
+| `RdpSignScope` | `Full Address`, `Alternate Full Address`, `PCB`, `Use Redirection Server Name`, `Server Port`, `Negotiate Security Layer`, `EnableCredSspSupport`, `DisableConnectionSharing`, `AutoReconnection Enabled`, `GatewayHostname`, `GatewayUsageMethod`, `GatewayProfileUsageMethod`, `GatewayCredentialsSource`, `Support URL`, `PromptCredentialOnce`, `Require pre-authentication`, `Pre-authentication server address`, `Alternate Shell`, `Shell Working Directory`, `RemoteApplicationProgram`, `RemoteApplicationExpandWorkingdir`, `RemoteApplicationMode`, `RemoteApplicationGuid`, `RemoteApplicationName`, `RemoteApplicationIcon`, `RemoteApplicationFile`, `RemoteApplicationFileExtensions`, `RemoteApplicationCmdLine`, `RemoteApplicationExpandCmdLine`, `Prompt For Credentials`, `Authentication Level`, `AudioMode`, `RedirectDrives`, `RedirectPrinters`, `RedirectCOMPorts`, `RedirectSmartCards`, `RedirectPOSDevices`, `RedirectClipboard`, `DevicesToRedirect`, `DrivesToRedirect`, `LoadBalanceInfo`, `RedirectDirectX`, `RDGIsKDCProxy`, `KDCProxyName`, `EventLogUploadAddress` |
 | `KeyUsageName` | `digital_signature`, `content_commitment`, `key_encipherment`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, `decipher_only` |
 | `NameAttributeName` | `CN`, `O`, `OU`, `C`, `L`, `ST`, `emailAddress` |
 | `OidName` | `server_auth`, `client_auth`, `code_signing`, `time_stamping`, `any_extended_key_usage`, `rsa_encryption`, `sha256_with_rsa`, `sha384_with_rsa`, `sha512_with_rsa`, `ec_public_key`, `ecdsa_sha256`, `ecdsa_sha384` |

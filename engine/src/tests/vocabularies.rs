@@ -83,6 +83,8 @@ vocabularies! {
     (timestamp_kind, TimestampKind: Rfc3161, Pkcs9Countersignature),
     (inspection_child_kind, InspectionChildKind: Nested, Rfc3161, Pkcs9Countersignature),
     (appx_package_type, AppxPackageType: Application, Resource),
+    (appx_architecture, AppxArchitecture: Neutral, X86, X64, Arm, Arm64),
+    (rdp_sign_scope, RdpSignScope: FullAddress, AlternateFullAddress, Pcb, UseRedirectionServerName, ServerPort, NegotiateSecurityLayer, EnableCredSspSupport, DisableConnectionSharing, AutoReconnectionEnabled, GatewayHostname, GatewayUsageMethod, GatewayProfileUsageMethod, GatewayCredentialsSource, SupportUrl, PromptCredentialOnce, RequirePreAuthentication, PreAuthenticationServerAddress, AlternateShell, ShellWorkingDirectory, RemoteApplicationProgram, RemoteApplicationExpandWorkingdir, RemoteApplicationMode, RemoteApplicationGuid, RemoteApplicationName, RemoteApplicationIcon, RemoteApplicationFile, RemoteApplicationFileExtensions, RemoteApplicationCmdLine, RemoteApplicationExpandCmdLine, PromptForCredentials, AuthenticationLevel, AudioMode, RedirectDrives, RedirectPrinters, RedirectComPorts, RedirectSmartCards, RedirectPosDevices, RedirectClipboard, DevicesToRedirect, DrivesToRedirect, LoadBalanceInfo, RedirectDirectX, RdgIsKdcProxy, KdcProxyName, EventLogUploadAddress),
     (appx_component, AppxComponent: Axpc, Axcd, Axct, Axbm, Axci),
     (key_usage_name, KeyUsageName:
     DigitalSignature, ContentCommitment, KeyEncipherment, DataEncipherment,
@@ -130,4 +132,44 @@ fn every_enum_from_command_name_on_has_a_values_row_and_a_test() {
     tested.sort();
     assert_eq!(listed, values, "the first table and the values table");
     assert_eq!(values, tested, "the values table and vocabularies!");
+}
+
+/// LIB-T027: the parser's own enums, which the report types are mapped from,
+/// name the same strings, and the parser reads no other string. The report
+/// enums are closed because the parser rejects the rest, so this fails if a
+/// parser value stops being mapped or a rejected one is accepted.
+#[test]
+fn the_parser_enums_and_the_report_enums_name_the_same_strings() {
+    use crate::parse::{AppxArchitecture as P, RdpScope};
+    let parsed: Vec<&str> = [P::Neutral, P::X86, P::X64, P::Arm, P::Arm64]
+        .iter()
+        .map(|a| crate::appx::architecture(*a).as_str())
+        .collect();
+    assert_eq!(parsed, documented("AppxArchitecture"));
+    for name in &parsed {
+        assert_eq!(P::from_manifest(name).unwrap().as_str(), *name);
+    }
+    // Microsoft's schema lists `x86a64`; rssig does not support it.
+    for other in ["x86a64", "X64", "", "any", "ia64", " x64"] {
+        assert!(P::from_manifest(other).is_none(), "{other:?}");
+    }
+
+    let scopes: Vec<&str> = RdpScope::ALL
+        .iter()
+        .map(|s| crate::rdp::sign_scope(*s).as_str())
+        .collect();
+    assert_eq!(scopes, documented("RdpSignScope"));
+    for scope in RdpScope::ALL {
+        assert_eq!(scope.name(), crate::rdp::sign_scope(*scope).as_str());
+        assert_eq!(RdpScope::from_name(scope.name()), Some(*scope));
+    }
+    for other in [
+        "full address",
+        "FULL ADDRESS",
+        "",
+        "Full Address ",
+        "desktopwidth",
+    ] {
+        assert!(RdpScope::from_name(other).is_none(), "{other:?}");
+    }
 }

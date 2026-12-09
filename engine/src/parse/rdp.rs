@@ -25,7 +25,7 @@ pub struct Rdp<'a> {
     text: String,
     signature: Vec<u8>,
     canonical: Vec<u8>,
-    signscope: Vec<String>,
+    signscope: Vec<RdpScope>,
     signed_settings: Vec<RdpSetting>,
     unsigned_settings: Vec<RdpSetting>,
 }
@@ -153,7 +153,7 @@ impl<'a> Rdp<'a> {
         let mut canonical = String::new();
         for name in scope.split(',') {
             ensure!(used.insert(name.to_owned()), "duplicate RDP scope entry");
-            let (_, key, kind) = SCOPES.iter().find(|(n, _, _)| *n == name).ok_or_else(|| {
+            let scope_name = RdpScope::from_name(name).ok_or_else(|| {
                 Error::new(
                     ErrorKind::UnsupportedRdpScope,
                     UnsupportedScope {
@@ -162,9 +162,10 @@ impl<'a> Rdp<'a> {
                     .into(),
                 )
             })?;
+            let (key, kind) = (scope_name.setting_key(), scope_name.value_kind());
             let (setting, line) = settings
                 .iter()
-                .find(|(s, _)| s.name == *key)
+                .find(|(s, _)| s.name == key)
                 .with_context(|| format!("missing RDP scoped setting: {name}"))?;
             let actual = match setting.value_type {
                 RdpValueType::String => "s",
@@ -172,10 +173,10 @@ impl<'a> Rdp<'a> {
                 RdpValueType::Binary => "b",
             };
             ensure!(
-                actual == *kind,
+                actual == kind,
                 "RDP scoped setting has incorrect type: {name}"
             );
-            names.push(name.to_owned());
+            names.push(scope_name);
             signed_settings.push(setting.clone());
             canonical.push_str(line);
             canonical.push_str("\r\n");
@@ -239,7 +240,7 @@ impl<'a> Rdp<'a> {
         &self.canonical
     }
     /// Scope membership is an unauthenticated assertion until verification succeeds.
-    pub fn signscope(&self) -> &[String] {
+    pub fn signscope(&self) -> &[RdpScope] {
         &self.signscope
     }
     pub fn signed_settings(&self) -> &[RdpSetting] {
@@ -249,79 +250,259 @@ impl<'a> Rdp<'a> {
         &self.unsigned_settings
     }
 }
-// Display-name -> setting key/type, pinned to the independent nfedera signer.
-const SCOPES: &[(&str, &str, &str)] = &[
-    ("Full Address", "full address", "s"),
-    ("Alternate Full Address", "alternate full address", "s"),
-    ("PCB", "pcb", "s"),
-    (
-        "Use Redirection Server Name",
-        "use redirection server name",
-        "i",
-    ),
-    ("Server Port", "server port", "i"),
-    ("Negotiate Security Layer", "negotiate security layer", "i"),
-    ("EnableCredSspSupport", "enablecredsspsupport", "i"),
-    ("DisableConnectionSharing", "disableconnectionsharing", "i"),
-    ("AutoReconnection Enabled", "autoreconnection enabled", "i"),
-    ("GatewayHostname", "gatewayhostname", "s"),
-    ("GatewayUsageMethod", "gatewayusagemethod", "i"),
-    (
-        "GatewayProfileUsageMethod",
-        "gatewayprofileusagemethod",
-        "i",
-    ),
-    ("GatewayCredentialsSource", "gatewaycredentialssource", "i"),
-    ("Support URL", "support url", "s"),
-    ("PromptCredentialOnce", "promptcredentialonce", "i"),
-    (
-        "Require pre-authentication",
-        "require pre-authentication",
-        "i",
-    ),
-    (
-        "Pre-authentication server address",
-        "pre-authentication server address",
-        "s",
-    ),
-    ("Alternate Shell", "alternate shell", "s"),
-    ("Shell Working Directory", "shell working directory", "s"),
-    ("RemoteApplicationProgram", "remoteapplicationprogram", "s"),
-    (
-        "RemoteApplicationExpandWorkingdir",
-        "remoteapplicationexpandworkingdir",
-        "s",
-    ),
-    ("RemoteApplicationMode", "remoteapplicationmode", "i"),
-    ("RemoteApplicationGuid", "remoteapplicationguid", "s"),
-    ("RemoteApplicationName", "remoteapplicationname", "s"),
-    ("RemoteApplicationIcon", "remoteapplicationicon", "s"),
-    ("RemoteApplicationFile", "remoteapplicationfile", "s"),
-    (
-        "RemoteApplicationFileExtensions",
-        "remoteapplicationfileextensions",
-        "s",
-    ),
-    ("RemoteApplicationCmdLine", "remoteapplicationcmdline", "s"),
-    (
-        "RemoteApplicationExpandCmdLine",
-        "remoteapplicationexpandcmdline",
-        "s",
-    ),
-    ("Prompt For Credentials", "prompt for credentials", "i"),
-    ("Authentication Level", "authentication level", "i"),
-    ("AudioMode", "audiomode", "i"),
-    ("RedirectDrives", "redirectdrives", "i"),
-    ("RedirectPrinters", "redirectprinters", "i"),
-    ("RedirectCOMPorts", "redirectcomports", "i"),
-    ("RedirectSmartCards", "redirectsmartcards", "i"),
-    ("RedirectPOSDevices", "redirectposdevices", "i"),
-    ("RedirectClipboard", "redirectclipboard", "i"),
-    ("DevicesToRedirect", "devicestoredirect", "s"),
-    ("DrivesToRedirect", "drivestoredirect", "s"),
-    ("LoadBalanceInfo", "loadbalanceinfo", "s"),
-    ("RedirectDirectX", "redirectdirectx", "i"),
-    ("RDGIsKDCProxy", "rdgiskdcproxy", "i"),
-    ("KDCProxyName", "kdcproxyname", "s"),
-    ("EventLogUploadAddress", "eventloguploadaddress", "s"),
-];
+/// One name `signscope` may list (LIB-T027): the display name a scope line
+/// writes, the setting it covers and that setting's type letter, pinned to the
+/// independent nfedera signer. A name outside this list is
+/// `ErrorKind::UnsupportedRdpScope`, so a parsed scope holds these alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RdpScope {
+    FullAddress,
+    AlternateFullAddress,
+    Pcb,
+    UseRedirectionServerName,
+    ServerPort,
+    NegotiateSecurityLayer,
+    EnableCredSspSupport,
+    DisableConnectionSharing,
+    AutoReconnectionEnabled,
+    GatewayHostname,
+    GatewayUsageMethod,
+    GatewayProfileUsageMethod,
+    GatewayCredentialsSource,
+    SupportUrl,
+    PromptCredentialOnce,
+    RequirePreAuthentication,
+    PreAuthenticationServerAddress,
+    AlternateShell,
+    ShellWorkingDirectory,
+    RemoteApplicationProgram,
+    RemoteApplicationExpandWorkingdir,
+    RemoteApplicationMode,
+    RemoteApplicationGuid,
+    RemoteApplicationName,
+    RemoteApplicationIcon,
+    RemoteApplicationFile,
+    RemoteApplicationFileExtensions,
+    RemoteApplicationCmdLine,
+    RemoteApplicationExpandCmdLine,
+    PromptForCredentials,
+    AuthenticationLevel,
+    AudioMode,
+    RedirectDrives,
+    RedirectPrinters,
+    RedirectComPorts,
+    RedirectSmartCards,
+    RedirectPosDevices,
+    RedirectClipboard,
+    DevicesToRedirect,
+    DrivesToRedirect,
+    LoadBalanceInfo,
+    RedirectDirectX,
+    RdgIsKdcProxy,
+    KdcProxyName,
+    EventLogUploadAddress,
+}
+impl RdpScope {
+    /// Every scope, in the order of the signer's list.
+    pub const ALL: &'static [Self] = &[
+        Self::FullAddress,
+        Self::AlternateFullAddress,
+        Self::Pcb,
+        Self::UseRedirectionServerName,
+        Self::ServerPort,
+        Self::NegotiateSecurityLayer,
+        Self::EnableCredSspSupport,
+        Self::DisableConnectionSharing,
+        Self::AutoReconnectionEnabled,
+        Self::GatewayHostname,
+        Self::GatewayUsageMethod,
+        Self::GatewayProfileUsageMethod,
+        Self::GatewayCredentialsSource,
+        Self::SupportUrl,
+        Self::PromptCredentialOnce,
+        Self::RequirePreAuthentication,
+        Self::PreAuthenticationServerAddress,
+        Self::AlternateShell,
+        Self::ShellWorkingDirectory,
+        Self::RemoteApplicationProgram,
+        Self::RemoteApplicationExpandWorkingdir,
+        Self::RemoteApplicationMode,
+        Self::RemoteApplicationGuid,
+        Self::RemoteApplicationName,
+        Self::RemoteApplicationIcon,
+        Self::RemoteApplicationFile,
+        Self::RemoteApplicationFileExtensions,
+        Self::RemoteApplicationCmdLine,
+        Self::RemoteApplicationExpandCmdLine,
+        Self::PromptForCredentials,
+        Self::AuthenticationLevel,
+        Self::AudioMode,
+        Self::RedirectDrives,
+        Self::RedirectPrinters,
+        Self::RedirectComPorts,
+        Self::RedirectSmartCards,
+        Self::RedirectPosDevices,
+        Self::RedirectClipboard,
+        Self::DevicesToRedirect,
+        Self::DrivesToRedirect,
+        Self::LoadBalanceInfo,
+        Self::RedirectDirectX,
+        Self::RdgIsKdcProxy,
+        Self::KdcProxyName,
+        Self::EventLogUploadAddress,
+    ];
+    /// The name as written in `signscope`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::FullAddress => "Full Address",
+            Self::AlternateFullAddress => "Alternate Full Address",
+            Self::Pcb => "PCB",
+            Self::UseRedirectionServerName => "Use Redirection Server Name",
+            Self::ServerPort => "Server Port",
+            Self::NegotiateSecurityLayer => "Negotiate Security Layer",
+            Self::EnableCredSspSupport => "EnableCredSspSupport",
+            Self::DisableConnectionSharing => "DisableConnectionSharing",
+            Self::AutoReconnectionEnabled => "AutoReconnection Enabled",
+            Self::GatewayHostname => "GatewayHostname",
+            Self::GatewayUsageMethod => "GatewayUsageMethod",
+            Self::GatewayProfileUsageMethod => "GatewayProfileUsageMethod",
+            Self::GatewayCredentialsSource => "GatewayCredentialsSource",
+            Self::SupportUrl => "Support URL",
+            Self::PromptCredentialOnce => "PromptCredentialOnce",
+            Self::RequirePreAuthentication => "Require pre-authentication",
+            Self::PreAuthenticationServerAddress => "Pre-authentication server address",
+            Self::AlternateShell => "Alternate Shell",
+            Self::ShellWorkingDirectory => "Shell Working Directory",
+            Self::RemoteApplicationProgram => "RemoteApplicationProgram",
+            Self::RemoteApplicationExpandWorkingdir => "RemoteApplicationExpandWorkingdir",
+            Self::RemoteApplicationMode => "RemoteApplicationMode",
+            Self::RemoteApplicationGuid => "RemoteApplicationGuid",
+            Self::RemoteApplicationName => "RemoteApplicationName",
+            Self::RemoteApplicationIcon => "RemoteApplicationIcon",
+            Self::RemoteApplicationFile => "RemoteApplicationFile",
+            Self::RemoteApplicationFileExtensions => "RemoteApplicationFileExtensions",
+            Self::RemoteApplicationCmdLine => "RemoteApplicationCmdLine",
+            Self::RemoteApplicationExpandCmdLine => "RemoteApplicationExpandCmdLine",
+            Self::PromptForCredentials => "Prompt For Credentials",
+            Self::AuthenticationLevel => "Authentication Level",
+            Self::AudioMode => "AudioMode",
+            Self::RedirectDrives => "RedirectDrives",
+            Self::RedirectPrinters => "RedirectPrinters",
+            Self::RedirectComPorts => "RedirectCOMPorts",
+            Self::RedirectSmartCards => "RedirectSmartCards",
+            Self::RedirectPosDevices => "RedirectPOSDevices",
+            Self::RedirectClipboard => "RedirectClipboard",
+            Self::DevicesToRedirect => "DevicesToRedirect",
+            Self::DrivesToRedirect => "DrivesToRedirect",
+            Self::LoadBalanceInfo => "LoadBalanceInfo",
+            Self::RedirectDirectX => "RedirectDirectX",
+            Self::RdgIsKdcProxy => "RDGIsKDCProxy",
+            Self::KdcProxyName => "KDCProxyName",
+            Self::EventLogUploadAddress => "EventLogUploadAddress",
+        }
+    }
+    /// The lowercase key of the setting this scope covers.
+    const fn setting_key(self) -> &'static str {
+        match self {
+            Self::FullAddress => "full address",
+            Self::AlternateFullAddress => "alternate full address",
+            Self::Pcb => "pcb",
+            Self::UseRedirectionServerName => "use redirection server name",
+            Self::ServerPort => "server port",
+            Self::NegotiateSecurityLayer => "negotiate security layer",
+            Self::EnableCredSspSupport => "enablecredsspsupport",
+            Self::DisableConnectionSharing => "disableconnectionsharing",
+            Self::AutoReconnectionEnabled => "autoreconnection enabled",
+            Self::GatewayHostname => "gatewayhostname",
+            Self::GatewayUsageMethod => "gatewayusagemethod",
+            Self::GatewayProfileUsageMethod => "gatewayprofileusagemethod",
+            Self::GatewayCredentialsSource => "gatewaycredentialssource",
+            Self::SupportUrl => "support url",
+            Self::PromptCredentialOnce => "promptcredentialonce",
+            Self::RequirePreAuthentication => "require pre-authentication",
+            Self::PreAuthenticationServerAddress => "pre-authentication server address",
+            Self::AlternateShell => "alternate shell",
+            Self::ShellWorkingDirectory => "shell working directory",
+            Self::RemoteApplicationProgram => "remoteapplicationprogram",
+            Self::RemoteApplicationExpandWorkingdir => "remoteapplicationexpandworkingdir",
+            Self::RemoteApplicationMode => "remoteapplicationmode",
+            Self::RemoteApplicationGuid => "remoteapplicationguid",
+            Self::RemoteApplicationName => "remoteapplicationname",
+            Self::RemoteApplicationIcon => "remoteapplicationicon",
+            Self::RemoteApplicationFile => "remoteapplicationfile",
+            Self::RemoteApplicationFileExtensions => "remoteapplicationfileextensions",
+            Self::RemoteApplicationCmdLine => "remoteapplicationcmdline",
+            Self::RemoteApplicationExpandCmdLine => "remoteapplicationexpandcmdline",
+            Self::PromptForCredentials => "prompt for credentials",
+            Self::AuthenticationLevel => "authentication level",
+            Self::AudioMode => "audiomode",
+            Self::RedirectDrives => "redirectdrives",
+            Self::RedirectPrinters => "redirectprinters",
+            Self::RedirectComPorts => "redirectcomports",
+            Self::RedirectSmartCards => "redirectsmartcards",
+            Self::RedirectPosDevices => "redirectposdevices",
+            Self::RedirectClipboard => "redirectclipboard",
+            Self::DevicesToRedirect => "devicestoredirect",
+            Self::DrivesToRedirect => "drivestoredirect",
+            Self::LoadBalanceInfo => "loadbalanceinfo",
+            Self::RedirectDirectX => "redirectdirectx",
+            Self::RdgIsKdcProxy => "rdgiskdcproxy",
+            Self::KdcProxyName => "kdcproxyname",
+            Self::EventLogUploadAddress => "eventloguploadaddress",
+        }
+    }
+    /// The type letter of that setting (`s`, `i`).
+    const fn value_kind(self) -> &'static str {
+        match self {
+            Self::FullAddress => "s",
+            Self::AlternateFullAddress => "s",
+            Self::Pcb => "s",
+            Self::UseRedirectionServerName => "i",
+            Self::ServerPort => "i",
+            Self::NegotiateSecurityLayer => "i",
+            Self::EnableCredSspSupport => "i",
+            Self::DisableConnectionSharing => "i",
+            Self::AutoReconnectionEnabled => "i",
+            Self::GatewayHostname => "s",
+            Self::GatewayUsageMethod => "i",
+            Self::GatewayProfileUsageMethod => "i",
+            Self::GatewayCredentialsSource => "i",
+            Self::SupportUrl => "s",
+            Self::PromptCredentialOnce => "i",
+            Self::RequirePreAuthentication => "i",
+            Self::PreAuthenticationServerAddress => "s",
+            Self::AlternateShell => "s",
+            Self::ShellWorkingDirectory => "s",
+            Self::RemoteApplicationProgram => "s",
+            Self::RemoteApplicationExpandWorkingdir => "s",
+            Self::RemoteApplicationMode => "i",
+            Self::RemoteApplicationGuid => "s",
+            Self::RemoteApplicationName => "s",
+            Self::RemoteApplicationIcon => "s",
+            Self::RemoteApplicationFile => "s",
+            Self::RemoteApplicationFileExtensions => "s",
+            Self::RemoteApplicationCmdLine => "s",
+            Self::RemoteApplicationExpandCmdLine => "s",
+            Self::PromptForCredentials => "i",
+            Self::AuthenticationLevel => "i",
+            Self::AudioMode => "i",
+            Self::RedirectDrives => "i",
+            Self::RedirectPrinters => "i",
+            Self::RedirectComPorts => "i",
+            Self::RedirectSmartCards => "i",
+            Self::RedirectPosDevices => "i",
+            Self::RedirectClipboard => "i",
+            Self::DevicesToRedirect => "s",
+            Self::DrivesToRedirect => "s",
+            Self::LoadBalanceInfo => "s",
+            Self::RedirectDirectX => "i",
+            Self::RdgIsKdcProxy => "i",
+            Self::KdcProxyName => "s",
+            Self::EventLogUploadAddress => "s",
+        }
+    }
+    /// The scope written exactly as `name`, if there is one.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|scope| scope.name() == name)
+    }
+}

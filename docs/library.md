@@ -960,10 +960,22 @@ compared a field to a `&str` calls `as_str()` first. `CommandReport::failure`
 takes a `CommandName`, and `rssig_engine::parse::AppxDigestInput.tag` and
 `BundlePackage.package_type` are now the enums `AppxDigestTag` and
 `BundlePackageType` (`AppxDigestTag::as_str` is the four-character tag).
-`rdns[][].asn1_tag` and the values in `details` stay strings, and so do the
-AppX architectures and `rdp.signscope` until LIB-T027; the reasons are under
-[vocabularies](compatibility.md#vocabularies). The JSON result
+`rdns[][].asn1_tag` and the values in `details` stay strings; the reasons are
+under [vocabularies](compatibility.md#vocabularies). The JSON result
 does not change (LIB-T016).
+
+The AppX architectures and the RDP signscope followed (LIB-T027):
+`AppxIdentity.processor_architecture` and
+`AppxBundlePackageReport.architecture` are `Option<AppxArchitecture>`, and
+`RdpCoverage.signscope` is `Vec<RdpSignScope>`, both `#[non_exhaustive]` enums
+with `as_str` and `Display` that serialize to the strings they replace
+(`neutral`, `x86`, `x64`, `arm`, `arm64`; `Full Address`, `Server Port`, and so
+on, listed under [Vocabulary values](compatibility.md#vocabulary-values)).
+Code that compared a field to a `&str` calls `as_str()` first, and a report
+with a value outside the list no longer deserializes. In the parser,
+`parse::AppxIdentity.processor_architecture` and `BundlePackage.architecture`
+are `parse::AppxArchitecture`, and `Rdp::signscope()` returns `&[parse::RdpScope]`
+(`RdpScope::name` is the string it was).
 
 An enum reads only the strings in its table: a report with a value this
 version of the library does not list (a later release's new OID name, say)

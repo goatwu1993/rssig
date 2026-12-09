@@ -88,13 +88,12 @@ pub(super) fn verify_bundle(
                     ErrorCode::InvalidAppx,
                     Stage::Appx,
                 )?
-            && package.architecture.as_ref().is_none_or(|architecture| {
+            && package.architecture.is_none_or(|entry| {
                 package_report
                     .identity
                     .processor_architecture
-                    .as_deref()
-                    .unwrap_or("neutral")
-                    == architecture
+                    .unwrap_or(AppxArchitecture::Neutral)
+                    == crate::appx::architecture(entry)
             }))
         {
             return Err(VerificationError::new(
@@ -139,7 +138,7 @@ pub(super) fn verify_bundle(
                 BundlePackageType::Application => AppxPackageType::Application,
                 BundlePackageType::Resource => AppxPackageType::Resource,
             },
-            architecture: package.architecture.clone(),
+            architecture: package.architecture.map(crate::appx::architecture),
             resource_id: package.resource_id.clone(),
             version: package.version.clone(),
             offset: package.offset,

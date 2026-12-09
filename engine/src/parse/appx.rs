@@ -92,17 +92,21 @@ fn identity(
     ensure!(!publisher.is_empty(), "empty package publisher");
     publisher_name(publisher, keywords).context("unsupported manifest publisher DN")?;
     validate_version(version)?;
-    ensure!(
-        architecture.is_none_or(|a| ["neutral", "x86", "x64", "arm", "arm64"].contains(&a)),
-        "unsupported package architecture"
-    );
+    let architecture = architecture
+        .map(|a| AppxArchitecture::from_manifest(a).context("unsupported package architecture"))
+        .transpose()?;
     Ok(AppxIdentity {
         name: name.into(),
         publisher: publisher.into(),
         version: version.into(),
-        processor_architecture: architecture.map(str::to_owned),
+        processor_architecture: architecture,
         resource_id: resource_id.filter(|s| !s.is_empty()).map(str::to_owned),
     })
+}
+/// A bundle entry's `Architecture`, `neutral` when it has none.
+fn bundle_architecture(value: Option<&str>) -> Result<AppxArchitecture> {
+    AppxArchitecture::from_manifest(value.unwrap_or("neutral"))
+        .context("unsupported bundle package architecture")
 }
 fn excluded(name: &str) -> bool {
     [SIG, CT, BM, CI].contains(&name)
@@ -160,8 +164,43 @@ pub struct AppxIdentity {
     pub name: String,
     pub publisher: String,
     pub version: String,
-    pub processor_architecture: Option<String>,
+    pub processor_architecture: Option<AppxArchitecture>,
     pub resource_id: Option<String>,
+}
+
+/// A package's or bundle entry's architecture, as the manifest writes it
+/// (LIB-T027). Microsoft's schema also lists `x86a64`, which rssig rejects
+/// (`unsupported package architecture`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppxArchitecture {
+    Neutral,
+    X86,
+    X64,
+    Arm,
+    Arm64,
+}
+impl AppxArchitecture {
+    /// The value a manifest writes, which is also the name the report writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Neutral => "neutral",
+            Self::X86 => "x86",
+            Self::X64 => "x64",
+            Self::Arm => "arm",
+            Self::Arm64 => "arm64",
+        }
+    }
+    /// The architecture a manifest attribute names, if rssig supports it.
+    pub fn from_manifest(value: &str) -> Option<Self> {
+        Some(match value {
+            "neutral" => Self::Neutral,
+            "x86" => Self::X86,
+            "x64" => Self::X64,
+            "arm" => Self::Arm,
+            "arm64" => Self::Arm64,
+            _ => return None,
+        })
+    }
 }
 
 /// The four-character tag of an AppX digest component (`[MS-APPX]` 4.2.2).
@@ -222,7 +261,7 @@ pub enum BundlePackageType {
 pub struct BundlePackage<'a> {
     pub file_name: String,
     pub package_type: BundlePackageType,
-    pub architecture: Option<String>,
+    pub architecture: Option<AppxArchitecture>,
     pub resource_id: Option<String>,
     pub version: String,
     pub offset: usize,
@@ -509,12 +548,7 @@ impl<'a> Appx<'a> {
             let version = attr(node, "Version")?;
             validate_version(version)?;
             bundle_metadata(node)?;
-            let architecture = Some(node.attribute("Architecture").unwrap_or("neutral"));
-            ensure!(
-                architecture
-                    .is_none_or(|a| { ["neutral", "x86", "x64", "arm", "arm64"].contains(&a) }),
-                "unsupported bundle package architecture"
-            );
+            let architecture = Some(bundle_architecture(node.attribute("Architecture"))?);
             let file_name = attr(node, "FileName")?;
             let zip_name = file_name.replace('\\', "/");
             ensure!(
@@ -550,7 +584,7 @@ impl<'a> Appx<'a> {
             packages.push(BundlePackage {
                 file_name: zip_name,
                 package_type,
-                architecture: architecture.map(str::to_owned),
+                architecture,
                 resource_id: node
                     .attribute("ResourceId")
                     .filter(|s| !s.is_empty())
@@ -926,5 +960,66 @@ impl<'a> AppxPart<'a> {
             );
             compressed_blocks(self.entry, sizes)
         })())
+    }
+}
+
+#[cfg(test)]
+mod architecture_tests {
+    use super::*;
+
+    fn identity_with(architecture: Option<&str>) -> Result<AppxIdentity> {
+        identity(
+            "rssig.test",
+            "CN=rssig test publisher",
+            Keywords::Extended,
+            "1.0.0.0",
+            architecture,
+            None,
+        )
+    }
+
+    /// LIB-T027: the report's `AppxArchitecture` is closed because the parser
+    /// rejects every other value, `x86a64` (which Microsoft lists) included.
+    #[test]
+    fn a_package_identity_reads_the_five_architectures_and_rejects_the_rest() {
+        assert!(
+            identity_with(None)
+                .unwrap()
+                .processor_architecture
+                .is_none()
+        );
+        for value in ["neutral", "x86", "x64", "arm", "arm64"] {
+            let read = identity_with(Some(value)).unwrap().processor_architecture;
+            assert_eq!(read.unwrap().as_str(), value);
+        }
+        for value in ["x86a64", "X64", "", "ia64", "any"] {
+            let error = identity_with(Some(value)).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("unsupported package architecture"),
+                "{value:?}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bundle_entry_defaults_to_neutral_and_rejects_the_rest() {
+        assert_eq!(
+            bundle_architecture(None).unwrap(),
+            AppxArchitecture::Neutral
+        );
+        for value in ["neutral", "x86", "x64", "arm", "arm64"] {
+            assert_eq!(bundle_architecture(Some(value)).unwrap().as_str(), value);
+        }
+        for value in ["x86a64", "X64", "", "ia64"] {
+            let error = bundle_architecture(Some(value)).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("unsupported bundle package architecture"),
+                "{value:?}: {error}"
+            );
+        }
     }
 }

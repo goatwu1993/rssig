@@ -30,11 +30,11 @@ fn success(file: &str, integrity: bool, count: usize) {
     assert_eq!(packages.len(), count);
     if file.contains("multi") {
         assert_eq!(
-            packages
-                .iter()
-                .map(|p| p.architecture.as_deref())
-                .collect::<Vec<_>>(),
-            [Some("x64"), Some("arm64")]
+            packages.iter().map(|p| p.architecture).collect::<Vec<_>>(),
+            [
+                Some(rssig_engine::domain::AppxArchitecture::X64),
+                Some(rssig_engine::domain::AppxArchitecture::Arm64)
+            ]
         );
     }
     for p in packages {

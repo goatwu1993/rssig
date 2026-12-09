@@ -104,7 +104,7 @@ pub(crate) fn validate(
             name: identity.name,
             publisher: identity.publisher,
             version: identity.version,
-            processor_architecture: identity.processor_architecture,
+            processor_architecture: identity.processor_architecture.map(architecture),
             resource_id: identity.resource_id,
         },
         block_map,
@@ -236,6 +236,18 @@ fn block_map(
         blocks_verified,
         uncompressed_bytes: total,
     })
+}
+/// The report's name for a parsed architecture; exhaustive, so one added to
+/// the parser fails to compile until it is mapped.
+pub(crate) fn architecture(value: crate::parse::AppxArchitecture) -> AppxArchitecture {
+    use crate::parse::AppxArchitecture as P;
+    match value {
+        P::Neutral => AppxArchitecture::Neutral,
+        P::X86 => AppxArchitecture::X86,
+        P::X64 => AppxArchitecture::X64,
+        P::Arm => AppxArchitecture::Arm,
+        P::Arm64 => AppxArchitecture::Arm64,
+    }
 }
 #[cfg(test)]
 mod tests {

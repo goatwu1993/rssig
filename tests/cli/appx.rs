@@ -1383,7 +1383,10 @@ fn appx_bundle_trusted() {
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].file_name, "neutral.appx");
     assert_eq!(packages[0].package_type.as_str(), "application");
-    assert_eq!(packages[0].architecture.as_deref(), Some("neutral"));
+    assert_eq!(
+        packages[0].architecture,
+        Some(rssig_engine::domain::AppxArchitecture::Neutral)
+    );
     assert_eq!(packages[0].offset, 42);
     assert_eq!(packages[0].size, 2928);
     assert!(output.success().signatures[0].chain_trusted);

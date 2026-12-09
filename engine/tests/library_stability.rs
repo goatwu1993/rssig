@@ -505,13 +505,8 @@ fn absent_appx_architectures_are_omitted_and_read_back() {
     );
     let back = read_back(&json);
     assert_eq!(
-        back.appx
-            .as_ref()
-            .unwrap()
-            .identity
-            .processor_architecture
-            .as_deref(),
-        Some("neutral")
+        back.appx.as_ref().unwrap().identity.processor_architecture,
+        Some(rssig_engine::domain::AppxArchitecture::Neutral)
     );
 
     // A bundle package entry always has an effective architecture (a missing

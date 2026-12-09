@@ -48,7 +48,7 @@ pub(crate) mod rdp;
 mod text;
 pub(crate) mod wsh;
 pub use powershell::Powershell;
-pub use rdp::{Rdp, RdpSetting, RdpValueType};
+pub use rdp::{Rdp, RdpScope, RdpSetting, RdpValueType};
 pub use text::TextEncoding;
 pub use wsh::{Kind as WshKind, Wsh};
 
@@ -86,6 +86,6 @@ pub use msi::Msi;
 pub(crate) mod appx;
 #[cfg(feature = "appx")]
 pub use appx::{
-    Appx, AppxDigestInput, AppxDigestTag, AppxIdentity, AppxPart, BlockMap, BlockMapBlock,
-    BlockMapFile, BundlePackage, BundlePackageType,
+    Appx, AppxArchitecture, AppxDigestInput, AppxDigestTag, AppxIdentity, AppxPart, BlockMap,
+    BlockMapBlock, BlockMapFile, BundlePackage, BundlePackageType,
 };

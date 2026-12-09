@@ -7,6 +7,59 @@ use crate::{
 };
 use alloc::{vec, vec::Vec};
 use anyhow::Result;
+/// The report's name for a parsed scope; exhaustive, so a scope added to the
+/// parser fails to compile until it is mapped.
+pub(crate) fn sign_scope(scope: crate::parse::RdpScope) -> RdpSignScope {
+    use crate::domain::RdpSignScope as D;
+    use crate::parse::RdpScope as S;
+    match scope {
+        S::FullAddress => D::FullAddress,
+        S::AlternateFullAddress => D::AlternateFullAddress,
+        S::Pcb => D::Pcb,
+        S::UseRedirectionServerName => D::UseRedirectionServerName,
+        S::ServerPort => D::ServerPort,
+        S::NegotiateSecurityLayer => D::NegotiateSecurityLayer,
+        S::EnableCredSspSupport => D::EnableCredSspSupport,
+        S::DisableConnectionSharing => D::DisableConnectionSharing,
+        S::AutoReconnectionEnabled => D::AutoReconnectionEnabled,
+        S::GatewayHostname => D::GatewayHostname,
+        S::GatewayUsageMethod => D::GatewayUsageMethod,
+        S::GatewayProfileUsageMethod => D::GatewayProfileUsageMethod,
+        S::GatewayCredentialsSource => D::GatewayCredentialsSource,
+        S::SupportUrl => D::SupportUrl,
+        S::PromptCredentialOnce => D::PromptCredentialOnce,
+        S::RequirePreAuthentication => D::RequirePreAuthentication,
+        S::PreAuthenticationServerAddress => D::PreAuthenticationServerAddress,
+        S::AlternateShell => D::AlternateShell,
+        S::ShellWorkingDirectory => D::ShellWorkingDirectory,
+        S::RemoteApplicationProgram => D::RemoteApplicationProgram,
+        S::RemoteApplicationExpandWorkingdir => D::RemoteApplicationExpandWorkingdir,
+        S::RemoteApplicationMode => D::RemoteApplicationMode,
+        S::RemoteApplicationGuid => D::RemoteApplicationGuid,
+        S::RemoteApplicationName => D::RemoteApplicationName,
+        S::RemoteApplicationIcon => D::RemoteApplicationIcon,
+        S::RemoteApplicationFile => D::RemoteApplicationFile,
+        S::RemoteApplicationFileExtensions => D::RemoteApplicationFileExtensions,
+        S::RemoteApplicationCmdLine => D::RemoteApplicationCmdLine,
+        S::RemoteApplicationExpandCmdLine => D::RemoteApplicationExpandCmdLine,
+        S::PromptForCredentials => D::PromptForCredentials,
+        S::AuthenticationLevel => D::AuthenticationLevel,
+        S::AudioMode => D::AudioMode,
+        S::RedirectDrives => D::RedirectDrives,
+        S::RedirectPrinters => D::RedirectPrinters,
+        S::RedirectComPorts => D::RedirectComPorts,
+        S::RedirectSmartCards => D::RedirectSmartCards,
+        S::RedirectPosDevices => D::RedirectPosDevices,
+        S::RedirectClipboard => D::RedirectClipboard,
+        S::DevicesToRedirect => D::DevicesToRedirect,
+        S::DrivesToRedirect => D::DrivesToRedirect,
+        S::LoadBalanceInfo => D::LoadBalanceInfo,
+        S::RedirectDirectX => D::RedirectDirectX,
+        S::RdgIsKdcProxy => D::RdgIsKdcProxy,
+        S::KdcProxyName => D::KdcProxyName,
+        S::EventLogUploadAddress => D::EventLogUploadAddress,
+    }
+}
 #[cfg(test)]
 use std::path::Path;
 
@@ -39,7 +92,7 @@ impl Rdp {
             canonical: parsed.canonical_bytes().to_vec(),
             coverage: RdpCoverage {
                 full_file_signed: false,
-                signscope: parsed.signscope().to_vec(),
+                signscope: parsed.signscope().iter().copied().map(sign_scope).collect(),
                 signed_settings: settings(parsed.signed_settings()),
                 unsigned_settings: settings(parsed.unsigned_settings()),
                 canonical_sha256: hex(&Hash::Sha256.digest(parsed.canonical_bytes())),
@@ -1513,7 +1566,11 @@ mod tests {
                 assert!(!rdp.full_file_signed);
                 assert_eq!(
                     rdp.signscope,
-                    ["Full Address", "Server Port", "RedirectClipboard"]
+                    [
+                        RdpSignScope::FullAddress,
+                        RdpSignScope::ServerPort,
+                        RdpSignScope::RedirectClipboard
+                    ]
                 );
                 assert_eq!(rdp.signed_settings[0].name, "full address");
                 assert_eq!(rdp.unsigned_settings[0].name, "desktopwidth");
