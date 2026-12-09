@@ -134,6 +134,18 @@ fn remove_from_crl(serial: u32) -> x509_cert::crl::RevokedCert {
     }
 }
 
+/// A non-critical extension of an arbitrary private OID that carries `len`
+/// bytes: it makes a CRL larger without changing what the CRL says. The CRL
+/// reader ignores an extension it does not know when it is not critical
+/// (CRL-056).
+pub(super) fn padding_extension(len: usize) -> x509_cert::ext::Extension {
+    x509_cert::ext::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.4.1.99999.58"),
+        critical: false,
+        extn_value: ::der::asn1::OctetString::new(vec![0x5a; len]).unwrap(),
+    }
+}
+
 pub(super) fn crl_full(
     issuer: &str,
     key: &SigningKey,
@@ -805,6 +817,22 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         (
             "crl-root-no-next-update.crl",
             crl(root, root_key, NOW - 100, None),
+        ),
+        // CRL-059 (CRL-T103): the same, padded with an extension the reader
+        // ignores so that it is larger than good.crl, which has a nextUpdate:
+        // the one without nextUpdate decides although a byte order alone
+        // would choose good.crl.
+        (
+            "crl-root-no-next-update-padded.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 100,
+                None,
+                None,
+                vec![padding_extension(64)],
+                None,
+            ),
         ),
         // CRL-002: shaped like a CA's CRL that never sets nextUpdate (v2, a
         // cRLNumber, an authorityKeyIdentifier naming the root's key, no

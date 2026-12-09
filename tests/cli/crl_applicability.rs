@@ -1896,3 +1896,70 @@ fn crl_060_a_crl_that_repeats_an_extension_is_unusable() {
         assert_eq!(beside.exit_code, 0, "{file}: {:?}", beside.json);
     }
 }
+
+/// CRL-058 and CRL-059 (CRL-T103): the cases that use the fixtures named below rest on the
+/// preferred CRL being the larger encoding, so that a bytes-only order would
+/// choose the other, and on the two CRLs being as new as each other, so that
+/// the preference is all that tells them apart. A fixture regenerated
+/// smaller, or with another thisUpdate, fails here instead of the cases
+/// passing for another reason.
+#[test]
+fn crl_058_and_059_preferred_crls_are_larger_and_tied_on_this_update() {
+    let read = |crl: &str| {
+        std::fs::read(format!(
+            "{}/tests/fixtures/{crl}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    };
+    let this_update = |bytes: &[u8]| {
+        <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(bytes)
+            .unwrap()
+            .tbs_cert_list
+            .this_update
+            .to_unix_duration()
+    };
+    // (preferred, the CRL a bytes-only order would choose instead)
+    for (preferred, other) in [
+        ("path-rollover-padded.crl", "path-rollover-akid.crl"),
+        ("crl-root-no-next-update-padded.crl", "good.crl"),
+    ] {
+        let (preferred_bytes, other_bytes) = (read(preferred), read(other));
+        assert!(
+            preferred_bytes > other_bytes,
+            "{preferred} must sort after {other}"
+        );
+        assert_eq!(
+            this_update(&preferred_bytes),
+            this_update(&other_bytes),
+            "{preferred} and {other}"
+        );
+    }
+    // The key preference: the padded CRL names no key, the other names one.
+    // The nextUpdate preference: the padded CRL has none, the other has one.
+    let parse = |crl: &str| {
+        <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(&read(crl)).unwrap()
+    };
+    let aki = "2.5.29.35";
+    let has_aki = |crl: &str| {
+        parse(crl)
+            .tbs_cert_list
+            .crl_extensions
+            .unwrap_or_default()
+            .iter()
+            .any(|e| e.extn_id.to_string() == aki)
+    };
+    assert!(!has_aki("path-rollover-padded.crl") && has_aki("path-rollover-akid.crl"));
+    // Each pair agrees on the other tie field, so the one preference under
+    // test is all that tells it apart.
+    let has_next = |crl: &str| parse(crl).tbs_cert_list.next_update.is_some();
+    assert!(has_next("path-rollover-padded.crl") && has_next("path-rollover-akid.crl"));
+    assert!(!has_aki("crl-root-no-next-update-padded.crl") && !has_aki("good.crl"));
+    assert!(
+        parse("crl-root-no-next-update-padded.crl")
+            .tbs_cert_list
+            .next_update
+            .is_none()
+    );
+    assert!(parse("good.crl").tbs_cert_list.next_update.is_some());
+}
