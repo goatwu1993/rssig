@@ -31,3 +31,13 @@ rule of thumb is recorded in [Defaults and legacy options](../policy.md#defaults
 
 This is a feature that changes no default; each preset's contents are put to
 the owner before they are implemented.
+
+## A legacy file presets should cover
+
+`tools/wv2winrt/System.Numerics.Vectors.dll` in Microsoft.Web.WebView2
+1.0.4370.26 (not committed; proprietary) is the one file of 50 signed WebView2
+binaries that does not verify with no options (2026-12-09, local run). With
+`--allow-sha1`, `--allow-countersignature-content-type` and the 2001 Microsoft
+Root it still fails, on the SHA-1 signatures of its certificate chain, which
+rssig does not support (docs/alg.md). That chain is what CMS-T006 left
+unverified (PR #190); a legacy preset would have to decide it.
