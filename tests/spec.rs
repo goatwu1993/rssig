@@ -502,6 +502,32 @@ fn check_absent(pointers: &[String], actual: &Value, failures: &mut Vec<String>)
     }
 }
 
+/// TEST-T039: a JSON `null` anywhere in the output is a failure, an error's
+/// `details` and values nested in arrays included. An absent value is left
+/// out, never written as `null` (docs/compatibility.md, "Absent versus
+/// null"); the report check in `tests/repository/compatibility.rs` sees only
+/// the report structs' fields, not `serde_json::Value`s such as `details`.
+fn check_no_null(actual: &Value, pointer: &str, failures: &mut Vec<String>) {
+    match actual {
+        Value::Null => failures.push(format!(
+            "{}: the output has a null; an absent value is left out",
+            if pointer.is_empty() { "/" } else { pointer }
+        )),
+        Value::Object(object) => {
+            for (key, value) in object {
+                let key = key.replace('~', "~0").replace('/', "~1");
+                check_no_null(value, &format!("{pointer}/{key}"), failures);
+            }
+        }
+        Value::Array(items) => {
+            for (i, value) in items.iter().enumerate() {
+                check_no_null(value, &format!("{pointer}/{i}"), failures);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Every error object in the output (one with a `code` or a `message`), a
 /// per-file error or a `crl_retrieval.failures` entry, has a `detail` equal
 /// to its `message`, as docs/problems.md states for emitted errors (CLI
@@ -811,6 +837,33 @@ fn names_a_listed_point(url: &str, points: &[String]) -> bool {
     })
 }
 
+/// What the case holds stdout's JSON document to: the `json` and `json_absent`
+/// expectations, no `null` anywhere (TEST-T039), and, when nothing is
+/// expected of it, that a command's diagnostics are plain text.
+fn check_document(
+    case: &Case,
+    output: &Result<Value, serde_json::Error>,
+    stderr: &[u8],
+    failures: &mut Vec<String>,
+) {
+    if let Some(expected) = &case.expect.json {
+        match output {
+            Ok(output) => {
+                compare(expected, output, "", failures);
+                check_absent(&case.expect.json_absent, output, failures);
+            }
+            Err(error) => {
+                failures.push(format!("stdout must be exactly one JSON document: {error}"))
+            }
+        }
+    } else if output.is_ok() || serde_json::from_slice::<Value>(stderr).is_ok() {
+        failures.push("command diagnostics must be plain text, not JSON".into());
+    }
+    if let Ok(output) = output {
+        check_no_null(output, "", failures);
+    }
+}
+
 fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -> CaseResult {
     let extra = case_extra(
         case,
@@ -1031,19 +1084,7 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
             &mut failures,
         );
     }
-    if let Some(expected) = &case.expect.json {
-        match &output {
-            Ok(output) => {
-                compare(expected, output, "", &mut failures);
-                check_absent(&case.expect.json_absent, output, &mut failures);
-            }
-            Err(error) => {
-                failures.push(format!("stdout must be exactly one JSON document: {error}"))
-            }
-        }
-    } else if output.is_ok() || serde_json::from_slice::<Value>(&stderr).is_ok() {
-        failures.push("command diagnostics must be plain text, not JSON".into());
-    }
+    check_document(case, &output, &stderr, &mut failures);
     let output = output.unwrap_or(Value::Null);
     let stdout = String::from_utf8(stdout).unwrap();
     let stderr = String::from_utf8(stderr).unwrap();
@@ -1609,6 +1650,72 @@ fn specification_a_root_problem_repeats_the_first_failed_input() {
         &mut failures,
     );
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// TEST-T039: the null check walks the whole output, an error's `details`
+/// and arrays included, and names each null by its pointer.
+#[test]
+fn specification_a_null_anywhere_in_the_output_fails() {
+    let check = |actual: Value| {
+        let mut failures = Vec::new();
+        check_no_null(&actual, "", &mut failures);
+        failures
+    };
+    assert!(check(serde_json::json!({"ok": false, "n": 0, "s": "", "e": [], "o": {}})).is_empty());
+    let found =
+        |pointer: &str| format!("{pointer}: the output has a null; an absent value is left out");
+    // A member of the document, of a result, of an error's `details`, and an
+    // array element.
+    assert_eq!(check(serde_json::json!({"a": null})), [found("/a")]);
+    assert_eq!(
+        check(serde_json::json!({"results": [{"error": {"details": {"x": null}}}]})),
+        [found("/results/0/error/details/x")]
+    );
+    assert_eq!(
+        check(serde_json::json!({"results": [{"error": {"details": {"l": [1, null]}}}]})),
+        [found("/results/0/error/details/l/1")]
+    );
+    // Pointer escapes name the member as compare() does.
+    assert_eq!(check(serde_json::json!({"a/b~": null})), [found("/a~1b~0")]);
+    // A document that is itself null, and every null is named.
+    assert_eq!(check(Value::Null), [found("/")]);
+    assert_eq!(check(serde_json::json!([null, {"k": null}])).len(), 2);
+}
+
+/// TEST-T039: the check the runner applies to every case (`check_document`)
+/// fails a document with a `null` in an error's `details`, whatever the case
+/// expects of it, and passes the same document without it.
+#[test]
+fn specification_a_planted_null_fails_the_case() {
+    let case = |expect: serde_json::Value| -> Case {
+        serde_json::from_value(serde_json::json!({"id": "c", "input": "good-pe32.exe",
+            "command": ["verify"], "expect": expect}))
+        .unwrap()
+    };
+    let judge = |case: &Case, document: &str| {
+        let output = serde_json::from_str::<Value>(document);
+        let mut failures = Vec::new();
+        check_document(case, &output, b"", &mut failures);
+        failures
+    };
+    let planted = r#"{"results":[{"ok":false,"error":{"code":"x","details":{"url":null}}}]}"#;
+    let clean = r#"{"results":[{"ok":false,"error":{"code":"x","details":{}}}]}"#;
+    // With no `json` expectation, and with one the null would satisfy or
+    // leave unchecked.
+    for expect in [
+        serde_json::json!({"exit_code": 1}),
+        serde_json::json!({"exit_code": 1, "json": {"results": [{"ok": false}]}}),
+    ] {
+        let case = case(expect);
+        let failures = judge(&case, planted);
+        assert!(
+            failures
+                .iter()
+                .any(|f| f.starts_with("/results/0/error/details/url: the output has a null")),
+            "{failures:?}"
+        );
+        assert!(!judge(&case, clean).iter().any(|f| f.contains("null")));
+    }
 }
 
 #[test]

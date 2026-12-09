@@ -260,7 +260,14 @@ No `Option` field serializes as `null` any more: the last ones moved to absent
 in APPX-T004 and CRL-T029. A field that would write `null` is listed here with
 the open task that moves it, which changes output and so is its own PR with
 cases. `details` values are
-`serde_json::Value`, which the check below cannot see; review keeps them.
+`serde_json::Value`, which the check below cannot see; the specification
+runner sees the ones a case reaches: it fails any case whose output holds a
+`null`, at any depth (`specification_a_planted_null_fails_the_case`,
+TEST-T039). A `details` member that no case reaches is not seen by either
+check; the [`absent-values`](cli.md) rule names the unit tests that keep the
+ones it lists (an RDP `invalid_eku` error's `certificate`, a `read_failed`
+error's `os_error`, a `crl`), and review keeps the rest. One such `null` is
+known: an `unsupported_algorithm` error's `details.oid` (ALG-T006).
 
 | Field | Task |
 | --- | --- |
