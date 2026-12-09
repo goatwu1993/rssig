@@ -350,6 +350,33 @@ impl VerificationError {
         mut causes: Vec<String>,
         scope: Option<&str>,
     ) -> Self {
+        if let Some(typed) = Self::typed_chain(error, &mut causes) {
+            return typed;
+        }
+        // No typed layer: `typed_chain` left every entry's message in `causes`.
+        let mut result = Self::new(code, stage, format!("{error:#}"));
+        result.causes = causes;
+        if let Some(scope) = scope {
+            result = result.detail("scope", scope);
+        }
+        result
+    }
+
+    /// The typed layer of `error`, as `from_internal` reports it, or `None`
+    /// when the chain has none. This is the one lookup: `from_internal` and
+    /// the RDP usage search (`engine/src/rdp.rs`) read a failure's code from it, so a
+    /// failure is judged under CRL-027 by the code `from_internal` then
+    /// reports (CRL-T061). A parser error that is an entry decides, by its own
+    /// kind or by a typed layer in its chain, so it is a layer too, and the
+    /// result carries its code and stage, never the caller's.
+    pub(crate) fn typed_layer(error: &anyhow::Error) -> Option<Self> {
+        Self::typed_chain(error, &mut Vec::new())
+    }
+
+    /// `causes` collects the message of each entry above the typed layer. With
+    /// a layer it is moved into the result's causes and left empty; with none
+    /// (`None`) it holds every entry's message.
+    fn typed_chain(error: &anyhow::Error, causes: &mut Vec<String>) -> Option<Self> {
         // The parser error `parse::Error::new` takes a kind from (CLI-T010).
         let parser = crate::parse::Error::nested(error);
         let above = parser.map_or(usize::MAX, |(above, _)| above);
@@ -361,21 +388,13 @@ impl VerificationError {
                 } else {
                     causes.append(&mut typed.causes);
                 }
-                typed.causes = causes;
-                return typed;
+                typed.causes = core::mem::take(causes);
+                return Some(typed);
             }
             causes.push(cause.to_string());
         }
         // Its source is its own chain, which converting it walks.
-        if let Some((_, parser)) = parser {
-            return Self::from_parser(parser, causes);
-        }
-        let mut result = Self::new(code, stage, format!("{error:#}"));
-        result.causes = causes;
-        if let Some(scope) = scope {
-            result = result.detail("scope", scope);
-        }
-        result
+        parser.map(|(_, parser)| Self::from_parser(parser, core::mem::take(causes)))
     }
 
     fn from_parser(error: &crate::parse::Error, causes: Vec<String>) -> Self {

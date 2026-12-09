@@ -5,11 +5,7 @@ use crate::{
     domain::*,
     verify::{VerifyOptions, budget::Budget, timestamp::verify_timestamp},
 };
-use alloc::{
-    string::{String, ToString},
-    vec,
-    vec::Vec,
-};
+use alloc::{vec, vec::Vec};
 use anyhow::Result;
 #[cfg(test)]
 use std::path::Path;
@@ -267,11 +263,7 @@ fn verify_trust(
         ) {
             Ok(report) => return Ok(report),
             Err(e) => {
-                if e.chain().any(|cause| {
-                    cause
-                        .downcast_ref::<VerificationError>()
-                        .is_some_and(|error| error.code == ErrorCode::ResourceLimitExceeded)
-                }) {
+                if typed_code(&e) == Some(ErrorCode::ResourceLimitExceeded) {
                     return Err(e);
                 }
                 // The last usage asks nothing: no search is left to skip.
@@ -391,15 +383,13 @@ fn usage_steers_the_path(
 /// before the search stops, so a usage-dependent rejection placed ahead of
 /// those checks keeps it going.
 fn signer_alone(e: &anyhow::Error) -> bool {
-    e.chain()
-        .find_map(|cause| cause.downcast_ref::<VerificationError>())
-        .is_some_and(|error| match error.code {
-            ErrorCode::InvalidKeyUsage => error.stage == Stage::Certificate,
-            ErrorCode::CertificateNotYetValid => {
-                error.details.get("lifetime_signing") == Some(&serde_json::Value::Bool(true))
-            }
-            _ => false,
-        })
+    VerificationError::typed_layer(e).is_some_and(|error| match error.code {
+        ErrorCode::InvalidKeyUsage => error.stage == Stage::Certificate,
+        ErrorCode::CertificateNotYetValid => {
+            error.details.get("lifetime_signing") == Some(&serde_json::Value::Bool(true))
+        }
+        _ => false,
+    })
 }
 
 /// The failure reported when no usage verifies, as for candidate paths: a
@@ -412,14 +402,11 @@ fn signer_alone(e: &anyhow::Error) -> bool {
 /// only lacks CRLs a source could supply is reported ahead of another
 /// usage's failure; on a tie, the first.
 fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
-    // A failure's code is the first verification error that is an entry of
-    // its chain. `VerificationError::from_internal` also takes a parser error
-    // that is an entry; no usage failure carries one yet (CRL-T061).
-    let revoked_at = failures.iter().position(|e| {
-        e.chain()
-            .find_map(|cause| cause.downcast_ref::<VerificationError>())
-            .is_some_and(|error| error.code == ErrorCode::CertificateRevoked)
-    });
+    // A failure's code is that of its typed layer, found as
+    // `VerificationError::from_internal` finds it (CRL-T061).
+    let revoked_at = failures
+        .iter()
+        .position(|e| typed_code(e) == Some(ErrorCode::CertificateRevoked));
     let Some(position) = revoked_at else {
         let mut chosen: Option<anyhow::Error> = None;
         for e in failures {
@@ -434,10 +421,7 @@ fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
     };
     let mut gaps: [Vec<serde_json::Value>; KEYS.len()] = Default::default();
     for e in &failures {
-        for error in e
-            .chain()
-            .filter_map(|cause| cause.downcast_ref::<VerificationError>())
-        {
+        if let Some(error) = VerificationError::typed_layer(e) {
             for (key, into) in KEYS.iter().zip(gaps.iter_mut()) {
                 let listed = error.details.get(*key).and_then(|v| v.as_array());
                 for report in listed.into_iter().flatten() {
@@ -473,27 +457,15 @@ fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
         add(error, gaps);
         return Some(revoked);
     }
-    // Otherwise (the revocation is the source of another error type, not an
-    // anyhow context), it is reported at the top with the names. The outer
-    // error's messages stay in the chain as contexts around it, so
-    // `from_internal` reports them in its causes, ahead of any causes the
-    // revocation already carries. Only the messages survive:
-    // nothing downcasts to the outer type, and the revocation has no sources.
-    let messages: Vec<String> = revoked.chain().map(ToString::to_string).collect();
-    let depth = revoked
-        .chain()
-        .position(|cause| cause.downcast_ref::<VerificationError>().is_some())?;
-    let mut error = revoked
-        .chain()
-        .nth(depth)?
-        .downcast_ref::<VerificationError>()?
-        .clone();
+    // Otherwise (the revocation is the source of another error type, or sits
+    // below a parser error, not an anyhow context), it is reported at the top
+    // with the names. The typed layer is what `from_internal` reports for it,
+    // its causes included: the messages of the entries above it, then its
+    // own. The outer error's type is not kept: nothing downcasts to it, and
+    // the revocation has no sources.
+    let mut error = VerificationError::typed_layer(&revoked)?;
     add(&mut error, gaps);
-    let mut merged = anyhow::Error::new(error);
-    for message in messages[..depth].iter().rev() {
-        merged = merged.context(String::clone(message));
-    }
-    Some(merged)
+    Some(anyhow::Error::new(error))
 }
 
 /// How far CRLs from a source could complete a failed usage that is not a
@@ -502,24 +474,25 @@ fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
 /// the certificates to ask about, and 0 otherwise. An empty list names nothing:
 /// it is what the verifier returns when no path passes the path checks.
 fn completable_by_crl(e: &anyhow::Error) -> u8 {
-    e.chain()
-        .filter_map(|cause| cause.downcast_ref::<VerificationError>())
-        .map(|error| {
-            let named = KEYS.iter().any(|key| {
-                error
-                    .details
-                    .get(*key)
-                    .and_then(|v| v.as_array())
-                    .is_some_and(|list| !list.is_empty())
-            });
-            if named && error.code != ErrorCode::CertificateRevoked {
-                2
-            } else {
-                0
-            }
-        })
-        .max()
-        .unwrap_or(0)
+    VerificationError::typed_layer(e).map_or(0, |error| {
+        let named = KEYS.iter().any(|key| {
+            error
+                .details
+                .get(*key)
+                .and_then(|v| v.as_array())
+                .is_some_and(|list| !list.is_empty())
+        });
+        if named && error.code != ErrorCode::CertificateRevoked {
+            2
+        } else {
+            0
+        }
+    })
+}
+
+/// The code of a failure's typed layer, as `from_internal` reports it.
+fn typed_code(e: &anyhow::Error) -> Option<ErrorCode> {
+    VerificationError::typed_layer(e).map(|error| error.code)
 }
 
 /// The details that name certificates a CRL source could be asked about.
@@ -535,7 +508,10 @@ const KEYS: [&str; 3] = [
 mod tests {
     use super::*;
     use ::der::Encode;
-    use alloc::format;
+    use alloc::{
+        format,
+        string::{String, ToString},
+    };
     #[test]
     fn a_signer_with_no_accepted_usage_reports_its_certificate_only_when_there_is_one() {
         use ::der::Decode;
@@ -672,6 +648,183 @@ mod tests {
         assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
         assert!(choose_usage_failure(Vec::new()).is_none());
     }
+    type Shape = fn(VerificationError) -> anyhow::Error;
+
+    /// The shapes in which a usage failure can carry a typed error: as it is,
+    /// under a context, and as the typed layer of a parser error that is a
+    /// chain entry, itself or another error's source (CRL-T061).
+    /// `from_internal` takes the outermost typed layer of each.
+    fn shapes() -> [(&'static str, Shape); 4] {
+        use crate::parse::{Error, ErrorKind};
+        fn alone(typed: VerificationError) -> anyhow::Error {
+            anyhow::Error::new(typed)
+        }
+        fn context(typed: VerificationError) -> anyhow::Error {
+            anyhow::Error::new(typed).context("usage")
+        }
+        fn parser(typed: VerificationError) -> anyhow::Error {
+            let inner = anyhow::Error::new(typed).context("signature");
+            anyhow::Error::new(Error::new(ErrorKind::MalformedCms, inner))
+        }
+        fn parser_under_outer(typed: VerificationError) -> anyhow::Error {
+            let parser = Error::new(ErrorKind::InvalidRdp, anyhow::Error::new(typed));
+            anyhow::Error::new(crate::parse::Outer(parser)).context("usage")
+        }
+        [
+            ("alone", alone),
+            ("context", context),
+            ("parser", parser),
+            ("parser under outer", parser_under_outer),
+        ]
+    }
+
+    /// A failure's chosen result converts as `from_internal` converts it
+    /// alone, whatever carries the typed error (CRL-T061). The causes of a
+    /// revocation rebuilt below a parser error are what fails without the
+    /// shared lookup; the ranking assertions are parity guards, for the
+    /// lookup that reads no code a `VerificationError`-only lookup misses.
+    #[test]
+    fn a_usage_failure_is_ranked_by_the_typed_layer_from_internal_reports() {
+        let report = |sha: &str| serde_json::json!({"sha256": sha});
+        let error = |code, stage| VerificationError::new(code, stage, "x");
+        let internal = |e: anyhow::Error| {
+            VerificationError::from_internal(e, ErrorCode::InternalError, Stage::Input)
+        };
+        for (name, shape) in shapes() {
+            // The failure the search chooses, converted, is the one it
+            // converts to alone, with the other usages' gaps added.
+            let alone = internal(shape(error(
+                ErrorCode::CertificateRevoked,
+                Stage::Revocation,
+            )));
+            assert_eq!(alone.code, ErrorCode::CertificateRevoked, "{name}");
+            let chosen = choose_usage_failure(vec![
+                shape(error(ErrorCode::InvalidEku, Stage::CertificateChain)),
+                shape(error(ErrorCode::CertificateRevoked, Stage::Revocation)),
+                anyhow::Error::from(
+                    error(ErrorCode::RevocationUnknown, Stage::Revocation)
+                        .detail("certificates_without_crl", vec![report("a")]),
+                ),
+            ])
+            .unwrap();
+            let chosen = internal(chosen);
+            assert_eq!(
+                (chosen.code, chosen.stage, &chosen.causes),
+                (alone.code, alone.stage, &alone.causes),
+                "{name}"
+            );
+            assert_eq!(
+                chosen.details["certificates_without_crl"],
+                serde_json::json!([report("a")]),
+                "{name}"
+            );
+            // The ranking reads the layer's code and details.
+            assert!(
+                signer_alone(&shape(error(
+                    ErrorCode::InvalidKeyUsage,
+                    Stage::Certificate
+                ))),
+                "{name}"
+            );
+            assert!(
+                !signer_alone(&shape(error(
+                    ErrorCode::InvalidKeyUsage,
+                    Stage::CertificateChain
+                ))),
+                "{name}"
+            );
+            let unknown = || {
+                error(ErrorCode::RevocationUnknown, Stage::Revocation)
+                    .detail("certificates_without_crl", vec![report("a")])
+            };
+            assert_eq!(completable_by_crl(&shape(unknown())), 2, "{name}");
+            let chosen = choose_usage_failure(vec![
+                shape(error(ErrorCode::InvalidEku, Stage::CertificateChain)),
+                shape(unknown()),
+            ])
+            .unwrap();
+            assert_eq!(
+                internal(chosen).code,
+                ErrorCode::RevocationUnknown,
+                "{name}"
+            );
+        }
+    }
+
+    /// A parser error that is an entry and carries no typed layer of its own
+    /// decides by its kind, as `from_internal` reports it. The search reads
+    /// that code too: it names no gap, is no revocation and no signer failure.
+    /// A parity guard: a `VerificationError`-only lookup finds nothing here and
+    /// ranks the same, as no ranking reads a parser kind's code.
+    #[test]
+    fn a_parser_error_with_no_typed_layer_is_ranked_by_its_kind() {
+        use crate::parse::{Error, ErrorKind};
+        let failure = |kind| anyhow::Error::new(Error::new(kind, anyhow::anyhow!("leaf")));
+        for (kind, code) in [
+            (ErrorKind::MalformedCms, ErrorCode::MalformedCms),
+            (ErrorKind::InvalidPe, ErrorCode::InvalidPe),
+            (ErrorKind::InvalidRdp, ErrorCode::InvalidRdp),
+        ] {
+            let reported = VerificationError::typed_layer(&failure(kind)).unwrap();
+            assert_eq!(reported.code, code);
+            let internal = VerificationError::from_internal(
+                failure(kind),
+                ErrorCode::InternalError,
+                Stage::Input,
+            );
+            assert_eq!(
+                (reported.code, reported.stage),
+                (internal.code, internal.stage)
+            );
+            assert_eq!(reported.causes, internal.causes);
+            assert!(!signer_alone(&failure(kind)));
+            assert_eq!(completable_by_crl(&failure(kind)), 0);
+            let unknown =
+                VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "y")
+                    .detail(
+                        "certificates_without_crl",
+                        vec![serde_json::json!({"sha256": "a"})],
+                    );
+            let chosen =
+                choose_usage_failure(vec![failure(kind), anyhow::Error::from(unknown)]).unwrap();
+            let chosen =
+                VerificationError::from_internal(chosen, ErrorCode::InternalError, Stage::Input);
+            assert_eq!(chosen.code, ErrorCode::RevocationUnknown);
+            let alone = choose_usage_failure(vec![failure(kind)]).unwrap();
+            assert_eq!(
+                VerificationError::from_internal(alone, ErrorCode::InternalError, Stage::Input)
+                    .code,
+                code
+            );
+        }
+        // A chain with no typed layer has none to find.
+        assert!(VerificationError::typed_layer(&anyhow::anyhow!("text").context("c")).is_none());
+    }
+
+    /// The usage search finds a failure's typed error only through
+    /// `VerificationError::typed_layer`, the lookup `from_internal` uses
+    /// (CRL-T061). Any downcast of a chain entry in the code ahead of the
+    /// tests, however it is spelled or split over lines, is another lookup;
+    /// `downcast_mut` is not one, it edits the error the lookup chose.
+    #[test]
+    fn the_usage_search_finds_a_typed_error_only_through_typed_layer() {
+        let source = include_str!("rdp.rs");
+        let production = &source[..source.find("#[cfg(test)]\nmod tests {").unwrap()];
+        let squeezed: String = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(|line| line.split_whitespace())
+            .collect();
+        for lookup in ["downcast_ref", "downcast::<", "downcast(", "is::<"] {
+            assert!(
+                !squeezed.contains(lookup),
+                "engine/src/rdp.rs finds a typed error with `{lookup}` ahead of its tests, \
+                 not through VerificationError::typed_layer"
+            );
+        }
+        assert!(squeezed.contains("VerificationError::typed_layer"));
+    }
+
     #[test]
     fn a_revocation_that_is_another_errors_source_keeps_the_outer_causes() {
         #[derive(Debug)]
@@ -697,8 +850,9 @@ mod tests {
             anyhow::Error::from(unknown),
         ])
         .unwrap();
-        // As `at` reports it: `from_internal` takes the context messages above the
-        // typed error, then its message (it carries no causes yet).
+        // As `at` reports it: the rebuilt revocation already carries the
+        // messages above it and then its own (`typed_layer`), which
+        // `from_internal` keeps.
         let error = VerificationError::from_internal(
             chosen,
             ErrorCode::CertificateChainInvalid,
