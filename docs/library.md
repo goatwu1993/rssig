@@ -328,19 +328,20 @@ Each signature envelope contains:
 | --- | --- |
 | `version_der` | Original DER INTEGER, encoded as lowercase hex. |
 | `content_type` | Content-type OID in dotted notation. |
-| `content_der` | Original encoded inner content, or `null` for detached CMS. |
-| `digest_algorithms` | Ordered entries with `oid`, original `der`, and `parameters_der` (hex or `null`). Unknown algorithms are preserved. |
-| `certificate_choices` | Ordered entries with the ASN.1 `tag`, original `der`, and `certificate` metadata for X.509 choices; opaque alternatives have `certificate: null`. |
+| `content_der` | Original encoded inner content; left out for detached CMS. |
+| `digest_algorithms` | Ordered entries with `oid`, original `der`, and `parameters_der` (hex; left out when the algorithm has no parameters). Unknown algorithms are preserved. |
+| `certificate_choices` | Ordered entries with the ASN.1 `tag`, original `der`, and `certificate` metadata for X.509 choices; opaque alternatives have no `certificate` member. |
 | `revocation_choices_der` | Raw embedded revocation choices as hex strings; neither loaded into the trust store nor validated. |
 | `signer_infos_der` | Raw SignerInfo encodings as hex strings. |
 | `inspection` | Required structural signer/timestamp tree described below. |
 
-`inspection` contains `signers` and `tst_info` (or `null`).
+`inspection` contains `signers` and `tst_info` (left out when the structure is not a TSTInfo).
 Each signer has original `der` and ordered `children`. Each child has `kind`
 (`nested`, `rfc3161`, or `pkcs9_countersignature`), `value_der`, optional `cms`
 (a complete recursive envelope report), optional `countersigner`, and optional
-`parsed_time`. Absent values are `null`. Times contain `der`, `unix_seconds`,
-and `fractional_seconds` (a digit string or `null`), never `signing_time`.
+`parsed_time`. An absent value is a missing member, never `null`. Times contain
+`der`, `unix_seconds`, and `fractional_seconds` (a digit string; left out for a
+time without a fraction), never `signing_time`.
 TSTInfo reports contain `der`, `policy`, `imprint_algorithm`, `imprint`,
 `serial_number_der`, `parsed_time`, and `optional_fields_der`. All DER and
 imprint bytes use lowercase hex. `verification_performed` remains false.
@@ -733,6 +734,19 @@ certificate cannot be reported (a certificate that does not re-encode), is now
 left out. Read a missing member as "no report" ([reading convention
 2](compatibility.md#reading-conventions) already says a missing member and
 `null` mean the same). No verification result changes (RDP-T006).
+
+#### Absent parse-report values are left out, not `null`
+
+A `parse` report's `Option` fields that the JSON wrote as `null` are now left
+out when they have no value: `ParsedCmsReport.content_der` (a detached CMS),
+`ParsedAlgorithmReport.parameters_der`, `ParsedCertificateChoice.certificate`
+(an opaque alternative), `ParsedCmsInspection.tst_info`,
+`ParsedChildInspection.cms`, `countersigner` and `parsed_time`, and
+`ParsedTimeReport.fractional_seconds`. Read a missing member as `None`
+([reading convention 2](compatibility.md#reading-conventions) already says a
+missing member and `null` mean the same). The Rust types do not change, and
+`Deserialize` reads both the old and the new output. Nothing `parse` reports
+besides these members changes (INSPECT-T002).
 
 #### A read failure without an OS error leaves `os_error` out
 

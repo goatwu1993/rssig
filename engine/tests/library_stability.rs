@@ -346,3 +346,119 @@ fn detail_takes_values_that_convert_to_json_infallibly() {
     assert_eq!(error.details["original_code"], "crl_expired");
     assert_eq!(error.details["original_stage"], "revocation");
 }
+
+/// An absent parse-report value is a missing member, never `null` (INSPECT-T002).
+/// Indexing a missing member of a `serde_json::Value` yields `Null`, so each
+/// check asks `get` and `contains_key`, which tell the two apart.
+#[test]
+fn absent_parse_report_values_are_omitted_and_read_back() {
+    use rssig_engine::domain::ParseReport;
+    let read_back = |report: &ParseReport| {
+        let json = serde_json::to_value(report).unwrap();
+        let back: ParseReport = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), json);
+        // The old shape, with each absent member written as `null`, still reads.
+        fn nulled(value: &mut serde_json::Value) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    for key in [
+                        "content_der",
+                        "parameters_der",
+                        "certificate",
+                        "tst_info",
+                        "cms",
+                        "countersigner",
+                        "parsed_time",
+                        "fractional_seconds",
+                    ] {
+                        map.entry(key).or_insert(serde_json::Value::Null);
+                    }
+                    map.values_mut().for_each(nulled);
+                }
+                serde_json::Value::Array(items) => items.iter_mut().for_each(nulled),
+                _ => {}
+            }
+        }
+        let mut old = json.clone();
+        nulled(&mut old);
+        let from_old: ParseReport = serde_json::from_value(old).unwrap();
+        assert_eq!(serde_json::to_value(&from_old).unwrap(), json);
+        (json, back)
+    };
+    let absent = |value: &serde_json::Value, field: &str| {
+        assert!(
+            value.as_object().unwrap().get(field).is_none(),
+            "{field} is written in {value}"
+        );
+    };
+
+    // A detached CMS holding nested ones: no content, no algorithm parameters,
+    // no TSTInfo, and a nested child without a countersigner or a time.
+    let bytes = include_bytes!("../../tests/fixtures/parse-nested.der");
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let cms = &json["signatures"][0];
+    absent(&cms["inspection"], "tst_info");
+    let child = &cms["inspection"]["signers"][0]["children"][0];
+    assert_eq!(child["kind"], "nested");
+    assert!(child["cms"].is_object());
+    absent(child, "countersigner");
+    absent(child, "parsed_time");
+    let inspection = &back.signatures[0].inspection;
+    assert!(inspection.tst_info.is_none());
+    let child = &inspection.signers[0].children[0];
+    assert!(child.cms.is_some() && child.countersigner.is_none() && child.parsed_time.is_none());
+
+    let bytes = include_bytes!("../../tests/fixtures/parse-nested-depth8.der");
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let cms = &json["signatures"][0];
+    absent(cms, "content_der");
+    absent(&cms["digest_algorithms"][0], "parameters_der");
+    assert!(back.signatures[0].content_der.is_none());
+    assert!(
+        back.signatures[0].digest_algorithms[0]
+            .parameters_der
+            .is_none()
+    );
+
+    // An RFC 3161 timestamp: a time without a fraction, a TSTInfo, no cms child
+    // of a countersignature.
+    let bytes = include_bytes!("../../tests/fixtures/parse-rfc3161.der");
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let child = &json["signatures"][0]["inspection"]["signers"][0]["children"][0];
+    assert_eq!(child["kind"], "rfc3161");
+    absent(&child["parsed_time"], "fractional_seconds");
+    absent(child, "countersigner");
+    let tst = &child["cms"]["inspection"]["tst_info"];
+    assert!(tst.is_object(), "{tst}");
+    absent(&tst["parsed_time"], "fractional_seconds");
+    let time = back.signatures[0].inspection.signers[0].children[0]
+        .parsed_time
+        .as_ref()
+        .unwrap();
+    assert!(time.fractional_seconds.is_none());
+
+    let bytes = include_bytes!("../../tests/fixtures/parse-countersignature.der");
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let child = &json["signatures"][0]["inspection"]["signers"][0]["children"][0];
+    assert_eq!(child["kind"], "pkcs9_countersignature");
+    absent(child, "cms");
+    assert!(child["countersigner"].is_object());
+    assert!(
+        back.signatures[0].inspection.signers[0].children[0]
+            .cms
+            .is_none()
+    );
+
+    // A certificate choice that is not X.509 has no decoded certificate.
+    let bytes = include_bytes!("../../tests/fixtures/good-pe-certificate-choice.exe");
+    let (json, back) = read_back(&rssig_engine::inspect::pe(bytes).unwrap());
+    let choices = &json["signatures"][0]["certificate_choices"];
+    assert_eq!(choices[2]["tag"], 161);
+    absent(&choices[2], "certificate");
+    assert!(choices[0]["certificate"].is_object());
+    assert!(
+        back.signatures[0].certificate_choices[2]
+            .certificate
+            .is_none()
+    );
+}

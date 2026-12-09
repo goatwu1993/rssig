@@ -72,6 +72,12 @@ tracking"); a release renames that section to its version.
   error, as for an input refused as not a regular file (such as a directory,
   a FIFO or a device), instead of writing `null` (LIB-T022). What is
   accepted or rejected is unchanged.
+- A `parse` report leaves out a value it does not have instead of writing
+  `null` (INSPECT-T002): a CMS's `content_der` (detached), an algorithm's
+  `parameters_der`, a certificate choice's `certificate` (an opaque
+  alternative), `inspection.tst_info`, a child's `cms`, `countersigner` and
+  `parsed_time`, and a time's `fractional_seconds`. What is accepted or
+  rejected is unchanged.
 - A signature, timestamp or revocation report leaves out a value it does not
   have instead of writing `null` (LIB-T013): a signature's `timestamp`,
   `timestamp_verification`, `page_hashes` and `trust`,

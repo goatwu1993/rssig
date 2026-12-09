@@ -209,6 +209,8 @@
         "cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust",
         "cli-absent-values-name-attribute-without-a-short-name",
         "cli-absent-values-parse-certificate-without-eku-or-path-length",
+        "cli-absent-values-parse-detached-cms-without-content-or-algorithm-parameters",
+        "cli-absent-values-parse-nested-child-without-countersigner-or-time",
         "cli-absent-values-required-eku-without-a-name",
         "cli-absent-values-timestamp-in-future-without-a-fraction",
         "cli-absent-values-untimestamped-signature-without-revocation-method"

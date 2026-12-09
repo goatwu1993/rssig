@@ -6496,6 +6496,84 @@
       }
     },
     {
+      "id": "cli-absent-values-parse-detached-cms-without-content-or-algorithm-parameters",
+      "input": "parse-nested-depth8.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "cms",
+              "signatures": [
+                {
+                  "digest_algorithms": [
+                    {
+                      "oid": "1.2.3.4"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/content_der",
+          "/results/0/signatures/0/digest_algorithms/0/parameters_der",
+          "/results/0/signatures/0/inspection/tst_info",
+          "/results/0/signatures/0/inspection/signers/0/children/0/cms/content_der",
+          "/results/0/signatures/0/inspection/signers/0/children/0/cms/digest_algorithms/0/parameters_der"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-parse-nested-child-without-countersigner-or-time",
+      "input": "parse-nested.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "nested"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/inspection/signers/0/children/0/countersigner",
+          "/results/0/signatures/0/inspection/signers/0/children/0/parsed_time",
+          "/results/0/signatures/0/inspection/signers/0/children/0/cms/inspection/tst_info",
+          "/results/0/signatures/0/inspection/tst_info"
+        ]
+      }
+    },
+    {
       "id": "cli-absent-values-required-eku-without-a-name",
       "input": "good-rdp-remote-auth.rdp",
       "command": [
@@ -25280,7 +25358,6 @@
                     },
                     {
                       "tag": 161,
-                      "certificate": null,
                       "der": "a181f730819da123a421301f311d301b06035504030c1472737369672074657374207075626c69736865723023a421301f311d301b06035504030c1472737369672074657374207075626c6973686572300a06082a8648ce3d04030202012a3022180f32303237303131353037353832305a180f32303237303131353038303134305a301e301c06032a030431150c13746573742d6f6e6c7920617474726962757465300a06082a8648ce3d04030203490030460221009be5a43587ec1a3989870458b9a8f717e1ec7ce253b7bee88df904d30824791a022100d00e9e5371f1628aa201593e744bf5fcdc0b5cae5d30d35240b7eca0a03b7a09"
                     }
                   ],
@@ -25290,7 +25367,10 @@
             }
           ]
         },
-        "stderr": ""
+        "stderr": "",
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/2/certificate"
+        ]
       },
       "input": "good-pe-certificate-choice.exe"
     },
@@ -26135,8 +26215,7 @@
                           {
                             "kind": "rfc3161",
                             "parsed_time": {
-                              "unix_seconds": 1800000000,
-                              "fractional_seconds": null
+                              "unix_seconds": 1800000000
                             }
                           }
                         ]
@@ -26147,7 +26226,13 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/inspection/signers/0/children/0/parsed_time/fractional_seconds",
+          "/results/0/signatures/0/inspection/signers/0/children/0/countersigner",
+          "/results/0/signatures/0/inspection/signers/0/children/0/cms/inspection/tst_info/parsed_time/fractional_seconds",
+          "/results/0/signatures/0/inspection/tst_info"
+        ]
       }
     },
     {
@@ -26175,8 +26260,7 @@
                           {
                             "kind": "pkcs9_countersignature",
                             "parsed_time": {
-                              "unix_seconds": 1800000000,
-                              "fractional_seconds": null
+                              "unix_seconds": 1800000000
                             }
                           }
                         ]
@@ -26187,7 +26271,12 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/inspection/signers/0/children/0/parsed_time/fractional_seconds",
+          "/results/0/signatures/0/inspection/signers/0/children/0/cms",
+          "/results/0/signatures/0/inspection/tst_info"
+        ]
       }
     },
     {

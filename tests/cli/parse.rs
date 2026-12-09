@@ -178,9 +178,11 @@ fn parse_preserves_unknown_algorithms_and_opaque_certificate_choices() {
         .as_array()
         .unwrap();
     assert_eq!(choices.len(), 3);
+    // An opaque alternative has no `certificate` member at all; `null` would
+    // also satisfy `choices[2]["certificate"] == Null`, so compare the object.
     assert_eq!(
         choices[2],
-        serde_json::json!({"tag":161, "der":hex(include_bytes!("../fixtures/attribute-certificate-v1.der")), "certificate":null})
+        serde_json::json!({"tag":161, "der":hex(include_bytes!("../fixtures/attribute-certificate-v1.der"))})
     );
 }
 

@@ -10,6 +10,7 @@ Inspection output: views of PE and CMS structures, preserved DER for unfamiliar 
 
 - Verification results are other indexes; inspection never claims trust.
 - The nesting depth limit is `LIMIT-`, shared with verification.
+- A report leaves out a value it does not have (a detached CMS's `content_der`, an algorithm's `parameters_der`, an opaque certificate choice's `certificate`, a child's `cms`, `countersigner` and `parsed_time`, `tst_info`, a time's `fractional_seconds`) and never writes `null`: [CLI candidate rule `absent-values`](cli.md#candidate-rules), INSPECT-T002.
 
 ## Sources
 
