@@ -218,8 +218,8 @@ option.
     (contentType id-data, messageDigest, signingTime) is then shaped like a
     countersignature. It still verifies as a timestamp only if its
     messageDigest is over the parent's exact signature (TSA-001), its
-    signature verifies (TSA-002) and it carries signingTime (unpinned,
-    TSA-T009); in trusted verification its signer also needs the exclusive
+    signature verifies (TSA-002) and it carries signingTime
+    ([TSA-010](tsa.md#tsa-010-a-pkcs9-countersignature-needs-a-signingtime)); in trusted verification its signer also needs the exclusive
     timeStamping EKU and a trusted path (TSA-003), which integrity-only mode
     does not check. A countersignature without contentType verifies with or
     without the option, which departs from Microsoft's text, which sets the

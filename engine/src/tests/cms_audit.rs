@@ -141,6 +141,14 @@ pub(super) fn write_attribute_multiplicity(out: &mut Generated) {
 /// messageDigest. It is `good-countersignature.exe` but for those attributes,
 /// and the countersignature is correctly signed over them.
 fn countersigned_pe(extra: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut signed = extra;
+    signed.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    countersigned_pe_signed(signed)
+}
+
+/// `countersigned_pe` with exactly the given signed attributes, signingTime
+/// included or not, and messageDigest added.
+fn countersigned_pe_signed(signed: Vec<Vec<u8>>) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -148,8 +156,6 @@ fn countersigned_pe(extra: Vec<Vec<u8>>) -> Vec<u8> {
     let body = der::one(&content, 0x30).unwrap().body;
     let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
     let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
-    let mut signed = extra;
-    signed.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
     let counter = attr(
         cms::COUNTERSIGN,
         signer_info(&tsa, parent, None, signed, vec![]),
@@ -282,6 +288,50 @@ pub(super) fn write_countersignature_content_type(out: &mut Generated) {
     }
 }
 
+/// TSA-010, TSA-005 and CMS-009 for a legacy countersignature's signingTime:
+/// the countersignature must carry one signingTime (TSA-010) that is a Time
+/// (TSA-005), once with one value (CMS-009). Each
+/// fixture is `good-countersignature.exe` but for its signed attributes, and
+/// its countersignature is correctly signed over them, so the signature,
+/// messageDigest and TSA certificate all verify and only signingTime differs.
+fn countersignature_signing_time_fixtures() -> Vec<(&'static str, Vec<u8>)> {
+    let good = || tm(NOW).to_der().unwrap();
+    vec![
+        (
+            "bad-countersignature-signing-time-missing.exe",
+            countersigned_pe_signed(vec![]),
+        ),
+        (
+            "bad-countersignature-signing-time-missing-content-type-data.exe",
+            countersigned_pe_signed(vec![attr(CONTENT_TYPE, oid(cms::DATA))]),
+        ),
+        (
+            "bad-countersignature-signing-time-not-time.exe",
+            countersigned_pe_signed(vec![attr(SIGNING_TIME, tlv(4, b"260101000000Z"))]),
+        ),
+        ("bad-countersignature-signing-time-two-values.exe", {
+            // A SET OF in DER order, so only the count is wrong (CMS-008
+            // would reject the order first).
+            let mut values = [good(), tm(NOW - 1).to_der().unwrap()];
+            values.sort();
+            countersigned_pe_signed(vec![attr(SIGNING_TIME, values.concat())])
+        }),
+        (
+            "bad-countersignature-signing-time-repeated.exe",
+            countersigned_pe_signed(vec![
+                attr(SIGNING_TIME, good()),
+                attr(SIGNING_TIME, tm(NOW - 1).to_der().unwrap()),
+            ]),
+        ),
+    ]
+}
+
+pub(super) fn write_countersignature_signing_time(out: &mut Generated) {
+    for (name, bytes) in countersignature_signing_time_fixtures() {
+        out.put(name, bytes);
+    }
+}
+
 #[test]
 fn countersignature_content_type_fixtures_differ_only_by_the_attribute() {
     // The pairing the cases rest on: without the extra attributes the
@@ -301,6 +351,32 @@ fn countersignature_content_type_fixtures_differ_only_by_the_attribute() {
         committed("good-rdp-countersignature.rdp")
     );
     for (name, bytes) in countersignature_content_type_fixtures() {
+        assert!(
+            bytes == committed(name),
+            "{name} is not what its builder makes"
+        );
+    }
+}
+
+#[test]
+fn countersignature_signing_time_fixtures_differ_only_by_the_attribute() {
+    // The pairing the TSA-010, TSA-005 and CMS-009 cases rest on: every committed
+    // fixture of this generator is what its builder makes, and giving the
+    // missing-signingTime fixtures the one signingTime the good ones carry
+    // makes exactly the committed good fixture, so each differs from it only
+    // by that attribute and fails for it alone.
+    let committed =
+        |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    let time = || attr(SIGNING_TIME, tm(NOW).to_der().unwrap());
+    assert_eq!(
+        countersigned_pe_signed(vec![time()]),
+        committed("good-countersignature.exe")
+    );
+    assert_eq!(
+        countersigned_pe_signed(vec![attr(CONTENT_TYPE, oid(cms::DATA)), time()]),
+        committed("good-countersignature-content-type-data.exe")
+    );
+    for (name, bytes) in countersignature_signing_time_fixtures() {
         assert!(
             bytes == committed(name),
             "{name} is not what its builder makes"
@@ -419,6 +495,12 @@ fn only_a_countersignature_may_carry_content_type_id_data() {
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_countersignature_content_type_fixtures() {
     regenerate("cms_audit::write_countersignature_content_type");
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_countersignature_signing_time_fixtures() {
+    regenerate("cms_audit::write_countersignature_signing_time");
 }
 
 #[test]

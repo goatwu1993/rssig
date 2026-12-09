@@ -34,6 +34,7 @@ Observed ones. A new entry takes the next free number.
 | [TSA-007](#tsa-007-a-well-formed-timestamp-within-the-profile-verifies) | A well-formed timestamp within the profile verifies | Decided | acceptance |
 | [TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies) | A tsa name mismatch reports the name and the certificate, after the token verifies | Observed | diagnostics |
 | [TSA-009](#tsa-009-a-tsa-eku-failure-names-what-it-failed-exclusivity-first) | A TSA EKU failure names what it failed, exclusivity first | Observed | diagnostics |
+| [TSA-010](#tsa-010-a-pkcs9-countersignature-needs-a-signingtime) | A PKCS#9 countersignature needs a signingTime | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -266,6 +267,67 @@ built, so integrity-only mode checks it too.
   Microsoft RFC 3161 timestamp carries one (a directoryName equal to the TSA
   certificate's subject), so no file with a Microsoft RFC 3161 timestamp
   verified. PKCS#9 countersignatures carry no TSTInfo and are unaffected.
+
+### TSA-010: A PKCS#9 countersignature needs a signingTime
+
+A legacy (PKCS#9) countersignature's signed attributes must carry a signingTime.
+One without it is `invalid_timestamp` at `timestamp` ("countersignature lacks
+signingTime"), with or without `--allow-countersignature-content-type`: the
+option lets contentType id-data past
+[CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
+and a SignerInfo of that shape without the time still fails here. That the
+value is a Time is [TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)'s
+(`tsa-005-bad-countersignature-signing-time-not-time`); a second attribute or a
+second value is
+[CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)'s,
+reported the same way for a timestamp signer. The time is what the timestamp
+attests: the TSA certificate's path is validated at it
+([TIME-003](time.md#time-003-a-timestamped-signers-chain-is-validated-at-the-signing-time))
+and a time after the validation time is rejected
+([TIME-004](time.md#time-004-a-timestamp-after-the-validation-time-is-rejected)),
+so rssig never substitutes the validation time for a missing one. An RFC 3161
+token carries its time in TSTInfo genTime (TSA-005) and needs no signingTime.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft, *Windows Authenticode Portable Executable Signature Format*,
+    version 1.0, March 21, 2008
+    ([Authenticode PE](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx),
+    read 2026-12-09), "Authenticode Timestamp": the countersignature "signs
+    both the hash value of the SignerInfo structure's encryptedDigest field and
+    the Coordinated Universal Time (UTC) time at which the timestamp was
+    generated", and its authenticatedAttributes include "Signing Time
+    (1.2.840.113549.1.9.5) is set to the UTC time of timestamp generation
+    time." The document lists the attribute among the attributes the TSA sets;
+    it states no rejection rule for its absence, which is why the entry is
+    Observed.
+  - RFC 5652 section 11.3 ([rfc5652.txt](rfc/rfc5652.txt)): signingTime is "the
+    time at which the signer (purportedly) performed the signing process", a
+    signed attribute, `SigningTime ::= Time`; sections 11.1 to 11.3 allow one
+    value and one instance (CMS-009).
+  - **The references have no such rule, and rssig departs from them.** OpenSSL
+    never verifies a PKCS#9 countersignature, and for any SignerInfo it does
+    not require signingTime: the attribute table CMS-009 cites lists it without
+    `CMS_ATTR_F_REQUIRED_COND`, so `cms_check_attribute`, run by
+    `CMS_SignerInfo_verify`, fails a missing one nowhere, and limits it to one
+    instance with one value. Bouncy Castle treats it the same:
+    `SignerInformation.verify` checks the verifier's certificate at the signing
+    time only "if present", `getSigningTime` returns null for none and throws
+    for several values, an unsigned one or a value that is not a Time, and
+    `getCounterSignatures` reads a countersignature as an ordinary
+    SignerInformation. For both a missing signingTime is acceptable because a
+    signed message has no need of one; a timestamp has no other time, which is
+    why rssig requires it. These lines are those of OpenSSL 3.3.2
+    (`crypto/cms/cms_att.c:52-54` and `:227-256`, `crypto/cms/cms_sd.c:907`) and
+    bcpkix 1.84 (`cms/SignerInformation.java:633-646`, `:661-720` and
+    `:260-300`), not of the commits `decisions.md` names; TSA-T010 re-cites
+    them there.
+- **Note:** The rule is already enforced at `engine/src/verify/timestamp.rs`
+  (`countersignature lacks signingTime`); the entry and its cases pin it. The
+  difference from the references is a rejection of what they accept, so
+  loosening it is an acceptance change.
 
 ## Tier 2: availability
 

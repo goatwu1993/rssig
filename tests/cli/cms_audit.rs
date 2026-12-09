@@ -170,3 +170,80 @@ fn legacy_countersignature_content_type() {
         );
     }
 }
+
+#[test]
+fn legacy_countersignature_signing_time() {
+    // TSA-010: a legacy countersignature needs a signingTime, with or without
+    // `--allow-countersignature-content-type` (the option lets contentType
+    // id-data past CMS-006, and a SignerInfo of that shape still needs the
+    // time). TSA-005: the value must be a Time. CMS-009: a second attribute
+    // or a second value fails.
+    let args = |flag: bool| {
+        let mut args = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ];
+        if flag {
+            args.insert(1, "--allow-countersignature-content-type");
+        }
+        args
+    };
+    for flag in [false, true] {
+        let out = run_fixture("good-countersignature.exe", &args(flag));
+        assert_eq!(out.exit_code, 0, "{flag}: {}", out.json);
+        let verification = &out.json["results"][0]["signatures"][0]["timestamp_verification"];
+        assert_eq!(verification["kind"], "pkcs9_countersignature");
+        assert_eq!(verification["signing_time"], 1_800_000_000u64);
+    }
+    let out = run_fixture("good-countersignature-content-type-data.exe", &args(true));
+    assert_eq!(out.exit_code, 0, "{}", out.json);
+    for (file, flag, detail) in [
+        (
+            "bad-countersignature-signing-time-missing.exe",
+            false,
+            Some("countersignature lacks signingTime"),
+        ),
+        (
+            "bad-countersignature-signing-time-missing.exe",
+            true,
+            Some("countersignature lacks signingTime"),
+        ),
+        (
+            "bad-countersignature-signing-time-missing-content-type-data.exe",
+            true,
+            Some("countersignature lacks signingTime"),
+        ),
+        (
+            "bad-countersignature-signing-time-not-time.exe",
+            false,
+            Some("invalid timestamp time encoding"),
+        ),
+        (
+            "bad-countersignature-signing-time-repeated.exe",
+            false,
+            Some("duplicate CMS attribute"),
+        ),
+        (
+            "bad-countersignature-signing-time-two-values.exe",
+            false,
+            Some("expected single CMS attribute value"),
+        ),
+    ] {
+        let out = run_fixture(file, &args(flag));
+        assert_eq!(out.exit_code, 1, "{file} {flag}");
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_timestamp", "{file} {flag}: {error}");
+        assert_eq!(error["stage"], "timestamp", "{file} {flag}");
+        if let Some(detail) = detail {
+            assert_eq!(error["detail"], detail, "{file} {flag}");
+        }
+        // No policy reason: the failure is the signingTime's, not contentType's.
+        assert!(error["details"].get("reason").is_none(), "{file} {flag}");
+    }
+}

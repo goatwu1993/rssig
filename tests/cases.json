@@ -4933,6 +4933,286 @@
       }
     },
     {
+      "id": "tsa-010-good-countersignature-signing-time",
+      "input": "good-countersignature.exe",
+      "decision": "TSA-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1800000000,
+                  "chain_trusted": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-010-bad-countersignature-signing-time-missing",
+      "input": "bad-countersignature-signing-time-missing.exe",
+      "decision": "TSA-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature lacks signingTime",
+          "/results/0/error/detail": "countersignature lacks signingTime"
+        }
+      }
+    },
+    {
+      "id": "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance",
+      "input": "bad-countersignature-signing-time-missing.exe",
+      "decision": "TSA-010",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature lacks signingTime",
+          "/results/0/error/detail": "countersignature lacks signingTime"
+        }
+      }
+    },
+    {
+      "id": "tsa-010-bad-countersignature-signing-time-missing-content-type-data-with-allowance",
+      "input": "bad-countersignature-signing-time-missing-content-type-data.exe",
+      "decision": "TSA-010",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature lacks signingTime",
+          "/results/0/error/detail": "countersignature lacks signingTime"
+        }
+      }
+    },
+    {
+      "id": "tsa-005-bad-countersignature-signing-time-not-time",
+      "input": "bad-countersignature-signing-time-not-time.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "invalid timestamp time encoding",
+          "/results/0/error/detail": "invalid timestamp time encoding"
+        }
+      }
+    },
+    {
+      "id": "cms-009-bad-countersignature-signing-time-repeated",
+      "input": "bad-countersignature-signing-time-repeated.exe",
+      "decision": "CMS-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "duplicate CMS attribute",
+          "/results/0/error/detail": "duplicate CMS attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-009-bad-countersignature-signing-time-two-values",
+      "input": "bad-countersignature-signing-time-two-values.exe",
+      "decision": "CMS-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "expected single CMS attribute value",
+          "/results/0/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
       "id": "cms-009-bad-message-digest-duplicate",
       "input": "bad-cms-duplicate-message-digest.exe",
       "decision": "CMS-009",
