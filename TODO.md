@@ -514,6 +514,9 @@ that.
   refuses (`06 02 2a 03`, an arc past `u32::MAX`) is `malformed_cms`. Reject the
   first and, only with the owner's answer (it accepts what is rejected today),
   accept the second; read it with `exact_oid`. Found in the review of ALG-T007.
+  Owner decision (2026-12-09, in the Claude conversation): read any policy that
+  is a valid DER OID (X.690 8.19), `2a 03` included, with `exact_oid`, and
+  reject a non-minimal one; pin both with fixtures.
 
 ### ALG
 
