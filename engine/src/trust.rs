@@ -83,6 +83,11 @@ pub use crl_differential::Counts as CrlDifferentialCounts;
 pub(crate) use crl_differential::thread_counts as crl_differential_thread_counts;
 #[cfg(feature = "crl-differential")]
 pub(crate) use crl_differential::{compare_raw as compare_crls, counts as crl_differential_counts};
+/// What the test-only revocation cross-check compared (CRL-T100).
+#[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
+pub(crate) use crosscheck::counts as crosscheck_counts;
+#[cfg(all(feature = "revocation-crosscheck", debug_assertions, feature = "std"))]
+pub(crate) use crosscheck::thread_counts as crosscheck_thread_counts;
 #[cfg(test)]
 pub(crate) use rssig_path::PathError;
 #[cfg(test)]

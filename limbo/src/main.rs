@@ -276,7 +276,16 @@ fn run(args: &Args) -> Result<bool, String> {
     let default_time = parse_time(DEFAULT_TIME).expect("the default time parses");
     // Panics are caught per case; std's own hook still prints each one, with
     // its location, on stderr.
+    let crosscheck_before = rssig_engine::revocation_crosscheck_counts();
     let outcomes = evaluate_all(&limbo.testcases, |case| evaluate(case, default_time));
+    let crosscheck_problem = crosscheck_since(
+        crosscheck_before,
+        limbo
+            .testcases
+            .iter()
+            .zip(&outcomes)
+            .any(|(case, o)| !case.crls.is_empty() && o.rssig.accepted() == Some(true)),
+    );
     let crls = CrlsCompared {
         cases: limbo
             .testcases
@@ -285,13 +294,45 @@ fn run(args: &Args) -> Result<bool, String> {
             .count(),
         counts: rssig_engine::crl_differential_counts(),
     };
-    report(
+    let fails = report(
         args,
         triage.as_ref().map(|(path, t)| (*path, t)),
         &outcomes,
         rssig_engine::path_differential_counts(),
         crls,
-    )
+    )?;
+    match crosscheck_problem {
+        Some(problem) => Err(problem),
+        None => Ok(fails),
+    }
+}
+
+/// CRL-T100: what the revocation cross-check compared over the run, printed
+/// with the totals; the problem if it compared none (or found none it
+/// cannot read by design, PATH-027) though `with_crls`. The run takes a build with debug assertions
+/// (`[profile.release]` in `Cargo.toml`), where the cross-check is compiled.
+fn crosscheck_since(
+    before: rssig_engine::RevocationCrosscheckCounts,
+    with_crls: bool,
+) -> Option<String> {
+    let now = rssig_engine::revocation_crosscheck_counts();
+    let delta = |field: fn(&rssig_engine::RevocationCrosscheckCounts) -> usize| {
+        field(&now) - field(&before)
+    };
+    println!(
+        "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
+         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} paths with a certificate webpki cannot \
+         read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
+        delta(|c| c.paths),
+        delta(|c| c.confirmed),
+        delta(|c| c.without_next_update),
+        delta(|c| c.issuer_encoding),
+        delta(|c| c.remove_from_crl),
+        delta(|c| c.unreadable_paths),
+        delta(|c| c.unconfirmed_rejections),
+    );
+    (with_crls && delta(|c| c.paths) + delta(|c| c.unreadable_paths) == 0)
+        .then(|| "the revocation cross-check (CRL-T100) compared no path".into())
 }
 
 /// What the CRL differential (CRL-T093) compared over a run, and how many

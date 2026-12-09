@@ -1206,6 +1206,7 @@ fn cli_conforms_to_committed_json_specification() {
     let fixtures = parent.join(&suite.fixtures);
     let before = rssig_engine::path_differential_thread_counts();
     let crls_before = rssig_engine::crl_differential_thread_counts();
+    let crosscheck_before = rssig_engine::revocation_crosscheck_thread_counts();
     let results: Vec<_> = suite
         .cases
         .iter()
@@ -1278,6 +1279,36 @@ fn cli_conforms_to_committed_json_specification() {
         admitted > 0 && refused > 0,
         "the CRL differential compared {admitted} admitted and {refused} rejected CRL readings"
     );
+    // CRL-T100: the revocation cross-check judged every certificate of every
+    // accepted path with an unknown status denied, but those a typed,
+    // predicted difference sets apart.
+    let now = rssig_engine::revocation_crosscheck_thread_counts();
+    let crosscheck = |field: fn(&rssig_engine::RevocationCrosscheckCounts) -> usize| {
+        field(&now) - field(&crosscheck_before)
+    };
+    eprintln!(
+        "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
+         confirmed, {} predicted (no nextUpdate), {} predicted (issuer encoding), {} predicted \
+         (removeFromCRL), {} paths with a \
+         certificate webpki cannot read (PATH-027), {} ambiguous-key rejections webpki cannot show",
+        crosscheck(|c| c.paths),
+        crosscheck(|c| c.confirmed),
+        crosscheck(|c| c.without_next_update),
+        crosscheck(|c| c.issuer_encoding),
+        crosscheck(|c| c.remove_from_crl),
+        crosscheck(|c| c.unreadable_paths),
+        crosscheck(|c| c.unconfirmed_rejections),
+    );
+    if cfg!(debug_assertions) {
+        assert!(
+            crosscheck(|c| c.confirmed) > 0
+                && crosscheck(|c| c.without_next_update) > 0
+                && crosscheck(|c| c.issuer_encoding) > 0
+                && crosscheck(|c| c.remove_from_crl) > 0,
+            "the revocation cross-check confirmed or predicted too little over tests/cases.json: \
+             {now:?} after {crosscheck_before:?}"
+        );
+    }
     // PATH-027: the policy cases put a critical policy extension in a signer
     // and in an intermediate, so the predicted difference is compared.
     assert!(

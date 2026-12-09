@@ -14,7 +14,7 @@ description = "Runs the x509-limbo corpus through rssig's path validation and pl
 
 [dependencies]
 # The test-only `chain-harness` feature exposes `harness::verify_chain`.
-rssig-engine = { path = "../engine", default-features = false, features = ["verify", "chain-harness", "path-differential", "crl-differential"] }
+rssig-engine = { path = "../engine", default-features = false, features = ["verify", "chain-harness", "path-differential", "crl-differential", "revocation-crosscheck"] }
 # The baseline: plain webpki at the engine's pinned version, with the engine's
 # RustCrypto algorithms (no ring or aws-lc), so it differs from rssig in path
 # rules only.
@@ -22,6 +22,11 @@ webpki = { package = "rustls-webpki", version = "=0.103.16", default-features = 
 rustls-pki-types = { version = "1", default-features = false, features = ["alloc", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# The revocation cross-check (CRL-T100) is compiled only with debug assertions,
+# which the harness's release build keeps for it.
+[profile.release]
+debug-assertions = true
 
 [lints.rust]
 unsafe_code = "forbid"
