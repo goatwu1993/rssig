@@ -74,6 +74,7 @@ pub(super) fn verify_container_budget(
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
         signature_policy: options.signatures,
         require_critical_tsa_eku: options.trust.is_some() && options.require_critical_tsa_eku,
+        allow_countersignature_content_type: options.allow_countersignature_content_type,
         signature_outcomes: walk.outcomes,
         signatures: walk.reports,
         rdp: None,
@@ -554,7 +555,7 @@ fn verify_signer<'a>(
         )?;
     }
     let timestamp_verification = tagged(
-        verify_timestamp(&sd.certs, &signer, options, budget),
+        verify_timestamp(&sd.certs, &signer, options, budget, true),
         ErrorCode::InvalidTimestamp,
         Stage::Timestamp,
     )?;

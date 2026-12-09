@@ -9,8 +9,13 @@ nothing is published yet ([release support](release.md)).
 
 Embedded PE32/PE32+, MSI/MSP CFB v3/v4, and standard-reserve single-volume CAB signatures, SHA-256/384/512, RSA PKCS#1 v1.5 (2048+ bits),
 ECDSA P-256/SHA-256 and P-384/SHA-384, nested signatures, page hashes, RFC 3161,
-and PKCS#9 countersignatures are supported. An RFC 3161 token's optional tsa
-name must name its TSA certificate, and TSTInfo extensions are rejected
+and PKCS#9 countersignatures are supported; a countersignature must omit
+contentType (RFC 5652 section 11.4) unless `--allow-countersignature-content-type`
+lets an Authenticode (not RDP) one carry id-data, as Microsoft's legacy
+timestamps do
+([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content)).
+An RFC 3161 token's optional tsa name must name its TSA certificate, and
+TSTInfo extensions are rejected
 ([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected)).
 SHA-1 image/CMS/timestamp digests
 require `--allow-sha1`; SHA-1 certificate/CRL chains are not supported.

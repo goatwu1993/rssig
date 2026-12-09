@@ -135,7 +135,15 @@
         "pe-006-pe64",
         "cms-005-bad-cms-content-digest",
         "cms-006-bad-cms-content-type",
-        "cms-007-bad-cms-digest-set"
+        "cms-007-bad-cms-digest-set",
+        "cms-006-good-countersignature-content-type-data",
+        "cms-006-good-countersignature-without-content-type",
+        "cms-006-bad-countersignature-content-type-signed-data",
+        "cms-006-bad-countersignature-content-type-not-oid",
+        "cms-006-bad-rfc3161-token-content-type-data",
+        "cms-006-bad-rdp-countersignature-content-type-data",
+        "cms-006-bad-countersignature-content-type-data-by-default",
+        "cms-006-good-countersignature-without-content-type-with-allowance"
       ]
     },
     {
@@ -152,7 +160,9 @@
         "cms-009-bad-nested-duplicate",
         "cms-009-bad-empty-value",
         "cms-009-good-unknown-signed-duplicate",
-        "cms-009-good-unknown-unsigned-duplicate"
+        "cms-009-good-unknown-unsigned-duplicate",
+        "cms-009-bad-countersignature-content-type-two-values",
+        "cms-009-bad-countersignature-content-type-repeated"
       ]
     },
     {

@@ -4519,6 +4519,420 @@
       }
     },
     {
+      "id": "cms-006-bad-countersignature-content-type-data-by-default",
+      "input": "good-countersignature-content-type-data.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp",
+                "details": {
+                  "reason": "countersignature_content_type_not_allowed"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature must omit contentType",
+          "/results/0/error/detail": "countersignature must omit contentType"
+        }
+      }
+    },
+    {
+      "id": "cms-006-good-countersignature-content-type-data",
+      "input": "good-countersignature-content-type-data.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1800000000,
+                  "chain_trusted": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-006-good-countersignature-without-content-type",
+      "input": "good-countersignature.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1800000000,
+                  "chain_trusted": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-006-good-countersignature-without-content-type-with-allowance",
+      "input": "good-countersignature.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1800000000,
+                  "chain_trusted": true,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-006-bad-countersignature-content-type-signed-data",
+      "input": "bad-countersignature-content-type-signed-data.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp",
+                "details": {
+                  "reason": "countersignature_content_type_not_id_data"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature contentType must be id-data",
+          "/results/0/error/detail": "countersignature contentType must be id-data"
+        }
+      }
+    },
+    {
+      "id": "cms-006-bad-countersignature-content-type-not-oid",
+      "input": "bad-countersignature-content-type-not-oid.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp",
+                "details": {
+                  "reason": "countersignature_content_type_not_id_data"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature contentType must be id-data",
+          "/results/0/error/detail": "countersignature contentType must be id-data"
+        }
+      }
+    },
+    {
+      "id": "cms-006-bad-rfc3161-token-content-type-data",
+      "input": "bad-rfc3161-token-content-type-data.exe",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signed contentType mismatch",
+          "/results/0/error/detail": "signed contentType mismatch"
+        }
+      }
+    },
+    {
+      "id": "cms-006-bad-rdp-countersignature-content-type-data",
+      "input": "bad-rdp-countersignature-content-type-data.rdp",
+      "decision": "CMS-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp",
+                "details": {
+                  "reason": "countersignature_content_type_not_allowed"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature must omit contentType",
+          "/results/0/error/detail": "countersignature must omit contentType"
+        }
+      }
+    },
+    {
+      "id": "cms-009-bad-countersignature-content-type-two-values",
+      "input": "bad-countersignature-content-type-two-values.exe",
+      "decision": "CMS-009",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "expected single CMS attribute value",
+          "/results/0/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
+      "id": "cms-009-bad-countersignature-content-type-repeated",
+      "input": "bad-countersignature-content-type-repeated.exe",
+      "decision": "CMS-009",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "duplicate CMS attribute",
+          "/results/0/error/detail": "duplicate CMS attribute"
+        }
+      }
+    },
+    {
       "id": "cms-009-bad-message-digest-duplicate",
       "input": "bad-cms-duplicate-message-digest.exe",
       "decision": "CMS-009",
@@ -51476,6 +51890,140 @@
             {
               "ok": true,
               "require_critical_tsa_eku": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-006-the-default-reports-no-countersignature-content-type-allowance",
+      "input": "good-countersignature.exe",
+      "decision": "POLICY-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "allow_countersignature_content_type": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-006-the-allowance-is-reported",
+      "input": "good-countersignature-content-type-data.exe",
+      "decision": "POLICY-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "allow_countersignature_content_type": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-006-the-allowance-is-reported-for-integrity-only",
+      "input": "good-countersignature-content-type-data.exe",
+      "decision": "POLICY-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "allow_countersignature_content_type": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-006-the-allowance-is-reported-without-revocation",
+      "input": "good-countersignature-content-type-data.exe",
+      "decision": "POLICY-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "allow_countersignature_content_type": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-006-the-allowance-is-reported-false-for-rdp",
+      "input": "good-rdp-countersignature.rdp",
+      "decision": "POLICY-006",
+      "command": [
+        "verify",
+        "--allow-countersignature-content-type",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "allow_countersignature_content_type": false
             }
           ]
         }

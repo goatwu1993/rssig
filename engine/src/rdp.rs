@@ -110,7 +110,7 @@ pub(crate) fn verify_budget(
                 .into());
             }
             let timestamp_verification = at(
-                verify_timestamp(&sd.certs, &signer, options, budget),
+                verify_timestamp(&sd.certs, &signer, options, budget, false),
                 ErrorCode::InvalidTimestamp,
                 Stage::Timestamp,
             )?;
@@ -186,6 +186,7 @@ pub(crate) fn verify_budget(
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
         signature_policy: options.signatures,
         require_critical_tsa_eku: options.trust.is_some() && options.require_critical_tsa_eku,
+        allow_countersignature_content_type: false,
         signature_outcomes: outcomes,
         signatures,
         rdp: Some(rdp.coverage),
@@ -1191,8 +1192,14 @@ mod tests {
         assert!(cms::SignedData::parse(&rdp.signature).is_err());
         let detached = DetachedData::parse(&rdp.signature).unwrap();
         assert!(
-            cms::verify_countersigner(&detached.certs, detached.signers[0], &rdp.canonical, false)
-                .is_err()
+            cms::verify_countersigner(
+                &detached.certs,
+                detached.signers[0],
+                &rdp.canonical,
+                false,
+                false,
+            )
+            .is_err()
         );
     }
     #[test]
@@ -1276,6 +1283,7 @@ mod tests {
             check_revocation: true,
             allow_sha1: false,
             require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
             now: 1_800_000_000,
             signatures: crate::domain::SignaturePolicy::All,
         };
@@ -1294,6 +1302,7 @@ mod tests {
             check_revocation: true,
             allow_sha1: false,
             require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
             now: 1_800_000_000,
             signatures: crate::domain::SignaturePolicy::All,
         };

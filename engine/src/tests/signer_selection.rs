@@ -102,6 +102,7 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
             der::one(&counter, 0x30).unwrap(),
             &content,
             false,
+            true,
         );
         let certs = original
             .certs

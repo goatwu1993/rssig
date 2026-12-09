@@ -14,8 +14,8 @@ rule of thumb is recorded in [Defaults and legacy options](../policy.md#defaults
 ## What to design
 
 - **Eras.** Which presets exist, and what each enables. Today's legacy options
-  are `--allow-sha1` and the option CMS-T006 adds for a legacy Authenticode
-  countersignature that carries contentType id-data. An era preset names the
+  are `--allow-sha1` and `--allow-countersignature-content-type` for a legacy
+  Authenticode countersignature that carries contentType id-data. An era preset names the
   signing practice it covers (for example Microsoft's SHA-1 and pre-RFC 3161
   timestamp era) and the evidence for it.
 - **Reporting.** The JSON result names the preset and every option it set, as

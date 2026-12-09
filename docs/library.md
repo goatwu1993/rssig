@@ -98,6 +98,7 @@ assert!(!map.files().is_empty()); // Untrusted structure only.
 let options = VerifyOptions {
     trust: None, check_revocation: false, allow_sha1: false, now: 1800000000,
     signatures: SignaturePolicy::All, require_critical_tsa_eku: false,
+    allow_countersignature_content_type: false,
 };
 let report = verify_parsed_appx(&package, &options)?;
 assert!(!report.signatures[0].chain_trusted);
@@ -547,6 +548,13 @@ not. A caller may set it true to require the extension to be critical as well,
 as RFC 3161 does (the critical-TSA-EKU policy); it applies to RFC 3161 tokens
 and countersignatures, is ignored without `trust`, and the bundle reports the
 requirement in force in `require_critical_tsa_eku` (TSA-003, POLICY-005).
+Every constructor also leaves `allow_countersignature_content_type` false: a
+legacy countersignature then must omit contentType, as RFC 5652 section 11.4
+requires. A caller may set it true to let a legacy Authenticode
+countersignature (not an RDP one, not an RFC 3161 token) carry contentType
+id-data, as Microsoft's legacy timestamps do; any other value still fails, and
+it applies with or without `trust`. The bundle reports the allowance in force
+in `allow_countersignature_content_type` (CMS-006, POLICY-006).
 Constructors perform no I/O, load no roots, fetch no revocation data, and read no
 clock. The CLI remains responsible for root/CRL loading and its documented
 current-time default, and constructs the same explicit library policies.
@@ -849,6 +857,25 @@ under --require-critical-tsa-eku` where it was `TSA EKU must be critical and
 exclusively timeStamping`
 ([TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request),
 TSA-T008).
+
+#### A countersignature's contentType id-data is allowed by an option
+
+A legacy Authenticode countersignature carrying a signed contentType failed
+`invalid_timestamp` ("countersignature must omit contentType"), and still does
+by default. `VerifyOptions::allow_countersignature_content_type` (CLI
+`--allow-countersignature-content-type`) lets one carry id-data; any other value
+fails. `VerifyOptions` has the new public field
+`allow_countersignature_content_type: bool`, so a struct literal must set it
+(`false` keeps the earlier behavior); the constructors set `false`.
+`VerificationBundle` gains `allow_countersignature_content_type`, on every
+successful result. A countersignature's contentType failure names what it
+failed in `details.reason`: `countersignature_content_type_not_allowed` or
+`countersignature_content_type_not_id_data`; the message for a value that is
+not id-data under the option is now `countersignature contentType must be
+id-data`
+([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
+[POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data),
+CMS-T006).
 
 #### Input of no supported format is `unsupported_format`, not a PE
 

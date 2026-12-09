@@ -10,6 +10,21 @@ accepts repeated attributes other than those of
 The numbered decisions behind this page, with their status and sources, are
 [Timestamp token decisions](tsa.md) (`TSA-001` to `TSA-007`).
 
+A PKCS#9 countersignature's signed attributes need messageDigest (of the
+countersigned signature) and signingTime, and must omit contentType. With the
+option `--allow-countersignature-content-type` an Authenticode countersignature
+(not an RDP one) may instead carry it with the value id-data, as Microsoft's
+legacy Authenticode timestamps do. Any contentType without the option, any
+other value, id-data on an RDP countersignature, a second value or a second
+contentType attribute is `invalid_timestamp` at `timestamp`; a contentType
+without the option, with another value, or on an RDP countersignature names
+`details.reason`
+([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
+[CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
+[POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)).
+An RFC 3161 token's signer must name TSTInfo
+([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content)).
+
 ## Supported TSTInfo profile
 
 The verifier uses the same borrowed TSTInfo structural parser as inspection:

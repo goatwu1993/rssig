@@ -21,6 +21,17 @@ tracking"); a release renames that section to its version.
   lists each certificate of the chain whose revocation status a CRL without
   nextUpdate decided, as `certificate_sha256` and `crl_sha256`; it is left out
   when no such CRL decided (CRL-T098).
+- New option `--allow-countersignature-content-type` (library
+  `VerifyOptions::allow_countersignature_content_type`) lets a legacy (PKCS#9)
+  Authenticode countersignature carry a signed contentType of id-data, as
+  Microsoft's legacy timestamps do; it verifies instead of failing
+  `invalid_timestamp`. The default is unchanged: any contentType in a
+  countersignature fails ("countersignature must omit contentType"), now with
+  `details.reason` `countersignature_content_type_not_allowed`. With the
+  option any other value still fails (`countersignature_content_type_not_id_data`),
+  and an RDP signature's countersignature or an RFC 3161 token is not
+  affected. Every successful result reports the allowance in force in
+  `allow_countersignature_content_type` (`false` for an RDP signature) (CMS-006, POLICY-006, CMS-T006).
 
 ### Changed
 

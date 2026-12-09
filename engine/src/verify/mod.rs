@@ -55,6 +55,13 @@ pub struct VerifyOptions<'a> {
     /// certificate then needs an extKeyUsage holding only timeStamping,
     /// critical or not. Ignored when `trust` is `None`.
     pub require_critical_tsa_eku: bool,
+    /// Allow a legacy (PKCS#9) Authenticode countersignature to carry a
+    /// signed contentType attribute whose value is id-data, as Microsoft's
+    /// legacy timestamps do (CMS-006, POLICY-006). Off in every constructor:
+    /// a countersignature must then omit contentType, as RFC 5652 section
+    /// 11.4 requires. Any other value fails either way; RDP signatures and
+    /// RFC 3161 tokens are not affected.
+    pub allow_countersignature_content_type: bool,
 }
 
 /// Explicit revocation policy for configured-root verification.
@@ -88,6 +95,7 @@ impl<'a> VerifyOptions<'a> {
             now,
             signatures: SignaturePolicy::All,
             require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
         }
     }
 
@@ -101,6 +109,7 @@ impl<'a> VerifyOptions<'a> {
             now,
             signatures: SignaturePolicy::All,
             require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
         }
     }
 }
@@ -492,6 +501,7 @@ pub(crate) fn verify_inner_budget(
 /// let options = VerifyOptions {
 ///     trust: None, check_revocation: false, allow_sha1: false, now: 1800000000,
 ///     signatures: SignaturePolicy::All, require_critical_tsa_eku: false,
+///     allow_countersignature_content_type: false,
 /// };
 /// let report = verify_parsed_pe(pe, &options)?;
 /// assert!(!report.signatures[0].chain_trusted);

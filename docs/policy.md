@@ -2,10 +2,11 @@
 
 Numbered decisions that answer one question: **which checks does this
 verification mode run, and how does a result report the critical-TSA-EKU
-policy?** (POLICY-005; what that policy checks is TSA-003's.) The entry format and the rule for placing a decision
+policy and the countersignature contentType allowance?** (POLICY-005 and POLICY-006; what they check and allow is TSA-003's and CMS-006's.) The entry format and the rule for placing a decision
 are in [Decision indexes](decisions.md#which-index). The index is numbered in
 part: the signature policy and how a result reports the critical-TSA-EKU
-policy (POLICY-005) have entries, and the verification modes are still
+policy (POLICY-005) and the countersignature contentType allowance
+(POLICY-006) have entries, and the verification modes are still
 candidate rules (POLICY-T002 in `TODO.md`).
 
 ## Scope
@@ -30,6 +31,9 @@ repeatable verification.
   critical-TSA-EKU policy, is
   [TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request);
   this index says how a result reports that policy (POLICY-005).
+- Whether a legacy countersignature may carry contentType id-data is
+  [CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content);
+  this index says how a result reports the allowance (POLICY-006).
 
 ## Defaults and legacy options
 
@@ -46,10 +50,11 @@ on the command line, until presets bundle them** (POLICY-T011).
   non-critical TSA EKU, PATH-027's critical certificatePolicies, CRL-002's
   CRL without nextUpdate).
 - A feature only legacy signatures carry is rejected by default and allowed
-  by its own option, which the result reports: `--allow-sha1` (SHA-1
-  digests), and the option CMS-T006 adds for a legacy countersignature's
-  contentType id-data. A new legacy allowance is an option of its own, not a
-  change to a default.
+  by its own option: `--allow-sha1` (SHA-1 digests) and
+  `--allow-countersignature-content-type` (a legacy Authenticode
+  countersignature's contentType id-data, CMS-006; the result reports it,
+  POLICY-006). A new legacy allowance is an option of its own, not a change to
+  a default.
 - A strictness beyond what Windows enforces is also an option
   (`--require-critical-tsa-eku`, POLICY-005).
 
@@ -74,7 +79,7 @@ the next free number.
 3. **Result diagnostics:** the error code, stage, outcomes or reported
    policy a consumer matches; the verdict does not depend on them (both
    outcomes reject, or, for a field of an accepted result such as POLICY-005's,
-   both accept).
+   both accept; likewise POLICY-006's).
 
 ## Index
 
@@ -85,6 +90,7 @@ the next free number.
 | [POLICY-003](#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome) | A result names the signature policy and every signature's outcome | Decided | diagnostics |
 | [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
 | [POLICY-005](#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical) | A result reports whether the TSA EKU had to be critical | Observed | diagnostics |
+| [POLICY-006](#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data) | A result reports whether a countersignature could carry contentType id-data | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -328,6 +334,38 @@ a TSA EKU failure names what it failed in `details.reason` (TSA-009).
   in `engine/tests/verification_policy.rs`; `tsa_strict_good` and
   `tsa_strict_good_counter` in `tests/cli/timestamp_structure.rs`;
   `rdp_reports_the_critical_tsa_eku_requirement` in `tests/cli/rdp.rs`.
+
+### POLICY-006: A result reports whether a countersignature could carry contentType id-data
+
+Every successful `verify` result carries `allow_countersignature_content_type`:
+`true` when the option `--allow-countersignature-content-type`
+(`VerifyOptions::allow_countersignature_content_type`) was in force, under
+which a legacy Authenticode countersignature may carry a signed contentType of
+id-data (CMS-006), and `false` otherwise, the default,
+under which any contentType in a countersignature fails. Like POLICY-005 it is
+the requirement in force, not a claim that a countersignature was present, and
+it is reported in integrity-only verification too, since the rule is a CMS one,
+not a trust one. An RDP signature's result always reports `false`: the
+allowance does not reach RDP countersignatures. A failure does not carry it; a
+countersignature's contentType failure names what it failed in `details.reason`
+(`invalid_timestamp` at `timestamp`): `countersignature_content_type_not_allowed`
+(a contentType is present and the allowance is not in force or does not apply)
+or `countersignature_content_type_not_id_data` (the allowance is in force and
+the value is not id-data, or is not an OBJECT IDENTIFIER).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice (CMS-T006), after the owner's instruction (2026-12-09, in
+    the Claude conversation) to follow TSA-003's option, POLICY-005, for
+    naming, plumbing and JSON, and AGENTS.md's "Any integrity-only or
+    revocation-disabled mode must be explicit and reflected in JSON". The
+    flag is named as an allowance, like `--allow-sha1`, since it relaxes a
+    rule; it is the long name of what it allows, as the other options are.
+- **Unit tests:** `countersignature_content_type_is_allowed_only_by_the_option`
+  in `engine/tests/verification_policy.rs`; `legacy_countersignature_content_type`
+  in `tests/cli/cms_audit.rs`.
 
 ## Candidate rules
 

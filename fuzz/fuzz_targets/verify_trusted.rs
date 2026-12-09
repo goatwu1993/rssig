@@ -37,5 +37,9 @@ fuzz_target!(|data: &[u8]| {
         // TSA-003's critical-TSA-EKU policy takes the other branch of the TSA EKU check.
         options.require_critical_tsa_eku = true;
         let _ = verify(data, &options);
+        // CMS-006's allowance takes the other branch of the countersignature
+        // contentType check.
+        options.allow_countersignature_content_type = true;
+        let _ = verify(data, &options);
     }
 });

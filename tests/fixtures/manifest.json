@@ -169,7 +169,10 @@
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-025-role-partition-crl-revocation-alone-is-unsupported"
+        "crl-025-role-partition-crl-revocation-alone-is-unsupported",
+        "cms-006-good-countersignature-without-content-type",
+        "cms-006-good-countersignature-without-content-type-with-allowance",
+        "policy-006-the-default-reports-no-countersignature-content-type-allowance"
       ]
     },
     {
@@ -3039,7 +3042,8 @@
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
         "rdp-countersignature",
-        "rdp-expired-with-countersignature"
+        "rdp-expired-with-countersignature",
+        "policy-006-the-allowance-is-reported-false-for-rdp"
       ]
     },
     {
@@ -8167,6 +8171,87 @@
       "paired_good": "good-cms-structure.exe",
       "cases": [
         "cms-009-bad-content-type-duplicate"
+      ]
+    },
+    {
+      "file": "good-countersignature-content-type-data.exe",
+      "sha256": "82075db0b109718893843593d9a5bb1e171f3b0839f64bf7326b05aaeb4a94e1",
+      "bytes": 2864,
+      "description": "A legacy PKCS#9 countersignature whose signed attributes add contentType id-data, as Microsoft's legacy timestamps do; otherwise good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-006-bad-countersignature-content-type-data-by-default",
+        "cms-006-good-countersignature-content-type-data",
+        "policy-006-the-allowance-is-reported",
+        "policy-006-the-allowance-is-reported-for-integrity-only",
+        "policy-006-the-allowance-is-reported-without-revocation"
+      ]
+    },
+    {
+      "file": "bad-countersignature-content-type-signed-data.exe",
+      "sha256": "88c848749e75c765dc26725da33f1752bd89fa3069339d3b7c0ddf0cea026f7f",
+      "bytes": 2864,
+      "description": "A legacy PKCS#9 countersignature whose signed contentType is signedData, not id-data. Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-countersignature-content-type-data.exe",
+      "cases": [
+        "cms-006-bad-countersignature-content-type-signed-data"
+      ]
+    },
+    {
+      "file": "bad-countersignature-content-type-not-oid.exe",
+      "sha256": "284ad158cd676db7cce5c2dd6c8fc3850400ec60b75e07c849e3743bb2bfa47f",
+      "bytes": 2864,
+      "description": "A legacy PKCS#9 countersignature whose signed contentType value is an OCTET STRING holding id-data's OID bytes, not an OID. Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-countersignature-content-type-data.exe",
+      "cases": [
+        "cms-006-bad-countersignature-content-type-not-oid"
+      ]
+    },
+    {
+      "file": "bad-countersignature-content-type-two-values.exe",
+      "sha256": "4b5400fef9279c2f02d95a7ed39e09187fd860bf85c705b84f448266716c0858",
+      "bytes": 2872,
+      "description": "A legacy PKCS#9 countersignature whose signed contentType attribute holds id-data twice in its value SET. Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-countersignature-content-type-data.exe",
+      "cases": [
+        "cms-009-bad-countersignature-content-type-two-values"
+      ]
+    },
+    {
+      "file": "bad-countersignature-content-type-repeated.exe",
+      "sha256": "cd89b93420cc53753eeebb4a2765b79e7205039a480ade6b77aa1cd5b8513e3c",
+      "bytes": 2896,
+      "description": "A legacy PKCS#9 countersignature with two signed contentType attributes, each id-data. Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-countersignature-content-type-data.exe",
+      "cases": [
+        "cms-009-bad-countersignature-content-type-repeated"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-token-content-type-data.exe",
+      "sha256": "84b7cc055bc3624c4044f48c5da3d1e3a7e678f108f1915762079adaa7d76ba3",
+      "bytes": 3760,
+      "description": "An RFC 3161 token whose signer's signed contentType is id-data, not the token's eContentType TSTInfo; otherwise good-rfc3161.exe. The legacy countersignature's id-data exception does not reach it. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-006-bad-rfc3161-token-content-type-data"
+      ]
+    },
+    {
+      "file": "bad-rdp-countersignature-content-type-data.rdp",
+      "sha256": "883ffa88f91e8106567f98ba7b74aa507abfa28e049c228c51d35746a23c09ce",
+      "bytes": 2410,
+      "description": "An RDP signature whose legacy PKCS#9 countersignature carries contentType id-data; otherwise good-rdp-countersignature.rdp. The id-data exception is Authenticode's alone. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
+      "paired_good": "good-rdp-countersignature.rdp",
+      "cases": [
+        "cms-006-bad-rdp-countersignature-content-type-data"
       ]
     },
     {

@@ -170,19 +170,70 @@ parent signature is TSA-001.
 ### CMS-006: The signed contentType must match the encapsulated content
 
 The signed contentType attribute must equal the encapsulated content type
-(`invalid_signature` at `cms`); a countersignature must omit it.
+(`invalid_signature` at `cms`). A PKCS#9 countersignature (not an RFC 3161
+token) must omit it (`invalid_timestamp` at `timestamp`, `details.reason`
+`countersignature_content_type_not_allowed`), except that with the option
+`--allow-countersignature-content-type` a legacy Authenticode countersignature
+(a timestamp on a PE, MSI, CAB or other Authenticode signer, not on an RDP
+signature) may carry it with the value id-data (1.2.840.113549.1.7.1) only; any
+other value, or a value that is not an OBJECT IDENTIFIER, still fails (`details.reason`
+`countersignature_content_type_not_id_data`). A second value or a second
+contentType attribute is CMS-009's. The countersignature's messageDigest
+(CMS-005, TSA-001) is unchanged, and POLICY-006 says how a result reports the
+option.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #37 (CMS-T001)
+- **Decided by:** written argument, PR #37 (CMS-T001); owner, PR #190
+  (2026-12-09, in the Claude conversation, CMS-T006): strict by default,
+  unchanged; id-data allowed in a legacy Authenticode countersignature by an
+  opt-in option, any other value still failing. The owner first answered "1 A",
+  id-data allowed by default, and the same day revised it to the option.
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 sections 5.3 and 11.1: contentType must be present in signed
-    attributes and match eContentType; countersignatures carry none.
+    attributes and match eContentType; section 11.4: a countersignature's
+    signedAttrs "MUST NOT contain a content-type attribute".
   - [cms-security.md](cms-security.md), row "Content binding".
-  - Bouncy Castle followed: `cms/SignerInformation.java:518-545` rejects a
-    mismatched contentType and one on a countersignature. OpenSSL
-    (`crypto/cms/cms_att.c:39-53`) only requires the attribute to be
-    present once, without comparing it.
+  - Bouncy Castle followed for SignedData signers and, by default, for
+    countersignatures: `cms/SignerInformation.java:518-545` rejects a
+    mismatched contentType, and `:528-531` any contentType on a
+    countersignature ("the signedAttributes field MUST NOT contain a
+    content-type attribute").
+  - **The option departs from them.** OpenSSL has no equivalent rule: it never
+    verifies a PKCS#9 countersignature, and for a SignerInfo with signed
+    attributes it requires contentType exactly once with one value without
+    comparing it (`crypto/cms/cms_att.c:44`, checked at `:213-232`). Microsoft,
+    *Windows Authenticode Portable Executable Signature Format*, version 1.0,
+    March 21, 2008
+    ([Authenticode PE](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx),
+    read 2026-12-09), "Authenticode Timestamp", lists the timestamp
+    SignerInfo's authenticatedAttributes: "ContentType (1.2.840.113549.1.9.3)
+    is set to PKCS #7 Data (1.2.840.113549.1.7.1)." Windows accepts such
+    timestamps (the SHA-1 signature of `tools/wv2winrt/System.Numerics.Vectors.dll`
+    in Microsoft.Web.WebView2 1.0.4370.26, not committed). The attribute is
+    signed and cannot change what the countersignature binds, the
+    messageDigest of the countersigned signature, so only the value Microsoft
+    documents is allowed. The option does remove one separation the omission
+    rule gave: a SignerInfo made for an ordinary id-data signature
+    (contentType id-data, messageDigest, signingTime) is then shaped like a
+    countersignature. It still verifies as a timestamp only if its
+    messageDigest is over the parent's exact signature (TSA-001), its
+    signature verifies (TSA-002) and it carries signingTime (unpinned,
+    TSA-T009); in trusted verification its signer also needs the exclusive
+    timeStamping EKU and a trusted path (TSA-003), which integrity-only mode
+    does not check. A countersignature without contentType verifies with or
+    without the option, which departs from Microsoft's text, which sets the
+    attribute, and follows RFC 5652 section 11.4 and Bouncy Castle. RFC 3161
+    tokens and every other signer keep the rule above, with or without the
+    option; a token signer's mismatch is reported as the timestamp's failure,
+    `invalid_timestamp` at `timestamp`
+    (unit test `only_a_countersignature_may_carry_content_type_id_data`, case
+    `cms-006-bad-rfc3161-token-content-type-data`; that failure carries no
+    `details.reason`, which `legacy_countersignature_content_type` in
+    `tests/cli/cms_audit.rs` pins). An RDP signature's
+    countersignature keeps the omission rule even with the option
+    (`cms-006-bad-rdp-countersignature-content-type-data`): Microsoft documents
+    the attribute only for Authenticode timestamps.
 
 ### CMS-007: The signer's digest algorithm must be listed in digestAlgorithms
 
@@ -242,7 +293,10 @@ a SignerInfo. A repeat, and an attribute with an empty value SET, are
 passes the CMS layer: rssig keeps such attributes opaque and never acts on
 them. That includes repeated countersignature and RFC 3161 timestamp
 attributes, which RFC 5652 section 11.4 allows and which TSA-004 then rejects
-as a second timestamp (`invalid_timestamp` at `timestamp`).
+as a second timestamp (`invalid_timestamp` at `timestamp`). In a timestamp
+signer (a legacy countersignature or an RFC 3161 token's signer) a repeat or
+a second value fails as the timestamp does, `invalid_timestamp` at
+`timestamp`.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #72 (moved from TSA-004) and PR #73 (CMS-T003,

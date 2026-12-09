@@ -46,6 +46,13 @@ pub(super) struct Args {
     /// Permit legacy SHA-1 CMS/image digests (not SHA-1 certificate chains).
     #[arg(long)]
     allow_sha1: bool,
+    /// Allow a legacy Authenticode countersignature (a pre-RFC 3161
+    /// timestamp) to carry a signed contentType attribute with the value
+    /// id-data, as Microsoft's legacy timestamps do. By default any
+    /// contentType in a countersignature is rejected (RFC 5652 section 11.4).
+    /// Any other value still fails. Reported in output.
+    #[arg(long)]
+    allow_countersignature_content_type: bool,
     /// Require a TSA certificate's extKeyUsage to be critical, as RFC 3161
     /// requires. By default it needs only to hold timeStamping alone.
     /// Reported in output.
@@ -83,6 +90,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         fetch_crls,
         no_revocation,
         allow_sha1,
+        allow_countersignature_content_type,
         require_critical_tsa_eku,
         signatures,
         at,
@@ -149,6 +157,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         )
     };
     options.allow_sha1 = allow_sha1;
+    options.allow_countersignature_content_type = allow_countersignature_content_type;
     options.require_critical_tsa_eku = require_critical_tsa_eku;
     options.signatures = match signatures {
         Signatures::All => SignaturePolicy::All,

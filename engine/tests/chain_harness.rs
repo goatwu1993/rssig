@@ -102,6 +102,7 @@ fn verification_policy_takes_no_peer_name_and_no_depth() {
         now,
         signatures,
         require_critical_tsa_eku,
+        allow_countersignature_content_type,
     } = VerifyOptions {
         trust: Some(&store),
         check_revocation: true,
@@ -109,9 +110,10 @@ fn verification_policy_takes_no_peer_name_and_no_depth() {
         now: NOW,
         signatures: SignaturePolicy::All,
         require_critical_tsa_eku: false,
+        allow_countersignature_content_type: false,
     };
     assert!(trust.is_some() && check_revocation && !allow_sha1 && now == NOW);
-    assert!(!require_critical_tsa_eku);
+    assert!(!require_critical_tsa_eku && !allow_countersignature_content_type);
     assert!(matches!(signatures, SignaturePolicy::All));
 }
 

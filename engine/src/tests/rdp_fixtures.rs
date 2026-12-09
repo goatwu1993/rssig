@@ -89,7 +89,7 @@ pub(super) fn signer(
     si.push(tlv(4, &signature(&to_sign)));
     seq(&si)
 }
-fn ec_signer(cert: &Certificate, attributes: bool) -> Vec<u8> {
+pub(super) fn ec_signer(cert: &Certificate, attributes: bool) -> Vec<u8> {
     signer(
         cert,
         crypto::Hash::Sha256,
