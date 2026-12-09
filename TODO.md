@@ -70,7 +70,7 @@ that.
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
-| `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
+| `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T016` | CLI-T015 fix: Say on stderr why the binary exits 2 after an output write failure |
 | `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
@@ -1173,6 +1173,17 @@ that.
   algorithms, trust, timestamps, and revocation. Reuse the engine while keeping
   RDP canonicalization separate. Parsing a `.p7s` alone must never be presented
   as verification of an unspecified file.
+
+### POLICY
+
+- [ ] **POLICY-T011** feat: Add presets that bundle the legacy options for signatures of an era.
+  The owner's rule of thumb ([Defaults and legacy options](docs/policy.md#defaults-and-legacy-options),
+  2026-12-09): a signature made today verifies with no option, a legacy one
+  needs each legacy option named until presets exist, such as `--preset
+  legacy` or `--preset 2010`. Design the presets: what each era enables
+  (`--allow-sha1`, CMS-T006's countersignature option, later ones), how the
+  result reports a preset and the options it set, and how a preset combines
+  with explicit options. Detail in [policy-t011.md](docs/tasks/policy-t011.md).
 
 ## Deferred and outside the current verification scope
 
