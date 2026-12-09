@@ -263,8 +263,6 @@ in DOC-T006. `details` values are
 
 | Field | Task |
 | --- | --- |
-| `AppxIdentity.processor_architecture` | APPX-T004 |
-| `AppxBundlePackageReport.architecture` | APPX-T004 |
 | `CrlRetrievalFailure.url` | CRL-T029 |
 
 Check: `every_null_report_field_is_listed_with_an_open_task` in
@@ -430,7 +428,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 
 | Inconsistency | Tracked |
 | --- | --- |
-| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002; the rest in [Serialized as null today](#serialized-as-null-today): APPX-T004, CRL-T029 |
+| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null`) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002, AppX architectures in APPX-T004; the rest in [Serialized as null today](#serialized-as-null-today): CRL-T029 |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |

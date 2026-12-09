@@ -1007,11 +1007,6 @@ that.
 - [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
   `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
 
-### APPX
-
-- [ ] **APPX-T004** fix: Omit absent AppX architectures instead of writing `null`.
-  The `APPX-T004` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)). From DOC-T006.
-
 ### INSPECT
 
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).

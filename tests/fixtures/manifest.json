@@ -4132,6 +4132,16 @@
       ]
     },
     {
+      "file": "good-appx-no-architecture.msix",
+      "sha256": "eb961ac4f3e6c7dee1ea21c46ea2eaff19cce2226be487574ffc41129d4b4880",
+      "bytes": 2897,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-no-architecture.msix. As good.msix, except its manifest Identity has no ProcessorArchitecture attribute, so the report has no processor_architecture. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "cli-absent-values-appx-identity-without-a-processor-architecture"
+      ]
+    },
+    {
       "file": "bad-appx-publisher-quoted-mismatch.msix",
       "sha256": "5cd792f043467b9c5890ff0459d416ff90e14479f8b2e357fff5b1a28f58bdd6",
       "bytes": 3072,
@@ -4744,6 +4754,16 @@
       "cases": [
         "appxbundle-msix-extension"
       ]
+    },
+    {
+      "file": "good-appxbundle-no-architecture.msixbundle",
+      "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. As good.msixbundle, except its manifest Package entry has no Architecture attribute, which is neutral, as is the child package. Never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appxbundle-entry-without-architecture-is-neutral"
+      ],
+      "sha256": "8f70bdbf46352fc238ba07ea2d5875a1a8df945e35618133d6a8c3c7d961ac8d",
+      "bytes": 5973
     },
     {
       "file": "good-appxbundle-resource.msixbundle",

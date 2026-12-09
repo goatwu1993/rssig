@@ -462,3 +462,95 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
             .is_none()
     );
 }
+
+/// APPX-T004: an AppX report leaves out an architecture it does not have, a
+/// missing member is not `null`, and the library's own types read the output
+/// back.
+#[test]
+fn absent_appx_architectures_are_omitted_and_read_back() {
+    use rssig_engine::domain::VerificationBundle;
+    let mut store = TrustStore::default();
+    store
+        .add_roots(include_bytes!("../../tests/fixtures/root.der"))
+        .unwrap();
+    let mut options = VerifyOptions::trusted(&store, 1800000000);
+    options.check_revocation = false;
+    let verified = |bytes: &[u8]| {
+        serde_json::to_value(rssig_engine::verify(bytes, &options).unwrap()).unwrap()
+    };
+    let read_back = |json: &serde_json::Value| {
+        let back: VerificationBundle = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(&back).unwrap(), json);
+        back
+    };
+
+    // A manifest Identity without ProcessorArchitecture: the member is
+    // missing (`get` is `None`, which `Null` would not be), and it reads back
+    // as `None`.
+    let json = verified(include_bytes!(
+        "../../tests/fixtures/good-appx-no-architecture.msix"
+    ));
+    let identity = json["appx"]["identity"].as_object().unwrap();
+    assert!(
+        !identity.contains_key("processor_architecture"),
+        "{identity:?}"
+    );
+    let back = read_back(&json);
+    assert!(
+        back.appx
+            .as_ref()
+            .unwrap()
+            .identity
+            .processor_architecture
+            .is_none()
+    );
+
+    // With the attribute, it is written.
+    let json = verified(include_bytes!("../../tests/fixtures/good.msix"));
+    assert_eq!(
+        json["appx"]["identity"]["processor_architecture"],
+        "neutral"
+    );
+    let back = read_back(&json);
+    assert_eq!(
+        back.appx
+            .as_ref()
+            .unwrap()
+            .identity
+            .processor_architecture
+            .as_deref(),
+        Some("neutral")
+    );
+
+    // A bundle package entry always has an effective architecture (a missing
+    // `Architecture` attribute is `neutral`), so no verification writes it
+    // absent; this fails if that stops being true (the fixture's entry has no
+    // `Architecture`), and the type still leaves a missing one out and reads
+    // that back.
+    let mut json = verified(include_bytes!(
+        "../../tests/fixtures/good-appxbundle-no-architecture.msixbundle"
+    ));
+    let packages = json["appx"]["bundle_packages"].as_array().unwrap();
+    assert!(!packages.is_empty());
+    for package in packages {
+        assert_eq!(package["architecture"], "neutral", "{package}");
+    }
+    read_back(&json);
+    let package = json["appx"]["bundle_packages"][0].as_object_mut().unwrap();
+    assert!(package.remove("architecture").is_some());
+    let back = read_back(&json);
+    let package = &back
+        .appx
+        .as_ref()
+        .unwrap()
+        .bundle_packages
+        .as_ref()
+        .unwrap()[0];
+    assert!(package.architecture.is_none());
+    assert!(
+        serde_json::to_value(package)
+            .unwrap()
+            .get("architecture")
+            .is_none()
+    );
+}

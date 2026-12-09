@@ -737,6 +737,7 @@ pub struct AppxIdentity {
     pub name: String,
     pub publisher: String,
     pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processor_architecture: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_id: Option<String>,
@@ -762,6 +763,7 @@ pub struct AppxCatalogReport {
 pub struct AppxBundlePackageReport {
     pub file_name: String,
     pub package_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_id: Option<String>,

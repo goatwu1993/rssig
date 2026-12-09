@@ -529,7 +529,7 @@ fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
                         "rssig.test"
                     },
                 )
-                .replace("ProcessorArchitecture=\"neutral\"", match fault { "x64" => "ProcessorArchitecture=\"x64\"", "arm64" => "ProcessorArchitecture=\"arm64\"", _ => "ProcessorArchitecture=\"neutral\"" })
+                .replace("ProcessorArchitecture=\"neutral\"", match fault { "x64" => "ProcessorArchitecture=\"x64\"", "arm64" => "ProcessorArchitecture=\"arm64\"", "no-architecture" => "", _ => "ProcessorArchitecture=\"neutral\"" })
                 .replace("/></Package>", if ["resource", "resource-boolean"].contains(&fault) { " ResourceId=\"en-us\"/><Properties><ResourcePackage>true</ResourcePackage></Properties></Package>" } else { "/></Package>" })
                 .replace("<ResourcePackage>true</ResourcePackage>", if fault == "resource-boolean" { "<ResourcePackage>true<!--split-->false</ResourcePackage>" } else { "<ResourcePackage>true</ResourcePackage>" })
                 .as_bytes(),
@@ -766,7 +766,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     if fault == "resource-id" {
         entry = entry.replace("ResourceId=\"en-us\"", "ResourceId=\"fr-fr\"");
     }
-    if fault == "architecture-default" {
+    if ["architecture-default", "no-architecture"].contains(&fault) {
         entry = entry.replace(" Architecture=\"neutral\"", "");
     }
     if fault == "package-child" {
@@ -921,6 +921,7 @@ pub(super) fn write(out: &mut Generated) {
         "rfc3161",
         "countersignature",
         "publisher-keywords",
+        "no-architecture",
     ] {
         out.put(
             format!("good-appxbundle-{fault}.msixbundle"),
@@ -995,6 +996,7 @@ pub(super) fn write(out: &mut Generated) {
         "publisher-keywords-2010",
         "publisher-relic",
         "publisher-quoted",
+        "no-architecture",
     ] {
         out.put(
             format!("good-appx-{fault}.msix"),
@@ -1136,4 +1138,36 @@ fn xml_attribute_round_trips() {
         let doc = roxmltree::Document::parse(&xml).unwrap();
         assert_eq!(doc.root_element().attribute("b"), Some(s), "{s:?}");
     }
+}
+
+/// The APPX-T004 fixtures lack the attribute they exist to lack: the parser
+/// reads a bundle entry without `Architecture` as `neutral`, so the report
+/// cannot tell it from an entry that says so. The manifests are stored
+/// uncompressed, and the control, `good.msixbundle`, is found by the same
+/// search.
+#[test]
+fn the_no_architecture_fixtures_have_no_architecture_attribute() {
+    let has = |bytes: &[u8], needle: &str| {
+        bytes
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    };
+    let control = include_bytes!("../../../tests/fixtures/good.msixbundle");
+    assert!(has(control, " Architecture=\"neutral\""));
+    assert!(has(control, "ProcessorArchitecture=\"neutral\""));
+    let bundle =
+        include_bytes!("../../../tests/fixtures/good-appxbundle-no-architecture.msixbundle");
+    assert!(
+        !has(bundle, " Architecture=\""),
+        "a bundle entry names its architecture"
+    );
+    assert!(
+        has(bundle, "ProcessorArchitecture=\"neutral\""),
+        "the child lost its architecture"
+    );
+    let package = include_bytes!("../../../tests/fixtures/good-appx-no-architecture.msix");
+    assert!(
+        !has(package, "Architecture=\""),
+        "the manifest names an architecture"
+    );
 }
