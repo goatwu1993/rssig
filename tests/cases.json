@@ -7221,6 +7221,95 @@
       }
     },
     {
+      "id": "cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc",
+      "input": "bad-signer-digest-algorithm-oid-non-minimal.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid_value_hex": "2a8001"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/oid"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32",
+      "input": "bad-signer-digest-algorithm-oid-wide-arc.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid": "1.2.34359738255",
+                  "oid_value_hex": "2affffffff0f"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-absent-values-unsupported-algorithm-with-a-two-octet-oid",
+      "input": "bad-signer-digest-algorithm-oid-short.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid": "1.2.3",
+                  "oid_value_hex": "2a03"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cli-absent-values-crl-retrieval-failure-without-url",
       "input": "good-crl-discovery.exe",
       "crl_responses": {},

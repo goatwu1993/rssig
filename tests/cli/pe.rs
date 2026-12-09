@@ -866,6 +866,59 @@ fn an_undecodable_digest_algorithm_oid_is_reported_by_its_bytes_alone() {
 }
 
 #[test]
+fn a_non_minimal_digest_algorithm_oid_arc_has_no_dotted_form() {
+    // ALG-T007: `2a 80 01` is not minimal; const-oid read it as "1.2.1".
+    let output = run_fixture("bad-signer-digest-algorithm-oid-non-minimal.exe", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "unsupported_algorithm",
+        "Unsupported algorithm",
+        Some("cms"),
+        Some("unsupported"),
+    );
+    let details = output.json["results"][0]["error"]["details"]
+        .as_object()
+        .unwrap();
+    assert_eq!(details["oid_value_hex"], "2a8001");
+    assert!(!details.contains_key("oid"), "{details:?}");
+}
+
+#[test]
+fn a_digest_algorithm_oid_arc_past_u32_is_reported_as_written() {
+    // ALG-T007: const-oid read `2a ff ff ff ff 0f` as "1.2.4294967183".
+    let output = run_fixture("bad-signer-digest-algorithm-oid-wide-arc.exe", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "unsupported_algorithm",
+        "Unsupported algorithm",
+        Some("cms"),
+        Some("unsupported"),
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["oid"], "1.2.34359738255");
+    assert_eq!(details["oid_value_hex"], "2affffffff0f");
+}
+
+#[test]
+fn a_two_octet_digest_algorithm_oid_is_reported_as_written() {
+    // ALG-T007: const-oid refuses `2a 03`, which is 1.2.3.
+    let output = run_fixture("bad-signer-digest-algorithm-oid-short.exe", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "unsupported_algorithm",
+        "Unsupported algorithm",
+        Some("cms"),
+        Some("unsupported"),
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["oid"], "1.2.3");
+    assert_eq!(details["oid_value_hex"], "2a03");
+}
+
+#[test]
 fn bad_signature_key_algorithm() {
     let output = run_fixture("bad-signature-key-algorithm.exe", INTEGRITY);
     expect_failure(

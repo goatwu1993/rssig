@@ -807,7 +807,10 @@
         "unsupported-signature",
         "unsupported-digest",
         "bad-signature-digest-algorithm",
-        "cli-absent-values-unsupported-algorithm-without-a-decoded-oid"
+        "cli-absent-values-unsupported-algorithm-without-a-decoded-oid",
+        "cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc",
+        "cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32",
+        "cli-absent-values-unsupported-algorithm-with-a-two-octet-oid"
       ],
       "gap": ""
     },

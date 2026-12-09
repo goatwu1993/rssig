@@ -92,6 +92,7 @@ pub(crate) use crosscheck::thread_counts as crosscheck_thread_counts;
 pub(crate) use rssig_path::PathError;
 #[cfg(test)]
 pub(crate) use rssig_path::anchors_hold_no_usage;
+pub(crate) use rssig_path::exact_oid;
 #[cfg(all(test, feature = "std"))]
 pub(crate) use rssig_path::tests::usage_is_read_once;
 use rustls_pki_types::CertificateDer;

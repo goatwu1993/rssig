@@ -190,6 +190,12 @@ tracking"); a release renames that section to its version.
   last byte still has its continuation bit set), instead of writing `null`;
   `details.oid_value_hex` always gives its bytes (ALG-T006). What is
   accepted or rejected is unchanged.
+- An `unsupported_algorithm` error's `details.oid` is written only when the
+  dotted form encodes back to exactly the bytes in `details.oid_value_hex`.
+  A non-minimal arc (`2a 80 01`, which was reported as `1.2.1`) now has no
+  `oid`, and an OID the earlier decoder refused or misread (`2a 03`, an arc
+  past `u32::MAX`) is reported as written (ALG-T007). What is accepted or
+  rejected is unchanged.
 - A `parse` report leaves out a value it does not have instead of writing
   `null` (INSPECT-T002): a CMS's `content_der` (detached), an algorithm's
   `parameters_der`, a certificate choice's `certificate` (an opaque
