@@ -81,3 +81,6 @@ mod validation_time;
 
 #[path = "cli/logging.rs"]
 mod logging;
+
+#[path = "cli/input_files.rs"]
+mod input_files;

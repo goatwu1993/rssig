@@ -223,6 +223,10 @@
         "parse-unknown-format",
         "rfc9457-invalid-arguments"
       ],
+      "batch-inputs": [
+        "cli-batch-inputs-a-mixed-batch-is-reported-in-argument-order",
+        "cli-batch-inputs-a-repeated-input-is-reported-each-time"
+      ],
       "causes": [
         "cli-causes-keep-an-inner-conversions-context",
         "cli-causes-keep-the-context-above-an-unsigned-msi",
@@ -243,6 +247,9 @@
         "cli-version",
         "msp-help",
         "parse-help"
+      ],
+      "input-names": [
+        "cli-input-names-a-utf8-name-carries-no-file-hex"
       ],
       "problem-detail": [
         "cli-problem-detail-a-body-past-the-retained-crl-cap",

@@ -99,6 +99,10 @@ pub(super) fn exceeded(
 }
 
 // Read only bounded chunks; neither metadata nor Read::size_hint determines allocation.
+#[allow(
+    clippy::indexing_slicing,
+    reason = "`available` is at most the chunk's length"
+)]
 pub(super) fn read_stream(mut reader: impl Read, limit: usize) -> io::Result<(Vec<u8>, bool)> {
     let mut result = Vec::new();
     let mut chunk = [0u8; 8192];
@@ -114,7 +118,17 @@ pub(super) fn read_stream(mut reader: impl Read, limit: usize) -> io::Result<(Ve
         }
         match reader.read(&mut chunk[..available]) {
             Ok(0) => return Ok((result, false)),
-            Ok(n) => result.extend_from_slice(&chunk[..n]),
+            // A reader that claims more than it was given breaks `Read`'s
+            // contract; refuse it rather than pass `limit`.
+            Ok(n) => match chunk.get(..n).filter(|_| n <= available) {
+                Some(read) => result.extend_from_slice(read),
+                None => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "the reader returned more bytes than it was given",
+                    ));
+                }
+            },
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         }
@@ -138,7 +152,17 @@ pub(super) fn read_file(path: &Path, limit: usize) -> io::Result<(Vec<u8>, bool)
     read_stream(file, limit)
 }
 
-pub(super) fn report_size(value: &impl Serialize, limit: usize) -> Result<usize, (usize, usize)> {
+/// Why [`report_size`] did not count a whole report.
+#[derive(Debug)]
+pub(super) enum ReportSizeError {
+    /// The report passes the limit: the bytes counted before the write
+    /// that would have passed it, and that write's length.
+    Limit(usize, usize),
+    /// The report does not serialize at all.
+    Serialize(serde_json::Error),
+}
+
+pub(super) fn report_size(value: &impl Serialize, limit: usize) -> Result<usize, ReportSizeError> {
     struct Count {
         used: usize,
         limit: usize,
@@ -162,8 +186,12 @@ pub(super) fn report_size(value: &impl Serialize, limit: usize) -> Result<usize,
         limit,
         requested: 0,
     };
-    serde_json::to_writer(&mut counter, value).map_err(|_| (counter.used, counter.requested))?;
-    Ok(counter.used)
+    match serde_json::to_writer(&mut counter, value) {
+        Ok(()) => Ok(counter.used),
+        // Only the counter fails a write, and only at the limit.
+        Err(error) if error.is_io() => Err(ReportSizeError::Limit(counter.used, counter.requested)),
+        Err(error) => Err(ReportSizeError::Serialize(error)),
+    }
 }
 
 pub(super) fn read_trust(path: &Path, remaining: &mut usize) -> anyhow::Result<Vec<u8>> {
@@ -223,15 +251,29 @@ mod tests {
                 Ok(1)
             }
         }
+        // A reader that claims more bytes than its buffer is refused.
+        struct Overclaiming;
+        impl Read for Overclaiming {
+            fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+                Ok(bytes.len() + 1)
+            }
+        }
+        for limit in [1, 17, 9000] {
+            let error = read_stream(Overclaiming, limit).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{limit}");
+        }
         let mut growing = Growing { read: 0 };
         assert!(read_stream(&mut growing, 17).unwrap().1);
         assert_eq!(growing.read, 18);
     }
     #[test]
     fn report_count_rejects_without_allocating_encoded_output() {
-        let error = report_size(&"x".repeat(1000), 20).unwrap_err();
-        assert!(error.0 <= 20);
-        assert!(error.1 > 20 - error.0);
+        let Err(ReportSizeError::Limit(used, requested)) = report_size(&"x".repeat(1000), 20)
+        else {
+            panic!("expected the limit");
+        };
+        assert!(used <= 20);
+        assert!(requested > 20 - used);
         assert_eq!(report_size(&"abc", 5).unwrap(), 5);
     }
     #[cfg(unix)]
