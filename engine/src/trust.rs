@@ -20,6 +20,7 @@ mod error;
 mod loading;
 mod names;
 mod path;
+pub(crate) mod policy;
 /// rssig's own CRL reader (CRL-T093), the one production uses.
 mod rssig_crl;
 /// rssig's own path builder (PATH-T028), the one production uses
@@ -70,6 +71,8 @@ pub(crate) use loading::crl_issuers;
 /// TSA-006 a timestamp's `tsa` name.
 pub(crate) use names::ComparableName;
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
+pub(crate) use policy::PolicyInputs;
+use policy::{PolicyCert, PolicyFailure};
 #[cfg(test)]
 pub(crate) use webpki_path::webpki_error;
 
@@ -163,6 +166,18 @@ impl TrustStore {
     /// Build and validate the signer's chain to a configured root, checking
     /// revocation per certificate on each candidate path when requested.
     pub(crate) fn verify(&self, request: ChainRequest<'_>, budget: &Budget) -> Result<TrustReport> {
+        self.verify_with_policy(request, budget, &PolicyInputs::RSSIG)
+    }
+
+    /// [`TrustStore::verify`] with the policy inputs `policy_inputs`
+    /// (PATH-027): production passes rssig's own, [`PolicyInputs::RSSIG`];
+    /// only the test-only chain harness passes others, for NIST PKITS.
+    pub(crate) fn verify_with_policy(
+        &self,
+        request: ChainRequest<'_>,
+        budget: &Budget,
+        policy_inputs: &PolicyInputs<'_>,
+    ) -> Result<TrustReport> {
         let ChainRequest {
             leaf,
             certificates,
@@ -242,6 +257,8 @@ impl TrustStore {
             revocation,
             lifetime_signed_at: requirements.lifetime_signed_at,
             fractional_at: signing_time.and_then(SigningTime::fractional),
+            policy_inputs,
+            policy_steps: Default::default(),
             budget,
             state: Default::default(),
         };
@@ -767,6 +784,13 @@ struct PathEvaluator<'a, 'b> {
     lifetime_signed_at: Option<u64>,
     /// The whole second of a fractional signing time.
     fractional_at: Option<u64>,
+    /// The policy inputs (PATH-027).
+    policy_inputs: &'a PolicyInputs<'a>,
+    /// The policy steps this search's candidate paths have taken: once it
+    /// reaches `policy::MAX_POLICY_VISITS` (a tree that ran out overshoots
+    /// it), every later path whose policy processing takes a step fails
+    /// (PATH-029).
+    policy_steps: core::cell::Cell<usize>,
     budget: &'a Budget<'b>,
     state: core::cell::RefCell<PathState>,
 }
@@ -791,6 +815,8 @@ pub(crate) fn path_checks_hold_no_usage() {
             revocation: _,
             lifetime_signed_at: _,
             fractional_at: _,
+            policy_inputs: _,
+            policy_steps: _,
             budget: _,
             state: _,
         } = evaluator;
@@ -846,6 +872,8 @@ impl PathEvaluator<'_, '_> {
             &path_certificates,
             self.lifetime_signed_at,
             self.fractional_at,
+            self.policy_inputs,
+            &self.policy_steps,
         )?;
         if self.revocation {
             self.check_revocation(path, &path_certificates, other_failure.is_none())?;
@@ -877,6 +905,14 @@ impl PathEvaluator<'_, '_> {
                 })
             }
             Some(PathCheckFailure::LacksCertSign) => Err(PathRejection::LacksCertSign),
+            Some(PathCheckFailure::Policy(failure, at)) => {
+                let rejection = policy_rejection(&path_certificates, failure, at);
+                self.budget.log.debug(
+                    Stage::CertificateChain,
+                    format_args!("candidate path rejected: certificate policies: {failure:?}"),
+                );
+                Err(rejection)
+            }
         }
     }
 
@@ -1171,6 +1207,9 @@ fn path_error(
             Stage::CertificateChain,
             "intermediate certificate KeyUsage lacks keyCertSign",
         )
+    } else if let Some(PathRejection::Policy(failure, cert)) = decisive {
+        // PATH-027 to PATH-029: the path's certificate policies.
+        policy_error(*failure, cert.as_deref())
     } else if let Some(PathRejection::ExtensionDefect(cert, defect)) = decisive {
         // rssig's check rejected a path through an intermediate that repeats
         // an extension (PATH-014), whose extension does not decode
@@ -1569,10 +1608,12 @@ fn extension_defect(cert: &Certificate) -> Option<ExtensionDefect> {
 /// nameConstraints (the builder: PATH-005) and cRLDistributionPoints (rssig:
 /// the CRL scope rules). These are the extensions the builder keeps
 /// (`rssig_path/cert.rs`, `Remembered`), as webpki 0.103.16 does (`cert.rs`,
-/// `remember_cert_extension`); rssig decodes subjectKeyIdentifier and
-/// authorityKeyIdentifier only to match CRLs, and processes no policy
-/// extension and no SCT list.
-const PROCESSED_EXTENSIONS: [::der::asn1::ObjectIdentifier; 6] = {
+/// `remember_cert_extension`), and the four policy extensions, which rssig's
+/// check processes in a policy tree (PATH-027): certificatePolicies,
+/// policyMappings, policyConstraints and inhibitAnyPolicy. rssig decodes
+/// subjectKeyIdentifier and authorityKeyIdentifier only to match CRLs, and
+/// processes no SCT list.
+const PROCESSED_EXTENSIONS: [::der::asn1::ObjectIdentifier; 10] = {
     use x509_cert::ext::pkix::{
         BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
         SubjectAltName,
@@ -1584,6 +1625,10 @@ const PROCESSED_EXTENSIONS: [::der::asn1::ObjectIdentifier; 6] = {
         SubjectAltName::OID,
         NameConstraints::OID,
         CrlDistributionPoints::OID,
+        ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.32"),
+        ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.33"),
+        ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.36"),
+        ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.54"),
     ]
 };
 
@@ -1637,7 +1682,8 @@ fn malformed_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifi
             CrlDistributionPoints::OID => as_type::<CrlDistributionPoints>(value),
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
             AuthorityKeyIdentifier::OID => as_type::<AuthorityKeyIdentifier>(value),
-            _ => None,
+            // PATH-028: the policy extensions, as policy processing reads them.
+            _ => policy::decodes(oid.as_bytes(), value),
         }
     }
     cert.tbs_certificate
@@ -1726,6 +1772,9 @@ enum PathCheckFailure<'c> {
     ExpiredAtFraction(&'c Certificate, u64),
     /// A CA certificate whose KeyUsage lacks keyCertSign.
     LacksCertSign,
+    /// PATH-027 to PATH-029: the path's certificate policies, and the index
+    /// in `path_certificates` of the certificate the failure names.
+    Policy(PolicyFailure, Option<usize>),
 }
 
 /// The first path-check failure on a path, in the order it is reported:
@@ -1736,12 +1785,17 @@ enum PathCheckFailure<'c> {
 /// within the second of a fractional signing time (`fractional_at`,
 /// TIME-005). The path's anchor is not among `path_certificates`, so it is
 /// never compared; an embedded certificate that the builder uses as an
-/// intermediate is, whatever it shares with a configured root.
-fn path_check_failure(
-    path_certificates: &[Certificate],
+/// intermediate is, whatever it shares with a configured root. Before that
+/// last one, after the others, the path's certificate policies (PATH-027),
+/// as OpenSSL's `verify_chain` runs `check_policy` after its other checks
+/// (`x509_vfy.c`).
+fn path_check_failure<'c>(
+    path_certificates: &'c [Certificate],
     lifetime_signed_at: Option<u64>,
     fractional_at: Option<u64>,
-) -> core::result::Result<Option<PathCheckFailure<'_>>, PathRejection> {
+    policy_inputs: &PolicyInputs<'_>,
+    policy_steps: &core::cell::Cell<usize>,
+) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
     let mut lacks_cert_sign = false;
     for cert in &path_certificates[1..] {
         if let Some(at) = issued_after(cert, lifetime_signed_at) {
@@ -1762,12 +1816,151 @@ fn path_check_failure(
     if lacks_cert_sign {
         return Ok(Some(PathCheckFailure::LacksCertSign));
     }
+    // The path's policies before the fractional expiry, so that a path
+    // rejected for that expiry passed every other path check, as TIME-014
+    // reports it.
+    if let Some((failure, at)) = path_policy_failure(path_certificates, policy_inputs, policy_steps)
+    {
+        return Ok(Some(PathCheckFailure::Policy(failure, at)));
+    }
     Ok(fractional_at.and_then(|at| {
         path_certificates
             .iter()
             .find(|cert| not_after(cert).as_secs() <= at)
             .map(|cert| PathCheckFailure::ExpiredAtFraction(cert, at))
     }))
+}
+
+/// PATH-027: the policies of the path whose certificates are
+/// `path_certificates`, the signer first, with `inputs`, its steps added to
+/// the search's `steps` (PATH-029); on failure, the index in
+/// `path_certificates` of the certificate it names, if any.
+fn path_policy_failure(
+    path_certificates: &[Certificate],
+    inputs: &PolicyInputs<'_>,
+    steps: &core::cell::Cell<usize>,
+) -> Option<(PolicyFailure, Option<usize>)> {
+    // Top down: the certificate the anchor issued first.
+    let top_down: Vec<_> = path_certificates.iter().rev().map(policy_cert).collect();
+    let mut spent = steps.get();
+    let result = policy::process_within(&top_down, inputs, &mut spent);
+    steps.set(spent);
+    let failure = result.err()?;
+    let named = match failure {
+        PolicyFailure::Malformed { index, .. } | PolicyFailure::AnyPolicyMapped { index } => {
+            Some(path_certificates.len() - 1 - index)
+        }
+        PolicyFailure::NoValidPolicy | PolicyFailure::TreeTooLarge => None,
+    };
+    Some((failure, named))
+}
+
+/// `cert` as policy processing reads it: whether it is self-issued (its
+/// subject and issuer the same name, compared as the path builder compares
+/// names, octet for octet; PATH-T040), and its policy extensions' values.
+/// The first of each is taken; a repeat fails the path before this is asked
+/// (PATH-014).
+fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
+    let value = |oid: &[u8]| {
+        cert.tbs_certificate
+            .extensions
+            .iter()
+            .flatten()
+            .find(|e| e.extn_id.as_bytes() == oid)
+            .map(|e| e.extn_value.as_bytes())
+    };
+    PolicyCert {
+        self_issued: same_encoding(
+            cert.tbs_certificate.subject.to_der(),
+            cert.tbs_certificate.issuer.to_der(),
+        ),
+        policies: value(policy::CERTIFICATE_POLICIES),
+        mappings: value(policy::POLICY_MAPPINGS),
+        constraints: value(policy::POLICY_CONSTRAINTS),
+        inhibit_any_policy: value(policy::INHIBIT_ANY_POLICY),
+    }
+}
+
+/// Whether two names encode alike: never when either does not encode, so a
+/// certificate whose names cannot be compared is not taken as self-issued,
+/// which would spare it a count (RFC 5280 section 6.1.4 (h)).
+fn same_encoding<E>(
+    subject: core::result::Result<Vec<u8>, E>,
+    issuer: core::result::Result<Vec<u8>, E>,
+) -> bool {
+    matches!((subject, issuer), (Ok(subject), Ok(issuer)) if subject == issuer)
+}
+
+/// The rejection of a path whose policies fail with `failure`, naming the
+/// certificate at `at` in `path_certificates`. A policy extension that does
+/// not decode is PATH-013's rejection, as rssig's check judges it before
+/// policies are processed (PATH-028).
+fn policy_rejection(
+    path_certificates: &[Certificate],
+    failure: PolicyFailure,
+    at: Option<usize>,
+) -> PathRejection {
+    let certificate = at.map(|at| Box::new(path_certificates[at].clone()));
+    match (failure, certificate) {
+        (PolicyFailure::Malformed { extension, .. }, Some(certificate)) => {
+            PathRejection::ExtensionDefect(
+                certificate,
+                ExtensionDefect::Malformed(::der::asn1::ObjectIdentifier::new_unwrap(
+                    extension.oid(),
+                )),
+            )
+        }
+        (failure, certificate) => PathRejection::Policy(failure, certificate),
+    }
+}
+
+/// The failure of a path rejected for its certificate policies (PATH-030):
+/// `certificate_chain_invalid` at `certificate_chain`, with `details.reason`
+/// naming the rule, and for an anyPolicy mapping the extension and the
+/// certificate that carries it.
+fn policy_error(failure: PolicyFailure, certificate: Option<&Certificate>) -> VerificationError {
+    let (reason, message) = match failure {
+        PolicyFailure::NoValidPolicy => (
+            "no_valid_policy",
+            String::from(
+                "certificate policies: the path's policy constraints leave no valid policy \
+                 where one is required",
+            ),
+        ),
+        PolicyFailure::AnyPolicyMapped { .. } => (
+            "any_policy_mapped",
+            String::from("certificate policies: a policyMappings maps anyPolicy"),
+        ),
+        PolicyFailure::TreeTooLarge => (
+            "policy_tree_limit",
+            format!(
+                "certificate policies: the policy tree exceeds {} nodes or its search's {} steps",
+                policy::MAX_POLICY_NODES,
+                policy::MAX_POLICY_VISITS
+            ),
+        ),
+        PolicyFailure::Malformed { extension, .. } => (
+            "malformed_extension",
+            format!("certificate extension {} does not decode", extension.oid()),
+        ),
+    };
+    let error = VerificationError::new(
+        ErrorCode::CertificateChainInvalid,
+        Stage::CertificateChain,
+        message,
+    );
+    match (failure, certificate) {
+        (PolicyFailure::AnyPolicyMapped { .. }, Some(cert)) => with_extension_defect(
+            error,
+            cert,
+            reason,
+            policy::PolicyExtension::PolicyMappings.oid(),
+        ),
+        (PolicyFailure::Malformed { extension, .. }, Some(cert)) => {
+            with_extension_defect(error, cert, reason, extension.oid())
+        }
+        _ => error.detail("reason", reason),
+    }
 }
 
 /// The CRL that decided one certificate's status on the accepted path.
@@ -4383,6 +4576,59 @@ mod revocation_reporting {
     }
 }
 
+/// PATH-027 and PATH-029: how a path's certificates are handed to policy
+/// processing, and what one search's paths spend of its step cap.
+#[cfg(test)]
+mod path_policies {
+    use super::*;
+
+    /// A certificate is self-issued only when both names encode, alike.
+    #[test]
+    fn names_that_do_not_encode_are_not_the_same() {
+        let ok = |v: &[u8]| Ok::<_, ()>(v.to_vec());
+        assert!(super::same_encoding(ok(&[1]), ok(&[1])));
+        assert!(!super::same_encoding(ok(&[1]), ok(&[2])));
+        assert!(!super::same_encoding(Err(()), Err(())));
+        assert!(!super::same_encoding(ok(&[1]), Err(())));
+    }
+
+    /// PATH-029: the policy steps of every candidate path one search checks
+    /// add up in the search's count, which `PathEvaluator::check` hands each
+    /// path; once they would pass `MAX_POLICY_VISITS`, a path that passes on
+    /// its own fails `TreeTooLarge`, so the work a search can make rssig do
+    /// is bounded whatever the number of candidates it offers.
+    #[test]
+    fn the_paths_of_one_search_share_the_policy_step_cap() {
+        let der = |name: &str| {
+            let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+            Certificate::from_der(&std::fs::read(&path).unwrap()).unwrap()
+        };
+        // 998 mappings: the largest tree the node cap admits.
+        let path = [
+            der("path-policy-node-cap-leaf.der"),
+            der("path-policy-node-cap-ca.der"),
+        ];
+        let check = |steps: &core::cell::Cell<usize>| {
+            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, steps).unwrap()
+        };
+        let steps = core::cell::Cell::new(0);
+        assert!(check(&steps).is_none());
+        let one = steps.get();
+        assert!(one > 0);
+        let fit = policy::MAX_POLICY_VISITS / one;
+        for _ in 1..fit {
+            assert!(check(&steps).is_none());
+        }
+        assert_eq!(steps.get(), fit * one);
+        assert!(matches!(
+            check(&steps),
+            Some(PathCheckFailure::Policy(PolicyFailure::TreeTooLarge, None))
+        ));
+        // A fresh search starts again from nothing.
+        assert!(check(&core::cell::Cell::new(0)).is_none());
+    }
+}
+
 /// TIME-005: which certificates are compared with a fractional signing time.
 #[cfg(test)]
 mod fractional_expiry {
@@ -4405,22 +4651,55 @@ mod fractional_expiry {
         assert!(not_after(&leaf).as_secs() > at);
         let path = [leaf, root];
         assert!(matches!(
-            path_check_failure(&path, None, Some(at)),
+            path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
             Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, time)))
                 if time == at && cert == &path[1]
         ));
         assert!(matches!(
-            path_check_failure(&path[..1], None, Some(at)),
+            path_check_failure(
+                &path[..1],
+                None,
+                Some(at),
+                &PolicyInputs::RSSIG,
+                &Default::default()
+            ),
             Ok(None)
         ));
         // The signer itself is compared.
         assert!(matches!(
-            path_check_failure(&path[1..], None, Some(at)),
+            path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
             Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, _))) if cert == &path[1]
+        ));
+        // A path whose policies also fail is rejected for its policies, not
+        // the fraction: TIME-014 reports the fractional expiry only of a path
+        // that passed every other check (PATH-027).
+        let signer =
+            Certificate::from_der(include_bytes!("../../tests/fixtures/path-leaf.der")).unwrap();
+        let requiring = Certificate::from_der(include_bytes!(
+            "../../tests/fixtures/path-policy-require-explicit-critical-ca.der"
+        ))
+        .unwrap();
+        let at = not_after(&requiring).as_secs();
+        let policies_fail = [signer, requiring];
+        assert!(matches!(
+            path_check_failure(
+                &policies_fail,
+                None,
+                Some(at),
+                &PolicyInputs::RSSIG,
+                &Default::default()
+            ),
+            Ok(Some(PathCheckFailure::Policy(
+                PolicyFailure::NoValidPolicy,
+                None
+            )))
         ));
         // Without a fraction nothing is compared here; webpki's whole-second
         // check is the only one.
-        assert!(matches!(path_check_failure(&path, None, None), Ok(None)));
+        assert!(matches!(
+            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &Default::default()),
+            Ok(None)
+        ));
     }
 }
 
@@ -4478,6 +4757,11 @@ mod malformed_extensions {
             "2.5.29.31",
             "2.5.29.14",
             "2.5.29.35",
+            // PATH-028: the policy extensions.
+            "2.5.29.32",
+            "2.5.29.33",
+            "2.5.29.36",
+            "2.5.29.54",
         ] {
             assert_eq!(
                 malformed_extension(&with(oid, &malformed)),
@@ -4486,7 +4770,7 @@ mod malformed_extensions {
             );
         }
         // An extension neither decodes is PATH-006's, however malformed.
-        for oid in ["2.5.29.32", "1.3.6.1.5.5.7.1.1", "1.2.3.4.5"] {
+        for oid in ["1.3.6.1.5.5.7.1.1", "1.2.3.4.5"] {
             assert_eq!(malformed_extension(&with(oid, &malformed)), None, "{oid}");
         }
         // Well-formed values of the judged extensions pass.
@@ -4556,6 +4840,12 @@ mod malformed_extensions {
                 // digitalSignature.
                 "2.5.29.15" => &[0x03, 0x02, 0x07, 0x80],
                 "1.3.6.1.4.1.11129.2.4.2" => &[0x04, 0x00],
+                // One policy, 1.2.3; 1.2.3 mapped to 1.3; inhibitAnyPolicy 0;
+                "2.5.29.32" => &[0x30, 0x06, 0x30, 0x04, 0x06, 0x02, 0x2a, 0x03],
+                "2.5.29.33" => &[0x30, 0x08, 0x30, 0x06, 0x06, 0x01, 0x2a, 0x06, 0x01, 0x2b],
+                "2.5.29.54" => &[0x02, 0x01, 0x00],
+                // requireExplicitPolicy 0.
+                "2.5.29.36" => &[0x30, 0x03, 0x80, 0x01, 0x00],
                 _ => &[0x30, 0x00],
             };
             extensions.push(x509_cert::ext::Extension {
@@ -4572,6 +4862,10 @@ mod malformed_extensions {
             "2.5.29.17",
             "2.5.29.30",
             "2.5.29.31",
+            "2.5.29.32",
+            "2.5.29.33",
+            "2.5.29.36",
+            "2.5.29.54",
         ];
         assert_eq!(
             PROCESSED_EXTENSIONS.map(|oid| oid.to_string()),
@@ -4585,20 +4879,23 @@ mod malformed_extensions {
             let critical = with(oid, true);
             assert_eq!(unknown_critical_extension(&critical), None, "{oid}");
             assert_eq!(extension_defect(&critical), None, "{oid}");
-            // webpki accepts each of them critical too, so rssig accepts no
-            // critical extension webpki rejects.
-            assert_eq!(webpki_parse(&critical), Ok(()), "{oid}");
+            // webpki accepts the first six critical too. The four policy
+            // extensions, which rssig's check processes (PATH-027), it
+            // rejects critical: the differential's departure, the one critical
+            // extension rssig accepts that webpki does not.
+            let policy = ["2.5.29.32", "2.5.29.33", "2.5.29.36", "2.5.29.54"];
+            let expected = if policy.contains(&oid) {
+                Err(webpki::Error::UnsupportedCriticalExtension)
+            } else {
+                Ok(())
+            };
+            assert_eq!(webpki_parse(&critical), expected, "{oid}");
         }
         for oid in [
             // Decoded by rssig only to match CRLs, and never critical (RFC
             // 5280 sections 4.2.1.1 and 4.2.1.2).
             "2.5.29.14",
             "2.5.29.35",
-            // The policy extensions: rssig builds no policy tree.
-            "2.5.29.32",
-            "2.5.29.33",
-            "2.5.29.36",
-            "2.5.29.54",
             // subjectDirectoryAttributes, freshestCRL.
             "2.5.29.9",
             "2.5.29.46",
@@ -4949,6 +5246,7 @@ mod boundary_tests {
             ("loading", include_str!("trust/loading.rs")),
             ("names", include_str!("trust/names.rs")),
             ("path", include_str!("trust/path.rs")),
+            ("policy", include_str!("trust/policy.rs")),
             ("rssig_crl", include_str!("trust/rssig_crl.rs")),
             ("rssig_path", include_str!("trust/rssig_path/mod.rs")),
             ("webpki_crl", include_str!("trust/webpki_crl.rs")),

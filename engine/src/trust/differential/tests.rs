@@ -573,7 +573,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
     assert_eq!(search(crate::crypto::ANY_SIGNATURE), Ok(()));
     // And the fuzz target's entry point compares both modes without a
     // difference. This chain offers one path, so only the first verdict
-    // counts; the nine-issuer chain below replays every code.
+    // counts; the ten-issuer chain below replays every code.
     let candidates: Vec<&[u8]> = chain.candidates.iter().map(Vec::as_slice).collect();
     let roots: Vec<&[u8]> = chain.roots.iter().map(Vec::as_slice).collect();
     use crate::harness::{PathsCompared, Signatures};
@@ -585,7 +585,8 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
         (Signatures::Verified, &[0], PathsCompared::Rejected),
         (Signatures::AnyAccepted, &[], PathsCompared::Accepted),
         (Signatures::AnyAccepted, &[0], PathsCompared::Accepted),
-        (Signatures::AnyAccepted, &[9], PathsCompared::Accepted),
+        (Signatures::AnyAccepted, &[10], PathsCompared::Accepted),
+        (Signatures::AnyAccepted, &[9], PathsCompared::Rejected),
         (Signatures::AnyAccepted, &[1], PathsCompared::Rejected),
     ] {
         assert_eq!(
@@ -602,10 +603,10 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
             "{signatures:?} {verdicts:?}"
         );
     }
-    // Nine issuers of one name and key, all offered while rssig's check
+    // Ten issuers of one name and key, all offered while rssig's check
     // rejects them: every rejection code is replayed, each ranked, and the
     // search fails; a passing code on the last accepts it.
-    let issuers: Vec<Forged> = (0..9u8)
+    let issuers: Vec<Forged> = (0..10u8)
         .map(|serial| {
             let mut ca = Forged::ca("issuer", 2, "root", 1);
             ca.serial = forge::tlv(0x02, &[serial + 1]);
@@ -617,7 +618,8 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
     for (verdicts, expected) in [
         (&[1, 2, 3, 4, 5, 6, 7, 8][..], PathsCompared::Rejected),
         (&[8, 7, 6, 5, 4, 3, 2, 1], PathsCompared::Rejected),
-        (&[1, 2, 3, 4, 5, 6, 7, 8, 9], PathsCompared::Accepted),
+        (&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], PathsCompared::Accepted),
+        (&[9, 1, 2, 3, 4, 5, 6, 7, 8], PathsCompared::Rejected),
     ] {
         assert_eq!(
             crate::harness::compare_paths(
@@ -670,7 +672,14 @@ fn verdict_codes_stand_for_each_rejection() {
     let certificate = <x509_cert::Certificate as ::der::Decode>::from_der(&der).unwrap();
     let with = |code| verdict(code, Some(&certificate));
     assert_eq!(with(0), Ok(()));
-    assert_eq!(with(9), Ok(()));
+    assert_eq!(with(10), Ok(()));
+    assert_eq!(
+        with(9),
+        Err(PathRejection::Policy(
+            crate::trust::policy::PolicyFailure::NoValidPolicy,
+            None
+        ))
+    );
     assert_eq!(with(1), Err(PathRejection::Unreadable));
     assert_eq!(with(2), Err(PathRejection::AnchorWithoutRoot));
     assert_eq!(with(3), Err(PathRejection::LacksCertSign));
@@ -773,4 +782,195 @@ fn a_recording_under_another_budget_is_refused() {
     })
     .unwrap();
     assert!(message.contains("another budget"), "{message}");
+}
+
+/// A critical certificatePolicies holding one policy, 1.2.3: the departure
+/// (PATH-027), which rssig's builder reads and webpki 0.103.16 does not.
+fn critical_policies() -> Vec<u8> {
+    forge::extension(
+        &forge::id_ce(32),
+        true,
+        &forge::seq(&[forge::seq(&[forge::tlv(0x06, &[0x2a, 0x03])])]),
+    )
+}
+
+/// PATH-027: a search that reads an intermediate with a critical policy
+/// extension is compared with the prediction, rssig's builder with its
+/// departures undone, and counted as departed: webpki as it is matches it,
+/// whether rssig's builder accepted through that intermediate or not. Only
+/// a search rssig's builder accepted counts as a departed accepted search,
+/// which the harnesses' gates on an accepted search read.
+#[test]
+#[cfg_attr(not(feature = "std"), allow(unused_variables))]
+fn a_departing_intermediate_is_compared_with_the_prediction() {
+    let departing = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
+    let mut plain = Forged::ca("issuer", 2, "root", 1);
+    plain.serial = forge::tlv(0x02, &[77]);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    for issuers in [
+        vec![&departing],
+        vec![&departing, &plain],
+        vec![&plain, &departing],
+    ] {
+        let chain = inputs(&leaf, &issuers);
+        for (verdict, accepts) in [
+            (
+                &(|_| Ok(())) as &dyn Fn(usize) -> Result<(), PathRejection>,
+                true,
+            ),
+            (&|_| Err(PathRejection::Revoked), false),
+        ] {
+            let before = mine();
+            assert_eq!(
+                compared::<Webpki>(&chain, verdict, &Budget::default()),
+                (None, Some(Compared::Departed))
+            );
+            let after = mine();
+            assert!(after.departed > before.departed);
+            // This thread's counts alone: without `std` they are the
+            // process's, which tests beside this one move.
+            #[cfg(feature = "std")]
+            {
+                assert_eq!(after.departed, before.departed + 1);
+                assert_eq!(
+                    after.departed_accepted,
+                    before.departed_accepted + usize::from(accepts)
+                );
+                assert_eq!(
+                    (after.accepted, after.rejected),
+                    (before.accepted, before.rejected)
+                );
+            }
+        }
+    }
+    // A search without a departing certificate is compared with rssig's
+    // builder itself, as before.
+    assert_eq!(
+        compared::<Webpki>(&inputs(&leaf, &[&plain]), &|_| Ok(()), &Budget::default()),
+        (None, Some(Compared::Accepted))
+    );
+}
+
+/// An unpredicted difference still panics where a certificate departs:
+/// rssig's own builder in webpki's place reads the departing intermediate,
+/// and a planted builder offers the candidates in another order.
+#[test]
+fn an_unpredicted_difference_beside_a_departure_panics() {
+    let departing = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
+    let mut plain = Forged::ca("issuer", 2, "root", 1);
+    plain.serial = forge::tlv(0x02, &[77]);
+    let mut other = plain.clone();
+    other.serial = forge::tlv(0x02, &[78]);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    // Predicted: webpki refuses the intermediate (UnsupportedCriticalExtension)
+    // and offers nothing; rssig's builder offers the path through it, which
+    // the check accepts or rejects.
+    assert_difference(
+        compare::<Rssig>(
+            &inputs(&leaf, &[&departing]),
+            &|_| Err(PathRejection::Revoked),
+            &Budget::default(),
+        ),
+        "it offers candidate 0",
+    );
+    // Reordered: the prediction offers `plain` first, the planted builder
+    // `other`.
+    assert_difference(
+        compare::<Reordered>(
+            &inputs(&leaf, &[&departing, &plain, &other]),
+            &|_| Err(PathRejection::Revoked),
+            &Budget::default(),
+        ),
+        "candidate 0 is",
+    );
+    // One more signature check than predicted.
+    assert_difference(
+        compare::<ChargesMore>(
+            &inputs(&leaf, &[&departing, &plain]),
+            &|_| Ok(()),
+            &Budget::default(),
+        ),
+        "it charges 3 signature check(s) and 423 hashed octet(s), rssig's builder with its \
+         departures undone (PATH-027) 2 and 423",
+    );
+}
+
+/// A signer with a critical policy extension: webpki must refuse to read it
+/// exactly as predicted, and there is no search to compare.
+#[test]
+fn a_departing_signer_is_predicted_unreadable() {
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2).with(critical_policies());
+    let der = CertificateDer::from(leaf.der());
+    let first = Rssig::signer(&der);
+    assert!(first.is_ok());
+    assert_eq!(panic_of(|| compare_signer::<Webpki, _>(&der, &first)), None);
+    assert_difference(
+        panic_of(|| compare_signer::<Rssig, _>(&der, &first)),
+        "reading the signer, which departs",
+    );
+    #[cfg(feature = "std")]
+    let before = mine();
+    assert_eq!(
+        compared::<Webpki>(
+            &inputs(&leaf, &[&Forged::ca("issuer", 2, "root", 1)]),
+            &|_| Ok(()),
+            &Budget::default()
+        ),
+        (None, Some(Compared::Departed))
+    );
+    // No search was compared, so none is counted as departed: the signer is,
+    // and, as rssig's builder accepted, as an accepted one.
+    #[cfg(feature = "std")]
+    {
+        assert_eq!(mine().departed, before.departed);
+        assert_eq!(mine().departed_accepted, before.departed_accepted);
+        assert_eq!(mine().departed_signers, before.departed_signers + 1);
+        assert_eq!(
+            mine().departed_signers_accepted,
+            before.departed_signers_accepted + 1
+        );
+    }
+    // A search rssig's builder rejected counts the signer, not as accepted.
+    #[cfg(feature = "std")]
+    let before = mine();
+    assert_eq!(
+        compared::<Webpki>(
+            &inputs(&leaf, &[&Forged::ca("issuer", 2, "root", 1)]),
+            &|_| Err(PathRejection::Revoked),
+            &Budget::default()
+        ),
+        (None, Some(Compared::Departed))
+    );
+    #[cfg(feature = "std")]
+    {
+        assert_eq!(mine().departed_signers, before.departed_signers + 1);
+        assert_eq!(
+            mine().departed_signers_accepted,
+            before.departed_signers_accepted
+        );
+    }
+}
+
+/// A fuzz finding (`compare_paths`): a certificate with a critical policy
+/// extension and, after it, one that does not read departs too. rssig's
+/// builder reads past the policy extension and fails on the later one
+/// (`BadDer`); webpki fails on the first (`UnsupportedCriticalExtension`).
+/// The prediction is what decides, as a signer and as a candidate.
+#[test]
+fn a_departing_certificate_that_also_fails_later_is_predicted() {
+    let malformed_bc = forge::extension(&forge::id_ce(19), true, &[0x30, 0x00, 0x05, 0x00]);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2)
+        .with(critical_policies())
+        .with(malformed_bc.clone());
+    let der = CertificateDer::from(leaf.der());
+    let first = Rssig::signer(&der);
+    assert!(first.is_err());
+    assert_eq!(panic_of(|| compare_signer::<Webpki, _>(&der, &first)), None);
+    let mut ca = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
+    ca.extensions = Some(vec![critical_policies(), malformed_bc]);
+    let chain = inputs(&Forged::leaf("publisher", 3, "issuer", 2), &[&ca]);
+    assert_eq!(
+        compared::<Webpki>(&chain, &|_| Ok(()), &Budget::default()),
+        (None, Some(Compared::Departed))
+    );
 }

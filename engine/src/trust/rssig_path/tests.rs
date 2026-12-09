@@ -687,14 +687,29 @@ fn an_unread_critical_extension_fails_a_certificate_but_not_an_anchor() {
     signer_changed(|leaf| *leaf = leaf.clone().with(noncritical.clone())).accepts(&[0]);
     signer_changed(|leaf| *leaf = leaf.clone().with(critical.clone()))
         .signer_fails(PathError::UnsupportedCriticalExtension);
-    // An id-ce extension it does not read (certificatePolicies, 2.5.29.32):
-    // refused (PATH-006, as webpki 0.103.16 does) until PATH-T031 decides it.
+    // An id-ce extension it does not read (subjectKeyIdentifier, 2.5.29.14):
+    // refused (PATH-006, as webpki 0.103.16 does).
     signer_changed(|leaf| {
         *leaf = leaf
             .clone()
-            .with(forge::extension(&forge::id_ce(32), true, &[0x30, 0x00]))
+            .with(forge::extension(&forge::id_ce(14), true, &[0x04, 0x00]))
     })
     .signer_fails(PathError::UnsupportedCriticalExtension);
+    // The policy extensions are let through unread, as rssig's check
+    // processes them (PATH-027); read as webpki 0.103.16 reads them (the path
+    // differential's prediction), each is refused.
+    for last in [32, 33, 36, 54] {
+        let policy = forge::extension(&forge::id_ce(last), true, &[0x30, 0x00]);
+        signer_changed(|leaf| *leaf = leaf.clone().with(policy.clone())).accepts(&[0]);
+        ca_changed(|ca| *ca = ca.clone().with(policy.clone())).accepts(&[0]);
+        let der = Forged::leaf("publisher", 3, "issuer", 2).with(policy).der();
+        assert!(super::Cert::read(&der).is_ok(), "{last}");
+        assert_eq!(
+            super::Cert::read_as(&der, super::Reading::Webpki).err(),
+            Some(PathError::UnsupportedCriticalExtension),
+            "{last}"
+        );
+    }
     // An id-ce OID of more than three octets is not one it reads.
     signer_changed(|leaf| {
         *leaf = leaf

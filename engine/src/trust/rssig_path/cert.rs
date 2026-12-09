@@ -82,6 +82,42 @@ pub(super) enum UnreadCritical {
 /// id-ce, 2.5.29: the arc of every extension the builder reads.
 const ID_CE: [u8; 2] = [0x55, 0x1d];
 
+/// The last octet of each policy extension's id-ce OID: certificatePolicies
+/// (32), policyMappings (33), policyConstraints (36) and inhibitAnyPolicy
+/// (54). rssig's check processes them (PATH-027), so the builder lets them
+/// be critical without reading them.
+const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
+
+/// Whose reading of a certificate: rssig's, or webpki 0.103.16's, which is
+/// rssig's with each of its departures from webpki undone. Only the
+/// test-only path differential reads as webpki, to predict webpki's result
+/// (`differential.rs`).
+///
+/// Each departure is a rule rssig decided against webpki's, named here with
+/// its entry; a later one (PATH-T032 to PATH-T037, PATH-T040, PATH-T041)
+/// adds its own and is undone in the same place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reading {
+    /// Production: every departure taken.
+    Rssig,
+    /// Every departure undone: a critical policy extension is
+    /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
+    /// (PATH-027). Test builds only.
+    #[cfg(any(feature = "path-differential", feature = "revocation-crosscheck"))]
+    Webpki,
+}
+
+impl Reading {
+    /// Whether a critical extension, not one the builder remembers, with
+    /// the id-ce last octet `id_ce` (`None` outside id-ce) is let through.
+    fn lets_critical(self, id_ce: Option<u8>) -> bool {
+        match (self, id_ce) {
+            (Self::Rssig, Some(last)) => POLICY_EXTENSIONS.contains(&last),
+            _ => false,
+        }
+    }
+}
+
 impl<'a> Cert<'a> {
     /// The value of a remembered extension: the KeyUsage BIT STRING's whole
     /// encoding, or the content octets of any other's SEQUENCE.
@@ -89,13 +125,24 @@ impl<'a> Cert<'a> {
         self.remembered[which as usize]
     }
 
-    /// Read a signer or a candidate issuer (webpki `Cert::from_der`).
+    /// Read a signer or a candidate issuer (webpki `Cert::from_der`), as
+    /// rssig does.
     pub(super) fn read(der: &'a [u8]) -> Result<Self, PathError> {
-        Self::read_with(der, UnreadCritical::Reject)
+        Self::read_as(der, Reading::Rssig)
     }
 
-    /// webpki 0.103.16 `cert.rs`, `Cert::from_input`.
-    pub(super) fn read_with(der: &'a [u8], unread: UnreadCritical) -> Result<Self, PathError> {
+    /// Read a signer or a candidate issuer as `reading` does.
+    pub(super) fn read_as(der: &'a [u8], reading: Reading) -> Result<Self, PathError> {
+        Self::read_with(der, UnreadCritical::Reject, reading)
+    }
+
+    /// webpki 0.103.16 `cert.rs`, `Cert::from_input`, with rssig's
+    /// departures when `reading` takes them.
+    pub(super) fn read_with(
+        der: &'a [u8],
+        unread: UnreadCritical,
+        reading: Reading,
+    ) -> Result<Self, PathError> {
         let (tbs, signed) = read_all(der, PathError::TrailingData(Structure::Certificate), |c| {
             nested(
                 c,
@@ -138,7 +185,7 @@ impl<'a> Cert<'a> {
                         tbs,
                         CONTEXT_3,
                         PathError::TrailingData(Structure::CertificateExtensions),
-                        |tagged| extensions(tagged, &mut cert, unread),
+                        |tagged| extensions(tagged, &mut cert, unread, reading),
                     )?;
                 }
                 Ok(cert)
@@ -186,12 +233,13 @@ fn extensions<'a>(
     tagged: &mut Reader<'a>,
     cert: &mut Cert<'a>,
     unread: UnreadCritical,
+    reading: Reading,
 ) -> Result<(), PathError> {
     let error = PathError::TrailingData(Structure::Extension);
     nested(tagged, SEQUENCE, error.clone(), |list| {
         while !list.at_end() {
             nested(list, SEQUENCE, error.clone(), |extension| {
-                remember(extension, cert, unread)
+                remember(extension, cert, unread, reading)
             })?;
         }
         Ok(())
@@ -205,19 +253,23 @@ fn remember<'a>(
     extension: &mut Reader<'a>,
     cert: &mut Cert<'a>,
     unread: UnreadCritical,
+    reading: Reading,
 ) -> Result<(), PathError> {
     let id = extension.expect(OID)?;
     let critical = optional_boolean(extension)?;
     let value = extension.expect(OCTET_STRING)?;
-    let which = match id {
-        [a, b, last] if [*a, *b] == ID_CE => Remembered::of(*last),
+    let id_ce = match id {
+        [a, b, last] if [*a, *b] == ID_CE => Some(*last),
         _ => None,
     };
-    let Some(which) = which else {
-        // A critical certificatePolicies (2.5.29.32) is refused too (PATH-006,
-        // as webpki 0.103.16 does) until PATH-T031 decides it.
+    let Some(which) = id_ce.and_then(Remembered::of) else {
+        // A critical policy extension is processed by rssig's check
+        // (PATH-027), not here: rssig lets it through, as webpki 0.103.16
+        // does not.
         return match (unread, critical) {
-            (UnreadCritical::Reject, true) => Err(PathError::UnsupportedCriticalExtension),
+            (UnreadCritical::Reject, true) if !reading.lets_critical(id_ce) => {
+                Err(PathError::UnsupportedCriticalExtension)
+            }
             _ => Ok(()),
         };
     };
@@ -249,7 +301,7 @@ impl<'a> Anchor<'a> {
     /// certificate read with unread critical extensions ignored; one that is
     /// not v3 is read as a v1 certificate, whose any failure is `BadDer`.
     pub(super) fn read(der: &'a [u8]) -> Result<Self, PathError> {
-        match Cert::read_with(der, UnreadCritical::Ignore) {
+        match Cert::read_with(der, UnreadCritical::Ignore, Reading::Rssig) {
             Ok(cert) => Ok(Self {
                 subject: cert.subject,
                 spki: cert.spki,

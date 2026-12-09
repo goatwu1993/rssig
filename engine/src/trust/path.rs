@@ -116,6 +116,9 @@ pub(super) enum PathRejection {
     Revoked,
     /// A certificate on the path has no usable CRL.
     RevocationUnknown,
+    /// PATH-027 to PATH-029: the path's certificate policies fail, naming
+    /// the certificate whose extension decides it, when one does.
+    Policy(super::policy::PolicyFailure, Option<Box<Certificate>>),
 }
 
 /// Why a search found no path.

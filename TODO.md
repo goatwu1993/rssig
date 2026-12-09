@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T098` | CRL-T097 refactor: Reindex the cases that pin the CRL reader's rejections under CRL-056 and CRL-057 |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T042` | PATH-T041 fix: Decide whether a certificate whose validity begins before 1970 is read |
+| `PATH` | `PATH-T044` | PATH-T043 refactor: Name the path differential's predicted difference as the glossary does |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
 | `CMS` | `CMS-T007` | CMS-T006 fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
@@ -108,7 +108,8 @@ that.
 - [ ] **LIMIT-T015** refactor: Charge rssig's path builder's work limits to the verification budget.
   The builder's search limits (100 signature checks, 200,000 issuers tried,
   250,000 name-constraint subtrees; the `LIMIT-` candidate rule
-  `path-search`) are its own constants, and each search reserves its whole
+  `path-search`) and the policy tree's (1,000 nodes per path and 100,000
+  steps per search, PATH-029, `engine/src/trust/policy.rs`) are its own constants, and each search reserves its whole
   `SEARCH_WORK` up front. Charge them to LIMIT-T002's `Budget` instead, and
   pin when a search stops: that can move a result, so it waits for its own
   PR with a verdict report. From PATH-T029.
@@ -170,34 +171,6 @@ that.
   so a configured root or certificate whose DER is not canonical is named by a
   hash no supplied file has; on a failure no chain report shows the match
   (found in the review of PR #135).
-- [ ] **PATH-T031** fix: Accept a CA's critical certificatePolicies by decoding it, in rssig's own path builder.
-  "Microsoft Time-Stamp PCA 2010" marks certificatePolicies (2.5.29.32, holding
-  policy 1.3.6.1.4.1.311.46.3) critical, which rssig does not process, so under PATH-006 (webpki's
-  `UnsupportedCriticalExtension`) every TSA chain through it fails: 27 of the
-  34 signed files under `tools/wv2winrt/` in Microsoft.Web.WebView2
-  1.0.4370.26 still fail `certificate_chain_invalid` once TSA-003 accepts their
-  non-critical TSA EKU. OpenSSL lists certificatePolicies as supported
-  (`v3_purp.c:311-348`). From TSA-T008.
-  Owner decision (PR #161, 2026-12-02, in the Claude conversation): option A.
-  A critical certificatePolicies on a path certificate is processed by
-  decoding it (one that does not decode still fails); its policies do not
-  change the verdict, the RFC 5280 section 6.1 outcome with anyPolicy as the
-  initial policy set and no explicit policy required. A critical
-  policyConstraints, policyMappings or inhibitAnyPolicy stays rejected under
-  PATH-006 until rssig processes it. webpki cannot be told to accept it
-  (intermediates are parsed strictly, with no public option), so it is done
-  in rssig's builder after the switch (PATH-T029), not in PATH-T028, which
-  must agree with webpki. Where: `engine/src/trust/rssig_path/cert.rs`, `remember`.
-  Raised in the owner's review of PR #166 (2026-12-08), to put to the owner
-  before this is done: RFC 5280 section 4.2.1.4 says "If this extension is
-  critical, the path validation software MUST be able to interpret this
-  extension (including the optional qualifier), or MUST reject the
-  certificate", and option A decodes it without interpreting its policies or
-  qualifiers. Decide it with PATH-T039, which asks whether rssig processes
-  policies at all. Owner answer (2026-12-08, in the Claude conversation): wait
-  for PATH-T039; this task is not done before it is decided. PATH-T039 was
-  answered C (PR #173): a critical certificatePolicies is processed in the
-  policy tree, so this task is done by PATH-T039's change, in the same PR.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
@@ -250,14 +223,6 @@ that.
   Windows first, then decide; restricting rejects more, so it is the agent's
   call. x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
   rule that a root has no EKU at all).
-- [ ] **PATH-T039** fix: Process certificate policy extensions by RFC 5280 section 6.1, with rssig's fixed inputs.
-  rssig builds no policy tree: it ignores a noncritical policyConstraints, as
-  NIST PKITS allows an application that cannot process it, and rejects a
-  critical policy extension. Detail in [path-t039.md](docs/tasks/path-t039.md).
-  Owner decision (PR #173): option C, full RFC 5280 section 6.1 policy
-  processing of all four policy extensions, critical or not, with
-  anyPolicy as the initial set and no explicit policy, mapping or anyPolicy
-  inhibition required; bounded by a work limit. Done with PATH-T031.
 - [ ] **PATH-T040** fix: Decide whether an issuer is found by RFC 5280 name comparison (owner decision).
   Both builders take a candidate as an issuer only when its subject equals the
   certificate's issuer octet for octet (PATH-002's search). NIST PKITS 4.3.3,
@@ -274,6 +239,21 @@ that.
   it too (`BadDerTime`) ([PKITS triage](docs/pkits.md#fail-closed)). No entry
   owns the rule ([path builder](docs/path-builder.md#each-certificate)).
   Reading it accepts more: ask first.
+- [ ] **PATH-T042** fix: Decide whether a certificatePolicies that asserts a policy twice fails the path.
+  RFC 5280 section 4.2.1.4: "A certificate policy OID MUST NOT appear more
+  than once in a certificate policies extension." rssig reads the repeat as
+  one policy (PATH-027), as Bouncy Castle e03fee0b does; OpenSSL 3a3f1356
+  marks the certificate's policies invalid (`pcy_cache.c:48-61`), which fails
+  it under the policy check. Rejecting it rejects more, so it is the agent's
+  call, outside PATH-T039's owner decision. From PATH-T039.
+- [ ] **PATH-T043** refactor: Name the path differential's predicted difference as the glossary does.
+  The glossary (CRL-T094) calls a difference a differential expects a
+  predicted difference and keeps "departure" for a deviation from RFC 5280
+  or a reference. The path differential's code, reports and test names still
+  say departure for PATH-027's (`rssig_path::departs`, `Undeparted`, the
+  `departed*` counts, `Compared::Departed`, the limbo and PKITS rows). Rename
+  them, with the report rows and JSON fields, no result changing. From
+  PATH-T039.
 
 ### TIME
 

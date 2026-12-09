@@ -14,15 +14,22 @@ right is asked of two independent corpora, each run through both builders:
 found a difference between the builders. PKITS found where both depart from
 RFC 5280: issuers found by exact names only (PATH-T040), no time before
 1970 (PATH-T041), and the departures already listed here (PATH-T034,
-PATH-T036). It found no path accepted that it rejects: without policy
-processing (PATH-T039) or the name forms rssig does not process, the
+PATH-T036). It found no path accepted that it rejects: with rssig's policy
+processing (PATH-027) and without the name forms rssig does not process, the
 results PKITS gives such an application are rssig's.
 
 The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
 webpki departs from RFC 5280: the switch changed no result. Each departure
-that a later task decides is marked in the code with that task's ID (PATH-T031,
-PATH-T033, PATH-T034, PATH-T036). webpki's source was consulted for its
+that a later task decides is marked in the code with that task's ID
+(PATH-T033, PATH-T034, PATH-T036). One rule reads otherwise than webpki on
+purpose: a critical policy extension is let through (PATH-027), for rssig's
+check to process, where webpki rejects it (`UnsupportedCriticalExtension`),
+the path differential's one [predicted difference](glossary.md). Each such
+rule is a `Reading` of a certificate (`cert.rs`); the test-only
+`Undeparted` builder reads with each undone, and the path differential
+compares webpki with it wherever a certificate is read otherwise
+(`departs`; the names change with PATH-T043). webpki's source was consulted for its
 behaviour; the code was not adapted from it. The list of distrusted keys is
 webpki's data, copied (NOTICE).
 
@@ -68,7 +75,7 @@ Every rule has a good and a bad unit test in
 | Each extension is SEQUENCE { OID, BOOLEAN DEFAULT FALSE (0x00 or 0xff), OCTET STRING }; an empty list is read | [PATH-018](path.md#path-018-an-extension-is-read-with-an-explicit-false-as-not-critical) | `x509.rs`, `Extension::from_der`; `der.rs`, `bool::from_der`, `nested_of_mut` |
 | keyUsage, subjectAltName, basicConstraints, nameConstraints, cRLDistributionPoints and extKeyUsage are read; each may occur once (`ExtensionValueInvalid`) | [PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path) | `x509.rs`, `set_extension_once`; `cert.rs`, `remember_cert_extension` |
 | Each of those but keyUsage holds one SEQUENCE and nothing more | [PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path) | `cert.rs`, `remember_cert_extension` |
-| A critical extension it does not read fails a signer or a candidate issuer (certificatePolicies included: PATH-T031) | [PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected) | `x509.rs`, `remember_extension`, `Extension::unsupported` |
+| A critical extension it does not read fails a signer or a candidate issuer, but a policy extension (2.5.29.32, 33, 36, 54), which rssig's check processes | [PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected), [PATH-027](path.md#path-027-certificate-policies-are-processed-by-rfc-5280-section-61-with-fixed-inputs) | `x509.rs`, `remember_extension`, `Extension::unsupported` (which rejects a critical policy extension: the departure) |
 | A configured root is read with its unread critical extensions ignored, for its name, key and name constraints only; one that is not version 3 is read as version 1, for its name and key, and any failure then is `BadDer` | [PATH-011](path.md#path-011-configured-anchors-are-keys) | `trust_anchor.rs`, `anchor_from_trusted_cert`, `extract_trust_anchor_from_v1_cert_der` |
 | A key on webpki's distrusted list fails the certificate or root that holds it (`CertDistrusted`) | [PATH-019](path.md#path-019-a-distrusted-key-fails-the-path) | `verify_cert.rs`, `DISTRUSTED_SPKIS`, `build_chain_inner` |
 

@@ -728,6 +728,19 @@ snake-case names [ASN.1 tags](compatibility.md#asn1-tags) defines
 (`utf8_string`, `printable_string`, `context_specific_0_constructed`) instead
 of `der`'s `Debug` text (`Tag(0x0c: UTF8String)`); the CHANGELOG gives
 examples of old and new spellings, and the section defines every name. No verification result changes (LIB-T015).
+#### Certificate policies are processed
+
+rssig processes certificatePolicies, policyMappings, policyConstraints and
+inhibitAnyPolicy on every path by RFC 5280 section 6.1, with fixed inputs
+(PATH-027, PATH-T039). A path certificate that marks one of them critical no
+longer fails with `unknown_critical_extension`. A path whose
+requireExplicitPolicy leaves no valid policy, critical or not, now fails
+`certificate_chain_invalid` at `certificate_chain` with `details.reason`
+`no_valid_policy`; one that maps anyPolicy `any_policy_mapped`; one whose
+policy tree would pass its caps `policy_tree_limit` (PATH-029); and one whose
+policy extension or qualifier does not decode, or whose policyConstraints is
+empty, `malformed_extension` (PATH-028). No API takes policy inputs, and the
+policies a path is valid for are not reported.
 
 #### A non-critical TSA EKU verifies by default, and the critical requirement is opt-in
 

@@ -51,6 +51,10 @@ Observed ones. A new entry takes the next free number.
 | [PATH-024](#path-024-a-path-holds-at-most-six-intermediates) | A path holds at most six intermediates | Observed | acceptance |
 | [PATH-025](#path-025-a-search-reports-its-most-specific-failure) | A search reports its most specific failure | Observed | diagnostics |
 | [PATH-026](#path-026-a-path-failure-is-reported-as-the-builders-error) | A path failure is reported as the builder's error | Observed | diagnostics |
+| [PATH-027](#path-027-certificate-policies-are-processed-by-rfc-5280-section-61-with-fixed-inputs) | Certificate policies are processed by RFC 5280 section 6.1 with fixed inputs | Decided | acceptance |
+| [PATH-028](#path-028-a-policy-extension-that-does-not-decode-fails-the-path) | A policy extension that does not decode fails the path | Observed | acceptance |
+| [PATH-029](#path-029-a-policy-tree-holds-at-most-1000-nodes-and-one-searchs-trees-take-at-most-100000-steps) | A policy tree holds at most 1000 nodes, and one search's trees take at most 100000 steps | Observed | acceptance |
+| [PATH-030](#path-030-a-path-rejected-for-its-policies-names-the-rule) | A path rejected for its policies names the rule | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -147,7 +151,11 @@ read, such as the SCT list, is not added by that:
   processed whether or not this verification checks revocation: with
   `--no-revocation` the caller chose not to use it, as OpenSSL counts it
   supported, and Bouncy Castle in the end certificate, whatever their
-  revocation flags.
+  revocation flags;
+- certificatePolicies (2.5.29.32), policyMappings (2.5.29.33),
+  policyConstraints (2.5.29.36) and inhibitAnyPolicy (2.5.29.54): rssig's
+  check processes them in a policy tree on every path (PATH-027), so one
+  marked critical no longer fails the path here (since PATH-T039).
 
 The set is judged per extension, not per certificate role: a signer may mark
 nameConstraints critical, though RFC 5280 section 4.2.1.10 reserves it for a
@@ -158,9 +166,7 @@ the end certificate.
 Every other extension is unfamiliar here, including those rssig decodes for
 another purpose: subjectKeyIdentifier and authorityKeyIdentifier, read only to
 match a CRL to its issuer (RFC 5280 sections 4.2.1.1 and 4.2.1.2 require them
-noncritical); the policy extensions (certificatePolicies, policyMappings,
-policyConstraints, inhibitAnyPolicy), as rssig builds no policy tree; and the
-signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2, RFC 6962), as rssig
+noncritical); and the signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2, RFC 6962), as rssig
 checks no SCT.
 
 rssig enforces the rule itself, where PATH-013 and PATH-014 are judged
@@ -192,7 +198,7 @@ to keep another extension does not loosen it:
   signer's report and `required_eku` (with `lifetime_signing` and
   `signing_time` where they apply) is present. rssig's path builder itself
   rejects, while it builds the path, an intermediate with a critical
-  extension other than the six above, as webpki 0.103.16 does: that failure
+  extension outside the ten above, as webpki 0.103.16 does: that failure
   is `certificate_chain_invalid` at `certificate_chain` with the builder's
   message (`UnsupportedCriticalExtension`) and no `details.reason`. So the
   callback names no such intermediate; it would under a builder that kept an
@@ -216,7 +222,8 @@ to keep another extension does not loosen it:
 
 - **Status:** Decided
 - **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig
-  since PATH-T022
+  since PATH-T022; the four policy extensions moved to the processed set by
+  owner, PR #175 (PATH-T039, option C)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 4.2: "A certificate-using system MUST reject the
@@ -233,7 +240,7 @@ to keep another extension does not loosen it:
     `v3_purp.c:549-553` marks a certificate with any other critical extension
     `EXFLAG_CRITICAL`, and `crypto/x509/x509_vfy.c:642-644`
     (`check_extensions`) fails each chain certificate so marked with
-    `X509_V_ERR_UNHANDLED_CRITICAL_EXTENSION`. It agrees with rssig on the six
+    `X509_V_ERR_UNHANDLED_CRITICAL_EXTENSION`. It agrees with rssig on the ten
     and on subjectKeyIdentifier, authorityKeyIdentifier and the SCT list,
     which it rejects critical.
   - Bouncy Castle e03fee0b
@@ -244,14 +251,16 @@ to keep another extension does not loosen it:
     `:461-478` the same and cRLDistributionPoints and extKeyUsage from the
     end certificate's; `RFC3280CertPathUtilities.java:2044-2075`
     (`prepareNextCertO`) and `:2212-2244` (`wrapupCertF`) reject one left over
-    that no `PKIXCertPathChecker` claims. It agrees with rssig on the six for
+    that no `PKIXCertPathChecker` claims. It agrees with rssig on the ten for
     the signer, and rejects subjectKeyIdentifier, authorityKeyIdentifier and
     the SCT list critical in either.
-  - Not followed: OpenSSL and Bouncy Castle process the policy extensions,
-    and OpenSSL the others above, so they accept them critical. rssig
-    processes none of them, so RFC 5280 section 4.2 has it reject them, as
-    webpki 0.103.16 does; accepting them would take the policy processing of
-    RFC 5280 section 6.1.3 (d) to (f), which rssig does not implement.
+  - Followed since PATH-T039: OpenSSL and Bouncy Castle process the policy
+    extensions, so they accept them critical; rssig now processes them
+    (PATH-027) and accepts them too. webpki 0.103.16 still rejects them
+    critical, the path differential's one predicted difference
+    ([testing](testing.md#path-differential)). Not followed: OpenSSL also
+    counts the Netscape certificate type, the RFC 3779 extensions, OCSP
+    no-check and proxyCertInfo supported; rssig processes none of them.
   - Not followed: Bouncy Castle rejects a critical extKeyUsage or
     cRLDistributionPoints in an intermediate unless the caller's path checker
     claims it. rssig processes both there (PATH-007, and the CRL scope of
@@ -264,9 +273,10 @@ to keep another extension does not loosen it:
     the SCT list, which rssig does not process, and accepts it critical: the
     reason rssig no longer leaves this rule to webpki.
 - **Unit tests:** `only_the_extensions_rssig_or_webpki_process_may_be_critical`
-  (`engine/src/trust.rs`) pins the processed set, and that each member is one
-  the resolved webpki accepts critical, so rssig accepts no critical extension
-  webpki rejects. `an_intermediate_with_an_unknown_critical_extension_is_named`
+  (`engine/src/trust.rs`) pins the processed set, and that each member but
+  the four policy extensions is one the resolved webpki accepts critical, so
+  rssig accepts no critical extension webpki rejects but those it processes
+  in a policy tree. `an_intermediate_with_an_unknown_critical_extension_is_named`
   pins how an intermediate the path callback rejects is reported, which no
   fixture reaches with webpki 0.103.16.
 - **Note:** Before PATH-T022 webpki enforced the rule. The signer's failure
@@ -278,6 +288,8 @@ to keep another extension does not loosen it:
   unchanged. Left to webpki
   0.103.17, a critical SCT list in the signer, an intermediate or a timestamp
   signer would have verified (measured in PATH-T022 with the cases above).
+  Before PATH-T039 a critical policy extension failed the path like any
+  other here (Microsoft Time-Stamp PCA 2010's certificatePolicies, PATH-T031).
 
 ### PATH-007: An Authenticode signer needs the code-signing EKU explicitly
 
@@ -478,6 +490,111 @@ a byte above 0x7F does not decode.
   rule is (PATH-011); OpenSSL also judges a root it finds in its store. With
   revocation on, a root whose keyUsage does not decode signs no usable CRL
   (CRL-053), which is a CRL rule, not this one.
+
+### PATH-027: Certificate policies are processed by RFC 5280 section 6.1 with fixed inputs
+
+rssig processes certificatePolicies, policyMappings, policyConstraints and
+inhibitAnyPolicy on every candidate path, critical or not, by RFC 5280
+section 6.1: the valid_policy_tree, explicit_policy, policy_mapping and
+inhibit_anyPolicy of sections 6.1.2 (a) and (d) to (f), 6.1.3 (d) to (f),
+6.1.4 (a), (b) and (h) to (j), and 6.1.5 (a), (b) and (g). The inputs are
+fixed: user-initial-policy-set {anyPolicy}, and initial-explicit-policy,
+initial-policy-mapping-inhibit and initial-any-policy-inhibit all false.
+Nothing public takes other inputs (no CLI flag, no `VerifyOptions` field);
+only the test-only chain harness does, for NIST PKITS.
+
+- The path is the signer and its issuers, the certificate the anchor issued
+  first; the configured root is the trust anchor, none of whose extensions is
+  processed (PATH-011). A certificate is self-issued when its subject and
+  issuer are equal octet for octet, as the path builder compares names
+  (PATH-T040).
+- A path whose explicit_policy is 0 while its valid_policy_tree is NULL
+  fails (sections 6.1.3 (f) and 6.1.5): `certificate_chain_invalid` at
+  `certificate_chain` with `details.reason` `no_valid_policy` (PATH-030).
+  With rssig's inputs only a requireExplicitPolicy in the path can require a
+  policy: one of 0 in an issuer requires the next certificate to keep a
+  valid policy, and one of 0 in the signer its own (6.1.5 (b)). A path
+  without one needs no policy, whatever else its policies say.
+- A policyMappings in an issuer that maps from or to anyPolicy fails the
+  path (section 6.1.4 (a)), whatever the tree: `any_policy_mapped`. The
+  signer's own policyMappings and inhibitAnyPolicy are not processed:
+  section 6.1.4 prepares certificates 1 to n-1 only, and Bouncy Castle
+  (`prepareNextCertA`, called for i < n) does the same. OpenSSL 3a3f1356
+  builds every non-anchor certificate's policy cache, the end entity's
+  included, and fails a chain whose end entity, with certificatePolicies,
+  maps anyPolicy (`pcy_map.c:36-38`); rssig follows the RFC and Bouncy
+  Castle, a choice made without asking, so a signer that maps anyPolicy is
+  not rejected for it.
+- A policy that a certificate asserts twice is one policy (OpenSSL rejects
+  the repeat, `pcy_cache.c:48-61`; Bouncy Castle does not); PATH-T042 decides
+  it.
+- It is judged in rssig's check, on every path the builder offers it, after
+  the other path checks of that path and its revocation, but before the
+  fractional signing-time expiry (TIME-005), so that a path rejected for that
+  expiry passed every other check, as TIME-014 reports it; OpenSSL's
+  `verify_chain` runs `check_policy` after its other checks
+  (`x509_vfy.c:271-301`). A revoked path is reported as revoked, and a path
+  rejected for its policies is not one a CRL could complete. It ranks as PATH-025 lists, and the search goes
+  on (PATH-009).
+- A critical policy extension no longer fails the path under PATH-006. The
+  rule holds for every chain `TrustStore::verify` builds: a signer's, a
+  timestamp signer's (`path-027-good-tsa-ca-critical-cps`, a TSA issued by
+  an intermediate shaped like Microsoft Time-Stamp PCA 2010) and an RDP
+  signer's. Integrity-only verification builds no path and processes no
+  policy.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #175 (PATH-T039, option C; asked and answered
+  in the Claude conversation on 2026-12-08, recorded in PR #173)
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 6.1, the algorithm and its inputs (section 6.1.1 (c)
+    to (f)); section 4.2.1.4: "Applications with specific policy
+    requirements are expected to have a list of those policies that they
+    will accept"; section 4.2.1.11: "If the requireExplicitPolicy field is
+    present, the value of requireExplicitPolicy indicates the number of
+    additional certificates that may appear in the path before an explicit
+    policy is required for the entire path."
+  - Bouncy Castle e03fee0b
+    `prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java`:
+    `processCertD` (`:1072`, section 6.1.3 (d)), `processCertE` (`:937`),
+    `processCertF` (`:920-935`, "No valid policy tree found when one
+    expected."), `prepareNextCertA` (`:865-918`, "IssuerDomainPolicy is
+    anyPolicy"), `wrapupCertG` (`:2246`, "Explicit policy requested but none
+    available."). Bouncy Castle always builds the tree and takes all four
+    extensions as handled when critical (`PKIXCertPathValidatorSpi.java:400-415`).
+  - OpenSSL 3a3f1356 `crypto/x509/pcy_tree.c` (`X509_policy_check`,
+    `:658-720`; `tree_init`, `tree_link_nodes`, `tree_link_any`,
+    `tree_prune`, `tree_calculate_user_set`), run when
+    `X509_V_FLAG_POLICY_CHECK` is set (`x509_vfy.c:300-301`), which no
+    default verify profile sets; with it set, OpenSSL and Bouncy Castle agree
+    with this entry on NIST PKITS 4.8 to 4.12 ([PKITS](pkits.md)).
+  - Microsoft, "CERT_TRUST_STATUS structure (wincrypt.h)",
+    https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_trust_status
+    (2018): "CERT_TRUST_INVALID_POLICY_CONSTRAINTS ... The certificate or one
+    of the certificates in the certificate chain has a policy constraints
+    extension, and one of the issued certificates has a disallowed policy
+    mapping extension or does not have a required issuance policies
+    extension."
+  - NIST PKITS 1.0.1 section 4.8, for 4.8.4 and the like: "If the
+    application can not process the policyConstraints extension, then the
+    path should validate successfully"; rssig now processes it, and rejects
+    them.
+- **Unit tests:** `engine/src/trust/policy/tests.rs`, one test for each
+  step: `a_policy_matches_its_expected_node_or_any_policy`,
+  `any_policy_brings_every_expected_policy_without_a_child`,
+  `inhibit_any_policy_counts_certificates_that_are_not_self_issued`,
+  `require_explicit_policy_counts_down_to_the_certificate_that_needs_a_policy`,
+  `a_mapping_sets_what_the_next_certificate_must_assert`,
+  `an_inhibited_mapping_deletes_the_mapped_policy`,
+  `any_policy_may_not_be_mapped`, `the_initial_policy_set_meets_the_tree`,
+  `the_intersection_deletes_a_subtree_with_its_node`,
+  `pruning_renumbers_the_parents_of_the_nodes_left`.
+- **Note:** Before PATH-T039 rssig built no policy tree: a noncritical
+  policy extension was ignored, so a path whose requireExplicitPolicy left
+  no valid policy verified (`path-027-bad-require-explicit`, PKITS 4.8.4,
+  4.8.5, 4.8.9 and 4.8.12), and a critical one failed the path under
+  PATH-006 (`path-027-good-ca-critical-policies`, PKITS 4.9 to 4.12).
 
 ### PATH-014: A path certificate that repeats an extension fails the path
 
@@ -718,6 +835,133 @@ no constraint, which PATH-T033 decides.
 - **Unit tests:** `directory_names_uris_and_other_forms_are_not_processed`
   (a minimum, a maximum, and an empty permitted or excluded list).
 
+### PATH-028: A policy extension that does not decode fails the path
+
+A certificatePolicies, policyMappings, policyConstraints or inhibitAnyPolicy
+in the signer or an intermediate whose value does not decode as DER of its
+type fails the path, critical or not, judged and reported as PATH-013 judges
+the extensions it lists: the signer before any path is built, an
+intermediate in rssig's check, with `details.reason` `malformed_extension`,
+`details.extension` its OID and `details.certificate_sha256` the
+certificate. A repeated one is PATH-014's.
+
+- A certificatePolicies is a SEQUENCE of one or more PolicyInformation, each
+  an OID and, optionally, a SEQUENCE of one or more PolicyQualifierInfo,
+  each an OID and exactly one qualifier (an empty list of qualifiers is read,
+  as OpenSSL reads it, though RFC 5280 sizes it 1..MAX). The qualifier is
+  decoded as RFC 5280 section 4.2.1.4 defines it: a CPS pointer (id-qt-cps)
+  an IA5String; a user notice (id-qt-unotice) a UserNotice, whose noticeRef
+  is a DisplayText and a SEQUENCE OF INTEGER and whose explicitText is a
+  DisplayText (an IA5String, VisibleString, BMPString or UTF8String); any
+  other qualifier one element of any class and type, read as OpenSSL reads an
+  ANY (`asn1_ex_c2i`): its tag in either form (a high-tag-number tag in its
+  shortest form, of at most 31 bits), its length definite in at most four
+  octets, a BOOLEAN one octet, a NULL empty, an INTEGER or ENUMERATED in its
+  shortest form, an OBJECT IDENTIFIER valid, a BIT STRING at least its
+  unused-bits octet and that at most 7, a UniversalString and a BMPString in
+  whole characters, a UTCTime at least 13 and a GeneralizedTime at least 15
+  octets (`crypto/asn1/tasn_dec.c:858-975`), a SEQUENCE, SET, EXTERNAL,
+  EMBEDDED PDV or CHARACTER STRING constructed (the last three of
+  well-formed elements nested at most five deep, as `asn1_collect` reads
+  them), every other universal type primitive, and no end-of-contents
+  marker. That last is DER's rule, and
+  stricter than OpenSSL, which reads a constructed string by collecting its
+  parts: a choice made without asking. A string is judged by its type
+  as OpenSSL judges it (`asn1_ex_c2i`): a BMPString must hold whole
+  two-octet characters, and its characters are not checked against the type,
+  unlike PATH-013's strings, so a qualifier text a CA wrote with an octet its
+  type does not allow still reads; its length is not checked against 200.
+- A policyMappings is a SEQUENCE of one or more pairs of OIDs; a
+  policyConstraints a SEQUENCE of an optional `[0]` and an optional `[1]`
+  SkipCerts, in that order, not both absent (RFC 5280 section 4.2.1.11:
+  "Conforming CAs MUST NOT issue certificates where policy constraints is an
+  empty sequence"; OpenSSL marks one invalid, `pcy_cache.c:115-117`; Bouncy
+  Castle reads it as no constraint, a departure from it that rejects more,
+  `path-028-bad-ca-empty-policy-constraints`); an inhibitAnyPolicy a SkipCerts. A SkipCerts is
+  a nonnegative INTEGER in its shortest form; one beyond 2^64 - 1 counts as
+  that.
+- An OID has at least one subidentifier, each in its shortest base-128
+  form; a string or INTEGER is DER, as PATH-013 requires.
+- It is judged on every certificate of the path, even after the tree is
+  NULL, and each of the four extensions on every certificate, as PATH-013
+  judges the extensions it lists: more than either reference, a choice made
+  without asking. OpenSSL decodes a certificate's policyMappings
+  and inhibitAnyPolicy only when it has certificatePolicies
+  (`pcy_cache.c:128-139` returns before them), and Bouncy Castle decodes the
+  signer's policyMappings and inhibitAnyPolicy never (`prepareNextCertA`,
+  `prepareNextCertJ`, for i < n). A policy extension that does not decode is
+  one rssig cannot process, so it fails wherever it is.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - The owner's answer to PATH-T039 (PR #173): "Policy qualifiers are
+    decoded: a PolicyInformation or qualifier that does not decode fails the
+    path." This entry is the decoding rssig chose for it.
+  - Bouncy Castle e03fee0b `RFC3280CertPathUtilities.java:824-846` ("Policy
+    information could not be decoded.", "Policy qualifier info set could not
+    be decoded.") and `CertPathValidatorUtilities.java:363-394`
+    (`getQualifierSet`, a qualifier read as a PolicyQualifierInfo,
+    SEQUENCE { OID, ANY }, without decoding its value).
+  - OpenSSL 3a3f1356 `crypto/x509/v3_cpols.c:64-85`: a CPS pointer is an
+    IA5STRING and a user notice a USERNOTICE, its text a DISPLAYTEXT and its
+    notice numbers a SEQUENCE OF INTEGER; any other qualifier ANY. A
+    certificate whose policy extensions do not decode is marked
+    `EXFLAG_INVALID_POLICY` (`pcy_cache.c:72`, `:172`), which fails it under
+    the policy check (`pcy_tree.c:154`). rssig follows OpenSSL's types, which
+    read a qualifier's value as Bouncy Castle does not.
+- **Unit tests:** `a_policy_extension_that_does_not_decode_fails_the_path`
+  (`engine/src/trust/policy/tests.rs`).
+- **Note:** the empty policyConstraints, and a noncritical policy extension
+  that does not decode, verified before PATH-T039 (ignored as noncritical);
+  a critical one failed under PATH-006.
+
+### PATH-029: A policy tree holds at most 1000 nodes, and one search's trees take at most 100000 steps
+
+A path whose policy tree would hold more than 1,000 nodes, counted as they
+are created (the root included, pruned nodes not taken back), fails:
+`certificate_chain_invalid` at `certificate_chain`, `details.reason`
+`policy_tree_limit` (PATH-030). So does a path whose tree would take the
+steps of its search past 100,000: the trees of every candidate path one
+search checks share that count, so once it is spent (reached exactly, or
+passed by the tree that ran out) every later candidate of the search whose
+policy processing takes a step fails too, however small its tree; one that
+takes none, whose top certificate asserts no policy, costs no policy work
+and is not failed by the count, though the other policy rules judge it as
+on a fresh one. Each is a rejection of that
+path, ranked as every policy rejection (PATH-025): the search goes on, and
+the builder's signature-check limit bounds how many paths are judged, while
+the shared count bounds the policy work they cost together.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL 3a3f1356 `crypto/x509/pcy_tree.c:17-26`
+    (`OPENSSL_POLICY_TREE_NODES_MAX`, 1000: "Defining this to be zero means
+    unlimited policy tree growth which opens the door on CVE-2023-0464"),
+    `:180-181`, and `pcy_node.c:66-68`, checked before each node is added.
+    CVE-2023-0464: a chain whose policy tree grows exponentially took
+    OpenSSL unbounded time and memory; OpenSSL 3.1.1 and 3.0.9 fixed it with
+    this cap.
+  - Written argument for the steps: the node cap does not bound the work of
+    comparing a certificate's many policies with a wide level, or of
+    copying a mapping's many policies; 100,000 is far beyond any real path
+    and keeps the work of one path small. Counted per tree, it would not
+    bound a search: one that offers a hundred candidates, each with a tree
+    just under the cap, would take a hundred times the work, which no
+    budget sees (review of PR #175). Counted per search, a verification's
+    policy work is at most 100,000 steps for each search its `path_work`
+    budget admits. A real path's tree takes a few steps, so sharing the
+    count rejects no real path. `MAX_POLICY_NODES` and
+    `MAX_POLICY_VISITS` (`engine/src/trust/policy.rs`) are path-builder
+    limits like the others, which LIMIT-T015 charges to the caller's budget.
+- **Unit tests:** `the_tree_is_bounded` and
+  `the_trees_of_one_search_share_the_step_cap`
+  (`engine/src/trust/policy/tests.rs`),
+  `the_paths_of_one_search_share_the_policy_step_cap` (`engine/src/trust.rs`).
+
 ## Tier 2: availability
 
 ### PATH-009: A rejected candidate issuer does not stop path building
@@ -896,7 +1140,8 @@ failure of the highest rank across every candidate, starting from
 revocation and unknown revocation status (270); a signature (260); unequal
 signature algorithms (250); an empty, then a non-matching, extKeyUsage (245,
 240); a name constraint (230); a path length (220); a CA as signer or an end
-entity as issuer (210); notBefore after notAfter (190); a non-prefix mask
+entity as issuer (210); a path rejected for its policies (200); notBefore
+after notAfter (190); a non-prefix mask
 (180); an unsupported algorithm for the key, then at all (150, 140); an
 unsupported critical extension or version (130); the depth (61); a malformed
 DNS name, then name constraint (60, 50); trailing data (40); a repeated
@@ -906,8 +1151,12 @@ stands for: `Unreadable` as bad DER, an intermediate's extensions (PATH-013,
 PATH-014, PATH-006) as trailing data, revocation and unknown revocation
 status as themselves, and a missing keyCertSign (PATH-008) or an anchor that
 stands for no root as an unknown issuer, and the signing-time and
-fractional-expiry rejections as validity failures; one ranked as the final
-failure is the decisive rejection that rssig's own reporting reads. That the
+fractional-expiry rejections as validity failures, and a path rejected for
+its policies (PATH-027, PATH-029) as its own failure, ranked 200, between a
+CA used as an end entity and an invalid validity: a constraint of the path,
+like a name constraint or a path length, which a malformed or unsupported
+certificate elsewhere should not hide; one ranked as the final failure is
+the decisive rejection that rssig's own reporting reads. That the
 signing-time rejection ranks as a validity failure is TIME-009's rule, and
 which of two validity failures on different paths wins is TIME-011's; this
 entry lists them only.
@@ -921,7 +1170,9 @@ entry lists them only.
     webpki 0.103.16 `error.rs` (`rank`, `most_specific`) and `verify_cert.rs`
     (`loop_while_non_fatal_error`), and against `ranked` in
     `webpki_path.rs`, rssig's ranking of its rejections for webpki before
-    PATH-T029.
+    PATH-T029; a policy rejection is ranked for webpki as `IssuerNotCrlSigner`
+    (`POLICY_REJECTED`), which webpki ranks 200 and raises only while
+    verifying a CRL, so it names that rejection alone.
   - Written argument: one search can fail many ways; the most specific
     reason is the useful one, and the first of equal rank keeps the report
     independent of later candidates.
@@ -960,6 +1211,32 @@ certificate: <error>`, and a root it cannot read is refused when loaded
     report; improving them is later work.
 - **Unit tests:** `each_report_keeps_the_text_main_gave_before_the_switch`,
   `the_oid_decoding_of_a_report_is_webpkis`.
+
+### PATH-030: A path rejected for its policies names the rule
+
+A search whose decisive failure (PATH-025) is a path rejected for its
+policies (PATH-027, PATH-029) is reported as `certificate_chain_invalid` at
+`certificate_chain` with `details.reason`:
+
+- `no_valid_policy`, message `certificate policies: the path's policy
+  constraints leave no valid policy where one is required`;
+- `any_policy_mapped`, message `certificate policies: a policyMappings maps
+  anyPolicy`, with `details.extension` `2.5.29.33` and
+  `details.certificate_sha256` the certificate that carries the mapping;
+- `policy_tree_limit`, message `certificate policies: the policy tree exceeds
+  1000 nodes or its search's 100000 steps`.
+
+As in every chain error, `details.certificate` is the signer's report and
+`required_eku` (with `lifetime_signing` and `signing_time` where they apply)
+is present. The rejection is logged at debug level.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: a typed `details.reason`, as PATH-013 and PATH-006
+    give, so a consumer can tell the policy rules apart without reading the
+    message; the certificate is named where one extension decides.
 
 ## Candidate rules
 

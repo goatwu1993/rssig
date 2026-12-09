@@ -1347,3 +1347,259 @@ fn good_path_root_selection() {
         &["dns-good", "issuer", "root-constrained"],
     );
 }
+
+/// The intermediate a policy fixture embeds beside its signer, as an
+/// integrity-only run reports it.
+fn embedded_issuer(input: &str) -> serde_json::Value {
+    let integrity = run_fixture(
+        input,
+        &["verify", "--integrity-only", "--time", "1800000000"],
+    );
+    let signature = &integrity.json["results"][0]["signatures"][0];
+    let signer = signature["certificate"]["sha256"].clone();
+    let embedded: Vec<_> = signature["embedded_certificates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["sha256"] != signer)
+        .cloned()
+        .collect();
+    assert_eq!(embedded.len(), 1, "{signature}");
+    embedded[0].clone()
+}
+
+/// PATH-027: each policy fixture verifies through its issuer, or fails for
+/// the rule it names (that each pair differs in one extension is
+/// `each_policy_pair_differs_in_one_extension_of_one_certificate`'s).
+#[test]
+fn certificate_policies_decide_the_path() {
+    for (input, reason) in [
+        ("good-path-policy-require-explicit-leaf-policy.exe", None),
+        (
+            "bad-path-policy-require-explicit.exe",
+            Some("no_valid_policy"),
+        ),
+        (
+            "good-path-policy-require-explicit-critical-leaf-policy.exe",
+            None,
+        ),
+        (
+            "bad-path-policy-require-explicit-critical.exe",
+            Some("no_valid_policy"),
+        ),
+        (
+            "bad-path-policy-require-explicit-critical-other-policy.exe",
+            Some("no_valid_policy"),
+        ),
+        ("good-path-policy-mapping-critical.exe", None),
+        (
+            "bad-path-policy-mapping-critical-unmapped.exe",
+            Some("no_valid_policy"),
+        ),
+        (
+            "bad-path-policy-mapping-critical-any-policy.exe",
+            Some("any_policy_mapped"),
+        ),
+        ("good-path-policy-inhibit-any-critical.exe", None),
+        (
+            "bad-path-policy-inhibit-any-critical-leaf-any.exe",
+            Some("no_valid_policy"),
+        ),
+        ("good-path-policy-critical-policies.exe", None),
+        ("good-path-policy-leaf-critical-policies.exe", None),
+        ("good-path-policy-node-cap.exe", None),
+        (
+            "bad-path-policy-node-cap-exceeded.exe",
+            Some("policy_tree_limit"),
+        ),
+    ] {
+        let output = run(input, "fixtures/path-root.der");
+        match reason {
+            None => {
+                expect_success(&output);
+                let chain = &output.success().signatures[0].trust.as_ref().unwrap().chain;
+                assert_eq!(chain.len(), 3, "{input}");
+                assert_eq!(
+                    serde_json::to_value(&chain[1]).unwrap()["sha256"],
+                    embedded_issuer(input)["sha256"],
+                    "{input}"
+                );
+            }
+            Some(reason) => {
+                assert_eq!(output.exit_code, 1, "{input}: {}", output.json);
+                let error = output.failure();
+                assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+                assert_eq!(error.stage, Stage::CertificateChain, "{input}");
+                assert_eq!(error.details["reason"], reason, "{input}");
+                assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+                assert!(error.details["certificate"].is_object(), "{input}");
+            }
+        }
+    }
+}
+
+/// The extensions of a policy fixture's signer and issuer, as
+/// `(certificate, oid, critical, value)`, from an integrity-only run.
+fn policy_extensions(input: &str) -> std::collections::BTreeSet<(String, String, bool, String)> {
+    let integrity = run_fixture(
+        input,
+        &["verify", "--integrity-only", "--time", "1800000000"],
+    );
+    let signature = &integrity.json["results"][0]["signatures"][0];
+    let signer = signature["certificate"]["sha256"].clone();
+    let mut out = std::collections::BTreeSet::new();
+    for cert in signature["embedded_certificates"].as_array().unwrap() {
+        let role = if cert["sha256"] == signer {
+            "signer"
+        } else {
+            "issuer"
+        };
+        for extension in cert["extensions"].as_array().unwrap() {
+            out.insert((
+                role.to_string(),
+                extension["oid"].as_str().unwrap().to_string(),
+                extension["critical"].as_bool().unwrap(),
+                extension["value_der_hex"].as_str().unwrap().to_string(),
+            ));
+        }
+    }
+    out
+}
+
+/// Each good policy fixture and the bad one beside it differ in one
+/// extension of one certificate: the pair isolates the rule it pins. A bad
+/// one with no good twin is paired with the bad one it was built from.
+#[test]
+fn each_policy_pair_differs_in_one_extension_of_one_certificate() {
+    for (good, bad) in [
+        ("require-explicit-leaf-policy", "require-explicit"),
+        (
+            "require-explicit-critical-leaf-policy",
+            "require-explicit-critical",
+        ),
+        (
+            "require-explicit-critical-leaf-policy",
+            "require-explicit-critical-other-policy",
+        ),
+        ("mapping-critical", "mapping-critical-unmapped"),
+        ("mapping-critical", "mapping-critical-any-policy"),
+        ("inhibit-any-critical", "inhibit-any-critical-leaf-any"),
+        ("node-cap", "node-cap-exceeded"),
+        ("require-explicit-critical", "empty-policy-constraints"),
+        ("critical-policies", "critical-then-malformed-bc"),
+    ] {
+        let named = |label: &str| {
+            let good = format!("good-path-policy-{label}.exe");
+            if std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(&good)
+                .exists()
+            {
+                good
+            } else {
+                format!("bad-path-policy-{label}.exe")
+            }
+        };
+        let good_set = policy_extensions(&named(good));
+        let bad_set = policy_extensions(&format!("bad-path-policy-{bad}.exe"));
+        let differing: std::collections::BTreeSet<(String, String)> = good_set
+            .symmetric_difference(&bad_set)
+            .map(|(role, oid, ..)| (role.clone(), oid.clone()))
+            .collect();
+        assert_eq!(differing.len(), 1, "{good} / {bad}: {differing:?}");
+    }
+}
+
+/// PATH-030: an anyPolicy mapping names the intermediate that carries it,
+/// and the node cap names its limits.
+#[test]
+fn a_policy_failure_names_the_rule_and_the_certificate() {
+    let input = "bad-path-policy-mapping-critical-any-policy.exe";
+    let output = run(input, "fixtures/path-root.der");
+    let error = output.failure();
+    assert_eq!(error.details["extension"], "2.5.29.33");
+    assert_eq!(
+        error.details["certificate_sha256"],
+        embedded_issuer(input)["sha256"]
+    );
+    assert_eq!(
+        error.message,
+        "certificate policies: a policyMappings maps anyPolicy"
+    );
+    let output = run(
+        "bad-path-policy-node-cap-exceeded.exe",
+        "fixtures/path-root.der",
+    );
+    let error = output.failure();
+    assert!(!error.details.contains_key("certificate_sha256"));
+    assert_eq!(
+        error.message,
+        "certificate policies: the policy tree exceeds 1000 nodes or its search's 100000 steps"
+    );
+}
+
+/// PATH-028: a policy extension that does not decode fails the path in the
+/// intermediate and in the signer, named as PATH-013 names a malformed
+/// extension.
+#[test]
+fn a_policy_extension_that_does_not_decode_names_its_certificate() {
+    for (input, in_signer) in [
+        ("bad-path-policy-malformed-policies.exe", false),
+        ("bad-path-policy-bad-qualifier.exe", false),
+        ("bad-path-policy-leaf-malformed-policies.exe", true),
+    ] {
+        let output = run(input, "fixtures/path-root.der");
+        let error = output.failure();
+        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+        let named = if in_signer {
+            error.details["certificate"]["sha256"].clone()
+        } else {
+            embedded_issuer(input)["sha256"].clone()
+        };
+        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+    }
+}
+
+/// PATH-T031: a TSA issued by an intermediate with a critical
+/// certificatePolicies, shaped like Microsoft Time-Stamp PCA 2010, verifies;
+/// one whose certificatePolicies, or its qualifier, does not decode fails.
+#[test]
+fn a_tsa_intermediate_with_critical_certificate_policies_verifies() {
+    let args = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000",
+    ];
+    let output = run_fixture("time-tsa-ca-critical-policies-cps.exe", &args);
+    expect_success(&output);
+    let timestamp = output.success().signatures[0]
+        .timestamp_verification
+        .as_ref()
+        .unwrap();
+    let tsa_chain = serde_json::to_value(timestamp).unwrap()["trust"]["chain"].clone();
+    let chain = tsa_chain.as_array().unwrap();
+    assert_eq!(chain.len(), 3, "{tsa_chain}");
+    let policies = chain[1]["extensions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["oid"] == "2.5.29.32")
+        .unwrap()
+        .clone();
+    assert_eq!(policies["critical"], true, "{policies}");
+    for input in [
+        "time-tsa-ca-critical-policies-malformed.exe",
+        "time-tsa-ca-critical-policies-bad-qualifier.exe",
+    ] {
+        let output = run_fixture(input, &args);
+        let error = output.failure();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+    }
+}

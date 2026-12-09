@@ -1,5 +1,8 @@
-//! The test-only `harness::verify_chain` (TEST-T028) and
-//! `harness::verify_chain_without_signer_usage` (PATH-T038): path validation
+//! The test-only `harness::verify_chain` (TEST-T028),
+//! `harness::verify_chain_without_signer_usage` (PATH-T038) and, with policy
+//! inputs taken from the input's last octet,
+//! `harness::verify_chain_without_signer_usage_with_policy_inputs`
+//! (PATH-T039): path validation
 //! of untrusted certificates with no signature around them, as the x509-limbo
 //! and NIST PKITS harnesses drive it. The input is a run of DER objects, the
 //! first the leaf and the rest candidate intermediates, offered beside one

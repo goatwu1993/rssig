@@ -39,6 +39,15 @@ pub(super) fn confirm(
     crls: &[LoadedCrl],
     rejects: bool,
 ) {
+    // A path with a certificate webpki cannot read by design, a critical
+    // policy extension (PATH-027, the path differential's departure), gives
+    // webpki nothing to check: it is not cross-checked.
+    if core::iter::once(signer.as_ref())
+        .chain(path.intermediates.iter().map(|der| der.as_ref()))
+        .any(super::rssig_path::departs)
+    {
+        return;
+    }
     let leaf = webpki::EndEntityCert::try_from(signer).expect("the signer the search accepted");
     // webpki's own parse of each chosen CRL's original bytes
     // (`webpki_crl::parsed`). A CRL without nextUpdate does not parse, as

@@ -121,8 +121,9 @@ rssig required the critical bit by default too.
     them (the owner, 2026-12-02). In Microsoft.Web.WebView2 1.0.4370.26, 27
     of the 34 signed files under `tools/wv2winrt/` carry timestamps from ten
     such certificates; before TSA-T008 each failed `invalid_eku` here. They
-    now pass this entry and fail on their issuer's critical
-    certificatePolicies (PATH-006, PATH-T031).
+    now pass this entry. Their issuer's critical certificatePolicies, which
+    failed them under PATH-006 until PATH-T031, has been processed since
+    PATH-T039 (PATH-027).
   - Written argument for the default: the critical bit tells a verifier that
     does not process ExtendedKeyUsage to reject the certificate rather than
     ignore the restriction (RFC 5280 section 4.2). rssig processes it and

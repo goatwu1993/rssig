@@ -18,12 +18,15 @@ enum Stamp {
 struct Ca {
     window: (i64, i64),
     key_cert_sign: bool,
+    /// PATH-T039: a critical certificatePolicies value the CA carries.
+    policies: Option<Vec<u8>>,
 }
 
 fn ca(not_before: i64, not_after: i64) -> Ca {
     Ca {
         window: (not_before, not_after),
         key_cert_sign: true,
+        policies: None,
     }
 }
 
@@ -126,6 +129,13 @@ pub(super) const LABELS: &[&str] = &[
     "lifetime-leaf-not-before-early",
     "lifetime-intermediate-not-before-exact",
     "lifetime-intermediate-not-before-early",
+    // PATH-T039: a TSA issued by an intermediate shaped like Microsoft
+    // Time-Stamp PCA 2010, with a critical certificatePolicies holding one
+    // policy and a CPS qualifier; then one that does not decode, and one
+    // whose qualifier does not.
+    "tsa-ca-critical-policies-cps",
+    "tsa-ca-critical-policies-malformed",
+    "tsa-ca-critical-policies-bad-qualifier",
 ];
 
 fn spec(label: &'static str) -> Spec {
@@ -290,6 +300,11 @@ fn spec(label: &'static str) -> Spec {
             Rollover(vec![ca(-4999, 9000)]),
             Stamp::Rfc(-5000, None),
         ),
+        "tsa-ca-critical-policies-cps"
+        | "tsa-ca-critical-policies-malformed"
+        | "tsa-ca-critical-policies-bad-qualifier" => {
+            ((-9000, 9000), false, Root, Stamp::Rfc(-2000, None))
+        }
         _ => unreachable!("{label}"),
     };
     let container = match label {
@@ -307,6 +322,17 @@ fn spec(label: &'static str) -> Spec {
         }
         // A TSA that outlives the root, for a timestamp at the root's notAfter.
         "root-not-after-fraction" => vec![ca(-9000, 20000)],
+        "tsa-ca-critical-policies-cps" => {
+            vec![with_policies(certificate_paths::certificate_policies(&[(
+                "1.3.6.1.4.1.311.46.3",
+                Some("https://cps.invalid/pkiops/repository.htm"),
+            )]))]
+        }
+        // SEQUENCE { NULL }: no PolicyInformation.
+        "tsa-ca-critical-policies-malformed" => vec![with_policies(vec![0x30, 0x02, 0x05, 0x00])],
+        "tsa-ca-critical-policies-bad-qualifier" => vec![with_policies(
+            certificate_paths::certificate_policies_bad_qualifier("1.3.6.1.4.1.311.46.3"),
+        )],
         _ => vec![],
     };
     Spec {
@@ -328,6 +354,14 @@ fn validity((not_before, not_after): (i64, i64)) -> Validity {
     Validity {
         not_before: tm(at(not_before)),
         not_after: tm(at(not_after)),
+    }
+}
+
+/// A TSA intermediate valid throughout, with a critical certificatePolicies.
+fn with_policies(value: Vec<u8>) -> Ca {
+    Ca {
+        policies: Some(value),
+        ..ca(-9000, 9000)
     }
 }
 
@@ -464,27 +498,40 @@ fn tsa(spec: &Spec) -> (Identity, Vec<Certificate>) {
     let root = identity();
     let ca_key = SigningKey::from_bytes((&[64u8; 32]).into()).unwrap();
     let ca_name = Name::from_str("CN=SEC-09 TSA intermediate").unwrap();
-    let intermediates = spec
-        .tsa_issuers
-        .iter()
-        .enumerate()
-        .map(|(index, ca)| {
-            CertificateBuilder::new(
-                Profile::SubCA {
-                    issuer: root.root.tbs_certificate.subject.clone(),
-                    path_len_constraint: None,
-                },
-                SerialNumber::from(1921 + 10 * index as u32),
-                validity(ca.window),
-                ca_name.clone(),
-                SubjectPublicKeyInfoOwned::from_key(*ca_key.verifying_key()).unwrap(),
-                &root.root_key,
-            )
-            .unwrap()
-            .build::<p256::ecdsa::DerSignature>()
-            .unwrap()
-        })
-        .collect();
+    let intermediates =
+        spec.tsa_issuers
+            .iter()
+            .enumerate()
+            .map(|(index, ca)| {
+                let mut cert = CertificateBuilder::new(
+                    Profile::SubCA {
+                        issuer: root.root.tbs_certificate.subject.clone(),
+                        path_len_constraint: None,
+                    },
+                    SerialNumber::from(1921 + 10 * index as u32),
+                    validity(ca.window),
+                    ca_name.clone(),
+                    SubjectPublicKeyInfoOwned::from_key(*ca_key.verifying_key()).unwrap(),
+                    &root.root_key,
+                )
+                .unwrap()
+                .build::<p256::ecdsa::DerSignature>()
+                .unwrap();
+                if let Some(policies) = &ca.policies {
+                    cert.tbs_certificate.extensions.as_mut().unwrap().push(
+                        x509_cert::ext::Extension {
+                            extn_id: "2.5.29.32".parse().unwrap(),
+                            critical: true,
+                            extn_value: ::der::asn1::OctetString::new(policies.clone()).unwrap(),
+                        },
+                    );
+                    let sig: Signature =
+                        root.root_key.sign(&cert.tbs_certificate.to_der().unwrap());
+                    cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
+                }
+                cert
+            })
+            .collect();
     let key = SigningKey::from_bytes((&[65u8; 32]).into()).unwrap();
     let mut builder = CertificateBuilder::new(
         Profile::Leaf {

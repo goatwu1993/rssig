@@ -256,24 +256,46 @@ impl FuzzVerdicts {
         fuzz_input::run(&fuzz_input::trust(), &fixture(seed), |verdict| {
             verdicts.push(verdict)
         });
-        assert_eq!(verdicts.len(), 8, "three usages and none, each twice");
+        assert_eq!(
+            verdicts.len(),
+            10,
+            "three usages and none, then none with policy inputs, each twice"
+        );
         Self(verdicts)
     }
 
     /// The verdict for `usage` (none: without the signer's usage), with
-    /// revocation required or not.
+    /// revocation required or not and rssig's own policy inputs.
     fn get(
         &self,
         usage: Option<Usage>,
         revocation: bool,
     ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
+        self.find(usage, revocation, false)
+    }
+
+    /// The verdict without the signer's usage and with the policy inputs
+    /// the seed's last octet sets (`fuzz_input::policy_inputs`, PATH-T039).
+    fn with_policy_inputs(
+        &self,
+        revocation: bool,
+    ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
+        self.find(None, revocation, true)
+    }
+
+    fn find(
+        &self,
+        usage: Option<Usage>,
+        revocation: bool,
+        policy: bool,
+    ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
         let found: Vec<_> = self
             .0
             .iter()
-            .filter(|(u, r, _)| *u == usage && *r == revocation)
+            .filter(|(u, r, p, _)| *u == usage && *r == revocation && *p == policy)
             .collect();
         assert_eq!(found.len(), 1, "{usage:?} {revocation}");
-        &found[0].2
+        &found[0].3
     }
 }
 
@@ -303,6 +325,30 @@ fn the_code_signing_seed_is_an_accepted_path() {
         .get(Some(Usage::CodeSigning), true)
         .as_ref()
         .unwrap_err();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+}
+
+/// PATH-T039: the target's policy-input verdicts reach the policy inputs.
+/// `path-chain-leaf-no-eku.der`, the seed whose path the step without the
+/// signer's usage accepts, ends in an octet that asks for an explicit
+/// policy, which no certificate of its path asserts. The same trust step
+/// that accepts it with rssig's own inputs rejects the path through its
+/// issuer with the seed's (PATH-027); the only other candidate, the
+/// target's fixed CA, lists codeSigning alone, and that failure outranks the
+/// policy rejection (PATH-025). (`path-leaf.der` lists codeSigning, so that
+/// step rejects its signer before any path.)
+#[test]
+fn the_chain_seed_reaches_the_policy_inputs() {
+    let seed = "path-chain-leaf-no-eku.der";
+    let inputs = fuzz_input::policy_inputs(&fixture(seed));
+    assert!(inputs.explicit_policy);
+    let verdicts = FuzzVerdicts::of(seed);
+    assert!(verdicts.get(None, false).is_ok());
+    let error = verdicts.with_policy_inputs(false).as_ref().unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidEku);
+    // With revocation required the issuer's path reaches revocation first,
+    // which ends revocation_unknown, as without the inputs.
+    let error = verdicts.with_policy_inputs(true).as_ref().unwrap_err();
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
 }
 

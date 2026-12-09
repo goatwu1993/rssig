@@ -98,6 +98,12 @@ pub(crate) enum PathError {
     /// `webpki_path.rs`), and reported as `UnknownIssuer`, as that sentinel
     /// is; `path_error` reports the rejection itself.
     IntermediateExtensions,
+    /// rssig's check rejected the path's certificate policies (PATH-027 to
+    /// PATH-029). Ranked as webpki ranks the sentinel error rssig hands it
+    /// for that rejection (`POLICY_REJECTED` in `webpki_path.rs`), and
+    /// reported as `UnknownIssuer`, as that sentinel is; `path_error` reports
+    /// the rejection itself.
+    PolicyRejected,
 }
 
 /// The usage a certificate's extKeyUsage did not list, and what it listed.
@@ -139,6 +145,7 @@ impl PathError {
             Self::NameConstraintViolation => 230,
             Self::PathLenConstraintViolated => 220,
             Self::CaUsedAsEndEntity | Self::EndEntityUsedAsCa => 210,
+            Self::PolicyRejected => 200,
             Self::InvalidCertValidity => 190,
             Self::InvalidNetworkMaskConstraint => 180,
             Self::UnsupportedSignatureAlgorithmForPublicKeyContext(_) => 150,
@@ -183,7 +190,7 @@ impl PathError {
     /// The report of this failure: what `webpki_error` gives for the webpki
     /// error it stands for.
     pub(crate) fn report(&self) -> VerificationError {
-        if *self == Self::IntermediateExtensions {
+        if matches!(self, Self::IntermediateExtensions | Self::PolicyRejected) {
             return Self::UnknownIssuer.report();
         }
         let (code, stage, details) = match self {

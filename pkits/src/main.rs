@@ -23,7 +23,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use rssig_engine::domain::{Stage, VerificationError};
 use rssig_engine::harness::{
-    PathsCompared, Signatures, Usage, compare_paths_reported, verify_chain_without_signer_usage,
+    PathsCompared, PolicyInputs, Signatures, Usage, compare_paths_reported,
+    verify_chain_without_signer_usage, verify_chain_without_signer_usage_with_policy_inputs,
 };
 use rssig_engine::{
     CrlDifferentialCounts, PathDifferentialCounts, TrustStore, crl_differential_thread_counts,
@@ -99,9 +100,16 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
             "certificate_chain_invalid:UnsupportedCriticalExtension",
         ],
     ),
-    // Certificate policy processing, which rssig does not do: no rejection
-    // of rssig's is this reason.
-    ("policy", Layer::Path, &[]),
+    // Certificate policy processing (PATH-027): no valid policy where one is
+    // required, or a mapping of anyPolicy.
+    (
+        "policy",
+        Layer::Path,
+        &[
+            "certificate_chain_invalid:no_valid_policy",
+            "certificate_chain_invalid:any_policy_mapped",
+        ],
+    ),
     // A CRL that covers the certificate lists it.
     ("revoked", Layer::Revocation, &["certificate_revoked"]),
     // No CRL of the certificate's issuer is given.
@@ -158,7 +166,8 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
 ];
 
 /// The inputs to path validation that a test may set (RFC 5280 section
-/// 6.1.1 (c) to (g)); rssig takes none of them.
+/// 6.1.1 (c) to (g)). rssig fixes them (PATH-027); the test-only entry
+/// `verify_chain_without_signer_usage_with_policy_inputs` takes each.
 const INPUTS: &[&str] = &[
     "initial-policy-set",
     "initial-explicit-policy",
@@ -168,8 +177,8 @@ const INPUTS: &[&str] = &[
 
 /// The capabilities on which PKITS makes a test's result depend, each with
 /// whether rssig has it and where PKITS (`PKITS.pdf` 1.0.1) states the rule.
-/// rssig has none of them: the expected result that applies to it is the
-/// one PKITS gives an application without the capability.
+/// The expected result that applies to rssig is the one PKITS gives an
+/// application with the capabilities rssig has and without the others.
 const CAPABILITIES: &[(&str, bool, &str)] = &[
     // Section 4.8: "All of the tests in this section should validate
     // successfully if the explicit-policy-indicator is not set", and
@@ -178,7 +187,8 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // successfully." For 4.9 to 4.12, which carry a critical policy
     // extension in every path, RFC 5280 section 4.2: a certificate with a
     // critical extension the application does not process must be rejected.
-    ("policy-processing", false, "4.8, 4.9 to 4.12"),
+    // rssig processes policies since PATH-T039 (PATH-027).
+    ("policy-processing", true, "4.8, 4.9 to 4.12"),
     // Section 4.13: "if a certificate includes a nameConstraints extension
     // that includes a permitted or excluded subtree for a name form for
     // which the application can not process name constraints, and a name of
@@ -279,18 +289,6 @@ fn reason_keys(reason: &str, row: &Row) -> Vec<&'static str> {
     own.chain(lacking).collect()
 }
 
-/// The inputs that feed only the policy tree (RFC 5280 section 6.1.1 (c),
-/// (e), (f)): to an application that builds none they change nothing.
-/// initial-explicit-policy is not one: it sets the explicit-policy
-/// indicator itself, which decides section 4.8 (its introduction: "All of
-/// the tests in this section should validate successfully if the
-/// explicit-policy-indicator is not set").
-const POLICY_TREE_INPUTS: &[&str] = &[
-    "initial-policy-set",
-    "initial-policy-mapping-inhibit",
-    "initial-inhibit-any-policy",
-];
-
 /// What PKITS expects of a path, for one application.
 #[derive(Clone, Debug, PartialEq)]
 enum Expected {
@@ -352,35 +350,76 @@ impl Row {
         section_of(&self.id)
     }
 
-    /// Whether the item sets an input that could change rssig's result.
-    /// rssig takes no input, so an item that sets one tests a run rssig
-    /// cannot make, unless the input only feeds the policy tree, which
-    /// rssig does not build.
-    fn sets_a_relevant_input(&self) -> bool {
-        let builds_policy_tree = CAPABILITIES
-            .iter()
-            .any(|(name, has, _)| *name == "policy-processing" && *has);
-        self.inputs != "default"
-            && self.inputs.split(';').any(|input| {
-                let name = input.split('=').next().unwrap_or("");
-                builds_policy_tree || !POLICY_TREE_INPUTS.contains(&name)
-            })
-    }
-
-    /// A row that does not apply to rssig is not judged. Nor is one that
-    /// sets an input that could change rssig's result, unless its result
-    /// for rssig is what an application lacking a capability must do
-    /// whatever its inputs (the table writes such a result only where that
-    /// holds: the critical policy extensions of 4.9 to 4.12).
+    /// A row that does not apply to rssig is not judged. One that sets
+    /// inputs is judged with them, through the test-only entry that takes
+    /// them, apart from the rows judged with rssig's own (PATH-027).
     fn scope(&self) -> Scope {
         if !self.applies {
             Scope::NotApplicable
-        } else if self.sets_a_relevant_input() && self.lacking.is_empty() {
-            Scope::OtherInputs
-        } else {
+        } else if self.inputs == "default" {
             Scope::Judged
+        } else {
+            Scope::Inputs
         }
     }
+
+    /// The policy inputs the item sets, as the test-only entry takes them;
+    /// `None` for `default` (the table's inputs are checked as they are
+    /// read: [`parse_inputs`]).
+    fn policy_inputs(&self) -> Option<PolicyInputs> {
+        parse_inputs(&self.inputs).ok().flatten()
+    }
+}
+
+/// The inputs a row of the table sets: `default`, or a `;`-separated list of
+/// `initial-explicit-policy`, `initial-policy-mapping-inhibit`,
+/// `initial-inhibit-any-policy` and `initial-policy-set=` with a
+/// `,`-separated list of PKITS's `NIST-test-policy-N`
+/// (2.16.840.1.101.3.2.1.48.N). Anything else is refused.
+fn parse_inputs(text: &str) -> Result<Option<PolicyInputs>, ()> {
+    if text == "default" {
+        return Ok(None);
+    }
+    let mut inputs = PolicyInputs::default();
+    for input in text.split(';') {
+        if !INPUTS.contains(&input.split('=').next().unwrap_or("")) {
+            return Err(());
+        }
+        match input.split_once('=') {
+            // An input set twice is refused, not read as its last value.
+            Some(("initial-policy-set", _)) if inputs.initial_policy_set.is_some() => {
+                return Err(());
+            }
+            Some(("initial-policy-set", set)) => {
+                let policy = |name: &str| {
+                    let number = name.strip_prefix("NIST-test-policy-")?;
+                    // Decimal digits, no leading zero, within an OID arc:
+                    // as the test-only entry reads an arc.
+                    let arc = (number.bytes().all(|b| b.is_ascii_digit())
+                        && (number == "0" || !number.starts_with('0')))
+                    .then(|| number.parse::<u64>().ok())
+                    .flatten()?;
+                    Some(format!("2.16.840.1.101.3.2.1.48.{arc}"))
+                };
+                let set = set.split(',').map(policy).collect::<Option<Vec<_>>>();
+                inputs.initial_policy_set = Some(set.ok_or(())?);
+            }
+            Some(_) => return Err(()),
+            None => match input {
+                "initial-explicit-policy" if !inputs.explicit_policy => {
+                    inputs.explicit_policy = true;
+                }
+                "initial-policy-mapping-inhibit" if !inputs.policy_mapping_inhibit => {
+                    inputs.policy_mapping_inhibit = true;
+                }
+                "initial-inhibit-any-policy" if !inputs.any_policy_inhibit => {
+                    inputs.any_policy_inhibit = true;
+                }
+                _ => return Err(()),
+            },
+        }
+    }
+    Ok(Some(inputs))
 }
 
 /// Whether rssig's verdict on a row is judged against its expected result
@@ -391,8 +430,10 @@ enum Scope {
     /// PKITS says the test applies only to an application with a capability
     /// rssig lacks.
     NotApplicable,
-    /// The item sets an input rssig does not take.
-    OtherInputs,
+    /// The item sets inputs rssig fixes (PATH-027): judged with them,
+    /// through the test-only entry, and counted apart from the rows judged
+    /// as rssig runs.
+    Inputs,
 }
 
 impl Scope {
@@ -400,7 +441,7 @@ impl Scope {
         match self {
             Self::Judged => "judged",
             Self::NotApplicable => "not judged: applies only with a capability rssig lacks",
-            Self::OtherInputs => "not judged: an input rssig does not take",
+            Self::Inputs => "judged with the inputs the test sets, through the test-only entry",
         }
     }
 }
@@ -528,11 +569,7 @@ fn parse_expected(text: &str) -> Result<Vec<Row>, String> {
             Expected::Invalid(reason) => (false, Some(reason), true),
             Expected::NotApplicable => (false, None, false),
         };
-        let known_input = |input: &str| {
-            let name = input.split('=').next().unwrap_or("");
-            INPUTS.contains(&name)
-        };
-        if inputs != "default" && !inputs.split(';').all(known_input) {
+        if parse_inputs(inputs).is_err() {
             return fail("the inputs are not `default` or a `;`-separated list of known inputs");
         }
         let names = |list: &str| -> Option<Vec<String>> {
@@ -571,13 +608,9 @@ fn parse_expected(text: &str) -> Result<Vec<Row>, String> {
             crls,
             name: name.to_string(),
         });
-        // Judged, and on no input rssig does not take: the reading is the
-        // result for rssig as it runs.
-        if local
-            && rows
-                .last()
-                .is_some_and(|row| row.scope() != Scope::Judged || row.sets_a_relevant_input())
-        {
+        // Judged as rssig runs, with no input: the reading is the result for
+        // rssig as it runs.
+        if local && rows.last().is_some_and(|row| row.scope() != Scope::Judged) {
             return fail("a result of this harness's own reading must be judged");
         }
     }
@@ -758,6 +791,17 @@ struct Compared {
     accepted: usize,
     rejected: usize,
     skipped: usize,
+    /// Searches that read a certificate with a critical policy extension,
+    /// which webpki rejects by design, compared with the prediction
+    /// (PATH-027).
+    departed: usize,
+    /// Of `departed`, the searches in which rssig's builder accepted.
+    departed_accepted: usize,
+    /// Signers with a critical policy extension, read as predicted: no
+    /// search to compare (PATH-027).
+    departed_signers: usize,
+    /// Of `departed_signers`, those whose search rssig's builder accepted.
+    departed_signers_accepted: usize,
     /// Signer readings compared: both builders read it, or both refused.
     signers: usize,
     /// Sets of configured roots read by both builders for a search.
@@ -773,16 +817,32 @@ impl Compared {
             accepted: now.accepted - before.accepted,
             rejected: now.rejected - before.rejected,
             skipped: now.skipped - before.skipped,
+            departed: now.departed - before.departed,
+            departed_accepted: now.departed_accepted - before.departed_accepted,
+            departed_signers: now.departed_signers - before.departed_signers,
+            departed_signers_accepted: now.departed_signers_accepted
+                - before.departed_signers_accepted,
             signers: now.signers - before.signers,
             anchors: now.anchors - before.anchors,
             roots: now.roots - before.roots,
         }
     }
 
+    /// The departures (PATH-027) the differential compared: searches with
+    /// the prediction, and departing signers, whose reading is compared and
+    /// which have no search.
+    fn departures(&self) -> usize {
+        self.departed + self.departed_signers
+    }
+
     fn add(&mut self, other: Self) {
         self.accepted += other.accepted;
         self.rejected += other.rejected;
         self.skipped += other.skipped;
+        self.departed += other.departed;
+        self.departed_accepted += other.departed_accepted;
+        self.departed_signers += other.departed_signers;
+        self.departed_signers_accepted += other.departed_signers_accepted;
         self.signers += other.signers;
         self.anchors += other.anchors;
         self.roots += other.roots;
@@ -873,7 +933,7 @@ fn ask_builders(files: &Files, now: u64) -> (Verdict, Option<PathsCompared>) {
 /// rssig's trust step (`harness::verify_chain_without_signer_usage`): the
 /// trust anchor a configured root, the test's CRLs loaded when `revocation`
 /// is asked.
-fn ask_trust(files: &Files, revocation: bool, now: u64) -> Verdict {
+fn ask_trust(files: &Files, revocation: bool, now: u64, inputs: Option<&PolicyInputs>) -> Verdict {
     let mut store = TrustStore::default();
     let crls: &[Vec<u8>] = if revocation { &files.crls } else { &[] };
     let loaded = store
@@ -887,7 +947,20 @@ fn ask_trust(files: &Files, revocation: bool, now: u64) -> Verdict {
         };
     }
     let candidates: Vec<&[u8]> = files.candidates.iter().map(Vec::as_slice).collect();
-    match verify_chain_without_signer_usage(&store, &files.leaf, &candidates, now, revocation) {
+    let verified = match inputs {
+        None => {
+            verify_chain_without_signer_usage(&store, &files.leaf, &candidates, now, revocation)
+        }
+        Some(inputs) => verify_chain_without_signer_usage_with_policy_inputs(
+            &store,
+            &files.leaf,
+            &candidates,
+            now,
+            revocation,
+            inputs,
+        ),
+    };
+    match verified {
         Ok(_) => Verdict::Accept,
         Err(error) => rejection(&error),
     }
@@ -904,7 +977,7 @@ fn classify(row: &Row, verdicts: [&Verdict; 3]) -> Class {
             Class::Panic
         };
     }
-    if row.scope() != Scope::Judged {
+    if row.scope() == Scope::NotApplicable {
         return Class::NotJudged;
     }
     match (row.valid, verdicts[2]) {
@@ -953,7 +1026,14 @@ fn uncompared(
     }
     let names = ["the builders", "the trust step", "the trust step with CRLs"];
     for (name, (verdict, compared)) in names.iter().zip(layers) {
-        if *verdict == Verdict::Accept && compared.accepted == 0 {
+        // A departed search counts only if rssig's builder accepted in it, and
+        // a departing signer only if rssig's builder accepted its search: it
+        // has no search to compare, and its reading is all the differential
+        // can compare (PATH-027).
+        if *verdict == Verdict::Accept
+            && compared.accepted + compared.departed_accepted + compared.departed_signers_accepted
+                == 0
+        {
             return Some(format!(
                 "{name} accepted the path and the path differential compared no accepted search"
             ));
@@ -962,7 +1042,9 @@ fn uncompared(
     // The builders' layer is the differential itself: it compares a search
     // or, when neither builder reads the signer, the readings.
     let (_, builders) = layers[0];
-    if builders.accepted + builders.rejected == 0 && raw != Some(PathsCompared::Readings) {
+    if builders.accepted + builders.rejected + builders.departures() == 0
+        && raw != Some(PathsCompared::Readings)
+    {
         return Some("the path differential compared no search of the builders".into());
     }
     // A trust step that rejects after a search rejects a search the
@@ -976,7 +1058,7 @@ fn uncompared(
                 ..
             }
         );
-        let none = compared.accepted + compared.rejected == 0;
+        let none = compared.accepted + compared.rejected + compared.departures() == 0;
         if searched && none {
             return Some(format!(
                 "{name} rejected the path after a search and the path differential compared \
@@ -1025,8 +1107,15 @@ fn evaluate(corpus: &str, row: &Row, now: u64) -> Outcome {
     let crls_before = crl_differential_thread_counts();
     let ((builders, raw), compared_builders) =
         asked(|| ask_builders(&files, now), |m| (Verdict::Panic(m), None));
-    let (path, compared_path) = asked(|| ask_trust(&files, false, now), Verdict::Panic);
-    let (rssig, compared_rssig) = asked(|| ask_trust(&files, true, now), Verdict::Panic);
+    let inputs = row.policy_inputs();
+    let (path, compared_path) = asked(
+        || ask_trust(&files, false, now, inputs.as_ref()),
+        Verdict::Panic,
+    );
+    let (rssig, compared_rssig) = asked(
+        || ask_trust(&files, true, now, inputs.as_ref()),
+        Verdict::Panic,
+    );
     let crls = crls_since(crls_before);
     let mut compared = compared_builders;
     compared.add(compared_path);
@@ -1068,7 +1157,7 @@ struct Triaged {
 
 type Triage = BTreeMap<String, Triaged>;
 
-/// A decision entry (`PATH-006`) or a task (`PATH-T031`); a scope is
+/// A decision entry (`PATH-006`) or a task (`PATH-T040`); a scope is
 /// uppercase letters and digits (`P7S`).
 fn is_reference(text: &str) -> bool {
     let Some((scope, number)) = text.split_once('-') else {
@@ -1299,6 +1388,10 @@ fn results_line(outcome: &Outcome) -> String {
             "accepted": outcome.compared.accepted,
             "rejected": outcome.compared.rejected,
             "skipped": outcome.compared.skipped,
+            "departed": outcome.compared.departed,
+            "departed_accepted": outcome.compared.departed_accepted,
+            "departed_signers": outcome.compared.departed_signers,
+            "departed_signers_accepted": outcome.compared.departed_signers_accepted,
             "signers": outcome.compared.signers,
         },
         "crls": {
@@ -1400,7 +1493,7 @@ fn judged_class(class: Class) -> bool {
 /// own. A builder difference, a panic or an unread row counts wherever it
 /// happens.
 fn conformance(outcome: &Outcome) -> bool {
-    !(outcome.row.local && judged_class(outcome.class))
+    !((outcome.row.local || outcome.row.scope() == Scope::Inputs) && judged_class(outcome.class))
 }
 
 fn summary(outcomes: &[Outcome], label: &str) -> String {
@@ -1432,6 +1525,16 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     let local_judged = outcomes
         .iter()
         .filter(|o| judged_class(o.class) && o.row.local)
+        .count();
+    let with_inputs = |class: Class| {
+        outcomes
+            .iter()
+            .filter(|o| o.class == class && o.row.scope() == Scope::Inputs)
+            .count()
+    };
+    let inputs_judged = outcomes
+        .iter()
+        .filter(|o| judged_class(o.class) && o.row.scope() == Scope::Inputs)
         .count();
     let mut total = Compared::default();
     for outcome in outcomes {
@@ -1485,8 +1588,15 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
     );
     let _ = writeln!(
         out,
-        "| Not judged: an input rssig does not take | {} |",
-        scoped(Scope::OtherInputs)
+        "| Judged with the inputs the test sets, through the test-only entry | {inputs_judged} |"
+    );
+    let _ = writeln!(
+        out,
+        "| of them: agree, fail-open, fail-closed, other reason | {}, {}, {}, {} |",
+        with_inputs(Class::Agree),
+        with_inputs(Class::FailOpen),
+        with_inputs(Class::FailClosed),
+        with_inputs(Class::OtherReason)
     );
     let _ = writeln!(
         out,
@@ -1509,10 +1619,23 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
+         | Searches compared with the prediction where a certificate departs (PATH-027) | {} |\n\
+         | of them, rssig's builder accepted | {} |\n\
+         | Signers that depart, read as predicted (PATH-027) | {} |\n\
+         | of them, rssig's builder accepted | {} |\n\
          | Signers compared | {} |\n\
          | Root sets compared | {} |\n\
          | Roots compared as loaded | {} |",
-        total.accepted, total.rejected, total.skipped, total.signers, total.anchors, total.roots
+        total.accepted,
+        total.rejected,
+        total.skipped,
+        total.departed,
+        total.departed_accepted,
+        total.departed_signers,
+        total.departed_signers_accepted,
+        total.signers,
+        total.anchors,
+        total.roots
     );
     let crls = outcomes.iter().fold((0, 0), |(admitted, rejected), o| {
         (admitted + o.crls.admitted, rejected + o.crls.rejected)
@@ -1532,9 +1655,10 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
         out,
         "\n## Per section\n\n\
          Judged against PKITS's results; `Own reading` counts the rows judged \
-         against this harness's own reading instead.\n\n\
-         | Section | Tests | Judged | Agree | Fail-open | Fail-closed | Other reason | Own reading | Not judged |\n\
-         | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+         against this harness's own reading instead, and `With inputs` the rows \
+         judged with the inputs the test sets.\n\n\
+         | Section | Tests | Judged | Agree | Fail-open | Fail-closed | Other reason | Own reading | With inputs | Not judged |\n\
+         | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
     );
     for section in sections(outcomes) {
         let of: Vec<&Outcome> = outcomes
@@ -1552,9 +1676,13 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
             .iter()
             .filter(|o| judged_class(o.class) && o.row.local)
             .count();
+        let inputs = of
+            .iter()
+            .filter(|o| judged_class(o.class) && o.row.scope() == Scope::Inputs)
+            .count();
         let _ = writeln!(
             out,
-            "| {section} | {} | {judged} | {} | {} | {} | {} | {own} | {} |",
+            "| {section} | {} | {judged} | {} | {} | {} | {} | {own} | {inputs} | {} |",
             of.len(),
             n(Class::Agree),
             n(Class::FailOpen),
@@ -1661,30 +1789,45 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
             );
         }
     }
-    let _ = writeln!(
-        out,
-        "\n## Against this harness's own reading\n\n\
-         The rows that differ from this harness's reading, where neither \
-         PKITS nor a requirement it tests settles the result for rssig, and \
-         are not counted in the lists above.\n\n\
-         | Test | Name | Class | Expected | Builders | Trust step | With CRLs |\n\
-         | --- | --- | --- | --- | --- | --- | --- |"
-    );
-    for outcome in outcomes
-        .iter()
-        .filter(|o| !conformance(o) && o.class != Class::Agree)
-    {
+    for (title, text, of_scope) in [
+        (
+            "Against this harness's own reading",
+            "The rows that differ from this harness's reading, where neither \
+             PKITS nor a requirement it tests settles the result for rssig, and \
+             are not counted in the lists above.",
+            false,
+        ),
+        (
+            "With the inputs the test sets",
+            "The rows judged with the inputs the test sets, through the test-only \
+             entry (rssig itself fixes them, PATH-027), that differ from PKITS, and \
+             are not counted in the lists above.",
+            true,
+        ),
+    ] {
         let _ = writeln!(
             out,
-            "| `{}` | {} | {} | {} | `{}` | `{}` | `{}` |",
-            outcome.row.id,
-            cell(&outcome.row.name),
-            outcome.class.name(),
-            expected_text(&outcome.row),
-            outcome.builders.key(),
-            outcome.path.key(),
-            outcome.rssig.key(),
+            "\n## {title}\n\n{text}\n\n\
+             | Test | Name | Class | Expected | Builders | Trust step | With CRLs |\n\
+             | --- | --- | --- | --- | --- | --- | --- |"
         );
+        for outcome in outcomes.iter().filter(|o| {
+            !conformance(o)
+                && o.class != Class::Agree
+                && (o.row.scope() == Scope::Inputs) == of_scope
+        }) {
+            let _ = writeln!(
+                out,
+                "| `{}` | {} | {} | {} | `{}` | `{}` | `{}` |",
+                outcome.row.id,
+                cell(&outcome.row.name),
+                outcome.class.name(),
+                expected_text(&outcome.row),
+                outcome.builders.key(),
+                outcome.path.key(),
+                outcome.rssig.key(),
+            );
+        }
     }
     let problems = run_problems(outcomes);
     let _ = writeln!(

@@ -8,7 +8,10 @@
 
 use rssig_engine::TrustStore;
 use rssig_engine::domain::{TrustReport, VerificationError};
-use rssig_engine::harness::{Usage, verify_chain, verify_chain_without_signer_usage};
+use rssig_engine::harness::{
+    PolicyInputs, Usage, verify_chain, verify_chain_without_signer_usage,
+    verify_chain_without_signer_usage_with_policy_inputs,
+};
 
 /// Fixed validation time (2027-01-15T07:59:59Z), matching the pinned test clock.
 const NOW: u64 = 1_799_999_999;
@@ -70,14 +73,41 @@ fn inputs(data: &[u8]) -> Option<(&[u8], Vec<&[u8]>)> {
 
 /// One verdict of [`run`]: the usage asked for (none for
 /// `verify_chain_without_signer_usage`), whether revocation was required,
-/// and the result.
-pub type Verdict = (Option<Usage>, bool, Result<TrustReport, VerificationError>);
+/// whether the input's policy inputs were (PATH-T039), and the result.
+pub type Verdict = (
+    Option<Usage>,
+    bool,
+    bool,
+    Result<TrustReport, VerificationError>,
+);
+
+/// The policy inputs `data` asks for (PATH-T039): bits 0 to 2 of its last
+/// octet set initial-explicit-policy, initial-policy-mapping-inhibit and
+/// initial-any-policy-inhibit, bit 3 an initial policy set other than
+/// anyPolicy.
+pub fn policy_inputs(data: &[u8]) -> PolicyInputs {
+    let flags = data.last().copied().unwrap_or(0);
+    PolicyInputs {
+        initial_policy_set: (flags & 0x08 != 0).then(|| {
+            vec![
+                "1.2.3.4.1".to_string(),
+                "2.16.840.1.101.3.2.1.48.1".to_string(),
+            ]
+        }),
+        explicit_policy: flags & 0x01 != 0,
+        policy_mapping_inhibit: flags & 0x02 != 0,
+        any_policy_inhibit: flags & 0x04 != 0,
+    }
+}
 
 /// Everything the target asks of `data` against `trust`, each verdict handed
 /// to `each` as it is reached: `verify_chain` for each usage, then
 /// `verify_chain_without_signer_usage` (PATH-T038), the same trust step
 /// without the signer's usage requirement as the NIST PKITS harness asks it,
-/// each with revocation required and disabled. Empty input asks nothing.
+/// each with revocation required and disabled; then that step with
+/// [`policy_inputs`], as the PKITS harness asks the tests that set a policy
+/// input (PATH-T039), with revocation required and disabled too. Empty input
+/// asks nothing.
 pub fn run(trust: &TrustStore, data: &[u8], mut each: impl FnMut(Verdict)) {
     let Some((leaf, intermediates)) = inputs(data) else {
         return;
@@ -85,12 +115,24 @@ pub fn run(trust: &TrustStore, data: &[u8], mut each: impl FnMut(Verdict)) {
     for usage in [Usage::CodeSigning, Usage::ServerAuth, Usage::ClientAuth] {
         for revocation in [true, false] {
             let verdict = verify_chain(trust, leaf, &intermediates, usage, NOW, revocation);
-            each((Some(usage), revocation, verdict));
+            each((Some(usage), revocation, false, verdict));
         }
     }
     for revocation in [true, false] {
         let verdict =
             verify_chain_without_signer_usage(trust, leaf, &intermediates, NOW, revocation);
-        each((None, revocation, verdict));
+        each((None, revocation, false, verdict));
+    }
+    let inputs = policy_inputs(data);
+    for revocation in [true, false] {
+        let verdict = verify_chain_without_signer_usage_with_policy_inputs(
+            trust,
+            leaf,
+            &intermediates,
+            NOW,
+            revocation,
+            &inputs,
+        );
+        each((None, revocation, true, verdict));
     }
 }
