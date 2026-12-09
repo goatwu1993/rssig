@@ -766,6 +766,33 @@ status such a CRL decided, in chain order. It is omitted from JSON when empty
 and defaults to empty when absent, so a report serialized before it still
 deserializes; a struct literal of `RevocationReport` must set it.
 
+#### `VerificationError::detail` takes a value that converts to JSON
+
+`VerificationError::detail(key, value)` took any `impl Serialize` and
+panicked when serializing it failed (a map key `serde_json` cannot write
+as a string, such as a tuple or struct, a `Serialize` impl that returns an error, or, before CLI-T003,
+a `Path` that is not UTF-8). It now takes `impl Into<serde_json::Value>`, so
+the failure cannot reach it (LIB-T023): pass a `Value`, a string (`&str`,
+`String`), a bool, an integer of 64 bits or fewer or a float taken by value
+(not `u128`, `i128` or a reference such as `&u64`), an `Option` or `Vec` of
+these, or one of the domain types `ErrorCode`, `Stage`,
+`CertificateReport`, `DigestReport`, `DistinguishedName`,
+`CrlRetrievalReport` and `VerificationError`, owned or borrowed. A `&String`
+becomes `.as_str()` and an `&Option<String>` `.as_deref()`; any other
+`Serialize` value is converted by the caller with `serde_json::to_value`,
+whose error the caller handles. The domain types convert to the JSON
+`serde_json::to_value` gave them, so no detail's JSON changes. They derive
+`Serialize` with string map keys and no number past 64 bits, which
+`serde_json` converts without error; should one ever fail, the detail is
+`{"serialization_error": "<serde_json's message>"}` rather than a panic.
+
+Why this shape (decided without asking, pre-1.0 item 2): a `Value` bound makes
+the panic impossible by type and puts a conversion failure where the caller
+can see it, where recording a failure marker for any `impl Serialize` would
+keep a run-time failure path for every caller. The domain types keep the
+marker only as a fallback for a failure their derived serialization cannot
+produce today.
+
 #### An input path that is not UTF-8 is named by `file_hex`
 
 This changes the CLI's JSON result only (CLI-T003). For an input path that is

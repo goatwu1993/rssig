@@ -3,8 +3,9 @@
 // own code (CLI candidate rule `output-stream`, docs/cli.md): clippy rejects
 // them in every build but tests', so a new one is a lint error, or an
 // `allow` that says why it cannot panic. The lints are module-local: they do
-// not cover arithmetic, nor code the CLI calls (`VerificationError::detail`,
-// LIB-T023; `src/crl.rs` and the engine).
+// not cover arithmetic, nor code the CLI calls (`src/crl.rs` and the
+// engine; the engine's `domain.rs`, `report.rs` and `trust/error.rs` deny
+// `unwrap_used`, `expect_used`, `panic` and `unreachable`, LIB-T023).
 #![cfg_attr(
     not(test),
     deny(

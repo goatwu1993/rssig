@@ -48,6 +48,15 @@ tracking"); a release renames that section to its version.
   `certificate_revoked`. Beside it, an expired CRL's listing does not count,
   newer or older, as beside any current CRL (CRL-016), so such a pair now
   verifies.
+- `VerificationError::detail` takes `impl Into<serde_json::Value>` instead
+  of any `impl Serialize`, so it can no longer panic on a value that does not
+  serialize (LIB-T023). Pass a `Value`, a string, bool, an integer of 64
+  bits or fewer or a float by value, an `Option` or `Vec` of these, or a domain type: `ErrorCode`, `Stage`,
+  `CertificateReport`, `DigestReport`, `DistinguishedName`,
+  `CrlRetrievalReport` and `VerificationError` now implement
+  `From<T>` and `From<&T>` for `serde_json::Value`. Convert any other value
+  with `serde_json::to_value` first (migration note in docs/library.md). No
+  JSON output changes.
 - A cabinet with no per-cabinet reserve is walked like a signed one before it
   is reported `unsigned`: an empty one, one whose folder, file or data tables
   are malformed or overrun the cabinet, or one whose per-folder or
