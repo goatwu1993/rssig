@@ -392,7 +392,12 @@ impl From<crate::parse::Error> for VerificationError {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NameAttribute {
     pub oid: String,
+    /// The short name (`CN`, `O`), left out for an attribute rssig has none for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The text, left out for a value rssig does not decode as text;
+    /// `raw_value_hex` holds it either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// The value's ASN.1 tag, named as `docs/compatibility.md`
     /// ("ASN.1 tags") defines: `utf8_string`, `printable_string`,
@@ -413,6 +418,8 @@ pub struct DistinguishedName {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OidReport {
     pub oid: String,
+    /// Left out for an OID rssig has no name for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -429,6 +436,8 @@ pub struct KeyUsageReport {
 pub struct BasicConstraintsReport {
     pub critical: bool,
     pub ca: bool,
+    /// Left out when the extension has no pathLenConstraint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path_length: Option<u8>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -438,9 +447,10 @@ pub struct ExtensionReport {
     pub value_der_hex: String,
 }
 /// An extension the certificate report decodes (basicConstraints, keyUsage or
-/// extKeyUsage) and could not. The report's field for it is `None`, and each
-/// instance stays in `extensions` as DER (PATH-015). The report judges nothing:
-/// PATH-013 and PATH-014 fail a path certificate that has one.
+/// extKeyUsage) and could not. The report's field for it is `None`, left out
+/// of the JSON, and each instance stays in `extensions` as DER (PATH-015).
+/// The report judges nothing: PATH-013 and PATH-014 fail a path certificate
+/// that has one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UndecodedExtension {
     pub oid: String,
@@ -470,8 +480,17 @@ pub struct CertificateReport {
     pub not_after: u64,
     pub public_key_algorithm: OidReport,
     pub signature_algorithm: OidReport,
+    /// extKeyUsage; left out when the certificate does not carry it or it
+    /// could not be decoded (see `undecoded_extensions`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extended_key_usage: Option<EkuReport>,
+    /// keyUsage; left out when the certificate does not carry it or it could
+    /// not be decoded (see `undecoded_extensions`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_usage: Option<KeyUsageReport>,
+    /// basicConstraints; left out when the certificate does not carry it or
+    /// it could not be decoded (see `undecoded_extensions`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basic_constraints: Option<BasicConstraintsReport>,
     /// The extensions among the three above that are present and could not
     /// be decoded, basicConstraints first, then keyUsage, then extKeyUsage;
@@ -492,6 +511,8 @@ pub struct CrlReport {
     pub der_hex: String,
     pub issuer: DistinguishedName,
     pub this_update: u64,
+    /// Left out for a CRL without nextUpdate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_update: Option<u64>,
     pub signature_algorithm: OidReport,
     /// A supplied artifact is not necessarily selected by path validation.

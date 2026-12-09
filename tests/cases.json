@@ -5731,7 +5731,6 @@
                                 {
                                   "oid": "2.5.4.3",
                                   "asn1_tag": "teletex_string",
-                                  "value": null,
                                   "raw_value_hex": "5253534947205465737420526f6f74"
                                 }
                               ]
@@ -5745,7 +5744,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/trust/revocation/crls/0/issuer/rdns/0/0/value"
+        ]
       }
     },
     {
@@ -5841,6 +5843,314 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "cli-absent-values-name-attribute-without-a-short-name",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-unrelated-issuer-serial-number.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        },
+                        {
+                          "role": "supplied",
+                          "issuer": {
+                            "rdns": [
+                              [
+                                {
+                                  "oid": "2.5.4.3",
+                                  "name": "CN",
+                                  "value": "unrelated test root"
+                                }
+                              ],
+                              [
+                                {
+                                  "oid": "2.5.4.5",
+                                  "value": "7",
+                                  "asn1_tag": "printable_string",
+                                  "raw_value_hex": "37"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/trust/revocation/crls/1/issuer/rdns/1/0/name"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-parse-certificate-without-eku-or-path-length",
+      "input": "good-countersignature.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "basic_constraints": {
+                          "critical": true,
+                          "ca": false
+                        }
+                      }
+                    },
+                    {
+                      "certificate": {
+                        "subject": {
+                          "display": "CN=rssig test root"
+                        },
+                        "basic_constraints": {
+                          "critical": true,
+                          "ca": true
+                        }
+                      }
+                    },
+                    {
+                      "certificate": {
+                        "basic_constraints": {
+                          "critical": true,
+                          "ca": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/certificate_choices/1/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage",
+          "/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-required-eku-without-a-name",
+      "input": "good-rdp-remote-auth.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "required_eku": {
+                      "oid": "1.3.6.1.4.1.311.54.1.2"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/trust/required_eku/name"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-crl-without-next-update",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-unrelated-no-next-update.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "crls": [
+                        {
+                          "next_update": 1800001000
+                        },
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/trust/revocation/crls/1/next_update"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-certificate-without-eku-or-path-length",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate": {
+                    "basic_constraints": {
+                      "critical": true,
+                      "ca": false
+                    }
+                  },
+                  "trust": {
+                    "chain": [
+                      {
+                        "basic_constraints": {
+                          "critical": true,
+                          "ca": false
+                        }
+                      },
+                      {
+                        "basic_constraints": {
+                          "critical": true,
+                          "ca": true
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/trust/chain/0/basic_constraints/path_length",
+          "/results/0/signatures/0/trust/chain/1/basic_constraints/path_length",
+          "/results/0/signatures/0/trust/chain/1/extended_key_usage"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-extended-key-usage-without-a-name",
+      "input": "time-lifetime-valid.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate": {
+                    "extended_key_usage": {
+                      "critical": true,
+                      "usages": [
+                        {
+                          "oid": "1.3.6.1.5.5.7.3.3",
+                          "name": "code_signing"
+                        },
+                        {
+                          "oid": "1.3.6.1.4.1.311.10.3.13"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate/extended_key_usage/usages/1/name"
+        ]
       }
     },
     {
@@ -30354,8 +30664,7 @@
                       },
                       "basic_constraints": {
                         "ca": false,
-                        "critical": true,
-                        "path_length": null
+                        "critical": true
                       },
                       "key_usage": {
                         "critical": true,
@@ -30381,7 +30690,8 @@
           ]
         },
         "json_absent": [
-          "/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions"
+          "/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions",
+          "/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/path_length"
         ]
       }
     },
@@ -30444,7 +30754,6 @@
                   "timestamp_verification": {
                     "kind": "rfc3161",
                     "certificate": {
-                      "extended_key_usage": null,
                       "undecoded_extensions": [
                         {
                           "oid": "2.5.29.37",
@@ -30457,7 +30766,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage"
+        ]
       }
     },
     {
@@ -30538,7 +30850,6 @@
                           }
                         ]
                       },
-                      "basic_constraints": null,
                       "undecoded_extensions": [
                         {
                           "oid": "2.5.29.19",
@@ -30551,7 +30862,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp_verification/certificate/basic_constraints"
+        ]
       }
     },
     {
@@ -30618,8 +30932,7 @@
                       },
                       "basic_constraints": {
                         "ca": false,
-                        "critical": true,
-                        "path_length": null
+                        "critical": true
                       },
                       "extended_key_usage": {
                         "critical": true,
@@ -30630,7 +30943,6 @@
                           }
                         ]
                       },
-                      "key_usage": null,
                       "undecoded_extensions": [
                         {
                           "oid": "2.5.29.15",
@@ -30643,7 +30955,11 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/timestamp_verification/certificate/key_usage"
+        ]
       }
     },
     {
@@ -30710,8 +31026,7 @@
                       },
                       "basic_constraints": {
                         "ca": false,
-                        "critical": true,
-                        "path_length": null
+                        "critical": true
                       },
                       "key_usage": {
                         "critical": true,
@@ -30720,7 +31035,6 @@
                           "content_commitment"
                         ]
                       },
-                      "extended_key_usage": null,
                       "undecoded_extensions": [
                         {
                           "oid": "2.5.29.37",
@@ -30733,7 +31047,11 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage"
+        ]
       }
     },
     {
@@ -40008,8 +40326,7 @@
                         "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
                       },
                       {
-                        "sha256": "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253",
-                        "key_usage": null
+                        "sha256": "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253"
                       }
                     ],
                     "revocation": {
@@ -40021,7 +40338,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/trust/chain/2/key_usage"
+        ]
       }
     },
     {

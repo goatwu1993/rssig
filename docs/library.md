@@ -351,7 +351,7 @@ envelopes. There is no shallow CLI mode or recursion flag.
 Certificate metadata uses the existing `CertificateReport` fields, including
 names/RDNs, EKUs, key usage, validity, extensions, DER, and a SHA-256 certificate
 fingerprint. A basicConstraints, keyUsage or extKeyUsage that does not decode,
-or is repeated, is not an error: its field is null and `undecoded_extensions`
+or is repeated, is not an error: its field is left out and `undecoded_extensions`
 names it (PATH-015). Fingerprint calculation is for identification, not signature or
 file-integrity verification. The report contains no selected chain, trust
 verdict, revocation verdict, or validation time. Verification policy flags such
@@ -715,6 +715,20 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### Absent certificate and CRL values are left out, not `null`
+
+A certificate or CRL report's `Option` fields that the JSON wrote as `null`
+are now left out when they have no value: `NameAttribute.name` and `value`,
+`OidReport.name` (every OID report, `trust.required_eku` included),
+`CertificateReport.extended_key_usage`, `key_usage` and `basic_constraints`,
+`BasicConstraintsReport.path_length` and `CrlReport.next_update`, in `verify`
+and `parse` output alike. An error's `details.crl` (and
+`unusable_crl.details.crl`) is left out in the same way when no CRL report can
+be given. Read a missing member as `None` ([reading convention
+2](compatibility.md#reading-conventions) already says a missing member and
+`null` mean the same). The Rust types do not change, and `Deserialize` reads
+both the old and the new output. No verification result changes (LIB-T012).
 
 #### A read failure's `io_kind` is a documented value
 

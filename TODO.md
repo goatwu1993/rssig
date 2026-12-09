@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
-| `LIB` | `LIB-T022` | LIB-T021 fix: Write error messages without Rust `Debug` text |
+| `LIB` | `LIB-T023` | LIB-T022 fix: Omit `details.os_error` of `read_failed` when there is no OS error |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T018` | BUILD-T017 build: Run macOS tests on main only and type-check the macOS build on pull requests |
 
@@ -972,10 +972,10 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T012** fix: Omit absent certificate and CRL report values instead of writing `null`.
-  The `LIB-T012` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today): an output change with cases that deletes them. From DOC-T006.
 - [ ] **LIB-T013** fix: Omit absent signature, timestamp and revocation report values instead of writing `null`.
-  The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012. From DOC-T006.
+  The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)). From DOC-T006.
+- [ ] **LIB-T022** fix: Omit `details.os_error` of `read_failed` when there is no OS error.
+  `src/cli/batch.rs` writes `os_error: null` for an input refused as not a regular file; docs/problems.md (`read_failed`) and [Serialized as null today](docs/compatibility.md#serialized-as-null-today) say so. Left out, with a case. From LIB-T012.
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
 - [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
@@ -989,12 +989,12 @@ that.
 ### APPX
 
 - [ ] **APPX-T004** fix: Omit absent AppX architectures instead of writing `null`.
-  The `APPX-T004` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012. From DOC-T006.
+  The `APPX-T004` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)). From DOC-T006.
 
 ### INSPECT
 
 - [ ] **INSPECT-T002** fix: Omit absent parse-report values instead of writing `null`.
-  The `INSPECT-T002` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012, and the parse command's
+  The `INSPECT-T002` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)), and the parse command's
   "Absent values are `null`" in `docs/library.md`. From DOC-T006.
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`

@@ -460,7 +460,7 @@ fn crl_from_a_root_without_key_usage_is_used() {
         root["sha256"],
         "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253"
     );
-    assert!(root["key_usage"].is_null());
+    assert!(root.get("key_usage").is_none(), "{root}");
     assert!(
         root["undecoded_extensions"]
             .as_array()
@@ -1628,4 +1628,40 @@ fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critica
         Some("revocation"),
         None,
     );
+}
+
+/// LIB-T012: a supplied CRL's issuer attribute that rssig has no short name
+/// for is reported without `name`, never with `name: null`, beside its OID,
+/// text and bytes; the unrelated CRL changes no verdict.
+#[test]
+fn an_issuer_attribute_without_a_short_name_leaves_name_out() {
+    let output = run_fixture(
+        "good-countersignature.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--time",
+            T,
+            "--crl",
+            "fixtures/good.crl",
+            "--crl",
+            "fixtures/crl-unrelated-issuer-serial-number.crl",
+        ],
+    );
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let crls = &output.json["results"][0]["signatures"][0]["trust"]["revocation"]["crls"];
+    let issuer = &crls[1]["issuer"];
+    assert_eq!(
+        issuer["display"].as_str().map(|d| d.contains("unrelated")),
+        Some(true),
+        "{issuer}"
+    );
+    let serial = &issuer["rdns"][1][0];
+    assert_eq!(serial["oid"], "2.5.4.5", "{serial}");
+    assert_eq!(serial["value"], "7", "{serial}");
+    assert_eq!(serial["raw_value_hex"], "37", "{serial}");
+    assert!(serial.get("name").is_none(), "{serial}");
+    assert_eq!(issuer["rdns"][0][0]["name"], "CN", "{issuer}");
 }
