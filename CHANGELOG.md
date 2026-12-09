@@ -109,6 +109,12 @@ tracking"); a release renames that section to its version.
   verified when the identified CRL came first. `decided_without_next_update`
   names the tied CRL without nextUpdate, and `details.crl` of
   `certificate_revoked` the smallest of equally new listings, in every order.
+- The error of a certificate with no usable CRL names the same CRL whatever
+  the order they are given (`--crl`, or what a source returns): of equally
+  ranked unusable CRLs, `details.crl` of `crl_expired`, `invalid_crl` and the
+  like is the one with the smallest encoding, where the first loaded was named
+  (CRL-059, CRL-T102), with that CRL's own message and `details.reason`.
+  The code, stage and verdict do not change.
 - A CRL, or one of its entries, that repeats an extension is now rejected:
   `invalid_crl` at `revocation` with `details.reason`
   `unsupported_or_malformed` and `details.failure` `repeated_extension`, for

@@ -2149,9 +2149,15 @@ fn evaluate_crls(
     // one that does not is logged, never dropped silently.
     let mut listings: Vec<usize> = Vec::new();
     let mut failure: Option<(u8, VerificationError)> = None;
+    // The CRL the kept failure names: of equally ranked failures the CRL with
+    // the smallest encoding is kept, not the first loaded (CRL-059, CRL-T102).
+    let mut failing = 0;
     // A failure's error is built only when it would be kept.
-    let mut fail = |rank: u8, error: &dyn Fn() -> VerificationError| {
-        if failure.as_ref().is_none_or(|(best, _)| rank > *best) {
+    let mut fail = |index: usize, rank: u8, error: &dyn Fn() -> VerificationError| {
+        if failure.as_ref().is_none_or(|(best, _)| {
+            rank > *best || (rank == *best && crls[index].bytes < crls[failing].bytes)
+        }) {
+            failing = index;
             failure = Some((rank, error()));
         }
     };
@@ -2192,7 +2198,7 @@ fn evaluate_crls(
             // issuer's unsupported CRL.
             Ok(None) if loose => continue,
             Ok(Some(false)) => {
-                fail(FORGED, &|| {
+                fail(index, FORGED, &|| {
                     with_crl(reported_revocation_error(
                         &sha256,
                         RevocationFailure::InvalidCrlSignature,
@@ -2202,7 +2208,7 @@ fn evaluate_crls(
             }
             // An algorithm the engine cannot verify: unsupported, not forged.
             Ok(None) => {
-                fail(UNUSABLE, &|| {
+                fail(index, UNUSABLE, &|| {
                     with_crl(
                         revocation_error(
                             &sha256,
@@ -2264,7 +2270,7 @@ fn evaluate_crls(
         // wrong with this one: recorded first, so that the certificate is
         // not offered to a source.
         if !issuer.crl_sign {
-            fail(NO_CRL_SIGN, &|| {
+            fail(index, NO_CRL_SIGN, &|| {
                 let error =
                     reported_revocation_error(&sha256, RevocationFailure::IssuerNotCrlSigner);
                 // A root's KeyUsage that does not decode, not one that omits
@@ -2279,7 +2285,7 @@ fn evaluate_crls(
             continue;
         }
         if crl.authority_key.is_err() {
-            fail(REPLACEABLE, &|| {
+            fail(index, REPLACEABLE, &|| {
                 with_crl(
                     revocation_error(
                         &sha256,
@@ -2298,7 +2304,7 @@ fn evaluate_crls(
         // about by certificate and issuer, and a full CRL from the source
         // decides, as OpenSSL's store lookup would after a scope miss.
         if !lists_points && names_distribution_point(&crl.tbs) {
-            fail(REPLACEABLE, &|| {
+            fail(index, REPLACEABLE, &|| {
                 with_crl(
                     revocation_error(
                         &sha256,
@@ -2324,7 +2330,7 @@ fn evaluate_crls(
         // CRL-052 rejects, unsupported or malformed, a source's CRL can
         // replace.
         if let Some(rejection) = crl.rejection() {
-            fail(REPLACEABLE, &|| {
+            fail(index, REPLACEABLE, &|| {
                 let (message, reason, extra) = match &rejection {
                     Rejection::Reader(defect) => {
                         (defect.message(), defect.reason(), defect.details())
@@ -2358,7 +2364,7 @@ fn evaluate_crls(
             continue;
         }
         if crl.tbs.this_update.to_unix_duration().as_secs() > now {
-            fail(NOT_YET_VALID, &|| {
+            fail(index, NOT_YET_VALID, &|| {
                 with_crl(revocation_error(
                     &sha256,
                     ErrorCode::CrlNotYetValid,
@@ -2376,7 +2382,7 @@ fn evaluate_crls(
             .next_update
             .is_some_and(|next| next.to_unix_duration().as_secs() <= now)
         {
-            fail(EXPIRED, &|| {
+            fail(index, EXPIRED, &|| {
                 with_crl(revocation_error(
                     &sha256,
                     ErrorCode::CrlExpired,
@@ -2407,7 +2413,7 @@ fn evaluate_crls(
             // never silently dropped.
             // The certificate is at fault, not the CRL: its own points
             // cannot be read, so the CRL's scope cannot be matched.
-            None if points_unreadable => fail(UNUSABLE, &|| {
+            None if points_unreadable => fail(index, UNUSABLE, &|| {
                 with_crl(
                     revocation_error(
                         &sha256,
@@ -2418,7 +2424,7 @@ fn evaluate_crls(
                     .detail("reason", "certificate_distribution_points"),
                 )
             }),
-            None => fail(REPLACEABLE, &|| {
+            None => fail(index, REPLACEABLE, &|| {
                 with_crl(
                     revocation_error(
                         &sha256,
@@ -4310,6 +4316,36 @@ mod revocation_reporting {
             let Outcome::Revoked(error) = evaluated(&cert, true, &crls) else {
                 panic!("two usable CRLs beside each other do not release: {order:?}");
             };
+            let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
+            assert_eq!(crls[named].bytes, smallest, "{order:?}");
+        }
+    }
+
+    /// CRL-059 (CRL-T102): with no usable CRL, the error names the equally
+    /// ranked CRL with the smallest encoding in every order. (That a higher
+    /// ranked failure still wins over a smaller CRL is guarded by the spec
+    /// cases that pair CRLs of different ranks.)
+    #[test]
+    fn the_error_of_a_certificate_with_no_usable_crl_names_the_smallest() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let expired = |lag: u64| {
+            edited(REVOKING, move |crl| {
+                crl.tbs_cert_list.next_update = Some(at(AT - lag));
+                crl.tbs_cert_list.revoked_certificates = None;
+            })
+        };
+        let make = || [expired(10), expired(11)];
+        let [first, second] = make();
+        assert_ne!(first.bytes, second.bytes);
+        let smallest = first.bytes.clone().min(second.bytes.clone());
+        for order in orders(2) {
+            let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+            let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+            let Outcome::Missing(Some((rank, error))) = evaluated(&cert, true, &crls) else {
+                panic!("expired CRLs leave the certificate without one: {order:?}");
+            };
+            assert_eq!(rank, EXPIRED, "{order:?}");
+            assert_eq!(error.code, ErrorCode::CrlExpired, "{order:?}");
             let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
             assert_eq!(crls[named].bytes, smallest, "{order:?}");
         }

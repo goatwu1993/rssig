@@ -710,7 +710,6 @@ that.
   CRL-002 also holds the agent's diagnostics rule for
   `decided_without_next_update`, which belongs in its own Observed entry (CRL-059, CRL-T101, now holds which CRL the member names on a tie). A
   reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
-- [ ] **CRL-T102** fix: Name the same CRL in the error of a certificate with no usable CRL whatever the order of the CRLs. `evaluate_crls`'s `fail` keeps the first of equally ranked CRLs, so `details.crl` of `crl_expired`, `invalid_crl` and the like names the first loaded (found in the review of PR #208; `--crl expired.crl --crl crl-root-expired-revoked.crl` and the reverse name different CRLs). Not a change to what is accepted. Changes the error's `details.crl`, never the code or stage.
 - [ ] **CRL-T103** test: Add spec fixtures where the CRL CRL-058 and CRL-059 prefer is the larger encoding. The cases `crl-058-...` and `crl-059-...` pass for a bytes-only order too (`path-rollover.crl` is smaller than `path-rollover-akid.crl`, `crl-root-no-next-update.crl` than `good.crl`); only engine unit tests guard the key and nextUpdate preferences (found in the review of PR #208).
 - [ ] **CRL-T104** fix: Decide what the reader does with a repeated field of an issuingDistributionPoint.
   The reader admits a repeated onlyContainsUserCerts or onlyContainsCACerts
