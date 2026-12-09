@@ -41,6 +41,13 @@ tracking"); a release renames that section to its version.
   `FileFailure::new` and `CommandReport::new` build the per-file and command
   documents; the JSON result does not change
   ([migration](docs/library.md#report-structs-are-non_exhaustive), LIB-T014).
+- Library: `FileSuccess`, `ParseFileSuccess` and `FileFailure` gain
+  `file_hex: Option<String>`, the CLI's `file_hex` for an input path that is
+  not UTF-8, so a report read back keeps it; `with_file_hex` sets it after
+  `new`. The CLI's JSON is unchanged except
+  `details.used` and `details.requested` of a report-limit refusal for an
+  input path that is not UTF-8, when the refusal falls at or before the
+  result's `file_hex` (LIB-T024).
 - The closed string vocabularies of the library's report types are
   `#[non_exhaustive]` enums instead of `String`s (LIB-T016):
   `rssig_engine::domain::{CommandName, VerifiedFormat, InspectedFormat,
@@ -241,8 +248,8 @@ tracking"); a release renames that section to its version.
   any other: `file`, and a `read_failed` error's `details.file`, give the path
   with each sequence that is not UTF-8 replaced by U+FFFD, and a new member
   `file_hex`, beside each, gives the path's exact bytes in lowercase hex; a
-  UTF-8 path carries no `file_hex`, and `file_hex` counts in a report
-  limit's `details.used`. A `read_failed` error's `message` and `detail` no
+  UTF-8 path carries no `file_hex`, and `file_hex` counts toward a report
+  limit like any other member of the result. A `read_failed` error's `message` and `detail` no
   longer repeat the path (`reading the input: <error>`), which stays in
   `file` and `details.file` (the root problem, when a read failure supplies
   it, no longer names the input), and for a path that is not UTF-8 a failure result's

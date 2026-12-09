@@ -79,11 +79,12 @@ Per-file exhaustion uses `resource_limit_exceeded` at stage `input`, with
 `resource`, `limit`, `used`, and `requested` details. Resource names are
 `input_bytes`, `total_input_bytes`, `report_bytes`, `total_report_bytes`, and
 `failure_report_bytes`. For report counting, `used` is the successfully counted
-prefix (including prior reports for the batch limit) plus the `file_hex` member
-the result would carry for an input path that is not UTF-8
-([CLI candidate rule `input-names`](cli.md#candidate-rules)), at most `limit` (it is
-`limit` when `file_hex` alone does not fit the room left), and `requested` is the
-next rejected serialization chunk. The failure is not a partial success verdict.
+prefix (including prior reports for the batch limit), and `requested` is the
+next rejected serialization chunk. A result for an input path that is not
+UTF-8 carries a `file_hex` member ([CLI candidate rule
+`input-names`](cli.md#candidate-rules)), which is counted like any other
+member: a refusal before it is written leaves it out of `used`. The failure
+is not a partial success verdict.
 
 Portable cases reuse the committed valid PE fixture with lowered limits; the
 manifest records those cases. Named CLI tests cover ordered batch failures,

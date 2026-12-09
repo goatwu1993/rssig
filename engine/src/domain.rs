@@ -1338,6 +1338,11 @@ impl core::ops::Deref for VerificationBundle {
 #[non_exhaustive]
 pub struct FileSuccess {
     pub file: std::path::PathBuf,
+    /// The input path's exact bytes in lowercase hex, present only when the
+    /// path is not UTF-8 (`file` then has each invalid sequence replaced by
+    /// U+FFFD); reopen the input from it (CLI rule `input-names`, LIB-T024).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_hex: Option<String>,
     pub ok: bool,
     #[serde(flatten)]
     pub verification: VerificationBundle,
@@ -1348,9 +1353,18 @@ impl FileSuccess {
     pub fn new(file: std::path::PathBuf, verification: VerificationBundle) -> Self {
         Self {
             file,
+            file_hex: None,
             ok: true,
             verification,
         }
+    }
+
+    /// Name the input by its exact path bytes (`file_hex`, LIB-T024): pass
+    /// `Some` hex only for a path that is not UTF-8, as the CLI does.
+    #[must_use]
+    pub fn with_file_hex(mut self, file_hex: Option<String>) -> Self {
+        self.file_hex = file_hex;
+        self
     }
 }
 /// Inspection metadata only. No field in this report establishes integrity or trust.
@@ -1439,6 +1453,11 @@ pub struct ParsedCertificateChoice {
 #[non_exhaustive]
 pub struct ParseFileSuccess {
     pub file: std::path::PathBuf,
+    /// The input path's exact bytes in lowercase hex, present only when the
+    /// path is not UTF-8 (`file` then has each invalid sequence replaced by
+    /// U+FFFD); reopen the input from it (CLI rule `input-names`, LIB-T024).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_hex: Option<String>,
     pub ok: bool,
     #[serde(flatten)]
     pub parse: ParseReport,
@@ -1449,9 +1468,18 @@ impl ParseFileSuccess {
     pub fn new(file: std::path::PathBuf, parse: ParseReport) -> Self {
         Self {
             file,
+            file_hex: None,
             ok: true,
             parse,
         }
+    }
+
+    /// Name the input by its exact path bytes (`file_hex`, LIB-T024): pass
+    /// `Some` hex only for a path that is not UTF-8, as the CLI does.
+    #[must_use]
+    pub fn with_file_hex(mut self, file_hex: Option<String>) -> Self {
+        self.file_hex = file_hex;
+        self
     }
 }
 
@@ -1460,6 +1488,11 @@ impl ParseFileSuccess {
 #[non_exhaustive]
 pub struct FileFailure {
     pub file: std::path::PathBuf,
+    /// The input path's exact bytes in lowercase hex, present only when the
+    /// path is not UTF-8 (`file` then has each invalid sequence replaced by
+    /// U+FFFD); reopen the input from it (CLI rule `input-names`, LIB-T024).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_hex: Option<String>,
     pub ok: bool,
     pub error: VerificationError,
 }
@@ -1469,9 +1502,18 @@ impl FileFailure {
     pub fn new(file: std::path::PathBuf, error: VerificationError) -> Self {
         Self {
             file,
+            file_hex: None,
             ok: false,
             error,
         }
+    }
+
+    /// Name the input by its exact path bytes (`file_hex`, LIB-T024): pass
+    /// `Some` hex only for a path that is not UTF-8, as the CLI does.
+    #[must_use]
+    pub fn with_file_hex(mut self, file_hex: Option<String>) -> Self {
+        self.file_hex = file_hex;
+        self
     }
 }
 #[cfg(feature = "std")]

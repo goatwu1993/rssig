@@ -96,8 +96,8 @@ impl InputName {
         }
     }
 
-    /// The bytes `file_hex` adds to a compact JSON object, so the host
-    /// report limits count them.
+    /// The bytes `file_hex` adds to a compact JSON object, which the failure
+    /// reserve grows by (the report limits count it by serializing it).
     fn extra_bytes(&self) -> usize {
         self.hex
             .as_ref()
@@ -119,13 +119,6 @@ impl InputName {
         let text = super::limits::report_size(&self.text, usize::MAX).unwrap_or(0);
         let copies = if read_failed { 2 } else { 1 };
         copies * (text + self.extra_bytes())
-    }
-
-    /// Add `file_hex` beside `file` in a result or `details` object.
-    fn annotate(&self, value: &mut Value) {
-        if let (Some(hex), Value::Object(object)) = (&self.hex, value) {
-            object.insert("file_hex".into(), Value::String(hex.clone()));
-        }
     }
 
     fn detail(&self, error: VerificationError) -> VerificationError {
@@ -179,7 +172,7 @@ pub(super) fn execute<T, S: Serialize>(
     files: Vec<PathBuf>,
     limits: &super::limits::Limits,
     mut operation: impl FnMut(&Path, &[u8]) -> std::result::Result<T, VerificationError>,
-    success_report: impl Fn(PathBuf, T) -> S,
+    success_report: impl Fn(PathBuf, Option<String>, T) -> S,
     failure_report: impl Fn(FileFailure) -> S,
 ) -> Result<(Value, u8)> {
     let mut success = true;
@@ -214,18 +207,16 @@ pub(super) fn execute<T, S: Serialize>(
         };
         let file = PathBuf::from(&name.text);
         let result = result.and_then(|value| {
-            let report = success_report(file.clone(), value);
+            let report = success_report(file.clone(), name.hex.clone(), value);
             let available = limits.max_total_report_bytes - report_used;
             let cap = limits.max_report_bytes.min(available);
-            // `file_hex` is counted with the report it joins, and in `used`.
-            let extra = name.extra_bytes();
-            match super::limits::report_size(&report, cap.saturating_sub(extra)) {
+            // `file_hex` is a field of the report, so its size counts it.
+            match super::limits::report_size(&report, cap) {
                 Ok(size) => {
                     // The report serialized once already; converting it
                     // again cannot fail, but a failure is the file's.
-                    let mut value = serde_json::to_value(report).map_err(|e| unserializable(&e))?;
-                    report_used += size + extra;
-                    name.annotate(&mut value);
+                    let value = serde_json::to_value(report).map_err(|e| unserializable(&e))?;
+                    report_used += size;
                     Ok(value)
                 }
                 Err(super::limits::ReportSizeError::Serialize(error)) => {
@@ -236,20 +227,14 @@ pub(super) fn execute<T, S: Serialize>(
                         (
                             "total_report_bytes",
                             limits.max_total_report_bytes,
-                            report_used + partial + extra,
+                            report_used + partial,
                         )
                     } else {
-                        ("report_bytes", limits.max_report_bytes, partial + extra)
+                        ("report_bytes", limits.max_report_bytes, partial)
                     };
-                    // `file_hex` alone can pass the room left: `used` never
-                    // claims more than `limit`, and `requested` stays the
-                    // write that was refused.
-                    Err(super::limits::exceeded(
-                        resource,
-                        limit,
-                        used.min(limit),
-                        requested,
-                    ))
+                    // `file_hex` is a member of the report, so `used` is the
+                    // prefix counted, and `requested` the write refused.
+                    Err(super::limits::exceeded(resource, limit, used, requested))
                 }
             }
         });
@@ -257,21 +242,19 @@ pub(super) fn execute<T, S: Serialize>(
             Ok(value) => output.push(value),
             Err(error) => {
                 success = false;
-                let mut failure = FileFailure::new(file, error);
+                let mut failure = FileFailure::new(file, error).with_file_hex(name.hex.clone());
                 // Reserve bounded diagnostics independently of successful reports,
                 // so every input can still receive an ordered failure result.
-                // The reserve, plus what naming the input takes, of which
-                // the top-level `file_hex` is added after counting.
+                // The reserve, plus what naming the input takes.
                 let read_failed = matches!(failure.error.code, ErrorCode::ReadFailed);
                 let reserve = FAILURE_REPORT_BYTES + name.failure_allowance(read_failed);
-                let cap = reserve - name.extra_bytes();
-                match super::limits::report_size(&failure, cap) {
+                match super::limits::report_size(&failure, reserve) {
                     Ok(_) => {}
                     Err(super::limits::ReportSizeError::Limit(used, requested)) => {
                         failure.error = super::limits::exceeded(
                             "failure_report_bytes",
                             reserve,
-                            used + name.extra_bytes(),
+                            used,
                             requested,
                         )
                         .detail("original_code", failure.error.code)
@@ -283,15 +266,16 @@ pub(super) fn execute<T, S: Serialize>(
                             .detail("original_stage", failure.error.stage);
                     }
                 }
-                let (file, code, stage) = (
+                let (file, file_hex, code, stage) = (
                     failure.file.clone(),
+                    failure.file_hex.clone(),
                     failure.error.code,
                     failure.error.stage,
                 );
                 // Only the first failure supplies the root problem.
                 let first = problem.is_none();
                 let mut problem_of = first.then(|| failure.error.problem.as_ref().clone());
-                let mut value = match serde_json::to_value(failure_report(failure)) {
+                let value = match serde_json::to_value(failure_report(failure)) {
                     Ok(value) => value,
                     // The caller's report type did not serialize: the
                     // domain `FileFailure` with this file's `internal_error`
@@ -305,13 +289,12 @@ pub(super) fn execute<T, S: Serialize>(
                         if first {
                             problem_of = Some(error.problem.as_ref().clone());
                         }
-                        serde_json::to_value(FileFailure::new(file, error))?
+                        serde_json::to_value(FileFailure::new(file, error).with_file_hex(file_hex))?
                     }
                 };
                 if let Some(problem_of) = problem_of {
                     problem.get_or_insert(problem_of);
                 }
-                name.annotate(&mut value);
                 output.push(value);
             }
         }

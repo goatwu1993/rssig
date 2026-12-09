@@ -195,7 +195,9 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
                 verifier.verify_with_hint(bytes, hint.as_deref())
             }
         },
-        |file, verification| FileResult::Success(FileSuccess::new(file, verification)),
+        |file, file_hex, verification| {
+            FileResult::Success(FileSuccess::new(file, verification).with_file_hex(file_hex))
+        },
         FileResult::Failure,
     )
 }

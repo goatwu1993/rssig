@@ -423,3 +423,79 @@ fn argument_errors_about_inputs_stay_plain_text_with_exit_2() {
         assert!(serde_json::from_str::<Value>(&text).is_err());
     }
 }
+
+/// Reading a failure report back through the domain types keeps `file_hex`
+/// (LIB-T024), for `verify` and `parse`; the successes are in
+/// `reading_a_success_back_keeps_file_hex`, and a UTF-8 name leaves it out
+/// rather than writing `null`.
+#[cfg(unix)]
+#[test]
+fn reading_a_report_back_keeps_file_hex() {
+    let scratch = Scratch::new("read-back-non-utf8");
+    let path = non_utf8_path(&scratch.0, "missing-", ".exe");
+    let (_, json) = run_json(verify_args([path.clone().into_os_string()]));
+    let report: CommandReport<FileResult> = serde_json::from_value(json.clone()).unwrap();
+    let FileResult::Failure(failure) = &report.results[0] else {
+        panic!("{json}");
+    };
+    assert_eq!(failure.file_hex.as_deref(), Some(hex(&path).as_str()));
+    // Writing it again reproduces the document.
+    assert_eq!(serde_json::to_value(&report).unwrap(), json);
+
+    let args = vec![
+        OsString::from("rssig"),
+        "parse".into(),
+        path.clone().into_os_string(),
+    ];
+    let (_, json) = run_json(args);
+    let report: CommandReport<ParseFileResult> = serde_json::from_value(json.clone()).unwrap();
+    let ParseFileResult::Failure(failure) = &report.results[0] else {
+        panic!("{json}");
+    };
+    assert_eq!(failure.file_hex.as_deref(), Some(hex(&path).as_str()));
+    assert_eq!(serde_json::to_value(&report).unwrap(), json);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn reading_a_success_back_keeps_file_hex() {
+    let scratch = Scratch::new("read-back-success");
+    let path = non_utf8_path(&scratch.0, "good-", ".exe");
+    if let Err(error) = std::fs::copy(fixture("good-pe64.exe"), &path) {
+        assert_eq!(error.raw_os_error(), Some(libc::EILSEQ), "{error}");
+        eprintln!("skipped: the temporary directory refuses names that are not UTF-8");
+        return;
+    }
+    let (_, json) = run_json(verify_args([path.clone().into_os_string()]));
+    let report: CommandReport<FileResult> = serde_json::from_value(json.clone()).unwrap();
+    let FileResult::Success(success) = &report.results[0] else {
+        panic!("{json}");
+    };
+    assert_eq!(success.file_hex.as_deref(), Some(hex(&path).as_str()));
+    assert_eq!(serde_json::to_value(&report).unwrap(), json);
+    let args = vec![
+        OsString::from("rssig"),
+        "parse".into(),
+        path.clone().into_os_string(),
+    ];
+    let (_, json) = run_json(args);
+    let report: CommandReport<ParseFileResult> = serde_json::from_value(json.clone()).unwrap();
+    let ParseFileResult::Success(success) = &report.results[0] else {
+        panic!("{json}");
+    };
+    assert_eq!(success.file_hex.as_deref(), Some(hex(&path).as_str()));
+    assert_eq!(serde_json::to_value(&report).unwrap(), json);
+}
+
+#[test]
+fn a_utf8_name_reads_back_without_file_hex() {
+    let (_, json) = run_json(verify_args([fixture("good-pe64.exe").into_os_string()]));
+    let report: CommandReport<FileResult> = serde_json::from_value(json.clone()).unwrap();
+    let FileResult::Success(success) = &report.results[0] else {
+        panic!("{json}");
+    };
+    assert_eq!(success.file_hex, None);
+    let written = serde_json::to_value(&report).unwrap();
+    assert!(written["results"][0].get("file_hex").is_none());
+    assert_eq!(written, json);
+}

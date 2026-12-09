@@ -858,19 +858,22 @@ around.
 
 #### An input path that is not UTF-8 is named by `file_hex`
 
-This changes the CLI's JSON result only (CLI-T003). For an input path that is
+This changes the CLI's JSON result (CLI-T003) and, for `file_hex`, the library's
+result types (LIB-T024). For an input path that is
 not UTF-8, which panicked or ended the command with a plain-text error, `file`
 and a `read_failed` error's `details.file` are the path with each invalid
 sequence replaced by U+FFFD, and a new member `file_hex` beside each holds the
 path's exact bytes in lowercase hex; reopen an input from `file_hex` when it
-is present. `rssig_engine::domain`'s result types have no `file_hex` field
-yet, so deserializing a report through them drops it (LIB-T024). For every
+is present. `FileSuccess`, `ParseFileSuccess` and `FileFailure` carry it as
+`file_hex: Option<String>` (LIB-T024; left out of the JSON when `None`, never
+`null`), so reading a report back keeps it; `with_file_hex(Option<String>)` on each
+sets it after `new` (which leaves it `None`). For every
 path, a `read_failed` error's `message` and `detail` no longer contain the
 path (`reading the input: <error>`), nor does the document's root problem
 when a read failure supplies it; read the path from the result's `file`. For a path that is
 not UTF-8, `failure_report_bytes`'s `details.limit` is the 64 KiB reserve
-plus the bytes the name takes, and `details.used` of any report limit counts
-`file_hex`. A result that does not serialize is that file's `internal_error`,
+plus the bytes the name takes, and `file_hex` counts toward a
+report limit like any other member of the result. A result that does not serialize is that file's `internal_error`,
 where it was `resource_limit_exceeded`; no domain report does. A file
 whose path is not UTF-8 now gets its verdict: one that verifies, which ended
 with exit 2 before its result could be written, is `ok: true` with exit 0.
@@ -1093,8 +1096,8 @@ compiles, and a pattern needs `..`. Read a report, or build one by
 deserializing its JSON. For the per-file and command documents there are
 constructors: `FileSuccess::new(file, verification)`,
 `ParseFileSuccess::new(file, parse)` and `FileFailure::new(file, error)`
-(each sets `ok` itself), and `CommandReport::new(command, problem, results)`
-(`ok` is `problem.is_none()`).
+(each sets `ok` itself; `with_file_hex` adds `file_hex`, LIB-T024), and
+`CommandReport::new(command, problem, results)` (`ok` is `problem.is_none()`).
 Serialized output and verification results are unchanged (LIB-T014).
 
 #### Report enums are `#[non_exhaustive]`
