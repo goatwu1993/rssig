@@ -1110,8 +1110,9 @@ pub struct ParsedTstInfo {
 /// with string map keys and no number past 64 bits, which `serde_json`
 /// converts without error; should one ever fail, the detail records
 /// `{"serialization_error": <serde_json's message>}` in its place rather
-/// than panicking (LIB-T023).
-fn detail_value(value: &impl Serialize) -> Value {
+/// than panicking (LIB-T023). `CrlSourceError::detail` and a rejected path's
+/// `crl` detail record the same marker (LIB-T025).
+pub(crate) fn detail_value(value: &impl Serialize) -> Value {
     serde_json::to_value(value).unwrap_or_else(|error| {
         let mut marker = serde_json::Map::new();
         marker.insert(

@@ -984,8 +984,6 @@ that.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
 - [ ] **LIB-T024** fix: Carry `file_hex` in the CLI's result domain types.
   The CLI adds `file_hex` to a result's JSON ([`input-names`](docs/cli.md#candidate-rules)); `FileSuccess`, `FileFailure` and `ParseFileSuccess` (`engine/src/domain.rs`) have no field for it, so reading a report back drops it. A change to the library's domain types, kept out of CLI-T003's file and stream handling. From CLI-T003.
-- [ ] **LIB-T025** fix: Record a serialization failure of `CrlSourceError::detail` and of the `crl` detail as a marker, not `null` or an omission.
-  `CrlSourceError::detail` (`engine/src/retrieval.rs`) still takes `impl Serialize` and writes `null` when it fails; `report_crls` (`engine/src/trust.rs`) drops the `crl` detail when `CrlReport` does not serialize. Give both the bound `VerificationError::detail` has (LIB-T023) or its `serialization_error` marker. From LIB-T023.
 - [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
 

@@ -172,6 +172,11 @@ tracking"); a release renames that section to its version.
 
 ### Fixed
 
+- A detail of a CRL source's failure (`CrlSourceError::detail`) that does not
+  serialize is now reported as `{"serialization_error": "<message>"}` instead
+  of `null`, and so is a rejected path's `crl` detail when the CRL's report
+  does not serialize, which was left out (LIB-T025). Neither happens for a
+  value rssig itself records today.
 - An input path that is not UTF-8 no longer panics or ends the command with
   a plain-text error (CLI-T003). Its result is in the one JSON document like
   any other: `file`, and a `read_failed` error's `details.file`, give the path
