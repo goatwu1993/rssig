@@ -40,11 +40,11 @@ pub(super) fn confirm(
     rejects: bool,
 ) {
     // A path with a certificate webpki cannot read by design, a critical
-    // policy extension (PATH-027, the path differential's departure), gives
-    // webpki nothing to check: it is not cross-checked.
+    // policy extension (PATH-027, the path differential's predicted
+    // difference), gives webpki nothing to check: it is not cross-checked.
     if core::iter::once(signer.as_ref())
         .chain(path.intermediates.iter().map(|der| der.as_ref()))
-        .any(super::rssig_path::departs)
+        .any(super::rssig_path::has_predicted_difference)
     {
         return;
     }

@@ -16,20 +16,23 @@
 //! builder was then judged under limits the second run does not share. A
 //! refusal earlier in the same verification does not skip a later search.
 //!
-//! Where rssig departs from webpki on purpose, the two builders differ by
-//! design, and the differential predicts webpki instead of requiring it to
-//! agree with rssig: the prediction is rssig's builder with each departure
-//! undone (`rssig_path::Undeparted`), which reads a certificate as webpki
-//! 0.103.16 does and otherwise agrees with it exactly, and webpki must do
-//! exactly that, or the differential panics. The one departure (PATH-027) is
-//! a critical policy extension, which rssig's check processes and webpki
-//! rejects as `UnsupportedCriticalExtension` while reading the certificate,
-//! wherever it is: a signer with one does not read, and a candidate with one
-//! is refused, ranked 130, before its name is compared. Which certificates
-//! depart is `rssig_path::departs`; a later departure (PATH-T032 to PATH-T037,
-//! PATH-T040, PATH-T041) adds its own reading there (`cert::Reading`) and
-//! plugs into the same prediction. A search that reads no departing
-//! certificate is compared with rssig's builder's own result, as before.
+//! Where rssig reads a certificate otherwise than webpki on purpose, the two
+//! builders differ by design: a predicted difference, typed
+//! ([`PredictedDifference`]). There the differential predicts webpki instead
+//! of requiring it to agree with rssig: the prediction is rssig's builder
+//! with each predicted difference undone (`rssig_path::Prediction`), which
+//! reads a certificate as webpki 0.103.16 does and otherwise agrees with it
+//! exactly, and webpki must do exactly that, or the differential panics. The
+//! one predicted difference (PATH-027) is a critical policy extension, which
+//! rssig's check processes and webpki rejects as
+//! `UnsupportedCriticalExtension` while reading the certificate, wherever it
+//! is: a signer with one does not read, and a candidate with one is refused,
+//! ranked 130, before its name is compared. Which certificates have one is
+//! [`PredictedDifference::of`]; a later one (PATH-T032 to PATH-T037,
+//! PATH-T040, PATH-T041) adds its variant there and its reading in
+//! `rssig_path` (`cert::Reading`), and plugs into the same prediction. A
+//! search that reads no certificate with a predicted difference is compared
+//! with rssig's builder's own result, as before.
 //!
 //! Compared, and counted in [`counts`]: each configured root as it is loaded
 //! (`TrustStore::add_roots`, `TrustStore::from_system_roots`), the signer's
@@ -66,22 +69,23 @@ pub struct Counts {
     /// Searches not compared because the caller's budget refused a charge
     /// during rssig's builder's.
     pub skipped: usize,
-    /// Searches that read a candidate on which the builders differ by design
-    /// (PATH-027), where webpki searched exactly as rssig's builder does
-    /// with its departures undone. A signer that departs has no search to
-    /// compare (its reading is compared, in `signers`), so it is not
-    /// counted here but in `departed_signers`. Not counted as accepted or
-    /// rejected.
-    pub departed: usize,
-    /// Of `departed`, the searches in which rssig's builder accepted a path:
+    /// Searches that read a candidate with a predicted difference
+    /// (`PredictedDifference`, PATH-027), where webpki searched exactly as
+    /// rssig's builder does with its predicted differences undone. A signer
+    /// with one has no search to compare (its reading is compared, in
+    /// `signers`), so it is not counted here but in `predicted_signers`. Not
+    /// counted as accepted or rejected.
+    pub predicted: usize,
+    /// Of `predicted`, the searches in which rssig's builder accepted a path:
     /// what a harness's gate on an accepted search compared counts
     /// (PATH-T028).
-    pub departed_accepted: usize,
-    /// Searches whose signer departs (PATH-027): webpki read it as predicted
-    /// (`signers` counts that reading), and there is no search to compare.
-    pub departed_signers: usize,
-    /// Of `departed_signers`, those whose search rssig's builder accepted.
-    pub departed_signers_accepted: usize,
+    pub predicted_accepted: usize,
+    /// Searches whose signer has a predicted difference (PATH-027): webpki
+    /// read it as predicted (`signers` counts that reading), and there is no
+    /// search to compare.
+    pub predicted_signers: usize,
+    /// Of `predicted_signers`, those whose search rssig's builder accepted.
+    pub predicted_signers_accepted: usize,
 }
 
 /// What one comparison compared, besides the readings, which every one
@@ -97,8 +101,9 @@ pub enum Compared {
     Rejected,
     /// The caller's budget refused a charge during rssig's builder's search.
     Skipped,
-    /// A certificate departed (PATH-027), and webpki did as predicted.
-    Departed,
+    /// A certificate had a predicted difference (PATH-027), and webpki did
+    /// as predicted.
+    Predicted,
 }
 
 #[cfg(feature = "std")]
@@ -110,10 +115,10 @@ impl Counts {
         accepted: 0,
         rejected: 0,
         skipped: 0,
-        departed: 0,
-        departed_accepted: 0,
-        departed_signers: 0,
-        departed_signers_accepted: 0,
+        predicted: 0,
+        predicted_accepted: 0,
+        predicted_signers: 0,
+        predicted_signers_accepted: 0,
     };
 }
 
@@ -150,10 +155,10 @@ static ANCHORS: AtomicUsize = AtomicUsize::new(0);
 static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 static REJECTED: AtomicUsize = AtomicUsize::new(0);
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
-static DEPARTED: AtomicUsize = AtomicUsize::new(0);
-static DEPARTED_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
-static DEPARTED_SIGNERS: AtomicUsize = AtomicUsize::new(0);
-static DEPARTED_SIGNERS_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
+static PREDICTED: AtomicUsize = AtomicUsize::new(0);
+static PREDICTED_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
+static PREDICTED_SIGNERS: AtomicUsize = AtomicUsize::new(0);
+static PREDICTED_SIGNERS_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 
 /// The comparisons made so far in this process.
 pub fn counts() -> Counts {
@@ -164,10 +169,10 @@ pub fn counts() -> Counts {
         accepted: ACCEPTED.load(Ordering::Relaxed),
         rejected: REJECTED.load(Ordering::Relaxed),
         skipped: SKIPPED.load(Ordering::Relaxed),
-        departed: DEPARTED.load(Ordering::Relaxed),
-        departed_accepted: DEPARTED_ACCEPTED.load(Ordering::Relaxed),
-        departed_signers: DEPARTED_SIGNERS.load(Ordering::Relaxed),
-        departed_signers_accepted: DEPARTED_SIGNERS_ACCEPTED.load(Ordering::Relaxed),
+        predicted: PREDICTED.load(Ordering::Relaxed),
+        predicted_accepted: PREDICTED_ACCEPTED.load(Ordering::Relaxed),
+        predicted_signers: PREDICTED_SIGNERS.load(Ordering::Relaxed),
+        predicted_signers_accepted: PREDICTED_SIGNERS_ACCEPTED.load(Ordering::Relaxed),
     }
 }
 
@@ -178,14 +183,69 @@ const DIFFERENCE: &str = "PATH-T028 path differential: webpki differs from rssig
 /// The authoritative builder, as each message names it.
 const FIRST: &str = "rssig's builder";
 
-/// The prediction of webpki where a certificate departs, as each message
-/// names it.
-const PREDICTED: &str = "rssig's builder with its departures undone (PATH-027)";
+/// The prediction of webpki where a certificate has a predicted difference,
+/// as each message names it.
+const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-027)";
 
-/// Whether webpki is predicted to read `der` otherwise than rssig's builder:
-/// a certificate with a critical policy extension (PATH-027).
-fn departs(der: &[u8]) -> bool {
-    super::rssig_path::departs(der)
+/// A reading rssig's builder gives a certificate on purpose that webpki
+/// 0.103.16 cannot, with webpki's search predicted: rssig's builder with
+/// every predicted difference undone (`rssig_path::Prediction`, reading as
+/// `cert::Reading::Webpki`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PredictedDifference {
+    /// PATH-027: a critical policy extension (certificatePolicies,
+    /// policyMappings, policyConstraints, inhibitAnyPolicy), which rssig's
+    /// builder lets through for rssig's check to process. Predicted: webpki
+    /// rejects it as `UnsupportedCriticalExtension` while reading the
+    /// certificate, so a signer with one does not read and a candidate with
+    /// one is refused before its name is compared; or, where a later
+    /// extension does not read either, webpki fails on the policy extension
+    /// first.
+    CriticalPolicyExtension,
+}
+
+impl PredictedDifference {
+    /// The predicted difference `der` has, if any: none where rssig's
+    /// builder reads it as it does with its predicted differences undone;
+    /// otherwise the kind that webpki's reading shows. A later variant
+    /// tells its certificates apart here.
+    fn of(der: &[u8]) -> Option<Self> {
+        let (rssig, webpki) = super::rssig_path::readings(der);
+        Self::kind(rssig != webpki, webpki, || der_summary(der))
+    }
+
+    /// [`Self::of`] with whether the readings differ and webpki's reading
+    /// given. Panics on a difference of no known kind.
+    ///
+    /// The kind is read from webpki's error, which is sound while
+    /// `cert::Reading::Webpki` undoes one rule, PATH-027's: the policy
+    /// extensions are the only critical extensions rssig's builder lets
+    /// through (`only_the_policy_extensions_have_the_predicted_difference`
+    /// fails otherwise). The task that adds a second rule splits that
+    /// reading per rule and keys each variant on its own.
+    fn kind(
+        differs: bool,
+        webpki: Result<(), super::rssig_path::PathError>,
+        certificate: impl FnOnce() -> String,
+    ) -> Option<Self> {
+        use super::rssig_path::PathError;
+        if !differs {
+            return None;
+        }
+        match webpki {
+            // Read with the policy extensions let through, the certificate
+            // reads or fails otherwise; read as webpki, it fails on the
+            // first critical extension it does not know. An unknown
+            // critical extension that is not a policy one fails both alike,
+            // so a difference with this error is PATH-027's.
+            Err(PathError::UnsupportedCriticalExtension) => Some(Self::CriticalPolicyExtension),
+            other => panic!(
+                "{DIFFERENCE}: rssig's builder reads {} otherwise than {PREDICTION}, which \
+                 reads it as {other:?}: a predicted difference of no known kind",
+                certificate()
+            ),
+        }
+    }
 }
 
 /// Panic unless `B` reads the signer as rssig's builder did (`first`): both
@@ -195,12 +255,12 @@ pub(super) fn compare_signer<B: PathBuilder, T>(
     first: &anyhow::Result<T>,
 ) {
     let summary = || der_summary(der.as_ref());
-    if departs(der.as_ref()) {
+    if let Some(difference) = PredictedDifference::of(der.as_ref()) {
         // PATH-027: webpki cannot read a signer with a critical policy
         // extension; it must refuse it as predicted.
         compare_reading(
-            "signer, which departs",
-            &super::rssig_path::Undeparted::signer(der),
+            &format!("signer, which has a predicted difference ({difference:?})"),
+            &super::rssig_path::Prediction::signer(der),
             &B::signer(der),
             summary,
         );
@@ -401,26 +461,26 @@ pub(super) fn compare_search<B: PathBuilder>(
         count(&SKIPPED, |c| &mut c.skipped);
         return Compared::Skipped;
     }
-    if departs(signer.as_ref())
+    if PredictedDifference::of(signer.as_ref()).is_some()
         || request
             .candidates
             .iter()
-            .any(|candidate| departs(candidate.as_ref()))
+            .any(|candidate| PredictedDifference::of(candidate.as_ref()).is_some())
     {
-        if compare_departed::<B>(signer, roots, request, recording) {
-            count(&DEPARTED, |c| &mut c.departed);
+        if compare_predicted::<B>(signer, roots, request, recording) {
+            count(&PREDICTED, |c| &mut c.predicted);
             if first.is_ok() {
-                count(&DEPARTED_ACCEPTED, |c| &mut c.departed_accepted);
+                count(&PREDICTED_ACCEPTED, |c| &mut c.predicted_accepted);
             }
         } else {
-            count(&DEPARTED_SIGNERS, |c| &mut c.departed_signers);
+            count(&PREDICTED_SIGNERS, |c| &mut c.predicted_signers);
             if first.is_ok() {
-                count(&DEPARTED_SIGNERS_ACCEPTED, |c| {
-                    &mut c.departed_signers_accepted
+                count(&PREDICTED_SIGNERS_ACCEPTED, |c| {
+                    &mut c.predicted_signers_accepted
                 });
             }
         }
-        return Compared::Departed;
+        return Compared::Predicted;
     }
     // What rssig's builder charged itself: everything charged since the
     // search began, but rssig's check's own.
@@ -519,8 +579,9 @@ pub(super) fn compare_search<B: PathBuilder>(
     compared
 }
 
-/// The departure (PATH-027): `B` must do exactly what rssig's builder does
-/// with its departures undone. A signer that departs reads in neither
+/// A predicted difference (PATH-027): `B` must do exactly what rssig's
+/// builder does with its predicted differences undone. A signer with one
+/// reads in neither
 /// (`compare_signer` compared that), so there is no search. Otherwise the
 /// prediction searches first and `B` must offer its candidates in its
 /// order: each candidate rssig's builder offered gets the verdict rssig's
@@ -528,27 +589,31 @@ pub(super) fn compare_search<B: PathBuilder>(
 /// for both alike. Their results and the work each charged itself, on
 /// budgets of their own, must be equal.
 ///
-/// Whether a search was compared: not for a signer that departs.
-fn compare_departed<B: PathBuilder>(
+/// Whether a search was compared: not for a signer with a predicted
+/// difference.
+fn compare_predicted<B: PathBuilder>(
     signer: &CertificateDer<'_>,
     roots: &[CertificateDer<'static>],
     request: &PathRequest<'_>,
     recording: Recording<'_>,
 ) -> bool {
-    use super::rssig_path::Undeparted;
-    if departs(signer.as_ref()) {
+    use super::rssig_path::Prediction;
+    if PredictedDifference::of(signer.as_ref()).is_some() {
         return false;
     }
     let context = || {
         format!(
-            "signer {}, {} candidate(s), departing: {}, {} root(s), time {}, usage {}",
+            "signer {}, {} candidate(s), with a predicted difference: {}, {} root(s), time {}, \
+             usage {}",
             der_summary(signer.as_ref()),
             request.candidates.len(),
             request
                 .candidates
                 .iter()
-                .filter(|c| departs(c.as_ref()))
-                .map(|c| der_summary(c.as_ref()))
+                .filter_map(|c| {
+                    PredictedDifference::of(c.as_ref())
+                        .map(|difference| format!("{} ({difference:?})", der_summary(c.as_ref())))
+                })
                 .collect::<Vec<_>>()
                 .join(", "),
             roots.len(),
@@ -573,9 +638,9 @@ fn compare_departed<B: PathBuilder>(
     let reading = |what| format!("{DIFFERENCE}: {what} reads differently ({})", context());
     let predicted_budget = Budget::unlimited();
     let predicted_offers = RefCell::new(Vec::new());
-    let predicted = Undeparted::search(
-        &Undeparted::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
-        &Undeparted::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+    let predicted = Prediction::search(
+        &Prediction::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
+        &Prediction::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
         &shadow(&predicted_budget),
         &|candidate| {
             predicted_offers.borrow_mut().push((
@@ -601,7 +666,7 @@ fn compare_departed<B: PathBuilder>(
             next.set(at + 1);
             let Some((intermediates, anchor_roots)) = predicted_offers.get(at) else {
                 panic!(
-                    "{DIFFERENCE}: it offers candidate {at}, where {PREDICTED} offers only {} \
+                    "{DIFFERENCE}: it offers candidate {at}, where {PREDICTION} offers only {} \
                      ({})",
                     predicted_offers.len(),
                     context()
@@ -609,7 +674,7 @@ fn compare_departed<B: PathBuilder>(
             };
             assert!(
                 same_candidate(candidate, intermediates, anchor_roots),
-                "{DIFFERENCE}: candidate {at} is {}, {PREDICTED}'s is {} ({})",
+                "{DIFFERENCE}: candidate {at} is {}, {PREDICTION}'s is {} ({})",
                 describe(
                     &candidate
                         .intermediates
@@ -626,16 +691,16 @@ fn compare_departed<B: PathBuilder>(
     );
     assert!(
         next.get() == predicted_offers.len(),
-        "{DIFFERENCE}: it offers {} candidate(s), {PREDICTED} {} ({})",
+        "{DIFFERENCE}: it offers {} candidate(s), {PREDICTION} {} ({})",
         next.get(),
         predicted_offers.len(),
         context()
     );
-    compare_results(PREDICTED, &predicted, &second, &context);
+    compare_results(PREDICTION, &predicted, &second, &context);
     let (predicted, second) = (Charges::of(&predicted_budget), Charges::of(&budget));
     assert!(
         second == predicted,
-        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {PREDICTED} {} \
+        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {PREDICTION} {} \
          and {} ({})",
         second.signatures,
         second.hashed,

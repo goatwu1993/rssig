@@ -117,15 +117,15 @@ impl PathBuilder for Rssig {
     }
 }
 
-/// Test-only: rssig's builder with every departure from webpki 0.103.16
-/// undone (`Reading::Webpki`): the path differential's prediction of what
-/// webpki does (`differential.rs`). It reads roots as rssig's builder does,
-/// since no departure touches an anchor.
+/// Test-only: rssig's builder with every predicted difference from webpki
+/// 0.103.16 undone (`Reading::Webpki`): the path differential's prediction
+/// of what webpki does (`differential.rs`). It reads roots as rssig's
+/// builder does, since no predicted difference touches an anchor.
 #[cfg(feature = "path-differential")]
-pub(crate) struct Undeparted;
+pub(crate) struct Prediction;
 
 #[cfg(feature = "path-differential")]
-impl PathBuilder for Undeparted {
+impl PathBuilder for Prediction {
     type Signer<'a> = Cert<'a>;
     type Anchors<'a> = Vec<Anchor<'a>>;
 
@@ -151,13 +151,36 @@ impl PathBuilder for Undeparted {
 }
 
 /// Whether `der` reads otherwise as rssig's builder reads it than with its
-/// departures undone: a certificate on which the builders differ by design
-/// (the path differential's departure). That is not only one rssig reads and
-/// webpki does not: one with a critical policy extension and, after it, an
-/// extension rssig refuses fails in both, with another error in each.
-#[cfg(any(feature = "path-differential", feature = "revocation-crosscheck"))]
-pub(crate) fn departs(der: &[u8]) -> bool {
-    Cert::read(der).map(|_| ()) != Cert::read_as(der, Reading::Webpki).map(|_| ())
+/// predicted differences undone: a certificate on which the builders differ
+/// by design (the path differential's predicted difference). That is not
+/// only one rssig reads and webpki does not: one with a critical policy
+/// extension and, after it, an extension rssig refuses fails in both, with
+/// another error in each. The revocation cross-check skips such a path; the
+/// path differential types the difference (`PredictedDifference::of`).
+#[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
+pub(crate) fn has_predicted_difference(der: &[u8]) -> bool {
+    let (rssig, webpki) = readings(der);
+    rssig != webpki
+}
+
+/// How `der` reads as rssig's builder reads it, and with every predicted
+/// difference undone, as webpki 0.103.16 reads it: what tells whether a
+/// certificate has a predicted difference, and its kind
+/// (`differential.rs`, `PredictedDifference::of`).
+#[cfg(any(
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+pub(crate) fn readings(
+    der: &[u8],
+) -> (
+    core::result::Result<(), PathError>,
+    core::result::Result<(), PathError>,
+) {
+    (
+        Cert::read(der).map(|_| ()),
+        Cert::read_as(der, Reading::Webpki).map(|_| ()),
+    )
 }
 
 /// One search, reading candidates as `reading` does.

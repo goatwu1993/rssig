@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
 | `LIB` | `LIB-T025` | LIB-T024 fix: Carry `file_hex` in the CLI's result domain types |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T018` | BUILD-T017 build: Run macOS tests on main only and type-check the macOS build on pull requests |
+| `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
 
 ## P0 — Verification correctness and bounded work
 
@@ -246,14 +246,6 @@ that.
   marks the certificate's policies invalid (`pcy_cache.c:48-61`), which fails
   it under the policy check. Rejecting it rejects more, so it is the agent's
   call, outside PATH-T039's owner decision. From PATH-T039.
-- [ ] **PATH-T043** refactor: Name the path differential's predicted difference as the glossary does.
-  The glossary (CRL-T094) calls a difference a differential expects a
-  predicted difference and keeps "departure" for a deviation from RFC 5280
-  or a reference. The path differential's code, reports and test names still
-  say departure for PATH-027's (`rssig_path::departs`, `Undeparted`, the
-  `departed*` counts, `Compared::Departed`, the limbo and PKITS rows). Rename
-  them, with the report rows and JSON fields, no result changing. From
-  PATH-T039.
 
 ### TIME
 
@@ -705,6 +697,13 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
+- [ ] **BUILD-T018** build: Lint the engine's test-only features without debug assertions.
+  `revocation-crosscheck` compiles its cross-check only with debug
+  assertions, so a release build with the feature leaves its helpers dead;
+  `make lint` runs Clippy in the debug profile only and missed it (main
+  failed `--release --features revocation-crosscheck` on
+  `rssig_path::departs`). Add a release Clippy run of each test-only
+  feature set to `make lint`. From the review of PR #189 (PATH-T043).
 
 ### CRL
 

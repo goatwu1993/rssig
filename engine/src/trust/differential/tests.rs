@@ -784,8 +784,9 @@ fn a_recording_under_another_budget_is_refused() {
     assert!(message.contains("another budget"), "{message}");
 }
 
-/// A critical certificatePolicies holding one policy, 1.2.3: the departure
-/// (PATH-027), which rssig's builder reads and webpki 0.103.16 does not.
+/// A critical certificatePolicies holding one policy, 1.2.3: the predicted
+/// difference (PATH-027), which rssig's builder reads and webpki 0.103.16
+/// does not.
 fn critical_policies() -> Vec<u8> {
     forge::extension(
         &forge::id_ce(32),
@@ -794,23 +795,120 @@ fn critical_policies() -> Vec<u8> {
     )
 }
 
+/// Which certificates have a predicted difference: one with a critical
+/// policy extension, as a signer or a CA, has PATH-027's; one without, or
+/// with the extension not critical, has none.
+#[test]
+fn a_critical_policy_extension_is_the_predicted_difference() {
+    let not_critical = forge::extension(
+        &forge::id_ce(32),
+        false,
+        &forge::seq(&[forge::seq(&[forge::tlv(0x06, &[0x2a, 0x03])])]),
+    );
+    for (certificate, expected) in [
+        (
+            Forged::leaf("publisher", 3, "issuer", 2).with(critical_policies()),
+            Some(PredictedDifference::CriticalPolicyExtension),
+        ),
+        (
+            Forged::ca("issuer", 2, "root", 1).with(critical_policies()),
+            Some(PredictedDifference::CriticalPolicyExtension),
+        ),
+        (Forged::leaf("publisher", 3, "issuer", 2), None),
+        (Forged::ca("issuer", 2, "root", 1), None),
+        (Forged::ca("issuer", 2, "root", 1).with(not_critical), None),
+    ] {
+        assert_eq!(PredictedDifference::of(&certificate.der()), expected);
+    }
+}
+
+/// Every id-ce extension, critical, on a signer and on a CA, and a sample
+/// outside id-ce: only the four policy extensions (PATH-027) give a
+/// predicted difference; any other fails or reads alike in both readings.
+/// `PredictedDifference::kind` types a difference by webpki's error alone,
+/// which holds only while this does: a rule that lets another critical
+/// extension through fails here, and must add its own variant.
+#[test]
+fn only_the_policy_extensions_have_the_predicted_difference() {
+    let value = forge::seq(&[forge::seq(&[forge::tlv(0x06, &[0x2a, 0x03])])]);
+    let mut extensions: Vec<(Vec<u8>, bool)> = (0..=255u8)
+        .map(|last| {
+            (
+                forge::id_ce(last).to_vec(),
+                [32, 33, 36, 54].contains(&last),
+            )
+        })
+        .collect();
+    // Outside id-ce: 1.2.3.4; 2.5.29.32.0, longer than an id-ce arc;
+    // 1.3.6.1.4.1.311.21.10, Microsoft's application policies; and
+    // 1.3.6.1.5.5.7.1.1, authorityInfoAccess.
+    for oid in [
+        &[0x2a, 0x03, 0x04][..],
+        &[0x55, 0x1d, 0x20, 0x00],
+        &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x15, 0x0a],
+        &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x01],
+    ] {
+        extensions.push((oid.to_vec(), false));
+    }
+    for (oid, policy) in extensions {
+        let extension = forge::extension(&oid, true, &value);
+        let expected = policy.then_some(PredictedDifference::CriticalPolicyExtension);
+        for certificate in [
+            Forged::leaf("publisher", 3, "issuer", 2).with(extension.clone()),
+            Forged::ca("issuer", 2, "root", 1).with(extension.clone()),
+        ] {
+            assert_eq!(
+                PredictedDifference::of(&certificate.der()),
+                expected,
+                "{oid:02x?}"
+            );
+        }
+    }
+}
+
+/// A difference is typed by webpki's reading: one where webpki fails on a
+/// critical extension it does not know is PATH-027's, and any other
+/// difference, of a kind no variant names, panics instead of taking that
+/// label.
+#[test]
+fn a_difference_of_no_known_kind_panics() {
+    let named = || String::from("certificate");
+    assert_eq!(PredictedDifference::kind(false, Ok(()), named), None);
+    assert_eq!(
+        PredictedDifference::kind(false, Err(PathError::BadDer), named),
+        None
+    );
+    assert_eq!(
+        PredictedDifference::kind(true, Err(PathError::UnsupportedCriticalExtension), named),
+        Some(PredictedDifference::CriticalPolicyExtension)
+    );
+    for webpki in [Ok(()), Err(PathError::BadDer)] {
+        assert_difference(
+            panic_of(|| {
+                PredictedDifference::kind(true, webpki.clone(), named);
+            }),
+            "a predicted difference of no known kind",
+        );
+    }
+}
+
 /// PATH-027: a search that reads an intermediate with a critical policy
 /// extension is compared with the prediction, rssig's builder with its
-/// departures undone, and counted as departed: webpki as it is matches it,
-/// whether rssig's builder accepted through that intermediate or not. Only
-/// a search rssig's builder accepted counts as a departed accepted search,
-/// which the harnesses' gates on an accepted search read.
+/// predicted differences undone, and counted as predicted: webpki as it is
+/// matches it, whether rssig's builder accepted through that intermediate or
+/// not. Only a search rssig's builder accepted counts as a predicted
+/// accepted search, which the harnesses' gates on an accepted search read.
 #[test]
 #[cfg_attr(not(feature = "std"), allow(unused_variables))]
-fn a_departing_intermediate_is_compared_with_the_prediction() {
-    let departing = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
+fn an_intermediate_with_a_predicted_difference_is_compared_with_the_prediction() {
+    let different = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
     let mut plain = Forged::ca("issuer", 2, "root", 1);
     plain.serial = forge::tlv(0x02, &[77]);
     let leaf = Forged::leaf("publisher", 3, "issuer", 2);
     for issuers in [
-        vec![&departing],
-        vec![&departing, &plain],
-        vec![&plain, &departing],
+        vec![&different],
+        vec![&different, &plain],
+        vec![&plain, &different],
     ] {
         let chain = inputs(&leaf, &issuers);
         for (verdict, accepts) in [
@@ -823,18 +921,18 @@ fn a_departing_intermediate_is_compared_with_the_prediction() {
             let before = mine();
             assert_eq!(
                 compared::<Webpki>(&chain, verdict, &Budget::default()),
-                (None, Some(Compared::Departed))
+                (None, Some(Compared::Predicted))
             );
             let after = mine();
-            assert!(after.departed > before.departed);
+            assert!(after.predicted > before.predicted);
             // This thread's counts alone: without `std` they are the
             // process's, which tests beside this one move.
             #[cfg(feature = "std")]
             {
-                assert_eq!(after.departed, before.departed + 1);
+                assert_eq!(after.predicted, before.predicted + 1);
                 assert_eq!(
-                    after.departed_accepted,
-                    before.departed_accepted + usize::from(accepts)
+                    after.predicted_accepted,
+                    before.predicted_accepted + usize::from(accepts)
                 );
                 assert_eq!(
                     (after.accepted, after.rejected),
@@ -843,20 +941,21 @@ fn a_departing_intermediate_is_compared_with_the_prediction() {
             }
         }
     }
-    // A search without a departing certificate is compared with rssig's
-    // builder itself, as before.
+    // A search without a certificate with a predicted difference is compared
+    // with rssig's builder itself, as before.
     assert_eq!(
         compared::<Webpki>(&inputs(&leaf, &[&plain]), &|_| Ok(()), &Budget::default()),
         (None, Some(Compared::Accepted))
     );
 }
 
-/// An unpredicted difference still panics where a certificate departs:
-/// rssig's own builder in webpki's place reads the departing intermediate,
-/// and a planted builder offers the candidates in another order.
+/// An unpredicted difference still panics where a certificate has a
+/// predicted difference: rssig's own builder in webpki's place reads the
+/// intermediate with one, and a planted builder offers the candidates in
+/// another order.
 #[test]
-fn an_unpredicted_difference_beside_a_departure_panics() {
-    let departing = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
+fn an_unpredicted_difference_beside_a_predicted_one_panics() {
+    let different = Forged::ca("issuer", 2, "root", 1).with(critical_policies());
     let mut plain = Forged::ca("issuer", 2, "root", 1);
     plain.serial = forge::tlv(0x02, &[77]);
     let mut other = plain.clone();
@@ -867,7 +966,7 @@ fn an_unpredicted_difference_beside_a_departure_panics() {
     // the check accepts or rejects.
     assert_difference(
         compare::<Rssig>(
-            &inputs(&leaf, &[&departing]),
+            &inputs(&leaf, &[&different]),
             &|_| Err(PathRejection::Revoked),
             &Budget::default(),
         ),
@@ -877,7 +976,7 @@ fn an_unpredicted_difference_beside_a_departure_panics() {
     // `other`.
     assert_difference(
         compare::<Reordered>(
-            &inputs(&leaf, &[&departing, &plain, &other]),
+            &inputs(&leaf, &[&different, &plain, &other]),
             &|_| Err(PathRejection::Revoked),
             &Budget::default(),
         ),
@@ -886,19 +985,19 @@ fn an_unpredicted_difference_beside_a_departure_panics() {
     // One more signature check than predicted.
     assert_difference(
         compare::<ChargesMore>(
-            &inputs(&leaf, &[&departing, &plain]),
+            &inputs(&leaf, &[&different, &plain]),
             &|_| Ok(()),
             &Budget::default(),
         ),
         "it charges 3 signature check(s) and 423 hashed octet(s), rssig's builder with its \
-         departures undone (PATH-027) 2 and 423",
+         predicted differences undone (PATH-027) 2 and 423",
     );
 }
 
 /// A signer with a critical policy extension: webpki must refuse to read it
 /// exactly as predicted, and there is no search to compare.
 #[test]
-fn a_departing_signer_is_predicted_unreadable() {
+fn a_signer_with_a_predicted_difference_is_predicted_unreadable() {
     let leaf = Forged::leaf("publisher", 3, "issuer", 2).with(critical_policies());
     let der = CertificateDer::from(leaf.der());
     let first = Rssig::signer(&der);
@@ -906,7 +1005,7 @@ fn a_departing_signer_is_predicted_unreadable() {
     assert_eq!(panic_of(|| compare_signer::<Webpki, _>(&der, &first)), None);
     assert_difference(
         panic_of(|| compare_signer::<Rssig, _>(&der, &first)),
-        "reading the signer, which departs",
+        "reading the signer, which has a predicted difference (CriticalPolicyExtension)",
     );
     #[cfg(feature = "std")]
     let before = mine();
@@ -916,18 +1015,18 @@ fn a_departing_signer_is_predicted_unreadable() {
             &|_| Ok(()),
             &Budget::default()
         ),
-        (None, Some(Compared::Departed))
+        (None, Some(Compared::Predicted))
     );
-    // No search was compared, so none is counted as departed: the signer is,
+    // No search was compared, so none is counted as predicted: the signer is,
     // and, as rssig's builder accepted, as an accepted one.
     #[cfg(feature = "std")]
     {
-        assert_eq!(mine().departed, before.departed);
-        assert_eq!(mine().departed_accepted, before.departed_accepted);
-        assert_eq!(mine().departed_signers, before.departed_signers + 1);
+        assert_eq!(mine().predicted, before.predicted);
+        assert_eq!(mine().predicted_accepted, before.predicted_accepted);
+        assert_eq!(mine().predicted_signers, before.predicted_signers + 1);
         assert_eq!(
-            mine().departed_signers_accepted,
-            before.departed_signers_accepted + 1
+            mine().predicted_signers_accepted,
+            before.predicted_signers_accepted + 1
         );
     }
     // A search rssig's builder rejected counts the signer, not as accepted.
@@ -939,25 +1038,26 @@ fn a_departing_signer_is_predicted_unreadable() {
             &|_| Err(PathRejection::Revoked),
             &Budget::default()
         ),
-        (None, Some(Compared::Departed))
+        (None, Some(Compared::Predicted))
     );
     #[cfg(feature = "std")]
     {
-        assert_eq!(mine().departed_signers, before.departed_signers + 1);
+        assert_eq!(mine().predicted_signers, before.predicted_signers + 1);
         assert_eq!(
-            mine().departed_signers_accepted,
-            before.departed_signers_accepted
+            mine().predicted_signers_accepted,
+            before.predicted_signers_accepted
         );
     }
 }
 
 /// A fuzz finding (`compare_paths`): a certificate with a critical policy
-/// extension and, after it, one that does not read departs too. rssig's
-/// builder reads past the policy extension and fails on the later one
-/// (`BadDer`); webpki fails on the first (`UnsupportedCriticalExtension`).
+/// extension and, after it, one that does not read has the predicted
+/// difference too. rssig's builder reads past the policy extension and
+/// fails on the later one (`BadDer`); webpki fails on the first
+/// (`UnsupportedCriticalExtension`).
 /// The prediction is what decides, as a signer and as a candidate.
 #[test]
-fn a_departing_certificate_that_also_fails_later_is_predicted() {
+fn a_certificate_with_a_predicted_difference_that_also_fails_later_is_predicted() {
     let malformed_bc = forge::extension(&forge::id_ce(19), true, &[0x30, 0x00, 0x05, 0x00]);
     let leaf = Forged::leaf("publisher", 3, "issuer", 2)
         .with(critical_policies())
@@ -971,6 +1071,6 @@ fn a_departing_certificate_that_also_fails_later_is_predicted() {
     let chain = inputs(&Forged::leaf("publisher", 3, "issuer", 2), &[&ca]);
     assert_eq!(
         compared::<Webpki>(&chain, &|_| Ok(()), &Budget::default()),
-        (None, Some(Compared::Departed))
+        (None, Some(Compared::Predicted))
     );
 }

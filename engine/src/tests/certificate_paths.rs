@@ -1514,7 +1514,7 @@ fn policy_fixtures(
         // A critical certificatePolicies, then a basicConstraints with an
         // octet after its SEQUENCE: rssig's builder reads past the first and fails on the
         // second (BadDer), webpki fails on the first (the path
-        // differential's departure, predicted; found by fuzzing).
+        // differential's predicted difference; found by fuzzing).
         (
             "critical-then-malformed-bc",
             false,

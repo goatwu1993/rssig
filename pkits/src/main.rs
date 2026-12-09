@@ -792,16 +792,16 @@ struct Compared {
     rejected: usize,
     skipped: usize,
     /// Searches that read a certificate with a critical policy extension,
-    /// which webpki rejects by design, compared with the prediction
-    /// (PATH-027).
-    departed: usize,
-    /// Of `departed`, the searches in which rssig's builder accepted.
-    departed_accepted: usize,
+    /// which webpki rejects by design, compared with the prediction: a
+    /// predicted difference (PATH-027).
+    predicted: usize,
+    /// Of `predicted`, the searches in which rssig's builder accepted.
+    predicted_accepted: usize,
     /// Signers with a critical policy extension, read as predicted: no
     /// search to compare (PATH-027).
-    departed_signers: usize,
-    /// Of `departed_signers`, those whose search rssig's builder accepted.
-    departed_signers_accepted: usize,
+    predicted_signers: usize,
+    /// Of `predicted_signers`, those whose search rssig's builder accepted.
+    predicted_signers_accepted: usize,
     /// Signer readings compared: both builders read it, or both refused.
     signers: usize,
     /// Sets of configured roots read by both builders for a search.
@@ -817,32 +817,32 @@ impl Compared {
             accepted: now.accepted - before.accepted,
             rejected: now.rejected - before.rejected,
             skipped: now.skipped - before.skipped,
-            departed: now.departed - before.departed,
-            departed_accepted: now.departed_accepted - before.departed_accepted,
-            departed_signers: now.departed_signers - before.departed_signers,
-            departed_signers_accepted: now.departed_signers_accepted
-                - before.departed_signers_accepted,
+            predicted: now.predicted - before.predicted,
+            predicted_accepted: now.predicted_accepted - before.predicted_accepted,
+            predicted_signers: now.predicted_signers - before.predicted_signers,
+            predicted_signers_accepted: now.predicted_signers_accepted
+                - before.predicted_signers_accepted,
             signers: now.signers - before.signers,
             anchors: now.anchors - before.anchors,
             roots: now.roots - before.roots,
         }
     }
 
-    /// The departures (PATH-027) the differential compared: searches with
-    /// the prediction, and departing signers, whose reading is compared and
-    /// which have no search.
-    fn departures(&self) -> usize {
-        self.departed + self.departed_signers
+    /// The predicted differences (PATH-027) the differential compared:
+    /// searches with the prediction, and signers with one, whose reading is
+    /// compared and which have no search.
+    fn predicted_differences(&self) -> usize {
+        self.predicted + self.predicted_signers
     }
 
     fn add(&mut self, other: Self) {
         self.accepted += other.accepted;
         self.rejected += other.rejected;
         self.skipped += other.skipped;
-        self.departed += other.departed;
-        self.departed_accepted += other.departed_accepted;
-        self.departed_signers += other.departed_signers;
-        self.departed_signers_accepted += other.departed_signers_accepted;
+        self.predicted += other.predicted;
+        self.predicted_accepted += other.predicted_accepted;
+        self.predicted_signers += other.predicted_signers;
+        self.predicted_signers_accepted += other.predicted_signers_accepted;
         self.signers += other.signers;
         self.anchors += other.anchors;
         self.roots += other.roots;
@@ -1026,12 +1026,12 @@ fn uncompared(
     }
     let names = ["the builders", "the trust step", "the trust step with CRLs"];
     for (name, (verdict, compared)) in names.iter().zip(layers) {
-        // A departed search counts only if rssig's builder accepted in it, and
-        // a departing signer only if rssig's builder accepted its search: it
+        // A predicted search counts only if rssig's builder accepted in it,
+        // and a predicted signer only if rssig's builder accepted its search: it
         // has no search to compare, and its reading is all the differential
         // can compare (PATH-027).
         if *verdict == Verdict::Accept
-            && compared.accepted + compared.departed_accepted + compared.departed_signers_accepted
+            && compared.accepted + compared.predicted_accepted + compared.predicted_signers_accepted
                 == 0
         {
             return Some(format!(
@@ -1042,7 +1042,7 @@ fn uncompared(
     // The builders' layer is the differential itself: it compares a search
     // or, when neither builder reads the signer, the readings.
     let (_, builders) = layers[0];
-    if builders.accepted + builders.rejected + builders.departures() == 0
+    if builders.accepted + builders.rejected + builders.predicted_differences() == 0
         && raw != Some(PathsCompared::Readings)
     {
         return Some("the path differential compared no search of the builders".into());
@@ -1058,7 +1058,7 @@ fn uncompared(
                 ..
             }
         );
-        let none = compared.accepted + compared.rejected + compared.departures() == 0;
+        let none = compared.accepted + compared.rejected + compared.predicted_differences() == 0;
         if searched && none {
             return Some(format!(
                 "{name} rejected the path after a search and the path differential compared \
@@ -1388,10 +1388,10 @@ fn results_line(outcome: &Outcome) -> String {
             "accepted": outcome.compared.accepted,
             "rejected": outcome.compared.rejected,
             "skipped": outcome.compared.skipped,
-            "departed": outcome.compared.departed,
-            "departed_accepted": outcome.compared.departed_accepted,
-            "departed_signers": outcome.compared.departed_signers,
-            "departed_signers_accepted": outcome.compared.departed_signers_accepted,
+            "predicted": outcome.compared.predicted,
+            "predicted_accepted": outcome.compared.predicted_accepted,
+            "predicted_signers": outcome.compared.predicted_signers,
+            "predicted_signers_accepted": outcome.compared.predicted_signers_accepted,
             "signers": outcome.compared.signers,
         },
         "crls": {
@@ -1619,9 +1619,9 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Searches compared with the prediction where a certificate departs (PATH-027) | {} |\n\
+         | Searches compared with the prediction where a certificate has a predicted difference (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
-         | Signers that depart, read as predicted (PATH-027) | {} |\n\
+         | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers compared | {} |\n\
          | Root sets compared | {} |\n\
@@ -1629,10 +1629,10 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
         total.accepted,
         total.rejected,
         total.skipped,
-        total.departed,
-        total.departed_accepted,
-        total.departed_signers,
-        total.departed_signers_accepted,
+        total.predicted,
+        total.predicted_accepted,
+        total.predicted_signers,
+        total.predicted_signers_accepted,
         total.signers,
         total.anchors,
         total.roots

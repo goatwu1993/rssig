@@ -399,10 +399,10 @@ fn an_accepted_path_with_a_critical_policy_extension_fails_the_gate() {
             accepted: 3,
             rejected: 0,
             skipped: 0,
-            departed: 0,
-            departed_accepted: 0,
-            departed_signers: 0,
-            departed_signers_accepted: 0,
+            predicted: 0,
+            predicted_accepted: 0,
+            predicted_signers: 0,
+            predicted_signers_accepted: 0,
             signers: 3,
             anchors: 3,
             roots: 1,
@@ -825,10 +825,10 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         accepted,
         rejected,
         skipped: 0,
-        departed: 0,
-        departed_accepted: 0,
-        departed_signers: 0,
-        departed_signers_accepted: 0,
+        predicted: 0,
+        predicted_accepted: 0,
+        predicted_signers: 0,
+        predicted_signers_accepted: 0,
         signers: 1,
         anchors: 1,
         roots: 1,
@@ -866,42 +866,42 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         let problem = uncompared(Some(PathsCompared::Accepted), layers, sum(layers)).unwrap();
         assert!(problem.contains("compared no accepted search"), "{problem}");
     }
-    // A departed search, a departing signer's included (PATH-027), is a
+    // A predicted search, a predicted signer's included (PATH-027), is a
     // compared one; it is an accepted one only if rssig's builder accepted
-    // in it, and a departing signer, which has no search, only if rssig's
-    // builder accepted its search.
-    let departed = Compared {
-        departed: 1,
+    // in it, and a signer with a predicted difference, which has no search,
+    // only if rssig's builder accepted its search.
+    let predicted = Compared {
+        predicted: 1,
         ..compared(0, 0)
     };
-    let accepted_departed = Compared {
-        departed_accepted: 1,
-        ..departed
+    let accepted_predicted = Compared {
+        predicted_accepted: 1,
+        ..predicted
     };
     let signer = Compared {
-        departed_signers: 1,
+        predicted_signers: 1,
         ..compared(0, 0)
     };
     let accepted_signer = Compared {
-        departed_signers_accepted: 1,
+        predicted_signers_accepted: 1,
         ..signer
     };
-    for counts in [accepted_departed, accepted_signer] {
+    for counts in [accepted_predicted, accepted_signer] {
         for verdict in [&accept, &reject] {
             let layers = [(verdict, counts); 3];
             assert_eq!(
-                uncompared(Some(PathsCompared::Departed), layers, sum(layers)),
+                uncompared(Some(PathsCompared::Predicted), layers, sum(layers)),
                 None
             );
         }
     }
-    for counts in [departed, signer] {
+    for counts in [predicted, signer] {
         let layers = [(&accept, counts); 3];
-        let problem = uncompared(Some(PathsCompared::Departed), layers, sum(layers)).unwrap();
+        let problem = uncompared(Some(PathsCompared::Predicted), layers, sum(layers)).unwrap();
         assert!(problem.contains("compared no accepted search"), "{problem}");
         let layers = [(&reject, counts); 3];
         assert_eq!(
-            uncompared(Some(PathsCompared::Departed), layers, sum(layers)),
+            uncompared(Some(PathsCompared::Predicted), layers, sum(layers)),
             None
         );
     }
@@ -1394,8 +1394,8 @@ fn a_run_asks_every_layer_and_writes_its_report() {
         assert_eq!(line["compared"]["rejected"], 3);
         assert_eq!(line["compared"]["accepted"], 0);
         assert_eq!(line["compared"]["skipped"], 0);
-        assert_eq!(line["compared"]["departed_accepted"], 0);
-        assert_eq!(line["compared"]["departed_signers_accepted"], 0);
+        assert_eq!(line["compared"]["predicted_accepted"], 0);
+        assert_eq!(line["compared"]["predicted_signers_accepted"], 0);
         assert_eq!(line["problem"], Value::Null);
     }
     assert!(

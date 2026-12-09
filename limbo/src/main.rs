@@ -322,12 +322,12 @@ fn differential_problem(
     counts: rssig_engine::PathDifferentialCounts,
 ) -> Option<String> {
     let accepting = outcomes.iter().any(|o| o.rssig.accepted() == Some(true));
-    // A departed search counts only if rssig's builder accepted in it, and a
-    // departing signer only if rssig's builder accepted its search: it has no
+    // A predicted search counts only if rssig's builder accepted in it, and a
+    // predicted signer only if rssig's builder accepted its search: it has no
     // search to compare, and its reading is all the differential can compare
     // (PATH-027).
     (accepting
-        && counts.accepted + counts.departed_accepted + counts.departed_signers_accepted == 0)
+        && counts.accepted + counts.predicted_accepted + counts.predicted_signers_accepted == 0)
         .then(|| "the path differential (PATH-T028) compared no accepted search".into())
 }
 
@@ -926,9 +926,9 @@ fn with_differential(
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Searches compared with the prediction where a certificate departs (PATH-027) | {} |\n\
+         | Searches compared with the prediction where a certificate has a predicted difference (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
-         | Signers that depart, read as predicted (PATH-027) | {} |\n\
+         | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers compared | {} |\n\
          | Root sets compared | {} |\n\
@@ -936,10 +936,10 @@ fn with_differential(
         counts.accepted,
         counts.rejected,
         counts.skipped,
-        counts.departed,
-        counts.departed_accepted,
-        counts.departed_signers,
-        counts.departed_signers_accepted,
+        counts.predicted,
+        counts.predicted_accepted,
+        counts.predicted_signers,
+        counts.predicted_signers_accepted,
         counts.signers,
         counts.anchors,
         counts.roots
@@ -1238,25 +1238,25 @@ mod tests {
             report(&args, None, &accepted, compared(), CrlsCompared::default()),
             Ok(false)
         );
-        // A departed search (PATH-027) is an accepted one only if rssig's
-        // builder accepted in it, and a departing signer, which has no
-        // search, only if rssig's builder accepted its search.
-        let departed = |searches: (usize, usize), signers: (usize, usize)| {
+        // A predicted search (PATH-027) is an accepted one only if rssig's
+        // builder accepted in it, and a signer with a predicted difference,
+        // which has no search, only if rssig's builder accepted its search.
+        let predicted = |searches: (usize, usize), signers: (usize, usize)| {
             rssig_engine::PathDifferentialCounts {
-                departed: searches.0,
-                departed_accepted: searches.1,
-                departed_signers: signers.0,
-                departed_signers_accepted: signers.1,
+                predicted: searches.0,
+                predicted_accepted: searches.1,
+                predicted_signers: signers.0,
+                predicted_signers_accepted: signers.1,
                 ..Default::default()
             }
         };
-        for counts in [departed((1, 1), (0, 0)), departed((0, 0), (1, 1))] {
+        for counts in [predicted((1, 1), (0, 0)), predicted((0, 0), (1, 1))] {
             assert_eq!(
                 report(&args, None, &accepted, counts, CrlsCompared::default()),
                 Ok(false)
             );
         }
-        for counts in [departed((1, 0), (0, 0)), departed((0, 0), (1, 0))] {
+        for counts in [predicted((1, 0), (0, 0)), predicted((0, 0), (1, 0))] {
             assert_eq!(
                 report(&args, None, &accepted, counts, CrlsCompared::default()),
                 Err("the path differential (PATH-T028) compared no accepted search".into())
@@ -1339,10 +1339,10 @@ mod tests {
             accepted: 3,
             rejected: 2,
             skipped: 1,
-            departed: 7,
-            departed_accepted: 6,
-            departed_signers: 8,
-            departed_signers_accepted: 5,
+            predicted: 7,
+            predicted_accepted: 6,
+            predicted_signers: 8,
+            predicted_signers_accepted: 5,
         };
         let crls = CrlsCompared {
             cases: 9,
@@ -1359,8 +1359,8 @@ mod tests {
         );
         assert!(
             totals.contains(
-                "| Searches compared with the prediction where a certificate departs \
-                 (PATH-027) | 7 |"
+                "| Searches compared with the prediction where a certificate has a \
+                 predicted difference (PATH-027) | 7 |"
             ),
             "{text}"
         );
@@ -1369,7 +1369,9 @@ mod tests {
             "{text}"
         );
         assert!(
-            totals.contains("| Signers that depart, read as predicted (PATH-027) | 8 |"),
+            totals.contains(
+                "| Signers with a predicted difference, read as predicted (PATH-027) | 8 |"
+            ),
             "{text}"
         );
         assert!(

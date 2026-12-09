@@ -477,15 +477,16 @@ path and its result is the one used. The differential:
 
 **The predicted difference (PATH-027).** rssig processes the four policy
 extensions, which webpki 0.103.16 rejects when critical, while it reads the
-certificate: a [predicted difference](glossary.md), which the code and
-reports still call a departure until PATH-T043 renames them.
+certificate: a [predicted difference](glossary.md), typed in the
+differential as `PredictedDifference::CriticalPolicyExtension`, as the CRL
+differential types its own.
 Where the signer or a candidate has one, so that the two read it otherwise
-(`rssig_path::departs`: one reads it and the other does not, or each fails
+(`PredictedDifference::of`, from `rssig_path::readings`: one reads it and the other does not, or each fails
 with another error, as when a later extension does not read; a
 `compare_paths` fuzz finding, `path-013-bad-ca-critical-policies-then-malformed-bc`),
 webpki is not compared with rssig's builder but with the differential's
 prediction of it:
-rssig's builder with that reading undone (`rssig_path::Undeparted`, which
+rssig's builder with that reading undone (`rssig_path::Prediction`, which
 reads a critical policy extension as `UnsupportedCriticalExtension` and is
 otherwise rssig's builder). A signer with one must be refused by webpki
 with the predicted text, and has no search. Otherwise the prediction searches
@@ -493,18 +494,19 @@ first, every candidate rssig's builder offered getting the verdict rssig's
 check gave it and any other passing, and webpki, given the same verdicts,
 must offer the same candidates in the same order and end with the same
 result, rejections, report and charges; anything else panics as above
-(`an_unpredicted_difference_beside_a_departure_panics`). Such a search is
-counted as `departed`, not as accepted or rejected, and as
-`departed_accepted` too when rssig's builder accepted in it; a signer with
-one, which has no search, is counted apart (`departed_signers`). The
+(`an_unpredicted_difference_beside_a_predicted_one_panics`). Such a search is
+counted as `predicted`, not as accepted or rejected, and as
+`predicted_accepted` too when rssig's builder accepted in it; a signer with
+one, which has no search, is counted apart (`predicted_signers`). The
 limbo and PKITS gates take any of them as a search the differential
 compared; as an accepted search, they take such a search only if rssig's
-builder accepted in it (`departed_accepted`), and such a signer, whose
+builder accepted in it (`predicted_accepted`), and such a signer, whose
 reading is all the differential can compare, only if rssig's builder
-accepted its search (`departed_signers_accepted`). A later predicted
+accepted its search (`predicted_signers_accepted`). A later predicted
 difference (PATH-T032 to PATH-T037, PATH-T040, PATH-T041, where one decides
-that rssig reads otherwise than webpki) adds its own `Reading` in
-`rssig_path/cert.rs` and is predicted the same way. The revocation
+that rssig reads otherwise than webpki) adds its own `PredictedDifference`
+variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
+same way. The revocation
 cross-check skips an accepted path with such a certificate, which webpki
 cannot read.
 
@@ -550,7 +552,7 @@ Counts on 2026-12-08, with rssig's builder authoritative (PATH-T029): the
 and the search counts are those of the webpki-authoritative runs of
 2026-12-03. With PATH-T039's predicted difference (PATH-027), the same day:
 the `tests/cases.json` run compared 937 accepted, 345 rejected and 16
-predicted (`departed`) searches, 1 such signer and 1,171 roots as loaded;
+predicted searches, 1 such signer and 1,171 roots as loaded;
 the limbo run 3,820, 5,454 and 0, and 9,812 roots; the PKITS run 267
 accepted, 310 rejected and 159 predicted searches and no such signer; none was
 skipped.
