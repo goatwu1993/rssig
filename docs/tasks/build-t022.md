@@ -111,7 +111,7 @@ output is included when it ran.
 
 The session pastes the summary into the PR description. The PR must not be
 merged with exit 1. With exit 3, each blocked step is either one CI runs
-(x509-limbo) or tracked as a task (AGENTS.md "Review findings" item 6); PKITS
+(x509-limbo) or tracked as a task (AGENTS.md "Review findings", "Nothing ends as a note"); PKITS
 blocked stays visible until it runs in CI (BUILD-T019).
 
 ### Overrides

@@ -39,7 +39,7 @@ one subject belongs to that subject. A task for a format with no scope yet
 waits for the owner to add one to `scopes.yml`. An entry starts with its type
 (`feat`, `fix`, `refactor`, `test`, `docs` or `build`) and its title; with the
 scope and ID they make the PR title, `type(scope): ID title`
-(AGENTS.md, "Pull request titles"). An open task that waits on the owner's
+(the `pr-maintenance` skill, "Titles and merge messages"). An open task that waits on the owner's
 decision adds "(owner decision)" after the title.
 Fixtures, case IDs and test functions are named after the decision entry
 they pin or what they check, never after a task.

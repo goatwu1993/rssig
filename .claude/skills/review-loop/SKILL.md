@@ -53,7 +53,7 @@ sound for six rounds.
    finding answered "document it or fix it" ends as a fix or a task, never
    as a note alone. Only a real defect or a real coverage gap becomes a
    task; a style point is fixed in this push or dropped with a reason.
-   Nothing ends as a note (AGENTS.md, "Review findings" item 6): anything
+   Nothing ends as a note (AGENTS.md, "Review findings"): anything
    noticed while doing the task, not only a review finding (a limit, a gap,
    an unchecked claim, a step that could not run for a reason other than a
    missing toolchain target), ends as a fix in the same PR, a task in
@@ -83,3 +83,32 @@ brings no new valid finding. Stop in any case after ten rounds (AGENTS.md,
 defect, and track or drop the rest with a reason. Then report what was fixed,
 what is tracked and where, and what was judged invalid, why, and which test
 guards each reason.
+
+## The rules for findings
+
+A finding is valid, or wrong on the facts (it reviewed the wrong diff, or
+misread the code). An argument that it "cannot happen" is not a third kind: it
+holds today and says nothing about the change that makes it happen.
+
+1. **Guard what makes a finding invalid.** A finding judged invalid because the
+   case cannot happen, is already covered or is unreachable names the test that
+   fails when that stops being true. With no such test the finding is valid and
+   unguarded: add the test in the same change, or track it as a task in
+   `TODO.md`.
+2. **A test defends the case as well as the code.** A case, fixture or
+   validator rule that rests on an assumption (a point the request lists, a
+   size cap, a field combination that is rejected) has a test that fails when
+   the assumption stops holding, so a stale case fails loudly instead of
+   passing for another reason.
+3. A finding that is wrong on the facts needs no test; say what it misread.
+4. **A fix to code, tests or behavior comes with a test that fails without
+   it.** A fix made in review is new code and gets the same proof as the
+   change itself. A wording fix needs none.
+5. **"Document it or fix it" ends as a fix or a task.** A finding answered
+   by a note alone comes back; fix it, or track it in `TODO.md`.
+6. **Nothing ends as a note** (also in AGENTS.md). Anything noticed while doing a task, not only
+   a review finding (a limit, a gap, an unchecked claim, a step that could not
+   run for a reason other than a missing toolchain target), ends as a fix in
+   the same PR, a task in `TODO.md`, or invalid with the test that guards it.
+   A report or document that says "noticed", "known limit" or "not verified"
+   with none of these is unfinished.
