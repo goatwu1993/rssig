@@ -241,7 +241,8 @@ content octets.
 **Convention.** An optional value that has no value is omitted. rssig does not
 write `null` for a new member. A list is written as `[]` when empty, except a
 list documented as omitted when empty (`undecoded_extensions`,
-`unverified_certificate_choices`, `crl_retrieval.failures`); a new list may be
+`unverified_certificate_choices`, `crl_retrieval.failures`,
+`trust.revocation.decided_without_next_update`); a new list may be
 either, and its documentation says which.
 
 Reason: format-specific members are absent already (`rdp`, `appx`,
@@ -408,10 +409,12 @@ selected evidence gets its own member.
 | `signatures[].trust.chain`: the validated path, signer to anchor | `unverified_certificate_choices`: non-X.509 certificate choices, kept as DER |
 | `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `trust.revocation.crls`: every CRL the trust store held, each with `role: "supplied"`, used or not |
 | `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
+| `trust.revocation.decided_without_next_update`: each certificate of the chain whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002); left out when none did | |
 | | every member of a `parse` report |
 
-No member names the CRLs that decided each certificate's revocation status
-yet; CRL-T002 adds one, and until then `revocation.crls` is the supplied set
+Only `decided_without_next_update` names CRLs that decided a certificate's
+revocation status, and only those without nextUpdate; CRL-T002 adds a member
+for every deciding CRL, and until then `revocation.crls` is the supplied set
 only.
 
 ## Inconsistencies found
@@ -428,7 +431,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`) are `String` in Rust, so their values are not typed | LIB-T016 |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
-| `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used | CRL-T002 |
+| `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
 | The output `schema_version` is written as a literal in two places (`CommandReport::failure` and `src/cli/batch.rs`) | LIB-T017, which removes `CommandReport::failure` |
 | An RDP failure writes `details.certificate: null` when the signer certificate cannot be reported | RDP-T006 |
 | A certificate report's `der_hex` and fingerprints are a re-encoding, not the input bytes; a CRL report's are the input | LIB-T018 |

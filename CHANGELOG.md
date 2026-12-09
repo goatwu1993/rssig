@@ -14,8 +14,29 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+### Added
+
+- `trust.revocation.decided_without_next_update` (library:
+  `RevocationReport::decided_without_next_update`, `DecidedWithoutNextUpdate`)
+  lists each certificate of the chain whose revocation status a CRL without
+  nextUpdate decided, as `certificate_sha256` and `crl_sha256`; it is left out
+  when no such CRL decided (CRL-T098).
+
 ### Changed
 
+- A CRL without nextUpdate now counts as current, supplied or retrieved, as
+  OpenSSL, BoringSSL and Bouncy Castle treat it (CRL-002, CRL-T098). A
+  correctly signed, in-scope one that does not list a certificate clears it,
+  where it was `invalid_crl` with `details.reason` `missing_next_update`: such
+  a file now verifies. A newer one clears an older CRL's listing, and alone a
+  removeFromCRL listing in it releases the certificate (CRL-016). It is still
+  `crl_not_yet_valid` before its thisUpdate, and a source is still not asked
+  to replace it. The reason `missing_next_update` is no longer reported. Being
+  usable, it also stops a newer CRL's removeFromCRL listing from releasing a
+  certificate (CRL-016): that pair, which verified, is now
+  `certificate_revoked`. Beside it, an expired CRL's listing does not count,
+  newer or older, as beside any current CRL (CRL-016), so such a pair now
+  verifies.
 - A cabinet with no per-cabinet reserve is walked like a signed one before it
   is reported `unsigned`: an empty one, one whose folder, file or data tables
   are malformed or overrun the cabinet, or one whose per-folder or

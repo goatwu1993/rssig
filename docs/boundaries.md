@@ -95,9 +95,15 @@ no newer than it, the listing still revokes, where OpenSSL and Bouncy Castle,
 which read one CRL, would release it beside a CRL that does not list the
 certificate, with no critical entry extension in either
 ([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
-When no CRL is usable, a listing in a CRL lacking only nextUpdate releases the
-same way, though another such CRL's revoking listing at least as new still
-revokes (CRL-028).
+A CRL without nextUpdate claims no expiry, so it is current and usable like
+one whose nextUpdate is still to come, supplied or retrieved, as OpenSSL,
+BoringSSL and Bouncy Castle use it, though RFC 5280 section 5.1.2.5 requires
+the field: it clears, revokes and releases alike, and a source is not asked
+to replace it, however old it is
+([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). Retrieval is
+plain HTTP, so an old CRL of this shape replayed by an on-path attacker is
+current too; `trust.revocation.decided_without_next_update` names each
+certificate whose status such a CRL decided.
 A leaf or intermediate whose basicConstraints, keyUsage, extKeyUsage,
 subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
 authorityKeyIdentifier does not decode fails the path

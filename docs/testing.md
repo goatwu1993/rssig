@@ -1223,7 +1223,10 @@ dev-dependency on `rssig-engine` in the root `Cargo.toml`. Each test crate
 includes a guard that fails the build without it. After rssig accepts a path's
 revocation status, it re-runs webpki's own revocation check with the CRLs
 rssig chose and panics on disagreement, so every fixture case with CRLs also
-checks that rssig and webpki agree. Product builds never enable it, and it is
+checks that rssig and webpki agree, except for a chosen CRL without nextUpdate,
+which webpki cannot parse: it is left out, and a path whose chosen CRLs all
+lack nextUpdate, or a key-rollover path whose signer's CRL lacks it, is not
+cross-checked (CRL-T100). Product builds never enable it, and it is
 also compiled out without `debug_assertions`, so release test runs skip it; see
 [CRL-T011](tasks/crl-t011.md).
 

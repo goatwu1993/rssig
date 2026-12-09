@@ -23,7 +23,7 @@ page links to them instead of restating them.
 | Nothing is asked for an input that cannot verify | [CRL-011](crl.md#crl-011-nothing-is-fetched-for-an-input-that-cannot-verify) |
 | Missing evidence, and the four source outcomes | [CRL-026](crl.md#crl-026-missing-evidence-is-revocation_unknown-a-source-has-four-outcome-kinds), [CRL-047](crl.md#crl-047-an-aborted-source-stops-retrieval-and-is-reported-as-crl_fetch_aborted) |
 | Which error a rejected chain or path reports | [CRL-027](crl.md#crl-027-which-error-a-rejected-chain-reports), [CRL-029](crl.md#crl-029-a-definite-result-keeps-its-code-with---fetch-crls), [CRL-031](crl.md#crl-031-a-revocation-names-another-paths-refreshable-certificates), [CRL-032](crl.md#crl-032-a-path-a-source-could-complete-is-reported-over-a-stuck-path) |
-| Which CRLs are refreshed or asked about | [CRL-018](crl.md#crl-018-a-crl-with-a-bad-signature-is-not-refreshed), [CRL-019](crl.md#crl-019-an-expired-supplied-crl-is-refreshed), [CRL-020](crl.md#crl-020-a-supplied-crl-the-references-would-look-past-is-refreshed), [CRL-035](crl.md#crl-035-a-missing-nextupdate-blocks-retrieval-only-as-a-crls-sole-defect), [CRL-036](crl.md#crl-036-without-an-answer-an-expired-or-replaceable-crls-error-stands) |
+| Which CRLs are refreshed or asked about | [CRL-018](crl.md#crl-018-a-crl-with-a-bad-signature-is-not-refreshed), [CRL-019](crl.md#crl-019-an-expired-supplied-crl-is-refreshed), [CRL-020](crl.md#crl-020-a-supplied-crl-the-references-would-look-past-is-refreshed), [CRL-035](crl.md#crl-035-a-missing-nextupdate-never-makes-a-crl-replaceable), [CRL-036](crl.md#crl-036-without-an-answer-an-expired-or-replaceable-crls-error-stands) |
 | What a source is asked, and what its answer means | [CRL-030](crl.md#crl-030-a-partition-for-another-point-is-no-evidence), [CRL-033](crl.md#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl), [CRL-034](crl.md#crl-034-a-source-answering-by-certificate-leaves-no-per-point-failures), [CRL-048](crl.md#crl-048-a-crl-from-a-source-is-evidence-only-when-verification-authenticates-it), [CRL-050](crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources) |
 | The built-in source and its limits | [CRL-037](crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch), [CRL-038](crl.md#crl-038-a-uri-that-is-not-an-absolute-url-is-never-offered-to-a-source), [CRL-039](crl.md#crl-039-fetch-limits-bound-one-verification), [CRL-045](crl.md#crl-045-a-retrieved-crl-over-the-size-cap-is-never-evidence), [CRL-046](crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit) |
 | Order of `crl_retrieval.failures` | [CRL-049](crl.md#crl-049-retrieval-failures-are-reported-in-a-fixed-order) |
@@ -98,12 +98,15 @@ page links to them instead of restating them.
    it without another lookup), an unsupported signature algorithm, an issuer
    that may not sign CRLs (its KeyUsage lacks cRLSign, a configured root
    included, CRL-015; for a root, any configured root with its name and key
-   that omits cRLSign or whose KeyUsage does not decode, CRL-053), or one
-   whose only defect is a missing nextUpdate
-   (`crl-035-no-next-update-local-asks-nothing`; the references would use such a
-   CRL and not look again). A CRL without nextUpdate that has another,
-   replaceable defect is offered for that defect, as it would be with
-   nextUpdate present
+   that omits cRLSign or whose KeyUsage does not decode, CRL-053). A CRL
+   without nextUpdate and with no other defect is usable (CRL-002), so its
+   certificate's status is known and it is not asked about
+   (`crl-035-no-next-update-local-asks-nothing`; the references use such a
+   CRL and do not look again); a source's CRL without nextUpdate decides as a
+   supplied one would
+   (`crl-002-fetch-no-next-update-crl-clears-the-certificate`). A CRL without
+   nextUpdate that has another, replaceable defect is offered for that
+   defect, as it would be with nextUpdate present
    (`crl-035-no-next-update-point-scope-crl-is-replaceable`,
    `crl-020-fetch-no-next-update-point-scope-crl-replaced-by-certificate`). A malformed CRL is replaceable,
    alone or beside an expired one: BoringSSL drops it when decoding and

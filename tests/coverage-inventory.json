@@ -914,6 +914,7 @@
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
         "crl-028-no-next-update-crl-revocation-alone-revokes",
+        "crl-028-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
         "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
         "crl-027-rdp-eku-retry-ca-revoked-usage-is-revoked",
         "crl-029-fetch-path-failing-key-usage-with-revoked-issuer-is-revoked",
@@ -1011,7 +1012,6 @@
     "invalid_crl": {
       "cases": [
         "crl-029-fetch-path-failing-key-usage-with-unusable-crl-keeps-the-crl-failure",
-        "crl-002-root-crl-no-next-update",
         "crl-012-root-crl-malformed-aki",
         "crl-012-root-unknown-critical-extension-crl-unsupported",
         "crl-012-root-delta-crl-unsupported",
@@ -1027,11 +1027,9 @@
         "crl-fetch-no-listed-point-not-fetched",
         "crl-009-fetch-no-listed-point-role-excluded-scope-rejected",
         "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer",
-        "crl-035-no-next-update-local-asks-nothing",
         "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage",
         "crl-025-role-partition-crl-revocation-alone-is-unsupported",
         "crl-036-malformed-aki-beside-expired-local-asks-provider",
-        "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
         "crl-035-no-next-update-point-scope-crl-is-replaceable"
       ],
       "gap": ""

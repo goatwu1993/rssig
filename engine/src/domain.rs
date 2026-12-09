@@ -531,7 +531,24 @@ pub enum RevocationStatus {
 pub struct RevocationReport {
     pub status: RevocationStatus,
     pub method: Option<String>,
+    /// Every CRL the trust store held, used or not; a retrieved one is listed
+    /// too, and every entry has `role` `supplied` until CRL-T002.
     pub crls: Vec<CrlReport>,
+    /// Each certificate on the selected chain whose status a CRL without
+    /// nextUpdate decided, in chain order, signer first (CRL-002); left out
+    /// when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
+}
+/// A certificate whose revocation status a CRL without nextUpdate decided.
+/// Such a CRL claims no expiry, so it is current however old it is (CRL-002);
+/// this names where the result relied on one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DecidedWithoutNextUpdate {
+    /// SHA-256 of the certificate's DER, as its report's `sha256`.
+    pub certificate_sha256: String,
+    /// SHA-256 of the deciding CRL's DER, as its report's `sha256`.
+    pub crl_sha256: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TrustReport {

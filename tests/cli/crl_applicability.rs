@@ -90,16 +90,71 @@ fn crl_unrelated_issuer_crls_are_excluded_whatever_their_fault() {
     }
 }
 
+/// CRL-002 (CRL-T098): a chain issuer's CRL without nextUpdate claims no
+/// expiry, so it is current and clears the certificates it covers, as in
+/// OpenSSL, BoringSSL and Bouncy Castle. The revocation report names each
+/// certificate whose status such a CRL decided, with that CRL, in
+/// `decided_without_next_update`, and leaves the member out when every
+/// deciding CRL has nextUpdate. On the countersigned file the root's CRL
+/// decides for the signer and the countersigner alike.
 #[test]
-fn crl_chain_issuer_crl_without_next_update_is_a_typed_revocation_failure() {
-    let output = run_alone("crl-root-no-next-update.crl");
-    expect_failure(
-        &output,
-        1,
-        "invalid_crl",
-        "Invalid CRL",
-        Some("revocation"),
-        Some("nextUpdate"),
+fn crl_002_a_crl_without_next_update_clears_and_is_named_as_deciding() {
+    let decided = |output: &Output, signature: usize| {
+        let trust = &output.json["results"][0]["signatures"][signature]["trust"];
+        (
+            trust["chain"][0]["sha256"].clone(),
+            trust["revocation"]["crls"].clone(),
+            trust["revocation"]
+                .get("decided_without_next_update")
+                .cloned(),
+        )
+    };
+    let shaped = run_pe64(&["crl-root-no-next-update-aki.crl"]);
+    expect_success(&shaped);
+    let (signer, crls, marker) = decided(&shaped, 0);
+    assert_eq!(crls.as_array().unwrap().len(), 1);
+    // Absent, not null (LIB-T012).
+    assert!(crls[0].get("next_update").is_none());
+    assert_eq!(
+        marker,
+        Some(serde_json::json!([{
+            "certificate_sha256": signer,
+            "crl_sha256": crls[0]["sha256"],
+        }]))
+    );
+    // The typed report carries the same.
+    let revocation = &shaped.success().signatures[0]
+        .trust
+        .as_ref()
+        .unwrap()
+        .revocation;
+    assert_eq!(revocation.decided_without_next_update.len(), 1);
+    assert_eq!(
+        revocation.decided_without_next_update[0].crl_sha256,
+        crls[0]["sha256"].as_str().unwrap()
+    );
+    // With nextUpdate, the member is left out.
+    let dated = run_pe64(&["good.crl"]);
+    expect_success(&dated);
+    assert_eq!(decided(&dated, 0).2, None);
+    let countersigned = run_alone("crl-root-no-next-update.crl");
+    expect_success(&countersigned);
+    let (signer, crls, marker) = decided(&countersigned, 0);
+    assert_eq!(
+        marker,
+        Some(serde_json::json!([{
+            "certificate_sha256": signer,
+            "crl_sha256": crls[0]["sha256"],
+        }]))
+    );
+    let timestamp =
+        &countersigned.json["results"][0]["signatures"][0]["timestamp_verification"]["trust"];
+    assert_eq!(
+        timestamp["revocation"]["decided_without_next_update"],
+        serde_json::json!([{
+            "certificate_sha256": timestamp["chain"][0]["sha256"],
+            "crl_sha256": crls[0]["sha256"],
+        }])
     );
 }
 
@@ -1169,10 +1224,11 @@ fn crl_a_same_key_roots_identifier_makes_a_crl_forged_not_set_aside() {
     }
 }
 
-/// PR #64: a root CRL without nextUpdate that lists the signer revokes alone,
-/// as in OpenSSL, BoringSSL and Bouncy Castle, unless a newer complete CRL of
-/// the root leaves the signer out; an older one does not clear it. Run on
-/// `good-pe64.exe`, which has no timestamp, so the signer is checked first.
+/// PR #64, CRL-T098: a root CRL without nextUpdate that lists the signer
+/// revokes alone, as in OpenSSL, BoringSSL and Bouncy Castle, unless a newer
+/// CRL of the root leaves the signer out, which then decides and clears it;
+/// an older one does not. Run on `good-pe64.exe`, which has no timestamp, so
+/// the signer is checked first.
 #[test]
 fn crl_a_crl_without_next_update_revokes_unless_a_newer_crl_clears_it() {
     let run = |crls: &[&str]| {
@@ -1208,10 +1264,13 @@ fn crl_a_crl_without_next_update_revokes_unless_a_newer_crl_clears_it() {
         "crl-root-no-next-update-revoked.crl",
         "crl-root-no-next-update-newer.crl",
     ]);
-    assert_eq!(cleared.exit_code, 1);
-    let error = &cleared.json["results"][0]["error"];
-    assert_eq!(error["code"], "invalid_crl");
-    assert_eq!(error["details"]["reason"], "missing_next_update");
+    expect_success(&cleared);
+    let revocation = &cleared.json["results"][0]["signatures"][0]["trust"]["revocation"];
+    assert_eq!(revocation["status"], "good");
+    assert_eq!(
+        revocation["decided_without_next_update"][0]["crl_sha256"],
+        revocation["crls"][1]["sha256"]
+    );
 }
 
 /// CRL-T004, CRL-041: a CRL whose issuer is the root's name in another string
@@ -1589,9 +1648,10 @@ fn crl_016_a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() 
     );
 }
 
-/// CRL-028 (CRL-T078): in a CRL lacking only nextUpdate, a listing that
-/// releases as CRL-016 defines leaves the missing nextUpdate as the defect;
-/// a critical removeFromCRL does not release, so it revokes.
+/// CRL-016, CRL-028 (CRL-T078, CRL-T098): a CRL without nextUpdate is usable,
+/// so alone its listing that releases as CRL-016 defines releases the signer,
+/// as the same CRL with nextUpdate would; a critical removeFromCRL does not
+/// release, so it revokes.
 #[test]
 fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critical() {
     let signer = vec![2u8];
@@ -1608,17 +1668,26 @@ fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critica
         );
     }
     let released = run_pe64(&["crl-root-no-next-update-remove-from-crl.crl"]);
+    expect_success(&released);
+    let revocation = &released.json["results"][0]["signatures"][0]["trust"]["revocation"];
+    assert_eq!(revocation["status"], "good");
+    assert_eq!(
+        revocation["decided_without_next_update"][0]["crl_sha256"],
+        revocation["crls"][0]["sha256"]
+    );
+    // CRL-016: beside another usable CRL no newer than it, a removeFromCRL
+    // listing counts and revokes; an older CRL without nextUpdate is now one
+    // (CRL-T098), so this pair, which verified before, is revoked.
     expect_failure(
-        &released,
+        &run_pe64(&[
+            "crl-root-remove-from-crl.crl",
+            "crl-root-no-next-update.crl",
+        ]),
         1,
-        "invalid_crl",
-        "Invalid CRL",
+        "certificate_revoked",
+        "Certificate revoked",
         Some("revocation"),
         None,
-    );
-    assert_eq!(
-        released.json["results"][0]["error"]["details"]["reason"],
-        "missing_next_update"
     );
     expect_failure(
         &run_pe64(&["crl-root-no-next-update-remove-from-crl-critical.crl"]),
