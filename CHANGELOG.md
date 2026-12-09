@@ -45,6 +45,10 @@ tracking"); a release renames that section to its version.
   0xFFFF) is `invalid_cab` whatever the folder count, so a signed cabinet with
   0xFFFE or more folders and such a file, which parsed and could verify
   before, is now rejected (CAB-T005).
+- A `read_failed` error leaves out `details.os_error` when there is no OS
+  error, as for an input refused as not a regular file (such as a directory,
+  a FIFO or a device), instead of writing `null` (LIB-T022). What is
+  accepted or rejected is unchanged.
 - A signature, timestamp or revocation report leaves out a value it does not
   have instead of writing `null` (LIB-T013): a signature's `timestamp`,
   `timestamp_verification`, `page_hashes` and `trust`,

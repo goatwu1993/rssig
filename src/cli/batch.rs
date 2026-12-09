@@ -47,6 +47,29 @@ fn io_kind_name(kind: ErrorKind) -> &'static str {
         .map_or(IO_KIND_OTHER, |(_, name)| name)
 }
 
+/// The `read_failed` error of an input that could not be read.
+/// `details.os_error` is the raw OS error number, and is left out, never
+/// `null`, for an error that has none (LIB-T022), such as an input refused as
+/// not a regular file. (`limits::read_stream`'s refusal of a reader that
+/// overclaims has none either, but a `File` never overclaims; the unit test
+/// uses it to make such an error.)
+fn read_failure(name: &InputName, error: &std::io::Error) -> VerificationError {
+    let failure = name
+        .detail(VerificationError::new(
+            ErrorCode::ReadFailed,
+            Stage::Input,
+            // The path is in `file` and `details.file`; a third and fourth
+            // copy (`message`, `detail`) could pass the failure budget for a
+            // long name that is not UTF-8.
+            format!("reading the input: {error}"),
+        ))
+        .detail("io_kind", io_kind_name(error.kind()));
+    match error.raw_os_error() {
+        Some(os_error) => failure.detail("os_error", os_error),
+        None => failure,
+    }
+}
+
 /// How a result names its input (CLI candidate rule `input-names`,
 /// docs/cli.md): `file` is the path as text, each sequence that is not UTF-8
 /// replaced by U+FFFD, and, only when the path is not UTF-8, `file_hex`
@@ -185,17 +208,7 @@ pub(super) fn execute<T, S: Serialize>(
                     operation(&path, &bytes)
                 }
             }
-            Err(error) => Err(name
-                .detail(VerificationError::new(
-                    ErrorCode::ReadFailed,
-                    Stage::Input,
-                    // The path is in `file` and `details.file`; a third and
-                    // fourth copy (`message`, `detail`) could pass the
-                    // failure budget for a long name that is not UTF-8.
-                    format!("reading the input: {error}"),
-                ))
-                .detail("io_kind", io_kind_name(error.kind()))
-                .detail("os_error", error.raw_os_error())),
+            Err(error) => Err(read_failure(&name, &error)),
         };
         let file = PathBuf::from(&name.text);
         let result = result.and_then(|value| {

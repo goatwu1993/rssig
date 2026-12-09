@@ -717,6 +717,16 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A read failure without an OS error leaves `os_error` out
+
+This changes the CLI's JSON result only; no `rssig_engine` function reports
+`read_failed`. A `read_failed` error's `details.os_error`, which was `null`
+when the failure had no OS error, as for an input refused as not a regular
+file (such as a directory, a FIFO or a device), is now left out. Read a
+missing member as "no OS error" ([reading convention
+2](compatibility.md#reading-conventions) already says a missing member and
+`null` mean the same). No verification result changes (LIB-T022).
+
 #### Absent signature, timestamp and revocation values are left out, not `null`
 
 A signature, timestamp or revocation report's `Option` fields that the JSON
