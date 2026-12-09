@@ -311,22 +311,14 @@ impl PathError {
             Self::PathLenConstraintViolated => {
                 "a path is longer than a certificate's pathLenConstraint allows".into()
             }
-            Self::RequiredEkuNotFoundContext(context) => {
-                let listed = if context.present.is_empty() {
-                    "nothing".to_string()
-                } else {
-                    context
-                        .present
-                        .iter()
-                        .map(|purpose| oid_text(purpose))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                };
-                format!(
-                    "a certificate's extKeyUsage does not list the required purpose {} (it lists {listed})",
-                    oid_text(&context.required),
-                )
-            }
+            Self::RequiredEkuNotFoundContext(context) => required_eku_message(
+                &oid_text(&context.required),
+                &context
+                    .present
+                    .iter()
+                    .map(|purpose| oid_text(purpose))
+                    .collect::<Vec<_>>(),
+            ),
             Self::SignatureAlgorithmMismatch => {
                 "a certificate's two signature algorithms differ".into()
             }
@@ -392,7 +384,7 @@ impl PathError {
                 Stage::CertificateChain,
                 json!({
                     "failure": self.failure(),
-                    "present_ekus": context.present.iter().map(|p| oid_entry(p)).collect::<Vec<_>>(),
+                    "present_ekus": context.present.iter().map(|p| oid_value(p)).collect::<Vec<_>>(),
                 }),
             ),
             Self::EmptyEkuExtension => (
@@ -448,11 +440,13 @@ pub(crate) fn dotted_oid(content: &[u8]) -> Option<String> {
     read_oid(content, u128::MAX)
 }
 
-/// An extKeyUsage purpose as [`dotted_oid`] reads it, but with each arc kept
-/// to the 56 bits webpki's decoder holds (eight octets of seven bits: its
-/// `usize` drops the rest), so that its error and this report name the same
-/// purpose for any octets (LIB-T021, `webpki_error`). An arc past 2^56 is
-/// reported modulo 2^56, which no real OID has.
+/// An extKeyUsage purpose as webpki's error names it: [`dotted_oid`]'s reading
+/// with each arc kept to the 56 bits its decoder holds (eight octets of seven
+/// bits: its `usize` drops the rest), an arc left open at the end dropped and a
+/// leading 0x80 octet padding. Not what a report says (that is [`exact_oid`]):
+/// the path differential predicts webpki's report with it (PATH-T044,
+/// `webpki_error`).
+#[cfg(any(test, feature = "path-differential"))]
 pub(crate) fn purpose_oid(content: &[u8]) -> Option<String> {
     read_oid(content, (1 << 56) - 1)
 }
@@ -492,15 +486,23 @@ fn read_oid(content: &[u8], mask: u128) -> Option<String> {
     )
 }
 
-/// An OID's content octets as `details.present_ekus` lists them: dotted, or an
-/// empty string for octets that are not an OID ([`purpose_oid`]).
-fn oid_entry(content: &[u8]) -> String {
-    purpose_oid(content).unwrap_or_default()
-}
-
 /// A purpose in a message: its dotted OID, or a word that it is not one.
 fn oid_text(content: &[u8]) -> String {
-    purpose_text(&oid_entry(content))
+    exact_oid(content).unwrap_or_else(|| purpose_text(""))
+}
+
+/// The message of a `required_eku_not_found` failure, from the texts of the
+/// required purpose and of each purpose listed ([`purpose_text`] writes one);
+/// `webpki_error` writes the same.
+pub(crate) fn required_eku_message(required: &str, present: &[String]) -> String {
+    let listed = if present.is_empty() {
+        "nothing".to_string()
+    } else {
+        present.join(", ")
+    };
+    format!(
+        "a certificate's extKeyUsage does not list the required purpose {required} (it lists {listed})"
+    )
 }
 
 /// A listed purpose in a message (`webpki_error` writes the same).
@@ -528,10 +530,14 @@ pub(crate) fn algorithm_oid(content: &[u8]) -> Option<String> {
     if tag != 0x06 {
         return None;
     }
-    let content = rest.get(..length)?;
-    // An algorithm names an OID only when its octets are one: no arc left open
-    // at the end, none padded with 0x80 (`dotted_oid` reads as webpki's decoder
-    // does, for an extKeyUsage's purposes).
+    exact_oid(rest.get(..length)?)
+}
+
+/// An OID's content octets as a dotted string when they are an OID: an arc
+/// completes at the last octet and none is padded with a leading 0x80
+/// (`dotted_oid` reads as webpki's decoder does, for an extKeyUsage's
+/// purposes, and so reads some octets as an OID that are none).
+pub(crate) fn exact_oid(content: &[u8]) -> Option<String> {
     let padded = content
         .iter()
         .enumerate()
@@ -551,6 +557,15 @@ fn algorithm_text(content: &[u8]) -> String {
 /// its content octets (the OID, then the parameters) as `hex`.
 fn algorithm_value(content: &[u8]) -> serde_json::Value {
     match algorithm_oid(content) {
+        Some(oid) => json!({"oid": oid, "hex": crate::domain::hex(content)}),
+        None => json!({"hex": crate::domain::hex(content)}),
+    }
+}
+
+/// A purpose in `details.present_ekus`: its `oid` when its octets are an OID
+/// ([`exact_oid`]), and always the octets as `hex`.
+pub(super) fn oid_value(content: &[u8]) -> serde_json::Value {
+    match exact_oid(content) {
         Some(oid) => json!({"oid": oid, "hex": crate::domain::hex(content)}),
         None => json!({"hex": crate::domain::hex(content)}),
     }

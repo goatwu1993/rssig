@@ -1934,7 +1934,11 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
         } else {
             crate::trust::webpki_error(theirs.clone())
         };
-        assert_eq!(json(&ours.report()), json(&webpki_report), "{ours:?}");
+        // webpki's error holds only the arcs it decoded: its report has no
+        // `hex`, and reads a malformed purpose as its decoder does (PATH-T044).
+        let report = json(&ours.report());
+        let (_, report) = differential::PredictedDifference::predicted_report(&report);
+        assert_eq!(report, json(&webpki_report), "{ours:?}");
         if *ours != PathError::IntermediateExtensions {
             // The EKU contexts hold octets and arcs, which print differently.
             if !matches!(ours, PathError::RequiredEkuNotFoundContext(_)) {
@@ -2025,19 +2029,60 @@ fn the_oid_of_a_report_is_the_value_webpki_decoded() {
     assert_eq!(error::dotted_oid(&[0x00]).as_deref(), Some("0.0"));
     assert_eq!(error::dotted_oid(&[0x50]).as_deref(), Some("2.0"));
     assert_eq!(error::dotted_oid(&[0x2b, 0x81]).as_deref(), Some("1.3"));
-    // Octets with no completed arc are not an OID: the entry is empty and
+    // Octets with no completed arc are not an OID: the entry has no `oid` and
     // the message says so.
     assert_eq!(error::dotted_oid(&[]), None);
     assert_eq!(error::dotted_oid(&[0x81]), None);
     assert_eq!(error::purpose_text(""), "(not an OID)");
 }
 
+/// PATH-T044: a purpose is reported as an OID only when its octets are one,
+/// and always by its octets: an arc left open at the end, a leading 0x80 octet
+/// and no octets are no OID, though webpki's decoder reads the first two as
+/// one (`purpose_oid`); an arc past 56 bits is exact.
+#[test]
+fn a_purpose_that_is_no_oid_is_reported_by_its_octets() {
+    for octets in [
+        &[0x2b, 0x81][..],
+        &[0x2b, 0x80, 0x05],
+        &[0x80, 0x2b],
+        &[0x81],
+        &[],
+    ] {
+        assert_eq!(error::exact_oid(octets), None, "{octets:02x?}");
+        let entry = error::oid_value(octets);
+        assert_eq!(
+            entry,
+            serde_json::json!({"hex": crate::domain::hex(octets)}),
+            "{octets:02x?}"
+        );
+        assert!(entry.get("oid").is_none(), "{octets:02x?}");
+    }
+    // An arc past 128 bits is an OID rssig does not write (the cap of
+    // `dotted_oid`, as an algorithm's): its octets only.
+    let mut too_long = vec![0x2b];
+    too_long.extend([0xff; 23]);
+    too_long.push(0x7f);
+    assert_eq!(
+        error::oid_value(&too_long),
+        serde_json::json!({"hex": crate::domain::hex(&too_long)})
+    );
+    let nine = [0x2b, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00];
+    assert_eq!(
+        error::oid_value(&nine),
+        serde_json::json!({"oid": "1.3.72057594037927936", "hex": "2b818080808080808000"})
+    );
+    assert_eq!(
+        error::oid_value(forge::CODE_SIGNING),
+        serde_json::json!({"oid": "1.3.6.1.5.5.7.3.3", "hex": "2b06010505070303"})
+    );
+}
+
 /// webpki's `usize` arc holds eight octets' arcs, 56 bits of value, so a
 /// longer arc reads in its error as its low 56 bits, which `webpki_error`
-/// cannot tell from a short one. A purpose is therefore read to the same 56
-/// bits (`purpose_oid`), and the path differential stays exact for any octets,
-/// where an exact value (`dotted_oid`, as an algorithm's) would panic it on a
-/// certificate with such an arc in its extKeyUsage.
+/// cannot tell from a short one. The path differential predicts that reading
+/// (`purpose_oid`) for such a purpose, while a report gives the exact value
+/// (`dotted_oid`, as an algorithm's; PATH-T044).
 #[test]
 fn an_arc_past_eight_octets_reads_as_webpki_holds_it() {
     let nine = [0x2b, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00];
@@ -2234,7 +2279,7 @@ fn each_report_says_the_failure_in_words() {
             "invalid_eku",
             "certificate_chain",
             "a certificate's extKeyUsage does not list the required purpose 1.3.6.1.5.5.7.3.3 (it lists 1.3.6.1.5.5.7.3.1, 2.49.32771)",
-            r#"{"present_ekus":["1.3.6.1.5.5.7.3.1","2.49.32771"],"failure":"required_eku_not_found"}"#,
+            r#"{"present_ekus":[{"oid":"1.3.6.1.5.5.7.3.1","hex":"2b06010505070301"},{"oid":"2.49.32771","hex":"8101828003"}],"failure":"required_eku_not_found"}"#,
         ), // RequiredEkuNotFoundContext
         (
             "certificate_chain_invalid",

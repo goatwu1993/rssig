@@ -91,8 +91,8 @@ tracking"); a release renames that section to its version.
   each `certificate_chain_invalid` and `invalid_eku` path failure:
   `details.failure` in snake case (`bad_der`, `end_entity_used_as_ca`,
   `unsupported_signature_algorithm`, `required_eku_not_found`, ...), with
-  `details.structure` for `trailing_data`, `details.present_ekus` (dotted
-  OIDs) for `required_eku_not_found`, and `details.signature_algorithm` and
+  `details.structure` for `trailing_data`, `details.present_ekus` (each
+  purpose `{oid, hex}`, PATH-T044) for `required_eku_not_found`, and `details.signature_algorithm` and
   `details.public_key_algorithm` (`{oid, hex}`) for an unsupported or
   mismatched algorithm; an `unsupported_or_malformed` CRL has
   `details.failure` and `details.structure` too. An OID in a message is its
@@ -248,6 +248,11 @@ tracking"); a release renames that section to its version.
 
 ### Fixed
 
+- A purpose in a `required_eku_not_found` failure whose octets are no OID (an
+  arc left open at the end, a leading 0x80 octet) is no longer shown as a
+  different, valid-looking OID, possibly the very purpose the message says is
+  missing: it has no `oid`, only its octets as `hex`, and the message says
+  `(not an OID)`; an arc past 56 bits is exact (PATH-T044).
 - A detail of a CRL source's failure (`CrlSourceError::detail`) that does not
   serialize is now reported as `{"serialization_error": "<message>"}` instead
   of `null`, and so is a rejected path's `crl` detail when the CRL's report

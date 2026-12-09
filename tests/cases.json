@@ -33636,8 +33636,53 @@
         "contains": {
           "/results/0/error/message": "does not list the required purpose 1.3.6.1.5.5.7.3.3",
           "/results/0/error/details/failure": "required_eku_not_found",
-          "/results/0/error/details/present_ekus/0": "1.3.6.1.5.5.7.3.1"
+          "/results/0/error/details/present_ekus/0/oid": "1.3.6.1.5.5.7.3.1",
+          "/results/0/error/details/present_ekus/0/hex": "2b06010505070301"
         }
+      }
+    },
+    {
+      "id": "path-026-malformed-eku-purpose",
+      "input": "bad-path-ca-eku-open-arc.exe",
+      "decision": "PATH-026",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "(it lists (not an OID))",
+          "/results/0/error/details/failure": "required_eku_not_found",
+          "/results/0/error/details/present_ekus/0/hex": "2b0601050507030381"
+        },
+        "json_absent": [
+          "/results/0/error/details/present_ekus/0/oid"
+        ]
       }
     },
     {

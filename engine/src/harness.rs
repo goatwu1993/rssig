@@ -370,7 +370,9 @@ pub fn compare_paths(
 }
 
 /// Testing only (PATH-T038): [`compare_paths`], with the failure the two
-/// builders report alike when they accept no path: a search's report, or the
+/// builders report alike (but for a `required_eku_not_found` report's
+/// extKeyUsage purposes, whose `hex` webpki's error cannot give, PATH-T044;
+/// rssig's report is the one returned) when they accept no path: a search's report, or the
 /// error reading the signer or a root (`certificate_chain_invalid`, with the
 /// builder's own text). `None` when both accept. For the PKITS harness
 /// (`pkits/`), which must know why a path was rejected.
