@@ -957,11 +957,15 @@ the shared count bounds the policy work they cost together.
     bound a search: one that offers a hundred candidates, each with a tree
     just under the cap, would take a hundred times the work, which no
     budget sees (review of PR #175). Counted per search, a verification's
-    policy work is at most 100,000 steps for each search its `path_work`
-    budget admits. A real path's tree takes a few steps, so sharing the
+    policy work is at most 100,000 steps for each search its
+    `path_searches` budget admits. A real path's tree takes a few steps, so sharing the
     count rejects no real path. `MAX_POLICY_NODES` and
     `MAX_POLICY_VISITS` (`engine/src/trust/policy.rs`) are path-builder
-    limits like the others, which LIMIT-T015 charges to the caller's budget.
+    limits like the others; the steps are charged to the verification's
+    `policy_steps` as they are taken (LIMIT-001), and a batch its budget
+    refuses fails the path as the cap does, though the verification then
+    reports `resource_limit_exceeded`. The node cap bounds one tree's size,
+    not work, and stays a limit of the path alone.
 - **Unit tests:** `the_tree_is_bounded` and
   `the_trees_of_one_search_share_the_step_cap`
   (`engine/src/trust/policy/tests.rs`),
@@ -1050,7 +1054,7 @@ read. Any other form fails the certificate (`certificate_chain_invalid` at
 A candidate issuer that would be a seventh certificate between the signer
 and the configured root is rejected (`MaximumPathDepthExceeded`), and the
 search goes on with the others. It is a rejection like any other: it ends
-no search (LIMIT's `path-search` candidate rule lists the limits that do),
+no search ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work) lists the limits that do),
 and is reported only when no candidate failed for a reason ranked higher
 (PATH-025), as `certificate_chain_invalid` at `certificate_chain`.
 

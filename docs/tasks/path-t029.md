@@ -40,7 +40,8 @@ What it left, against the plan below:
   now `no_production_module_names_webpki`, with
   `webpki_is_a_test_only_dependency` reading the manifests.
 - **The limits stay the builder's.** Charging them to the caller's budget
-  can change when a search stops, and so a result: LIMIT-T015.
+  can change when a search stops, and so a result: LIMIT-T015 (finished, see
+  LIMIT-001).
 - **Entries.** The rules below now have entries: PATH-016 to PATH-026, and
   the `LIMIT-` candidate rule `path-search` for the three limits that end a
   search, since that index is not numbered yet (LIMIT-T005). The PATH and

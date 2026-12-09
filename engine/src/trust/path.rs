@@ -28,9 +28,6 @@ pub(super) trait PathBuilder {
     type Signer<'a>;
     /// The configured roots, read as anchors.
     type Anchors<'a>;
-    /// The path work one search may spend, reserved from `Budget::path_work`
-    /// before anything else is judged.
-    const SEARCH_WORK: usize;
     /// Read the signer (DER, re-encoded); fails for one the builder cannot
     /// read.
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>>;
@@ -60,7 +57,9 @@ pub(super) struct PathRequest<'a> {
     /// carries an extKeyUsage must list it. The signer's own is judged before
     /// any search (`SignerRequirements`).
     pub(super) usage: &'static [u8],
-    /// The work budget: the builder charges its signature checks to it.
+    /// The work budget: the builder charges its signature checks, the
+    /// issuers it tries and the name-constraint subtrees it reads to it as it
+    /// goes, and stops where it refuses (LIMIT-T015).
     pub(super) budget: &'a Budget<'a>,
     /// The signature algorithms a path's signatures are verified with:
     /// `crypto::ALGORITHMS` in production. Each builder charges every

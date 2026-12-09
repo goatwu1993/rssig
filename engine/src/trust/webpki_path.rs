@@ -397,10 +397,6 @@ impl PathBuilder for Webpki {
     type Signer<'a> = webpki::EndEntityCert<'a>;
     type Anchors<'a> = Vec<TrustAnchor<'a>>;
 
-    /// webpki exposes no caller-owned search budget: its entire
-    /// 200,000-call path-search allowance is reserved before each search.
-    const SEARCH_WORK: usize = 200_000;
-
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
         webpki::EndEntityCert::try_from(der).map_err(webpki_signer_error)
     }

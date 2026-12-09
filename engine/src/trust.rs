@@ -103,9 +103,19 @@ use x509_cert::{
 
 /// The path builder behind the seam (`path.rs`): rssig's own (PATH-T029).
 type Builder = rssig_path::Rssig;
-/// The path work one search reserves: the per-verification `path_work`
-/// limit is a number of these.
-pub(crate) const SEARCH_WORK: usize = <Builder as PathBuilder>::SEARCH_WORK;
+/// The path searches one verification may make (LIMIT-T015): the allowances
+/// below are this many searches' worth of each limit one search has.
+pub(crate) const MAX_SEARCHES: usize = 64;
+/// The issuers one verification's searches may try together: `MAX_SEARCHES`
+/// searches' path-build calls (LIMIT-T015).
+pub(crate) const MAX_PATH_WORK: usize = MAX_SEARCHES * rssig_path::MAX_PATH_BUILD_CALLS;
+/// The name-constraint subtrees one verification's searches may read
+/// together (LIMIT-T015).
+pub(crate) const MAX_NAME_CONSTRAINT_COMPARISONS: usize =
+    MAX_SEARCHES * rssig_path::MAX_NAME_CONSTRAINT_COMPARISONS;
+/// The policy steps one verification's searches may take together
+/// (LIMIT-T015, PATH-029).
+pub(crate) const MAX_POLICY_STEPS: usize = MAX_SEARCHES * policy::MAX_POLICY_VISITS;
 
 pub(crate) const CODE_SIGNING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 3];
 pub(crate) const TIME_STAMPING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 8];
@@ -192,9 +202,9 @@ impl TrustStore {
             revocation,
             critical_tsa_eku,
         } = request;
-        // The builder's whole search allowance is reserved before anything
-        // else is judged.
-        budget.path_work.charge(SEARCH_WORK)?;
+        // The search is counted before anything else is judged; the work it
+        // does is charged as it is done (LIMIT-T015).
+        budget.path_searches.charge(1)?;
         budget.certificate_bytes(certificates)?;
         budget
             .report_certificates
@@ -295,6 +305,7 @@ impl TrustStore {
             &path,
         );
         budget.crypto.check()?;
+        budget.check_path()?;
         budget.hash_bytes.check()?;
         budget.decoded_bytes.check()?;
         let state = evaluator.state.into_inner();
@@ -919,6 +930,7 @@ impl PathEvaluator<'_, '_> {
             self.fractional_at,
             self.policy_inputs,
             &self.policy_steps,
+            self.budget,
         )?;
         if self.revocation {
             self.check_revocation(path, &path_certificates, other_failure.is_none())?;
@@ -1840,6 +1852,7 @@ fn path_check_failure<'c>(
     fractional_at: Option<u64>,
     policy_inputs: &PolicyInputs<'_>,
     policy_steps: &core::cell::Cell<usize>,
+    budget: &Budget,
 ) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
     let mut lacks_cert_sign = false;
     for cert in &path_certificates[1..] {
@@ -1864,7 +1877,8 @@ fn path_check_failure<'c>(
     // The path's policies before the fractional expiry, so that a path
     // rejected for that expiry passed every other path check, as TIME-014
     // reports it.
-    if let Some((failure, at)) = path_policy_failure(path_certificates, policy_inputs, policy_steps)
+    if let Some((failure, at)) =
+        path_policy_failure(path_certificates, policy_inputs, policy_steps, budget)
     {
         return Ok(Some(PathCheckFailure::Policy(failure, at)));
     }
@@ -1884,11 +1898,16 @@ fn path_policy_failure(
     path_certificates: &[Certificate],
     inputs: &PolicyInputs<'_>,
     steps: &core::cell::Cell<usize>,
+    budget: &Budget,
 ) -> Option<(PolicyFailure, Option<usize>)> {
     // Top down: the certificate the anchor issued first.
     let top_down: Vec<_> = path_certificates.iter().rev().map(policy_cert).collect();
     let mut spent = steps.get();
-    let result = policy::process_within(&top_down, inputs, &mut spent);
+    // Each batch of steps is charged to the verification's budget before it
+    // is taken (LIMIT-T015).
+    let result = policy::process_within(&top_down, inputs, &mut spent, &|steps| {
+        budget.policy_steps.charge(steps).is_ok()
+    });
     steps.set(spent);
     let failure = result.err()?;
     let named = match failure {
@@ -4718,7 +4737,15 @@ mod path_policies {
             der("path-policy-node-cap-ca.der"),
         ];
         let check = |steps: &core::cell::Cell<usize>| {
-            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, steps).unwrap()
+            path_check_failure(
+                &path,
+                None,
+                None,
+                &PolicyInputs::RSSIG,
+                steps,
+                &Budget::default(),
+            )
+            .unwrap()
         };
         let steps = core::cell::Cell::new(0);
         assert!(check(&steps).is_none());
@@ -4735,6 +4762,79 @@ mod path_policies {
         ));
         // A fresh search starts again from nothing.
         assert!(check(&core::cell::Cell::new(0)).is_none());
+    }
+
+    /// LIMIT-001: each allowance is the number of searches a verification
+    /// may make times one search's own limit, so searches within their own
+    /// limits never exhaust it, and a change to one without the other fails.
+    #[test]
+    fn the_allowances_are_the_searches_worth_of_each_own_limit() {
+        let budget = Budget::default();
+        let searches = budget.path_searches.limit();
+        assert_eq!(searches, 64);
+        assert_eq!(
+            budget.path_work.limit(),
+            searches * rssig_path::MAX_PATH_BUILD_CALLS
+        );
+        assert_eq!(
+            budget.name_constraint_comparisons.limit(),
+            searches * rssig_path::MAX_NAME_CONSTRAINT_COMPARISONS
+        );
+        assert_eq!(
+            budget.policy_steps.limit(),
+            searches * policy::MAX_POLICY_VISITS
+        );
+    }
+
+    /// LIMIT-T015: the steps a policy tree takes are charged to the
+    /// verification's `policy_steps` as they are taken, besides the search's
+    /// own count (PATH-029); a batch the budget refuses fails the path as the
+    /// cap does, and the counter keeps the refusal for the verification to
+    /// report.
+    #[test]
+    fn policy_steps_are_charged_to_the_budget() {
+        let der = |name: &str| {
+            let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+            Certificate::from_der(&std::fs::read(&path).unwrap()).unwrap()
+        };
+        let path = [
+            der("path-policy-node-cap-leaf.der"),
+            der("path-policy-node-cap-ca.der"),
+        ];
+        let run = |budget: &Budget| {
+            let steps = core::cell::Cell::new(0);
+            let failure =
+                path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &steps, budget)
+                    .unwrap();
+            (failure, steps.get())
+        };
+        let budget = Budget::default();
+        let (failure, taken) = run(&budget);
+        assert!(failure.is_none());
+        assert!(taken > 1);
+        assert_eq!(budget.policy_steps.used(), taken);
+        assert!(!budget.policy_steps.refused());
+        // A budget one step short refuses the tree its last step.
+        let short = Budget {
+            policy_steps: crate::verify::budget::Counter::new("policy_steps", taken - 1),
+            ..Budget::default()
+        };
+        let (failure, _) = run(&short);
+        assert!(matches!(
+            failure,
+            Some(PathCheckFailure::Policy(PolicyFailure::TreeTooLarge, None))
+        ));
+        assert!(short.policy_steps.refused());
+        assert!(short.path_refusals() == [false, false, true]);
+        assert_eq!(
+            short
+                .check_path()
+                .unwrap_err()
+                .downcast_ref::<VerificationError>()
+                .unwrap()
+                .details["resource"],
+            "policy_steps"
+        );
     }
 }
 
@@ -4760,7 +4860,7 @@ mod fractional_expiry {
         assert!(not_after(&leaf).as_secs() > at);
         let path = [leaf, root];
         assert!(matches!(
-            path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
+            path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default(), &Budget::default()),
             Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, time)))
                 if time == at && cert == &path[1]
         ));
@@ -4770,13 +4870,14 @@ mod fractional_expiry {
                 None,
                 Some(at),
                 &PolicyInputs::RSSIG,
-                &Default::default()
+                &Default::default(),
+                &Budget::default()
             ),
             Ok(None)
         ));
         // The signer itself is compared.
         assert!(matches!(
-            path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
+            path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default(), &Budget::default()),
             Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, _))) if cert == &path[1]
         ));
         // A path whose policies also fail is rejected for its policies, not
@@ -4796,7 +4897,8 @@ mod fractional_expiry {
                 None,
                 Some(at),
                 &PolicyInputs::RSSIG,
-                &Default::default()
+                &Default::default(),
+                &Budget::default()
             ),
             Ok(Some(PathCheckFailure::Policy(
                 PolicyFailure::NoValidPolicy,
@@ -4806,7 +4908,14 @@ mod fractional_expiry {
         // Without a fraction nothing is compared here; webpki's whole-second
         // check is the only one.
         assert!(matches!(
-            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &Default::default()),
+            path_check_failure(
+                &path,
+                None,
+                None,
+                &PolicyInputs::RSSIG,
+                &Default::default(),
+                &Budget::default()
+            ),
             Ok(None)
         ));
     }

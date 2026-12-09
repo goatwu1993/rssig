@@ -18,7 +18,10 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 | `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
 | `hash_bytes` | 1 GiB of conservatively reserved digest input work |
 | `containers` | 64 containers, including the outer bundle and all verified children |
-| `path_work` | 12,800,000 reserved path-building calls (64 complete search allowances) |
+| `path_searches` | 64 path searches, counted when each begins (an RDP usage retry is another search) |
+| `path_work` | 12,800,000 issuers tried by the path builder, one per path-build call, charged as each is made (64 searches' worth of its 200,000-call limit) |
+| `name_constraint_comparisons` | 16,000,000 name-constraint subtrees read, charged as each is read (64 searches' worth of 250,000) |
+| `policy_steps` | 6,400,000 certificate-policy tree steps, charged before they are taken (64 searches' worth of 100,000, PATH-029) |
 | `crypto_operations` | 1,024 CMS, timestamp, certificate and CRL signature primitive attempts |
 | `nesting` | Nested Authenticode depth eight (outer signature has depth zero) |
 
@@ -38,15 +41,23 @@ Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 The final file SHA-256 is charged too. This bounds repeated work without treating
 these reservations as an exact allocation or instruction counter.
 
-rssig's path builder (PATH-T029) has its own limits of 100 signature checks,
-200,000 path-build calls, 250,000 name-constraint comparisons and six
-subordinate CAs per search, the values of webpki 0.103.16 it was matched
-against (the `LIMIT-` candidate rule `path-search`, and PATH-024). They are not
-charged to a shared counter yet (LIMIT-T015): rssig reserves the full
-200,000-call allowance before each search, including RDP EKU retries. Thus
-at most 64 such searches (and 16,000,000 name-constraint comparisons) can occur. A per-request RustCrypto
+rssig's path builder (PATH-T029) has limits of its own for one search: 100
+signature checks, 200,000 path-build calls, 250,000 name-constraint
+comparisons and six subordinate CAs, the values of webpki 0.103.16 it was
+matched against ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work),
+and PATH-024), and the policy trees of one search share 100,000 steps
+(PATH-029). Since LIMIT-T015 the work is also charged to the verification's
+budget as it is done, and nothing is reserved up front: a search counts itself
+in `path_searches` (64 per verification, RDP EKU retries included, as the 64
+whole-search reservations of `path_work` were), then charges `path_work` one
+per issuer it tries, `name_constraint_comparisons` one per subtree it reads and
+`policy_steps` for each batch of steps before they are taken. The allowances
+are 64 searches' worth of each own limit, so searches that stay within
+their own limits never exhaust them; a refusal ends the search (after the candidate being checked, LIMIT-001) and the
+verification fails `resource_limit_exceeded` for that resource, even if the
+search would have found a path (LIMIT-001). A per-request RustCrypto
 adapter charges each actual certificate/CRL signature attempt against the same
-crypto counter as CMS. An exhausted adapter records that fact and returns the
+crypto counter as CMS, which is where a search's signature checks are charged. An exhausted adapter records that fact and returns the
 typed budget error after the builder returns, even if the builder translates
 it into an ordinary signature/path failure or finds another path. Each counter retains the
 first rejected charge’s original usage and requested amount, so later callbacks
@@ -87,7 +98,7 @@ failure a CRL could complete, then the first. Existing failure expectations
 remain unchanged.
 
 An RDP usage is retried only when another usage could change its failure
-(LIMIT-T007), since each retry reserves a whole search. Two failures cannot
+(LIMIT-T007), since each retry is a whole search. Two failures cannot
 change:
 
 - **A failure of the signer alone**, found before any path is built: a KeyUsage
@@ -123,11 +134,11 @@ CRL gaps. Otherwise (an embedded CA that can be on the path carries an
 extKeyUsage, which may admit one usage and not another) every usage is still
 tried. Stopping never accepts more: at worst it reports the first usage's
 failure. The budget effect is pinned by
-`rdp_stops_after_a_path_failure_no_other_eku_can_change` (one reservation, and
+`rdp_stops_after_a_path_failure_no_other_eku_can_change` (one search, and
 the same `untrusted_root` with a single search left) and
 `rdp_stops_after_a_signer_failure_no_other_eku_can_change`; before LIMIT-T007 a
 file whose first usage failed this way, verified with a single search left,
-reported `resource_limit_exceeded` for the retry instead.
+reported `resource_limit_exceeded` (`path_searches`) for the retry instead.
 
 CLI file/root/CRL reads, batch/report buffering, and nonregular/changing inputs
 are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own their
