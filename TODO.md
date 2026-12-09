@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T102` | CRL-T101 fix: Choose the deciding CRL among equally new usable CRLs independently of load order |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T044` | PATH-T043 refactor: Name the path differential's predicted difference as the glossary does |
+| `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
 | `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T042` | TEST-T041 test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading |
-| `LIB` | `LIB-T026` | LIB-T025 fix: Record a serialization failure of `CrlSourceError::detail` and of the `crl` detail as a marker, not `null` or an omission |
+| `LIB` | `LIB-T027` | LIB-T026 fix: Write log messages without Rust `Debug` text of a code or a status |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
 
@@ -246,6 +246,9 @@ that.
   marks the certificate's policies invalid (`pcy_cache.c:48-61`), which fails
   it under the policy check. Rejecting it rejects more, so it is the agent's
   call, outside PATH-T039's owner decision. From PATH-T039.
+
+- [ ] **PATH-T044** fix: Report a malformed extKeyUsage purpose as not an OID.
+  `details.present_ekus` and the message of a `required_eku_not_found` failure read a purpose as webpki's decoder does: an arc left open at the end is dropped and a leading 0x80 octet pads, so purpose octets `2b 06 01 05 05 07 03 03 81` read as `1.3.6.1.5.5.7.3.3`, the purpose the message says is missing, and an arc past 2^56 is reported modulo 2^56 (PATH-026). webpki's error holds only its decoded arcs, so `webpki_error` cannot tell these apart; reporting them as not an OID (and the octets as `hex`) needs a predicted difference in the path differential (`differential.rs`). Found in LIB-T021's review.
 
 ### TIME
 
@@ -998,8 +1001,8 @@ that.
   The CLI adds `file_hex` to a result's JSON ([`input-names`](docs/cli.md#candidate-rules)); `FileSuccess`, `FileFailure` and `ParseFileSuccess` (`engine/src/domain.rs`) have no field for it, so reading a report back drops it. A change to the library's domain types, kept out of CLI-T003's file and stream handling. From CLI-T003.
 - [ ] **LIB-T025** fix: Record a serialization failure of `CrlSourceError::detail` and of the `crl` detail as a marker, not `null` or an omission.
   `CrlSourceError::detail` (`engine/src/retrieval.rs`) still takes `impl Serialize` and writes `null` when it fails; `report_crls` (`engine/src/trust.rs`) drops the `crl` detail when `CrlReport` does not serialize. Give both the bound `VerificationError::detail` has (LIB-T023) or its `serialization_error` marker. From LIB-T023.
-- [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
-  `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
+- [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
+  The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
 
 ### INSPECT
 

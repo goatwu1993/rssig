@@ -19,12 +19,11 @@ use crate::domain::{ErrorCode, Stage, VerificationError};
 #[cfg(not(test))]
 mod webpki {}
 
-/// A revocation failure rssig reports as webpki's own revocation check
-/// reported it, from when webpki also checked revocation (CRL-T083): the
-/// code, stage, message and (empty) details webpki's error named here got,
-/// written out since CRL-T093 (`webpki_error`, in `webpki_path.rs`, gives the
-/// same report, which `each_revocation_failure_reports_as_webpki_did`
-/// checks).
+/// A revocation failure rssig reports with the code and stage webpki's own
+/// revocation check gave the error it stood for, from when webpki also
+/// checked revocation (CRL-T083), and a message in words (LIB-T021): written
+/// out since CRL-T093 (`webpki_error`, in `webpki_path.rs`, gives the same
+/// report, which `each_revocation_failure_reports_as_webpki_did` checks).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum RevocationFailure {
     /// The certificate is listed (`CertRevoked`).
@@ -37,21 +36,27 @@ pub(super) enum RevocationFailure {
 }
 
 impl RevocationFailure {
-    /// The report: at the revocation stage, with webpki's error's name in
-    /// the message.
+    /// The report: at the revocation stage, the failure in words (LIB-T021).
+    /// The code names the failure alone, so there is no `details.reason`.
     pub(super) fn report(self) -> VerificationError {
-        let (code, name) = match self {
-            Self::Revoked => (ErrorCode::CertificateRevoked, "CertRevoked"),
+        let (code, text) = match self {
+            Self::Revoked => (
+                ErrorCode::CertificateRevoked,
+                "a certificate in the path is revoked",
+            ),
             Self::InvalidCrlSignature => (
                 ErrorCode::InvalidCrlSignature,
-                "InvalidCrlSignatureForPublicKey",
+                "a CRL's signature does not verify under its issuer's public key",
             ),
-            Self::IssuerNotCrlSigner => (ErrorCode::InvalidKeyUsage, "IssuerNotCrlSigner"),
+            Self::IssuerNotCrlSigner => (
+                ErrorCode::InvalidKeyUsage,
+                "a CRL's issuer does not have the cRLSign key usage",
+            ),
         };
         VerificationError::new(
             code,
             Stage::Revocation,
-            alloc::format!("certificate chain validation failed: {name}"),
+            alloc::format!("certificate chain validation failed: {text}"),
         )
     }
 }
@@ -151,26 +156,26 @@ impl core::error::Error for TrustLoadError {
 mod tests {
     use super::*;
 
-    /// Each revocation failure's code, stage, message and details, pinned as
-    /// `main` reported them before CRL-T083 (`webpki_error` on webpki's
-    /// error).
+    /// Each revocation failure's code, stage, message and details: the code
+    /// and stage as `main` reported them before CRL-T083 (`webpki_error` on
+    /// webpki's error), the message in words (LIB-T021).
     #[test]
     fn each_revocation_failure_keeps_its_report() {
         for (failure, code, message) in [
             (
                 RevocationFailure::Revoked,
                 ErrorCode::CertificateRevoked,
-                "certificate chain validation failed: CertRevoked",
+                "certificate chain validation failed: a certificate in the path is revoked",
             ),
             (
                 RevocationFailure::InvalidCrlSignature,
                 ErrorCode::InvalidCrlSignature,
-                "certificate chain validation failed: InvalidCrlSignatureForPublicKey",
+                "certificate chain validation failed: a CRL's signature does not verify under its issuer's public key",
             ),
             (
                 RevocationFailure::IssuerNotCrlSigner,
                 ErrorCode::InvalidKeyUsage,
-                "certificate chain validation failed: IssuerNotCrlSigner",
+                "certificate chain validation failed: a CRL's issuer does not have the cRLSign key usage",
             ),
         ] {
             let report = failure.report();

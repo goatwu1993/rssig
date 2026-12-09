@@ -64,7 +64,7 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
     (
         "signature",
         Layer::Path,
-        &["certificate_chain_invalid:InvalidSignatureForPublicKey"],
+        &["certificate_chain_invalid:invalid_signature"],
     ),
     ("not-yet-valid", Layer::Path, &["certificate_not_yet_valid"]),
     ("expired", Layer::Path, &["certificate_expired"]),
@@ -74,12 +74,12 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
     (
         "not-a-ca",
         Layer::Path,
-        &["certificate_chain_invalid:EndEntityUsedAsCa"],
+        &["certificate_chain_invalid:end_entity_used_as_ca"],
     ),
     (
         "path-length",
         Layer::Path,
-        &["certificate_chain_invalid:PathLenConstraintViolated"],
+        &["certificate_chain_invalid:path_length_constraint_violated"],
     ),
     // An issuer's keyUsage lacks keyCertSign.
     (
@@ -90,14 +90,14 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
     (
         "name-constraints",
         Layer::Path,
-        &["certificate_chain_invalid:NameConstraintViolation"],
+        &["certificate_chain_invalid:name_constraint_violation"],
     ),
     (
         "unknown-critical-extension",
         Layer::Path,
         &[
             "certificate_chain_invalid:unknown_critical_extension",
-            "certificate_chain_invalid:UnsupportedCriticalExtension",
+            "certificate_chain_invalid:unsupported_critical_extension",
         ],
     ),
     // Certificate policy processing (PATH-027): no valid policy where one is
@@ -657,22 +657,28 @@ impl Verdict {
     }
 }
 
-/// The messages a path builder's own error comes in, each followed by the
-/// error's name: a search's failure (`PathError::report` in
-/// `engine/src/trust/rssig_path/error.rs`, as `webpki_error` in
-/// `engine/src/trust/webpki_path.rs` gives webpki's) and a signer that does not
-/// read (`PathBuilder::signer` in `engine/src/trust/rssig_path/mod.rs` and
-/// `webpki_path.rs`).
-const BUILDER_MESSAGES: [&str; 2] = [
-    "certificate chain validation failed: ",
-    "invalid signer certificate: ",
-];
+/// The message a signer that no builder reads begins with
+/// (`PathBuilder::signer` in `engine/src/trust/rssig_path/mod.rs` and
+/// `webpki_path.rs`): the engine gives it no typed error, since the caller's
+/// tag decides its code and stage.
+const SIGNER_MESSAGE: &str = "invalid signer certificate: ";
+
+/// The failure a signer's words (`PathError::text`) name, for the two the
+/// corpus reaches.
+fn signer_failure(words: &str) -> Option<&'static str> {
+    if words == "a certificate is not valid DER" {
+        Some("bad_der")
+    } else if words.starts_with("trailing data after ") {
+        Some("trailing_data")
+    } else {
+        None
+    }
+}
 
 /// A rejection by its stable parts: the error code, then `details.reason`
 /// when the error has one, or else, for `certificate_chain_invalid` from a
-/// path builder, the name of the builder's error: the first word of the
-/// message after one of [`BUILDER_MESSAGES`] (the error has no field for
-/// it). `invalid_key_usage` is named with its stage instead.
+/// path builder, `details.failure`, the builder's own failure (LIB-T021).
+/// `invalid_key_usage` is named with its stage instead.
 fn error_key(error: &VerificationError) -> String {
     let code = serde_json::to_value(error.code)
         .ok()
@@ -691,17 +697,16 @@ fn error_key(error: &VerificationError) -> String {
             .unwrap_or_else(|| format!("{:?}", error.stage));
         return format!("{code}:{stage}");
     }
-    let builder = BUILDER_MESSAGES
-        .iter()
-        .find_map(|prefix| error.message.strip_prefix(prefix))
-        .map(|rest| {
-            rest.chars()
-                .take_while(char::is_ascii_alphanumeric)
-                .collect::<String>()
-        })
-        .filter(|name| !name.is_empty());
-    match builder {
-        Some(name) if code == "certificate_chain_invalid" => format!("{code}:{name}"),
+    let failure = match error.details.get("failure").and_then(Value::as_str) {
+        Some(failure) => Some(failure),
+        // A signer neither builder reads has no details: its words say which.
+        None => error
+            .message
+            .strip_prefix(SIGNER_MESSAGE)
+            .and_then(signer_failure),
+    };
+    match failure {
+        Some(failure) if code == "certificate_chain_invalid" => format!("{code}:{failure}"),
         _ => code,
     }
 }
@@ -714,7 +719,7 @@ fn rejection(error: &VerificationError) -> Verdict {
         // before any search, or an issuer's during one: it names its
         // extension either way, so it is taken for the first.
         before_search: error.stage == Stage::Certificate
-            || error.message.starts_with(BUILDER_MESSAGES[1])
+            || error.message.starts_with(SIGNER_MESSAGE)
             || error.details.contains_key("extension"),
     }
 }
@@ -1070,7 +1075,7 @@ fn uncompared(
         // reads it.
         let unread = matches!(
             verdict,
-            Verdict::Reject { message, .. } if message.starts_with(BUILDER_MESSAGES[1])
+            Verdict::Reject { message, .. } if message.starts_with(SIGNER_MESSAGE)
         );
         if compared.signers != 0 && none && !unread {
             return Some(format!(

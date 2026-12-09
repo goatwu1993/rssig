@@ -193,6 +193,11 @@ Vocabularies written as plain strings follow the same convention: the root
 `public_key_algorithm.name`), which is absent for an OID rssig has no name
 for. LIB-T016 types them as enums or says why one stays a string.
 
+`details.failure` and `details.structure` of a path or CRL error are snake-case
+names, `details.signature_algorithm` and `details.public_key_algorithm` are
+`{oid, hex}`, `details.present_ekus` lists dotted OIDs, and no message carries
+Rust `Debug` text (LIB-T021; PATH-026 and CRL-057 list the values).
+
 A `DigestAlgorithm` is written as the digest's lowercase OpenSSL name
 (its long name in OpenSSL's `crypto/objects/objects.txt`): `sha1`,
 `sha256`, `sha384` or `sha512`, the spelling the snake-case `OidReport` names
@@ -433,6 +438,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |
 | A `read_failed` error's `details.io_kind` was Rust `Debug` text (`NotFound`) | Fixed in LIB-T020: [`read_failed`](problems.md#read_failed) |
+| The messages of path and CRL errors were Rust `Debug` text (`UnknownIssuer`, `CertExpired { .. }`, `TrailingData(RevokedCertEntry)`) | Fixed in LIB-T021: [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error), [CRL-057](crl.md#crl-057-a-crl-the-reader-rejects-is-invalid_crl-with-the-readers-reason-and-name) |
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`) are `String` in Rust, so their values are not typed | LIB-T016 |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |

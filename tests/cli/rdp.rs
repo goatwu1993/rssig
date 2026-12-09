@@ -1520,7 +1520,9 @@ fn rdp_a_revoked_usage_is_reported_over_another_usages_eku_failure() {
     // if that changes.
     assert_eq!(
         error["causes"],
-        serde_json::json!(["certificate chain validation failed: CertRevoked"])
+        serde_json::json!([
+            "certificate chain validation failed: a certificate in the path is revoked"
+        ])
     );
 }
 

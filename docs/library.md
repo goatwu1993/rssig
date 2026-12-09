@@ -886,6 +886,28 @@ those names; the CHANGELOG gives the old and new spelling of every listed
 kind, and every other `Debug` name, such as `FilesystemLoop` or `WouldBlock`,
 is now `other`. No verification result changes (LIB-T020).
 
+#### Error messages are words, and path failures have `details.failure`
+
+The `message` and `detail` of a certificate path or CRL error no longer carry
+Rust `Debug` text: `certificate chain validation failed: UnknownIssuer`,
+`...CertExpired { time: UnixTime(..), not_after: UnixTime(..) }`,
+`...UnsupportedSignatureAlgorithmContext(...)` and `unsupported or malformed
+CRL: TrailingData(RevokedCertEntry)` are now sentences (`no issuer chains the
+signer certificate to a configured trust anchor`, `a certificate in the path
+has expired`, `unsupported signature algorithm 1.2.840.113549.1.1.5`,
+`trailing data after a revoked certificate entry`). Match `code`, `stage` and
+`details`, never the message. A path failure of code
+`certificate_chain_invalid` or `invalid_eku` has `details.failure`, a snake-case
+name (PATH-026 lists them), with `details.structure`, `details.present_ekus`,
+`details.signature_algorithm` and `details.public_key_algorithm` where the
+failure has them; an `invalid_crl` with `details.reason`
+`unsupported_or_malformed` has `details.failure` and, for trailing data,
+`details.structure` (CRL-057). `details.reason` is unchanged and still names
+only what rssig's own check rejected. The `TrustLoadError` cause of a root
+that cannot be used reads `a certificate is not valid DER` where it read
+`BadDer`. Codes, stages, `details.reason` and what is accepted do not change
+(LIB-T021).
+
 #### Digest algorithms and ASN.1 tags are documented values
 
 `SignatureReport.digest_algorithm`, `DigestReport.algorithm` and

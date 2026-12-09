@@ -200,7 +200,9 @@ to keep another extension does not loosen it:
   rejects, while it builds the path, an intermediate with a critical
   extension outside the ten above, as webpki 0.103.16 does: that failure
   is `certificate_chain_invalid` at `certificate_chain` with the builder's
-  message (`UnsupportedCriticalExtension`) and no `details.reason`. So the
+  message (a certificate has a critical extension that is not processed),
+  `details.failure` `unsupported_critical_extension` and no
+  `details.reason`. So the
   callback names no such intermediate; it would under a builder that kept an
   extension rssig does not process, as webpki 0.103.17 keeps the SCT list.
   `path-006-bad-ca-critical-sct` therefore pins only the code and stage.
@@ -281,8 +283,8 @@ to keep another extension does not loosen it:
   fixture reaches with webpki 0.103.16.
 - **Note:** Before PATH-T022 webpki enforced the rule. The signer's failure
   was `certificate_chain_invalid` at `certificate_chain` with webpki's message
-  (`invalid signer certificate: UnsupportedCriticalExtension`) and no
-  details, and a timestamp signer's was `invalid_timestamp` at `timestamp`
+  (`invalid signer certificate: UnsupportedCriticalExtension`, webpki's
+  name for the failure, as it was written then) and no details, and a timestamp signer's was `invalid_timestamp` at `timestamp`
   with the same message, and a signer that also failed a usage check was
   reported for that usage (`invalid_eku`, say); the intermediate's is
   unchanged. Left to webpki
@@ -352,7 +354,8 @@ a byte above 0x7F does not decode.
   whose subjectAltName or cRLDistributionPoints is not a SEQUENCE at all (it
   keeps those two only as a SEQUENCE), as webpki 0.103.16 does: that failure
   is `certificate_chain_invalid` at `certificate_chain` with the builder's
-  message (`BadDer`) and no `details.reason`.
+  message (a certificate is not valid DER), `details.failure` `bad_der` and
+  no `details.reason`.
 - A path through such an intermediate is rejected before its revocation and
   other path checks are judged, as OpenSSL's `verify_chain` runs
   `check_extensions` before `check_revocation` (`x509_vfy.c`): a revoked
@@ -615,8 +618,9 @@ equal. It is judged where PATH-013 is, and reported the same way:
   an extension it keeps (basicConstraints, keyUsage, extKeyUsage,
   subjectAltName, nameConstraints or cRLDistributionPoints), as webpki
   0.103.16 does: that failure is `certificate_chain_invalid` at
-  `certificate_chain` with the builder's message (`ExtensionValueInvalid`)
-  and no `details.reason`. Such a candidate is
+  `certificate_chain` with the builder's message (a certificate carries one
+  of its extensions twice), `details.failure` `repeated_extension` and no
+  `details.reason`. Such a candidate is
   passed over when a path through another one is accepted (PATH-009). What
   is reported when none is, for a certificate on no path too, is not this
   entry's: see the candidate rule `unparsed-candidate` and PATH-T019.
@@ -679,8 +683,9 @@ high-tag-number form); a length is in short form or in long form of one to
 four octets, in the shortest form, never indefinite; and no value is 65,535
 octets or longer, so a certificate's content (its SEQUENCE's value) holds
 at most 65,534 octets. The failure
-is `certificate_chain_invalid` at `certificate_chain` (`BadDer`, or
-`TrailingData` naming the structure whose tag or length did not read); a
+is `certificate_chain_invalid` at `certificate_chain` (`details.failure`
+`bad_der`, or `trailing_data` with `details.structure` naming the structure
+whose tag or length did not read); a
 signer fails before any path is built, a candidate rejects the paths through
 it (PATH-009), and a configured root is refused when it is loaded
 (PATH-011).
@@ -818,7 +823,7 @@ form fails a constraint of the same form. Each failure is
 
 A GeneralSubtree of a name constraint that carries a minimum or a maximum
 fails the path (`certificate_chain_invalid` at `certificate_chain`,
-`TrailingData(GeneralName)`). An empty permitted or excluded list is read as
+`details.failure` `trailing_data`, `details.structure` `general_name`). An empty permitted or excluded list is read as
 no constraint, which PATH-T033 decides.
 
 - **Status:** Observed
@@ -1183,34 +1188,73 @@ entry lists them only.
 ### PATH-026: A path failure is reported as the builder's error
 
 A failure of the path builder that rssig's own reporting does not replace
-is reported with the builder's error named in the message, `certificate
-chain validation failed: <error>`, the error written as webpki 0.103.16
-writes the error it stands for (an OID's arcs as webpki prints them, each
-continuation octet shifting eight bits), and this code and stage: a validity
-failure `certificate_expired` or `certificate_not_yet_valid` at
-`certificate_chain`, with `details.validation_time` and `details.not_after`
-or `details.not_before`; an unknown issuer `untrusted_root`; a revocation
-`certificate_revoked`, and an unknown status `revocation_unknown`, at
-`revocation`; an extKeyUsage that does not list the usage, or is empty,
-`invalid_eku`; and every other `certificate_chain_invalid` at
-`certificate_chain`. An intermediate's extensions (PATH-025's trailing-data
-rejection) are reported as an unknown issuer when rssig's reporting has
-nothing more specific. A signer the builder cannot read is `invalid signer
-certificate: <error>`, and a root it cannot read is refused when loaded
-(PATH-011).
+is reported with the builder's failure in words in the message, `certificate
+chain validation failed: <failure>` (such as `a certificate in the path has
+expired`, `an issuing certificate is not a CA certificate` or `unsupported
+signature algorithm 1.2.840.113549.1.1.5`), never Rust `Debug` text, and this
+code and stage: a validity failure `certificate_expired` or
+`certificate_not_yet_valid` at `certificate_chain`, with
+`details.validation_time` and `details.not_after` or `details.not_before`; an
+unknown issuer `untrusted_root`; a revocation `certificate_revoked`, and an
+unknown status `revocation_unknown`, at `revocation`; an extKeyUsage that does
+not list the usage, or is empty, `invalid_eku`; and every other
+`certificate_chain_invalid` at `certificate_chain`. A failure of the last two
+codes carries `details.failure`, its name in snake case (the builder's
+failures, one each: `bad_der`, `bad_der_time`, `ca_used_as_end_entity`,
+`cert_distrusted`, `empty_eku_extension`, `end_entity_used_as_ca`,
+`repeated_extension`, `invalid_cert_validity`,
+`invalid_network_mask_constraint`, `invalid_signature`, `malformed_dns_name`,
+`malformed_name_constraint`, `name_constraint_comparison_limit`,
+`path_build_limit`, `path_depth_limit`, `signature_check_limit`,
+`name_constraint_violation`, `path_length_constraint_violated`,
+`required_eku_not_found`, `signature_algorithm_mismatch`, `trailing_data`,
+`unsupported_cert_version`, `unsupported_critical_extension`,
+`unsupported_signature_algorithm`, `signature_algorithm_key_mismatch`), and
+these details where the failure has them: `structure` for `trailing_data`
+(`bit_string`, `bool`, `certificate`, `certificate_extensions`,
+`tbs_certificate`, `extension`, `general_name`, `signed_data`,
+`subject_public_key_info` or `time`); `present_ekus` for
+`required_eku_not_found`, each purpose the certificate lists as a dotted OID
+(an empty string for octets that are not one), the required purpose being
+`details.required_eku`'s; `signature_algorithm` (and `public_key_algorithm`
+for `signature_algorithm_key_mismatch`), each `{oid, hex}` with the dotted
+`oid` of an AlgorithmIdentifier that opens with one and always its content
+octets as `hex`. `details.reason` is not used: it names what rssig's own check
+rejected (PATH-006, PATH-013). An OID is written as its value (its arcs, seven
+bits to an octet), up to arcs of 128 bits; a purpose in `present_ekus` is read as webpki's decoder holds it, an arc kept to its low 56 bits and an arc left open at the end dropped, so a malformed purpose can read as a well-formed one (PATH-T044). An intermediate's extensions
+(PATH-025's trailing-data rejection) are reported as an unknown issuer when
+rssig's reporting has nothing more specific. A signer the builder cannot read
+is `invalid signer certificate: <failure in words>`, and a root it cannot
+read is refused when loaded (PATH-011), with the same words as its cause.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - rssig's path builder, `rssig_path/error.rs` (`PathError::report`,
-    `decoded_oid`, the `Debug` of `RequiredEkuNotFoundContext`), matched
-    against `webpki_error` (`engine/src/trust/webpki_path.rs`) on webpki 0.103.16's
-    errors and their `Debug` (`error.rs`; `verify_cert.rs`, `OidDecoder`).
-  - Written argument: PATH-T029 switched builders without changing a
-    report; improving them is later work.
-- **Unit tests:** `each_report_keeps_the_text_main_gave_before_the_switch`,
-  `the_oid_decoding_of_a_report_is_webpkis`.
+  - rssig's path builder, `rssig_path/error.rs` (`PathError::report`, `text`,
+    `failure`), matched against `webpki_error`
+    (`engine/src/trust/webpki_path.rs`), which writes the same words from
+    webpki 0.103.16's errors alone (`error.rs`; `verify_cert.rs`,
+    `OidDecoder`, whose arcs it undoes: webpki shifts an arc eight bits per
+    octet, not seven, and holds eight octets' arcs, so a purpose's arcs are
+    read to 56 bits to match).
+  - Written choice (LIB-T021): before it the message was webpki's error
+    printed with `Debug` (`CertExpired { time: UnixTime(..), .. }`,
+    `UnsupportedSignatureAlgorithmContext(..)`, with the OID arcs as webpki
+    prints them), which a user read as an internal type. The words, the
+    `failure` names and the OIDs as values are rssig's; `details.failure` is
+    a new key because `details.reason` already names rssig's own check
+    rejections (PATH-006, PATH-013), which the builder's failures are not.
+    Codes and stages are unchanged. The supported algorithms webpki's
+    `UnsupportedSignatureAlgorithmContext` lists are not reported: both
+    builders are given the same list.
+- **Unit tests:** `each_report_says_the_failure_in_words`,
+  `an_algorithm_is_reported_by_its_oid_and_octets`,
+  `each_failure_is_reported_as_webpki_reports_its_error`,
+  `the_oid_of_a_report_is_the_value_webpki_decoded`,
+  `an_arc_past_eight_octets_reads_as_webpki_holds_it` in
+  `engine/src/trust/rssig_path/tests.rs`; `a_builder_that_reports_another_reason_differs`
+  in `engine/src/trust/differential/tests.rs`.
 
 ### PATH-030: A path rejected for its policies names the rule
 

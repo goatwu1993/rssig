@@ -285,14 +285,14 @@ pub(super) fn compare_anchors<B: PathBuilder, T>(
 /// (`first`, the error loading reports): both read it, or both refuse it
 /// with the same error text. Root loading's own comparison, for every root
 /// loaded, whether a verification reads it later or not.
-pub(super) fn compare_root<B: PathBuilder, T, E: core::fmt::Debug>(
+pub(super) fn compare_root<B: PathBuilder, T>(
     root: &[u8],
-    first: &Result<T, E>,
+    first: &Result<T, super::rssig_path::PathError>,
 ) {
     let roots = [CertificateDer::from(root.to_vec())];
     let first = match first {
         Ok(_) => Ok(()),
-        Err(error) => Err(anyhow::anyhow!("{error:?}")),
+        Err(error) => Err(anyhow::anyhow!("{}", error.text())),
     };
     // The error text both builders give, without the prefix `anchors` adds.
     let second = B::anchors(&roots).map(|_| ()).map_err(|error| {

@@ -270,7 +270,7 @@ enum Outcome {
 
 /// The message a failure of rssig's builder reports.
 fn message(error: &PathError) -> String {
-    alloc::format!("certificate chain validation failed: {error:?}")
+    alloc::format!("certificate chain validation failed: {}", error.text())
 }
 
 impl Chain {
@@ -391,7 +391,7 @@ impl Chain {
             Outcome::Signer(text) => {
                 assert_eq!(
                     text,
-                    alloc::format!("invalid signer certificate: {error:?}")
+                    alloc::format!("invalid signer certificate: {}", error.text())
                 )
             }
             other => panic!("expected the signer to fail with {error:?}, got {other:?}"),
@@ -403,7 +403,7 @@ impl Chain {
         match self.run() {
             Outcome::Anchors(text) => assert_eq!(
                 text,
-                alloc::format!("unsupported configured trust anchor: {error:?}")
+                alloc::format!("unsupported configured trust anchor: {}", error.text())
             ),
             other => panic!("expected the anchor to fail with {error:?}, got {other:?}"),
         }
@@ -958,8 +958,8 @@ fn an_extended_key_usage_must_list_the_usage() {
     with(&[forge::CODE_SIGNING]).accepts(&[0]);
     with(&[forge::SERVER_AUTH, forge::CODE_SIGNING]).accepts(&[0]);
     with(&[]).fails(PathError::EmptyEkuExtension);
-    // The report lists what is present; an arc of two octets is printed as
-    // webpki prints it (`decoded_oid`).
+    // The report lists what is present, each arc as its value (webpki's
+    // error holds an arc of two octets shifted, `webpki_arcs`).
     let microsoft: &[u8] = &[0x2b, 6, 1, 4, 1, 0x82, 0x37, 10, 3, 13];
     with(&[forge::SERVER_AUTH, microsoft]).fails(PathError::RequiredEkuNotFoundContext(
         RequiredEkuNotFoundContext {
@@ -974,8 +974,8 @@ fn an_extended_key_usage_must_list_the_usage() {
                 present: vec![microsoft.to_vec()],
             }
         )),
-        "certificate chain validation failed: RequiredEkuNotFoundContext(RequiredEkuNotFoundContext \
-         { required: KeyPurposeId(1.3.6.1.5.5.7.3.3), present: [KeyPurposeId(1.3.6.1.4.1.567.10.3.13)] })"
+        "certificate chain validation failed: a certificate's extKeyUsage does not list the \
+         required purpose 1.3.6.1.5.5.7.3.3 (it lists 1.3.6.1.4.1.311.10.3.13)"
     );
     // Purposes are read up to the one that matches: what follows is not.
     ca_changed(|ca| {
@@ -1061,7 +1061,10 @@ fn every_candidate_is_offered_in_order_until_one_passes() {
     }) {
         Outcome::Failed(decisive, message) => {
             assert_eq!(decisive, Decisive::Rejection(1));
-            assert_eq!(message, "certificate chain validation failed: CertRevoked");
+            assert_eq!(
+                message,
+                "certificate chain validation failed: a certificate in the path is revoked"
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -1131,7 +1134,7 @@ fn at_most_six_issuers_stand_between_the_signer_and_the_root() {
     match chain.run() {
         Outcome::Failed(decisive, message) => {
             assert_eq!(decisive, Decisive::Builder);
-            assert!(message.contains("CertExpired"), "{message}");
+            assert!(message.contains("has expired"), "{message}");
         }
         other => panic!("{other:?}"),
     }
@@ -1639,8 +1642,8 @@ fn failures_and_webpki_errors() -> Vec<(PathError, webpki::Error)> {
                 required: webpki::KeyUsage::required_if_present(forge::CODE_SIGNING),
                 present: vec![
                     vec![1, 3, 6, 1, 5, 5, 7, 3, 1],
-                    // webpki's decoding, as `decoded_oid` mirrors it.
-                    error::decoded_oid(&[0x81, 0x01, 0x82, 0x80, 0x03]),
+                    // webpki's decoding, as `webpki_arcs` mirrors it.
+                    webpki_arcs(&[0x81, 0x01, 0x82, 0x80, 0x03]),
                 ],
             }),
         ),
@@ -1724,7 +1727,10 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
         };
         assert_eq!(json(&ours.report()), json(&webpki_report), "{ours:?}");
         if *ours != PathError::IntermediateExtensions {
-            assert_eq!(alloc::format!("{ours:?}"), alloc::format!("{theirs:?}"));
+            // The EKU contexts hold octets and arcs, which print differently.
+            if !matches!(ours, PathError::RequiredEkuNotFoundContext(_)) {
+                assert_eq!(alloc::format!("{ours:?}"), alloc::format!("{theirs:?}"));
+            }
         }
     }
     // Ranks: each pair orders as webpki's do. webpki's `rank` is private,
@@ -1740,205 +1746,305 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
     );
 }
 
-#[test]
-fn the_oid_decoding_of_a_report_is_webpkis() {
-    // webpki 0.103.16 `verify_cert.rs`, test `roundtrip`: [0x84, 0x37, 0x3]
-    // decodes as 2.999.3.
-    assert_eq!(error::decoded_oid(&[0x84, 0x37, 0x03]), [2, 999, 3]);
-    assert_eq!(
-        error::decoded_oid(forge::CODE_SIGNING),
-        [1, 3, 6, 1, 5, 5, 7, 3, 3]
-    );
-    assert_eq!(error::decoded_oid(&[0x28]), [1, 0]);
-    assert_eq!(error::decoded_oid(&[0x00]), [0, 0]);
-    // An arc left open at the end is dropped.
-    assert_eq!(error::decoded_oid(&[0x2b, 0x81]), [1, 3]);
+/// An OID's arcs as webpki 0.103.16 decodes them (`verify_cert.rs`,
+/// `OidDecoder`): each continuation octet shifts the arc by eight bits, not
+/// seven, so an arc of two or more octets reads as webpki prints it, not as
+/// its value. A test double of webpki's decoder, for the errors the tests
+/// hand `webpki_error`.
+fn webpki_arcs(encoded: &[u8]) -> Vec<usize> {
+    let mut arcs = Vec::new();
+    let mut arc = 0usize;
+    for &octet in encoded {
+        arc = (arc << 8) + usize::from(octet & 0x7f);
+        if octet & 0x80 != 0 {
+            continue;
+        }
+        if arcs.is_empty() {
+            let (first, second) = match arc {
+                ..=39 => (0, arc),
+                40..=79 => (1, arc - 40),
+                _ => (2, arc - 80),
+            };
+            arcs.push(first);
+            arcs.push(second);
+        } else {
+            arcs.push(arc);
+        }
+        arc = 0;
+    }
+    arcs
 }
 
-/// PATH-T029: each report rssig's builder gives, now that production uses
-/// it, pinned as `main` reported the same failure before the switch
-/// (`webpki_error` on the webpki error it stands for, `webpki_path.rs`'s
-/// `report` for the intermediate-extensions sentinel): the code, stage,
-/// message and details, written out, so that a change to the reports fails
-/// here even where webpki would change alike.
+/// A report writes an OID as its value, and `webpki_error` undoes webpki's
+/// decoding of it (LIB-T021): both read the same octets alike.
 #[test]
-fn each_report_keeps_the_text_main_gave_before_the_switch() {
+fn the_oid_of_a_report_is_the_value_webpki_decoded() {
+    // webpki 0.103.16 `verify_cert.rs`, test `roundtrip`: [0x84, 0x37, 0x3]
+    // decodes as 2.999.3, though its value is 2.487.3.
+    assert_eq!(webpki_arcs(&[0x84, 0x37, 0x03]), [2, 999, 3]);
+    assert_eq!(
+        crate::trust::webpki_path::true_oid(&webpki_arcs(&[0x84, 0x37, 0x03])),
+        "2.487.3"
+    );
+    assert_eq!(
+        error::dotted_oid(&[0x84, 0x37, 0x03]).as_deref(),
+        Some("2.487.3")
+    );
+    for octets in [
+        forge::CODE_SIGNING,
+        forge::SERVER_AUTH,
+        &[0x2b, 6, 1, 4, 1, 0x82, 0x37, 10, 3, 13],
+        &[0x28],
+        &[0x00],
+        &[0x50],
+        &[0x88, 0x37],
+        &[0x2b, 0x81, 0x80, 0x01],
+        // An arc left open at the end is dropped, and a leading 0x80 pads.
+        &[0x2b, 0x81],
+        &[0x2b, 0x80, 0x05],
+        // 2^56 - 1: the largest arc webpki's decoding keeps (eight octets).
+        &[0x2b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f],
+    ] {
+        let arcs = webpki_arcs(octets);
+        assert_eq!(
+            Some(crate::trust::webpki_path::true_oid(&arcs)).filter(|oid| !oid.is_empty()),
+            error::purpose_oid(octets),
+            "{octets:02x?}"
+        );
+    }
+    assert_eq!(error::dotted_oid(&[0x28]).as_deref(), Some("1.0"));
+    assert_eq!(error::dotted_oid(&[0x00]).as_deref(), Some("0.0"));
+    assert_eq!(error::dotted_oid(&[0x50]).as_deref(), Some("2.0"));
+    assert_eq!(error::dotted_oid(&[0x2b, 0x81]).as_deref(), Some("1.3"));
+    // Octets with no completed arc are not an OID: the entry is empty and
+    // the message says so.
+    assert_eq!(error::dotted_oid(&[]), None);
+    assert_eq!(error::dotted_oid(&[0x81]), None);
+    assert_eq!(error::purpose_text(""), "(not an OID)");
+}
+
+/// webpki's `usize` arc holds eight octets' arcs, 56 bits of value, so a
+/// longer arc reads in its error as its low 56 bits, which `webpki_error`
+/// cannot tell from a short one. A purpose is therefore read to the same 56
+/// bits (`purpose_oid`), and the path differential stays exact for any octets,
+/// where an exact value (`dotted_oid`, as an algorithm's) would panic it on a
+/// certificate with such an arc in its extKeyUsage.
+#[test]
+fn an_arc_past_eight_octets_reads_as_webpki_holds_it() {
+    let nine = [0x2b, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00];
+    // The value is 2^56: exact for an algorithm, 0 as webpki holds it.
+    assert_eq!(
+        error::dotted_oid(&nine).as_deref(),
+        Some("1.3.72057594037927936")
+    );
+    assert_eq!(error::purpose_oid(&nine).as_deref(), Some("1.3.0"));
+    let mut twelve = vec![0x2b];
+    twelve.extend([0xff; 11]);
+    twelve.push(0x7f);
+    twelve.extend([0x82, 0x37]);
+    for octets in [&nine[..], &twelve[..]] {
+        assert_eq!(
+            Some(crate::trust::webpki_path::true_oid(&webpki_arcs(octets))),
+            error::purpose_oid(octets),
+            "{octets:02x?}"
+        );
+    }
+    // An arc past 128 bits is no OID to an algorithm.
+    let mut too_long = vec![0x2b];
+    too_long.extend([0xff; 23]);
+    too_long.push(0x7f);
+    assert_eq!(error::dotted_oid(&too_long), None);
+}
+
+/// PATH-T029, LIB-T021: each report rssig's builder gives, written out, so
+/// that a change to the reports fails here even where webpki would change
+/// alike: the code and stage as `main` reported the failure before the switch
+/// from webpki (`webpki_error` on the webpki error it stands for,
+/// `webpki_path.rs`'s `report` for the intermediate-extensions sentinel), the
+/// message in words and the details with their `reason`.
+#[test]
+fn each_report_says_the_failure_in_words() {
     let expected: [(&str, &str, &str, &str); 30] = [
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "BadDer",
-            r#"{}"#,
-        ),
+            "a certificate is not valid DER",
+            r#"{"failure":"bad_der"}"#,
+        ), // BadDer
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "BadDerTime",
-            r#"{}"#,
-        ),
+            "a certificate has a time that is not valid",
+            r#"{"failure":"bad_der_time"}"#,
+        ), // BadDerTime
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "CaUsedAsEndEntity",
-            r#"{}"#,
-        ),
+            "the signer certificate is a CA certificate",
+            r#"{"failure":"ca_used_as_end_entity"}"#,
+        ), // CaUsedAsEndEntity
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "CertDistrusted",
-            r#"{}"#,
-        ),
+            "a certificate's key is on the list of distrusted keys",
+            r#"{"failure":"cert_distrusted"}"#,
+        ), // CertDistrusted
         (
             "certificate_expired",
             "certificate_chain",
-            "CertExpired { time: UnixTime(2), not_after: UnixTime(1) }",
+            "a certificate in the path has expired",
             r#"{"not_after":1,"validation_time":2}"#,
-        ),
+        ), // CertExpired
         (
             "certificate_not_yet_valid",
             "certificate_chain",
-            "CertNotValidYet { time: UnixTime(1), not_before: UnixTime(2) }",
+            "a certificate in the path is not yet valid",
             r#"{"not_before":2,"validation_time":1}"#,
-        ),
-        ("certificate_revoked", "revocation", "CertRevoked", r#"{}"#),
+        ), // CertNotValidYet
+        (
+            "certificate_revoked",
+            "revocation",
+            "a certificate in the path is revoked",
+            r#"{}"#,
+        ), // CertRevoked
         (
             "invalid_eku",
             "certificate_chain",
-            "EmptyEkuExtension",
-            r#"{}"#,
-        ),
+            "a certificate's extKeyUsage lists no purpose",
+            r#"{"failure":"empty_eku_extension"}"#,
+        ), // EmptyEkuExtension
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "EndEntityUsedAsCa",
-            r#"{}"#,
-        ),
+            "an issuing certificate is not a CA certificate",
+            r#"{"failure":"end_entity_used_as_ca"}"#,
+        ), // EndEntityUsedAsCa
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "ExtensionValueInvalid",
-            r#"{}"#,
-        ),
+            "a certificate carries one of its extensions twice",
+            r#"{"failure":"repeated_extension"}"#,
+        ), // ExtensionValueInvalid
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "InvalidCertValidity",
-            r#"{}"#,
-        ),
+            "a certificate's notBefore is after its notAfter",
+            r#"{"failure":"invalid_cert_validity"}"#,
+        ), // InvalidCertValidity
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "InvalidNetworkMaskConstraint",
-            r#"{}"#,
-        ),
+            "an iPAddress name constraint has a mask that is not a prefix",
+            r#"{"failure":"invalid_network_mask_constraint"}"#,
+        ), // InvalidNetworkMaskConstraint
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "InvalidSignatureForPublicKey",
-            r#"{}"#,
-        ),
+            "a certificate's signature does not verify under its issuer's public key",
+            r#"{"failure":"invalid_signature"}"#,
+        ), // InvalidSignatureForPublicKey
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "MalformedDnsIdentifier",
-            r#"{}"#,
-        ),
+            "a dNSName in a certificate is not a valid name",
+            r#"{"failure":"malformed_dns_name"}"#,
+        ), // MalformedDnsIdentifier
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "MalformedNameConstraint",
-            r#"{}"#,
-        ),
+            "a dNSName name constraint is not a valid name",
+            r#"{"failure":"malformed_name_constraint"}"#,
+        ), // MalformedNameConstraint
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "MaximumNameConstraintComparisonsExceeded",
-            r#"{}"#,
-        ),
+            "the path search exceeded its limit of name constraint comparisons",
+            r#"{"failure":"name_constraint_comparison_limit"}"#,
+        ), // MaximumNameConstraintComparisonsExceeded
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "MaximumPathBuildCallsExceeded",
-            r#"{}"#,
-        ),
+            "the path search exceeded its limit of path-building steps",
+            r#"{"failure":"path_build_limit"}"#,
+        ), // MaximumPathBuildCallsExceeded
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "MaximumPathDepthExceeded",
-            r#"{}"#,
-        ),
+            "a path is deeper than the path search allows",
+            r#"{"failure":"path_depth_limit"}"#,
+        ), // MaximumPathDepthExceeded
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "MaximumSignatureChecksExceeded",
-            r#"{}"#,
-        ),
+            "the path search exceeded its limit of signature checks",
+            r#"{"failure":"signature_check_limit"}"#,
+        ), // MaximumSignatureChecksExceeded
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "NameConstraintViolation",
-            r#"{}"#,
-        ),
+            "a certificate's name violates a name constraint",
+            r#"{"failure":"name_constraint_violation"}"#,
+        ), // NameConstraintViolation
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "PathLenConstraintViolated",
-            r#"{}"#,
-        ),
+            "a path is longer than a certificate's pathLenConstraint allows",
+            r#"{"failure":"path_length_constraint_violated"}"#,
+        ), // PathLenConstraintViolated
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "SignatureAlgorithmMismatch",
-            r#"{}"#,
-        ),
+            "a certificate's two signature algorithms differ",
+            r#"{"failure":"signature_algorithm_mismatch"}"#,
+        ), // SignatureAlgorithmMismatch
         (
             "untrusted_root",
             "certificate_chain",
-            "UnknownIssuer",
+            "no issuer chains the signer certificate to a configured trust anchor",
             r#"{}"#,
-        ),
+        ), // UnknownIssuer
         (
             "revocation_unknown",
             "revocation",
-            "UnknownRevocationStatus",
+            "the revocation status of a certificate in the path is unknown",
             r#"{}"#,
-        ),
+        ), // UnknownRevocationStatus
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "UnsupportedCertVersion",
-            r#"{}"#,
-        ),
+            "a certificate is not version 3",
+            r#"{"failure":"unsupported_cert_version"}"#,
+        ), // UnsupportedCertVersion
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "UnsupportedCriticalExtension",
-            r#"{}"#,
-        ),
+            "a certificate has a critical extension that is not processed",
+            r#"{"failure":"unsupported_critical_extension"}"#,
+        ), // UnsupportedCriticalExtension
         (
             "invalid_eku",
             "certificate_chain",
-            "RequiredEkuNotFoundContext(RequiredEkuNotFoundContext { required: KeyPurposeId(1.3.6.1.5.5.7.3.3), present: [KeyPurposeId(1.3.6.1.5.5.7.3.1), KeyPurposeId(2.177.131075)] })",
-            r#"{}"#,
-        ),
+            "a certificate's extKeyUsage does not list the required purpose 1.3.6.1.5.5.7.3.3 (it lists 1.3.6.1.5.5.7.3.1, 2.49.32771)",
+            r#"{"present_ekus":["1.3.6.1.5.5.7.3.1","2.49.32771"],"failure":"required_eku_not_found"}"#,
+        ), // RequiredEkuNotFoundContext
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "UnsupportedSignatureAlgorithmContext(UnsupportedSignatureAlgorithmContext { signature_algorithm_id: [1, 2], supported_algorithms: [0x06092a864886f70d01010b0500, 0x06092a864886f70d01010c0500, 0x06092a864886f70d01010d0500, 0x06082a8648ce3d040302, 0x06082a8648ce3d040303] })",
-            r#"{}"#,
-        ),
+            "unsupported signature algorithm with an unreadable identifier",
+            r#"{"failure":"unsupported_signature_algorithm","signature_algorithm":{"hex":"0102"}}"#,
+        ), // UnsupportedSignatureAlgorithmContext
         (
             "certificate_chain_invalid",
             "certificate_chain",
-            "UnsupportedSignatureAlgorithmForPublicKeyContext(UnsupportedSignatureAlgorithmForPublicKeyContext { signature_algorithm_id: [1], public_key_algorithm_id: [2] })",
-            r#"{}"#,
-        ),
+            "signature algorithm with an unreadable identifier does not match the issuer's public key algorithm with an unreadable identifier",
+            r#"{"public_key_algorithm":{"hex":"02"},"failure":"signature_algorithm_key_mismatch","signature_algorithm":{"hex":"01"}}"#,
+        ), // UnsupportedSignatureAlgorithmForPublicKeyContext
         (
             "untrusted_root",
             "certificate_chain",
-            "UnknownIssuer",
+            "no issuer chains the signer certificate to a configured trust anchor",
             r#"{}"#,
-        ),
+        ), // IntermediateExtensions
     ];
     let failures = failures_and_webpki_errors();
     assert_eq!(failures.len(), expected.len());
@@ -1960,31 +2066,114 @@ fn each_report_keeps_the_text_main_gave_before_the_switch() {
     for ((error, _), row) in failures.iter().zip(expected) {
         check(error, row);
     }
-    for (structure, name) in [
-        (Structure::BitString, "BitString"),
-        (Structure::Bool, "Bool"),
-        (Structure::Certificate, "Certificate"),
-        (Structure::CertificateExtensions, "CertificateExtensions"),
+    for (structure, name, words) in [
+        (Structure::BitString, "bit_string", "a BIT STRING"),
+        (Structure::Bool, "bool", "a BOOLEAN"),
+        (Structure::Certificate, "certificate", "a certificate"),
+        (
+            Structure::CertificateExtensions,
+            "certificate_extensions",
+            "a certificate's extensions",
+        ),
         (
             Structure::CertificateTbsCertificate,
-            "CertificateTbsCertificate",
+            "tbs_certificate",
+            "a certificate's TBSCertificate",
         ),
-        (Structure::Extension, "Extension"),
-        (Structure::GeneralName, "GeneralName"),
-        (Structure::SignedData, "SignedData"),
-        (Structure::SubjectPublicKeyInfo, "SubjectPublicKeyInfo"),
-        (Structure::Time, "Time"),
+        (Structure::Extension, "extension", "an extension"),
+        (Structure::GeneralName, "general_name", "a general name"),
+        (
+            Structure::SignedData,
+            "signed_data",
+            "a certificate's signed part",
+        ),
+        (
+            Structure::SubjectPublicKeyInfo,
+            "subject_public_key_info",
+            "a SubjectPublicKeyInfo",
+        ),
+        (Structure::Time, "time", "a time"),
     ] {
         check(
             &PathError::TrailingData(structure),
             (
                 "certificate_chain_invalid",
                 "certificate_chain",
-                &alloc::format!("TrailingData({name})"),
-                "{}",
+                &alloc::format!("trailing data after {words}"),
+                &alloc::format!(r#"{{"failure":"trailing_data","structure":"{name}"}}"#),
             ),
         );
     }
+}
+
+/// A failure that reads an algorithm identifier names its OID and keeps its
+/// octets (LIB-T021): dotted in `details.signature_algorithm.oid`, with the
+/// identifier's content (the OID, then the parameters) as `hex`.
+#[test]
+fn an_algorithm_is_reported_by_its_oid_and_octets() {
+    // sha1WithRSAEncryption, with NULL parameters: the algorithm a Microsoft
+    // file signed under SHA-1 carries.
+    let sha1_rsa = vec![
+        0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05, 0x05, 0x00,
+    ];
+    let unsupported = PathError::UnsupportedSignatureAlgorithmContext(
+        error::UnsupportedSignatureAlgorithmContext {
+            signature_algorithm_id: sha1_rsa.clone(),
+            supported_algorithms: Vec::new(),
+        },
+    );
+    let report = serde_json::to_value(unsupported.report()).unwrap();
+    assert_eq!(
+        report["message"],
+        "certificate chain validation failed: unsupported signature algorithm 1.2.840.113549.1.1.5"
+    );
+    assert_eq!(
+        report["details"],
+        serde_json::json!({
+            "failure": "unsupported_signature_algorithm",
+            "signature_algorithm": {"oid": "1.2.840.113549.1.1.5", "hex": "06092a864886f70d0101050500"},
+        })
+    );
+    // An RSA signature under an issuer with an EC key.
+    let ec_key = vec![
+        0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce,
+        0x3d, 0x03, 0x01, 0x07,
+    ];
+    let mismatch = PathError::UnsupportedSignatureAlgorithmForPublicKeyContext(
+        error::UnsupportedSignatureAlgorithmForPublicKeyContext {
+            signature_algorithm_id: sha1_rsa,
+            public_key_algorithm_id: ec_key,
+        },
+    );
+    let report = serde_json::to_value(mismatch.report()).unwrap();
+    assert_eq!(
+        report["message"],
+        "certificate chain validation failed: signature algorithm 1.2.840.113549.1.1.5 does not \
+         match the issuer's public key algorithm 1.2.840.10045.2.1"
+    );
+    assert_eq!(
+        report["details"]["public_key_algorithm"],
+        serde_json::json!({
+            "oid": "1.2.840.10045.2.1",
+            "hex": "06072a8648ce3d020106082a8648ce3d030107",
+        })
+    );
+    // webpki's error for the same octets is reported alike.
+    let webpki_report = serde_json::to_value(crate::trust::webpki_error(
+        webpki::Error::UnsupportedSignatureAlgorithmContext(
+            webpki::UnsupportedSignatureAlgorithmContext {
+                signature_algorithm_id: vec![
+                    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05, 0x05, 0x00,
+                ],
+                supported_algorithms: Vec::new(),
+            },
+        ),
+    ))
+    .unwrap();
+    assert_eq!(
+        webpki_report,
+        serde_json::to_value(unsupported.report()).unwrap()
+    );
 }
 
 /// The requested usage is read in one place: `Search::usage`, set from the
@@ -2096,4 +2285,60 @@ fn usage_lines(source: &str) -> Vec<String> {
         })
         .map(String::from)
         .collect()
+}
+
+/// A signer that does not read is an untyped error with the failure in words
+/// (LIB-T021), from either builder: the caller's tag gives its code and stage,
+/// `certificate_chain_invalid` for the file's signer and `invalid_timestamp`
+/// for a timestamp's, and a typed error here would override the second.
+#[test]
+fn a_signer_that_does_not_read_is_left_to_the_callers_tag() {
+    use crate::domain::VerificationError;
+    let junk = CertificateDer::from(&[0x30u8, 0x05, 0x00][..]);
+    let mut padded = Forged::ca("signer", 7, "root", 1).der();
+    padded.push(0);
+    let padded = CertificateDer::from(padded);
+    for (der, words) in [
+        (&junk, "a certificate's signed part"),
+        (&padded, "a certificate"),
+    ] {
+        for error in [
+            Rssig::signer(der).err().unwrap(),
+            crate::trust::webpki_path::Webpki::signer(der)
+                .err()
+                .unwrap(),
+        ] {
+            assert!(error.downcast_ref::<VerificationError>().is_none());
+            assert_eq!(
+                alloc::format!("{error}"),
+                alloc::format!("invalid signer certificate: trailing data after {words}")
+            );
+        }
+    }
+}
+
+/// An algorithm identifier names an OID only when its octets are one; the OID
+/// an extKeyUsage lists is read as webpki reads it (`dotted_oid`).
+#[test]
+fn an_algorithm_identifier_without_a_well_formed_oid_names_none() {
+    // sha256WithRSAEncryption is well formed.
+    assert_eq!(
+        error::algorithm_oid(&[
+            0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b
+        ])
+        .as_deref(),
+        Some("1.2.840.113549.1.1.11")
+    );
+    // An arc left open at the end, a padded arc, an empty OID, a length past
+    // the octets, another tag.
+    for octets in [
+        &[0x06u8, 0x02, 0x2a, 0x86][..],
+        &[0x06, 0x03, 0x2a, 0x80, 0x01],
+        &[0x06, 0x00],
+        &[0x06, 0x05, 0x2a],
+        &[0x04, 0x01, 0x2a],
+    ] {
+        assert_eq!(error::algorithm_oid(octets), None, "{octets:02x?}");
+    }
+    assert_eq!(error::dotted_oid(&[0x2a, 0x86]).as_deref(), Some("1.2"));
 }

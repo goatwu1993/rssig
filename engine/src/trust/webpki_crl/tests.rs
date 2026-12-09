@@ -1,4 +1,5 @@
 use super::*;
+use crate::trust::crl_reading::Malformation;
 use ::der::{Decode, Encode};
 use alloc::format;
 use x509_cert::crl::CertificateList;
@@ -8,51 +9,101 @@ use x509_cert::crl::CertificateList;
 const BASE: &[u8] =
     include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl");
 
-/// Each webpki error is the defect, and so the reason and message, that
-/// `main` reported for it before CRL-T083: `crl_rejection_reason` and
-/// `format!("unsupported or malformed CRL: {e:?}")`.
+/// Each webpki error is the defect, and so the reason and message, that the
+/// report gives it: the reasons as `main` reported them before CRL-T083
+/// (`crl_rejection_reason`), the messages in words (LIB-T021), written out
+/// here from webpki's error alone, never from rssig's `message`.
 #[test]
-fn each_webpki_error_keeps_its_reason_and_message() {
+fn each_webpki_error_keeps_its_reason_and_says_it_in_words() {
     use webpki::Error as W;
     let cases = [
         (
             W::UnsupportedCriticalExtension,
             "unknown_critical_extension",
+            "the CRL has a critical extension that is not processed",
         ),
-        (W::UnsupportedDeltaCrl, "delta_crl"),
-        (W::UnsupportedIndirectCrl, "indirect_crl"),
+        (
+            W::UnsupportedDeltaCrl,
+            "delta_crl",
+            "the CRL is a delta CRL",
+        ),
+        (
+            W::UnsupportedIndirectCrl,
+            "indirect_crl",
+            "the CRL is an indirect CRL",
+        ),
         (
             W::UnsupportedCrlIssuingDistributionPoint,
             "issuing_distribution_point",
+            "the CRL's issuingDistributionPoint has no fullName distribution point",
         ),
-        (W::UnsupportedCrlVersion, "crl_version"),
-        (W::MalformedExtensions, "malformed_extensions"),
+        (
+            W::UnsupportedCrlVersion,
+            "crl_version",
+            "the CRL is not version 2",
+        ),
+        (
+            W::MalformedExtensions,
+            "malformed_extensions",
+            "the CRL's extensions are missing or malformed",
+        ),
         (
             W::UnsupportedRevocationReasonsPartitioning,
             "revocation_reasons_partitioning",
+            "the CRL's issuingDistributionPoint has onlySomeReasons",
         ),
-        (W::UnsupportedRevocationReason, "revocation_reason"),
-        (W::InvalidCrlNumber, "invalid_crl_number"),
-        (W::BadDer, "unsupported_or_malformed"),
-        (W::BadDerTime, "unsupported_or_malformed"),
-        (W::InvalidSerialNumber, "unsupported_or_malformed"),
-        (W::SignatureAlgorithmMismatch, "unsupported_or_malformed"),
+        (
+            W::UnsupportedRevocationReason,
+            "revocation_reason",
+            "a CRL entry's reasonCode is not one RFC 5280 defines",
+        ),
+        (
+            W::InvalidCrlNumber,
+            "invalid_crl_number",
+            "the CRL's cRLNumber is not a non-negative INTEGER of at most 20 octets",
+        ),
+        (
+            W::BadDer,
+            "unsupported_or_malformed",
+            "the CRL is not valid DER",
+        ),
+        (
+            W::BadDerTime,
+            "unsupported_or_malformed",
+            "the CRL has a time that is not valid",
+        ),
+        (
+            W::InvalidSerialNumber,
+            "unsupported_or_malformed",
+            "a CRL entry's serial number is not an INTEGER",
+        ),
+        (
+            W::SignatureAlgorithmMismatch,
+            "unsupported_or_malformed",
+            "the CRL's two signature algorithms differ",
+        ),
         (
             W::TrailingData(webpki::DerTypeId::RevokedCertEntry),
             "unsupported_or_malformed",
+            "trailing data after a revoked certificate entry",
         ),
         (
             W::TrailingData(webpki::DerTypeId::IssuingDistributionPoint),
             "unsupported_or_malformed",
+            "trailing data after an issuingDistributionPoint",
         ),
-        (W::ExtensionValueInvalid, "unsupported_or_malformed"),
+        (
+            W::ExtensionValueInvalid,
+            "unsupported_or_malformed",
+            "the CRL carries one of its extensions twice",
+        ),
     ];
-    for (error, reason) in cases {
+    for (error, reason, text) in cases {
         let defect = defect(&error);
         assert_eq!(defect.reason(), reason, "{error:?}");
         assert_eq!(
             defect.message(),
-            format!("unsupported or malformed CRL: {error:?}"),
+            format!("unsupported or malformed CRL: {text}"),
             "{error:?}"
         );
     }
@@ -68,7 +119,7 @@ fn parse_is_webpki_own() {
     assert_eq!(
         verdict(BASE),
         CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
-            "TrailingData(Time)".into()
+            Malformation::TrailingData("time")
         ))
     );
     let mut dated = crl;

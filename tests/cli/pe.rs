@@ -570,7 +570,7 @@ fn expired_without_timestamp() {
         "certificate_expired",
         "Certificate expired",
         None,
-        Some("CertExpired"),
+        Some("a certificate in the path has expired"),
     );
 }
 
@@ -605,7 +605,7 @@ fn revoked() {
         "certificate_revoked",
         "Certificate revoked",
         None,
-        Some("CertRevoked"),
+        Some("a certificate in the path is revoked"),
     );
 }
 
@@ -631,7 +631,7 @@ fn forged_crl() {
         "invalid_crl_signature",
         "Invalid CRL signature",
         None,
-        Some("InvalidCrlSignature"),
+        Some("a CRL's signature does not verify under its issuer's public key"),
     );
 }
 
@@ -644,7 +644,7 @@ fn unknown_root() {
         "untrusted_root",
         "Untrusted root certificate",
         None,
-        Some("UnknownIssuer"),
+        Some("no issuer chains the signer certificate to a configured trust anchor"),
     );
 }
 
@@ -924,7 +924,7 @@ fn bad_certificate_not_yet_valid() {
         "certificate_not_yet_valid",
         "Certificate not yet valid",
         Some("certificate_chain"),
-        Some("CertNotValidYet"),
+        Some("a certificate in the path is not yet valid"),
     );
 }
 
@@ -937,7 +937,7 @@ fn bad_certificate_expired() {
         "certificate_expired",
         "Certificate expired",
         Some("certificate_chain"),
-        Some("CertExpired"),
+        Some("a certificate in the path has expired"),
     );
 }
 
@@ -976,7 +976,7 @@ fn bad_certificate_signature() {
         "certificate_chain_invalid",
         "Invalid certificate chain",
         Some("certificate_chain"),
-        Some("InvalidSignatureForPublicKey"),
+        Some("does not verify under its issuer's public key"),
     );
 }
 
@@ -989,7 +989,7 @@ fn bad_intermediate_signature() {
         "certificate_chain_invalid",
         "Invalid certificate chain",
         Some("certificate_chain"),
-        Some("InvalidSignatureForPublicKey"),
+        Some("does not verify under its issuer's public key"),
     );
 }
 

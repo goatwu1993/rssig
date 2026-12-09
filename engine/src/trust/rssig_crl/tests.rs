@@ -1,7 +1,7 @@
 use super::*;
-use crate::trust::crl_reading::Unjudged;
+use crate::trust::crl_reading::{Malformation, Unjudged};
 use ::der::Decode;
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use x509_cert::crl::TbsCertList;
 use x509_cert::ext::Extension;
 
@@ -141,9 +141,7 @@ fn each_reading_is_reachable() {
             edited(|tbs| {
                 tbs.signature.oid = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3")
             }),
-            CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(String::from(
-                "SignatureAlgorithmMismatch",
-            ))),
+            malformed("SignatureAlgorithmMismatch"),
         ),
     ];
     for (name, crl, expected) in cases {
@@ -373,8 +371,11 @@ fn with_entry_extensions(extensions: &[&[u8]]) -> Parts {
     parts
 }
 
-fn malformed(name: &str) -> CrlReading {
-    CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(name.into()))
+/// The rejection webpki's error of this `Debug` name stands for.
+fn malformed(webpki_name: &str) -> CrlReading {
+    CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+        Malformation::from_webpki_name(webpki_name),
+    ))
 }
 
 /// Every rule of the reader, each branch reached (CRL-056, CRL-057): the
@@ -1050,15 +1051,26 @@ fn the_crl_and_its_entries_may_be_large_and_nothing_else_may() {
     );
 }
 
-/// Each name a rejection carries is webpki's `Debug` name: the shared
-/// reader's for a DER failure, the reader's own otherwise.
+/// Each fault is reported as the webpki error it stands for, by the fault
+/// and structure the report names (LIB-T021): the shared reader's for a DER
+/// failure, the reader's own otherwise.
 #[test]
 fn each_fault_is_named_as_webpki_names_it() {
-    assert_eq!(BAD_DER.name(), "BadDer");
-    assert_eq!(Fault::from(PathError::BadDerTime).name(), "BadDerTime");
+    assert_eq!(BAD_DER.malformation(), Malformation::BadDer);
     assert_eq!(
-        Fault::TrailingData(Structure::RevokedCertEntry).name(),
-        "TrailingData(RevokedCertEntry)"
+        Fault::from(PathError::BadDerTime).malformation(),
+        Malformation::BadDerTime
     );
-    assert_eq!(Fault::InvalidSerialNumber.name(), "InvalidSerialNumber");
+    assert_eq!(
+        Fault::TrailingData(Structure::RevokedCertEntry).malformation(),
+        Malformation::TrailingData("revoked_certificate_entry")
+    );
+    assert_eq!(
+        Fault::InvalidSerialNumber.malformation(),
+        Malformation::InvalidSerialNumber
+    );
+    assert_eq!(
+        Fault::ExtensionValueInvalid.malformation(),
+        Malformation::RepeatedExtension
+    );
 }

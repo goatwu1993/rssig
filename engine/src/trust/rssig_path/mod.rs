@@ -39,6 +39,10 @@ use cert::{Anchor, Cert, Reading, Remembered};
 use core::time::Duration;
 pub(crate) use error::PathError;
 use error::{RequiredEkuNotFoundContext, Structure};
+/// The OID and algorithm reading `webpki_error` (test-only) shares, as the
+/// octets are the same on both sides (LIB-T021).
+#[cfg(any(test, feature = "path-differential"))]
+pub(crate) use error::{algorithm_oid, purpose_text};
 use reader::{
     GENERALIZED_TIME, OID, Reader, SEQUENCE, UTC_TIME, nested, optional_boolean, read_all,
     read_all_optional, small_unsigned, whole_octets,
@@ -94,15 +98,16 @@ impl PathBuilder for Rssig {
     const SEARCH_WORK: usize = MAX_PATH_BUILD_CALLS;
 
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
-        Cert::read(der.as_ref()).map_err(|e| anyhow::anyhow!("invalid signer certificate: {e:?}"))
+        Cert::read(der.as_ref()).map_err(|e| e.signer_error())
     }
 
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {
         roots
             .iter()
             .map(|root| {
-                Anchor::read(root.as_ref())
-                    .map_err(|e| anyhow::anyhow!("unsupported configured trust anchor: {e:?}"))
+                Anchor::read(root.as_ref()).map_err(|e| {
+                    anyhow::anyhow!("unsupported configured trust anchor: {}", e.text())
+                })
             })
             .collect()
     }
@@ -132,8 +137,7 @@ impl PathBuilder for Prediction {
     const SEARCH_WORK: usize = MAX_PATH_BUILD_CALLS;
 
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
-        Cert::read_as(der.as_ref(), Reading::Webpki)
-            .map_err(|e| anyhow::anyhow!("invalid signer certificate: {e:?}"))
+        Cert::read_as(der.as_ref(), Reading::Webpki).map_err(|e| e.signer_error())
     }
 
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {

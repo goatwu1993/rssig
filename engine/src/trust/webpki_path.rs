@@ -15,58 +15,379 @@ use super::path::{
 };
 use crate::crypto::BudgetedAlgorithm;
 use crate::domain::{ErrorCode, Stage, VerificationError};
-use alloc::{boxed::Box, format, vec::Vec};
+use alloc::{
+    boxed::Box,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use anyhow::Result;
 use core::time::Duration;
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, TrustAnchor, UnixTime};
 use serde_json::{Value, json};
 
-/// The report webpki's error gets: the report every rssig path failure
-/// matches (`rssig_path/error.rs`, PATH-026), that this builder gives, and
-/// that each `RevocationFailure` matches (`error.rs`, CRL-T093).
+/// The report webpki's error gets: the report every rssig path failure must
+/// match (`rssig_path/error.rs`, PATH-026), that this builder gives, and that
+/// each `RevocationFailure` matches (`error.rs`, CRL-T093).
+///
+/// The code, stage and details are those `main` reported before the
+/// switch from webpki (PATH-T029); the message and `details.failure` are
+/// written here from webpki's error alone (LIB-T021), apart from
+/// `rssig_path/error.rs`, so the path differential's comparison of reports
+/// is a comparison of two writings of the same failure. Two parts of webpki's
+/// error are read back: an OID's arcs, which webpki's `OidDecoder` shifts by
+/// eight bits per octet ([`true_oid`] undoes it), and the algorithm
+/// identifier octets, which are the same octets in both.
 pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
     use webpki::Error as W;
-    let (code, stage, details) = match &error {
+    let failure = |name: &str| json!({ "failure": name });
+    let (code, stage, text, details) = match &error {
+        W::BadDer => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate is not valid DER".to_string(),
+            failure("bad_der"),
+        ),
+        W::BadDerTime => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate has a time that is not valid".to_string(),
+            failure("bad_der_time"),
+        ),
+        W::CaUsedAsEndEntity => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "the signer certificate is a CA certificate".to_string(),
+            failure("ca_used_as_end_entity"),
+        ),
+        W::CertDistrusted => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate's key is on the list of distrusted keys".to_string(),
+            failure("cert_distrusted"),
+        ),
         W::CertExpired { time, not_after } => (
             ErrorCode::CertificateExpired,
             Stage::CertificateChain,
+            "a certificate in the path has expired".to_string(),
             json!({"validation_time":time.as_secs(),"not_after":not_after.as_secs()}),
         ),
         W::CertNotValidYet { time, not_before } => (
             ErrorCode::CertificateNotYetValid,
             Stage::CertificateChain,
+            "a certificate in the path is not yet valid".to_string(),
             json!({"validation_time":time.as_secs(),"not_before":not_before.as_secs()}),
         ),
-        W::UnknownIssuer => (ErrorCode::UntrustedRoot, Stage::CertificateChain, json!({})),
-        W::CertRevoked => (ErrorCode::CertificateRevoked, Stage::Revocation, json!({})),
+        W::UnknownIssuer => (
+            ErrorCode::UntrustedRoot,
+            Stage::CertificateChain,
+            "no issuer chains the signer certificate to a configured trust anchor".to_string(),
+            json!({}),
+        ),
+        W::CertRevoked => (
+            ErrorCode::CertificateRevoked,
+            Stage::Revocation,
+            "a certificate in the path is revoked".to_string(),
+            json!({}),
+        ),
         W::CrlExpired { time, next_update } => (
             ErrorCode::CrlExpired,
             Stage::Revocation,
+            "a CRL has expired".to_string(),
             json!({"validation_time":time.as_secs(),"next_update":next_update.as_secs()}),
         ),
-        W::InvalidCrlSignatureForPublicKey => {
-            (ErrorCode::InvalidCrlSignature, Stage::Revocation, json!({}))
-        }
-        W::UnknownRevocationStatus => (ErrorCode::RevocationUnknown, Stage::Revocation, json!({})),
-        W::RequiredEkuNotFoundContext(_) | W::EmptyEkuExtension => {
-            (ErrorCode::InvalidEku, Stage::CertificateChain, json!({}))
-        }
-        W::IssuerNotCrlSigner => (ErrorCode::InvalidKeyUsage, Stage::Revocation, json!({})),
-        _ => (
-            ErrorCode::CertificateChainInvalid,
-            Stage::CertificateChain,
+        W::InvalidCrlSignatureForPublicKey => (
+            ErrorCode::InvalidCrlSignature,
+            Stage::Revocation,
+            "a CRL's signature does not verify under its issuer's public key".to_string(),
             json!({}),
         ),
+        W::UnknownRevocationStatus => (
+            ErrorCode::RevocationUnknown,
+            Stage::Revocation,
+            "the revocation status of a certificate in the path is unknown".to_string(),
+            json!({}),
+        ),
+        W::IssuerNotCrlSigner => (
+            ErrorCode::InvalidKeyUsage,
+            Stage::Revocation,
+            "a CRL's issuer does not have the cRLSign key usage".to_string(),
+            json!({}),
+        ),
+        W::EmptyEkuExtension => (
+            ErrorCode::InvalidEku,
+            Stage::CertificateChain,
+            "a certificate's extKeyUsage lists no purpose".to_string(),
+            failure("empty_eku_extension"),
+        ),
+        W::RequiredEkuNotFoundContext(context) => {
+            let present: Vec<String> = context.present.iter().map(|arcs| true_oid(arcs)).collect();
+            let required = super::rssig_path::purpose_text(&true_oid(
+                &context.required.oid_values().collect::<Vec<_>>(),
+            ));
+            let listed = if present.is_empty() {
+                "nothing".to_string()
+            } else {
+                present
+                    .iter()
+                    .map(|oid| super::rssig_path::purpose_text(oid))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            (
+                ErrorCode::InvalidEku,
+                Stage::CertificateChain,
+                format!(
+                    "a certificate's extKeyUsage does not list the required purpose {required} (it lists {listed})"
+                ),
+                json!({"failure": "required_eku_not_found", "present_ekus": present}),
+            )
+        }
+        W::EndEntityUsedAsCa => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "an issuing certificate is not a CA certificate".to_string(),
+            failure("end_entity_used_as_ca"),
+        ),
+        W::ExtensionValueInvalid => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate carries one of its extensions twice".to_string(),
+            failure("repeated_extension"),
+        ),
+        W::InvalidCertValidity => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate's notBefore is after its notAfter".to_string(),
+            failure("invalid_cert_validity"),
+        ),
+        W::InvalidNetworkMaskConstraint => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "an iPAddress name constraint has a mask that is not a prefix".to_string(),
+            failure("invalid_network_mask_constraint"),
+        ),
+        W::InvalidSignatureForPublicKey => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate's signature does not verify under its issuer's public key".to_string(),
+            failure("invalid_signature"),
+        ),
+        W::MalformedDnsIdentifier => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a dNSName in a certificate is not a valid name".to_string(),
+            failure("malformed_dns_name"),
+        ),
+        W::MalformedNameConstraint => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a dNSName name constraint is not a valid name".to_string(),
+            failure("malformed_name_constraint"),
+        ),
+        W::MaximumNameConstraintComparisonsExceeded => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "the path search exceeded its limit of name constraint comparisons".to_string(),
+            failure("name_constraint_comparison_limit"),
+        ),
+        W::MaximumPathBuildCallsExceeded => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "the path search exceeded its limit of path-building steps".to_string(),
+            failure("path_build_limit"),
+        ),
+        W::MaximumPathDepthExceeded => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a path is deeper than the path search allows".to_string(),
+            failure("path_depth_limit"),
+        ),
+        W::MaximumSignatureChecksExceeded => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "the path search exceeded its limit of signature checks".to_string(),
+            failure("signature_check_limit"),
+        ),
+        W::NameConstraintViolation => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate's name violates a name constraint".to_string(),
+            failure("name_constraint_violation"),
+        ),
+        W::PathLenConstraintViolated => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a path is longer than a certificate's pathLenConstraint allows".to_string(),
+            failure("path_length_constraint_violated"),
+        ),
+        W::SignatureAlgorithmMismatch => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate's two signature algorithms differ".to_string(),
+            failure("signature_algorithm_mismatch"),
+        ),
+        W::TrailingData(structure) => {
+            let (name, what) = match structure {
+                webpki::DerTypeId::BitString => ("bit_string", "a BIT STRING"),
+                webpki::DerTypeId::Bool => ("bool", "a BOOLEAN"),
+                webpki::DerTypeId::Certificate => ("certificate", "a certificate"),
+                webpki::DerTypeId::CertificateExtensions => {
+                    ("certificate_extensions", "a certificate's extensions")
+                }
+                webpki::DerTypeId::CertificateTbsCertificate => {
+                    ("tbs_certificate", "a certificate's TBSCertificate")
+                }
+                webpki::DerTypeId::Extension => ("extension", "an extension"),
+                webpki::DerTypeId::GeneralName => ("general_name", "a general name"),
+                webpki::DerTypeId::SignedData => ("signed_data", "a certificate's signed part"),
+                webpki::DerTypeId::SubjectPublicKeyInfo => {
+                    ("subject_public_key_info", "a SubjectPublicKeyInfo")
+                }
+                webpki::DerTypeId::Time => ("time", "a time"),
+                other => unmapped(other),
+            };
+            (
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                format!("trailing data after {what}"),
+                json!({"failure": "trailing_data", "structure": name}),
+            )
+        }
+        W::UnsupportedCertVersion => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate is not version 3".to_string(),
+            failure("unsupported_cert_version"),
+        ),
+        W::UnsupportedCriticalExtension => (
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            "a certificate has a critical extension that is not processed".to_string(),
+            failure("unsupported_critical_extension"),
+        ),
+        W::UnsupportedSignatureAlgorithmContext(context) => {
+            let algorithm = algorithm(&context.signature_algorithm_id);
+            (
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                format!(
+                    "unsupported signature algorithm {}",
+                    algorithm
+                        .0
+                        .as_deref()
+                        .unwrap_or("with an unreadable identifier")
+                ),
+                json!({"failure": "unsupported_signature_algorithm", "signature_algorithm": algorithm.1}),
+            )
+        }
+        W::UnsupportedSignatureAlgorithmForPublicKeyContext(context) => {
+            let signature = algorithm(&context.signature_algorithm_id);
+            let key = algorithm(&context.public_key_algorithm_id);
+            (
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                format!(
+                    "signature algorithm {} does not match the issuer's public key algorithm {}",
+                    signature
+                        .0
+                        .as_deref()
+                        .unwrap_or("with an unreadable identifier"),
+                    key.0.as_deref().unwrap_or("with an unreadable identifier"),
+                ),
+                json!({
+                    "failure": "signature_algorithm_key_mismatch",
+                    "signature_algorithm": signature.1,
+                    "public_key_algorithm": key.1,
+                }),
+            )
+        }
+        other => unmapped(other),
     };
     let mut result = VerificationError::new(
         code,
         stage,
-        format!("certificate chain validation failed: {error:?}"),
+        format!("certificate chain validation failed: {text}"),
     );
     if let Value::Object(map) = details {
         result.details.extend(map);
     }
     result
+}
+
+/// webpki's error in words, as `webpki_error` writes it without the prefix: a
+/// signer or an anchor that does not read.
+fn webpki_text(error: webpki::Error) -> String {
+    let message = webpki_error(error).message;
+    match message.strip_prefix("certificate chain validation failed: ") {
+        Some(text) => text.to_string(),
+        None => message,
+    }
+}
+
+/// A signer webpki does not read, as rssig's builder reports one
+/// (`PathError::signer_error`): untyped, with `webpki_error`'s words.
+fn webpki_signer_error(error: webpki::Error) -> anyhow::Error {
+    anyhow::anyhow!("invalid signer certificate: {}", webpki_text(error))
+}
+
+/// A webpki error no rssig failure stands for: the differential panics with
+/// its name (a test-only report is no place for a guess).
+fn unmapped(error: impl core::fmt::Debug) -> ! {
+    panic!("webpki reported {error:?}, which no rssig path failure stands for")
+}
+
+/// The OID webpki's `OidDecoder` read, with its arcs as it decodes them (each
+/// continuation octet shifts an arc eight bits, not seven; the first
+/// sub-identifier splits into two arcs), as the dotted OID of the octets it
+/// read, or an empty string when it read no arc. webpki's `usize` holds no
+/// more than eight octets' arcs, so a longer arc is its low 56 bits, which
+/// `rssig_path::error::purpose_oid` reads alike
+/// (`an_arc_past_eight_octets_reads_as_webpki_holds_it`).
+pub(super) fn true_oid(webpki_arcs: &[usize]) -> String {
+    // webpki's arc, as 7-bit groups in base 256, is the true value in base 128.
+    let unshift = |arc: usize| -> u128 {
+        let mut value = 0u128;
+        let mut place = 0;
+        let mut rest = arc;
+        while rest > 0 {
+            value |= u128::from((rest & 0xff) as u8 & 0x7f) << place;
+            rest >>= 8;
+            place += 7;
+        }
+        value
+    };
+    let [first, second, rest @ ..] = webpki_arcs else {
+        return String::new();
+    };
+    // webpki split the first sub-identifier into two arcs; join them, undo
+    // the shift, and split again.
+    let joined = if *first < 2 {
+        first * 40 + second
+    } else {
+        80 + second
+    };
+    let joined = unshift(joined);
+    let first = (joined / 40).min(2);
+    let mut arcs = vec![first, joined - first * 40];
+    arcs.extend(rest.iter().map(|arc| unshift(*arc)));
+    arcs.iter()
+        .map(u128::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// An algorithm identifier's octets as webpki's error carries them: the OID
+/// the octets open with, when they open with one, and the report's value.
+fn algorithm(octets: &[u8]) -> (Option<String>, Value) {
+    let oid = super::rssig_path::algorithm_oid(octets);
+    let hex: String = octets.iter().map(|octet| format!("{octet:02x}")).collect();
+    let value = match &oid {
+        Some(oid) => json!({"oid": oid, "hex": hex}),
+        None => json!({"hex": hex}),
+    };
+    (oid, value)
 }
 
 /// rustls-webpki, as pinned in the workspace `Cargo.toml`.
@@ -81,16 +402,16 @@ impl PathBuilder for Webpki {
     const SEARCH_WORK: usize = 200_000;
 
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
-        webpki::EndEntityCert::try_from(der)
-            .map_err(|e| anyhow::anyhow!("invalid signer certificate: {e:?}"))
+        webpki::EndEntityCert::try_from(der).map_err(webpki_signer_error)
     }
 
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {
         roots
             .iter()
             .map(|c| {
-                webpki::anchor_from_trusted_cert(c)
-                    .map_err(|e| anyhow::anyhow!("unsupported configured trust anchor: {e:?}"))
+                webpki::anchor_from_trusted_cert(c).map_err(|e| {
+                    anyhow::anyhow!("unsupported configured trust anchor: {}", webpki_text(e))
+                })
             })
             .collect()
     }
@@ -506,7 +827,7 @@ mod tests {
         assert_eq!(sentinel.stage, crate::domain::Stage::CertificateChain);
         assert_eq!(
             own.report.message,
-            "certificate chain validation failed: NameConstraintViolation"
+            "certificate chain validation failed: a certificate's name violates a name constraint"
         );
     }
 }

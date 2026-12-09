@@ -484,25 +484,42 @@ fn a_rejection_is_named_by_its_code_and_reason() {
             message,
         )
     };
-    // The builder's error, when the builder reports it.
+    // The builder's failure, when the builder reports it (LIB-T021): by
+    // `details.failure`, never by the words of the message.
     assert_eq!(
-        error_key(&chain(
-            "certificate chain validation failed: NameConstraintViolation"
-        )),
-        "certificate_chain_invalid:NameConstraintViolation"
-    );
-    assert_eq!(
-        error_key(&chain(
-            "certificate chain validation failed: CertExpired { time: 1, not_after: 0 }"
-        )),
-        "certificate_chain_invalid:CertExpired"
+        error_key(
+            &chain("certificate chain validation failed: a certificate's name violates a name constraint")
+                .detail("failure", "name_constraint_violation")
+        ),
+        "certificate_chain_invalid:name_constraint_violation"
     );
     // `details.reason` wins.
     assert_eq!(
         error_key(
-            &chain("certificate chain validation failed: BadDer").detail("reason", "some_reason")
+            &chain("certificate chain validation failed: a certificate is not valid DER")
+                .detail("failure", "bad_der")
+                .detail("reason", "some_reason")
         ),
         "certificate_chain_invalid:some_reason"
+    );
+    // A failure is named only under `certificate_chain_invalid`; its message
+    // names nothing.
+    assert_eq!(
+        error_key(&chain(
+            "certificate chain validation failed: a certificate is not valid DER"
+        )),
+        "certificate_chain_invalid"
+    );
+    assert_eq!(
+        error_key(
+            &VerificationError::new(
+                ErrorCode::InvalidEku,
+                Stage::CertificateChain,
+                "certificate chain validation failed: a certificate's extKeyUsage lists no purpose",
+            )
+            .detail("failure", "empty_eku_extension")
+        ),
+        "invalid_eku"
     );
     // `invalid_key_usage` is three rules, told apart by the stage.
     for (stage, key) in [
@@ -516,23 +533,31 @@ fn a_rejection_is_named_by_its_code_and_reason() {
         let error = VerificationError::new(ErrorCode::InvalidKeyUsage, stage, "lacks a usage");
         assert_eq!(error_key(&error), key);
     }
-    // A signer neither builder reads.
-    assert_eq!(
-        error_key(&chain(
-            "invalid signer certificate: TrailingData(CertificateExtensions)"
-        )),
-        "certificate_chain_invalid:TrailingData"
-    );
-    // Any other message, or another code, is the code alone.
-    assert_eq!(
-        error_key(&chain("the chain is invalid: BadDer")),
-        "certificate_chain_invalid"
-    );
+    // A signer neither builder reads is untyped: its words say which.
+    for (words, key) in [
+        (
+            "trailing data after a certificate's extensions",
+            "certificate_chain_invalid:trailing_data",
+        ),
+        (
+            "a certificate is not valid DER",
+            "certificate_chain_invalid:bad_der",
+        ),
+        (
+            "a certificate has a time that is not valid",
+            "certificate_chain_invalid",
+        ),
+    ] {
+        assert_eq!(
+            error_key(&chain(&format!("invalid signer certificate: {words}"))),
+            key
+        );
+    }
     assert_eq!(
         error_key(&VerificationError::new(
             ErrorCode::UntrustedRoot,
             Stage::CertificateChain,
-            "certificate chain validation failed: UnknownIssuer",
+            "certificate chain validation failed: no issuer chains the signer certificate to a configured trust anchor",
         )),
         "untrusted_root"
     );
@@ -567,9 +592,11 @@ fn a_rejection_knows_whether_it_followed_a_search() {
         )
     };
     assert!(!before(&chain(
-        "certificate chain validation failed: UnknownIssuer"
+        "certificate chain validation failed: no issuer chains the signer certificate to a configured trust anchor"
     )));
-    assert!(before(&chain("invalid signer certificate: BadDer")));
+    assert!(before(&chain(
+        "invalid signer certificate: a certificate is not valid DER"
+    )));
     assert!(before(&VerificationError::new(
         ErrorCode::InvalidKeyUsage,
         Stage::Certificate,
@@ -795,26 +822,28 @@ fn the_differential_panics_with_the_message_the_harness_looks_for() {
     assert!(source.contains(&format!("const DIFFERENCE: &str = \"{DIFFERENCE}: ")));
 }
 
-/// `error_key` reads a builder's error from the message the engine writes,
-/// since the error carries it in no field: the prefixes here are the ones
-/// there.
+/// `error_key` reads a builder's failure from `details.failure`, which both
+/// builders' reports write, and a signer neither reads, which has none, from
+/// its words: the strings here are the ones there.
 #[test]
-fn the_builders_error_is_read_from_the_messages_the_engine_writes() {
-    let [search, signer] = BUILDER_MESSAGES;
-    let source = read("engine/src/trust/webpki_path.rs");
-    assert!(source.contains(&format!("format!(\"{search}{{error:?}}\")")));
-    // The builder production uses (PATH-T029) writes its own.
+fn the_builders_failure_is_read_from_the_details_the_engine_writes() {
     let source = read("engine/src/trust/rssig_path/error.rs");
-    assert!(source.contains(&format!("format!(\"{search}{{self:?}}\")")));
+    assert!(source.contains("\"failure\": self.failure()"));
+    let source = read("engine/src/trust/webpki_path.rs");
+    assert!(source.contains("json!({ \"failure\": name })"));
+    // A signer neither builder reads has the same words from both.
     for file in [
         "engine/src/trust/webpki_path.rs",
-        "engine/src/trust/rssig_path/mod.rs",
+        "engine/src/trust/rssig_path/error.rs",
     ] {
         assert!(
-            read(file).contains(&format!("anyhow::anyhow!(\"{signer}{{e:?}}\")")),
+            read(file).contains(&format!("anyhow::anyhow!(\"{SIGNER_MESSAGE}{{}}\"")),
             "{file}"
         );
     }
+    let source = read("engine/src/trust/rssig_path/error.rs");
+    assert!(source.contains("\"a certificate is not valid DER\""));
+    assert!(source.contains("\"trailing data after {}\""));
 }
 
 /// The proof that a run ran with the path differential: a search that was
@@ -955,8 +984,8 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
     );
     // Unless neither builder reads that signer.
     let unread = Verdict::Reject {
-        key: "certificate_chain_invalid:BadDer".into(),
-        message: "invalid signer certificate: BadDer".into(),
+        key: "certificate_chain_invalid".into(),
+        message: "invalid signer certificate: a certificate is not valid DER".into(),
         before_search: true,
     };
     layers[2].0 = &unread;
@@ -984,7 +1013,7 @@ fn the_triaged_list_parses_classes_verdicts_and_references() {
     let triage = parse_triaged(
         "# a comment\n\
          4.8.4 fail-open accepted PATH-006,PATH-T039 # why\n\n\
-         4.1.4 fail-closed certificate_chain_invalid:UnsupportedSignatureAlgorithmContext ALG-T002\n\
+         4.1.4 fail-closed certificate_chain_invalid:unsupported_signature_algorithm ALG-T002\n\
          4.4.20 other-reason revocation_unknown CRL-042\n\
          4.1.5 fail-closed untrusted_root P7S-T001,P7S-001\n",
     )

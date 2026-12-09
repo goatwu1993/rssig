@@ -35,6 +35,29 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- Error messages of the certificate path and CRL checks are written in words,
+  not as Rust `Debug` text (LIB-T021). Codes and stages do not change.
+  `certificate chain validation failed: UnsupportedSignatureAlgorithmContext(...)`
+  becomes `certificate chain validation failed: unsupported signature
+  algorithm 1.2.840.113549.1.1.5`; `CertExpired { time: UnixTime(..), .. }`
+  becomes `a certificate in the path has expired` (`details.validation_time`
+  and `details.not_after` are as before); `UnknownIssuer` becomes `no issuer
+  chains the signer certificate to a configured trust anchor`;
+  `unsupported or malformed CRL: UnsupportedDeltaCrl` becomes `unsupported or
+  malformed CRL: the CRL is a delta CRL`. New details name the failure for
+  each `certificate_chain_invalid` and `invalid_eku` path failure:
+  `details.failure` in snake case (`bad_der`, `end_entity_used_as_ca`,
+  `unsupported_signature_algorithm`, `required_eku_not_found`, ...), with
+  `details.structure` for `trailing_data`, `details.present_ekus` (dotted
+  OIDs) for `required_eku_not_found`, and `details.signature_algorithm` and
+  `details.public_key_algorithm` (`{oid, hex}`) for an unsupported or
+  mismatched algorithm; an `unsupported_or_malformed` CRL has
+  `details.failure` and `details.structure` too. An OID in a message is its
+  value, where webpki's `Debug` text printed an arc of two octets or more
+  shifted (`2.177.131075`). A signer or root the builder cannot read says why
+  in words (`invalid signer certificate: a certificate is not valid DER`),
+  with the code and stage its caller gives it, as before.
+  What is accepted or rejected is unchanged (PATH-026, CRL-057).
 - An RDP `invalid_eku` error leaves out `details.certificate` when the signer
   certificate cannot be reported (one that does not re-encode) instead of
   writing `null` (RDP-T006). What is accepted or rejected is unchanged.

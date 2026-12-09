@@ -44,7 +44,7 @@
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the one predicted difference
 //! (CRL-T094) panics (`crl_differential.rs`).
-use super::crl_reading::{CrlDefect, CrlReading, Unjudged};
+use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::read_time;
 use super::rssig_path::reader::{
@@ -52,7 +52,7 @@ use super::rssig_path::reader::{
     optional_boolean, read_all, small_unsigned, whole_octets,
 };
 use ::der::Encode;
-use alloc::{format, string::String};
+
 use x509_cert::crl::CertificateList;
 
 /// The reader's verdict on the CRL `crl`, decoded from `bytes`.
@@ -216,6 +216,20 @@ enum Structure {
     RevokedCertificateExtension,
 }
 
+impl Structure {
+    /// The structure's name in `details.structure`, snake case.
+    fn name(self) -> &'static str {
+        match self {
+            Self::CertRevocationList => "crl",
+            Self::CertRevocationListExtension => "crl_extension",
+            Self::IssuingDistributionPoint => "issuing_distribution_point",
+            Self::RevocationReason => "reason_code",
+            Self::RevokedCertEntry => "revoked_certificate_entry",
+            Self::RevokedCertificateExtension => "entry_extension",
+        }
+    }
+}
+
 impl From<PathError> for Fault {
     fn from(error: PathError) -> Self {
         Self::Der(error)
@@ -226,12 +240,22 @@ impl From<PathError> for Fault {
 const BAD_DER: Fault = Fault::Der(PathError::BadDer);
 
 impl Fault {
-    /// The name the report gives the rejection, as webpki's error prints
-    /// with `Debug`.
-    fn name(&self) -> String {
+    /// How the report names a fault no [`CrlDefect`] names alone. The shared
+    /// reader gives `Fault::Der` only a bad tag, length or value, a bad time
+    /// or trailing data after a DER structure; any other is a bad value.
+    fn malformation(&self) -> Malformation {
         match self {
-            Self::Der(error) => format!("{error:?}"),
-            other => format!("{other:?}"),
+            Self::Der(PathError::BadDerTime) => Malformation::BadDerTime,
+            Self::Der(PathError::TrailingData(structure)) => {
+                Malformation::TrailingData(structure.name())
+            }
+            Self::Der(_) => Malformation::BadDer,
+            Self::ExtensionValueInvalid => Malformation::RepeatedExtension,
+            Self::InvalidSerialNumber => Malformation::InvalidSerialNumber,
+            Self::SignatureAlgorithmMismatch => Malformation::SignatureAlgorithmMismatch,
+            Self::TrailingData(structure) => Malformation::TrailingData(structure.name()),
+            // The faults a defect names alone.
+            _ => Malformation::BadDer,
         }
     }
 
@@ -249,7 +273,7 @@ impl Fault {
             }
             Self::UnsupportedRevocationReason => CrlDefect::RevocationReason,
             Self::InvalidCrlNumber => CrlDefect::InvalidCrlNumber,
-            other => CrlDefect::UnsupportedOrMalformed(other.name()),
+            other => CrlDefect::UnsupportedOrMalformed(other.malformation()),
         }
     }
 }
