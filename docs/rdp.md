@@ -44,7 +44,7 @@ safe or enforce Windows RDP client policy.
 Signatures retain the existing certificate names/RDNs, EKUs, key usage, validity,
 selected trust chain, timestamp signer, and CRL domain reports. RDP signatures
 omit `image_digest`, `package_digest`, `script_digest`, and `extended_digest`;
-`page_hashes` is null. Other formats omit `rdp` entirely. Integrity-only and
+`page_hashes` is left out. Other formats omit `rdp` entirely. Integrity-only and
 revocation-disabled modes remain explicit in the existing JSON fields.
 
 ## Parsing and canonical content

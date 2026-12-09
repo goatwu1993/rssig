@@ -82,13 +82,13 @@ fn table(document: &str, heading: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Whether `value` is what `cell` says: `absent` (absent or `null`, reading
-/// convention 2), `present` (neither), or a backticked JSON value.
+/// Whether `value` is what `cell` says: `absent` (the member is left out,
+/// never written as `null`: LIB-T012, LIB-T013), `present` (written and not
+/// `null`), or a backticked JSON value.
 fn matches(cell: &str, value: Option<&Value>) -> bool {
-    let value = value.filter(|v| !v.is_null());
     match cell {
         "absent" => value.is_none(),
-        "present" => value.is_some(),
+        "present" => value.is_some_and(|v| !v.is_null()),
         _ => {
             let literal = cell
                 .strip_prefix('`')
@@ -146,10 +146,7 @@ fn the_documented_verification_states_match_the_output() {
         assert!(signatures.len() > 1, "{SIGNATURES} has a nested signature");
         let timestamped = signatures
             .iter()
-            .filter(|s| {
-                s.get("timestamp_verification")
-                    .is_some_and(|t| !t.is_null())
-            })
+            .filter(|s| s.get("timestamp_verification").is_some())
             .count();
         assert!(timestamped > 0, "{SIGNATURES} has a timestamp");
         for row in &rows[1..] {
@@ -161,9 +158,7 @@ fn the_documented_verification_states_match_the_output() {
                 let here = format!("{SIGNATURES} signature {at} {member}");
                 check(state, &here, &row[column + 1], signature.pointer(member));
                 // A signature without a timestamp has none to check.
-                let timestamp = signature
-                    .get("timestamp_verification")
-                    .filter(|t| !t.is_null());
+                let timestamp = signature.get("timestamp_verification");
                 if let (true, Some(timestamp)) = (member.starts_with("/trust"), timestamp) {
                     let here = format!("{SIGNATURES} signature {at} timestamp {member}");
                     check(state, &here, &row[column + 1], timestamp.pointer(member));
@@ -174,12 +169,13 @@ fn the_documented_verification_states_match_the_output() {
     assert_eq!(problems, Vec::<String>::new());
 }
 
-/// A cell matches only its own value, and `absent` takes `null` too.
+/// A cell matches only its own value, and `absent` is a missing member: a
+/// `null` is neither absent nor present (LIB-T013).
 #[test]
 fn a_state_cell_matches_only_its_value() {
     let null = Value::Null;
     let yes = Value::Bool(true);
-    assert!(matches("absent", None) && matches("absent", Some(&null)));
+    assert!(matches("absent", None) && !matches("absent", Some(&null)));
     assert!(!matches("absent", Some(&yes)) && !matches("present", Some(&null)));
     assert!(matches("present", Some(&yes)) && matches("`true`", Some(&yes)));
     assert!(!matches("`false`", Some(&yes)) && !matches("`true`", None));

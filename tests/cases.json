@@ -6268,6 +6268,116 @@
       }
     },
     {
+      "id": "cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false,
+                  "timestamp": 1800000000,
+                  "timestamp_verification": {
+                    "kind": "rfc3161"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/trust",
+          "/results/0/signatures/0/timestamp_verification/trust",
+          "/results/0/signatures/0/page_hashes"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-untimestamped-signature-without-revocation-method",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked",
+                      "crls": []
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification",
+          "/results/0/signatures/0/page_hashes",
+          "/results/0/signatures/0/trust/revocation/method"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-timestamp-in-future-without-a-fraction",
+      "input": "bad-future-timestamp.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "timestamp_in_future",
+                "stage": "timestamp",
+                "details": {
+                  "signing_time": 1800050000,
+                  "validation_time": 1800000000
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/fractional_seconds"
+        ]
+      }
+    },
+    {
       "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
       "input": "msi-unsigned.msi",
       "command": [
@@ -37197,8 +37307,6 @@
               "ok": true,
               "signatures": [
                 {
-                  "timestamp": null,
-                  "timestamp_verification": null,
                   "trust": {
                     "validation_time": 1800000000,
                     "lifetime_signing": true
@@ -37207,7 +37315,11 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification"
+        ]
       }
     },
     {
@@ -37980,7 +38092,6 @@
               "ok": true,
               "signatures": [
                 {
-                  "timestamp": null,
                   "trust": {
                     "validation_time": 1799999900,
                     "lifetime_signing": false
@@ -37989,7 +38100,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp"
+        ]
       }
     },
     {
@@ -38014,7 +38128,6 @@
               "ok": true,
               "signatures": [
                 {
-                  "timestamp": null,
                   "trust": {
                     "validation_time": 1800000100,
                     "lifetime_signing": false
@@ -38023,7 +38136,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp"
+        ]
       }
     },
     {
@@ -38495,7 +38611,6 @@
               "signatures": [
                 {
                   "nested_depth": 0,
-                  "timestamp": null,
                   "trust": {
                     "validation_time": 1800000000,
                     "lifetime_signing": false
@@ -38512,7 +38627,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp"
+        ]
       }
     },
     {
@@ -44749,7 +44867,6 @@
               "ok": true,
               "signatures": [
                 {
-                  "timestamp": null,
                   "trust": {
                     "validation_time": 1799999900,
                     "revocation": {
@@ -44761,7 +44878,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp"
+        ]
       }
     },
     {
@@ -44786,7 +44906,6 @@
               "ok": true,
               "signatures": [
                 {
-                  "timestamp": null,
                   "trust": {
                     "validation_time": 1800000999,
                     "revocation": {
@@ -44798,7 +44917,10 @@
               ]
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp"
+        ]
       }
     },
     {

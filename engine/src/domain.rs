@@ -530,6 +530,9 @@ pub enum RevocationStatus {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RevocationReport {
     pub status: RevocationStatus,
+    /// How the status was decided (`crl`); left out when revocation was not
+    /// checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<String>,
     /// Every CRL the trust store held, used or not; a retrieved one is listed
     /// too, and every entry has `role` `supplied` until CRL-T002.
@@ -576,6 +579,9 @@ pub struct TimestampReport {
     pub kind: String,
     pub signing_time: u64,
     pub certificate: CertificateReport,
+    /// The TSA certificate's trust; left out in integrity-only verification,
+    /// which validates no chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust: Option<TrustReport>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unverified_certificate_choices: Vec<UnverifiedCertificateChoice>,
@@ -624,6 +630,9 @@ pub struct SignatureReport {
     pub subject: String,
     pub digest_algorithm: DigestAlgorithm,
     pub certificate_sha256: String,
+    /// The verified timestamp's signing time; left out for an untimestamped
+    /// signature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<u64>,
     pub chain_trusted: bool,
     pub revocation_checked: bool,
@@ -640,8 +649,14 @@ pub struct SignatureReport {
     pub script_digest: Option<DigestReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extended_digest: Option<DigestReport>,
+    /// Left out when the signature carries no page hashes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_hashes: Option<DigestReport>,
+    /// Left out in integrity-only verification, which validates no chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust: Option<TrustReport>,
+    /// Left out for an untimestamped signature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp_verification: Option<TimestampReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

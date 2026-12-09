@@ -63,7 +63,7 @@ CMS signing algorithms and trust checks retain the shared engine's limits.
 
 Success returns `format: "cab_authenticode"`. Each signature has a
 `package_digest` with `algorithm`, `expected`, and `computed`; `image_digest`
-and `extended_digest` are omitted, and `page_hashes` is null. Certificate names,
+and `extended_digest` are omitted, and so is `page_hashes`. Certificate names,
 EKUs, key usage, validity, trust chain, timestamp signer, and supplied CRL artifacts
 use the existing domain types. Integrity-only and revocation-disabled modes are
 explicitly reflected in the existing trust/revocation fields.

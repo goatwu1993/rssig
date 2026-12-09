@@ -983,8 +983,6 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T013** fix: Omit absent signature, timestamp and revocation report values instead of writing `null`.
-  The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)). From DOC-T006.
 - [ ] **LIB-T022** fix: Omit `details.os_error` of `read_failed` when there is no OS error.
   `src/cli/batch.rs` writes `os_error: null` for an input refused as not a regular file; docs/problems.md (`read_failed`), docs/cli.md (`batch-inputs`) and [Serialized as null today](docs/compatibility.md#serialized-as-null-today) say so. Left out, with a case. From LIB-T012.
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.

@@ -256,3 +256,76 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     assert!(back.next_update.is_none());
     assert_eq!(serde_json::to_value(&back).unwrap(), json);
 }
+
+/// LIB-T013: a signature, timestamp or revocation report leaves out a value it
+/// does not have, and the library's own types read that output back.
+#[test]
+fn absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back() {
+    use rssig_engine::domain::{RevocationStatus, VerificationBundle};
+    let read_back = |json: &serde_json::Value| {
+        let back: VerificationBundle = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(&back).unwrap(), json);
+        back
+    };
+
+    // Untimestamped, trusted, revocation not checked: no timestamp, no page
+    // hashes, no revocation method.
+    let bytes = include_bytes!("../../tests/fixtures/good-pe64.exe");
+    let mut store = TrustStore::default();
+    store
+        .add_roots(include_bytes!("../../tests/fixtures/root.der"))
+        .unwrap();
+    let mut options = VerifyOptions::trusted(&store, 1800000000);
+    options.check_revocation = false;
+    let json = serde_json::to_value(rssig_engine::verify(bytes, &options).unwrap()).unwrap();
+    let signature = &json["signatures"][0];
+    for field in ["timestamp", "timestamp_verification", "page_hashes"] {
+        assert!(signature.get(field).is_none(), "{field} is written");
+    }
+    let revocation = &signature["trust"]["revocation"];
+    assert_eq!(revocation["status"], "not_checked");
+    assert!(revocation.get("method").is_none(), "{revocation}");
+    let back = read_back(&json);
+    let signature = &back.signatures[0];
+    assert!(signature.timestamp.is_none() && signature.timestamp_verification.is_none());
+    assert!(signature.page_hashes.is_none());
+    let revocation = &signature.trust.as_ref().unwrap().revocation;
+    assert!(matches!(revocation.status, RevocationStatus::NotChecked));
+    assert!(revocation.method.is_none());
+
+    // Timestamped, integrity only: no trust for the signature or its timestamp.
+    let bytes = include_bytes!("../../tests/fixtures/tsa-good.exe");
+    let integrity = VerifyOptions::integrity_only(1800000000);
+    let json = serde_json::to_value(rssig_engine::verify(bytes, &integrity).unwrap()).unwrap();
+    let signature = &json["signatures"][0];
+    assert!(signature.get("trust").is_none(), "{signature}");
+    let timestamp = &signature["timestamp_verification"];
+    assert_eq!(timestamp["kind"], "rfc3161");
+    assert!(timestamp.get("trust").is_none(), "{timestamp}");
+    let back = read_back(&json);
+    let signature = &back.signatures[0];
+    assert!(signature.trust.is_none());
+    assert!(signature.timestamp.is_some());
+    assert!(
+        signature
+            .timestamp_verification
+            .as_ref()
+            .unwrap()
+            .trust
+            .is_none()
+    );
+
+    // A timestamp in the future without a fraction leaves the fraction out.
+    let bytes = include_bytes!("../../tests/fixtures/bad-future-timestamp.exe");
+    let error = rssig_engine::verify(bytes, &integrity).unwrap_err();
+    assert_eq!(
+        error.code,
+        rssig_engine::domain::ErrorCode::TimestampInFuture
+    );
+    assert!(error.details.contains_key("signing_time"));
+    assert!(
+        !error.details.contains_key("fractional_seconds"),
+        "{:?}",
+        error.details
+    );
+}

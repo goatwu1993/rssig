@@ -22,7 +22,7 @@ fn powershell_trusted() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn powershell_module() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn powershell_data() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn powershell_misnamed() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn powershell_lf() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn powershell_no_newline() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn powershell_empty() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn powershell_utf8_bom() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn powershell_utf16le() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn powershell_utf16be() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -263,7 +263,7 @@ fn powershell_integrity() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -287,7 +287,7 @@ fn powershell_no_revocation() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn powershell_sha384() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn powershell_sha512() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -388,7 +388,7 @@ fn powershell_sha1_allowed() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -413,7 +413,7 @@ fn powershell_nested() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -438,7 +438,7 @@ fn powershell_rfc3161() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -462,7 +462,7 @@ fn powershell_expired_with_rfc3161() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -487,7 +487,7 @@ fn powershell_countersignature() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
@@ -511,7 +511,7 @@ fn powershell_expired_with_countersignature() {
     assert!(json.get("image_digest").is_none());
     assert!(json.get("package_digest").is_none());
     assert!(json.get("extended_digest").is_none());
-    assert_eq!(json["page_hashes"], serde_json::Value::Null);
+    assert!(json.get("page_hashes").is_none());
 }
 
 #[test]
