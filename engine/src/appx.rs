@@ -3,7 +3,7 @@ pub(crate) use crate::parse::Appx;
 use crate::{
     crypto::Hash,
     domain::*,
-    parse::{BlockMap, BundlePackage},
+    parse::{AppxDigestTag, BlockMap, BundlePackage},
 };
 use anyhow::{Result, ensure};
 #[cfg(test)]
@@ -27,10 +27,16 @@ pub(crate) fn digests(appx: &Appx<'_>, hash: Hash) -> Result<(Vec<u8>, Vec<AppxC
     for input in values {
         let tag = input.tag;
         let value = hash.digest(&input.bytes);
-        bundle.extend(tag.as_bytes());
+        bundle.extend(tag.as_str().as_bytes());
         bundle.extend(&value);
         components.push(AppxComponentReport {
-            component: tag.into(),
+            component: match tag {
+                AppxDigestTag::Axpc => AppxComponent::Axpc,
+                AppxDigestTag::Axcd => AppxComponent::Axcd,
+                AppxDigestTag::Axct => AppxComponent::Axct,
+                AppxDigestTag::Axbm => AppxComponent::Axbm,
+                AppxDigestTag::Axci => AppxComponent::Axci,
+            },
             digest: DigestReport {
                 algorithm: hash.algorithm(),
                 expected: hex(&value),

@@ -2,7 +2,7 @@ use super::support::*;
 
 fn expect_rdp_success(output: &Output) {
     expect_success(output);
-    assert_eq!(output.success().format, "rdp_signed_settings");
+    assert_eq!(output.success().format.as_str(), "rdp_signed_settings");
     let rdp = &output.json["results"][0]["rdp"];
     assert_eq!(rdp["full_file_signed"], false);
     assert!(!rdp["signed_settings"].as_array().unwrap().is_empty());
@@ -1452,7 +1452,7 @@ fn rdp_nested_unsupported() {
 fn rdp_powershell_comment() {
     let output = run_fixture("good-rdp-powershell-comment.bin", TRUSTED);
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     assert!(output.json["results"][0].get("rdp").is_none());
 }
 

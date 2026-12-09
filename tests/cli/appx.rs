@@ -1,7 +1,7 @@
 use super::support::*;
 fn expect_appx(output: &Output) {
     expect_success(output);
-    assert_eq!(output.success().format, "appx_authenticode");
+    assert_eq!(output.success().format.as_str(), "appx_authenticode");
     assert_eq!(
         output.success().appx.as_ref().unwrap().kind,
         rssig_engine::domain::AppxKind::Package
@@ -1374,7 +1374,7 @@ fn appx_bundle_trusted() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "appx_authenticode");
+    assert_eq!(output.success().format.as_str(), "appx_authenticode");
     let appx = output.success().appx.as_ref().unwrap();
     assert!(matches!(&appx.kind, rssig_engine::domain::AppxKind::Bundle));
     assert_eq!(appx.identity.name, "rssig.test");
@@ -1382,7 +1382,7 @@ fn appx_bundle_trusted() {
     let packages = appx.bundle_packages.as_ref().unwrap();
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].file_name, "neutral.appx");
-    assert_eq!(packages[0].package_type, "application");
+    assert_eq!(packages[0].package_type.as_str(), "application");
     assert_eq!(packages[0].architecture.as_deref(), Some("neutral"));
     assert_eq!(packages[0].offset, 42);
     assert_eq!(packages[0].size, 2928);

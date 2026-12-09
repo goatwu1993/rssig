@@ -3,7 +3,7 @@ use super::{
     VerifyOptions, authenticode::verify_container_budget, budget::Budget, container::Container,
     tagged,
 };
-use crate::{appx::Appx, domain::*, format::Format};
+use crate::{appx::Appx, domain::*, format::Format, parse::BundlePackageType};
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::{Context, Result};
 
@@ -82,7 +82,7 @@ pub(super) fn verify_bundle(
             && package_report.identity.name == verification.appx.as_ref().unwrap().identity.name
             && package_report.identity.version == package.version
             && package_report.identity.resource_id == package.resource_id
-            && (package.package_type == "resource")
+            && (package.package_type == BundlePackageType::Resource)
                 == tagged(
                     nested.resource_package().map_err(VerificationError::from),
                     ErrorCode::InvalidAppx,
@@ -135,7 +135,10 @@ pub(super) fn verify_bundle(
         }
         package_reports.push(AppxBundlePackageReport {
             file_name: package.file_name.clone(),
-            package_type: package.package_type.clone(),
+            package_type: match package.package_type {
+                BundlePackageType::Application => AppxPackageType::Application,
+                BundlePackageType::Resource => AppxPackageType::Resource,
+            },
             architecture: package.architecture.clone(),
             resource_id: package.resource_id.clone(),
             version: package.version.clone(),

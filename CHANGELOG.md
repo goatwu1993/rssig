@@ -35,6 +35,18 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- The closed string vocabularies of the library's report types are
+  `#[non_exhaustive]` enums instead of `String`s (LIB-T016):
+  `rssig_engine::domain::{CommandName, VerifiedFormat, InspectedFormat,
+  CrlRole, RevocationMethod, TimestampKind, InspectionChildKind,
+  AppxPackageType, AppxComponent, KeyUsageName, NameAttributeName, OidName}`.
+  They serialize to the strings they replace, so the JSON result does not
+  change, and [compatibility](docs/compatibility.md#vocabulary-values) lists
+  every value. A consumer that compared a field to a string calls `as_str()`,
+  and a report with a value outside an enum's list no longer deserializes.
+  `CommandReport::failure` takes a `CommandName`. The AppX parser's
+  `parse::AppxDigestInput.tag` and `parse::BundlePackage.package_type` are the
+  new plain enums `parse::AppxDigestTag` and `parse::BundlePackageType`.
 - Error messages of the certificate path and CRL checks are written in words,
   not as Rust `Debug` text (LIB-T021). Codes and stages do not change.
   `certificate chain validation failed: UnsupportedSignatureAlgorithmContext(...)`

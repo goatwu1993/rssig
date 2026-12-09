@@ -4,7 +4,7 @@
 //! naming a format it recognises but does not verify (CLI `format-detection`).
 use crate::{
     der,
-    domain::{ErrorCode, Stage, VerificationError},
+    domain::{ErrorCode, Stage, VerificationError, VerifiedFormat},
     parse::markers,
     wsh::{self, Kind},
 };
@@ -23,17 +23,19 @@ pub enum Format {
 }
 
 impl Format {
-    pub(crate) fn report_name(self) -> &'static str {
+    pub(crate) fn report_format(self) -> VerifiedFormat {
         match self {
-            Self::Pe => "pe_authenticode",
-            Self::Msi => "msi_authenticode",
-            Self::Cab => "cab_authenticode",
-            Self::Navx => "navx_authenticode",
-            Self::Powershell => "powershell_authenticode",
-            Self::PowershellXml => "powershell_xml_authenticode",
-            Self::Wsh(kind) => kind.format(),
-            Self::Appx => "appx_authenticode",
-            Self::Rdp => "rdp_signed_settings",
+            Self::Pe => VerifiedFormat::PeAuthenticode,
+            Self::Msi => VerifiedFormat::MsiAuthenticode,
+            Self::Cab => VerifiedFormat::CabAuthenticode,
+            Self::Navx => VerifiedFormat::NavxAuthenticode,
+            Self::Powershell => VerifiedFormat::PowershellAuthenticode,
+            Self::PowershellXml => VerifiedFormat::PowershellXmlAuthenticode,
+            Self::Wsh(Kind::VbScript) => VerifiedFormat::VbscriptAuthenticode,
+            Self::Wsh(Kind::JScript) => VerifiedFormat::JscriptAuthenticode,
+            Self::Wsh(Kind::Wsf) => VerifiedFormat::WsfAuthenticode,
+            Self::Appx => VerifiedFormat::AppxAuthenticode,
+            Self::Rdp => VerifiedFormat::RdpSignedSettings,
         }
     }
 }

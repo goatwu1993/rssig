@@ -17,7 +17,7 @@ fn cab_trusted() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -34,7 +34,7 @@ fn cab_integrity() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -60,7 +60,7 @@ fn cab_sha384() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -86,7 +86,7 @@ fn cab_sha512() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -138,7 +138,7 @@ fn cab_sha1_allowed() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -164,7 +164,7 @@ fn cab_nested() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -190,7 +190,7 @@ fn cab_rfc3161() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -216,7 +216,7 @@ fn cab_countersignature() {
     );
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "cab_authenticode");
+    assert_eq!(bundle.format.as_str(), "cab_authenticode");
     assert!(
         bundle
             .signatures
@@ -586,7 +586,7 @@ fn cab_digest_fixture_only_changes_payload() {
 fn cab_independent_jsign() {
     let output = run_fixture("cab-independent-jsign.cab", INTEGRITY);
     expect_success(&output);
-    assert_eq!(output.success().format, "cab_authenticode");
+    assert_eq!(output.success().format.as_str(), "cab_authenticode");
     let signature = &output.success().signatures[0];
     assert!(!signature.chain_trusted);
     assert!(!signature.revocation_checked);

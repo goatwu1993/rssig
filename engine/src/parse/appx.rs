@@ -164,11 +164,38 @@ pub struct AppxIdentity {
     pub resource_id: Option<String>,
 }
 
+/// The four-character tag of an AppX digest component (`[MS-APPX]` 4.2.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppxDigestTag {
+    /// The file contents.
+    Axpc,
+    /// The central directory.
+    Axcd,
+    /// `[Content_Types].xml`.
+    Axct,
+    /// `AppxBlockMap.xml`.
+    Axbm,
+    /// `AppxMetadata/CodeIntegrity.cat`.
+    Axci,
+}
+impl AppxDigestTag {
+    /// The four ASCII characters the signed digest bundle starts each component with.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Axpc => "AXPC",
+            Self::Axcd => "AXCD",
+            Self::Axct => "AXCT",
+            Self::Axbm => "AXBM",
+            Self::Axci => "AXCI",
+        }
+    }
+}
+
 /// One canonical, unhashed AppX component. `AXPC` borrows the original ZIP;
 /// the unsigned directory and decoded footprint parts are owned.
 #[derive(Debug)]
 pub struct AppxDigestInput<'a> {
-    pub tag: &'static str,
+    pub tag: AppxDigestTag,
     pub bytes: Cow<'a, [u8]>,
 }
 
@@ -183,11 +210,18 @@ pub struct Appx<'a> {
     signature: Vec<u8>,
 }
 
+/// The `Type` of a bundle manifest `Package` element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BundlePackageType {
+    Application,
+    Resource,
+}
+
 /// A bundle manifest entry and its exact, borrowed stored ZIP payload.
 #[derive(Debug)]
 pub struct BundlePackage<'a> {
     pub file_name: String,
-    pub package_type: String,
+    pub package_type: BundlePackageType,
     pub architecture: Option<String>,
     pub resource_id: Option<String>,
     pub version: String,
@@ -264,25 +298,25 @@ impl<'a> Appx<'a> {
             let bm = self.read(BM)?;
             let mut inputs = vec![
                 AppxDigestInput {
-                    tag: "AXPC",
+                    tag: AppxDigestTag::Axpc,
                     bytes: Cow::Borrowed(&self.bytes[..sig.offset]),
                 },
                 AppxDigestInput {
-                    tag: "AXCD",
+                    tag: AppxDigestTag::Axcd,
                     bytes: Cow::Owned(directory),
                 },
                 AppxDigestInput {
-                    tag: "AXCT",
+                    tag: AppxDigestTag::Axct,
                     bytes: Cow::Owned(ct),
                 },
                 AppxDigestInput {
-                    tag: "AXBM",
+                    tag: AppxDigestTag::Axbm,
                     bytes: Cow::Owned(bm),
                 },
             ];
             if let Some(ci) = self.zip.get(CI) {
                 inputs.push(AppxDigestInput {
-                    tag: "AXCI",
+                    tag: AppxDigestTag::Axci,
                     bytes: Cow::Owned(ci.read(XML_LIMIT)?),
                 });
             }
@@ -467,11 +501,11 @@ impl<'a> Appx<'a> {
                 node.attribute("IsStub").is_none_or(|v| v == "false"),
                 "stub bundle packages are unsupported"
             );
-            let package_type = attr(node, "Type")?;
-            ensure!(
-                ["application", "resource"].contains(&package_type),
-                "unsupported bundle package type"
-            );
+            let package_type = match attr(node, "Type")? {
+                "application" => BundlePackageType::Application,
+                "resource" => BundlePackageType::Resource,
+                _ => anyhow::bail!("unsupported bundle package type"),
+            };
             let version = attr(node, "Version")?;
             validate_version(version)?;
             bundle_metadata(node)?;
@@ -515,7 +549,7 @@ impl<'a> Appx<'a> {
             );
             packages.push(BundlePackage {
                 file_name: zip_name,
-                package_type: package_type.into(),
+                package_type,
                 architecture: architecture.map(str::to_owned),
                 resource_id: node
                     .attribute("ResourceId")

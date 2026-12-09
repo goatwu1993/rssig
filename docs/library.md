@@ -937,6 +937,37 @@ snake-case names [ASN.1 tags](compatibility.md#asn1-tags) defines
 (`utf8_string`, `printable_string`, `context_specific_0_constructed`) instead
 of `der`'s `Debug` text (`Tag(0x0c: UTF8String)`); the CHANGELOG gives
 examples of old and new spellings, and the section defines every name. No verification result changes (LIB-T015).
+
+#### The closed string vocabularies are enums
+
+These report members were `String`s and are now `#[non_exhaustive]` enums
+that serialize to the same strings, each with `as_str` and `Display`:
+`CommandReport.command` (`CommandName`), `VerificationBundle.format`
+(`VerifiedFormat`), `ParseReport.format` (`InspectedFormat`),
+`CrlReport.role` (`CrlRole`), `RevocationReport.method`
+(`Option<RevocationMethod>`), `TimestampReport.kind` (`TimestampKind`),
+`ParsedChildInspection.kind` (`InspectionChildKind`),
+`AppxBundlePackageReport.package_type` (`AppxPackageType`),
+`AppxComponentReport.component` (`AppxComponent`),
+`KeyUsageReport.usages` (`Vec<KeyUsageName>`), `NameAttribute.name`
+(`Option<NameAttributeName>`) and `OidReport.name` (`Option<OidName>`).
+Match the variant, or compare the JSON string exactly against the values
+[Vocabulary values](compatibility.md#vocabulary-values) lists; code that
+compared a field to a `&str` calls `as_str()` first. `CommandReport::failure`
+takes a `CommandName`, and `rssig_engine::parse::AppxDigestInput.tag` and
+`BundlePackage.package_type` are now the enums `AppxDigestTag` and
+`BundlePackageType` (`AppxDigestTag::as_str` is the four-character tag).
+`rdns[][].asn1_tag` and the values in `details` stay strings, and so do the
+AppX architectures and `rdp.signscope` until LIB-T027; the reasons are under
+[vocabularies](compatibility.md#vocabularies). The JSON result
+does not change (LIB-T016).
+
+An enum reads only the strings in its table: a report with a value this
+version of the library does not list (a later release's new OID name, say)
+no longer deserializes, where the `String` accepted it. Reading convention 4
+in [compatibility](compatibility.md#reading-conventions) already says a Rust
+consumer reads reports of its own version.
+
 #### Certificate policies are processed
 
 rssig processes certificatePolicies, policyMappings, policyConstraints and

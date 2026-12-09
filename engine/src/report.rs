@@ -47,19 +47,10 @@ impl DistinguishedName {
                         _ => {}
                     }
                 }
-                let short = match oid.as_str() {
-                    "2.5.4.3" => Some("CN"),
-                    "2.5.4.10" => Some("O"),
-                    "2.5.4.11" => Some("OU"),
-                    "2.5.4.6" => Some("C"),
-                    "2.5.4.7" => Some("L"),
-                    "2.5.4.8" => Some("ST"),
-                    "1.2.840.113549.1.9.1" => Some("emailAddress"),
-                    _ => None,
-                };
+                let short = attribute_name(&oid);
                 attributes.push(NameAttribute {
                     oid,
-                    name: short.map(str::to_owned),
+                    name: short,
                     value,
                     asn1_tag: asn1_tag_name(tag),
                     raw_value_hex: hex(raw),
@@ -69,6 +60,39 @@ impl DistinguishedName {
         }
         result
     }
+}
+
+/// The short name rssig gives a name attribute's OID, if it has one.
+fn attribute_name(oid: &str) -> Option<NameAttributeName> {
+    match oid {
+        "2.5.4.3" => Some(NameAttributeName::Cn),
+        "2.5.4.10" => Some(NameAttributeName::O),
+        "2.5.4.11" => Some(NameAttributeName::Ou),
+        "2.5.4.6" => Some(NameAttributeName::C),
+        "2.5.4.7" => Some(NameAttributeName::L),
+        "2.5.4.8" => Some(NameAttributeName::St),
+        "1.2.840.113549.1.9.1" => Some(NameAttributeName::EmailAddress),
+        _ => None,
+    }
+}
+
+/// The bits a keyUsage extension sets, in RFC 5280's order.
+fn key_usage_names(ku: &x509_cert::ext::pkix::KeyUsage) -> Vec<KeyUsageName> {
+    [
+        (KeyUsageName::DigitalSignature, ku.digital_signature()),
+        (KeyUsageName::ContentCommitment, ku.non_repudiation()),
+        (KeyUsageName::KeyEncipherment, ku.key_encipherment()),
+        (KeyUsageName::DataEncipherment, ku.data_encipherment()),
+        (KeyUsageName::KeyAgreement, ku.key_agreement()),
+        (KeyUsageName::KeyCertSign, ku.key_cert_sign()),
+        (KeyUsageName::CrlSign, ku.crl_sign()),
+        (KeyUsageName::EncipherOnly, ku.encipher_only()),
+        (KeyUsageName::DecipherOnly, ku.decipher_only()),
+    ]
+    .into_iter()
+    .filter(|(_, enabled)| *enabled)
+    .map(|(name, _)| name)
+    .collect()
 }
 
 /// The text of a name attribute's value, for the string types rssig decodes;
@@ -167,21 +191,20 @@ impl OidReport {
     pub(crate) fn new(oid: impl ToString) -> Self {
         let oid = oid.to_string();
         let name = match oid.as_str() {
-            "1.3.6.1.5.5.7.3.1" => Some("server_auth"),
-            "1.3.6.1.5.5.7.3.2" => Some("client_auth"),
-            "1.3.6.1.5.5.7.3.3" => Some("code_signing"),
-            "1.3.6.1.5.5.7.3.8" => Some("time_stamping"),
-            "2.5.29.37.0" => Some("any_extended_key_usage"),
-            "1.2.840.113549.1.1.1" => Some("rsa_encryption"),
-            "1.2.840.113549.1.1.11" => Some("sha256_with_rsa"),
-            "1.2.840.113549.1.1.12" => Some("sha384_with_rsa"),
-            "1.2.840.113549.1.1.13" => Some("sha512_with_rsa"),
-            "1.2.840.10045.2.1" => Some("ec_public_key"),
-            "1.2.840.10045.4.3.2" => Some("ecdsa_sha256"),
-            "1.2.840.10045.4.3.3" => Some("ecdsa_sha384"),
+            "1.3.6.1.5.5.7.3.1" => Some(OidName::ServerAuth),
+            "1.3.6.1.5.5.7.3.2" => Some(OidName::ClientAuth),
+            "1.3.6.1.5.5.7.3.3" => Some(OidName::CodeSigning),
+            "1.3.6.1.5.5.7.3.8" => Some(OidName::TimeStamping),
+            "2.5.29.37.0" => Some(OidName::AnyExtendedKeyUsage),
+            "1.2.840.113549.1.1.1" => Some(OidName::RsaEncryption),
+            "1.2.840.113549.1.1.11" => Some(OidName::Sha256WithRsa),
+            "1.2.840.113549.1.1.12" => Some(OidName::Sha384WithRsa),
+            "1.2.840.113549.1.1.13" => Some(OidName::Sha512WithRsa),
+            "1.2.840.10045.2.1" => Some(OidName::EcPublicKey),
+            "1.2.840.10045.4.3.2" => Some(OidName::EcdsaSha256),
+            "1.2.840.10045.4.3.3" => Some(OidName::EcdsaSha384),
             _ => None,
-        }
-        .map(str::to_owned);
+        };
         Self { oid, name }
     }
 }
@@ -237,24 +260,9 @@ impl CertificateReport {
             });
         let key_usage =
             decoded::<KeyUsage>(tbs, &mut undecoded_extensions).map(|(critical, ku)| {
-                let values = [
-                    ("digital_signature", ku.digital_signature()),
-                    ("content_commitment", ku.non_repudiation()),
-                    ("key_encipherment", ku.key_encipherment()),
-                    ("data_encipherment", ku.data_encipherment()),
-                    ("key_agreement", ku.key_agreement()),
-                    ("key_cert_sign", ku.key_cert_sign()),
-                    ("crl_sign", ku.crl_sign()),
-                    ("encipher_only", ku.encipher_only()),
-                    ("decipher_only", ku.decipher_only()),
-                ];
                 KeyUsageReport {
                     critical,
-                    usages: values
-                        .into_iter()
-                        .filter(|(_, enabled)| *enabled)
-                        .map(|(name, _)| name.to_owned())
-                        .collect(),
+                    usages: key_usage_names(&ku),
                 }
             });
         let extended_key_usage =
@@ -304,7 +312,7 @@ impl CrlReport {
             this_update: tbs.this_update.to_unix_duration().as_secs(),
             next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
             signature_algorithm: OidReport::new(crl.signature_algorithm.oid),
-            role: "supplied".into(),
+            role: CrlRole::Supplied,
             revoked_certificates: tbs
                 .revoked_certificates
                 .unwrap_or_default()
@@ -324,6 +332,69 @@ impl CrlReport {
 mod tests {
     use super::*;
     use ::der::Tag;
+
+    /// LIB-T016: each OID rssig names, beside the string the JSON result
+    /// wrote before the names were an enum, so a swapped pair fails here and
+    /// not only in the enum's own table.
+    #[test]
+    fn each_named_oid_keeps_the_name_it_was_written_with() {
+        let named = [
+            ("1.3.6.1.5.5.7.3.1", "server_auth"),
+            ("1.3.6.1.5.5.7.3.2", "client_auth"),
+            ("1.3.6.1.5.5.7.3.3", "code_signing"),
+            ("1.3.6.1.5.5.7.3.8", "time_stamping"),
+            ("2.5.29.37.0", "any_extended_key_usage"),
+            ("1.2.840.113549.1.1.1", "rsa_encryption"),
+            ("1.2.840.113549.1.1.11", "sha256_with_rsa"),
+            ("1.2.840.113549.1.1.12", "sha384_with_rsa"),
+            ("1.2.840.113549.1.1.13", "sha512_with_rsa"),
+            ("1.2.840.10045.2.1", "ec_public_key"),
+            ("1.2.840.10045.4.3.2", "ecdsa_sha256"),
+            ("1.2.840.10045.4.3.3", "ecdsa_sha384"),
+        ];
+        for (oid, name) in named {
+            let json = serde_json::to_value(OidReport::new(oid)).unwrap();
+            assert_eq!(json["name"], name, "{oid}");
+        }
+        let json = serde_json::to_value(OidReport::new("1.2.3")).unwrap();
+        assert!(json.get("name").is_none(), "{json}");
+    }
+
+    #[test]
+    fn each_named_attribute_keeps_the_name_it_was_written_with() {
+        for (oid, name) in [
+            ("2.5.4.3", "CN"),
+            ("2.5.4.10", "O"),
+            ("2.5.4.11", "OU"),
+            ("2.5.4.6", "C"),
+            ("2.5.4.7", "L"),
+            ("2.5.4.8", "ST"),
+            ("1.2.840.113549.1.9.1", "emailAddress"),
+        ] {
+            let json = serde_json::to_value(attribute_name(oid)).unwrap();
+            assert_eq!(json, name, "{oid}");
+        }
+        assert!(attribute_name("2.5.4.5").is_none());
+    }
+
+    #[test]
+    fn each_key_usage_bit_keeps_the_name_it_was_written_with() {
+        use x509_cert::ext::pkix::{KeyUsage, KeyUsages};
+        for (bit, name) in [
+            (KeyUsages::DigitalSignature, "digital_signature"),
+            (KeyUsages::NonRepudiation, "content_commitment"),
+            (KeyUsages::KeyEncipherment, "key_encipherment"),
+            (KeyUsages::DataEncipherment, "data_encipherment"),
+            (KeyUsages::KeyAgreement, "key_agreement"),
+            (KeyUsages::KeyCertSign, "key_cert_sign"),
+            (KeyUsages::CRLSign, "crl_sign"),
+            (KeyUsages::EncipherOnly, "encipher_only"),
+            (KeyUsages::DecipherOnly, "decipher_only"),
+        ] {
+            let json = serde_json::to_value(key_usage_names(&KeyUsage(bit.into()))).unwrap();
+            assert_eq!(json, serde_json::json!([name]), "{name}");
+        }
+    }
 
     /// LIB-T015: the documented name of each tag `der` reads, beside the
     /// `Debug` text the report wrote before, as the CHANGELOG's examples give them.

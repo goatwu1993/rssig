@@ -54,8 +54,8 @@ mod webpki_path;
 mod webpki {}
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
-    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, OidReport, RevocationReport,
-    RevocationStatus, Stage, TrustReport, VerificationError,
+    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, OidReport, RevocationMethod,
+    RevocationReport, RevocationStatus, Stage, TrustReport, VerificationError,
 };
 use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
@@ -467,7 +467,7 @@ impl TrustStore {
         Ok(if revocation {
             RevocationReport {
                 status: RevocationStatus::Good,
-                method: Some("crl".into()),
+                method: Some(RevocationMethod::Crl),
                 crls: self
                     .crls
                     .iter()

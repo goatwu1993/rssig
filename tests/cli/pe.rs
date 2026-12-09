@@ -233,7 +233,7 @@ fn pe64() {
             .unwrap()
             .usages[0]
             .name
-            .as_deref(),
+            .map(|name| name.as_str()),
         Some("code_signing")
     );
     assert_eq!(signature.trust.as_ref().unwrap().chain.len(), 2);
@@ -330,7 +330,7 @@ fn current_crl() {
             .unwrap()
             .revocation
             .method
-            .as_deref(),
+            .map(|method| method.as_str()),
         Some("crl")
     );
     assert_eq!(signature.trust.as_ref().unwrap().revocation.crls.len(), 1);
@@ -516,7 +516,12 @@ fn rfc3161() {
     assert_eq!(signature.timestamp, Some(1800000000));
     assert!(signature.chain_trusted);
     assert_eq!(
-        signature.timestamp_verification.as_ref().unwrap().kind,
+        signature
+            .timestamp_verification
+            .as_ref()
+            .unwrap()
+            .kind
+            .as_str(),
         "rfc3161"
     );
     assert_eq!(

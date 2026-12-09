@@ -1,7 +1,9 @@
 //! Shared file I/O, ordered outcomes, and JSON command envelopes.
 //! Operations receive bytes and a filename hint; this layer owns no crypto policy.
 use anyhow::Result;
-use rssig_engine::domain::{CommandReport, ErrorCode, FileFailure, Stage, VerificationError};
+use rssig_engine::domain::{
+    CommandName, CommandReport, ErrorCode, FileFailure, Stage, VerificationError,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::io::ErrorKind;
@@ -173,7 +175,7 @@ fn unserializable(error: &serde_json::Error) -> VerificationError {
 const UNSERIALIZABLE_TEXT_BYTES: usize = 1024;
 
 pub(super) fn execute<T, S: Serialize>(
-    command: &str,
+    command: CommandName,
     files: Vec<PathBuf>,
     limits: &super::limits::Limits,
     mut operation: impl FnMut(&Path, &[u8]) -> std::result::Result<T, VerificationError>,
@@ -326,7 +328,7 @@ pub(super) fn execute<T, S: Serialize>(
         serde_json::to_value(CommandReport {
             problem,
             schema_version: 1,
-            command: command.into(),
+            command,
             ok: success,
             results: output,
             error: None,

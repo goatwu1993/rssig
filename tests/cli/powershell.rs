@@ -16,7 +16,7 @@ fn powershell_trusted() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -41,7 +41,7 @@ fn powershell_module() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -66,7 +66,7 @@ fn powershell_data() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -91,7 +91,7 @@ fn powershell_misnamed() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -116,7 +116,7 @@ fn powershell_lf() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -141,7 +141,7 @@ fn powershell_no_newline() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -166,7 +166,7 @@ fn powershell_empty() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -191,7 +191,7 @@ fn powershell_utf8_bom() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -216,7 +216,7 @@ fn powershell_utf16le() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -241,7 +241,7 @@ fn powershell_utf16be() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -257,7 +257,7 @@ fn powershell_integrity() {
         &["verify", "--integrity-only", "--time", "1800000000"],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -281,7 +281,7 @@ fn powershell_no_revocation() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -306,7 +306,7 @@ fn powershell_sha384() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -331,7 +331,7 @@ fn powershell_sha512() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -382,7 +382,7 @@ fn powershell_sha1_allowed() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -407,7 +407,7 @@ fn powershell_nested() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -432,7 +432,7 @@ fn powershell_rfc3161() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -456,7 +456,7 @@ fn powershell_expired_with_rfc3161() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -481,7 +481,7 @@ fn powershell_countersignature() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -505,7 +505,7 @@ fn powershell_expired_with_countersignature() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let json = &output.json["results"][0]["signatures"][0];
     assert!(json.get("script_digest").is_some());
     assert!(json.get("image_digest").is_none());
@@ -1250,7 +1250,7 @@ fn powershell_expired() {
 fn powershell_independent_jsign() {
     let output = run_fixture("powershell-independent-jsign.ps1", INTEGRITY);
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let signature = &output.success().signatures[0];
     assert_eq!(
         signature.certificate.subject.common_names,
@@ -1264,7 +1264,7 @@ fn powershell_independent_jsign() {
 fn powershell_independent_jsign_utf16le() {
     let output = run_fixture("powershell-independent-jsign-utf16le.ps1", INTEGRITY);
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let signature = &output.success().signatures[0];
     assert_eq!(
         signature.certificate.subject.common_names,
@@ -1278,7 +1278,7 @@ fn powershell_independent_jsign_utf16le() {
 fn powershell_independent_jsign_utf16be() {
     let output = run_fixture("powershell-independent-jsign-utf16be.ps1", INTEGRITY);
     expect_success(&output);
-    assert_eq!(output.success().format, "powershell_authenticode");
+    assert_eq!(output.success().format.as_str(), "powershell_authenticode");
     let signature = &output.success().signatures[0];
     assert_eq!(
         signature.certificate.subject.common_names,
@@ -1318,7 +1318,7 @@ fn powershell_payload_no_crlf() {
 fn powershell_binary_precedence() {
     let output = run_fixture("powershell-binary-precedence.ps1", TRUSTED);
     expect_success(&output);
-    assert_eq!(output.success().format, "pe_authenticode");
+    assert_eq!(output.success().format.as_str(), "pe_authenticode");
     let signature = &output.success().signatures[0];
     assert!(signature.image_digest.is_some());
     assert!(signature.script_digest.is_none());

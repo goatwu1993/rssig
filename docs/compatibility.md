@@ -182,16 +182,34 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `RdpValueType` | `rdp.signed_settings[].value_type`, `rdp.unsigned_settings[].value_type` |
 | `AppxKind` | `appx.kind` |
 | `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of `image_digest`, `package_digest`, `script_digest`, `extended_digest`, `page_hashes`, `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
+| `CommandName` | `command` of the root document |
+| `VerifiedFormat` | `format` of a `verify` result |
+| `InspectedFormat` | `format` of a `parse` result |
+| `CrlRole` | `trust.revocation.crls[].role` |
+| `RevocationMethod` | `trust.revocation.method` of a signature and of `timestamp_verification` |
+| `TimestampKind` | `timestamp_verification.kind` |
+| `InspectionChildKind` | `inspection.signers[].children[].kind` |
+| `AppxPackageType` | `appx.bundle_packages[].package_type` |
+| `AppxComponent` | `appx.components[].component` |
+| `KeyUsageName` | `key_usage.usages` |
+| `NameAttributeName` | `rdns[][].name`, absent for an attribute rssig has no short name for |
+| `OidName` | the `name` of an `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name`, `public_key_algorithm.name`, `trust.required_eku.name`), absent for an OID rssig has no name for |
 
-Vocabularies written as plain strings follow the same convention: the root
-`command`, `details.reason`, `details.resource`, `details.recognized_format` and `details.io_kind` ([problems.md](problems.md)),
-`format`, `role`, `trust.revocation.method`, `timestamp_verification.kind`,
-`inspection.signers[].children[].kind`, `bundle_packages[].package_type`,
-`appx.components[].component`, `key_usage.usages`, `rdns[][].asn1_tag`
-(a closed form over an open tag space, [ASN.1 tags](#asn1-tags)), and the `name` of an
-`OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name`,
-`public_key_algorithm.name`), which is absent for an OID rssig has no name
-for. LIB-T016 types them as enums or says why one stays a string.
+[Values](#vocabulary-values) lists every string each of the enums from `CommandName` on writes.
+
+These members stay plain strings, each with its reason:
+
+- `rdns[][].asn1_tag` is a closed form over an open space: a tag number and
+  class, not a fixed list ([ASN.1 tags](#asn1-tags)).
+- `details.reason`, `details.resource`, `details.recognized_format`,
+  `details.io_kind`, `details.failure`, `details.structure` and
+  `details.component` are keys of `details`, a free-form map of each error's
+  own facts (`BTreeMap<String, Value>`), so there is no struct field to type;
+  each code's values are listed in [problems.md](problems.md).
+- `InformationReport.command` has no producer and LIB-T017 retires the type.
+- A closed set outside the list above, `appx.identity.processor_architecture`,
+  `appx.bundle_packages[].architecture` and `rdp.signscope`, is still a
+  plain string; LIB-T027 types them.
 
 `details.failure` and `details.structure` of a path or CRL error are snake-case
 names, `details.signature_algorithm` and `details.public_key_algorithm` are
@@ -202,6 +220,27 @@ A `DigestAlgorithm` is written as the digest's lowercase OpenSSL name
 (its long name in OpenSSL's `crypto/objects/objects.txt`): `sha1`,
 `sha256`, `sha384` or `sha512`, the spelling the snake-case `OidReport` names
 (`sha256_with_rsa`, `ecdsa_sha256`) already use for the digest part.
+
+### Vocabulary values
+
+Each row is the complete set of strings the enum writes, as of this document;
+`engine/src/tests/vocabularies.rs` fails when an enum writes a string that is
+not here or this row lists one it does not write.
+
+| Rust enum | Values |
+| --- | --- |
+| `CommandName` | `verify`, `parse` |
+| `VerifiedFormat` | `pe_authenticode`, `msi_authenticode`, `cab_authenticode`, `navx_authenticode`, `powershell_authenticode`, `powershell_xml_authenticode`, `vbscript_authenticode`, `jscript_authenticode`, `wsf_authenticode`, `appx_authenticode`, `rdp_signed_settings` |
+| `InspectedFormat` | `pe`, `cms`, `cab`, `navx` |
+| `CrlRole` | `supplied` |
+| `RevocationMethod` | `crl` |
+| `TimestampKind` | `rfc3161`, `pkcs9_countersignature` |
+| `InspectionChildKind` | `nested`, `rfc3161`, `pkcs9_countersignature` |
+| `AppxPackageType` | `application`, `resource` |
+| `AppxComponent` | `AXPC`, `AXCD`, `AXCT`, `AXBM`, `AXCI` |
+| `KeyUsageName` | `digital_signature`, `content_commitment`, `key_encipherment`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, `decipher_only` |
+| `NameAttributeName` | `CN`, `O`, `OU`, `C`, `L`, `ST`, `emailAddress` |
+| `OidName` | `server_auth`, `client_auth`, `code_signing`, `time_stamping`, `any_extended_key_usage`, `rsa_encryption`, `sha256_with_rsa`, `sha384_with_rsa`, `sha512_with_rsa`, `ec_public_key`, `ecdsa_sha256`, `ecdsa_sha384` |
 
 ### ASN.1 tags
 
@@ -446,7 +485,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |
 | A `read_failed` error's `details.io_kind` was Rust `Debug` text (`NotFound`) | Fixed in LIB-T020: [`read_failed`](problems.md#read_failed) |
 | The messages of path and CRL errors were Rust `Debug` text (`UnknownIssuer`, `CertExpired { .. }`, `TrailingData(RevokedCertEntry)`) | Fixed in LIB-T021: [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error), [CRL-057](crl.md#crl-057-a-crl-the-reader-rejects-is-invalid_crl-with-the-readers-reason-and-name) |
-| Closed string sets (`role`, `method`, `kind`, `format`, `package_type`) are `String` in Rust, so their values are not typed | LIB-T016 |
+| Closed string sets (`role`, `method`, `kind`, `format`, `package_type`, `component`, key usage and OID names, `command`) were `String` in Rust, so their values were not typed | Fixed in LIB-T016: [vocabularies](#vocabularies) |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
 | `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
