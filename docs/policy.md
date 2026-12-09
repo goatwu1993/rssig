@@ -31,6 +31,28 @@ repeatable verification.
   [TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request);
   this index says how a result reports that policy (POLICY-005).
 
+## Defaults and legacy options
+
+The owner's rule of thumb for defaults (2026-12-09, in the Claude conversation): **a file signed
+today by Windows tooling and Microsoft's current PKI verifies with no option;
+a legacy signature needs every option its legacy features require, each named
+on the command line, until presets bundle them** (POLICY-T011).
+
+- "Signed today" means what current signing produces: SHA-256 or stronger
+  digests, RFC 3161 timestamps, and the certificate chains, policy extensions
+  and CRLs Microsoft's current CAs issue, including Microsoft Time-Stamp PCA
+  2010, which still timestamps new signatures. What that tooling emits is
+  accepted by default when rssig parses and checks it fully (TSA-003's
+  non-critical TSA EKU, PATH-027's critical certificatePolicies, CRL-002's
+  CRL without nextUpdate).
+- A feature only legacy signatures carry is rejected by default and allowed
+  by its own option, which the result reports: `--allow-sha1` (SHA-1
+  digests), and the option CMS-T006 adds for a legacy countersignature's
+  contentType id-data. A new legacy allowance is an option of its own, not a
+  change to a default.
+- A strictness beyond what Windows enforces is also an option
+  (`--require-critical-tsa-eku`, POLICY-005).
+
 ## Sources
 
 - [library.md](library.md)
