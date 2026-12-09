@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T044` | TEST-T043 test: Fail the file-permission test in CI instead of skipping it |
 | `LIB` | `LIB-T029` | LIB-T028 fix: Keep `VerificationError::detail` from writing `null` |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T022` | BUILD-T021 build: Make `make lint-release` refuse to run when the environment turns debug assertions on |
+| `BUILD` | `BUILD-T023` | BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check` |
 
 ## P0 — Verification correctness and bounded work
 
@@ -702,6 +702,8 @@ that.
   Three sessions (LIMIT-T014, CAB-T005, CMS-T006) saw it fail on an old extracted `rssig-engine-0.2.0` under `~/.cargo/registry/src` until it was removed; use a private `CARGO_HOME` or clear the extraction first (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
+- [ ] **BUILD-T022** build: Give every agent one development cycle, `make quick` and `make pr-check`.
+  One pre-push command whose steps follow from the files a branch changes (`scripts/pr-check.map`, fail safe: an unmatched path runs every step), a summary for the PR, repository tests that keep the map and the Makefile in step, and AGENTS.md naming the cycle. Owner-approved design in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 
 ### CRL
 
