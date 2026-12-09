@@ -3053,3 +3053,36 @@ fn specification_the_public_http_check_is_what_leaves_a_refused_url_unrequested(
         .contains("does not screen crl_certificate_responses")
     );
 }
+
+/// A case's `input` and `inputs` are plain names in the fixture directory,
+/// and every entry there is a regular file, so neither can name a directory or
+/// a device. Inputs like that are pinned by named tests instead:
+/// `inputs_that_are_not_readable_regular_files_are_read_failed_results` in
+/// `tests/cli/input_files.rs` (`io_kind` `invalid_input` and no `os_error`,
+/// LIB-T022; as CLI-T003 found). If the case format learns to name such an
+/// input, this test fails, and those named tests should become cases. A bare
+/// command argument such as `.` or `src` is still read from the CLI's working
+/// directory without the runner flagging it (TEST-T040).
+#[test]
+fn specification_a_case_input_is_a_plain_fixture_file() {
+    let schema: Value = serde_json::from_str(include_str!("cases.schema.json")).unwrap();
+    let name = &schema["$defs"]["fixtureName"];
+    assert_eq!(name["pattern"], r"^[^/\\]+$");
+    assert_eq!(name["not"]["enum"], serde_json::json!([".", ".."]));
+    assert_eq!(name["minLength"], 1);
+    // The runner's own rule agrees with the schema.
+    for name in ["", ".", "..", "a/b", r"a\b", "fixtures/"] {
+        assert!(!spec_suite::is_fixture_name(name), "{name:?}");
+    }
+    for name in ["good-pe64.exe", "...", ".keep", "a.b.c"] {
+        assert!(spec_suite::is_fixture_name(name), "{name:?}");
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    for entry in std::fs::read_dir(&fixtures).unwrap() {
+        let entry = entry.unwrap();
+        // `symlink_metadata`: no entry is a link either, since a link can
+        // point at a directory or a device and could change what it names.
+        let kind = std::fs::symlink_metadata(entry.path()).unwrap().file_type();
+        assert!(kind.is_file(), "{}", entry.path().display());
+    }
+}

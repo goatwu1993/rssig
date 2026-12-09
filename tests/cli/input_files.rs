@@ -207,8 +207,12 @@ fn an_input_that_cannot_be_opened_for_lack_of_permission_is_read_failed() {
 #[test]
 fn inputs_that_are_not_readable_regular_files_are_read_failed_results() {
     // A directory and a device open but are not regular files
-    // (`invalid_input`, no OS error); a path through a regular file fails
-    // to open (`not_a_directory`, ENOTDIR).
+    // (`invalid_input`, no OS error, so `os_error` is left out, LIB-T022);
+    // a path through a regular file fails to open (`not_a_directory`,
+    // ENOTDIR). A case's `input`/`inputs` cannot name these: the schema's
+    // `fixtureName` is a plain file name, as CLI-T003 found
+    // (`specification_a_case_input_is_a_plain_fixture_file`); a bare command
+    // argument can, unflagged (TEST-T040).
     let inputs = [
         (fixture(""), "invalid_input", None),
         (PathBuf::from("/dev/null"), "invalid_input", None),
@@ -224,9 +228,10 @@ fn inputs_that_are_not_readable_regular_files_are_read_failed_results() {
         let error = &json["results"][0]["error"];
         assert_eq!(error["code"], "read_failed", "{}", path.display());
         assert_eq!(error["details"]["io_kind"], io_kind, "{}", path.display());
+        // `as_i64` reads `null` and a missing member alike; ask which.
         assert_eq!(
-            error["details"]["os_error"].as_i64(),
-            os_error,
+            error["details"].get("os_error").map(|v| v.as_i64()),
+            os_error.map(Some),
             "{}",
             path.display()
         );

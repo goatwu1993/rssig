@@ -256,11 +256,9 @@ each in its own PR, without breaking a reader.
 
 These `Option` fields still serialize as `null`. Each moves to absent in the
 task named, which changes output and so is its own PR with cases; none moves
-in DOC-T006. Two `null`s are not fields: an RDP failure writes
+in DOC-T006. One `null` is not a field: an RDP failure writes
 `details.certificate: null` when the signer certificate cannot be reported
-(`engine/src/rdp.rs`), which RDP-T006 omits, and a `read_failed` error writes
-`details.os_error: null` when there is no OS error (`src/cli/batch.rs`),
-which LIB-T022 omits. `details` values are
+(`engine/src/rdp.rs`), which RDP-T006 omits. `details` values are
 `serde_json::Value`, which the check below cannot see; review keeps them.
 
 | Field | Task |

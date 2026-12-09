@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T010` | APPX-T009 fix: Decode a name attribute as text only when it holds its string type's characters |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T040` | TEST-T039 test: Fail the specification runner on a JSON `null` anywhere in a case's output |
+| `TEST` | `TEST-T041` | TEST-T040 test: Flag a bare positional argument the CLI reads as an input outside the fixture directory |
 | `LIB` | `LIB-T025` | LIB-T024 fix: Carry `file_hex` in the CLI's result domain types |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
@@ -643,11 +643,20 @@ that.
   trust step is asked for anyExtendedKeyUsage
   (`harness::verify_chain_without_signer_usage`).
 - [ ] **TEST-T039** test: Fail the specification runner on a JSON `null` anywhere in a case's output.
-  LIB-T012, LIB-T013 and LIB-T022 leave every absent value out, but the
+  LIB-T012, LIB-T013 and LIB-T022 left absent values out, but the
   compatibility state table sees only the report's members, not values inside
   an error's `details`, so a `null` there (as `fractional_seconds` was until
   LIB-T013) goes unseen. Check every case's actual output, error details
-  included, with a test that fails on a planted `null`. After LIB-T022.
+  included, with a test that fails on a planted `null`. After RDP-T006 and the
+  tasks of [Serialized as null today](docs/compatibility.md#serialized-as-null-today),
+  which still write `null`.
+- [ ] **TEST-T040** test: Flag a bare positional argument the CLI reads as an input outside the fixture directory.
+  `Case::files_read` flags a plain argument only when it holds a path
+  separator, so `["verify", ".", …]` or `["verify", "src", …]` reads a
+  directory from the CLI's working directory unflagged (docs/testing.md, Case
+  inputs, says bare ones appear only in argument errors; nothing checks it).
+  Tell Clap's FILES positionals from option values, flag them, and test both.
+  From the review of PR #196 (LIB-T022).
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
   rssig gives one rejection for a rule it evaluated and for a form it never
   evaluates, so an agreeing row (4.6.16) is weak evidence. TEST-T038 already
@@ -989,8 +998,6 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T022** fix: Omit `details.os_error` of `read_failed` when there is no OS error.
-  `src/cli/batch.rs` writes `os_error: null` for an input refused as not a regular file; docs/problems.md (`read_failed`), docs/cli.md (`batch-inputs`) and [Serialized as null today](docs/compatibility.md#serialized-as-null-today) say so. Left out, with a case. From LIB-T012.
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
 - [ ] **LIB-T023** fix: Make `VerificationError::detail` unable to panic.

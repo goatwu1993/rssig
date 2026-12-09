@@ -400,3 +400,32 @@ fn a_failure_report_that_does_not_serialize_keeps_the_document() {
     // The root problem is the one the first result reports.
     assert_eq!(json["type"], results[0]["error"]["type"]);
 }
+
+#[test]
+fn a_read_failure_reports_os_error_only_when_there_is_one() {
+    let name = InputName::new(Path::new("input.exe"));
+    // `read_stream` refuses a reader that overclaims with an error that has
+    // no OS error, like an input refused as not a regular file (LIB-T022).
+    struct Overclaiming;
+    impl std::io::Read for Overclaiming {
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            Ok(bytes.len() + 1)
+        }
+    }
+    let without = super::super::limits::read_stream(Overclaiming, 17).unwrap_err();
+    assert_eq!(without.raw_os_error(), None, "{without}");
+    let error = read_failure(&name, &without);
+    assert_eq!(error.code, ErrorCode::ReadFailed);
+    assert_eq!(error.details.get("io_kind"), Some(&Value::from("other")));
+    assert!(
+        !error.details.contains_key("os_error"),
+        "{:?}",
+        error.details
+    );
+    let with = std::io::Error::from_raw_os_error(libc::ENOENT);
+    let error = read_failure(&name, &with);
+    assert_eq!(
+        error.details.get("os_error"),
+        Some(&Value::from(libc::ENOENT))
+    );
+}
