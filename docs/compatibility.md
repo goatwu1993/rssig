@@ -135,7 +135,7 @@ public struct in `engine/src/domain.rs` is `#[non_exhaustive]`, so the compiler
 enforces this. A consumer reads a report, or builds one by deserializing its
 JSON; the application builds the per-file and command documents with
 `FileSuccess::new`, `ParseFileSuccess::new`, `FileFailure::new` and
-`CommandReport::new`. The report enums are `#[non_exhaustive]` already (reading convention
+`CommandReport::new`, and names a path that is not UTF-8 with `with_file_hex`. The report enums are `#[non_exhaustive]` already (reading convention
 4); the two untagged results, `FileResult` and `ParseFileResult`, are success
 or failure and stay exhaustive.
 

@@ -104,7 +104,7 @@ fn failure_evidence_is_bounded_too() {
                     .detail("large_evidence", "x".repeat(100_000)),
             )
         },
-        |_, _| serde_json::json!({"ok": true}),
+        |_, _, _| serde_json::json!({"ok": true}),
         |failure| serde_json::to_value(failure).unwrap(),
     )
     .unwrap();
@@ -125,9 +125,6 @@ fn input_names_are_lossy_text_with_exact_hex() {
     assert_eq!(name.hex, None);
     assert_eq!(name.extra_bytes(), 0);
     assert_eq!(name.failure_allowance(true), 0);
-    let mut value = serde_json::json!({"file": "dir/good-é.exe"});
-    name.annotate(&mut value);
-    assert_eq!(value, serde_json::json!({"file": "dir/good-é.exe"}));
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -135,8 +132,8 @@ fn input_names_are_lossy_text_with_exact_hex() {
         let name = InputName::new(path);
         assert_eq!(name.text, "a\u{fffd}\u{fffd}b/\u{fffd}");
         assert_eq!(name.hex.as_deref(), Some("61fffe622fc3"));
-        // `extra_bytes` is exactly what `annotate` adds to compact JSON.
-        let failure = FileFailure::new(
+        // `extra_bytes` is exactly what the `file_hex` field adds to compact JSON.
+        let mut failure = FileFailure::new(
             PathBuf::from(&name.text),
             name.detail(VerificationError::new(
                 ErrorCode::ReadFailed,
@@ -144,9 +141,9 @@ fn input_names_are_lossy_text_with_exact_hex() {
                 "reading",
             )),
         );
-        let mut value = serde_json::to_value(&failure).unwrap();
-        let before = serde_json::to_vec(&value).unwrap().len();
-        name.annotate(&mut value);
+        let before = serde_json::to_vec(&failure).unwrap().len();
+        failure.file_hex = name.hex.clone();
+        let value = serde_json::to_value(&failure).unwrap();
         assert_eq!(
             serde_json::to_vec(&value).unwrap().len(),
             before + name.extra_bytes()
@@ -192,7 +189,7 @@ fn a_result_that_does_not_serialize_is_that_files_internal_error() {
         vec![path.clone(), path],
         &limits,
         |_, _| Ok(()),
-        |_, ()| Report::Unserializable,
+        |_, _, ()| Report::Unserializable,
         Report::Failure,
     )
     .unwrap();
@@ -258,7 +255,7 @@ fn a_read_failed_result_for_the_longest_name_fits_its_budget() {
             vec![path],
             &limits,
             |_, _| Ok(()),
-            |_, ()| serde_json::json!({"ok": true}),
+            |_, _, ()| serde_json::json!({"ok": true}),
             |failure| serde_json::to_value(failure).unwrap(),
         )
         .unwrap();
@@ -300,12 +297,33 @@ fn a_report_limit_counts_file_hex_in_used() {
         eprintln!("skipped: the temporary directory refuses names that are not UTF-8");
         return;
     }
-    let extra = InputName::new(&path).extra_bytes();
-    assert!(extra > 0);
-    // Every chunk is one byte ("1" or ","), so without `extra` in `used`
-    // the refused report's `used + requested` would be within `limit`.
-    let many = || serde_json::json!(vec![1u8; 100_000]);
-    let run = |fail: bool, cap: usize| {
+    let name = InputName::new(&path);
+    // The report's own `file` and `file_hex` members come first, so the
+    // counted prefix reaches past `file_hex` before the evidence is refused.
+    #[derive(Serialize)]
+    #[serde(untagged)]
+    enum Out {
+        Named(Named),
+        Failure(FileFailure),
+    }
+    #[derive(Serialize)]
+    struct Named {
+        file: String,
+        file_hex: Option<String>,
+        evidence: Vec<u8>,
+    }
+    let named = |hex: Option<String>| Named {
+        file: name.text.clone(),
+        file_hex: hex,
+        evidence: vec![1u8; 100_000],
+    };
+    let through_hex = format!(
+        r#"{{"file":{},"file_hex":"{}""#,
+        serde_json::to_string(&name.text).unwrap(),
+        name.hex.as_deref().unwrap()
+    )
+    .len();
+    let run = |cap: usize| {
         let limits = super::super::limits::Limits {
             max_input_bytes: 4096,
             max_total_input_bytes: 4096,
@@ -316,39 +334,111 @@ fn a_report_limit_counts_file_hex_in_used() {
             CommandName::Verify,
             vec![path.clone()],
             &limits,
-            |_, _| {
-                if fail {
-                    Err(
-                        VerificationError::new(ErrorCode::InvalidSignature, Stage::Cms, "bad")
-                            .detail("evidence", many()),
-                    )
-                } else {
-                    Ok(())
-                }
-            },
-            |_, ()| many(),
+            |_, _| Ok(()),
+            |_, hex, ()| Out::Named(named(hex)),
+            Out::Failure,
+        )
+        .unwrap()
+        .0
+    };
+    // `used` is the counted prefix: with room for `file_hex` and a little
+    // more it passes the `file_hex` member (the refusal is in the evidence).
+    let json = run(through_hex + 10);
+    let details = &json["results"][0]["error"]["details"];
+    assert_eq!(details["resource"], "report_bytes");
+    let (limit, used, requested) = (
+        details["limit"].as_u64().unwrap(),
+        details["used"].as_u64().unwrap(),
+        details["requested"].as_u64().unwrap(),
+    );
+    assert!(used >= through_hex as u64, "{details}");
+    assert!(used <= limit && used + requested > limit, "{details}");
+    // A cap inside `file_hex` refuses there, with `used` short of it.
+    let json = run(through_hex - 4);
+    let details = &json["results"][0]["error"]["details"];
+    assert!(details["used"].as_u64().unwrap() < through_hex as u64);
+    // The refused chunk is `file_hex`'s own text; a result that stopped
+    // carrying `file_hex` fails here, its refusal falling in the evidence,
+    // one digit at a time.
+    assert!(
+        details["requested"].as_u64().unwrap() >= name.hex.as_ref().unwrap().len() as u64,
+        "{details}"
+    );
+}
+
+// Linux only: macOS refuses to create a file whose name is not UTF-8.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failure_reserve_for_a_name_that_is_not_utf8_holds_its_file_hex() {
+    use std::os::unix::ffi::OsStrExt;
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let scratch =
+        Scratch(std::env::temp_dir().join(format!("rssig-hex-failure-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&scratch.0);
+    std::fs::create_dir_all(&scratch.0).unwrap();
+    let path = scratch.0.join(std::ffi::OsStr::from_bytes(b"\xff\xff.bin"));
+    // A filesystem that refuses such names (ZFS `utf8only`) cannot hold
+    // this input: that is the setup's failure, not the CLI's.
+    if let Err(error) = std::fs::write(&path, b"x") {
+        assert_eq!(error.raw_os_error(), Some(libc::EILSEQ), "{error}");
+        eprintln!("skipped: the temporary directory refuses names that are not UTF-8");
+        return;
+    }
+    let name = InputName::new(&path);
+    let reserve = FAILURE_REPORT_BYTES + name.failure_allowance(false);
+    let failure_with = |hex: Option<String>, evidence: usize| {
+        FileFailure::new(
+            PathBuf::from(&name.text),
+            VerificationError::new(ErrorCode::InvalidSignature, Stage::Cms, "bad")
+                .detail("evidence", "x".repeat(evidence)),
+        )
+        .with_file_hex(hex)
+    };
+    let size = |failure: &FileFailure| serde_json::to_vec(failure).unwrap().len();
+    let run = |evidence: usize| {
+        let limits = super::super::limits::Limits {
+            max_input_bytes: 4096,
+            max_total_input_bytes: 4096,
+            max_report_bytes: 1 << 20,
+            max_total_report_bytes: 1 << 20,
+        };
+        execute::<(), _>(
+            CommandName::Verify,
+            vec![path.clone()],
+            &limits,
+            |_, _| Err(failure_with(None, evidence).error),
+            |_, _, ()| serde_json::json!({}),
             |failure| serde_json::to_value(failure).unwrap(),
         )
         .unwrap()
         .0
     };
-    // A cap below `file_hex` alone: `used` never passes `limit`.
-    let json = run(false, extra - 1);
-    let details = &json["results"][0]["error"]["details"];
-    assert_eq!(details["resource"], "report_bytes");
-    assert_eq!(details["limit"], extra - 1);
-    assert!(details["used"].as_u64().unwrap() <= details["limit"].as_u64().unwrap());
-    for (fail, resource) in [(false, "report_bytes"), (true, "failure_report_bytes")] {
-        let json = run(fail, 1000);
-        let details = &json["results"][0]["error"]["details"];
-        assert_eq!(details["resource"], resource);
-        let (limit, used, requested) = (
-            details["limit"].as_u64().unwrap(),
-            details["used"].as_u64().unwrap(),
-            details["requested"].as_u64().unwrap(),
-        );
-        assert!(used + requested > limit, "{resource}: {details}");
-    }
+    // The largest evidence whose failure, `file_hex` included, fits.
+    let fits = reserve - size(&failure_with(name.hex.clone(), 0));
+    assert!(size(&failure_with(name.hex.clone(), fits)) == reserve);
+    let json = run(fits);
+    let result = &json["results"][0];
+    assert_eq!(result["error"]["code"], "invalid_signature", "{result}");
+    assert!(result["file_hex"].is_string(), "{result}");
+    // One byte more passes the reserve only with `file_hex` counted: the
+    // same failure without it still fits.
+    assert!(size(&failure_with(None, fits + 1)) <= reserve);
+    let json = run(fits + 1);
+    let result = &json["results"][0];
+    assert_eq!(
+        result["error"]["code"], "resource_limit_exceeded",
+        "{result}"
+    );
+    let details = &result["error"]["details"];
+    assert_eq!(details["resource"], "failure_report_bytes");
+    assert_eq!(details["limit"], reserve);
+    assert_eq!(details["original_code"], "invalid_signature");
+    assert!(result["file_hex"].is_string(), "{result}");
 }
 
 #[test]
@@ -371,7 +461,7 @@ fn a_failure_report_that_does_not_serialize_keeps_the_document() {
                 "bad",
             ))
         },
-        |_, ()| Report::Unserializable,
+        |_, _, ()| Report::Unserializable,
         Report::RefusedFailure,
     )
     .unwrap();
@@ -398,6 +488,41 @@ fn a_failure_report_that_does_not_serialize_keeps_the_document() {
     }
     // The root problem is the one the first result reports.
     assert_eq!(json["type"], results[0]["error"]["type"]);
+}
+
+// Unix: a name that is not UTF-8 needs `OsStr::from_bytes`; the input is
+// missing, so no file has to be created.
+#[cfg(unix)]
+#[test]
+fn a_failure_report_that_does_not_serialize_keeps_file_hex() {
+    use std::os::unix::ffi::OsStrExt;
+    let limits = super::super::limits::Limits {
+        max_input_bytes: 4096,
+        max_total_input_bytes: 1 << 20,
+        max_report_bytes: 1 << 20,
+        max_total_report_bytes: 1 << 20,
+    };
+    let path = Path::new(std::ffi::OsStr::from_bytes(
+        b"/nonexistent-rssig-dir/\xff-missing.exe",
+    ))
+    .to_path_buf();
+    let (json, code) = execute::<(), _>(
+        CommandName::Verify,
+        vec![path],
+        &limits,
+        |_, _| Ok(()),
+        |_, _, ()| Report::Unserializable,
+        Report::RefusedFailure,
+    )
+    .unwrap();
+    assert_eq!(code, 1);
+    let result = &json["results"][0];
+    assert_eq!(result["error"]["code"], "internal_error", "{result}");
+    assert_eq!(result["error"]["details"]["original_code"], "read_failed");
+    assert_eq!(
+        result["file_hex"],
+        "2f6e6f6e6578697374656e742d72737369672d6469722fff2d6d697373696e672e657865"
+    );
 }
 
 #[test]
