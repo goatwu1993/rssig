@@ -37,6 +37,14 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- `VerificationError::detail` takes a `rssig_engine::detail::DetailValue`
+  (sealed) instead of any `impl Into<serde_json::Value>`, so an `Option`, a
+  `Vec` or slice of `Option`s or `()` is a compile error rather than a `null` detail (floats are refused too: NaN
+  and infinity convert to `null`, and an array `[T; N]` is no longer accepted);
+  a detail that may be absent goes through the new
+  `VerificationError::detail_if_some`, which leaves the member out (LIB-T028;
+  migration note in docs/library.md). No JSON output changes.
+
 - Removed the report members kept only for historical reports (library
   `ErrorCode::InvalidArguments`, `InvalidTestSuite`, `TestAssertionFailed`,
   `Stage::Arguments`, `TestSuite`, `CommandReport.error`,

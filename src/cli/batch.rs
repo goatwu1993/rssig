@@ -66,10 +66,7 @@ fn read_failure(name: &InputName, error: &std::io::Error) -> VerificationError {
             format!("reading the input: {error}"),
         ))
         .detail("io_kind", io_kind_name(error.kind()));
-    match error.raw_os_error() {
-        Some(os_error) => failure.detail("os_error", os_error),
-        None => failure,
-    }
+    failure.detail_if_some("os_error", error.raw_os_error())
 }
 
 /// How a result names its input (CLI candidate rule `input-names`,
@@ -122,11 +119,9 @@ impl InputName {
     }
 
     fn detail(&self, error: VerificationError) -> VerificationError {
-        let error = error.detail("file", self.text.as_str());
-        match &self.hex {
-            Some(hex) => error.detail("file_hex", hex.as_str()),
-            None => error,
-        }
+        error
+            .detail("file", self.text.as_str())
+            .detail_if_some("file_hex", self.hex.as_deref())
     }
 }
 

@@ -21,11 +21,9 @@ fn timestamp_in_future(at: u64, fractional_seconds: Option<&str>, now: u64) -> V
         "timestamp is in the future",
     )
     .detail("signing_time", at);
-    let error = match fractional_seconds {
-        Some(fraction) => error.detail("fractional_seconds", fraction),
-        None => error,
-    };
-    error.detail("validation_time", now)
+    error
+        .detail_if_some("fractional_seconds", fractional_seconds)
+        .detail("validation_time", now)
 }
 
 /// The signer's one timestamp, if any. `authenticode` is false for an RDP

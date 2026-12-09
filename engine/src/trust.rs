@@ -2951,10 +2951,7 @@ fn unknown_status(outcomes: &[&CertificateEvidence]) -> Option<VerificationError
             )
             .detail("certificates_without_crl", missing);
             let error = named(error);
-            Some(match best {
-                Some((_, failure)) => error.detail("unusable_crl", failure),
-                None => error,
-            })
+            Some(error.detail_if_some("unusable_crl", best.map(|(_, failure)| failure)))
         }
     }
 }

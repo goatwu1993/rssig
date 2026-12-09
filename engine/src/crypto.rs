@@ -133,11 +133,9 @@ fn unsupported_algorithm(oid: &[u8], message: &str) -> VerificationError {
     // purpose follows too: ALG-T007, PATH-T044). Otherwise `oid` is left out
     // instead of written as `null` (ALG-T006); `oid_value_hex` always gives
     // the bytes.
-    let error = match crate::trust::exact_oid(oid) {
-        Some(dotted) => error.detail("oid", dotted),
-        None => error,
-    };
-    error.detail("oid_value_hex", hex(oid))
+    error
+        .detail_if_some("oid", crate::trust::exact_oid(oid))
+        .detail("oid_value_hex", hex(oid))
 }
 
 #[derive(Debug)]

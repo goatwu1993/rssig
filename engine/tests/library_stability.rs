@@ -339,6 +339,87 @@ fn detail_takes_values_that_convert_to_json_infallibly() {
     assert_eq!(error.details["original_stage"], "revocation");
 }
 
+/// LIB-T028: a detail is never `null`. `detail` refuses an `Option`, a `Vec`
+/// of them and `()` by type (the `compile_fail` examples on `detail` and in
+/// `rssig_engine::detail` fail to compile only while that holds), and
+/// `detail_if_some` leaves the member out for `None`.
+#[test]
+fn an_absent_detail_is_omitted_never_null() {
+    use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
+    let error = VerificationError::new(ErrorCode::InternalError, Stage::Input, "x")
+        .detail_if_some("present", Some("a"))
+        .detail_if_some("absent", None::<&str>)
+        .detail_if_some("count", Some(3usize))
+        .detail_if_some("stage", None::<Stage>);
+    assert_eq!(error.details["present"], "a");
+    assert_eq!(error.details["count"], 3);
+    assert!(!error.details.contains_key("absent"));
+    assert!(!error.details.contains_key("stage"));
+    assert!(!serde_json::to_string(&error).unwrap().contains("null"));
+}
+
+/// LIB-T028: the exact set `detail` accepts, checked by whether each type
+/// implements `DetailValue`, which (unlike a `compile_fail` doctest on stable)
+/// cannot pass because of an unrelated compile error. Method resolution picks
+/// the by-value impl when the bound holds and the by-reference fallback when
+/// it does not.
+#[test]
+fn detail_accepts_exactly_the_non_null_types() {
+    use rssig_engine::detail::DetailValue;
+    use std::marker::PhantomData;
+    struct Probe<T>(PhantomData<T>);
+    trait Yes {
+        fn accepted(&self) -> bool {
+            true
+        }
+    }
+    impl<T: DetailValue> Yes for Probe<T> {}
+    trait No {
+        fn accepted(&self) -> bool {
+            false
+        }
+    }
+    impl<T> No for &Probe<T> {}
+    macro_rules! accepted {
+        ($t:ty) => {
+            (&Probe::<$t>(PhantomData)).accepted()
+        };
+    }
+    use rssig_engine::domain::{
+        CertificateReport, CrlRetrievalReport, DigestReport, DistinguishedName, ErrorCode, Stage,
+        VerificationError,
+    };
+    use serde_json::{Map, Number, Value};
+    use std::borrow::Cow;
+    assert!(accepted!(&str));
+    assert!(accepted!(String));
+    assert!(accepted!(Cow<'static, str>));
+    assert!(accepted!(bool));
+    assert!(accepted!(i8) && accepted!(i16) && accepted!(i32) && accepted!(i64));
+    assert!(accepted!(isize) && accepted!(u8) && accepted!(u16) && accepted!(u32));
+    assert!(accepted!(u64) && accepted!(usize));
+    assert!(accepted!(Value) && accepted!(Map<String, Value>) && accepted!(Number));
+    assert!(accepted!(Vec<String>) && accepted!(&[u32]) && accepted!(Vec<Vec<u8>>));
+    assert!(accepted!(ErrorCode) && accepted!(&ErrorCode) && accepted!(Stage) && accepted!(&Stage));
+    assert!(accepted!(CertificateReport) && accepted!(&CertificateReport));
+    assert!(accepted!(DigestReport) && accepted!(&DigestReport));
+    assert!(accepted!(DistinguishedName) && accepted!(&DistinguishedName));
+    assert!(accepted!(CrlRetrievalReport) && accepted!(&CrlRetrievalReport));
+    assert!(accepted!(VerificationError) && accepted!(&VerificationError));
+    assert!(!accepted!(Option<Value>));
+    assert!(!accepted!([u8; 1]));
+    assert!(!accepted!(&u64));
+    assert!(!accepted!(u128));
+    assert!(!accepted!(Option<&str>));
+    assert!(!accepted!(Option<String>));
+    assert!(!accepted!(()));
+    assert!(!accepted!(f64));
+    assert!(!accepted!(f32));
+    assert!(!accepted!(Vec<Option<&str>>));
+    assert!(!accepted!(Vec<f64>));
+    assert!(!accepted!(&[f64]));
+}
+
 /// An absent parse-report value is a missing member, never `null` (INSPECT-T002).
 /// Indexing a missing member of a `serde_json::Value` yields `Null`, so each
 /// check asks `get` and `contains_key`, which tell the two apart.

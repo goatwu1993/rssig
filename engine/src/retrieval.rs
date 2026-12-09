@@ -607,10 +607,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         body: bool,
     ) {
         let url = url.filter(|u| hygienic_url(u));
-        let e = match url {
-            Some(url) => e.detail("url", url),
-            None => e,
-        };
+        let e = e.detail_if_some("url", url);
         // Logged while the report would still list it: past the bound a
         // certificate's entries are counted, not each logged.
         let about_points = url.is_some() || kind.is_some() || body;
