@@ -35,8 +35,9 @@ How it stays true:
   dev-dependency, declares a newer
   `rust-version` than the workspace, or a package declares another value than
   the root package's (only workspace members are held to equality). CI's
-  `verify` jobs run it on Linux and macOS, so each platform's own dependencies
-  (such as `security-framework` on macOS) are judged where they are built;
+  `verify` jobs run it on Linux and, on main, weekly and on demand, on macOS,
+  so each platform's own dependencies (such as `security-framework` on macOS)
+  are judged where they are built;
   every run also judges `thumbv7em-none-eabi`'s. "Host" is Cargo's host
   (`cargo -vV`), not a `--target` the tests are cross-built for; other
   targets' own dependencies are not judged.
@@ -62,7 +63,7 @@ Fuzzing (`fuzz/`) needs nightly and is outside the MSRV ([fuzzing](fuzzing.md)).
 | Target | Status | Where |
 | --- | --- | --- |
 | `x86_64-unknown-linux-gnu` | **tested at runtime** | CI `verify` (ubuntu-latest): `cargo test --locked` for both packages with default features (the "default" rows below); `library-features`: every other combination below but `rssig` with none; `lint`, `package` and `coverage` |
-| `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon): `cargo test --locked` with default features only |
+| `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon), on pushes to main, weekly and on demand: `cargo test --locked` with default features only. Every pull request: CI `lint` runs Clippy for this target on both packages with all targets, from Linux (no linking or running) |
 | `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking; the proposed MSRV job would build it). `make package-check` builds the packaged engine for it with its no_std sets (code generation, no linking; [packaged crates](testing.md#packaged-crates)) where the target is installed; CI's `package` job does not install it and skips them. Nothing runs there; it shows the no_std build has no `std` or host dependency |
 | `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `*-linux-musl` and any other Unix | **untested** | Expected to build (pure Rust; the only target-specific code is OS-root enumeration through `rustls-native-certs` and the CLI's Unix `O_NONBLOCK` input open), never built or run in CI |
 | Windows | **untested, not a goal** | rssig verifies Windows formats on macOS and Linux ([AGENTS.md](../AGENTS.md)); a Windows build is not attempted |

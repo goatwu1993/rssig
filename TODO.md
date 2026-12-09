@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
 | `LIB` | `LIB-T022` | LIB-T021 fix: Write error messages without Rust `Debug` text |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T017` | BUILD-T016 build: Fail `make lint` on a warning in the reduced-feature test builds |
+| `BUILD` | `BUILD-T018` | BUILD-T017 build: Run macOS tests on main only and type-check the macOS build on pull requests |
 
 ## P0 — Verification correctness and bounded work
 

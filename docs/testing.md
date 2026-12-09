@@ -658,7 +658,12 @@ input or Windows policy has been tested.
 ## CI
 
 GitHub Actions runs `make lint` in a dedicated Ubuntu lint job and
-`cargo test --locked` in separate verification jobs on Linux and macOS.
+`cargo test --locked` in separate verification jobs on Linux and macOS. The
+macOS job runs on pushes to main (a run on main is never cancelled by a later
+push), weekly and on demand, not on pull requests, whose macOS runners often
+went unassigned until the job was cancelled; on every pull request the lint job
+instead runs Clippy for `aarch64-apple-darwin` on both packages and their tests
+from Linux, which type-checks the macOS build without linking or running it.
 A `package` job runs `make package-check` (see [Packaged crates](#packaged-crates)).
 A separate Linux coverage job runs `make coverage` and uploads
 the `coverage` artifact. Download and extract it,
