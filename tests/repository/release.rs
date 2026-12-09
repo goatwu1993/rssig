@@ -680,6 +680,272 @@ fn lint_features_lints_every_ci_set() {
     }
 }
 
+/// The engine's test-only features, read from `engine/Cargo.toml`: those of
+/// its `[features]` table whose comment starts "Testing only" or "Fuzzing
+/// only".
+fn test_only_engine_features(manifest: &str) -> BTreeSet<String> {
+    let mut features = BTreeSet::new();
+    let mut in_features = false;
+    let mut first_comment: Option<&str> = None;
+    let mut previous_was_comment = false;
+    for line in manifest.lines() {
+        if line.starts_with('[') {
+            in_features = line == "[features]";
+        }
+        if line.starts_with('#') {
+            if !previous_was_comment {
+                first_comment = Some(line);
+            }
+            previous_was_comment = true;
+            continue;
+        }
+        previous_was_comment = false;
+        let name = line.split_once(" = ").map(|(name, _)| name);
+        if let (true, Some(name), Some(comment)) = (in_features, name, first_comment)
+            && !name.starts_with(char::is_whitespace)
+            && (comment.starts_with("# Testing only") || comment.starts_with("# Fuzzing only"))
+        {
+            features.insert(name.to_owned());
+        }
+        first_comment = None;
+    }
+    features
+}
+
+/// The features a manifest's `rssig-engine` dependency in `section`
+/// (`dependencies` or `dev-dependencies`) enables, on one line as every
+/// manifest of the repository writes it.
+fn engine_dependency_features(manifest: &str, section: &str) -> BTreeSet<String> {
+    let mut current = "";
+    for line in manifest.lines() {
+        if let Some(header) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            current = header;
+        } else if current == section && line.starts_with("rssig-engine = ") {
+            let list = line
+                .split_once("features = [")
+                .and_then(|(_, rest)| rest.split_once(']'))
+                .unwrap_or_else(|| panic!("no feature list in {line}"))
+                .0;
+            return list
+                .split(',')
+                .map(|name| name.trim().trim_matches('"').to_owned())
+                .filter(|name| !name.is_empty())
+                .collect();
+        }
+    }
+    panic!("no rssig-engine in [{section}]");
+}
+
+/// The lines of a manifest that mention debug assertions outside a comment,
+/// in any spelling TOML allows a profile key (a dotted or quoted key, a
+/// header with a trailing comment, an inline table). No line scan of the
+/// profile tables could tell the release profile's from the others', so the
+/// workspace manifest mentions them nowhere.
+fn debug_assertion_lines(manifest: &str) -> Vec<String> {
+    manifest
+        .lines()
+        .filter(|line| {
+            let code = line.split('#').next().unwrap_or_default();
+            code.contains("debug-assertions") || code.contains("debug_assertions")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_manifest_that_sets_debug_assertions_is_found() {
+    let ok = "[profile.release]\nlto = true # not debug-assertions\n# debug-assertions = true\n";
+    assert_eq!(debug_assertion_lines(ok), Vec::<String>::new());
+    for bad in [
+        "[profile.release]\ndebug-assertions = true\n",
+        "[profile.release] # CRL-T100\ndebug-assertions = true\n",
+        "[profile.release]\npackage.rssig-engine.debug-assertions = true\n",
+        "[profile]\nrelease.debug-assertions = true\n",
+        "[profile.release]\n\"debug-assertions\" = true\n",
+        "[profile.release.package.\"*\"]\n  debug-assertions = true\n",
+        "profile = { release = { debug-assertions = true } }\n",
+    ] {
+        assert_eq!(debug_assertion_lines(bad).len(), 1, "{bad}");
+    }
+}
+
+/// BUILD-T018: `make lint-release` runs Clippy in the release profile, which
+/// has no debug assertions, on the engine with each test-only feature alone
+/// and the combinations the application's dev-dependency, `fuzz/`, `limbo/`
+/// and `pkits/` use, then on the whole workspace; and `make lint` runs it.
+/// The revocation cross-check compiles only with debug assertions, so what
+/// only it uses is dead code in a release build that the debug run cannot
+/// see.
+#[test]
+#[cfg(unix)]
+fn lint_release_lints_every_test_only_feature_without_debug_assertions() {
+    let expected_sets = [
+        "revocation-crosscheck,path-differential,crl-differential",
+        "revocation-crosscheck",
+        "path-differential",
+        "crl-differential",
+        "chain-harness",
+        "fuzzing",
+        "retrieval,fuzzing,chain-harness,path-differential,crl-differential",
+        "revocation-crosscheck,path-differential,crl-differential,chain-harness",
+    ];
+    let mut expected: Vec<String> = expected_sets
+        .iter()
+        .map(|set| {
+            format!(
+                "clippy --release --config profile.release.debug-assertions=false -p rssig-engine --lib --locked --features {set} -- -D warnings"
+            )
+        })
+        .collect();
+    expected.push("clippy --release --config profile.release.debug-assertions=false --all-targets --locked -- -D warnings".to_owned());
+    let run = |extra: &[&str]| {
+        let args: Vec<&str> = ["lint-release"].iter().chain(extra).copied().collect();
+        let (ok, stdout, stderr) = make_with_echo_cargo(&args);
+        let commands: Vec<String> = stdout
+            .lines()
+            .filter(|line| !line.starts_with("lint-release: "))
+            .map(str::to_owned)
+            .collect();
+        (ok, commands, stderr)
+    };
+    let (ok, commands, stderr) = run(&[]);
+    assert!(ok, "{stderr}");
+    assert_eq!(commands, expected);
+
+    // Every test-only feature of the engine runs alone and in a combination,
+    // so a feature added later fails here until it is placed.
+    let engine = std::fs::read_to_string(root().join("engine/Cargo.toml")).unwrap();
+    let test_only = test_only_engine_features(&engine);
+    assert_eq!(
+        test_only.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "chain-harness",
+            "crl-differential",
+            "fuzzing",
+            "path-differential",
+            "revocation-crosscheck"
+        ],
+        "a test-only feature was added or removed: place it in LINT_RELEASE_SETS"
+    );
+    let sets: Vec<BTreeSet<&str>> = expected_sets
+        .iter()
+        .map(|set| set.split(',').collect())
+        .collect();
+    for feature in &test_only {
+        assert!(
+            sets.iter()
+                .any(|set| set.len() == 1 && set.contains(feature.as_str())),
+            "{feature} is not linted alone"
+        );
+        assert!(
+            sets.iter()
+                .any(|set| set.len() > 1 && set.contains(feature.as_str())),
+            "{feature} is not linted in a combination"
+        );
+    }
+    // Each manifest that enables the engine's test-only features enables a
+    // set that is run, so a manifest that gains or drops one is noticed.
+    for (manifest, section) in [
+        ("Cargo.toml", "dev-dependencies"),
+        ("fuzz/Cargo.toml", "dependencies"),
+        ("limbo/Cargo.toml", "dependencies"),
+        ("pkits/Cargo.toml", "dependencies"),
+    ] {
+        let text = std::fs::read_to_string(root().join(manifest)).unwrap();
+        let mut features = engine_dependency_features(&text, section);
+        features.remove("verify");
+        let features: BTreeSet<&str> = features.iter().map(String::as_str).collect();
+        assert!(
+            features.iter().any(|f| test_only.contains(*f)),
+            "{manifest} enables no test-only feature"
+        );
+        assert!(
+            sets.contains(&features),
+            "{manifest} enables {features:?}, which no release run lints"
+        );
+    }
+
+    // A release build has no debug assertions only if nothing turns them on
+    // for the engine: no mention of debug assertions in the workspace
+    // manifest, as `limbo/` and `pkits/` have for their own release profile,
+    // and none in a Cargo configuration file of the repository. The
+    // `--config` each command passes (asserted above) covers a release
+    // profile in a configuration file outside the repository and the
+    // profile's environment variable, not a package override or `RUSTFLAGS`.
+    let root_manifest = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    assert_eq!(debug_assertion_lines(&root_manifest), Vec::<String>::new());
+    for name in [".cargo/config.toml", ".cargo/config"] {
+        if let Ok(config) = std::fs::read_to_string(root().join(name)) {
+            assert!(
+                !config.contains("debug-assertions") && !config.contains("debug_assertions"),
+                "{name} sets debug assertions"
+            );
+        }
+    }
+
+    // `make lint` reaches it, on a line that ignores no error.
+    let (ok, lint, stderr) = make_with_echo_cargo(&["-n", "lint"]);
+    assert!(ok, "{stderr}");
+    let (ok, dry_run, stderr) = make_with_echo_cargo(&["-n", "lint-release"]);
+    assert!(ok, "{stderr}");
+    assert!(dry_run.contains("echo clippy --release"), "{dry_run}");
+    assert!(
+        lint.contains(&dry_run),
+        "make lint does not run lint-release"
+    );
+    let makefile = std::fs::read_to_string(root().join("Makefile")).unwrap();
+    let lint_rule = makefile
+        .split("\n\n")
+        .find(|rule| rule.contains("\nlint: "))
+        .expect("the Makefile has a lint rule");
+    assert!(
+        lint_rule
+            .lines()
+            .any(|line| line == "\t$(MAKE) --no-print-directory lint-release"),
+        "{lint_rule}"
+    );
+
+    // A failing run stops it there: a stand-in Cargo that fails one set, and
+    // one that fails the workspace run.
+    for (failing, pattern) in [
+        ("chain-harness", " --features chain-harness -- ".to_owned()),
+        ("the workspace", " --all-targets ".to_owned()),
+    ] {
+        let cargo = format!(
+            "CARGO=stub() {{ echo \"$$*\"; case \"$$*\" in *\"{pattern}\"*) return 101 ;; esac; }}; stub"
+        );
+        let (ok, commands, stderr) = run(&[&cargo]);
+        assert!(!ok, "a failing {failing} run must fail: {commands:?}");
+        let at = expected
+            .iter()
+            .position(|command| command.contains(&pattern))
+            .expect("the failing run is linted");
+        assert_eq!(commands, expected[..=at], "{stderr}");
+    }
+}
+
+#[test]
+fn the_test_only_features_are_read_from_their_comments() {
+    let manifest = "[package]\nx = 1\n\n[features]\ndefault = [\"a\"]\n# Plain.\n\
+        a = []\n# Testing only, never for a product build: b.\n# More.\nb = [\"dep:c\"]\n\
+        # Fuzzing only: d.\nd = [\n    \"a\",\n]\n# Not first: Testing only.\n\
+        e = []\n# Testing only\n\n[other]\nf = 1\n# Testing only\ng = 1\n";
+    assert_eq!(
+        test_only_engine_features(manifest),
+        ["b", "d"].map(str::to_owned).into_iter().collect()
+    );
+    let deps = "[dependencies]\nrssig-engine = { path = \"e\", features = [\"verify\", \"x\"] }\n\
+        [dev-dependencies]\nrssig-engine = { path = \"e\", features = [\"y\"] }\n";
+    assert_eq!(
+        engine_dependency_features(deps, "dev-dependencies"),
+        ["y".to_owned()].into_iter().collect()
+    );
+    assert_eq!(
+        engine_dependency_features(deps, "dependencies"),
+        ["verify", "x"].map(str::to_owned).into_iter().collect()
+    );
+}
+
 /// `docs/testing.md`, "Packaged crates", tables exactly the reduced sets
 /// `scripts/package-features.txt` builds, in its order.
 #[test]

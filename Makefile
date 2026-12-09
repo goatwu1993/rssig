@@ -30,6 +30,9 @@ lint: fuzz-lint limbo-lint pkits-lint
 	$(CARGO) clippy -p rssig-engine --lib --locked --features path-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features crl-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features revocation-crosscheck -- -D warnings
+	# The same features in the release profile, without debug assertions
+	# (BUILD-T018).
+	$(MAKE) --no-print-directory lint-release
 	# Last, the reduced feature sets, the slowest part (BUILD-T016).
 	$(MAKE) --no-print-directory lint-features
 
@@ -61,6 +64,47 @@ lint-features:
 		echo "lint-features: rssig --no-default-features --features $$set"; \
 		$(CARGO) clippy -p rssig --all-targets --locked --no-default-features --features $$set -- -D warnings; \
 	done
+
+# BUILD-T018: Clippy in the release profile, which has no debug assertions,
+# on the engine's test-only features: code compiled only with debug assertions
+# (the revocation cross-check, `all(feature = "revocation-crosscheck",
+# debug_assertions)`) leaves what only it uses dead there, and the debug run
+# above cannot see that. The sets are each test-only feature alone and the
+# combinations the application's dev-dependency (`revocation-crosscheck`,
+# `path-differential`, `crl-differential`), `fuzz/` (`retrieval`, `fuzzing`,
+# `chain-harness`, `path-differential`, `crl-differential`) and `limbo/` and
+# `pkits/` (`chain-harness`, `path-differential`, `crl-differential`,
+# `revocation-crosscheck`) use, on the engine's
+# library with its default features as the debug runs have them. `limbo/` and
+# `pkits/` build their own release profile with debug assertions on
+# (CRL-T100), so their sets here are the engine's, not their crates. The last
+# run is the workspace's, tests included, as `cargo test --release` builds it.
+# (tests/repository/release.rs,
+# `lint_release_lints_every_test_only_feature_without_debug_assertions`).
+# `--config` sets the release profile's `debug-assertions` off against a
+# Cargo configuration file's `[profile.release]` and
+# `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS`. It does not beat a package
+# override (`[profile.release.package."*"]`, in any configuration file) or
+# `RUSTFLAGS=-Cdebug-assertions` in the caller's environment, which CI has
+# neither of.
+LINT_RELEASE_CONFIG = --config profile.release.debug-assertions=false
+LINT_RELEASE_SETS = \
+	revocation-crosscheck,path-differential,crl-differential \
+	revocation-crosscheck \
+	path-differential \
+	crl-differential \
+	chain-harness \
+	fuzzing \
+	retrieval,fuzzing,chain-harness,path-differential,crl-differential \
+	revocation-crosscheck,path-differential,crl-differential,chain-harness
+.PHONY: lint-release
+lint-release:
+	@set -e; for set in $(LINT_RELEASE_SETS); do \
+		echo "lint-release: rssig-engine --release --features $$set"; \
+		$(CARGO) clippy --release $(LINT_RELEASE_CONFIG) -p rssig-engine --lib --locked --features $$set -- -D warnings; \
+	done
+	@echo "lint-release: workspace --release --all-targets"
+	$(CARGO) clippy --release $(LINT_RELEASE_CONFIG) --all-targets --locked -- -D warnings
 
 # Both native tests and the JSON specification invoke the CLI library.
 .PHONY: coverage

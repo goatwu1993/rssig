@@ -710,13 +710,6 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
-- [ ] **BUILD-T018** build: Lint the engine's test-only features without debug assertions.
-  `revocation-crosscheck` compiles its cross-check only with debug
-  assertions, so a release build with the feature leaves its helpers dead;
-  `make lint` runs Clippy in the debug profile only and missed it (main
-  failed `--release --features revocation-crosscheck` on
-  `rssig_path::departs`). Add a release Clippy run of each test-only
-  feature set to `make lint`. From the review of PR #189 (PATH-T043).
 
 ### CRL
 
