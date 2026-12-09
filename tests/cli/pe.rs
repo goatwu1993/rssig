@@ -669,6 +669,26 @@ fn missing_input() {
 }
 
 #[test]
+fn missing_input_reports_its_io_kind_as_a_documented_name() {
+    // docs/problems.md, `read_failed`: `io_kind` is a snake-case name, never
+    // Rust `Debug` text such as `NotFound` (LIB-T020).
+    let output = run_fixture("missing.exe", INTEGRITY);
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["io_kind"], json!("not_found"));
+}
+
+#[test]
+fn directory_input_reports_invalid_input_as_its_io_kind() {
+    // A directory opens for reading and is then refused as not a regular
+    // file (docs/problems.md, `read_failed`). Fixtures are one flat
+    // directory of files (tests/manifest.rs), so no case names a directory.
+    let output = run_fixture("", INTEGRITY);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], json!("read_failed"));
+    assert_eq!(error["details"]["io_kind"], json!("invalid_input"));
+}
+
+#[test]
 fn intermediate_without_eku() {
     let output = run_fixture("good-intermediate.exe", TRUSTED_NO_REVOCATION);
     expect_success(&output);

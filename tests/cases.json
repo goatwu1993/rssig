@@ -1171,6 +1171,34 @@
       }
     },
     {
+      "id": "cli-report-vocabulary-io-kind-of-a-missing-input",
+      "input": "missing.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "read_failed",
+                "stage": "input",
+                "details": {
+                  "io_kind": "not_found"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-007-intermediate-without-eku",
       "input": "good-intermediate.exe",
       "decision": "PATH-007",

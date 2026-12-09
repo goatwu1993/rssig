@@ -39,6 +39,17 @@ tracking"); a release renames that section to its version.
   `teletex_string`, `Tag(0x1a: VisibleString)` to `visible_string`, and
   `Tag(0xa0: CONTEXT-SPECIFIC [0] (constructed))` to
   `context_specific_0_constructed`. What is accepted or rejected is unchanged.
+- A `read_failed` error's `details.io_kind` is a documented snake-case name,
+  not Rust `Debug` text (LIB-T020): `NotFound` to `not_found`,
+  `PermissionDenied` to `permission_denied`, `IsADirectory` to
+  `is_a_directory`, `NotADirectory` to `not_a_directory`, `InvalidFilename` to
+  `invalid_filename`, `InvalidInput` to `invalid_input`, `ResourceBusy` to
+  `resource_busy`, `TimedOut` to `timed_out`, `StaleNetworkFileHandle` to
+  `stale_network_file_handle` and `OutOfMemory` to `out_of_memory`; every
+  other kind, such as `Uncategorized` for an `EIO`, `FilesystemLoop`,
+  `WouldBlock` or `Other`, is now `other`. The vocabulary is listed under
+  [`read_failed`](docs/problems.md#read_failed). What is accepted or rejected
+  is unchanged.
 - No product build compiles webpki: rssig reads CRLs with its own reader, which
   admits and rejects exactly what webpki 0.103.16 did, with the same reports,
   and webpki is an optional dependency of `rssig-engine` that only test-only

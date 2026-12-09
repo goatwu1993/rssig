@@ -716,6 +716,18 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A read failure's `io_kind` is a documented value
+
+This changes the CLI's JSON result only; no `rssig_engine` function reports
+`read_failed`. A `read_failed` error's `details.io_kind` was the Rust `Debug`
+text of `std::io::ErrorKind` (`"NotFound"`, `"PermissionDenied"`,
+`"Uncategorized"`); it is now one snake-case name of the vocabulary under
+[`read_failed`](problems.md#read_failed) (`not_found`, `permission_denied`),
+or `other` for a kind outside it. Compare the JSON string exactly against
+those names; the CHANGELOG gives the old and new spelling of every listed
+kind, and every other `Debug` name, such as `FilesystemLoop` or `WouldBlock`,
+is now `other`. No verification result changes (LIB-T020).
+
 #### Digest algorithms and ASN.1 tags are documented values
 
 `SignatureReport.digest_algorithm`, `DigestReport.algorithm` and
