@@ -32,7 +32,7 @@ fn timestamp_in_future(at: u64, fractional_seconds: Option<&str>, now: u64) -> V
 /// signer: `VerifyOptions::allow_countersignature_content_type` lets only a
 /// legacy Authenticode countersignature carry contentType id-data (CMS-006).
 pub(crate) fn verify_timestamp(
-    certificates: &[x509_cert::Certificate],
+    certificates: &[crate::report::DecodedCertificate],
     signer: &cms::Signer<'_, '_>,
     options: &VerifyOptions<'_>,
     budget: &Budget,
@@ -227,7 +227,7 @@ pub(crate) fn verify_timestamp(
 /// subjectAltName fails closed without a mismatch reason (TSA-008).
 pub(crate) fn check_tsa_name(
     field: &[u8],
-    cert: &x509_cert::Certificate,
+    cert: &crate::report::DecodedCertificate,
     budget: &Budget,
 ) -> Result<()> {
     use ::der::{Encode, oid::AssociatedOid};
@@ -381,6 +381,15 @@ pub(crate) fn fuzz_tsa_name(
         },
         signature_algorithm: signature,
         signature: BitString::from_bytes(&[]).expect("no octets"),
+    };
+    let cert = {
+        use ::der::Encode;
+        // An encoding that fails is not the report's concern: the matcher's
+        // own budget charge reads the encoding too.
+        crate::report::DecodedCertificate::from_decoded(
+            cert.clone(),
+            &cert.to_der().unwrap_or_default(),
+        )
     };
     Some(
         check_tsa_name(field, &cert, &Budget::default()).map_err(|error| {

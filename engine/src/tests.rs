@@ -11,6 +11,7 @@ mod generated_fixtures;
 mod msi_fixtures;
 mod msp_fixtures;
 mod navx_fixtures;
+mod noncanonical_certificates;
 mod parser_boundaries;
 mod powershell_fixtures;
 mod psxml_fixtures;
@@ -42,6 +43,11 @@ use x509_cert::{
 };
 
 const NOW: u64 = 1_800_000_000;
+/// The decoded certificates of `certificates`, without the bytes they were
+/// decoded from, for a test that edits or compares them.
+fn plain(certificates: &[report::DecodedCertificate]) -> Vec<Certificate> {
+    certificates.iter().map(|c| (**c).clone()).collect()
+}
 fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
     if body.len() < 128 {
@@ -709,6 +715,10 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("certificate_paths::write", certificate_paths::write),
     ("write_core_fixtures", write_core_fixtures),
     ("certificate_choices::write", certificate_choices::write),
+    (
+        "noncanonical_certificates::write",
+        noncanonical_certificates::write,
+    ),
     ("msi_fixtures::write", msi_fixtures::write),
     ("cab_fixtures::write", cab_fixtures::write),
     ("signer_views::write", signer_views::write),

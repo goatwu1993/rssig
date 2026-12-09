@@ -177,6 +177,22 @@
       ]
     },
     {
+      "file": "good-intermediate-explicit-false.exe",
+      "sha256": "a0568e13de3bb04b71d6bb240a1634b49f1a835506de05cb0528e768541062ce",
+      "bytes": 2232,
+      "description": "good-intermediate.exe with `critical FALSE` written out on the subjectKeyIdentifier extension of its embedded signer and intermediate certificates. DER leaves a default value out, so each certificate decodes and re-encodes to different bytes, while the issuer's signature over the canonical tbsCertificate still verifies; the chain verifies against root-explicit-false.der because the builder reads the re-encoding (OpenSSL, which checks the file's bytes, rejects it: PATH-T045). A certificate report must hold the bytes the file holds (PATH-031).",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "path-031-certificate-report-holds-the-input-bytes",
+        "path-031-parse-certificate-report-holds-the-input-bytes",
+        "path-031-error-certificate-report-holds-the-input-bytes"
+      ],
+      "tests": [
+        "certificate_paths::a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from"
+      ]
+    },
+    {
       "file": "good-intermediate.exe",
       "sha256": "f88d7f0096dc642daace4594f4bd0d791f417be7e38c3051598f875c0e5e073d",
       "bytes": 2224,
@@ -394,6 +410,19 @@
         "crl-competing-crls-revoked-first-revoked",
         "crl-048-an-authentic-crl-from-a-source-revokes",
         "crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked"
+      ]
+    },
+    {
+      "file": "root-explicit-false.der",
+      "sha256": "d41e77fe176a42c922a7f84a31b81219eba5f6af18b76157a067b6dfb176f451",
+      "bytes": 365,
+      "description": "root.der with `critical FALSE` written out on its subjectKeyIdentifier extension; it decodes and re-encodes to different bytes. Configured as a root, the chain report names it by these bytes (PATH-031). Its self-signature no longer matches its tbsCertificate bytes, which a root's is not checked for (PATH-011).",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "cases": [
+        "path-031-certificate-report-holds-the-input-bytes"
+      ],
+      "tests": [
+        "certificate_paths::a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from"
       ]
     },
     {

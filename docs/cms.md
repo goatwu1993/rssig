@@ -130,7 +130,9 @@ and serial, verification fails with `ambiguous_signer_certificate` at `cms`
 before the signature or any path is checked, in either order and even when
 the candidates share the public key or one of them is trusted. Byte-identical
 duplicates are one candidate, and certificate order never changes the result
-or the selected signer. (Embedded duplicates do not supply trust: PATH-001.)
+or the selected signer. So are certificates that decode alike but are written
+differently (one with an explicit `critical FALSE`): the one reported is the
+smaller encoding, whichever comes first (PATH-031). (Embedded duplicates do not supply trust: PATH-001.)
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #38 (CMS-T002)
@@ -148,7 +150,10 @@ or the selected signer. (Embedded duplicates do not supply trust: PATH-001.)
 - **Unit tests:** `cms_signer_selection_shared_timestamp_and_detached` and
   `cms_signer_embedded_duplicates_do_not_supply_trust` in
   `engine/src/tests/signer_selection.rs` cover RFC 3161, countersignature and RDP
-  selection.
+  selection;
+  `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`
+  in `engine/src/tests/noncanonical_certificates.rs` covers two encodings of
+  one signer certificate.
 
 ### CMS-005: The messageDigest attribute must match the content
 

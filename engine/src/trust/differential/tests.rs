@@ -692,7 +692,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
 #[test]
 fn verdict_codes_stand_for_each_rejection() {
     let der = Forged::ca("root", 1, "root", 1).der();
-    let certificate = <x509_cert::Certificate as ::der::Decode>::from_der(&der).unwrap();
+    let certificate = crate::report::DecodedCertificate::decode(&der).unwrap();
     let with = |code| verdict(code, Some(&certificate));
     assert_eq!(with(0), Ok(()));
     assert_eq!(with(10), Ok(()));

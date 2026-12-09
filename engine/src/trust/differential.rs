@@ -48,6 +48,8 @@
 use super::path::{
     AcceptedPath, CandidatePath, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
+#[cfg(feature = "chain-harness")]
+use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::cell::{Cell, RefCell};
@@ -908,7 +910,7 @@ fn compare_results(
 /// first input certificate x509-cert decodes, for its validity only (the
 /// failure such a rejection ranks as reads it); with none they are
 /// `Unreadable`. `at` falls on both sides of a validity near the present.
-fn verdict(code: u8, certificate: Option<&x509_cert::Certificate>) -> Result<(), PathRejection> {
+fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), PathRejection> {
     let at = 1_700_000_000 + u64::from(code) * 25_000_000;
     let certificate = || certificate.map(|c| Box::new(c.clone()));
     match code % 10 {
@@ -957,7 +959,7 @@ pub(crate) fn compare_raw(
     let decoded = core::iter::once(&signer)
         .chain(candidates)
         .chain(roots)
-        .find_map(|der| <x509_cert::Certificate as ::der::Decode>::from_der(der).ok());
+        .find_map(|der| DecodedCertificate::decode(der).ok());
     let verdict = |at: usize| match verdicts {
         [] => Ok(()),
         codes => verdict(codes[at % codes.len()], decoded.as_ref()),

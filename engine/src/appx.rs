@@ -336,7 +336,7 @@ mod tests {
         let signer = sd.verify(sd.signers[0], false).unwrap();
         let (hash, _, _) = sd.appx_digest().unwrap();
         let mut report = validate(&package, hash, digests(&package, hash).unwrap().1).unwrap();
-        let mut cert = signer.cert.clone();
+        let mut cert: x509_cert::Certificate = (**signer.cert).clone();
         cert.tbs_certificate.subject = "CN=Pin".parse().unwrap();
         cert.tbs_certificate
             .subject

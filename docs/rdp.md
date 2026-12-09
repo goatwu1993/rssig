@@ -152,7 +152,8 @@ checks but lists none of the three purposes, or no extKeyUsage, returns
 `invalid_eku` at stage `certificate` with the signer's report as
 `details.certificate`; the report is left out, never written as `null`, for a
 certificate whose report cannot be built (one that does not re-encode, which no
-decoded certificate has been found to be: no fixture reaches it, so the unit
+decoded certificate has been found to be, and none can be since LIB-T018, which
+LIB-T029 removes: no fixture reaches it, so the unit
 test `a_signer_with_no_accepted_usage_reports_its_certificate_only_when_there_is_one`
 in `engine/src/rdp.rs` pins both shapes and the cases `rdp-eku` and `rdp-no-eku`
 pin the reported one, RDP-T006).

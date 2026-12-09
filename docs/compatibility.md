@@ -371,11 +371,16 @@ read; a hand-written `Serialize` in any engine source is an item it cannot read.
 Members that carry an encoding (`der`, `der_hex`, `value_der_hex`,
 `version_der` and every member ending in `_der`) hold the
 exact original bytes as lowercase hexadecimal, with no prefix, separator or
-whitespace, never re-encoded. One exception today: a certificate report's
-`der_hex`, and the `sha256` and `certificate_sha256` computed from it, are the
-decoded certificate encoded again (`cert.to_der()` in `engine/src/report.rs`),
-which equals the input only when the decoder and encoder round-trip it;
-LIB-T018 takes them from the input bytes. rssig keeps the DER of a value it does not
+whitespace, never re-encoded. A certificate report's `der_hex`, and the
+`sha256` and `certificate_sha256` computed from it, are the bytes the
+certificate was decoded from, not the decoded certificate encoded again
+([PATH-031](path.md#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from)):
+the two differ for a certificate that decodes and does not re-encode to
+itself, such as one that writes out `critical FALSE`. Two exceptions remain,
+where rssig names a certificate by its re-encoding (CRL-T109, PATH-T030):
+`details.certificate_sha256` of the path errors, and the revocation results'
+`certificate_sha256` and certificate lists (`certificates_without_crl`,
+`certificates_with_expired_crl`, `certificates_with_replaceable_crl`). rssig keeps the DER of a value it does not
 understand rather than dropping it (AGENTS.md, "Architecture and
 constraints"), so a new decoded member beside a DER member is additive and the
 DER member stays. DER is evidence of what the file holds, not of what was
@@ -529,5 +534,5 @@ The DOC-T006 inventory found these; each is tracked where named.
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
 | `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
 | The output `schema_version` was written as a literal in two places (`CommandReport::failure` and `CommandReport::new`) | Fixed in LIB-T017: one constant, `domain::SCHEMA_VERSION`, and `CommandReport::failure` is removed |
-| A certificate report's `der_hex` and fingerprints are a re-encoding, not the input bytes; a CRL report's are the input | LIB-T018 |
+| Revocation results and `details.certificate_sha256` name a certificate by its re-encoding, which differs from the bytes in `chain` for a certificate that does not re-encode to itself | CRL-T109, PATH-T030 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

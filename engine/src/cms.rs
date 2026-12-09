@@ -1,4 +1,5 @@
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::report::DecodedCertificate;
 use crate::{
     crypto::{self, Hash},
     der::{self, Node},
@@ -6,7 +7,6 @@ use crate::{
 use ::der::{Decode, Encode};
 use alloc::vec::Vec;
 use anyhow::{Context, Result, ensure};
-use x509_cert::Certificate;
 
 pub(crate) const DATA: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 7, 1];
 #[cfg(all(test, feature = "verify"))]
@@ -25,14 +25,14 @@ pub(crate) const TST_INFO: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 1, 4];
 pub(crate) struct SignedData<'a> {
     pub content: Node<'a>,
     pub content_type: &'a [u8],
-    pub certs: Vec<Certificate>,
+    pub certs: Vec<DecodedCertificate>,
     pub unverified_certificate_choices: Vec<crate::domain::UnverifiedCertificateChoice>,
     pub signers: Vec<Node<'a>>,
     digest_algorithms: Vec<Hash>,
 }
 pub(crate) struct Signer<'a, 'c> {
     pub hash: Hash,
-    pub cert: &'c Certificate,
+    pub cert: &'c DecodedCertificate,
     pub signature: &'a [u8],
     pub unsigned: Vec<(Vec<u8>, Vec<Node<'a>>)>,
     pub signed: Vec<(Vec<u8>, Vec<Node<'a>>)>,
@@ -448,7 +448,7 @@ enum Expected<'a> {
 }
 
 fn verify_signer_inner<'a, 'c>(
-    certificates: &'c [Certificate],
+    certificates: &'c [DecodedCertificate],
     digest_algorithms: &[Hash],
     signer: Node<'a>,
     content: &[u8],
@@ -491,7 +491,7 @@ fn verify_signer_inner<'a, 'c>(
     // Identity matching is independent of signature validity and trust checks.
     // Identical decoded DER certificates are harmless duplicates; any distinct
     // matching certificate is ambiguous, including one carrying the same key.
-    let mut selected: Option<&Certificate> = None;
+    let mut selected: Option<&DecodedCertificate> = None;
     let mut matching_certificates = 0usize;
     let mut ambiguous = false;
     for candidate in certificates {
@@ -512,7 +512,13 @@ fn verify_signer_inner<'a, 'c>(
         }
         matching_certificates += 1;
         if let Some(first) = selected {
-            ambiguous |= candidate != first;
+            ambiguous |= **candidate != **first;
+            // Certificates that decode alike but are written differently are
+            // one candidate; the smaller encoding is the one reported, so
+            // that the order they come in never shows (CMS-004, PATH-031).
+            if candidate.der() < first.der() {
+                selected = Some(candidate);
+            }
         } else {
             selected = Some(candidate);
         }
@@ -651,7 +657,7 @@ pub(crate) fn nested_signatures(signer: Node<'_>) -> Result<Vec<Node<'_>>> {
 /// timestamps carry (CMS-006): only a legacy Authenticode countersignature,
 /// under `VerifyOptions::allow_countersignature_content_type`, passes `true`.
 pub(crate) fn verify_countersigner<'a, 'c>(
-    certificates: &'c [Certificate],
+    certificates: &'c [DecodedCertificate],
     signer: Node<'a>,
     content: &[u8],
     allow_sha1: bool,
@@ -674,7 +680,7 @@ pub(crate) fn verify_countersigner<'a, 'c>(
 /// Explicit detached id-data CMS entry point. Authenticode stays attached and
 /// requires signed attributes through SignedData::parse/verify.
 pub(crate) struct DetachedData<'a> {
-    pub certs: Vec<Certificate>,
+    pub certs: Vec<DecodedCertificate>,
     pub unverified_certificate_choices: Vec<crate::domain::UnverifiedCertificateChoice>,
     pub signers: Vec<Node<'a>>,
     digest_algorithms: Vec<Hash>,
@@ -738,7 +744,7 @@ impl<'a> DetachedData<'a> {
 fn certificate_candidates(
     parsed: crate::parse::SignedData<'_>,
 ) -> (
-    Vec<Certificate>,
+    Vec<DecodedCertificate>,
     Vec<crate::domain::UnverifiedCertificateChoice>,
 ) {
     let mut certs = Vec::new();
@@ -747,7 +753,8 @@ fn certificate_candidates(
         let tag = choice.tag();
         let der = choice.as_der();
         if let Some(cert) = choice.into_x509() {
-            certs.push(cert);
+            // The choice's DER is the certificate's: it was decoded from it.
+            certs.push(DecodedCertificate::from_decoded(cert, der));
         } else {
             opaque.push(crate::domain::UnverifiedCertificateChoice {
                 tag,

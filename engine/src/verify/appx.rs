@@ -25,6 +25,50 @@ fn binding_signers(
     }
 }
 
+/// What a bundle and its member bind by (POLICY-002): the SHA-256 of the
+/// signing certificate's DER as rssig re-encodes it. That is the signature's
+/// `certificate_sha256` for a certificate that re-encodes to itself, and the
+/// same certificate written two ways still binds, as before a report held the
+/// bytes it was decoded from (PATH-031).
+fn binding_digest(signature: &SignatureReport) -> Result<String> {
+    use ::der::Encode;
+    let hex = signature.certificate.der_hex.as_bytes();
+    let der = hex
+        .chunks(2)
+        .map(|pair| {
+            core::str::from_utf8(pair)
+                .ok()
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+        })
+        .collect::<Option<Vec<u8>>>()
+        .context("malformed certificate report")?;
+    let certificate =
+        crate::report::DecodedCertificate::decode(&der).map_err(crate::compat_error)?;
+    let reencoded = certificate.to_der().map_err(crate::compat_error)?;
+    Ok(hex_digest(&reencoded))
+}
+
+/// The binding digests of `signatures`, taken once for a bundle's, not once
+/// per member.
+fn binding_digests(signatures: &[SignatureReport]) -> Result<Vec<String>> {
+    signatures.iter().map(binding_digest).collect()
+}
+
+/// Whether a member's verified signature and one of its bundle's, whose
+/// digests are `bundle`, share a signing certificate (POLICY-002).
+fn binds(bundle: &[String], package: &[SignatureReport]) -> Result<bool> {
+    for signature in package {
+        if bundle.contains(&binding_digest(signature)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    hex(&crate::crypto::Hash::Sha256.digest(bytes))
+}
+
 pub(super) fn verify_bundle(
     appx: &Appx<'_>,
     verification: &mut VerificationBundle,
@@ -32,10 +76,8 @@ pub(super) fn verify_bundle(
     budget: &Budget,
 ) -> Result<()> {
     let bundle_signers = binding_signers(&verification.signatures, options.signatures)
-        .context("bundle has no verified signing certificate")?
-        .iter()
-        .map(|signature| signature.certificate_sha256.clone())
-        .collect::<Vec<_>>();
+        .context("bundle has no verified signing certificate")?;
+    let bundle_digests = binding_digests(bundle_signers)?;
     let packages = appx.bundle_packages().map_err(VerificationError::from)?;
     let mut package_reports = Vec::with_capacity(packages.len());
     for package in &packages {
@@ -106,10 +148,7 @@ pub(super) fn verify_bundle(
         }
         let package_signers = binding_signers(&package_verification.signatures, options.signatures)
             .context("bundle package has no verified signing certificate")?;
-        if !package_signers
-            .iter()
-            .any(|signer| bundle_signers.contains(&signer.certificate_sha256))
-        {
+        if !binds(&bundle_digests, package_signers)? {
             // The details name each side's first verified certificate: under
             // `all` its primary.
             return Err(VerificationError::new(
@@ -125,7 +164,10 @@ pub(super) fn verify_bundle(
                 },
             )
             .detail("file_name", package.file_name.as_str())
-            .detail("bundle_certificate_sha256", bundle_signers[0].as_str())
+            .detail(
+                "bundle_certificate_sha256",
+                bundle_signers[0].certificate_sha256.as_str(),
+            )
             .detail(
                 "package_certificate_sha256",
                 package_signers[0].certificate_sha256.as_str(),
@@ -152,4 +194,44 @@ pub(super) fn verify_bundle(
         .context("verified bundle has no AppX report")?
         .bundle_packages = Some(package_reports);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::verify::{VerifyOptions, verify_pe};
+
+    /// POLICY-002 binds by the signing certificate as rssig re-encodes it, so
+    /// the same certificate written two ways (PATH-031: one with
+    /// `critical FALSE` written out) binds, though the reports' fingerprints,
+    /// which are of the bytes each file holds, differ.
+    #[test]
+    fn one_certificate_written_two_ways_binds_alike() {
+        let signer = |bytes: &[u8]| {
+            let result = verify_pe(bytes, &VerifyOptions::integrity_only(1_800_000_000)).unwrap();
+            result.signatures[0].clone()
+        };
+        let plain = signer(include_bytes!(
+            "../../../tests/fixtures/good-intermediate.exe"
+        ));
+        let written = signer(include_bytes!(
+            "../../../tests/fixtures/good-intermediate-explicit-false.exe"
+        ));
+        assert_ne!(plain.certificate_sha256, written.certificate_sha256);
+        assert_eq!(
+            binding_digest(&plain).unwrap(),
+            binding_digest(&written).unwrap()
+        );
+        assert_eq!(binding_digest(&plain).unwrap(), plain.certificate_sha256);
+        // The comparison `verify_bundle` makes: written two ways binds, and
+        // another certificate does not.
+        let (one, two) = (
+            binding_digests(core::slice::from_ref(&plain)).unwrap(),
+            binding_digests(core::slice::from_ref(&written)).unwrap(),
+        );
+        assert!(binds(&one, core::slice::from_ref(&written)).unwrap());
+        assert!(binds(&two, core::slice::from_ref(&plain)).unwrap());
+        let other = signer(include_bytes!("../../../tests/fixtures/good-pe64.exe"));
+        assert!(!binds(&one, &[other]).unwrap());
+    }
 }
