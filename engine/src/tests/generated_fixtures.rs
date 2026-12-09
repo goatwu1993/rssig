@@ -81,6 +81,12 @@ impl<'a> Generated<'a> {
             .clone()
     }
 
+    /// The names of the files the generators before this one built, each
+    /// readable with `read`.
+    pub(super) fn earlier_names(&self) -> impl Iterator<Item = &str> {
+        self.earlier.keys().map(String::as_str)
+    }
+
     /// This generator's own files, the files of earlier generators it read,
     /// and the committed fixtures it read.
     pub(super) fn into_parts(self) -> (Files, BTreeSet<String>, BTreeSet<String>) {

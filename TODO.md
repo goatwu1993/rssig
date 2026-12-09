@@ -785,17 +785,13 @@ that.
 
 - [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
   entries for the cases claimed under `attach`.
-- [ ] **TSA-T005** test: Fuzz the TSTInfo tsa name matcher. TSA-006's
-  `check_tsa_name` decodes attacker-chosen GeneralNames and subjectAltNames,
-  but runs only after a token's signature verifies, so no `verify_*` target
-  reaches it with mutated input; a target needs a fuzz-only engine hook
-  (found in PR #153).
 - [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
   check. Iterate the decoded `SubjectAltName` instead of re-reading it with
   the DER reader, whose 16,384-element cap rejects a larger well-formed one,
   and report PATH-013's `malformed_extension` details for one that does not
   decode, which TSA-006's check now reports as a bare `invalid_timestamp`
-  (found in PR #153).
+  (found in PR #153). The fix moves `match_tsa_name`'s oversized edge seed,
+  whose rejection its seed tests pin, to a match.
 - [ ] **TSA-T007** test: Pin a malformed tsa field and TSA subjectAltName in
   the portable spec. Only unit tests pin TSA-006's rejection of a `tsa`
   field that is not one GeneralName and of an undecodable subjectAltName
