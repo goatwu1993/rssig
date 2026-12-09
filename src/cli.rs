@@ -1,4 +1,20 @@
 //! Clap-based, in-process CLI entry point and stream/exit-code contract.
+// No `unwrap`, `expect`, `panic!`, `unreachable!` or indexing in the CLI's
+// own code (CLI candidate rule `output-stream`, docs/cli.md): clippy rejects
+// them in every build but tests', so a new one is a lint error, or an
+// `allow` that says why it cannot panic. The lints are module-local: they do
+// not cover arithmetic, nor code the CLI calls (`VerificationError::detail`,
+// LIB-T023; `src/crl.rs` and the engine).
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::indexing_slicing
+    )
+)]
 mod batch;
 mod limits;
 mod parse;
@@ -160,20 +176,25 @@ enum Output {
 }
 
 impl Output {
+    /// Write the whole output, then flush it: a writer that fails either is
+    /// the caller's error (CLI candidate rule `output-stream`), never a
+    /// panic or an exit code that reads as written.
     fn write(self, mut writer: impl Write) -> io::Result<u8> {
-        match self {
+        let exit = match self {
             Self::Json(value, exit) => {
                 serde_json::to_writer_pretty(&mut writer, &value).map_err(|error| {
                     io::Error::new(error.io_error_kind().unwrap_or(io::ErrorKind::Other), error)
                 })?;
                 writer.write_all(b"\n")?;
-                Ok(exit)
+                exit
             }
             Self::Text { text, exit, .. } => {
                 writer.write_all(text.as_bytes())?;
-                Ok(exit)
+                exit
             }
-        }
+        };
+        writer.flush()?;
+        Ok(exit)
     }
 }
 

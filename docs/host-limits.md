@@ -14,7 +14,7 @@ The verification core keeps its separate [aggregate work budgets](verification-b
 | Each root/CRL source file | 8 MiB | Fixed |
 | Root/CRL source files combined | 32 MiB, at most 64 paths | Fixed |
 | Loaded trust artifacts | 32 MiB DER, at most 4,096 roots and 64 CRLs | Fixed |
-| Each failure result | 64 KiB compact JSON | Fixed diagnostic reserve |
+| Each failure result | 64 KiB compact JSON, plus, for an input path that is not UTF-8, the bytes that name it | Fixed diagnostic reserve; such a name is bounded by the 4096-byte path limit instead |
 
 Input past the per-file limit is `input_bytes` at `input` when the file is
 read, before format detection runs, also when it matches no supported format.
@@ -58,7 +58,9 @@ adapter's internal transient allocations. No CRL/AIA downloading is introduced.
 
 Before retaining a successful result, a bounded counting writer serializes it
 without allocating an encoded JSON buffer. Only admitted results are converted
-to JSON values. Each failure has a separate 64 KiB reserve so a small or exhausted
+to JSON values. Each failure has a separate 64 KiB reserve, grown by the bytes that
+name an input whose path is not UTF-8 ([CLI candidate rule
+`input-names`](cli.md#candidate-rules)), so a small or exhausted
 success budget cannot prevent reporting a failure. Oversized failure evidence is
 replaced with a resource-limit error preserving `original_code` and
 `original_stage`. At most 128 such failure results plus one copied root problem
@@ -77,7 +79,10 @@ Per-file exhaustion uses `resource_limit_exceeded` at stage `input`, with
 `resource`, `limit`, `used`, and `requested` details. Resource names are
 `input_bytes`, `total_input_bytes`, `report_bytes`, `total_report_bytes`, and
 `failure_report_bytes`. For report counting, `used` is the successfully counted
-prefix (including prior reports for the batch limit), and `requested` is the
+prefix (including prior reports for the batch limit) plus the `file_hex` member
+the result would carry for an input path that is not UTF-8
+([CLI candidate rule `input-names`](cli.md#candidate-rules)), at most `limit` (it is
+`limit` when `file_hex` alone does not fit the room left), and `requested` is the
 next rejected serialization chunk. The failure is not a partial success verdict.
 
 Portable cases reuse the committed valid PE fixture with lowered limits; the

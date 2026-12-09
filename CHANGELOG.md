@@ -77,6 +77,28 @@ tracking"); a release renames that section to its version.
   qualifier does not decode, or whose policyConstraints is empty
   (`malformed_extension`; PATH-028, PATH-029, PATH-030).
 
+### Fixed
+
+- An input path that is not UTF-8 no longer panics or ends the command with
+  a plain-text error (CLI-T003). Its result is in the one JSON document like
+  any other: `file`, and a `read_failed` error's `details.file`, give the path
+  with each sequence that is not UTF-8 replaced by U+FFFD, and a new member
+  `file_hex`, beside each, gives the path's exact bytes in lowercase hex; a
+  UTF-8 path carries no `file_hex`, and `file_hex` counts in a report
+  limit's `details.used`. A `read_failed` error's `message` and `detail` no
+  longer repeat the path (`reading the input: <error>`), which stays in
+  `file` and `details.file` (the root problem, when a read failure supplies
+  it, no longer names the input), and for a path that is not UTF-8 a failure result's
+  64 KiB diagnostic reserve grows by the bytes that name it (`details.limit`
+  reports the grown reserve). A result that does not serialize is that
+  file's `internal_error` instead of a misreported `resource_limit_exceeded`.
+  The CLI now flushes its output, and a writer that fails to flush is an
+  error returned to the caller (exit 2 from the binary) where it was
+  ignored. A file with such a path is now verified and reported like any
+  other: one whose signature verifies, which ended with exit 2 before its
+  result could be written, now gives `ok: true` and exit 0. No verdict of a
+  file whose path is UTF-8 changes.
+
 ## 0.2.0 — 2026-12-03
 
 The first tagged release: a GitHub tag with source only, no binaries and no

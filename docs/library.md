@@ -314,7 +314,8 @@ apply, so an unsigned PE returns `unsigned` rather than an empty signature list.
 
 Parsing emits one JSON document on stdout, with `schema_version: 1`,
 `command: "parse"`, `ok`, and ordered per-file `results`. Each successful file
-has `file`, `ok: true`, `format` (`pe` or `cms`),
+has `file` (and `file_hex` for a path that is not UTF-8, as for `verify`:
+[CLI candidate rule `input-names`](cli.md#candidate-rules)), `ok: true`, `format` (`pe` or `cms`),
 `verification_performed: false`, and a `signatures` array. A standalone CMS
 input contributes one envelope to this array, even if its signer set is empty.
 `ok` means the selected structure and reported metadata were decoded; it does
@@ -715,6 +716,27 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### An input path that is not UTF-8 is named by `file_hex`
+
+This changes the CLI's JSON result only (CLI-T003). For an input path that is
+not UTF-8, which panicked or ended the command with a plain-text error, `file`
+and a `read_failed` error's `details.file` are the path with each invalid
+sequence replaced by U+FFFD, and a new member `file_hex` beside each holds the
+path's exact bytes in lowercase hex; reopen an input from `file_hex` when it
+is present. `rssig_engine::domain`'s result types have no `file_hex` field
+yet, so deserializing a report through them drops it (LIB-T024). For every
+path, a `read_failed` error's `message` and `detail` no longer contain the
+path (`reading the input: <error>`), nor does the document's root problem
+when a read failure supplies it; read the path from the result's `file`. For a path that is
+not UTF-8, `failure_report_bytes`'s `details.limit` is the 64 KiB reserve
+plus the bytes the name takes, and `details.used` of any report limit counts
+`file_hex`. A result that does not serialize is that file's `internal_error`,
+where it was `resource_limit_exceeded`; no domain report does. A file
+whose path is not UTF-8 now gets its verdict: one that verifies, which ended
+with exit 2 before its result could be written, is `ok: true` with exit 0.
+No verdict of a file whose path is UTF-8 changes
+([CLI candidate rule `input-names`](cli.md#candidate-rules)).
 
 #### Absent certificate and CRL values are left out, not `null`
 

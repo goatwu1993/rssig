@@ -71,7 +71,7 @@ that.
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
 | `POLICY` | `POLICY-T011` | POLICY-T010 refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed |
-| `CLI` | `CLI-T015` | CLI-T014 fix: Find an unsupported signscope entry that is another error's `source()` |
+| `CLI` | `CLI-T016` | CLI-T015 fix: Say on stderr why the binary exits 2 after an output write failure |
 | `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
-| `LIB` | `LIB-T023` | LIB-T022 fix: Omit `details.os_error` of `read_failed` when there is no OS error |
+| `LIB` | `LIB-T025` | LIB-T024 fix: Carry `file_hex` in the CLI's result domain types |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T018` | BUILD-T017 build: Run macOS tests on main only and type-check the macOS build on pull requests |
 
@@ -912,16 +912,13 @@ that.
 
 ### CLI
 
+- [ ] **CLI-T015** fix: Say on stderr why the binary exits 2 after an output write failure.
+  `src/main.rs` maps the `io::Error` that `run_with_writers` returns (a failed write or flush, `> /dev/full`) to exit 2 with nothing on stderr, like an argument error. Needs a way to test it in-process, as `main` is not called by tests. From CLI-T003 review.
 - [ ] **CLI-T002** fix: Make remaining failure classifications precise. Audit
   generic anyhow conversions for unsupported structures, invalid certificates,
   root/CRL loading, timestamps, and exhausted limits. Preserve stable code/stage,
   structured context, and causes. Test conversion from every parser error kind
   and avoid requiring consumers to match prose.
-- [ ] **CLI-T003** fix: Audit file/stream edge cases. Cover non-UTF-8 paths, path
-  serialization failures, directories/unreadable inputs, repeated files, mixed
-  batches, and writer/flush failures through in-process CLI entry points. Prevent
-  panic paths while preserving one JSON document where output is writable;
-  argument/configuration errors remain plain stderr with exit 2.
 - [ ] **CLI-T006** fix: Do not repeat a source's text in `causes` or `message`. Detail in [cli-t006.md](docs/tasks/cli-t006.md).
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
@@ -975,9 +972,13 @@ that.
 - [ ] **LIB-T013** fix: Omit absent signature, timestamp and revocation report values instead of writing `null`.
   The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012 did (`skip_serializing_if`, `json_absent` cases, a [migration note](docs/library.md#migration-notes)). From DOC-T006.
 - [ ] **LIB-T022** fix: Omit `details.os_error` of `read_failed` when there is no OS error.
-  `src/cli/batch.rs` writes `os_error: null` for an input refused as not a regular file; docs/problems.md (`read_failed`) and [Serialized as null today](docs/compatibility.md#serialized-as-null-today) say so. Left out, with a case. From LIB-T012.
+  `src/cli/batch.rs` writes `os_error: null` for an input refused as not a regular file; docs/problems.md (`read_failed`), docs/cli.md (`batch-inputs`) and [Serialized as null today](docs/compatibility.md#serialized-as-null-today) say so. Left out, with a case. From LIB-T012.
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
+- [ ] **LIB-T023** fix: Make `VerificationError::detail` unable to panic.
+  It `expect`s `serde_json::to_value` of any `impl Serialize`; a `Path` that is not UTF-8 panicked there (CLI-T003 now passes text). Take a `Value` or record the failure instead. From CLI-T003.
+- [ ] **LIB-T024** fix: Carry `file_hex` in the CLI's result domain types.
+  The CLI adds `file_hex` to a result's JSON ([`input-names`](docs/cli.md#candidate-rules)); `FileSuccess`, `FileFailure` and `ParseFileSuccess` (`engine/src/domain.rs`) have no field for it, so reading a report back drops it. A change to the library's domain types, kept out of CLI-T003's file and stream handling. From CLI-T003.
 - [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
   `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
 

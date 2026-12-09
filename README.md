@@ -222,7 +222,8 @@ integrity-only, revocation-disabled and trusted results apart, how to read the
 JSON across versions, and what 1.0 freezes; before 1.0 nothing is frozen.
 Argument and configuration errors are plain text on stderr; help and version
 are plain text on stdout. Exit codes are 0 for success, 1 for failed verification,
-and 2 for invalid configuration or arguments. `verify` accepts multiple files.
+and 2 for invalid configuration or arguments, or when the output cannot be
+written or flushed (with no message yet, CLI-T015). `verify` accepts multiple files.
 `--time UNIX_SECONDS` fixes the
 validation time for reproducible tests; otherwise the current time is used.
 
