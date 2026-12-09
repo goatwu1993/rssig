@@ -16,6 +16,8 @@ tracking"); a release renames that section to its version.
 
 ### Added
 
+- `rssig_engine::domain::SCHEMA_VERSION`, the one place the `schema_version`
+  of a report is written (LIB-T017).
 - `trust.revocation.decided_without_next_update` (library:
   `RevocationReport::decided_without_next_update`, `DecidedWithoutNextUpdate`)
   lists each certificate of the chain whose revocation status a CRL without
@@ -35,6 +37,14 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- Removed the report members kept only for historical reports (library
+  `ErrorCode::InvalidArguments`, `InvalidTestSuite`, `TestAssertionFailed`,
+  `Stage::Arguments`, `TestSuite`, `CommandReport.error`,
+  `CommandReport::failure`, `InformationReport`): the codes
+  `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed` and the
+  stages `arguments`, `test_suite` are no longer written, and a report that
+  names one in a result's `error` no longer deserializes. No verification
+  result changes (LIB-T017).
 - Every public struct in `rssig_engine::domain` is `#[non_exhaustive]`, so a
   new field is an additive change: a struct literal outside the engine no
   longer compiles. `FileSuccess::new`, `ParseFileSuccess::new`,
@@ -67,7 +77,7 @@ tracking"); a release renames that section to its version.
   change, and [compatibility](docs/compatibility.md#vocabulary-values) lists
   every value. A consumer that compared a field to a string calls `as_str()`,
   and a report with a value outside an enum's list no longer deserializes.
-  `CommandReport::failure` takes a `CommandName`. The AppX parser's
+  `CommandReport::new` takes a `CommandName`. The AppX parser's
   `parse::AppxDigestInput.tag` and `parse::BundlePackage.package_type` are the
   new plain enums `parse::AppxDigestTag` and `parse::BundlePackageType`.
 - A verification's path searches are charged to its budget as they work

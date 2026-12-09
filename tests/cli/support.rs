@@ -104,23 +104,12 @@ pub fn expect_failure(
 ) {
     assert_eq!(output.exit_code, exit);
     assert_eq!(output.json["schema_version"], 1);
-    assert_eq!(
-        output.json["command"],
-        if code == "invalid_arguments" {
-            "arguments"
-        } else {
-            "verify"
-        }
-    );
+    assert_eq!(output.json["command"], "verify");
     assert_eq!(output.json["ok"], false);
-    let error = if let Some(error) = output.json.get("error") {
-        assert!(output.json["results"].as_array().unwrap().is_empty());
-        error
-    } else {
-        assert_eq!(output.json["results"].as_array().unwrap().len(), 1);
-        assert_eq!(output.json["results"][0]["ok"], false);
-        &output.json["results"][0]["error"]
-    };
+    assert!(output.json.get("error").is_none());
+    assert_eq!(output.json["results"].as_array().unwrap().len(), 1);
+    assert_eq!(output.json["results"][0]["ok"], false);
+    let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], code);
     assert_eq!(error["title"], title);
     assert_eq!(

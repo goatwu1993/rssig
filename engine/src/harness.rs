@@ -159,7 +159,7 @@ fn encoded_oid(dotted: &str) -> Option<Vec<u8>> {
 
 /// Testing only (PATH-T039): [`verify_chain_without_signer_usage`] with the
 /// policy inputs `inputs` in place of rssig's own. An OID of the initial set
-/// that does not parse is the harness's own `invalid_arguments`.
+/// that does not parse is the harness's own `configuration` error.
 pub fn verify_chain_without_signer_usage_with_policy_inputs(
     store: &TrustStore,
     leaf: &[u8],
@@ -176,8 +176,8 @@ pub fn verify_chain_without_signer_usage_with_policy_inputs(
                 .map(|dotted| {
                     encoded_oid(dotted).ok_or_else(|| {
                         VerificationError::new(
-                            ErrorCode::InvalidArguments,
-                            Stage::Input,
+                            ErrorCode::Configuration,
+                            Stage::Configuration,
                             alloc::format!("not an OID: {dotted}"),
                         )
                     })
@@ -500,6 +500,28 @@ pub fn compare_paths_input(
 
 #[cfg(test)]
 mod tests {
+    /// LIB-T017: an initial policy that is not an OID is the harness's own
+    /// `configuration` error, at stage `configuration`, before any chain work.
+    #[test]
+    fn an_initial_policy_that_is_not_an_oid_is_a_configuration_error() {
+        use crate::domain::{ErrorCode, Stage};
+        let inputs = super::PolicyInputs {
+            initial_policy_set: Some(alloc::vec!["not-an-oid".into()]),
+            ..Default::default()
+        };
+        let error = super::verify_chain_without_signer_usage_with_policy_inputs(
+            &crate::trust::TrustStore::default(),
+            &[],
+            &[],
+            0,
+            false,
+            &inputs,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Configuration);
+        assert_eq!(error.stage, Stage::Configuration);
+    }
+
     /// The initial set's OIDs as the PKITS harness writes them, and the
     /// ones that are not OIDs, refused rather than read as another.
     #[test]

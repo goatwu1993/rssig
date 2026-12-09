@@ -1079,19 +1079,7 @@
       ],
       "gap": ""
     },
-    "invalid_arguments": {
-      "cases": [],
-      "gap": "No declarative verification assertion. Audit reachability and native-only/command diagnostics before adding an artifact case."
-    },
     "configuration": {
-      "cases": [],
-      "gap": "No declarative verification assertion. Audit reachability and native-only/command diagnostics before adding an artifact case."
-    },
-    "invalid_test_suite": {
-      "cases": [],
-      "gap": "No declarative verification assertion. Audit reachability and native-only/command diagnostics before adding an artifact case."
-    },
-    "test_assertion_failed": {
       "cases": [],
       "gap": "No declarative verification assertion. Audit reachability and native-only/command diagnostics before adding an artifact case."
     },

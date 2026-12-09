@@ -11,7 +11,7 @@ and `detail` explains this occurrence. Type URIs are absolute and stable:
 `https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#<code>`.
 
 The CLI omits optional `status` because it has no HTTP response; exit codes
-remain 0 (success), 1 (verification/assertion failure), and 2 (arguments or
+remain 0 (success), 1 (verification failure), and 2 (arguments or
 configuration failure). It omits optional `instance` because it does not assign
 occurrence URIs. A file path alone does not identify a unique occurrence.
 
@@ -57,15 +57,17 @@ treat an unknown `code` or `stage` as unknown, never as success; the
 members are added.
 
 The root document retains `schema_version`, `command`, `ok`, and `results`.
-Historical command-level JSON failures contain the full error in `error` and
-repeat its Problem Details members at the root. For current `verify` results,
+A failed command document carries the Problem Details members of its first
+failure at the root and no `error` member. For `verify` results,
 the first failed input supplies the
 root problem; `results` retains successful inputs and every per-file error in
 input order. Every nested `error` is itself a Problem Details object.
 
-The former product `test --cases` command has been retired. `invalid_test_suite` and
-`test_assertion_failed` remain reserved for deserializing historical reports;
-the current CLI exposes verification, PE/CMS parsing, help, and version. Tests run through Cargo.
+The former product `test --cases` command has been retired (its codes
+`invalid_test_suite` and `test_assertion_failed`, the code `invalid_arguments`
+and the stages `arguments` and `test_suite` were removed in LIB-T017); the
+current CLI exposes verification, PE/CMS parsing, help, and version. Tests run
+through Cargo.
 
 The `parse` command uses the same per-file and root Problem Details structure.
 A read or parse failure exits 1; usage errors exit 2. A successful parse reports
@@ -123,10 +125,7 @@ unverified metadata and does not establish a trusted publisher. See the
 | <a id="invalid_certificate"></a>`invalid_certificate` | Invalid certificate | 422 | Supply a well-formed supported certificate. |
 | <a id="certificate_chain_invalid"></a>`certificate_chain_invalid` | Invalid certificate chain | 422 | Supply valid intermediate certificates and a configured trust anchor. A failure of the path builder carries `details.failure`, its name in snake case (`bad_der`, `ca_used_as_end_entity`, `name_constraint_violation`, `invalid_signature`, `trailing_data`, `unsupported_signature_algorithm` and the rest PATH-026 lists), with `details.structure` for `trailing_data` and, for `unsupported_signature_algorithm` and `signature_algorithm_key_mismatch`, `details.signature_algorithm` (and `details.public_key_algorithm`) as `{oid, hex}`: the dotted OID of an algorithm identifier that opens with one, and its content octets in hex; its message says the failure in words, never Rust `Debug` text (LIB-T021). `details.reason` is `malformed_extension` when a path certificate carries an extension that does not decode (PATH-013), with `details.extension` its OID and `details.certificate_sha256` the certificate (except an intermediate whose basicConstraints, extKeyUsage or nameConstraints does not decode, or whose subjectAltName or cRLDistributionPoints is not a SEQUENCE, which webpki rejects itself, reported with `details.failure` `bad_der` and no reason; the signer's own failure carries `details.certificate`, whose `undecoded_extensions` marks a basicConstraints, keyUsage or extKeyUsage the report could not decode (PATH-015), but not `required_eku`, as it is judged before any usage), `repeated_extension` when a path certificate carries an extension more than once (PATH-014), with the same details (except an intermediate that repeats an extension webpki keeps, reported with `details.failure` `repeated_extension` and no reason), `unknown_critical_extension` when a path certificate marks critical an extension rssig does not process (PATH-006), with the same details (`required_eku` only for an intermediate) (except an intermediate webpki itself rejects for a critical extension it does not keep, reported with `details.failure` `unsupported_critical_extension` and no reason), `no_valid_policy` when the path's policy constraints leave no valid policy where one is required (PATH-027), `any_policy_mapped` when an issuer's policyMappings maps anyPolicy (PATH-027), with `details.extension` `2.5.29.33` and `details.certificate_sha256` that issuer, `policy_tree_limit` when the path's policy tree would pass 1,000 nodes or take its search's policy steps past 100,000 (PATH-029) (each policy reason with `required_eku`, as every path failure; a certificate policy extension or qualifier that does not decode is `malformed_extension`, PATH-028), or `ambiguous_issuer_keys` (see `invalid_crl`). Where the result would otherwise be `untrusted_root`, an embedded certificate webpki cannot parse (one that repeats its subjectAltName, say), even one on no path, gives this code with the builder's failure in words and in `details.failure` and no `details.reason`; it can replace PATH-008's `invalid_key_usage` too, and how it ranks against other results is open (PATH-T019, PATH-T011). |
 | <a id="read_failed"></a>`read_failed` | Input read failed | 404 | Check the input path and file access permissions. `details.file` is the input path as text, and `details.file_hex` its exact bytes when it is not UTF-8 ([CLI candidate rule `input-names`](cli.md#candidate-rules), CLI-T003), and `details.io_kind` names the failure in a vocabulary mapped from Rust's `std::io::ErrorKind`, open to additions like every vocabulary ([reading conventions](compatibility.md#reading-conventions)) (`not_found`, `permission_denied`, `is_a_directory` (never for the input itself: a directory input opens, and is then refused as not a regular file), `not_a_directory` (a path component is a file), `invalid_filename` (a name too long, say), `invalid_input` (an input that opens but is not a regular file, such as a directory, a FIFO or a device, or an operating system EINVAL), `resource_busy`, `timed_out`, `stale_network_file_handle`, `out_of_memory`), or `other` for any kind outside it, such as an I/O error (EIO), a symbolic link loop (ELOOP) or too many open files (EMFILE), whose kinds Rust has not stabilized, or a socket, which does not open (ENXIO on Linux, EOPNOTSUPP on macOS), never Rust `Debug` text ([CLI candidate rule `report-vocabulary`](cli.md#candidate-rules), LIB-T020); `details.os_error` is the raw OS error number, left out when there is none, as for an input refused as not a regular file (LIB-T022). |
-| <a id="invalid_arguments"></a>`invalid_arguments` | Invalid arguments | 400 | Retained for historical JSON reports/adapters; the CLI now emits plain usage diagnostics. Consult `--help`. |
-| <a id="configuration"></a>`configuration` | Invalid configuration | 400 | Retained for historical JSON reports/adapters; CLI configuration errors are plain text. Correct the roots, CRLs, or verification policy described in the diagnostic. |
-| <a id="invalid_test_suite"></a>`invalid_test_suite` | Invalid testcase suite | 400 | Supply an existing, valid testcase suite matching the supported schema. |
-| <a id="test_assertion_failed"></a>`test_assertion_failed` | Testcase assertions failed | 422 | Inspect each result and its failures; fix the behavior or incorrect test configuration. |
+| <a id="configuration"></a>`configuration` | Invalid configuration | 400 | The library was configured in a way it cannot honor (a verification feature compiled out, CRL retrieval asked for without trust or revocation checking); CLI configuration errors are plain text. Correct the roots, CRLs, or verification policy described in the diagnostic. |
 | <a id="internal_error"></a>`internal_error` | Internal error | 500 | Inspect the diagnostic extensions and report the failure with a reproducing input. The CLI gives it at `input` to a file whose result does not serialize, which no domain report does, with the message `serializing the result: <text>` (the serializer's text cut to 1 KiB); when it replaces a failure, `details.original_code` and `details.original_stage` name the failure it replaced ([CLI candidate rule `input-names`](cli.md#candidate-rules)). |
 | <a id="invalid_msi"></a>`invalid_msi` | Invalid MSI container | 422 | Supply a complete, supported CFB container with unambiguous signature streams and valid stream chains. |
 | <a id="package_digest_mismatch"></a>`package_digest_mismatch` | MSI package digest mismatch | 422 | The package content/CLSID digest differs from the signed digest. Obtain the original package or re-sign it. |

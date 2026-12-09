@@ -298,10 +298,7 @@ fn own_failure(code: ErrorCode) -> bool {
         | ErrorCode::InvalidCertificateTable
         | ErrorCode::ResourceLimitExceeded
         | ErrorCode::ReadFailed
-        | ErrorCode::InvalidArguments
         | ErrorCode::Configuration
-        | ErrorCode::InvalidTestSuite
-        | ErrorCode::TestAssertionFailed
         | ErrorCode::InternalError => false,
     }
 }

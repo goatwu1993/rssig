@@ -71,7 +71,7 @@ that.
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T017` | LIMIT-T016 test: Pin the `path_searches` refusal of a verification's 65th path search |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
-| `CLI` | `CLI-T018` | CLI-T017 test: Pin that a Unix-socket input is `read_failed` with `io_kind` `other` |
+| `CLI` | `CLI-T019` | CLI-T018 test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr |
 | `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
@@ -528,8 +528,6 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T017** refactor: Retire the report members kept only for historical reports.
-  The `LIB-T017` rows of [inconsistencies](docs/compatibility.md#inconsistencies-found), with `docs/problems.md`. From DOC-T006.
 - [ ] **LIB-T028** fix: Keep `VerificationError::detail` from writing `null`.
   `detail` takes `impl Into<serde_json::Value>` (LIB-T023), which accepts an `Option` and writes `null` for `None`; the spec runner's guard (TEST-T039) sees only details a case reaches. Refuse `Option` by type, or add a source scan that fails on one, so a detail no case reaches cannot write `null` (found in the audit of task reports, 2026-12-09; LIB-T013 and TEST-T039 noted the gap).
 
@@ -938,6 +936,8 @@ that.
 
 ### CLI
 
+- [ ] **CLI-T018** test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr.
+  Cases `rfc9457-invalid-arguments` and `msi-rfc9457-invalid-arguments` (with `pe::rfc9457_invalid_arguments`, `msi::rfc9457_invalid_arguments` and the manifest's `msi::rfc9457_invalid_arguments`) assert a plain usage error, not an RFC 9457 `invalid_arguments` problem, which LIB-T017 removed. From the review of PR #219.
 - [ ] **CLI-T015** fix: Say on stderr why the binary exits 2 after an output write failure.
   `src/main.rs` maps the `io::Error` that `run_with_writers` returns (a failed write or flush, `> /dev/full`) to exit 2 with nothing on stderr, like an argument error. Needs a way to test it in-process, as `main` is not called by tests. From CLI-T003 review.
 - [ ] **CLI-T002** fix: Make remaining failure classifications precise. Audit

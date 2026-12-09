@@ -46,12 +46,10 @@ Current gaps are explicit:
 - `invalid_certificate`: no declarative code
   assertions. Add narrowly isolated reachable verification cases; malformed CLI
   trust-file configuration errors do not substitute for engine failures.
-- `invalid_arguments`, `configuration`: CLI configuration/argument diagnostics
-  intentionally use plain stderr and exit 2. Native typed-library coverage and
+- `configuration`: library configuration errors (a feature compiled out, CRL
+  retrieval without trust); CLI configuration/argument diagnostics
+  intentionally use plain stderr and exit 2 with no code. Native typed-library coverage and
   CLI text assertions must be distinguished from verification JSON coverage.
-- `invalid_test_suite`, `test_assertion_failed`: legacy enum surface; the product
-  test subcommand is removed. Audit reachability/API compatibility rather than
-  inventing product commands to exercise these codes.
 - `internal_error`: no declarative case. Fault injection and panic/exception
   boundaries require separate design; a passing suite does not demonstrate it.
 

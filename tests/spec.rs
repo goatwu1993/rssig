@@ -702,8 +702,8 @@ fn check_no_debug_text(
 }
 
 /// A failed command document, or one with a root `detail`, repeats the
-/// Problem Details members of its `error`, or of its first failed input's
-/// (docs/problems.md).
+/// Problem Details members of its first failed input, and has no root `error`
+/// member (docs/problems.md, LIB-T017).
 fn check_root_problem(actual: &Value, failures: &mut Vec<String>) {
     let Some(root) = actual
         .as_object()
@@ -711,13 +711,14 @@ fn check_root_problem(actual: &Value, failures: &mut Vec<String>) {
     else {
         return;
     };
-    let error = root.get("error").or_else(|| {
-        root.get("results")?
-            .as_array()?
-            .iter()
-            .find(|r| r["ok"] == false)
-            .map(|r| &r["error"])
-    });
+    if root.contains_key("error") {
+        failures.push("/error: a command document has no root `error` member".into());
+    }
+    let error = root
+        .get("results")
+        .and_then(Value::as_array)
+        .and_then(|results| results.iter().find(|r| r["ok"] == false))
+        .map(|r| &r["error"]);
     for member in ["type", "title", "detail"] {
         let repeated = error.and_then(|e| e.get(member));
         if repeated.is_none() || root.get(member) != repeated {
@@ -1835,15 +1836,13 @@ fn specification_a_root_problem_repeats_the_first_failed_input() {
     assert!(failures.is_empty(), "{failures:?}");
     check_root_problem(&document("second"), &mut failures);
     assert_eq!(failures.len(), 1, "{failures:?}");
-    // A command-level error is the one the root repeats.
+    // A root `error` member is the retired command-level shape (LIB-T017).
     failures.clear();
-    let mut command = error("usage");
-    command["error"] = error("usage");
-    check_root_problem(&command, &mut failures);
-    assert!(failures.is_empty(), "{failures:?}");
-    command["error"] = error("other");
+    let mut command = document("first");
+    command["error"] = error("first");
     check_root_problem(&command, &mut failures);
     assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].starts_with("/error:"), "{failures:?}");
     // A root problem with nothing failed to repeat is one too.
     failures.clear();
     check_root_problem(&error("orphan"), &mut failures);
