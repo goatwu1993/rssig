@@ -97,6 +97,12 @@ revocation first, with the other usages' CRL gaps merged into it, then a
 failure a CRL could complete, then the first. Existing failure expectations
 remain unchanged.
 
+The 65th path search is reached through the CLI by that retry: `limit-rdp-searches-32.rdp`
+repeats the retry fixture's one signer 32 times, two searches each, and verifies;
+`limit-rdp-searches-33.rdp` repeats it 33 times and fails `resource_limit_exceeded`
+(`path_searches`, `used` 64) at the 33rd signer's first search, with every signer
+valid (`the_65th_path_search_is_refused_path_searches`).
+
 An RDP usage is retried only when another usage could change its failure
 (LIMIT-T007), since each retry is a whole search. Two failures cannot
 change:

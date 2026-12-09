@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T009` | ALG-T008 fix: Report a certificate's or CRL's OIDs only as they were written |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
-| `LIMIT` | `LIMIT-T017` | LIMIT-T016 test: Pin the `path_searches` refusal of a verification's 65th path search |
+| `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T019` | CLI-T018 test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T044` | TEST-T043 test: Fail the file-permission test in CI instead of skipping it |
+| `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
 | `LIB` | `LIB-T030` | LIB-T029 refactor: Build a certificate report without a failure |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T023` | BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check` |
@@ -105,8 +105,8 @@ that.
   LIMIT-T004 a library store over it is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
-- [ ] **LIMIT-T016** test: Pin the `path_searches` refusal of a verification's 65th path search.
-  LIMIT-T015 (PR #209) made the 65th search fail `resource_limit_exceeded` with `details.resource` `path_searches` (in the CHANGELOG) but added no case, saying no CLI input reaches a budget refusal; the other counters are guarded by `the_allowances_are_the_searches_worth_of_each_own_limit`, this one by neither a case nor a test that fails when a CLI input can reach it. Add one of the two (found in the audit of task reports, 2026-12-09).
+- [ ] **LIMIT-T017** test: Pin the `crypto_operations` refusal inside a path search's signature checks.
+  A search's signature checks are charged to `crypto_operations` (1,024), less than 64 searches' worth of `MAX_SIGNATURE_CHECKS` (100), so a CLI input reaches that refusal before any other counter: `good-rdp-eku-retry-ca.rdp` with its SignerInfo repeated 8 times and 30 decoy CA certificates (the CA's subject and SKI, a bogus signature) ahead of the CMS certificate set fails `resource_limit_exceeded` (`crypto_operations`, used 1024) after 16 searches. No case or test pins it (found in review of LIMIT-T016).
 
 ### PATH
 
@@ -668,6 +668,8 @@ that.
   PATH-T038 (PR #166) could not reach csrc.nist.gov, so `pkits/corpus.sha256` and the PKITS document were not checked against NIST's PKITS_data.zip; do it from an environment that can reach it and record the result in docs/pkits.md (found in the audit of task reports, 2026-12-09).
 - [ ] **TEST-T043** test: Fail the file-permission test in CI instead of skipping it.
   `an_input_that_cannot_be_opened_for_lack_of_permission_is_read_failed` (tests/cli/input_files.rs) prints "skipped" and passes when the process can open a mode-000 file, resting on the comment that CI's runners are not root; a passing log cannot show it ran. Fail when it would skip under CI (found in the audit of task reports, 2026-12-09; from CLI-T003, PR #186).
+- [ ] **TEST-T044** test: Fail a case whose ID does not start with its decision's prefix and number.
+  docs/decisions.md "Cases" says a case naming `"decision": "PREFIX-NNN"` has an ID starting `prefix-nnn-`; `tests/spec.rs` checks only that the decision exists, so a case can break the rule unnoticed (found in review of LIMIT-T016). Add the check and rename any case it flags.
 
 ### BUILD
 
