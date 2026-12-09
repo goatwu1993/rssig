@@ -956,7 +956,7 @@ that serialize to the same strings, each with `as_str` and `Display`:
 (`Option<NameAttributeName>`) and `OidReport.name` (`Option<OidName>`).
 Match the variant, or compare the JSON string exactly against the values
 [Vocabulary values](compatibility.md#vocabulary-values) lists; code that
-compared a field to a `&str` calls `as_str()` first. `CommandReport::failure`
+compared a field to a `&str` calls `as_str()` first. `CommandReport::new`
 takes a `CommandName`, and `rssig_engine::parse::AppxDigestInput.tag` and
 `BundlePackage.package_type` are now the enums `AppxDigestTag` and
 `BundlePackageType` (`AppxDigestTag::as_str` is the four-character tag).
@@ -1098,6 +1098,26 @@ bundles verify (POLICY-002, POLICY-T003). The error that remains names the
 first verified certificate of each side as before, with the message "bundle
 package and bundle share no verified signing certificate". Under `All`
 nothing changed.
+
+#### Members kept only for historical reports are removed
+
+`ErrorCode::InvalidArguments`, `ErrorCode::InvalidTestSuite` and
+`ErrorCode::TestAssertionFailed` (JSON codes `invalid_arguments`,
+`invalid_test_suite`, `test_assertion_failed`), `Stage::Arguments` and
+`Stage::TestSuite` (stages `arguments`, `test_suite`),
+`CommandReport.error`, `CommandReport::failure` and `InformationReport` are
+removed; no verification produced them (only a test harness wrote
+`invalid_arguments`, now `configuration`), and a report that names one of the
+codes or stages in a result's `error` no longer deserializes; a root `error`
+member of a command document is an unknown member, which deserialization
+ignores like any other. A failed command document is
+`CommandReport::new(command, Some(problem), results)`, whose root carries the
+problem members and never an `error` member. `ErrorCode::Configuration` and
+`Stage::Configuration` stay: the library still reports a compiled-out MSI or
+AppX verification feature with both, and an unusable retrieval setup (no
+trust, revocation off) with the code at stage `revocation`. `domain::SCHEMA_VERSION` (1) is the
+one place the `schema_version` of a report is written. A `match` on `ErrorCode`
+or `Stage` drops the removed arms. No verification result changes (LIB-T017).
 
 #### Report structs are `#[non_exhaustive]`
 

@@ -19,7 +19,6 @@ use alloc::{
     boxed::Box,
     format,
     string::{String, ToString},
-    vec,
     vec::Vec,
 };
 use core::fmt;
@@ -80,10 +79,7 @@ pub enum ErrorCode {
     InvalidCertificate,
     CertificateChainInvalid,
     ReadFailed,
-    InvalidArguments,
     Configuration,
-    InvalidTestSuite,
-    TestAssertionFailed,
     InternalError,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -111,8 +107,6 @@ pub enum Stage {
     CertificateChain,
     Revocation,
     Configuration,
-    Arguments,
-    TestSuite,
 }
 
 /// RFC 9457 members shared by error objects and failed command documents.
@@ -206,10 +200,7 @@ impl ErrorCode {
             Self::InvalidCertificate => "Invalid certificate",
             Self::CertificateChainInvalid => "Invalid certificate chain",
             Self::ReadFailed => "Input read failed",
-            Self::InvalidArguments => "Invalid arguments",
             Self::Configuration => "Invalid configuration",
-            Self::InvalidTestSuite => "Invalid testcase suite",
-            Self::TestAssertionFailed => "Testcase assertions failed",
             Self::InternalError => "Internal error",
         }
     }
@@ -1721,6 +1712,9 @@ pub enum ParseFileResult {
     Failure(FileFailure),
 }
 
+/// The `schema_version` every report document writes.
+pub const SCHEMA_VERSION: u32 = 1;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CommandReport<T> {
@@ -1730,8 +1724,6 @@ pub struct CommandReport<T> {
     pub command: CommandName,
     pub ok: bool,
     pub results: Vec<T>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<VerificationError>,
 }
 impl<T> CommandReport<T> {
     /// A command document with per-file `results`; `problem` is the first
@@ -1741,30 +1733,11 @@ impl<T> CommandReport<T> {
         Self {
             ok: problem.is_none(),
             problem,
-            schema_version: 1,
+            schema_version: SCHEMA_VERSION,
             command,
             results,
-            error: None,
         }
     }
-    pub fn failure(command: CommandName, error: VerificationError) -> Self {
-        Self {
-            problem: Some(error.problem.as_ref().clone()),
-            schema_version: 1,
-            command,
-            ok: false,
-            results: vec![],
-            error: Some(error),
-        }
-    }
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct InformationReport {
-    pub schema_version: u32,
-    pub command: String,
-    pub ok: bool,
-    pub text: String,
 }
 /// The command a report document is the output of (`CommandReport::command`, LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -549,9 +549,11 @@ fn absent_appx_architectures_are_omitted_and_read_back() {
 fn a_command_report_is_ok_exactly_when_it_has_no_problem() {
     use rssig_engine::domain::{CommandName, CommandReport, ErrorCode, Stage, VerificationError};
     let clean = CommandReport::<u8>::new(CommandName::Verify, None, vec![1]);
-    assert!(clean.ok && clean.error.is_none());
+    assert!(clean.ok);
     let json = serde_json::to_value(&clean).unwrap();
     assert_eq!(json["ok"], true);
+    assert_eq!(json["schema_version"], 1);
+    assert!(json.get("error").is_none(), "{json}");
     assert!(json.get("type").is_none(), "{json}");
 
     let error = VerificationError::new(ErrorCode::ReadFailed, Stage::Input, "reading");
@@ -561,4 +563,50 @@ fn a_command_report_is_ok_exactly_when_it_has_no_problem() {
     let json = serde_json::to_value(&failed).unwrap();
     assert_eq!(json["ok"], false);
     assert!(json.get("type").is_some(), "{json}");
+    assert!(json.get("error").is_none(), "{json}");
+}
+
+/// LIB-T017: the codes and stages kept only for historical reports are gone,
+/// so a report that names one no longer deserializes, and the code and stage
+/// vocabularies that remain still do.
+#[test]
+fn historical_codes_and_stages_are_retired() {
+    use rssig_engine::domain::{ErrorCode, Stage};
+    for code in [
+        "invalid_arguments",
+        "invalid_test_suite",
+        "test_assertion_failed",
+    ] {
+        assert!(
+            serde_json::from_value::<ErrorCode>(code.into()).is_err(),
+            "{code}"
+        );
+    }
+    for stage in ["arguments", "test_suite"] {
+        assert!(
+            serde_json::from_value::<Stage>(stage.into()).is_err(),
+            "{stage}"
+        );
+    }
+    for code in ["configuration", "internal_error"] {
+        assert!(
+            serde_json::from_value::<ErrorCode>(code.into()).is_ok(),
+            "{code}"
+        );
+    }
+    assert!(serde_json::from_value::<Stage>("configuration".into()).is_ok());
+    // A root `error` member of a command document is an unknown member.
+    use rssig_engine::domain::CommandReport;
+    let historical = serde_json::json!({
+        "schema_version": 1, "command": "verify", "ok": false, "results": [],
+        "type": "t", "title": "t", "detail": "d",
+        "error": {"code": "invalid_arguments", "stage": "arguments", "message": "d"},
+    });
+    let report: CommandReport<u8> = serde_json::from_value(historical).unwrap();
+    assert!(
+        serde_json::to_value(&report)
+            .unwrap()
+            .get("error")
+            .is_none()
+    );
 }

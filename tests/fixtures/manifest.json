@@ -1445,7 +1445,7 @@
       "file": "msi-good-pe64.msi",
       "sha256": "0633d203a38dcf951ac3dd91a0b6e69024420c3b59223efd5e6115d03a5d178b",
       "bytes": 11264,
-      "description": "Deterministic MSI fixture for 0: success, 1: certificate_expired, 1: certificate_revoked, 1: crl_expired, 1: crl_not_yet_valid, 1: invalid_crl_signature, 1: untrusted_root, 2: configuration, 2: invalid_arguments. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
+      "description": "Deterministic MSI fixture for 0: success, 1: certificate_expired, 1: certificate_revoked, 1: crl_expired, 1: crl_not_yet_valid, 1: invalid_crl_signature, 1: untrusted_root, 2: configuration, 2: usage error. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
       "tests": [
         "msi::pe64",

@@ -216,7 +216,6 @@ These members stay plain strings, each with its reason:
   `details.component` are keys of `details`, a free-form map of each error's
   own facts (`BTreeMap<String, Value>`), so there is no struct field to type;
   each code's values are listed in [problems.md](problems.md).
-- `InformationReport.command` has no producer and LIB-T017 retires the type.
 
 `AppxArchitecture` is rssig's supported subset of a list Microsoft fixes, and
 Microsoft documents no list for `RdpSignScope`; in both a report holds only
@@ -526,9 +525,9 @@ The DOC-T006 inventory found these; each is tracked where named.
 | A `read_failed` error's `details.io_kind` was Rust `Debug` text (`NotFound`) | Fixed in LIB-T020: [`read_failed`](problems.md#read_failed) |
 | The messages of path and CRL errors were Rust `Debug` text (`UnknownIssuer`, `CertExpired { .. }`, `TrailingData(RevokedCertEntry)`) | Fixed in LIB-T021: [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error), [CRL-057](crl.md#crl-057-a-crl-the-reader-rejects-is-invalid_crl-with-the-readers-reason-and-name) |
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`, `component`, key usage and OID names, `command`) were `String` in Rust, so their values were not typed | Fixed in LIB-T016: [vocabularies](#vocabularies) |
-| Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
+| Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | Fixed in LIB-T017: [migration note](library.md#members-kept-only-for-historical-reports-are-removed) |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
 | `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
-| The output `schema_version` is written as a literal in two places (`CommandReport::failure` and `CommandReport::new`, both in `engine/src/domain.rs`) | LIB-T017, which removes `CommandReport::failure` |
+| The output `schema_version` was written as a literal in two places (`CommandReport::failure` and `CommandReport::new`) | Fixed in LIB-T017: one constant, `domain::SCHEMA_VERSION`, and `CommandReport::failure` is removed |
 | A certificate report's `der_hex` and fingerprints are a re-encoding, not the input bytes; a CRL report's are the input | LIB-T018 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |
