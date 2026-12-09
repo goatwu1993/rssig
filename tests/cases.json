@@ -12361,7 +12361,12 @@
               "error": {
                 "code": "invalid_eku",
                 "stage": "certificate",
-                "title": "Invalid extended key usage"
+                "title": "Invalid extended key usage",
+                "details": {
+                  "certificate": {
+                    "sha256": "9159ee229e2e5d2fffa4b1ff7eac129e7ab28164e79c302ceedf20c4f9c4a0e1"
+                  }
+                }
               }
             }
           ]
@@ -12446,7 +12451,12 @@
               "error": {
                 "code": "invalid_eku",
                 "stage": "certificate",
-                "title": "Invalid extended key usage"
+                "title": "Invalid extended key usage",
+                "details": {
+                  "certificate": {
+                    "sha256": "d4af5562c0ff617bedda4422370624f0ce39f9358d8ea7f581488f968baf9f21"
+                  }
+                }
               }
             }
           ]

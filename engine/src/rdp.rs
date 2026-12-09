@@ -289,15 +289,25 @@ fn verify_trust(
             }
         }
     }
-    Err(choose_usage_failure(failures).unwrap_or_else(|| {
-        VerificationError::new(
-            ErrorCode::InvalidEku,
-            Stage::Certificate,
-            "RDP signer requires codeSigning, serverAuth, or Remote Desktop Authentication EKU",
-        )
-        .detail("certificate", CertificateReport::parse(leaf).ok())
-        .into()
-    }))
+    Err(choose_usage_failure(failures)
+        .unwrap_or_else(|| no_accepted_usage(CertificateReport::parse(leaf)).into()))
+}
+
+/// The `invalid_eku` failure of a signer that lists none of the usages in
+/// `USAGES`. `report` is the signer's report: it fails only for a certificate
+/// that does not re-encode, which no decoded certificate has been found to be,
+/// and then the failure is reported without `details.certificate`, never with
+/// `null` (RDP-T006).
+fn no_accepted_usage(report: Result<CertificateReport>) -> VerificationError {
+    let error = VerificationError::new(
+        ErrorCode::InvalidEku,
+        Stage::Certificate,
+        "RDP signer requires codeSigning, serverAuth, or Remote Desktop Authentication EKU",
+    );
+    match report {
+        Ok(report) => error.detail("certificate", report),
+        Err(_) => error,
+    }
 }
 
 /// Whether the usage tried can change the paths rssig's path builder builds,
@@ -526,6 +536,25 @@ mod tests {
     use super::*;
     use ::der::Encode;
     use alloc::format;
+    #[test]
+    fn a_signer_with_no_accepted_usage_reports_its_certificate_only_when_there_is_one() {
+        use ::der::Decode;
+        let certificate = x509_cert::Certificate::from_der(&fixture("root.der"))
+            .expect("root.der is a certificate");
+        let expected = CertificateReport::parse(&certificate).unwrap().sha256;
+        let reported = no_accepted_usage(CertificateReport::parse(&certificate));
+        assert_eq!(reported.code, ErrorCode::InvalidEku);
+        assert_eq!(reported.details["certificate"]["sha256"], expected);
+        // `serde_json::Map::get` tells a missing member from `null`; indexing
+        // a missing member yields `Null`, which would pass for either.
+        let unreported = no_accepted_usage(Err(anyhow::anyhow!("does not re-encode")));
+        assert_eq!(unreported.code, ErrorCode::InvalidEku);
+        assert!(
+            !unreported.details.contains_key("certificate"),
+            "a missing report is left out, not written as null: {:?}",
+            unreported.details.get("certificate"),
+        );
+    }
     #[test]
     fn a_revoked_usage_is_reported_and_names_another_usages_gaps() {
         let report = |sha: &str| serde_json::json!({"sha256": sha});

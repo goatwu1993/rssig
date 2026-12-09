@@ -725,6 +725,15 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An RDP `invalid_eku` error without a certificate report leaves `certificate` out
+
+This changes the CLI's JSON result and the error `verify_rdp` returns: an
+`invalid_eku` error's `details.certificate`, which was `null` when the signer
+certificate cannot be reported (a certificate that does not re-encode), is now
+left out. Read a missing member as "no report" ([reading convention
+2](compatibility.md#reading-conventions) already says a missing member and
+`null` mean the same). No verification result changes (RDP-T006).
+
 #### A read failure without an OS error leaves `os_error` out
 
 This changes the CLI's JSON result only; no `rssig_engine` function reports

@@ -258,9 +258,7 @@ each in its own PR, without breaking a reader.
 
 These `Option` fields still serialize as `null`. Each moves to absent in the
 task named, which changes output and so is its own PR with cases; none moves
-in DOC-T006. One `null` is not a field: an RDP failure writes
-`details.certificate: null` when the signer certificate cannot be reported
-(`engine/src/rdp.rs`), which RDP-T006 omits. `details` values are
+in DOC-T006. `details` values are
 `serde_json::Value`, which the check below cannot see; review keeps them.
 
 | Field | Task |
@@ -450,6 +448,5 @@ The DOC-T006 inventory found these; each is tracked where named.
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
 | `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
 | The output `schema_version` is written as a literal in two places (`CommandReport::failure` and `src/cli/batch.rs`) | LIB-T017, which removes `CommandReport::failure` |
-| An RDP failure writes `details.certificate: null` when the signer certificate cannot be reported | RDP-T006 |
 | A certificate report's `der_hex` and fingerprints are a re-encoding, not the input bytes; a CRL report's are the input | LIB-T018 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

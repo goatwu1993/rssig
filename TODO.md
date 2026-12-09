@@ -640,7 +640,7 @@ that.
   compatibility state table sees only the report's members, not values inside
   an error's `details`, so a `null` there (as `fractional_seconds` was until
   LIB-T013) goes unseen. Check every case's actual output, error details
-  included, with a test that fails on a planted `null`. After RDP-T006 and the
+  included, with a test that fails on a planted `null`. After the
   tasks of [Serialized as null today](docs/compatibility.md#serialized-as-null-today),
   which still write `null`.
 - [ ] **TEST-T040** test: Flag a bare positional argument the CLI reads as an input outside the fixture directory.
@@ -1006,11 +1006,6 @@ that.
   `CrlSourceError::detail` (`engine/src/retrieval.rs`) still takes `impl Serialize` and writes `null` when it fails; `report_crls` (`engine/src/trust.rs`) drops the `crl` detail when `CrlReport` does not serialize. Give both the bound `VerificationError::detail` has (LIB-T023) or its `serialization_error` marker. From LIB-T023.
 - [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
   `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
-
-### RDP
-
-- [ ] **RDP-T006** fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null`.
-  `engine/src/rdp.rs` writes `CertificateReport::parse(leaf).ok()`; an output change with a case. From DOC-T006.
 
 ### APPX
 

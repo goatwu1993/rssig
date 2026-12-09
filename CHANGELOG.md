@@ -35,6 +35,9 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- An RDP `invalid_eku` error leaves out `details.certificate` when the signer
+  certificate cannot be reported (one that does not re-encode) instead of
+  writing `null` (RDP-T006). What is accepted or rejected is unchanged.
 - A CRL without nextUpdate now counts as current, supplied or retrieved, as
   OpenSSL, BoringSSL and Bouncy Castle treat it (CRL-002, CRL-T098). A
   correctly signed, in-scope one that does not list a certificate clears it,
