@@ -334,7 +334,6 @@ that.
   cases (CRL-T055) pin that result and a verified one under CRL-037.
   From CRL-T018.
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-055's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
-- [ ] **CRL-T061** fix: Find a usage failure's typed error as `from_internal` does. Detail in [crl-t061.md](docs/tasks/crl-t061.md).
 - [ ] **CRL-T062** fix: Record the held failure naming no URL when the work budget ends a request.
   `Retrieval::request` holds a response's first URL-less failure until its
   bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the

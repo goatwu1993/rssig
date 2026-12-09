@@ -1,7 +1,8 @@
 # CRL-T061 fix: Find a usage failure's typed error as `from_internal` does
 
-Task detail for **CRL-T061** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found in the review of PR #120 (CLI-T005).
+Record of **CRL-T061**, finished in
+[PR #212](https://github.com/goatwu1993/rssig/pull/212). Found in the review of
+PR #120 (CLI-T005).
 
 Since CLI-T005, `VerificationError::from_internal` takes the outermost typed
 layer of a chain: a `VerificationError` or a parser error that is an entry,
