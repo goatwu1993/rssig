@@ -75,6 +75,9 @@ crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
 attribute-certificate issuingDistributionPoint, or one without a fullName
 point; a reasonCode RFC 5280 defines; and no unprocessed critical extension
 ([CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)).
+One rule is rssig's own: a CRL, or an entry, that repeats an extension is
+unusable
+([CRL-060](crl.md#crl-060-a-crl-that-repeats-an-extension-is-unusable)).
 No product build compiles webpki (CRL-T093). A CRL's issuer matches a
 certificate's by RFC 5280 name comparison limited to string type (UTF8String,
 PrintableString, BMPString, TeletexString read as Latin-1, VisibleString,

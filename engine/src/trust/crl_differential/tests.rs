@@ -199,3 +199,84 @@ fn a_planted_admitting_prediction_panics() {
         &CrlReading::Admitted,
     );
 }
+
+/// CRL-060: a CRL that repeats an extension webpki reads past (its cRLNumber)
+/// is `Rejected(RepeatedExtension)` for rssig's reader and admitted by webpki,
+/// which the differential predicts, so `compare` does not panic; it does not
+/// count the comparison.
+#[test]
+fn a_repeat_webpki_admits_is_a_predicted_difference() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
+    let difference = PredictedDifference::RepeatedExtension;
+    let ours = super::super::rssig_crl::reading(der);
+    assert_eq!(ours, difference.ours());
+    assert_eq!(difference.predicted(der), CrlReading::Admitted);
+    assert_eq!(webpki_crl::verdict(der), CrlReading::Admitted);
+    #[cfg(feature = "std")]
+    let before = thread_counts();
+    compare(der, &ours);
+    expect_predicted(der, &ours, difference);
+    #[cfg(feature = "std")]
+    assert_eq!(thread_counts(), before);
+    // The same CRL without the second cRLNumber is read alike by both.
+    let once = include_bytes!("../../../../tests/fixtures/crl-root-extensions-once.crl");
+    let reading = super::super::rssig_crl::reading(once);
+    assert_eq!(reading, CrlReading::Admitted);
+    compare(once, &reading);
+}
+
+/// The entry's repeat and an unknown extension's are predicted alike.
+#[test]
+fn a_repeat_in_an_entry_or_of_an_unknown_extension_is_predicted() {
+    for der in [
+        &include_bytes!("../../../../tests/fixtures/crl-root-entry-repeated-extension.crl")[..],
+        &include_bytes!("../../../../tests/fixtures/crl-root-repeated-extension.crl")[..],
+        &include_bytes!("../../../../tests/fixtures/crl-root-repeated-aki.crl")[..],
+    ] {
+        let ours = super::super::rssig_crl::reading(der);
+        assert_eq!(ours, PredictedDifference::RepeatedExtension.ours());
+        compare(der, &ours);
+    }
+}
+
+/// webpki reading a CRL with a repeat otherwise than predicted panics.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_unpredicted_reading_of_a_repeat_panics() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
+    check_predicted(
+        der,
+        &PredictedDifference::RepeatedExtension.ours(),
+        PredictedDifference::RepeatedExtension,
+        &CrlReading::Admitted,
+        &CrlReading::Rejected(CrlDefect::DeltaCrl),
+    );
+}
+
+/// A prediction that is not what webpki read panics, even when it is
+/// the rule-free reading.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_wrong_prediction_of_a_repeat_panics() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
+    check_predicted(
+        der,
+        &PredictedDifference::RepeatedExtension.ours(),
+        PredictedDifference::RepeatedExtension,
+        &CrlReading::Rejected(CrlDefect::DeltaCrl),
+        &CrlReading::Admitted,
+    );
+}
+
+/// A reading of a repeat other than the difference's is compared as any
+/// reading is, and panics (`compare` routes only the difference's own).
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_other_reading_of_a_repeat_panics() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
+    compare_readings(
+        der,
+        &CrlReading::Rejected(CrlDefect::DeltaCrl),
+        &CrlReading::Admitted,
+    );
+}

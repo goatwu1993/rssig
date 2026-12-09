@@ -84,6 +84,43 @@ fn crl_with_entry_extension() -> Vec<u8> {
     )
 }
 
+/// A non-critical extension of `oid`.
+fn extension_of(oid: &str, critical: bool, value: &[u8]) -> x509_cert::ext::Extension {
+    x509_cert::ext::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+        critical,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    }
+}
+
+/// An unfamiliar non-critical extension (CRL-060).
+fn unknown_extension() -> x509_cert::ext::Extension {
+    extension_of("1.2.3.4", false, &[5, 0])
+}
+
+/// A fresh root CRL (CRL-060) whose authorityKeyIdentifier names the root's
+/// key `root_ski`, with the extensions `extra` after its cRLNumber, and one
+/// entry for an unrelated serial (999) whose extensions are `entry`.
+fn crl_with_extensions(
+    root_ski: &[u8],
+    extra: &[x509_cert::ext::Extension],
+    entry: &[x509_cert::ext::Extension],
+) -> Vec<u8> {
+    crl_full(
+        "CN=rssig test root",
+        &identity().root_key,
+        NOW - 100,
+        Some(NOW + 1000),
+        Some(aki_value(root_ski)),
+        extra.to_vec(),
+        Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: SerialNumber::from(999u32),
+            revocation_date: tm(NOW - 50),
+            crl_entry_extensions: Some(entry.to_vec()),
+        }]),
+    )
+}
+
 /// An entry listing `serial` with reasonCode removeFromCRL (8), non-critical.
 fn remove_from_crl(serial: u32) -> x509_cert::crl::RevokedCert {
     x509_cert::crl::RevokedCert {
@@ -573,6 +610,89 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         (
             "crl-root-unknown-noncritical-extension.crl",
             crl_with_extension("1.2.3.4", false, &[5, 0]),
+        ),
+        // CRL-060: a fresh root CRL whose every extension, in the CRL and in
+        // its one entry (serial 999, not the test signer), occurs once: an
+        // authorityKeyIdentifier naming the root, the cRLNumber and an
+        // unfamiliar non-critical extension. The four below differ from it
+        // only in that one extension of the CRL or of its entry occurs twice.
+        (
+            "crl-root-extensions-once.crl",
+            crl_with_extensions(&root_ski, &[unknown_extension()], &[unknown_extension()]),
+        ),
+        (
+            "crl-root-repeated-crl-number.crl",
+            crl_with_extensions(
+                &root_ski,
+                &[
+                    unknown_extension(),
+                    extension_of("2.5.29.20", false, &[2, 1, 2]),
+                ],
+                &[unknown_extension()],
+            ),
+        ),
+        (
+            "crl-root-repeated-aki.crl",
+            crl_with_extensions(
+                &root_ski,
+                &[
+                    unknown_extension(),
+                    extension_of("2.5.29.35", false, &aki_value(&[0xaa; 20])),
+                ],
+                &[unknown_extension()],
+            ),
+        ),
+        (
+            "crl-root-repeated-extension.crl",
+            crl_with_extensions(
+                &root_ski,
+                &[unknown_extension(), unknown_extension()],
+                &[unknown_extension()],
+            ),
+        ),
+        // The same repeated cRLNumber on a CRL that lists the test signer
+        // (serial 2): older than good.crl, so a newer usable CRL clears it
+        // (CRL-016) and a source's replaces it (CRL-060, CRL-020); and newer,
+        // so its listing counts beside good.crl.
+        (
+            "crl-root-repeated-crl-number-revoked.crl",
+            crl_full(
+                "CN=rssig test root",
+                &identity().root_key,
+                NOW - 200,
+                Some(NOW + 1000),
+                None,
+                vec![extension_of("2.5.29.20", false, &[2, 1, 2])],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 250),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        ),
+        (
+            "crl-root-repeated-crl-number-revoked-newer.crl",
+            crl_full(
+                "CN=rssig test root",
+                &identity().root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![extension_of("2.5.29.20", false, &[2, 1, 2])],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 60),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        ),
+        (
+            "crl-root-entry-repeated-extension.crl",
+            crl_with_extensions(
+                &root_ski,
+                &[unknown_extension()],
+                &[unknown_extension(), unknown_extension()],
+            ),
         ),
         // webpki reads entries lazily; this must still fail closed as invalid_crl.
         (

@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T104` | CRL-T103 test: Add spec fixtures where the CRL CRL-058 and CRL-059 prefer is the larger encoding |
+| `CRL` | `CRL-T107` | CRL-T106 fix: Judge a CRL that repeats authorityKeyIdentifier without reading the first one first |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
 | `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
@@ -353,12 +353,6 @@ that.
   Found in the review of PR #130. CRL-016's removeFromCRL release (PR #150) does not apply in a CRL with a critical
   entry extension (`lists_releasing`): the CRL is still used and its listing revokes. The answer here must keep CRL-016
   consistent with it.
-- [ ] **CRL-T068** fix: Reject a CRL that repeats an extension.
-  webpki rejects a repeated issuingDistributionPoint but reads a repeated
-  cRLNumber or authorityKeyIdentifier without complaint, so rssig uses such a
-  CRL; OpenSSL fails a repeated cRLNumber at decode (`x_crl.c:271-276`) and
-  marks a repeated authorityKeyIdentifier invalid, and Bouncy Castle's
-  `Extensions` refuses any repeat. Found in the review of PR #130.
 - [ ] **CRL-T069** fix: Rank an unusable partition for another point below the certificate's own CRL failure.
   Such a partition (one with a feature webpki rejects, so its scope is not
   trusted) is reported as a replaceable `invalid_crl`, which outranks the
@@ -720,6 +714,21 @@ that.
   reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
 - [ ] **CRL-T102** fix: Name the same CRL in the error of a certificate with no usable CRL whatever the order of the CRLs. `evaluate_crls`'s `fail` keeps the first of equally ranked CRLs, so `details.crl` of `crl_expired`, `invalid_crl` and the like names the first loaded (found in the review of PR #208; `--crl expired.crl --crl crl-root-expired-revoked.crl` and the reverse name different CRLs). Not a change to what is accepted. Changes the error's `details.crl`, never the code or stage.
 - [ ] **CRL-T103** test: Add spec fixtures where the CRL CRL-058 and CRL-059 prefer is the larger encoding. The cases `crl-058-...` and `crl-059-...` pass for a bytes-only order too (`path-rollover.crl` is smaller than `path-rollover-akid.crl`, `crl-root-no-next-update.crl` than `good.crl`); only engine unit tests guard the key and nextUpdate preferences (found in the review of PR #208).
+- [ ] **CRL-T104** fix: Decide what the reader does with a repeated field of an issuingDistributionPoint.
+  The reader admits a repeated onlyContainsUserCerts or onlyContainsCACerts
+  inside the extension's SEQUENCE, as webpki does (`rssig_crl.rs`,
+  `issuing_distribution_point`), and keeps the last; a repeated extension is
+  CRL-060's. OpenSSL and Bouncy Castle have not been compared on it. Found in
+  CRL-T068.
+- [ ] **CRL-T105** fix: Compare a CRL's extnIDs as OIDs, not as the octets of their encoding.
+  The reader's repeat check (CRL-060) takes `55 1d 14` and `55 1d 80 14`, which
+  x509-cert both decodes to 2.5.29.20, for two extensions; OpenSSL and Bouncy
+  Castle reject the second encoding. Found in the review of PR #210.
+- [ ] **CRL-T106** fix: Judge a CRL that repeats authorityKeyIdentifier without reading the first one first.
+  `LoadedCrl::load` keeps the first, so a malformed first one is reported
+  `malformed_authority_key_identifier`, and one naming another key beside a
+  failing signature sets the CRL aside silently, before CRL-060's rejection is
+  reported. Acceptance is unchanged. Found in the review of PR #210.
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
 - [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).

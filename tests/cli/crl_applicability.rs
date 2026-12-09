@@ -1848,3 +1848,51 @@ fn an_issuer_attribute_without_a_short_name_leaves_name_out() {
     assert!(serial.get("name").is_none(), "{serial}");
     assert_eq!(issuer["rdns"][0][0]["name"], "CN", "{issuer}");
 }
+
+/// CRL-060: a CRL that repeats an extension, in its own list or in an
+/// entry's, is unusable, though webpki reads past a repeated cRLNumber,
+/// authorityKeyIdentifier or unknown extension: alone it fails closed as a
+/// malformed CRL and a source may replace it (CRL-020); beside a usable CRL it
+/// is set aside. The fixture that repeats nothing is accepted alone, so the
+/// repeat is all that separates the five.
+#[test]
+fn crl_060_a_crl_that_repeats_an_extension_is_unusable() {
+    let good = run_alone("crl-root-extensions-once.crl");
+    assert_eq!(good.exit_code, 0, "{:?}", good.json);
+    assert_eq!(good.json["results"][0]["ok"], true);
+    for file in [
+        "crl-root-repeated-crl-number.crl",
+        "crl-root-repeated-aki.crl",
+        "crl-root-repeated-extension.crl",
+        "crl-root-entry-repeated-extension.crl",
+    ] {
+        let output = run_alone(file);
+        expect_failure(
+            &output,
+            1,
+            "invalid_crl",
+            "Invalid CRL",
+            Some("revocation"),
+            None,
+        );
+        let error = &output.json["results"][0]["error"];
+        let details = &error["details"];
+        assert_eq!(details["reason"], "unsupported_or_malformed", "{file}");
+        assert_eq!(details["failure"], "repeated_extension", "{file}");
+        assert!(details["crl"]["der_hex"].is_string(), "{file}");
+        assert!(
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("one of its extensions twice")),
+            "{file}: {error}"
+        );
+        assert!(
+            details["certificates_with_replaceable_crl"]
+                .as_array()
+                .is_some_and(|certificates| !certificates.is_empty()),
+            "{file}"
+        );
+        let beside = run_with(file);
+        assert_eq!(beside.exit_code, 0, "{file}: {:?}", beside.json);
+    }
+}

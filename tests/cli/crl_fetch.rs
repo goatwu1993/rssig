@@ -2372,3 +2372,72 @@ fn crl_052_a_source_replaces_a_crl_with_a_critical_crl_number_that_lists_the_sig
         assert_eq!(source.1, ["http://crl.example.invalid/test.crl"]);
     }
 }
+
+/// CRL-060: a CRL that repeats an extension and lists the signer revoked
+/// definitely before it. It is now unusable, as CRL-052's is (owner's answer,
+/// 2026-12-09): alone it is a replaceable `invalid_crl`, and with
+/// `--fetch-crls` a source's newer usable CRL that omits the signer decides,
+/// so the file verifies.
+#[test]
+fn crl_060_a_source_replaces_a_crl_that_repeats_an_extension_and_lists_the_signer() {
+    struct Source(Vec<u8>, Vec<String>);
+    impl rssig_engine::retrieval::CrlSource for Source {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            Ok(rssig_engine::retrieval::fetch_each(request, |url, _| {
+                self.1.push(url.to_owned());
+                Ok(rssig_engine::retrieval::SourcedCrl::new(self.0.clone()))
+            }))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let crl = "crl-root-repeated-crl-number-revoked.crl";
+    let listed = std::fs::read(base.join(crl)).unwrap();
+    let parsed =
+        <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(&listed).unwrap();
+    assert!(
+        parsed
+            .tbs_cert_list
+            .revoked_certificates
+            .iter()
+            .flatten()
+            .any(|entry| entry.serial_number.as_bytes() == [2])
+    );
+    let run = |fetch: bool, source: &mut Source| {
+        let mut args = vec![
+            "rssig".to_owned(),
+            "verify".to_owned(),
+            "--no-system-roots".to_owned(),
+            "--roots".to_owned(),
+            path("root.der"),
+            "--crl".to_owned(),
+            path(crl),
+            "--time".to_owned(),
+            "1800000000".to_owned(),
+        ];
+        if fetch {
+            args.push("--fetch-crls".to_owned());
+        }
+        args.push(path("good-crl-discovery.exe"));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = rssig::cli::run_with_crl_source(args, &mut out, &mut err, source).unwrap();
+        (
+            code,
+            serde_json::from_slice::<serde_json::Value>(&out).unwrap(),
+        )
+    };
+    let mut source = Source(std::fs::read(base.join("good.crl")).unwrap(), Vec::new());
+    let (code, report) = run(false, &mut source);
+    assert_eq!(code, 1, "{report}");
+    let error = &report["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_crl");
+    assert_eq!(error["details"]["failure"], "repeated_extension");
+    assert!(source.1.is_empty());
+    let (code, report) = run(true, &mut source);
+    assert_eq!(code, 0, "{report}");
+    assert_eq!(source.1, ["http://crl.example.invalid/test.crl"]);
+}

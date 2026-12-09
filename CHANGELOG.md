@@ -103,6 +103,19 @@ tracking"); a release renames that section to its version.
   verified when the identified CRL came first. `decided_without_next_update`
   names the tied CRL without nextUpdate, and `details.crl` of
   `certificate_revoked` the smallest of equally new listings, in every order.
+- A CRL, or one of its entries, that repeats an extension is now rejected:
+  `invalid_crl` at `revocation` with `details.reason`
+  `unsupported_or_malformed` and `details.failure` `repeated_extension`, for
+  any extension, as Bouncy Castle refuses it and OpenSSL fails or marks
+  invalid most. rssig used such a CRL, reading its first authorityKeyIdentifier and
+  ignoring a repeat of an extension it does not know; it is
+  now unusable, like one that marks its cRLNumber critical (CRL-052): alone it
+  is `invalid_crl`, and a certificate such a CRL listed is no longer
+  definitely revoked, so with `--fetch-crls` a source's newer usable CRL that
+  omits it decides and the file now verifies; beside a usable CRL its listing
+  still revokes (owner's answer, 2026-12-09; CRL-060, CRL-T068). A repeated
+  issuingDistributionPoint, reasonCode or invalidityDate was rejected
+  before, and is unchanged.
 - `VerificationError::detail` takes `impl Into<serde_json::Value>` instead
   of any `impl Serialize`, so it can no longer panic on a value that does not
   serialize (LIB-T023). Pass a `Value`, a string, bool, an integer of 64

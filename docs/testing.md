@@ -587,13 +587,13 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the one
-predicted difference below aside; a CRL without
+so it can be replayed. Nothing is skipped and there is no allowlist, the two
+predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-One difference is deliberate and typed, a predicted difference
-(`PredictedDifference`, CRL-T094), the only one either differential has: a
+Two differences are deliberate and typed, predicted differences
+(`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
 webpki has no copy to read. For it the differential predicts webpki's
@@ -605,10 +605,22 @@ side; its panic gives the CRL's length, not its octets (every CRL `read`
 hands it is at least 2^28 - 17 octets), and it is not counted. No
 verification reaches it (the verification budget and the retrieval cap
 refuse so large a CRL first); a unit test does.
+
+The second (CRL-060) is a CRL, or an entry, that repeats an extension, which
+rssig's reader rejects as `repeated_extension` and webpki reads past, except
+for the issuingDistributionPoint, reasonCode and invalidityDate, whose repeat
+it refuses as well. For it the differential predicts webpki's reading as the
+reader's own without that rule (`rssig_crl::webpki_reading`), whether webpki
+admits the octets or rejects them for a defect the repeat precedes in the
+reader's order, and panics when webpki reads them otherwise. It applies only
+where rssig's reading is `repeated_extension` and webpki's differs; it is not
+counted. The revocation cross-check never meets such a CRL, since it is handed
+only CRLs the reader admits.
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
-predicted difference (another unjudged cause, another name, an admission,
-a prediction of admission), and checks that each panics.
+first predicted difference (another unjudged cause, another name, an
+admission, a prediction of admission) and in the second (a webpki reading the
+rule-free reading does not give), and checks that each panics.
 
 `tests/spec.rs` checks that the `tests/cases.json` run compared both
 admitted and rejected readings on its own thread
