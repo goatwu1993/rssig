@@ -65,7 +65,7 @@ that.
 | `CRL` | `CRL-T102` | CRL-T101 fix: Choose the deciding CRL among equally new usable CRLs independently of load order |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T044` | PATH-T043 refactor: Name the path differential's predicted difference as the glossary does |
-| `TSA` | `TSA-T010` | TSA-T009 test: Pin that a PKCS#9 countersignature needs a signingTime |
+| `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
@@ -809,10 +809,10 @@ that.
   before a matching one; add fixtures, cases and CLI tests asserting
   `invalid_timestamp` at `timestamp` without `details.reason` (found in
   PR #153).
-- [ ] **TSA-T009** test: Pin that a PKCS#9 countersignature needs a
-  signingTime. `verify/timestamp.rs` rejects one without it ("countersignature
-  lacks signingTime"), but no entry or case pins that; CMS-006's id-data
-  exception relies on it (found in PR #190).
+- [ ] **TSA-T010** docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at
+  the commits `docs/decisions.md` names (OpenSSL 3a3f1356, bc-java e03fee0b).
+  The entry cites OpenSSL 3.3.2 and bcpkix 1.84, the releases whose sources
+  were readable when it was written (found in PR #200).
 
 ### TRUST
 

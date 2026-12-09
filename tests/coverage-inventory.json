@@ -162,7 +162,9 @@
         "cms-009-good-unknown-signed-duplicate",
         "cms-009-good-unknown-unsigned-duplicate",
         "cms-009-bad-countersignature-content-type-two-values",
-        "cms-009-bad-countersignature-content-type-repeated"
+        "cms-009-bad-countersignature-content-type-repeated",
+        "cms-009-bad-countersignature-signing-time-repeated",
+        "cms-009-bad-countersignature-signing-time-two-values"
       ]
     },
     {
@@ -335,7 +337,12 @@
         "tsa-003-rdp-eku-noncritical",
         "tsa-003-rdp-counter-eku-noncritical",
         "tsa-003-strict-rdp-eku-noncritical",
-        "tsa-003-strict-rdp-counter-eku-noncritical"
+        "tsa-003-strict-rdp-counter-eku-noncritical",
+        "tsa-010-good-countersignature-signing-time",
+        "tsa-010-bad-countersignature-signing-time-missing",
+        "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance",
+        "tsa-010-bad-countersignature-signing-time-missing-content-type-data-with-allowance",
+        "tsa-005-bad-countersignature-signing-time-not-time"
       ]
     },
     {

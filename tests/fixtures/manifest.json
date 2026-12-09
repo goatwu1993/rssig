@@ -172,7 +172,8 @@
         "crl-025-role-partition-crl-revocation-alone-is-unsupported",
         "cms-006-good-countersignature-without-content-type",
         "cms-006-good-countersignature-without-content-type-with-allowance",
-        "policy-006-the-default-reports-no-countersignature-content-type-allowance"
+        "policy-006-the-default-reports-no-countersignature-content-type-allowance",
+        "tsa-010-good-countersignature-signing-time"
       ]
     },
     {
@@ -8252,6 +8253,62 @@
       "paired_good": "good-rdp-countersignature.rdp",
       "cases": [
         "cms-006-bad-rdp-countersignature-content-type-data"
+      ]
+    },
+    {
+      "file": "bad-countersignature-signing-time-missing.exe",
+      "sha256": "bf4b934f16bf4289ea0811065caea28cab9c380237a1625a696286d2acc498b1",
+      "bytes": 2808,
+      "description": "A legacy PKCS#9 countersignature with no signingTime attribute (messageDigest only). Correctly signed, so only its signingTime differs from good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "tsa-010-bad-countersignature-signing-time-missing",
+        "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance"
+      ]
+    },
+    {
+      "file": "bad-countersignature-signing-time-missing-content-type-data.exe",
+      "sha256": "7692c3b27074eff3094126f32b1b0f8d819ab610d5de24cb318bc04e8f6384b6",
+      "bytes": 2832,
+      "description": "A legacy PKCS#9 countersignature with contentType id-data and messageDigest but no signingTime: an ordinary id-data signature's shape, which --allow-countersignature-content-type lets past CMS-006 and TSA-010 still rejects. Correctly signed, so only the missing signingTime differs from good-countersignature-content-type-data.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-countersignature-content-type-data.exe",
+      "cases": [
+        "tsa-010-bad-countersignature-signing-time-missing-content-type-data-with-allowance"
+      ]
+    },
+    {
+      "file": "bad-countersignature-signing-time-not-time.exe",
+      "sha256": "c011fbc1ac450c5d5672fb5e6ae05aee0b00a0ddb1191c802b24ce31b30cd4b5",
+      "bytes": 2832,
+      "description": "A legacy PKCS#9 countersignature whose signingTime value is an OCTET STRING, not a Time. Correctly signed, so only its signingTime differs from good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "tsa-005-bad-countersignature-signing-time-not-time"
+      ]
+    },
+    {
+      "file": "bad-countersignature-signing-time-repeated.exe",
+      "sha256": "36f58be787954c5799f51c3cd343efeb96174dccbc33e0c5552b8adffd955f2a",
+      "bytes": 2872,
+      "description": "A legacy PKCS#9 countersignature with two signed signingTime attributes, each a valid Time. Correctly signed, so only its signingTime differs from good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-009-bad-countersignature-signing-time-repeated"
+      ]
+    },
+    {
+      "file": "bad-countersignature-signing-time-two-values.exe",
+      "sha256": "77f59b15bd6e5408fd1b4a28062b3edd6728bad286917273a2948822d05770bc",
+      "bytes": 2856,
+      "description": "A legacy PKCS#9 countersignature whose one signingTime attribute holds two valid Times in a DER-ordered value SET. Correctly signed, so only its signingTime differs from good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-009-bad-countersignature-signing-time-two-values"
       ]
     },
     {

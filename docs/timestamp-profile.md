@@ -8,10 +8,16 @@ accepts repeated attributes other than those of
 [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)). All multiplicity failures use
 `invalid_timestamp`, `timestamp`. There is no timestamp selection rule.
 The numbered decisions behind this page, with their status and sources, are
-[Timestamp token decisions](tsa.md) (`TSA-001` to `TSA-007`).
+[Timestamp token decisions](tsa.md) (`TSA-001` to `TSA-010`).
 
 A PKCS#9 countersignature's signed attributes need messageDigest (of the
-countersigned signature) and signingTime, and must omit contentType. With the
+countersigned signature) and a signingTime
+([TSA-010](tsa.md#tsa-010-a-pkcs9-countersignature-needs-a-signingtime);
+a missing one fails with or without the option below) that is a Time
+([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly))
+and occurs once with one value
+([CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)),
+and must omit contentType. With the
 option `--allow-countersignature-content-type` an Authenticode countersignature
 (not an RDP one) may instead carry it with the value id-data, as Microsoft's
 legacy Authenticode timestamps do. Any contentType without the option, any
