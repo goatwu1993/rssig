@@ -1212,6 +1212,23 @@ fn generate(out: &mut Files) {
     );
     write_crl_with(out, &root, &root_key, "root-akid", true, None);
     write_crl_with(out, &rollover, &rollover_key, "rollover-akid", true, None);
+    // CRL-058 (CRL-T103): path-rollover.crl, naming no key, padded with an
+    // extension the reader ignores so that it is larger than
+    // path-rollover-akid.crl: the CRL that names no key decides although a
+    // byte order alone would choose the smaller, identified one.
+    put(
+        out,
+        "path-rollover-padded.crl",
+        crl_applicability::crl_full(
+            &rollover.tbs_certificate.subject.to_string(),
+            &rollover_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            vec![crl_applicability::padding_extension(64)],
+            None,
+        ),
+    );
     // The root key's CRL revoking the rollover certificate, which webpki's
     // confirmation of such a path does not look at.
     write_crl_with(

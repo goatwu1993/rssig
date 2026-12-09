@@ -44360,6 +44360,78 @@
       }
     },
     {
+      "id": "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
+      "input": "good-path-self-issued-rollover.exe",
+      "decision": "CRL-058",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-rollover-akid.crl",
+        "--crl",
+        "fixtures/path-rollover-padded.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
+      "input": "good-path-self-issued-rollover.exe",
+      "decision": "CRL-058",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-rollover-padded.crl",
+        "--crl",
+        "fixtures/path-rollover-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-007-self-issued-rollover-revoked-by-key-identified-crl-is-rejected",
       "input": "good-path-self-issued-rollover.exe",
       "decision": "CRL-007",
@@ -48779,6 +48851,94 @@
                         {
                           "certificate_sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
                           "crl_sha256": "b18bf50e2256110b49cdea57a855b1df21ca98f56d8bf0bd91ea85b9e7aef38e"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-no-next-update-padded.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl",
+                      "decided_without_next_update": [
+                        {
+                          "certificate_sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                          "crl_sha256": "3b1c40a8ce77e804295d024a5db4c5419ddd053ac4459a08445d5fe30bc32a10"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-next-update-padded.crl",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl",
+                      "decided_without_next_update": [
+                        {
+                          "certificate_sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                          "crl_sha256": "3b1c40a8ce77e804295d024a5db4c5419ddd053ac4459a08445d5fe30bc32a10"
                         }
                       ]
                     }

@@ -250,7 +250,9 @@
         "crl-002-no-next-update-crl-before-this-update-is-not-yet-valid",
         "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
         "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
-        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -329,7 +331,9 @@
         "crl-045-oversized-body-does-not-count-against-the-next",
         "crl-045-over-allowance-body-does-not-count-against-the-next",
         "crl-059-tied-crls-report-the-one-without-next-update",
-        "crl-059-tied-crls-report-the-one-without-next-update-reversed"
+        "crl-059-tied-crls-report-the-one-without-next-update-reversed",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -457,7 +461,9 @@
         "crl-002-no-next-update-crl-before-this-update-is-not-yet-valid",
         "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
         "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
-        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -9446,7 +9452,9 @@
       "cases": [
         "crl-007-self-issued-rollover-without-revocation-verifies",
         "crl-008-self-issued-rollover-with-both-crls-is-rejected",
-        "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected"
+        "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -10348,7 +10356,9 @@
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
-        "limit-fetch-with-64-supplied-crls-asks-nothing"
+        "limit-fetch-with-64-supplied-crls-asks-nothing",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -10506,7 +10516,9 @@
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
-        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -10525,7 +10537,26 @@
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
-        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
+      ]
+    },
+    {
+      "file": "path-rollover-padded.crl",
+      "sha256": "fb4e01e2d7cfb3a2ddd686095ccba01b1b7c98e5ed9da9612b9a2043272939c9",
+      "bytes": 261,
+      "description": "CRL-T103: empty, correctly signed CRL under the PATH-T001 root's name, signed by the rollover key, naming no key and carrying one non-critical extension of a private OID the reader ignores, so that it is larger than path-rollover-akid.crl; valid at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
@@ -12076,6 +12107,18 @@
         "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
         "crl-059-tied-crls-report-the-one-without-next-update",
         "crl-059-tied-crls-report-the-one-without-next-update-reversed"
+      ]
+    },
+    {
+      "file": "crl-root-no-next-update-padded.crl",
+      "sha256": "3b1c40a8ce77e804295d024a5db4c5419ddd053ac4459a08445d5fe30bc32a10",
+      "bytes": 247,
+      "description": "CRL-T103: Correctly signed CRL from the test root that omits nextUpdate and carries one non-critical extension of a private OID the reader ignores, so that it is larger than good.crl, which has a nextUpdate. Current and usable (CRL-002); it ties good.crl on thisUpdate and CRL-059 prefers it although its encoding is the larger. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
       ]
     },
     {
