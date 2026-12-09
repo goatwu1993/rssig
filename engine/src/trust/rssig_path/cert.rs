@@ -89,21 +89,25 @@ const ID_CE: [u8; 2] = [0x55, 0x1d];
 const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 
 /// Whose reading of a certificate: rssig's, or webpki 0.103.16's, which is
-/// rssig's with each of its departures from webpki undone. Only the
-/// test-only path differential reads as webpki, to predict webpki's result
-/// (`differential.rs`).
+/// rssig's with each of its predicted differences from webpki undone. Only
+/// the test-only path differential reads as webpki, to predict webpki's
+/// result (`differential.rs`).
 ///
-/// Each departure is a rule rssig decided against webpki's, named here with
-/// its entry; a later one (PATH-T032 to PATH-T037, PATH-T040, PATH-T041)
-/// adds its own and is undone in the same place.
+/// Each predicted difference is a rule rssig decided against webpki's,
+/// named here with its entry and in the differential's
+/// `PredictedDifference`; a later one (PATH-T032 to PATH-T037, PATH-T040,
+/// PATH-T041) adds its own and is undone in the same place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reading {
-    /// Production: every departure taken.
+    /// Production: every predicted difference taken.
     Rssig,
-    /// Every departure undone: a critical policy extension is
+    /// Every predicted difference undone: a critical policy extension is
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
     /// (PATH-027). Test builds only.
-    #[cfg(any(feature = "path-differential", feature = "revocation-crosscheck"))]
+    #[cfg(any(
+        feature = "path-differential",
+        all(feature = "revocation-crosscheck", debug_assertions)
+    ))]
     Webpki,
 }
 
@@ -137,7 +141,7 @@ impl<'a> Cert<'a> {
     }
 
     /// webpki 0.103.16 `cert.rs`, `Cert::from_input`, with rssig's
-    /// departures when `reading` takes them.
+    /// predicted differences when `reading` takes them.
     pub(super) fn read_with(
         der: &'a [u8],
         unread: UnreadCritical,

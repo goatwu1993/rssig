@@ -4930,8 +4930,8 @@ mod malformed_extensions {
             assert_eq!(extension_defect(&critical), None, "{oid}");
             // webpki accepts the first six critical too. The four policy
             // extensions, which rssig's check processes (PATH-027), it
-            // rejects critical: the differential's departure, the one critical
-            // extension rssig accepts that webpki does not.
+            // rejects critical: the path differential's predicted difference,
+            // the one critical extension rssig accepts that webpki does not.
             let policy = ["2.5.29.32", "2.5.29.33", "2.5.29.36", "2.5.29.54"];
             let expected = if policy.contains(&oid) {
                 Err(webpki::Error::UnsupportedCriticalExtension)

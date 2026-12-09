@@ -14106,7 +14106,7 @@
       "file": "bad-path-policy-critical-then-malformed-bc.exe",
       "sha256": "ca2a0b15ccb79f7e1d833e0f3e670f802586ca3f4c85867c4c04536d475d3c06",
       "bytes": 2272,
-      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer has a critical certificatePolicies (as good-path-policy-critical-policies.exe's), then a critical basicConstraints holding an empty SEQUENCE and a NULL after it: rssig's builder reads past the first and fails on the second (BadDer), webpki 0.103.16 fails on the first (UnsupportedCriticalExtension), the path differential's predicted departure (a compare_paths fuzz finding). Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "description": "PATH-T039 signed inert PE on the PATH-T001 path (signer, issuer, root); the issuer has a critical certificatePolicies (as good-path-policy-critical-policies.exe's), then a critical basicConstraints holding an empty SEQUENCE and a NULL after it: rssig's builder reads past the first and fails on the second (BadDer), webpki 0.103.16 fails on the first (UnsupportedCriticalExtension), the path differential's predicted difference (a compare_paths fuzz finding). Image, CMS and certificate signatures are valid. Expected outcome under the linked configurations: certificate_chain_invalid at certificate_chain.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",

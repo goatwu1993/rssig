@@ -1242,12 +1242,12 @@ fn cli_conforms_to_committed_json_specification() {
         after.accepted - before.accepted,
         after.rejected - before.rejected,
     );
-    let departed = after.departed - before.departed;
-    let departed_signers = after.departed_signers - before.departed_signers;
+    let predicted = after.predicted - before.predicted;
+    let predicted_signers = after.predicted_signers - before.predicted_signers;
     eprintln!(
         "PATH-T028 path differential over tests/cases.json: {accepted} accepted and {rejected} \
-         rejected searches compared, {departed} departed as predicted and {departed_signers} \
-         departing signers (PATH-027), {} skipped \
+         rejected searches compared, {predicted} searches and {predicted_signers} signers with \
+         a predicted difference (PATH-027), {} skipped \
          (budget), {} signers, {} root sets, {} roots loaded",
         after.skipped - before.skipped,
         after.signers - before.signers,
@@ -1279,11 +1279,11 @@ fn cli_conforms_to_committed_json_specification() {
         "the CRL differential compared {admitted} admitted and {refused} rejected CRL readings"
     );
     // PATH-027: the policy cases put a critical policy extension in a signer
-    // and in an intermediate, so the departure is predicted and compared.
+    // and in an intermediate, so the predicted difference is compared.
     assert!(
-        departed > 0 && departed_signers > 0,
-        "the path differential predicted {departed} departed searches and {departed_signers} \
-         departing signers over tests/cases.json"
+        predicted > 0 && predicted_signers > 0,
+        "the path differential predicted {predicted} searches and {predicted_signers} signers \
+         over tests/cases.json"
     );
     // No case's budget refuses a charge mid-search, so every search is
     // compared; a skip here means the skip rule or a case changed.
