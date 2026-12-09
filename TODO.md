@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T042` | TEST-T041 test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading |
-| `LIB` | `LIB-T025` | LIB-T024 fix: Carry `file_hex` in the CLI's result domain types |
+| `LIB` | `LIB-T026` | LIB-T025 fix: Record a serialization failure of `CrlSourceError::detail` and of the `crl` detail as a marker, not `null` or an omission |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
 
@@ -1000,10 +1000,10 @@ that.
 
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
-- [ ] **LIB-T023** fix: Make `VerificationError::detail` unable to panic.
-  It `expect`s `serde_json::to_value` of any `impl Serialize`; a `Path` that is not UTF-8 panicked there (CLI-T003 now passes text). Take a `Value` or record the failure instead. From CLI-T003.
 - [ ] **LIB-T024** fix: Carry `file_hex` in the CLI's result domain types.
   The CLI adds `file_hex` to a result's JSON ([`input-names`](docs/cli.md#candidate-rules)); `FileSuccess`, `FileFailure` and `ParseFileSuccess` (`engine/src/domain.rs`) have no field for it, so reading a report back drops it. A change to the library's domain types, kept out of CLI-T003's file and stream handling. From CLI-T003.
+- [ ] **LIB-T025** fix: Record a serialization failure of `CrlSourceError::detail` and of the `crl` detail as a marker, not `null` or an omission.
+  `CrlSourceError::detail` (`engine/src/retrieval.rs`) still takes `impl Serialize` and writes `null` when it fails; `report_crls` (`engine/src/trust.rs`) drops the `crl` detail when `CrlReport` does not serialize. Give both the bound `VerificationError::detail` has (LIB-T023) or its `serialization_error` marker. From LIB-T023.
 - [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
   `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
 

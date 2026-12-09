@@ -57,7 +57,7 @@ pub(super) fn verify_bundle(
                 Stage::Appx,
                 "nested MSIX/AppX bundles are unsupported",
             )
-            .detail("file_name", &package.file_name)
+            .detail("file_name", package.file_name.as_str())
             .into());
         }
         let package_verification = verify_container_budget(
@@ -72,7 +72,7 @@ pub(super) fn verify_bundle(
         )
         .map_err(|error| {
             VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx)
-                .detail("bundle_package", &package.file_name)
+                .detail("bundle_package", package.file_name.as_str())
         })?;
         let package_report = package_verification
             .appx
@@ -102,7 +102,7 @@ pub(super) fn verify_bundle(
                 Stage::Appx,
                 "bundle package identity differs from its manifest entry",
             )
-            .detail("bundle_package", &package.file_name)
+            .detail("bundle_package", package.file_name.as_str())
             .into());
         }
         let package_signers = binding_signers(&package_verification.signatures, options.signatures)
@@ -125,11 +125,11 @@ pub(super) fn verify_bundle(
                     }
                 },
             )
-            .detail("file_name", &package.file_name)
-            .detail("bundle_certificate_sha256", &bundle_signers[0])
+            .detail("file_name", package.file_name.as_str())
+            .detail("bundle_certificate_sha256", bundle_signers[0].as_str())
             .detail(
                 "package_certificate_sha256",
-                &package_signers[0].certificate_sha256,
+                package_signers[0].certificate_sha256.as_str(),
             )
             .into());
         }

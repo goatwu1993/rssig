@@ -720,29 +720,40 @@ mod tests {
         let rank = |e: VerificationError| completable_by_crl(&anyhow::Error::from(e));
         // Unknown or expired, naming certificates a source could cover.
         assert_eq!(
-            rank(error(ErrorCode::RevocationUnknown).detail("certificates_without_crl", &named)),
+            rank(
+                error(ErrorCode::RevocationUnknown)
+                    .detail("certificates_without_crl", named.clone())
+            ),
             2
         );
         assert_eq!(
-            rank(error(ErrorCode::CrlExpired).detail("certificates_with_expired_crl", &named)),
+            rank(
+                error(ErrorCode::CrlExpired).detail("certificates_with_expired_crl", named.clone())
+            ),
             2
         );
         // A revocation is chosen before any ranking: it ranks nothing.
         assert_eq!(
-            rank(error(ErrorCode::CertificateRevoked).detail("certificates_without_crl", &named)),
+            rank(
+                error(ErrorCode::CertificateRevoked)
+                    .detail("certificates_without_crl", named.clone())
+            ),
             0
         );
         // An empty list names nothing to ask: no path passes the path checks.
         let empty = serde_json::json!([]);
         assert_eq!(
-            rank(error(ErrorCode::RevocationUnknown).detail("certificates_without_crl", &empty)),
+            rank(
+                error(ErrorCode::RevocationUnknown)
+                    .detail("certificates_without_crl", empty.clone())
+            ),
             0
         );
         assert_eq!(rank(error(ErrorCode::RevocationUnknown)), 0);
         assert_eq!(rank(error(ErrorCode::CertificateRevoked)), 0);
         // Found through added context too.
         let wrapped = anyhow::Error::from(
-            error(ErrorCode::RevocationUnknown).detail("certificates_without_crl", &named),
+            error(ErrorCode::RevocationUnknown).detail("certificates_without_crl", named.clone()),
         )
         .context("usage");
         assert_eq!(completable_by_crl(&wrapped), 2);

@@ -127,9 +127,9 @@ impl InputName {
     }
 
     fn detail(&self, error: VerificationError) -> VerificationError {
-        let error = error.detail("file", &self.text);
+        let error = error.detail("file", self.text.as_str());
         match &self.hex {
-            Some(hex) => error.detail("file_hex", hex),
+            Some(hex) => error.detail("file_hex", hex.as_str()),
             None => error,
         }
     }

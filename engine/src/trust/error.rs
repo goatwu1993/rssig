@@ -1,6 +1,17 @@
 //! Revocation reports and trust-store loading errors. Outside its tests this
 //! module names no webpki item (CRL-T093); webpki's errors are mapped in the
 //! test-only `webpki_path.rs` (`webpki_error`).
+// No `unwrap`, `expect`, `panic!` or `unreachable!` outside tests, as in
+// `domain.rs` (LIB-T023): this module builds revocation errors.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable
+    )
+)]
 use crate::domain::{ErrorCode, Stage, VerificationError};
 
 /// The webpki boundary (CRL-T093): this module's tests compare with webpki,

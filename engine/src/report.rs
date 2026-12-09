@@ -1,4 +1,15 @@
 //! Convert decoded certificate/CRL metadata into the public JSON domain.
+// No `unwrap`, `expect`, `panic!` or `unreachable!` outside tests, as in
+// `domain.rs` (LIB-T023): a report is built inside error construction.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable
+    )
+)]
 use crate::{crypto::Hash, domain::*};
 use ::der::{Decode, Encode, Tagged};
 use alloc::{

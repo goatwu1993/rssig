@@ -329,3 +329,20 @@ fn absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back() 
         error.details
     );
 }
+
+/// LIB-T023: `VerificationError::detail` takes a value that converts to JSON
+/// infallibly, so a value whose serialization could fail is converted, and
+/// its failure handled, by the caller; the `compile_fail` example on
+/// `detail` shows such a value refused. The rssig domain types it takes
+/// convert to the JSON `serde_json::to_value` gives.
+#[test]
+fn detail_takes_values_that_convert_to_json_infallibly() {
+    use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
+    use serde_json::Value;
+    let _: fn(VerificationError, &str, Value) -> VerificationError = VerificationError::detail;
+    let error = VerificationError::new(ErrorCode::InternalError, Stage::Input, "x")
+        .detail("original_code", ErrorCode::CrlExpired)
+        .detail("original_stage", Stage::Revocation);
+    assert_eq!(error.details["original_code"], "crl_expired");
+    assert_eq!(error.details["original_stage"], "revocation");
+}

@@ -1,6 +1,19 @@
 //! Serializable public results. Machine consumers match codes, never error prose.
 //! How these types and their JSON may change, and how to read them, is in
 //! `docs/compatibility.md`.
+// No `unwrap`, `expect`, `panic!` or `unreachable!` in the domain types'
+// code (LIB-T023): building an error or report must not panic, so clippy
+// rejects them in every build but tests', and a new one is a lint error or
+// an `allow` that says why it cannot panic.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable
+    )
+)]
 use alloc::collections::BTreeMap;
 use alloc::{
     boxed::Box,
@@ -114,15 +127,29 @@ pub struct ProblemDetails {
 }
 impl ProblemDetails {
     pub fn new(code: ErrorCode, detail: impl Into<String>) -> Self {
-        let code_name = serde_json::to_value(code).expect("error code serializes");
+        // A code whose name is not a string (none is) is reported as an
+        // internal error throughout: anchor and title agree.
+        let (anchor, code) = match problem_anchor(Value::from(code)) {
+            Some(anchor) => (anchor, code),
+            None => ("internal_error".into(), ErrorCode::InternalError),
+        };
         Self {
             type_uri: format!(
-                "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#{}",
-                code_name.as_str().expect("error code is a string")
+                "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#{anchor}"
             ),
             title: code.title().into(),
             detail: detail.into(),
         }
+    }
+}
+/// The problems.md anchor of a code's serialized name: its snake-case name,
+/// or `None` were it ever another value, which `ProblemDetails::new` then
+/// reports as `internal_error` rather than writing a fragment that is not an
+/// anchor, or panicking.
+fn problem_anchor(name: Value) -> Option<String> {
+    match name {
+        Value::String(name) => Some(name),
+        _ => None,
     }
 }
 impl ErrorCode {
@@ -253,11 +280,25 @@ impl VerificationError {
             signature_outcomes: None,
         }
     }
-    pub fn detail(mut self, key: &str, value: impl Serialize) -> Self {
-        self.details.insert(
-            key.into(),
-            serde_json::to_value(value).expect("domain detail serializes"),
-        );
+    /// Record `value` under `key` in `details`, replacing any value there.
+    ///
+    /// The value is a [`Value`] or converts to one infallibly: a string
+    /// (`&str`, `String`), a bool, an integer of 64 bits or fewer or a float
+    /// taken by value, an `Option` or `Vec` of these, or one of rssig's domain
+    /// types [`ErrorCode`], [`Stage`], [`CertificateReport`],
+    /// [`DigestReport`], [`DistinguishedName`], [`CrlRetrievalReport`] and
+    /// [`VerificationError`], owned or borrowed. A caller with any other
+    /// `Serialize` type converts it first, where a failure is its to handle
+    /// (LIB-T023):
+    ///
+    /// ```compile_fail,E0277
+    /// use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
+    /// #[derive(serde::Serialize)]
+    /// struct Other;
+    /// VerificationError::new(ErrorCode::InternalError, Stage::Input, "x").detail("other", Other);
+    /// ```
+    pub fn detail(mut self, key: &str, value: impl Into<Value>) -> Self {
+        self.details.insert(key.into(), value.into());
         self
     }
     /// Reword the error: `message` and `problem.detail` both become
@@ -1050,11 +1091,286 @@ pub struct ParsedTstInfo {
     pub optional_fields_der: Vec<String>,
 }
 
+/// A domain type as a detail value. These types derive `Serialize`
+/// with string map keys and no number past 64 bits, which `serde_json`
+/// converts without error; should one ever fail, the detail records
+/// `{"serialization_error": <serde_json's message>}` in its place rather
+/// than panicking (LIB-T023).
+fn detail_value(value: &impl Serialize) -> Value {
+    serde_json::to_value(value).unwrap_or_else(|error| {
+        let mut marker = serde_json::Map::new();
+        marker.insert(
+            "serialization_error".into(),
+            Value::String(error.to_string()),
+        );
+        Value::Object(marker)
+    })
+}
+
+impl From<ErrorCode> for Value {
+    fn from(value: ErrorCode) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&ErrorCode> for Value {
+    fn from(value: &ErrorCode) -> Self {
+        detail_value(value)
+    }
+}
+impl From<Stage> for Value {
+    fn from(value: Stage) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&Stage> for Value {
+    fn from(value: &Stage) -> Self {
+        detail_value(value)
+    }
+}
+impl From<CertificateReport> for Value {
+    fn from(value: CertificateReport) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&CertificateReport> for Value {
+    fn from(value: &CertificateReport) -> Self {
+        detail_value(value)
+    }
+}
+impl From<DigestReport> for Value {
+    fn from(value: DigestReport) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&DigestReport> for Value {
+    fn from(value: &DigestReport) -> Self {
+        detail_value(value)
+    }
+}
+impl From<DistinguishedName> for Value {
+    fn from(value: DistinguishedName) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&DistinguishedName> for Value {
+    fn from(value: &DistinguishedName) -> Self {
+        detail_value(value)
+    }
+}
+impl From<CrlRetrievalReport> for Value {
+    fn from(value: CrlRetrievalReport) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&CrlRetrievalReport> for Value {
+    fn from(value: &CrlRetrievalReport) -> Self {
+        detail_value(value)
+    }
+}
+impl From<VerificationError> for Value {
+    fn from(value: VerificationError) -> Self {
+        detail_value(&value)
+    }
+}
+impl From<&VerificationError> for Value {
+    fn from(value: &VerificationError) -> Self {
+        detail_value(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ErrorCode, Stage, VerificationError};
     use crate::parse::{Error, ErrorKind, Outer};
     use alloc::{borrow::ToOwned, vec};
+
+    /// LIB-T023: a code names its problems.md anchor; a name that is not a
+    /// string has none, and `ProblemDetails::new` then reports
+    /// `internal_error`'s anchor and title together.
+    #[test]
+    fn a_problem_type_names_the_codes_anchor_or_internal_error() {
+        use super::{ProblemDetails, problem_anchor};
+        assert!(
+            ProblemDetails::new(ErrorCode::CrlExpired, "x")
+                .type_uri
+                .ends_with("/docs/problems.md#crl_expired")
+        );
+        assert_eq!(
+            problem_anchor(serde_json::json!("crl_expired")).as_deref(),
+            Some("crl_expired")
+        );
+        assert_eq!(
+            problem_anchor(serde_json::json!({"serialization_error": "x"})),
+            None
+        );
+    }
+
+    /// LIB-T023: a value whose serialization fails is recorded as a typed
+    /// marker carrying serde_json's message; nothing panics.
+    #[test]
+    fn a_domain_value_that_does_not_serialize_is_recorded_as_a_marker() {
+        struct Fails;
+        impl serde::Serialize for Fails {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("refused"))
+            }
+        }
+        assert_eq!(
+            super::detail_value(&Fails),
+            serde_json::json!({"serialization_error": "refused"})
+        );
+    }
+
+    /// LIB-T023: every kind of value a caller records converts to exactly
+    /// the `Value` that `serde_json::to_value` gave before, owned or borrowed,
+    /// so the JSON of every detail is unchanged.
+    #[cfg(feature = "verify-core")]
+    #[test]
+    fn detail_values_are_those_serde_json_wrote_before() {
+        use super::{
+            BasicConstraintsReport, CertificateReport, CrlRetrievalArtifact, CrlRetrievalFailure,
+            CrlRetrievalReport, CrlSourceErrorKind, DigestAlgorithm, DigestReport,
+            DistinguishedName, EkuReport, ExtensionReport, KeyUsageReport, NameAttribute,
+            OidReport, ProblemDetails, SignatureOutcome, SignaturePolicy, UndecodedExtension,
+            UndecodedReason,
+        };
+        use serde_json::{Value, to_value};
+        fn same<T: serde::Serialize>(value: T, converted: impl Into<Value>) {
+            assert_eq!(converted.into(), to_value(value).unwrap());
+        }
+        same(7usize, 7usize);
+        same(2048u32, 2048u32);
+        same(-3i64, -3i64);
+        same(u64::MAX, u64::MAX);
+        same(true, true);
+        same(f64::NAN, f64::NAN);
+        same("text", "text");
+        same("text".to_owned(), "text".to_owned());
+        same(Some("a"), Some("a"));
+        same(None::<&str>, None::<&str>);
+        same(vec![1usize, 2], vec![1usize, 2]);
+        same(serde_json::json!({"a": [1]}), serde_json::json!({"a": [1]}));
+        same(ErrorCode::CrlExpired, ErrorCode::CrlExpired);
+        same(Stage::Revocation, Stage::Revocation);
+        // Every field set, by struct literal, so a new field must be given a
+        // value here and is serialized by this test.
+        let attribute = NameAttribute {
+            oid: "2.5.4.3".to_owned(),
+            name: Some("CN".to_owned()),
+            value: Some("Leaf".to_owned()),
+            asn1_tag: "utf8_string".to_owned(),
+            raw_value_hex: "0c044c656166".to_owned(),
+        };
+        let name = DistinguishedName {
+            display: "CN=Leaf".to_owned(),
+            common_names: vec!["Leaf".to_owned()],
+            organizations: vec!["Org".to_owned()],
+            organizational_units: vec!["Unit".to_owned()],
+            countries: vec!["TW".to_owned()],
+            rdns: vec![vec![attribute]],
+        };
+        same(&name, &name);
+        same(name.clone(), name.clone());
+        let oid = OidReport {
+            oid: "1.3.6.1.5.5.7.3.3".to_owned(),
+            name: Some("codeSigning".to_owned()),
+        };
+        let report = CertificateReport {
+            sha256: "aa".to_owned(),
+            der_hex: "30".to_owned(),
+            serial_number: "01".to_owned(),
+            version: 3,
+            subject: name.clone(),
+            issuer: name,
+            not_before: 1,
+            not_after: u64::MAX,
+            public_key_algorithm: oid.clone(),
+            signature_algorithm: oid.clone(),
+            extended_key_usage: Some(EkuReport {
+                critical: true,
+                usages: vec![oid],
+            }),
+            key_usage: Some(KeyUsageReport {
+                critical: true,
+                usages: vec!["digital_signature".to_owned()],
+            }),
+            basic_constraints: Some(BasicConstraintsReport {
+                critical: true,
+                ca: false,
+                path_length: Some(0),
+            }),
+            undecoded_extensions: vec![UndecodedExtension {
+                oid: "2.5.29.32".to_owned(),
+                reason: UndecodedReason::MalformedExtension,
+            }],
+            extensions: vec![ExtensionReport {
+                oid: "2.5.29.15".to_owned(),
+                critical: true,
+                value_der_hex: "030207".to_owned(),
+            }],
+        };
+        same(&report, &report);
+        same(report.clone(), report.clone());
+        same(Some(report.clone()), Some(report.clone()));
+        same(vec![report.clone()], vec![report.clone()]);
+        let digest = DigestReport {
+            algorithm: DigestAlgorithm::Sha256,
+            expected: "aa".to_owned(),
+            computed: "bb".to_owned(),
+        };
+        same(&digest, &digest);
+        same(digest.clone(), digest);
+        // Every field set, by struct literal, so a new field must be given a
+        // value here and is serialized by this test.
+        let crls = CrlRetrievalReport {
+            artifacts: vec![CrlRetrievalArtifact {
+                certificate_sha256: Some("aa".to_owned()),
+                url: Some("http://crl.test/a.crl".to_owned()),
+                final_url: Some("http://crl.test/b.crl".to_owned()),
+                sha256: "bb".to_owned(),
+                bytes: 12,
+            }],
+            failures: vec![CrlRetrievalFailure {
+                problem: alloc::boxed::Box::new(ProblemDetails::new(
+                    ErrorCode::CrlFetchFailed,
+                    "x",
+                )),
+                certificate_sha256: "aa".to_owned(),
+                url: Some("http://crl.test/a.crl".to_owned()),
+                code: ErrorCode::CrlFetchFailed,
+                stage: Stage::Revocation,
+                message: "x".to_owned(),
+                details: [("limit".to_owned(), Value::from(3u64))].into(),
+                causes: vec!["cause".to_owned()],
+                source_error: Some(CrlSourceErrorKind::Denied),
+            }],
+        };
+        same(&crls, &crls);
+        same(crls.clone(), crls.clone());
+        let nested = VerificationError::new(ErrorCode::CrlExpired, Stage::Revocation, "x")
+            .detail("index", 0usize);
+        let mut details = alloc::collections::BTreeMap::new();
+        details.insert("unusable_crl".to_owned(), Value::from(&nested));
+        details.insert("crl_retrieval".to_owned(), Value::from(crls));
+        details.insert("certificate".to_owned(), Value::from(&report));
+        let error = VerificationError {
+            problem: alloc::boxed::Box::new(ProblemDetails::new(ErrorCode::RevocationUnknown, "y")),
+            code: ErrorCode::RevocationUnknown,
+            stage: Stage::Revocation,
+            message: "y".to_owned(),
+            details,
+            causes: vec!["outer".to_owned(), "inner".to_owned()],
+            signature_policy: Some(SignaturePolicy::Any),
+            signature_outcomes: Some(vec![SignatureOutcome {
+                nested_depth: 1,
+                parent: Some(0),
+                verified: false,
+                error: Some(nested),
+            }]),
+        };
+        same(&error, &error);
+        same(error.clone(), error);
+    }
 
     /// A parser error under contexts reports those contexts in front of its own
     /// causes, whether the contexts were added to an `anyhow::Error` holding it or

@@ -144,7 +144,7 @@ pub(crate) fn publisher(report: &AppxReport, cert: &Certificate) -> Result<()> {
             Stage::Appx,
             "manifest Publisher does not match the signing certificate subject",
         )
-        .detail("publisher", publisher)
+        .detail("publisher", publisher.as_str())
         .detail(
             "certificate_subject",
             DistinguishedName::parse(&cert.tbs_certificate.subject),
@@ -202,7 +202,7 @@ fn block_map(
                     Stage::BlockMap,
                     "package payload block does not match the signed block map",
                 )
-                .detail("file", &e.name)
+                .detail("file", e.name.as_str())
                 .detail("block", index)
                 .detail(
                     "digest",

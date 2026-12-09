@@ -1698,7 +1698,8 @@ fn first_set_aside(verification: &VerificationBundle) -> Option<VerificationErro
             .as_ref()?
             .iter()
             .find_map(|member| {
-                failed(&member.verification).map(|e| e.detail("bundle_package", &member.file_name))
+                failed(&member.verification)
+                    .map(|e| e.detail("bundle_package", member.file_name.as_str()))
             })
     })
 }
