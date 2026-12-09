@@ -53,6 +53,13 @@ sound for six rounds.
    finding answered "document it or fix it" ends as a fix or a task, never
    as a note alone. Only a real defect or a real coverage gap becomes a
    task; a style point is fixed in this push or dropped with a reason.
+   Nothing ends as a note (AGENTS.md, "Review findings" item 6): anything
+   noticed while doing the task, not only a review finding (a limit, a gap,
+   an unchecked claim, a step that could not run for a reason other than a
+   missing toolchain target), ends as a fix in the same PR, a task in
+   `TODO.md`, or invalid with the test that guards it. A report or document
+   that says "noticed", "known limit" or "not verified" with none of these
+   is unfinished.
 5. Invalid: say why in one line. If the reason is that the case cannot
    happen, is already covered or is unreachable, name the test that fails when
    that stops being true (AGENTS.md, "Review findings"). With no such test the

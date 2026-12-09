@@ -262,6 +262,12 @@ holds today and says nothing about the change that makes it happen.
    change itself. A wording fix needs none.
 5. **"Document it or fix it" ends as a fix or a task.** A finding answered
    by a note alone comes back; fix it, or track it in `TODO.md`.
+6. **Nothing ends as a note.** Anything noticed while doing a task, not only
+   a review finding (a limit, a gap, an unchecked claim, a step that could not
+   run for a reason other than a missing toolchain target), ends as a fix in
+   the same PR, a task in `TODO.md`, or invalid with the test that guards it.
+   A report or document that says "noticed", "known limit" or "not verified"
+   with none of these is unfinished.
 
 ## Native Rust tests and coverage
 
