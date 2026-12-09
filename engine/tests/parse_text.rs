@@ -1,6 +1,6 @@
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
-use rssig_engine::parse::{ErrorKind, Powershell, Rdp, TextEncoding, Wsh, WshKind};
+use rssig_engine::parse::{ErrorKind, Powershell, Rdp, RdpScope, TextEncoding, Wsh, WshKind};
 use sha2::{Digest, Sha256};
 
 #[test]
@@ -89,7 +89,11 @@ fn rdp_exposes_canonical_bytes_and_explicit_untrusted_setting_coverage() {
     assert_eq!(good.signature(), bad.signature());
     assert_eq!(
         good.signscope(),
-        ["Full Address", "Server Port", "RedirectClipboard"]
+        [
+            RdpScope::FullAddress,
+            RdpScope::ServerPort,
+            RdpScope::RedirectClipboard
+        ]
     );
     assert_eq!(good.signed_settings()[0].name, "full address");
     assert_eq!(good.unsigned_settings()[0].name, "desktopwidth");

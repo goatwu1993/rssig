@@ -48,6 +48,16 @@ tracking"); a release renames that section to its version.
   `details.used` and `details.requested` of a report-limit refusal for an
   input path that is not UTF-8, when the refusal falls at or before the
   result's `file_hex` (LIB-T024).
+- The AppX architectures and the RDP signscope are `#[non_exhaustive]` enums
+  instead of `String`s (LIB-T027): `rssig_engine::domain::AppxArchitecture`
+  (`AppxIdentity::processor_architecture`,
+  `AppxBundlePackageReport::architecture`) and `RdpSignScope`
+  (`RdpCoverage::signscope`), with `as_str` and `Display`. They serialize to the
+  strings they replace, so the JSON result does not change;
+  [compatibility](docs/compatibility.md#vocabulary-values) lists every value.
+  The parser's `parse::AppxIdentity::processor_architecture`,
+  `BundlePackage::architecture` and `Rdp::signscope()` are the new plain enums
+  `parse::AppxArchitecture` and `parse::RdpScope`.
 - The closed string vocabularies of the library's report types are
   `#[non_exhaustive]` enums instead of `String`s (LIB-T016):
   `rssig_engine::domain::{CommandName, VerifiedFormat, InspectedFormat,
