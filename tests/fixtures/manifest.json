@@ -7796,6 +7796,34 @@
       ]
     },
     {
+      "file": "limit-rdp-searches-32.rdp",
+      "sha256": "d4767df5caccad68950423a85b9d810d9c233b8844432ab1df06ac959ad6d612",
+      "bytes": 8262,
+      "description": "32 identical valid signers of an RDP signature whose CA admits serverAuth only: each is two path searches (codeSigning fails, serverAuth verifies), 64 in all; boundary success of path_searches.",
+      "provenance": {
+        "source": "good-rdp-eku-retry-ca.rdp",
+        "method": "Deterministically repeat the file's one signed SignerInfo DER 32 times in the signature's CMS SignedData; re-encode the enclosing DER lengths and the signature header's length only. No private keys or signing tools used.",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "limit-001-rdp-searches-32"
+      ]
+    },
+    {
+      "file": "limit-rdp-searches-33.rdp",
+      "sha256": "56580144cf0f79381e37ab844849ef4e2e71e643e99208b9312c4d4947f177e0",
+      "bytes": 8458,
+      "description": "33 identical valid signers of the same RDP signature: the first search of the 33rd signer is the verification's 65th, refused path_searches.",
+      "provenance": {
+        "source": "good-rdp-eku-retry-ca.rdp",
+        "method": "Deterministically repeat the file's one signed SignerInfo DER 33 times in the signature's CMS SignedData; re-encode the enclosing DER lengths and the signature header's length only. No private keys or signing tools used.",
+        "license": "Apache-2.0"
+      },
+      "cases": [
+        "limit-001-rdp-searches-33"
+      ]
+    },
+    {
       "file": "limit-entries-65.exe",
       "sha256": "89cb48ef6cf42e2bc6b3c4dc728d4d794e7cb534a31df750734497fc9e51f5a3",
       "bytes": 75904,

@@ -60,7 +60,12 @@ One path search stops at the first of:
 
 A search is itself counted, in `path_searches`, 64 per verification, an RDP
 usage retry included, before anything else of it is judged (the 65th is
-`resource_limit_exceeded`, `path_searches`). Nothing is reserved up front: an
+`resource_limit_exceeded`, `path_searches`). It is the one refusal of `path_searches`, `path_work`,
+`name_constraint_comparisons` and `policy_steps` that a CLI input reaches:
+an RDP signature of 33 signers whose CA admits serverAuth only makes two searches per signer,
+so the 33rd signer's first search is the 65th (`limit-001-rdp-searches-32` succeeds with
+exactly 64, `limit-001-rdp-searches-33` is refused; `the_65th_path_search_is_refused_path_searches`
+in `tests/cli/budgets.rs`). Nothing is reserved up front: an
 unused allowance stays in the budget. The signature checks of a search are
 charged to `crypto_operations` per attempt by the algorithm adapter, as
 those of CMS and CRLs are, not to a counter of their own.
@@ -110,7 +115,8 @@ not on work, stays PATH-029's.
   `the_allowances_are_the_searches_worth_of_each_own_limit` (`engine/src/trust.rs`),
   `path_work_refusal_keeps_typed_error`, `path_searches_are_shared`
   (`engine/src/verify/budget.rs`),
-  `rdp_stops_after_a_path_failure_no_other_eku_can_change` (`engine/src/rdp.rs`).
+  `rdp_stops_after_a_path_failure_no_other_eku_can_change`,
+  `rdp_eku_retry_propagates_later_budget_exhaustion` (`engine/src/rdp.rs`).
 
 ## Candidate rules
 

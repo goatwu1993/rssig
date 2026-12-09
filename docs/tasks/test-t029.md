@@ -8,11 +8,11 @@ every file a listed generator builds with the committed bytes, and requires
 every other manifest fixture to be listed in `SIGNED_OUTSIDE` (signed by
 jsign, signtool or nfedera/rdpsign) or `HAND_DERIVED`. Three gaps remain:
 
-- The fixtures in `HAND_DERIVED` (the `limit-` and `bad-pe-` PEs,
+- The fixtures in `HAND_DERIVED` (the `limit-` and `bad-pe-` PEs, `limit-rdp-searches-32.rdp` and `-33.rdp`,
   `bad-cms-eoc-parameter.der`, `cli-missing-files.json` and the one-byte
   mutations of independently signed fixtures) are built by no generator, so
   nothing checks how their bytes were made, and those derived from generated
-  fixtures (`good-pe64.exe`, `parse-attached-cms.der`) keep their old bytes
+  fixtures (`good-pe64.exe`, `parse-attached-cms.der`, `good-rdp-eku-retry-ca.rdp`) keep their old bytes
   when those are regenerated, with no test failing. Build each in a listed generator,
   a mutation as `msp_fixtures::write_jsign_mutation` does, and drop it from
   the list.

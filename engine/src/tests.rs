@@ -1007,6 +1007,8 @@ const HAND_DERIVED: &[&str] = &[
     "limit-depth-8.exe",
     "limit-depth-9-malformed.exe",
     "limit-entries-65.exe",
+    "limit-rdp-searches-32.rdp",
+    "limit-rdp-searches-33.rdp",
     "limit-wide-64.exe",
     "limit-wide-65.exe",
 ];
