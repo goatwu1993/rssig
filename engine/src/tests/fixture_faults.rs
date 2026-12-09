@@ -11,6 +11,7 @@ enum CmsFault {
     SignerIssuer,
     SignerSerial,
     DigestSet,
+    DigestAlgorithmOid,
     AlgorithmDigest,
     AlgorithmKey,
     Signature,
@@ -78,6 +79,11 @@ fn faulty_cms(fault: CmsFault) -> Vec<u8> {
                 sid[1] = SerialNumber::from(99u32).to_der().unwrap();
             }
             fields[1] = seq(&sid);
+        }
+        CmsFault::DigestAlgorithmOid => {
+            // The SHA-256 OID with its last content byte 0x01 changed to 0x81,
+            // which leaves a continuation bit set: the OID does not decode.
+            fields[2] = seq(&[oid(&[96, 134, 72, 1, 101, 3, 4, 2, 0x81]), vec![5, 0]]);
         }
         CmsFault::AlgorithmDigest => {
             // ECDSA-with-SHA384 conflicts with SignerInfo's SHA256 digest.
@@ -209,6 +215,10 @@ pub(super) fn write(out: &mut Generated) {
             CmsFault::AlgorithmDigest,
         ),
         ("bad-signature-key-algorithm.exe", CmsFault::AlgorithmKey),
+        (
+            "bad-signer-digest-algorithm-oid.exe",
+            CmsFault::DigestAlgorithmOid,
+        ),
     ] {
         out.put(name, attach(base_pe(true), &faulty_cms(fault), true));
     }

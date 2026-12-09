@@ -127,14 +127,16 @@ pub(crate) fn verify_spki(
 }
 
 fn unsupported_algorithm(oid: &[u8], message: &str) -> VerificationError {
-    VerificationError::new(ErrorCode::UnsupportedAlgorithm, Stage::Cms, message)
-        .detail(
-            "oid",
-            ::der::asn1::ObjectIdentifier::from_bytes(oid)
-                .ok()
-                .map(|o| o.to_string()),
-        )
-        .detail("oid_value_hex", hex(oid))
+    let error = VerificationError::new(ErrorCode::UnsupportedAlgorithm, Stage::Cms, message);
+    // An OID this fixed-size decoder refuses (it also refuses some valid
+    // ones, and misreads some malformed ones: ALG-T007) has no dotted form
+    // here: leave `oid` out instead of writing `null`; `oid_value_hex` always
+    // gives the bytes (absent versus null, ALG-T006).
+    let error = match ::der::asn1::ObjectIdentifier::from_bytes(oid) {
+        Ok(decoded) => error.detail("oid", decoded.to_string()),
+        Err(_) => error,
+    };
+    error.detail("oid_value_hex", hex(oid))
 }
 
 #[derive(Debug)]

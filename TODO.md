@@ -67,7 +67,7 @@ that.
 | `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
 | `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
-| `ALG` | `ALG-T007` | ALG-T006 fix: Leave out an unsupported_algorithm error's `details.oid` when the OID does not decode |
+| `ALG` | `ALG-T008` | ALG-T007 fix: Report an unsupported_algorithm OID's dotted form only when it re-encodes to the bytes given |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
@@ -998,12 +998,20 @@ that.
 
 ### ALG
 
-- [ ] **ALG-T006** fix: Leave out an unsupported_algorithm error's `details.oid` when the OID does not decode.
-  `unsupported_algorithm` in `engine/src/crypto.rs` writes `"oid": null` beside
-  `oid_value_hex` for an OID that does not decode, against the
-  [absent-versus-null convention](docs/compatibility.md#absent-versus-null);
-  no case reaches it, so the runner's null check (TEST-T039) cannot see it. Repro,
-  fixture and case needs: [docs/tasks/alg-t006.md](docs/tasks/alg-t006.md).
+- [ ] **ALG-T007** fix: Report an unsupported_algorithm OID's dotted form only when it re-encodes to the bytes given.
+  `unsupported_algorithm` in `engine/src/crypto.rs` takes `details.oid` from
+  const-oid 0.9.6's fixed-size `ObjectIdentifier::from_bytes`, which accepts
+  some malformed bytes and misreads them (found in the review of ALG-T006):
+  `2a 80 01` (a non-minimal arc) gives `"1.2.1"`, and `2a ff ff ff ff 0f` (an
+  arc above `u32::MAX`) gives `"1.2.4294967183"`, each beside an
+  `oid_value_hex` that says otherwise. It also refuses some valid OIDs
+  (fewer than 3 or more than 39 content bytes, as `2a 03`; a second arc of 40
+  or more under root 2; an arc of six or more octets, or of five whose last
+  octet is 0x10 or more, as 2^28+16 and `u32::MAX`) that rssig's wider
+  (u128-bounded) decoder, `dotted_oid` in
+  `engine/src/trust/rssig_path/error.rs`, could report. Write `oid` only from
+  a decode that re-encodes to the same bytes, with fixtures and cases for each
+  shape. Diagnostics only: the input is rejected either way.
 
 ## P2 — Interoperability and existing-format coverage
 

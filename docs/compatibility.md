@@ -271,8 +271,8 @@ runner sees the ones a case reaches: it fails any case whose output holds a
 TEST-T039). A `details` member that no case reaches is not seen by either
 check; the [`absent-values`](cli.md) rule names the unit tests that keep the
 ones it lists (an RDP `invalid_eku` error's `certificate`, a `read_failed`
-error's `os_error`, a `crl`), and review keeps the rest. One such `null` is
-known: an `unsupported_algorithm` error's `details.oid` (ALG-T006).
+error's `os_error`, a `crl`), and review keeps the rest. No such `null` is
+known.
 
 | Field | Task |
 | --- | --- |
