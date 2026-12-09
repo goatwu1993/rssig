@@ -2022,12 +2022,6 @@ fn crl_fetch_refreshes_a_replaceable_supplied_crl_and_not_a_forged_one() {
             false,
             Some("invalid_crl_signature"),
         ),
-        (
-            "crl-root-no-next-update.crl",
-            "invalid_crl",
-            false,
-            Some("invalid_crl"),
-        ),
     ] {
         let args = |fetch: bool| {
             let mut args: Vec<String> = [
@@ -2081,6 +2075,86 @@ fn crl_fetch_refreshes_a_replaceable_supplied_crl_and_not_a_forged_one() {
             }
         }
     }
+}
+
+/// CRL-002, CRL-035 (CRL-T098): a CRL without nextUpdate is current, so a
+/// supplied one that covers the certificate decides and no source is asked,
+/// as OpenSSL, BoringSSL and Bouncy Castle use it and do not look again; and
+/// one a source returns decides as a supplied one would. Either way the
+/// revocation report names it in `decided_without_next_update`.
+#[test]
+fn crl_fetch_a_crl_without_next_update_decides_supplied_or_retrieved() {
+    struct Counted(Vec<u8>, usize);
+    impl rssig_engine::retrieval::CrlSource for Counted {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            Ok(rssig_engine::retrieval::fetch_each(request, |_, _| {
+                self.1 += 1;
+                Ok(rssig_engine::retrieval::SourcedCrl::new(self.0.clone()))
+            }))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let without = std::fs::read(base.join("crl-root-no-next-update-aki.crl")).unwrap();
+    let digest = |bytes: &[u8]| {
+        use sha2::Digest;
+        sha2::Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let run = |supplied: Option<&str>, source: &mut Counted| {
+        let mut args: Vec<String> = [
+            "rssig",
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            &path("root.der"),
+            "--time",
+            "1800000000",
+            "--fetch-crls",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        if let Some(crl) = supplied {
+            args.extend(["--crl".to_owned(), path(crl)]);
+        }
+        args.push(path("good-crl-discovery.exe"));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = rssig::cli::run_with_crl_source(args, &mut out, &mut err, source).unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        (code, report)
+    };
+    // Supplied: used, and nothing is asked, though the source holds good.crl.
+    let mut source = Counted(std::fs::read(base.join("good.crl")).unwrap(), 0);
+    let (code, report) = run(Some("crl-root-no-next-update-aki.crl"), &mut source);
+    assert_eq!(code, 0, "{report}");
+    assert_eq!(source.1, 0);
+    let trust = &report["results"][0]["signatures"][0]["trust"];
+    assert_eq!(
+        trust["revocation"]["decided_without_next_update"],
+        serde_json::json!([{
+            "certificate_sha256": trust["chain"][0]["sha256"],
+            "crl_sha256": digest(&without),
+        }])
+    );
+    // Retrieved: asked once, and the source's CRL decides.
+    let mut source = Counted(without.clone(), 0);
+    let (code, report) = run(None, &mut source);
+    assert_eq!(code, 0, "{report}");
+    assert_eq!(source.1, 1);
+    let trust = &report["results"][0]["signatures"][0]["trust"];
+    assert_eq!(
+        trust["revocation"]["decided_without_next_update"],
+        serde_json::json!([{
+            "certificate_sha256": trust["chain"][0]["sha256"],
+            "crl_sha256": digest(&without),
+        }])
+    );
 }
 
 /// PR #64: the unusable-CRL list beside other evidence. On the `path`

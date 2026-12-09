@@ -51,7 +51,8 @@ pub(super) fn confirm(
     let leaf = webpki::EndEntityCert::try_from(signer).expect("the signer the search accepted");
     // webpki's own parse of each chosen CRL's original bytes
     // (`webpki_crl::parsed`). A CRL without nextUpdate does not parse, as
-    // webpki requires one; rssig's reader judged such a CRL on a stand-in.
+    // webpki requires one; rssig's reader judged such a CRL on a stand-in,
+    // and uses it (CRL-002, CRL-T098), so it is left out below.
     let parsed: alloc::collections::BTreeMap<usize, _> = chosen
         .iter()
         .map(|choice| (choice.index, webpki_crl::parsed(&crls[choice.index].bytes)))
@@ -98,6 +99,22 @@ pub(super) fn confirm(
     } else {
         chosen.iter().map(|c| c.index).collect()
     };
+    // A chosen CRL without nextUpdate is a feature webpki lacks: webpki is
+    // not given it, and its certificate, which webpki then finds no CRL
+    // for, is allowed an unknown status (`lenient`, as `matched` is false
+    // for a CRL webpki cannot parse). A path with no other chosen CRL gives
+    // webpki nothing to check: on a key rollover, where only the signer's
+    // CRL is given, that is any path whose signer's CRL lacks nextUpdate
+    // (CRL-T100).
+    // Every accepted path has a chosen CRL per certificate.
+    assert!(
+        !chosen.is_empty(),
+        "CRL-T011 revocation cross-check: an accepted path has no chosen CRL"
+    );
+    indices.retain(|&index| crls[index].tbs.next_update.is_some());
+    if indices.is_empty() {
+        return;
+    }
     indices.sort_unstable();
     indices.dedup();
     let picked: Vec<webpki::CertRevocationList<'_>> = indices
@@ -105,17 +122,17 @@ pub(super) fn confirm(
         .filter_map(|index| parsed[index].clone().ok())
         .map(webpki::CertRevocationList::from)
         .collect();
-    // rssig never chooses a CRL that webpki cannot parse (it reports it as
-    // `invalid_crl` and sets it aside), and every accepted path has a chosen
-    // CRL per certificate, so neither can happen. If rssig starts to accept
-    // CRL features webpki lacks (CRL-T006), skip those paths here on purpose.
+    // Apart from one without nextUpdate (left out above), rssig never
+    // chooses a CRL that webpki cannot parse (it reports it as `invalid_crl`
+    // and sets it aside). If rssig starts to accept other CRL features
+    // webpki lacks (CRL-T006), skip those paths here on purpose.
     assert!(
-        !indices.is_empty() && picked.len() == indices.len(),
+        picked.len() == indices.len(),
         "CRL-T011 revocation cross-check: a chosen CRL is missing or webpki cannot parse it"
     );
     let picked_refs: Vec<_> = picked.iter().collect();
     let options = webpki::RevocationOptionsBuilder::new(&picked_refs)
-        .expect("at least one CRL, asserted above")
+        .expect("at least one CRL, checked above")
         .with_depth(if key_rollover {
             webpki::RevocationCheckDepth::EndEntity
         } else {

@@ -554,8 +554,9 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 }]),
             ),
         ),
-        // The same without nextUpdate: CRL-052 is a defect beside the missing
-        // nextUpdate, so its listing does not revoke alone (CRL-028).
+        // The same without nextUpdate: CRL-052 alone makes it unusable (a
+        // missing nextUpdate is no defect, CRL-002), so its listing does not
+        // revoke alone (CRL-028).
         (
             "crl-root-critical-crl-number-no-next-update-revoked.crl",
             crl_with_critical_crl_number(
@@ -685,6 +686,13 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             "crl-root-no-next-update.crl",
             crl(root, root_key, NOW - 100, None),
         ),
+        // CRL-002: shaped like a CA's CRL that never sets nextUpdate (v2, a
+        // cRLNumber, an authorityKeyIdentifier naming the root's key, no
+        // entries): current, so it clears the certificates it covers.
+        (
+            "crl-root-no-next-update-aki.crl",
+            crl_with_aki(root, root_key, NOW - 100, None, Some(aki_value(&root_ski))),
+        ),
         // PR #64: the same, newer than crl-root-no-next-update-revoked.crl:
         // a current, complete CRL that leaves the signer out, so that older
         // listing may be a released hold and does not revoke.
@@ -693,9 +701,9 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             crl(root, root_key, NOW - 10, None),
         ),
         // A root CRL without nextUpdate that lists the test signer and is
-        // newer than good.crl: it claims no expiry, so it is not stale. It is
-        // not evidence of good status (RFC 5280 requires nextUpdate), but its
-        // listing counts and revokes, beside good.crl and alone.
+        // newer than good.crl: it claims no expiry, so it is current and
+        // usable (CRL-002), and its listing revokes, beside good.crl and
+        // alone.
         (
             "crl-root-no-next-update-revoked.crl",
             crl_full(
@@ -822,8 +830,8 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 ]),
             ),
         ),
-        // The removeFromCRL listing in a CRL without nextUpdate: released, so
-        // the missing nextUpdate is the CRL's defect (CRL-028).
+        // The removeFromCRL listing in a CRL without nextUpdate: the CRL is
+        // usable (CRL-002), so alone it releases the signer (CRL-016).
         (
             "crl-root-no-next-update-remove-from-crl.crl",
             crl_full(

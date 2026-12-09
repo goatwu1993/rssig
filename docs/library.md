@@ -717,6 +717,24 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A CRL without nextUpdate is current, and the report says when one decided
+
+A correctly signed, in-scope CRL without nextUpdate was `invalid_crl` with
+`details.reason` `missing_next_update` unless it listed the certificate; it is
+now current, supplied or retrieved, so it clears the certificates it covers
+and a file that failed only for it verifies (CRL-002, CRL-T098). Being
+usable, it also keeps a newer CRL's removeFromCRL listing from releasing the
+certificate (CRL-016), so that pair, which verified, is now
+`certificate_revoked`; beside it an expired CRL's listing, newer or older,
+does not count (CRL-016), so that pair, which was `invalid_crl`, verifies.
+The reason
+`missing_next_update` is no longer reported. `RevocationReport` gains
+`decided_without_next_update: Vec<DecidedWithoutNextUpdate>`, each a
+`certificate_sha256` and `crl_sha256`: the certificates of the chain whose
+status such a CRL decided, in chain order. It is omitted from JSON when empty
+and defaults to empty when absent, so a report serialized before it still
+deserializes; a struct literal of `RevocationReport` must set it.
+
 #### An input path that is not UTF-8 is named by `file_hex`
 
 This changes the CLI's JSON result only (CLI-T003). For an input path that is

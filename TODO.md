@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T098` | CRL-T097 refactor: Reindex the cases that pin the CRL reader's rejections under CRL-056 and CRL-057 |
+| `CRL` | `CRL-T102` | CRL-T101 fix: Choose the deciding CRL among equally new usable CRLs independently of load order |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T044` | PATH-T043 refactor: Name the path differential's predicted difference as the glossary does |
 | `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
@@ -716,6 +716,25 @@ that.
   tests on `evaluate_crls` (`engine/src/trust.rs`); the cRLSign, delta,
   removeFromCRL, not-yet-valid, malformed-AKI and unreadable-point variants
   have no fixture or spec case.
+- [ ] **CRL-T099** refactor: Merge CRL-004 and CRL-028 into the entries that now decide them.
+  Since CRL-T098 a CRL without nextUpdate is current (CRL-002), so CRL-004 is
+  CRL-016's rule for one more current CRL and CRL-028's outcomes are CRL-016's
+  and CRL-052's; CRL-028 and CRL-035 now pin acceptance from the diagnostics tiers, and
+  CRL-002 also holds the agent's diagnostics rule for
+  `decided_without_next_update`, which belongs in its own Observed entry. A
+  reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
+- [ ] **CRL-T100** test: Keep the revocation cross-check strict for the certificates whose CRL has nextUpdate.
+  `crosscheck.rs` leaves a chosen CRL without nextUpdate out (webpki cannot
+  parse it), which makes the whole path lenient (`UnknownStatusPolicy::Allow`)
+  and, on a key rollover whose signer CRL lacks nextUpdate, skips the path;
+  and webpki, matching CRLs by issuer bytes, may check the left-out CRL's
+  certificate against another picked CRL of the same issuer name and report a
+  false disagreement. Found in the review of PR #187.
+- [ ] **CRL-T101** fix: Choose the deciding CRL among equally new usable CRLs independently of load order.
+  On a thisUpdate tie the first loaded decides, so which CRL
+  `decided_without_next_update` names, and on a key rollover whether its
+  CRL names the issuer's key (`ambiguous_issuer_keys`, accepting or
+  rejecting the path), depend on the order of `--crl`. Found in the review of PR #187.
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
 - [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).

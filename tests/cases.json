@@ -28335,20 +28335,24 @@
         "--fetch-crls"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "crl_requests": [],
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "missing_next_update"
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
                 }
-              }
+              ]
             }
           ]
         }
@@ -39258,6 +39262,148 @@
         "1800000000"
       ],
       "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-002-no-next-update-crl-clears-the-certificate",
+      "input": "good-pe64.exe",
+      "decision": "CRL-002",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-next-update-aki.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl",
+                      "crls": [
+                        {
+                          "sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
+                        }
+                      ],
+                      "decided_without_next_update": [
+                        {
+                          "certificate_sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                          "crl_sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-002-fetch-no-next-update-crl-clears-the-certificate",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-002",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "crl-root-no-next-update-aki.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ],
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "url": "http://crl.example.invalid/test.crl",
+                    "sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "decided_without_next_update": [
+                        {
+                          "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
+                          "crl_sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-002-no-next-update-crl-before-this-update-is-not-yet-valid",
+      "input": "good-pe64.exe",
+      "decision": "CRL-002",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-next-update-aki.crl",
+        "--time",
+        "1799999850"
+      ],
+      "expect": {
         "exit_code": 1,
         "json": {
           "ok": false,
@@ -39265,11 +39411,8 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "missing_next_update"
-                }
+                "code": "crl_not_yet_valid",
+                "stage": "revocation"
               }
             }
           ]
@@ -47689,7 +47832,7 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-revocation-alone-is-invalid",
+      "id": "crl-028-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
       "input": "good-countersignature.exe",
       "decision": "CRL-028",
       "command": [
@@ -47710,11 +47853,8 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "missing_next_update"
-                }
+                "code": "certificate_revoked",
+                "stage": "revocation"
               }
             }
           ]
@@ -47768,19 +47908,23 @@
         "fixtures/crl-root-no-next-update-newer.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "missing_next_update"
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
                 }
-              }
+              ]
             }
           ]
         }
@@ -47819,7 +47963,7 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-remove-from-crl-listing-alone-is-invalid",
+      "id": "crl-028-no-next-update-crl-remove-from-crl-listing-alone-releases",
       "input": "good-pe64.exe",
       "decision": "CRL-028",
       "command": [
@@ -47833,6 +47977,45 @@
         "fixtures/crl-root-no-next-update-remove-from-crl.crl"
       ],
       "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-remove-from-crl.crl",
+        "--crl",
+        "fixtures/crl-root-no-next-update.crl"
+      ],
+      "expect": {
         "exit_code": 1,
         "json": {
           "ok": false,
@@ -47840,12 +48023,87 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "missing_next_update"
-                }
+                "code": "certificate_revoked",
+                "stage": "revocation"
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-expired-revoked.crl",
+        "--crl",
+        "fixtures/crl-root-no-next-update.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800001500",
+        "--crl",
+        "fixtures/crl-root-remove-from-crl-other-serial-revoked.crl",
+        "--crl",
+        "fixtures/crl-root-no-next-update.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }

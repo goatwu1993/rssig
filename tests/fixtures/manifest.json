@@ -241,7 +241,12 @@
         "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
         "crl-035-no-next-update-point-scope-crl-is-replaceable",
         "crl-020-fetch-no-next-update-point-scope-crl-replaced-by-certificate",
-        "policy-005-the-critical-tsa-eku-policy-is-reported-without-a-timestamp"
+        "policy-005-the-critical-tsa-eku-policy-is-reported-without-a-timestamp",
+        "crl-002-no-next-update-crl-clears-the-certificate",
+        "crl-002-no-next-update-crl-before-this-update-is-not-yet-valid",
+        "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
+        "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
       ]
     },
     {
@@ -440,7 +445,13 @@
         "crl-048-a-crl-signed-by-another-key-is-never-evidence",
         "crl-048-an-authentic-crl-from-a-source-revokes",
         "crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked",
-        "crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left"
+        "crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left",
+        "crl-002-no-next-update-crl-clears-the-certificate",
+        "crl-002-fetch-no-next-update-crl-clears-the-certificate",
+        "crl-002-no-next-update-crl-before-this-update-is-not-yet-valid",
+        "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
+        "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
       ]
     },
     {
@@ -7913,7 +7924,8 @@
         "crl-048-a-crl-signed-by-another-key-is-never-evidence",
         "crl-048-an-authentic-crl-from-a-source-revokes",
         "crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left",
-        "policy-004-an-aborted-retrieval-keeps-the-outcomes"
+        "policy-004-an-aborted-retrieval-keeps-the-outcomes",
+        "crl-002-fetch-no-next-update-crl-clears-the-certificate"
       ]
     },
     {
@@ -11857,21 +11869,37 @@
       "file": "crl-root-no-next-update.crl",
       "sha256": "b18bf50e2256110b49cdea57a855b1df21ca98f56d8bf0bd91ea85b9e7aef38e",
       "bytes": 167,
-      "description": "CRL-T001: Correctly signed, empty CRL from the test root that omits nextUpdate; supplied artifact, not an individual verification claim. Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed, empty CRL from the test root that omits nextUpdate. It is current and usable (CRL-002): alone it clears the signer and the countersigner, it is not refreshed by a source (CRL-035), and beside a newer removeFromCRL listing it keeps that listing revoking (CRL-016). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
         "crl-002-root-crl-no-next-update",
         "crl-012-root-crl-no-next-update-beside-good-crl",
         "crl-035-no-next-update-local-asks-nothing",
-        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes"
+        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
+        "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
+        "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
+      ]
+    },
+    {
+      "file": "crl-root-no-next-update-aki.crl",
+      "sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4",
+      "bytes": 200,
+      "description": "CRL-002: Correctly signed, empty v2 CRL from the test root with a cRLNumber and an authorityKeyIdentifier naming the root's key, and no nextUpdate, shaped like a CA CRL that never sets nextUpdate. It claims no expiry, so it is current and clears the certificates it covers, supplied or retrieved; before its thisUpdate it is not yet valid. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-002-no-next-update-crl-clears-the-certificate",
+        "crl-002-fetch-no-next-update-crl-clears-the-certificate",
+        "crl-002-no-next-update-crl-before-this-update-is-not-yet-valid"
       ]
     },
     {
       "file": "crl-root-no-next-update-newer.crl",
       "sha256": "4be2e327df39c2371c88dc837f9a6b3cbdecc84bbac1224f5e7fd65779ec908f",
       "bytes": 167,
-      "description": "PR #64: empty, correctly signed root CRL without nextUpdate, newer than crl-root-no-next-update-revoked.crl: a current, complete CRL that leaves the signer out, so the older listing does not revoke; supporting revocation evidence, not an individual verification claim.",
+      "description": "PR #64: empty, correctly signed root CRL without nextUpdate, newer than crl-root-no-next-update-revoked.crl: a current CRL that leaves the signer out, so it decides and the older listing does not revoke (CRL-028); supporting revocation evidence, not an individual verification claim.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -11887,19 +11915,20 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
-        "crl-016-stale-crl-revocation-alone-is-expired"
+        "crl-016-stale-crl-revocation-alone-is-expired",
+        "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count"
       ]
     },
     {
       "file": "crl-root-no-next-update-revoked.crl",
       "sha256": "7d0d8b004e3388475d60f81b4b7e213a375f7ade83bf59378255fb5e305ef99b",
       "bytes": 191,
-      "description": "CRL-T001: Correctly signed root CRL without nextUpdate, newer than good.crl (thisUpdate 50 seconds before the pinned time), revoking serial 2, the test signer. It claims no expiry, so as in OpenSSL, Bouncy Castle and BoringSSL its listing counts: the certificate is revoked beside good.crl and alone (certificate_revoked), unless a newer complete CRL of the root leaves the signer out. On a timestamped file the timestamp authority, which it does not list, is checked first and is invalid_crl (missing_next_update). Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed root CRL without nextUpdate, newer than good.crl (thisUpdate 50 seconds before the pinned time), revoking serial 2, the test signer. It claims no expiry, so as in OpenSSL, Bouncy Castle and BoringSSL it is current and its listing counts: the certificate is revoked beside good.crl and alone (certificate_revoked), on a countersigned file too, unless a newer CRL of the root leaves the signer out and decides. Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
         "crl-004-no-next-update-crl-revocation-beside-older-crl-revokes",
-        "crl-028-no-next-update-crl-revocation-alone-is-invalid",
+        "crl-028-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
         "crl-028-no-next-update-crl-revocation-alone-revokes",
         "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
         "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes"
@@ -11928,7 +11957,8 @@
       "cases": [
         "crl-016-remove-from-crl-listing-alone-releases",
         "crl-016-remove-from-crl-listing-beside-revoking-crl-revokes",
-        "crl-016-remove-from-crl-listing-beside-good-crl-revokes"
+        "crl-016-remove-from-crl-listing-beside-good-crl-revokes",
+        "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes"
       ]
     },
     {
@@ -11950,7 +11980,8 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-016-remove-from-crl-entry-for-another-serial-releases-nothing"
+        "crl-016-remove-from-crl-entry-for-another-serial-releases-nothing",
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
       ]
     },
     {
@@ -11979,11 +12010,11 @@
       "file": "crl-root-no-next-update-remove-from-crl.crl",
       "sha256": "faa51d1b63f39b15b1e6a8a63acafa6b113f0266eb85009fa3ffa1222e01ff05",
       "bytes": 205,
-      "description": "CRL-T078: Correctly signed root CRL without nextUpdate (thisUpdate 50 seconds before the pinned time) listing serial 2, the test signer, with a non-critical reasonCode removeFromCRL (8). The listing releases (CRL-016), so alone the missing nextUpdate is reported: invalid_crl (missing_next_update), CRL-028. Deterministic public test keys.",
+      "description": "CRL-T078: Correctly signed root CRL without nextUpdate (thisUpdate 50 seconds before the pinned time) listing serial 2, the test signer, with a non-critical reasonCode removeFromCRL (8). The CRL is current and usable (CRL-002), so alone the listing releases the signer (CRL-016, CRL-028). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-028-no-next-update-crl-remove-from-crl-listing-alone-is-invalid"
+        "crl-028-no-next-update-crl-remove-from-crl-listing-alone-releases"
       ]
     },
     {
@@ -12341,7 +12372,7 @@
       "file": "crl-root-critical-crl-number-no-next-update-revoked.crl",
       "sha256": "fe783c7f5912072d2a2935dde07540a2eebf62eb91e22d4ae0428edb49732fd9",
       "bytes": 195,
-      "description": "CRL-T063: Correctly signed CRL from the test root without nextUpdate, whose only cRLNumber extension is marked critical and which lists the test signer (serial 2): CRL-052 is a defect beside the missing nextUpdate, so the listing does not revoke alone (CRL-028) and the CRL is a replaceable invalid_crl. Deterministic public test keys.",
+      "description": "CRL-T063: Correctly signed CRL from the test root without nextUpdate, whose only cRLNumber extension is marked critical and which lists the test signer (serial 2): CRL-052 alone makes it unusable (a missing nextUpdate is no defect, CRL-002), so the listing does not revoke alone (CRL-028) and the CRL is a replaceable invalid_crl. Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
