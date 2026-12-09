@@ -85,7 +85,7 @@ mod appx {
         let first = package.digest_inputs().unwrap();
         let second = package.digest_inputs().unwrap();
         assert_eq!(
-            first.iter().map(|c| c.tag).collect::<Vec<_>>(),
+            first.iter().map(|c| c.tag.as_str()).collect::<Vec<_>>(),
             ["AXPC", "AXCD", "AXCT", "AXBM"]
         );
         assert_eq!(first[0].bytes.as_ptr(), bytes.as_ptr());

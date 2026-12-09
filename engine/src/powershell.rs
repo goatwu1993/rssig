@@ -150,7 +150,7 @@ mod tests {
                 crate::verify(&b, &options).unwrap(),
                 crate::verify_powershell(&b, &options).unwrap(),
             ] {
-                assert_eq!(report.format, "powershell_authenticode");
+                assert_eq!(report.format.as_str(), "powershell_authenticode");
                 let s = &report.signatures[0];
                 let digest = s.script_digest.as_ref().unwrap();
                 assert_eq!(digest.expected, digest.computed);
@@ -186,7 +186,10 @@ mod tests {
         ] {
             let b = fixture(name);
             assert!(crate::format::is_binary(&b));
-            assert_eq!(crate::verify(&b, &options).unwrap().format, expected);
+            assert_eq!(
+                crate::verify(&b, &options).unwrap().format.as_str(),
+                expected
+            );
         }
         assert!(!crate::format::is_binary(&fixture("good-powershell.ps1")));
     }
@@ -281,7 +284,7 @@ mod xml_tests {
                 crate::verify(&bytes, &options).unwrap(),
                 crate::verify_powershell_xml(&bytes, &options).unwrap(),
             ] {
-                assert_eq!(report.format, "powershell_xml_authenticode");
+                assert_eq!(report.format.as_str(), "powershell_xml_authenticode");
                 let value = serde_json::to_value(report).unwrap();
                 let signature = &value["signatures"][0];
                 assert!(signature.get("script_digest").is_some());

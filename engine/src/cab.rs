@@ -102,7 +102,7 @@ mod tests {
         };
         let b = fixture("good.cab");
         let result = crate::verify_cab(&b, &options).unwrap();
-        assert_eq!(result.format, "cab_authenticode");
+        assert_eq!(result.format.as_str(), "cab_authenticode");
         let error = crate::verify_cab(b"MZ", &options).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidCab);
         assert_eq!(error.stage, Stage::Cab);

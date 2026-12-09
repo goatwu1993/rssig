@@ -46,7 +46,7 @@ fn pe64() {
             .unwrap()
             .usages[0]
             .name
-            .as_deref(),
+            .map(|name| name.as_str()),
         Some("code_signing")
     );
     assert_eq!(signature.trust.as_ref().unwrap().chain.len(), 2);
@@ -100,7 +100,7 @@ fn pe64() {
         signature.extended_digest.as_ref().unwrap().computed,
         "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d"
     );
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn integrity_only() {
     assert_eq!(report.signatures.len(), 1);
     assert!(!signature.chain_trusted);
     assert!(!signature.revocation_checked);
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn nested_signatures() {
     assert_eq!(report.signatures.len(), 2);
     assert_eq!(report.signatures[0].nested_depth, 0);
     assert_eq!(report.signatures[1].nested_depth, 1);
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn current_crl() {
             .unwrap()
             .revocation
             .method
-            .as_deref(),
+            .map(|method| method.as_str()),
         Some("crl")
     );
     assert_eq!(signature.trust.as_ref().unwrap().revocation.crls.len(), 1);
@@ -171,7 +171,7 @@ fn current_crl() {
         signature.trust.as_ref().unwrap().revocation.crls[0].next_update,
         Some(1800001000)
     );
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -236,7 +236,12 @@ fn rfc3161() {
     assert_eq!(signature.timestamp, Some(1800000000));
     assert!(signature.chain_trusted);
     assert_eq!(
-        signature.timestamp_verification.as_ref().unwrap().kind,
+        signature
+            .timestamp_verification
+            .as_ref()
+            .unwrap()
+            .kind
+            .as_str(),
         "rfc3161"
     );
     assert_eq!(
@@ -268,7 +273,7 @@ fn rfc3161() {
             .common_names[0],
         "rssig test TSA"
     );
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -280,7 +285,7 @@ fn legacy_counter() {
     assert_eq!(report.signatures.len(), 1);
     assert_eq!(signature.timestamp, Some(1800000000));
     assert!(signature.chain_trusted);
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -305,7 +310,7 @@ fn expired_with_rfc3161() {
     assert_eq!(report.signatures.len(), 1);
     assert_eq!(signature.timestamp, Some(1800000000));
     assert!(signature.chain_trusted);
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -317,7 +322,7 @@ fn expired_with_counter() {
     assert_eq!(report.signatures.len(), 1);
     assert_eq!(signature.timestamp, Some(1800000000));
     assert!(signature.chain_trusted);
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -691,7 +696,7 @@ fn intermediate_current_crls() {
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(signature.revocation_checked);
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
 #[test]
@@ -1108,7 +1113,7 @@ fn good_legacy() {
     expect_success(&output);
     let report = output.success();
     let signature = &report.signatures[0];
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(signature.revocation_checked);
@@ -1124,7 +1129,7 @@ fn good_v4() {
     expect_success(&output);
     let report = output.success();
     let signature = &report.signatures[0];
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(signature.revocation_checked);
@@ -1140,7 +1145,7 @@ fn good_sha384() {
     expect_success(&output);
     let report = output.success();
     let signature = &report.signatures[0];
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(signature.revocation_checked);
@@ -1156,7 +1161,7 @@ fn good_sha512() {
     expect_success(&output);
     let report = output.success();
     let signature = &report.signatures[0];
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert!(signature.chain_trusted);
     assert!(signature.revocation_checked);
@@ -1172,7 +1177,7 @@ fn sha1_explicit_opt_in() {
     expect_success(&output);
     let report = output.success();
     let signature = &report.signatures[0];
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert_eq!(
         signature.package_digest.as_ref().unwrap().algorithm,
@@ -1207,7 +1212,7 @@ fn independent_jsign() {
     expect_success(&output);
     let report = output.success();
     let signature = &report.signatures[0];
-    assert_eq!(report.format, "msi_authenticode");
+    assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert!(!signature.chain_trusted);
     assert!(!signature.revocation_checked);

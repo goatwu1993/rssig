@@ -3,7 +3,7 @@ use super::batch;
 use anyhow::Result;
 use clap::ValueEnum;
 use rssig_engine::{
-    domain::{ParseFileResult, ParseFileSuccess},
+    domain::{CommandName, ParseFileResult, ParseFileSuccess},
     inspect,
 };
 use serde_json::Value;
@@ -31,7 +31,7 @@ pub(super) struct Args {
 pub(super) fn execute(args: Args) -> Result<(Value, u8)> {
     args.limits.validate(&args.files)?;
     batch::execute(
-        "parse",
+        CommandName::Parse,
         args.files,
         &args.limits,
         |_, bytes| match args.format {

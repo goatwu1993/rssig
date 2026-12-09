@@ -725,7 +725,7 @@ fn msi_library_dispatch_and_digest_reports_are_format_specific() {
         let bytes = committed(name);
         let options = opts(None, false);
         let result = verify(&bytes, &options).unwrap();
-        assert_eq!(result.format, "msi_authenticode");
+        assert_eq!(result.format.as_str(), "msi_authenticode");
         assert_eq!(result.signatures.len(), 1);
         assert!(result[0].image_digest.is_none());
         assert!(result[0].page_hashes.is_none());

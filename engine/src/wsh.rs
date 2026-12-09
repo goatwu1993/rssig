@@ -169,7 +169,7 @@ mod tests {
                 crate::verify(&bytes, &options).unwrap(),
                 crate::verify_wsh(&bytes, &options).unwrap(),
             ] {
-                assert_eq!(report.format, format);
+                assert_eq!(report.format.as_str(), format);
                 let value = serde_json::to_value(report).unwrap();
                 assert!(value["signatures"][0].get("script_digest").is_some());
                 assert!(value["signatures"][0].get("image_digest").is_none());

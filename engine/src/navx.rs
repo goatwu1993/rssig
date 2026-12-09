@@ -80,7 +80,8 @@ mod tests {
         assert_eq!(
             crate::verify_navx(&fixture("good.navx"), &options)
                 .unwrap()
-                .format,
+                .format
+                .as_str(),
             "navx_authenticode"
         );
         let error = crate::verify_navx(b"MZ", &options).unwrap_err();

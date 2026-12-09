@@ -3,7 +3,7 @@ use super::batch;
 use anyhow::{Context, Result, ensure};
 use rssig_engine::{
     SignaturePolicy, TrustStore, VerifyOptions,
-    domain::{FileResult, FileSuccess},
+    domain::{CommandName, FileResult, FileSuccess},
 };
 use serde_json::Value;
 use std::{
@@ -166,7 +166,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
     let mut http = crate::crl::HttpCrlSource::new();
     let source = source.unwrap_or(&mut http);
     batch::execute(
-        "verify",
+        CommandName::Verify,
         files,
         &limits,
         |path, bytes| {

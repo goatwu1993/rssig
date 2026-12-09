@@ -12,7 +12,7 @@ pub fn pe(bytes: &[u8]) -> Result<ParseReport, VerificationError> {
     let pe = Pe::parse(bytes)?;
     let mut budget = InspectionBudget::default();
     Ok(ParseReport {
-        format: "pe".into(),
+        format: InspectedFormat::Pe,
         verification_performed: false,
         signatures: pe
             .signatures()?
@@ -25,7 +25,7 @@ pub fn pe(bytes: &[u8]) -> Result<ParseReport, VerificationError> {
 /// A standalone DER CMS SignedData, unverified.
 pub fn cms(bytes: &[u8]) -> Result<ParseReport, VerificationError> {
     Ok(ParseReport {
-        format: "cms".into(),
+        format: InspectedFormat::Cms,
         verification_performed: false,
         signatures: vec![signed_data(bytes, &mut InspectionBudget::default())?],
     })
@@ -128,13 +128,12 @@ fn inspected_signer(
             .map(|child| {
                 Ok(ParsedChildInspection {
                     kind: match child.kind {
-                        crate::parse::InspectionKind::Nested => "nested",
-                        crate::parse::InspectionKind::Rfc3161 => "rfc3161",
+                        crate::parse::InspectionKind::Nested => InspectionChildKind::Nested,
+                        crate::parse::InspectionKind::Rfc3161 => InspectionChildKind::Rfc3161,
                         crate::parse::InspectionKind::Pkcs9Countersignature => {
-                            "pkcs9_countersignature"
+                            InspectionChildKind::Pkcs9Countersignature
                         }
-                    }
-                    .into(),
+                    },
                     value_der: hex(child.value_der),
                     cms: child.cms.map(inspected).transpose()?.map(Box::new),
                     countersigner: child.countersigner.map(inspected_signer).transpose()?,
@@ -173,6 +172,10 @@ fn container(signature: &[u8], cab: bool) -> Result<ParseReport, VerificationErr
         ));
     }
     let mut report = cms(node.full)?;
-    report.format = if cab { "cab" } else { "navx" }.into();
+    report.format = if cab {
+        InspectedFormat::Cab
+    } else {
+        InspectedFormat::Navx
+    };
     Ok(report)
 }

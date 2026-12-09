@@ -86,6 +86,6 @@ pub use msi::Msi;
 pub(crate) mod appx;
 #[cfg(feature = "appx")]
 pub use appx::{
-    Appx, AppxDigestInput, AppxIdentity, AppxPart, BlockMap, BlockMapBlock, BlockMapFile,
-    BundlePackage,
+    Appx, AppxDigestInput, AppxDigestTag, AppxIdentity, AppxPart, BlockMap, BlockMapBlock,
+    BlockMapFile, BundlePackage, BundlePackageType,
 };

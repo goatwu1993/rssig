@@ -16,7 +16,7 @@ fn navx_good() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -46,7 +46,7 @@ fn navx_good_navx_sha384() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -76,7 +76,7 @@ fn navx_good_navx_sha512() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -106,7 +106,7 @@ fn navx_good_navx_nested() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -136,7 +136,7 @@ fn navx_good_navx_rfc3161() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -166,7 +166,7 @@ fn navx_good_navx_countersignature() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -196,7 +196,7 @@ fn navx_navx_misnamed() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -217,7 +217,7 @@ fn navx_integrity() {
         &["verify", "--integrity-only", "--time", "1800000000"],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -238,7 +238,7 @@ fn navx_independent() {
         &["verify", "--integrity-only", "--time", "1800000000"],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()
@@ -310,7 +310,7 @@ fn navx_sha1_allowed() {
         ],
     );
     expect_success(&output);
-    assert_eq!(output.success().format, "navx_authenticode");
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
     let digest = output.success().signatures[0]
         .package_digest
         .as_ref()

@@ -531,7 +531,9 @@ fn the_source_walk_skips_dot_names() {
 /// only `verify_chain_without_signer_usage` asks for. That holds while no
 /// other source names the usage: only `engine/src/harness.rs` does, beside
 /// `engine/src/report.rs`, which names the OID in a certificate report, and
-/// the constant that holds it is read only in the harness and by the one
+/// `engine/src/domain.rs`, whose `OidName` is the name that report writes
+/// (with `engine/src/tests/vocabularies.rs`, which lists its variants); the
+/// constant that holds the OID is read only in the harness and by the one
 /// check in `engine/src/trust.rs`. A format that came to ask for the usage
 /// would have its signer's EKU go unchecked in test builds; this fails
 /// first.
@@ -560,6 +562,31 @@ fn no_format_asks_for_the_usage_that_lifts_the_signer_requirement() {
     }
     named.sort();
     constant.sort();
-    assert_eq!(named, ["engine/src/harness.rs", "engine/src/report.rs"]);
+    // `domain.rs` holds types, not policy; it names the usage only as the
+    // `OidName` variant (its doc comment, serde name, variant and `as_str`
+    // arm). A fifth line there is a new use to review.
+    let domain = std::fs::read_to_string(root.join("engine/src/domain.rs")).unwrap();
+    let (naming, other): (Vec<&str>, Vec<&str>) = domain
+        .lines()
+        .partition(|line| names_any_extended_key_usage(line));
+    assert_eq!(
+        naming.len(),
+        4,
+        "engine/src/domain.rs names anyExtendedKeyUsage"
+    );
+    // A spelling split over lines names it on none of them.
+    assert!(
+        !names_any_extended_key_usage(&other.join("\n")),
+        "engine/src/domain.rs names anyExtendedKeyUsage over several lines"
+    );
+    assert_eq!(
+        named,
+        [
+            "engine/src/domain.rs",
+            "engine/src/harness.rs",
+            "engine/src/report.rs",
+            "engine/src/tests/vocabularies.rs"
+        ]
+    );
     assert_eq!(constant, ["engine/src/harness.rs", "engine/src/trust.rs"]);
 }

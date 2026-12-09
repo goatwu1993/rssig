@@ -83,7 +83,7 @@ fn core_formats_and_timestamps_use_configured_trust() {
         ),
     ] {
         let report = rssig_engine::verify(bytes, &options).unwrap();
-        assert_eq!(report.format, format);
+        assert_eq!(report.format.as_str(), format);
         assert!(report.signatures[0].chain_trusted);
         assert!(report.signatures[0].revocation_checked);
     }

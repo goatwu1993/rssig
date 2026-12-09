@@ -95,7 +95,7 @@ fn failure_evidence_is_bounded_too() {
     };
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
     let (json, code) = execute::<(), _>(
-        "verify",
+        CommandName::Verify,
         vec![path],
         &limits,
         |_, _| {
@@ -189,7 +189,7 @@ fn a_result_that_does_not_serialize_is_that_files_internal_error() {
     };
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
     let (json, code) = execute(
-        "verify",
+        CommandName::Verify,
         vec![path.clone(), path],
         &limits,
         |_, _| Ok(()),
@@ -255,7 +255,7 @@ fn a_read_failed_result_for_the_longest_name_fits_its_budget() {
         );
         assert_eq!(name.failure_allowance(false), text + name.extra_bytes());
         let (json, code) = execute::<(), _>(
-            "verify",
+            CommandName::Verify,
             vec![path],
             &limits,
             |_, _| Ok(()),
@@ -314,7 +314,7 @@ fn a_report_limit_counts_file_hex_in_used() {
             max_total_report_bytes: cap,
         };
         execute(
-            "verify",
+            CommandName::Verify,
             vec![path.clone()],
             &limits,
             |_, _| {
@@ -362,7 +362,7 @@ fn a_failure_report_that_does_not_serialize_keeps_the_document() {
     };
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
     let (json, code) = execute::<(), _>(
-        "verify",
+        CommandName::Verify,
         vec![path.clone(), path.clone()],
         &limits,
         |_, _| {

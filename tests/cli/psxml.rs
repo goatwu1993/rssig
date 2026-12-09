@@ -2,7 +2,10 @@ use super::support::*;
 
 fn expect_xml(output: &Output) {
     expect_success(output);
-    assert_eq!(output.success().format, "powershell_xml_authenticode");
+    assert_eq!(
+        output.success().format.as_str(),
+        "powershell_xml_authenticode"
+    );
     for signature in &output.success().signatures {
         let digest = signature.script_digest.as_ref().unwrap();
         assert_eq!(digest.expected, digest.computed);

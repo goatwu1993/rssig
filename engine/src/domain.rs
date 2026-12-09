@@ -435,7 +435,7 @@ pub struct NameAttribute {
     pub oid: String,
     /// The short name (`CN`, `O`), left out for an attribute rssig has none for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: Option<NameAttributeName>,
     /// The text, left out for a value rssig does not decode as text;
     /// `raw_value_hex` holds it either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -445,6 +445,51 @@ pub struct NameAttribute {
     /// `context_specific_0` and so on, never a library's `Debug` text.
     pub asn1_tag: String,
     pub raw_value_hex: String,
+}
+/// The short name of a name attribute rssig knows (`NameAttribute::name`), as written in the JSON result (LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum NameAttributeName {
+    /// commonName, 2.5.4.3.
+    #[serde(rename = "CN")]
+    Cn,
+    /// organizationName, 2.5.4.10.
+    #[serde(rename = "O")]
+    O,
+    /// organizationalUnitName, 2.5.4.11.
+    #[serde(rename = "OU")]
+    Ou,
+    /// countryName, 2.5.4.6.
+    #[serde(rename = "C")]
+    C,
+    /// localityName, 2.5.4.7.
+    #[serde(rename = "L")]
+    L,
+    /// stateOrProvinceName, 2.5.4.8.
+    #[serde(rename = "ST")]
+    St,
+    /// emailAddress, 1.2.840.113549.1.9.1.
+    #[serde(rename = "emailAddress")]
+    EmailAddress,
+}
+impl NameAttributeName {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cn => "CN",
+            Self::O => "O",
+            Self::Ou => "OU",
+            Self::C => "C",
+            Self::L => "L",
+            Self::St => "ST",
+            Self::EmailAddress => "emailAddress",
+        }
+    }
+}
+impl fmt::Display for NameAttributeName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DistinguishedName {
@@ -461,7 +506,72 @@ pub struct OidReport {
     pub oid: String,
     /// Left out for an OID rssig has no name for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub name: Option<OidName>,
+}
+/// The name rssig gives an OID in an [`OidReport`] (LIB-T016); an OID without one has no `name`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum OidName {
+    /// id-kp-serverAuth, 1.3.6.1.5.5.7.3.1.
+    #[serde(rename = "server_auth")]
+    ServerAuth,
+    /// id-kp-clientAuth, 1.3.6.1.5.5.7.3.2.
+    #[serde(rename = "client_auth")]
+    ClientAuth,
+    /// id-kp-codeSigning, 1.3.6.1.5.5.7.3.3.
+    #[serde(rename = "code_signing")]
+    CodeSigning,
+    /// id-kp-timeStamping, 1.3.6.1.5.5.7.3.8.
+    #[serde(rename = "time_stamping")]
+    TimeStamping,
+    /// anyExtendedKeyUsage, 2.5.29.37.0.
+    #[serde(rename = "any_extended_key_usage")]
+    AnyExtendedKeyUsage,
+    /// rsaEncryption, 1.2.840.113549.1.1.1.
+    #[serde(rename = "rsa_encryption")]
+    RsaEncryption,
+    /// sha256WithRSAEncryption, 1.2.840.113549.1.1.11.
+    #[serde(rename = "sha256_with_rsa")]
+    Sha256WithRsa,
+    /// sha384WithRSAEncryption, 1.2.840.113549.1.1.12.
+    #[serde(rename = "sha384_with_rsa")]
+    Sha384WithRsa,
+    /// sha512WithRSAEncryption, 1.2.840.113549.1.1.13.
+    #[serde(rename = "sha512_with_rsa")]
+    Sha512WithRsa,
+    /// id-ecPublicKey, 1.2.840.10045.2.1.
+    #[serde(rename = "ec_public_key")]
+    EcPublicKey,
+    /// ecdsa-with-SHA256, 1.2.840.10045.4.3.2.
+    #[serde(rename = "ecdsa_sha256")]
+    EcdsaSha256,
+    /// ecdsa-with-SHA384, 1.2.840.10045.4.3.3.
+    #[serde(rename = "ecdsa_sha384")]
+    EcdsaSha384,
+}
+impl OidName {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ServerAuth => "server_auth",
+            Self::ClientAuth => "client_auth",
+            Self::CodeSigning => "code_signing",
+            Self::TimeStamping => "time_stamping",
+            Self::AnyExtendedKeyUsage => "any_extended_key_usage",
+            Self::RsaEncryption => "rsa_encryption",
+            Self::Sha256WithRsa => "sha256_with_rsa",
+            Self::Sha384WithRsa => "sha384_with_rsa",
+            Self::Sha512WithRsa => "sha512_with_rsa",
+            Self::EcPublicKey => "ec_public_key",
+            Self::EcdsaSha256 => "ecdsa_sha256",
+            Self::EcdsaSha384 => "ecdsa_sha384",
+        }
+    }
+}
+impl fmt::Display for OidName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EkuReport {
@@ -471,7 +581,52 @@ pub struct EkuReport {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct KeyUsageReport {
     pub critical: bool,
-    pub usages: Vec<String>,
+    pub usages: Vec<KeyUsageName>,
+}
+/// A keyUsage bit a certificate sets, as written in `key_usage.usages` (LIB-T016); RFC 5280 section 4.2.1.3 names the bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum KeyUsageName {
+    #[serde(rename = "digital_signature")]
+    DigitalSignature,
+    /// Bit 1, `nonRepudiation` before RFC 5280's 2008 rename.
+    #[serde(rename = "content_commitment")]
+    ContentCommitment,
+    #[serde(rename = "key_encipherment")]
+    KeyEncipherment,
+    #[serde(rename = "data_encipherment")]
+    DataEncipherment,
+    #[serde(rename = "key_agreement")]
+    KeyAgreement,
+    #[serde(rename = "key_cert_sign")]
+    KeyCertSign,
+    #[serde(rename = "crl_sign")]
+    CrlSign,
+    #[serde(rename = "encipher_only")]
+    EncipherOnly,
+    #[serde(rename = "decipher_only")]
+    DecipherOnly,
+}
+impl KeyUsageName {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DigitalSignature => "digital_signature",
+            Self::ContentCommitment => "content_commitment",
+            Self::KeyEncipherment => "key_encipherment",
+            Self::DataEncipherment => "data_encipherment",
+            Self::KeyAgreement => "key_agreement",
+            Self::KeyCertSign => "key_cert_sign",
+            Self::CrlSign => "crl_sign",
+            Self::EncipherOnly => "encipher_only",
+            Self::DecipherOnly => "decipher_only",
+        }
+    }
+}
+impl fmt::Display for KeyUsageName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BasicConstraintsReport {
@@ -557,9 +712,30 @@ pub struct CrlReport {
     pub next_update: Option<u64>,
     pub signature_algorithm: OidReport,
     /// A supplied artifact is not necessarily selected by path validation.
-    pub role: String,
+    pub role: CrlRole,
     pub revoked_certificates: Vec<RevokedCertificateReport>,
     pub extensions: Vec<ExtensionReport>,
+}
+/// What a CRL in `trust.revocation.crls` is for (LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum CrlRole {
+    /// Held by the trust store; not necessarily selected by path validation.
+    #[serde(rename = "supplied")]
+    Supplied,
+}
+impl CrlRole {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Supplied => "supplied",
+        }
+    }
+}
+impl fmt::Display for CrlRole {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -574,7 +750,7 @@ pub struct RevocationReport {
     /// How the status was decided (`crl`); left out when revocation was not
     /// checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<String>,
+    pub method: Option<RevocationMethod>,
     /// Every CRL the trust store held, used or not; a retrieved one is listed
     /// too, and every entry has `role` `supplied` until CRL-T002.
     pub crls: Vec<CrlReport>,
@@ -594,6 +770,27 @@ pub struct DecidedWithoutNextUpdate {
     /// SHA-256 of the deciding CRL's DER, as its report's `sha256`.
     pub crl_sha256: String,
 }
+/// How a revocation status was decided (LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum RevocationMethod {
+    /// Against a certificate revocation list.
+    #[serde(rename = "crl")]
+    Crl,
+}
+impl RevocationMethod {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Crl => "crl",
+        }
+    }
+}
+impl fmt::Display for RevocationMethod {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TrustReport {
     /// Whole-second time at which the selected chain was validated.
@@ -612,12 +809,37 @@ pub struct UnverifiedCertificateChoice {
     /// Complete original DER, hex encoded. Not authenticated or used for trust.
     pub der: String,
 }
+/// The form of a verified timestamp (`TimestampReport::kind`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum TimestampKind {
+    /// An RFC 3161 timestamp token.
+    #[serde(rename = "rfc3161")]
+    Rfc3161,
+    /// A legacy PKCS#9 countersignature.
+    #[serde(rename = "pkcs9_countersignature")]
+    Pkcs9Countersignature,
+}
+impl TimestampKind {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rfc3161 => "rfc3161",
+            Self::Pkcs9Countersignature => "pkcs9_countersignature",
+        }
+    }
+}
+impl fmt::Display for TimestampKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TimestampReport {
     /// Exact decimal digits after the seconds, without a leading decimal point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fractional_seconds: Option<String>,
-    pub kind: String,
+    pub kind: TimestampKind,
     pub signing_time: u64,
     pub certificate: CertificateReport,
     /// The TSA certificate's trust; left out in integrity-only verification,
@@ -751,18 +973,78 @@ pub struct AppxBlockMapReport {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppxComponentReport {
-    pub component: String,
+    pub component: AppxComponent,
     pub digest: DigestReport,
+}
+/// An AppX digest component, by its four-character tag (`AppxComponentReport::component`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum AppxComponent {
+    /// The file contents.
+    #[serde(rename = "AXPC")]
+    Axpc,
+    /// The central directory.
+    #[serde(rename = "AXCD")]
+    Axcd,
+    /// `[Content_Types].xml`.
+    #[serde(rename = "AXCT")]
+    Axct,
+    /// `AppxBlockMap.xml`.
+    #[serde(rename = "AXBM")]
+    Axbm,
+    /// `AppxMetadata/CodeIntegrity.cat`.
+    #[serde(rename = "AXCI")]
+    Axci,
+}
+impl AppxComponent {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Axpc => "AXPC",
+            Self::Axcd => "AXCD",
+            Self::Axct => "AXCT",
+            Self::Axbm => "AXBM",
+            Self::Axci => "AXCI",
+        }
+    }
+}
+impl fmt::Display for AppxComponent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppxCatalogReport {
     pub sha256: String,
     pub signature_verified: bool,
 }
+/// A bundle package's `Type` (`AppxBundlePackageReport::package_type`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum AppxPackageType {
+    #[serde(rename = "application")]
+    Application,
+    #[serde(rename = "resource")]
+    Resource,
+}
+impl AppxPackageType {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Application => "application",
+            Self::Resource => "resource",
+        }
+    }
+}
+impl fmt::Display for AppxPackageType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppxBundlePackageReport {
     pub file_name: String,
-    pub package_type: String,
+    pub package_type: AppxPackageType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -917,7 +1199,7 @@ pub struct CrlRetrievalReport {
 pub struct VerificationBundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crl_retrieval: Option<CrlRetrievalReport>,
-    pub format: String,
+    pub format: VerifiedFormat,
     pub validation_time: u64,
     pub file_sha256: String,
     /// The signature policy this result was verified under (POLICY-001).
@@ -940,6 +1222,58 @@ pub struct VerificationBundle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub appx: Option<Box<AppxReport>>,
 }
+/// The format a verification result is for (`VerificationBundle::format`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum VerifiedFormat {
+    #[serde(rename = "pe_authenticode")]
+    PeAuthenticode,
+    /// An MSI or MSP.
+    #[serde(rename = "msi_authenticode")]
+    MsiAuthenticode,
+    #[serde(rename = "cab_authenticode")]
+    CabAuthenticode,
+    #[serde(rename = "navx_authenticode")]
+    NavxAuthenticode,
+    #[serde(rename = "powershell_authenticode")]
+    PowershellAuthenticode,
+    #[serde(rename = "powershell_xml_authenticode")]
+    PowershellXmlAuthenticode,
+    #[serde(rename = "vbscript_authenticode")]
+    VbscriptAuthenticode,
+    #[serde(rename = "jscript_authenticode")]
+    JscriptAuthenticode,
+    #[serde(rename = "wsf_authenticode")]
+    WsfAuthenticode,
+    /// An MSIX or AppX package or bundle.
+    #[serde(rename = "appx_authenticode")]
+    AppxAuthenticode,
+    #[serde(rename = "rdp_signed_settings")]
+    RdpSignedSettings,
+}
+impl VerifiedFormat {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PeAuthenticode => "pe_authenticode",
+            Self::MsiAuthenticode => "msi_authenticode",
+            Self::CabAuthenticode => "cab_authenticode",
+            Self::NavxAuthenticode => "navx_authenticode",
+            Self::PowershellAuthenticode => "powershell_authenticode",
+            Self::PowershellXmlAuthenticode => "powershell_xml_authenticode",
+            Self::VbscriptAuthenticode => "vbscript_authenticode",
+            Self::JscriptAuthenticode => "jscript_authenticode",
+            Self::WsfAuthenticode => "wsf_authenticode",
+            Self::AppxAuthenticode => "appx_authenticode",
+            Self::RdpSignedSettings => "rdp_signed_settings",
+        }
+    }
+}
+impl fmt::Display for VerifiedFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 // Preserve convenient library indexing while returning a named domain bundle.
 impl core::ops::Deref for VerificationBundle {
     type Target = [SignatureReport];
@@ -959,9 +1293,42 @@ pub struct FileSuccess {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ParseReport {
     /// `pe` for an embedded PE envelope, or `cms` for standalone DER SignedData.
-    pub format: String,
+    pub format: InspectedFormat,
     pub verification_performed: bool,
     pub signatures: Vec<ParsedCmsReport>,
+}
+/// The input a `parse` report inspected (`ParseReport::format`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum InspectedFormat {
+    /// An embedded PE envelope.
+    #[serde(rename = "pe")]
+    Pe,
+    /// Standalone DER SignedData.
+    #[serde(rename = "cms")]
+    Cms,
+    /// A CAB.
+    #[serde(rename = "cab")]
+    Cab,
+    /// A NAVX.
+    #[serde(rename = "navx")]
+    Navx,
+}
+impl InspectedFormat {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pe => "pe",
+            Self::Cms => "cms",
+            Self::Cab => "cab",
+            Self::Navx => "navx",
+        }
+    }
+}
+impl fmt::Display for InspectedFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1036,18 +1403,18 @@ pub struct CommandReport<T> {
     #[serde(flatten)]
     pub problem: Option<ProblemDetails>,
     pub schema_version: u32,
-    pub command: String,
+    pub command: CommandName,
     pub ok: bool,
     pub results: Vec<T>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<VerificationError>,
 }
 impl<T> CommandReport<T> {
-    pub fn failure(command: impl Into<String>, error: VerificationError) -> Self {
+    pub fn failure(command: CommandName, error: VerificationError) -> Self {
         Self {
             problem: Some(error.problem.as_ref().clone()),
             schema_version: 1,
-            command: command.into(),
+            command,
             ok: false,
             results: vec![],
             error: Some(error),
@@ -1060,6 +1427,29 @@ pub struct InformationReport {
     pub command: String,
     pub ok: bool,
     pub text: String,
+}
+/// The command a report document is the output of (`CommandReport::command`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum CommandName {
+    #[serde(rename = "verify")]
+    Verify,
+    #[serde(rename = "parse")]
+    Parse,
+}
+impl CommandName {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Verify => "verify",
+            Self::Parse => "parse",
+        }
+    }
+}
+impl fmt::Display for CommandName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -1079,7 +1469,7 @@ pub struct ParsedSignerInspection {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ParsedChildInspection {
-    pub kind: String,
+    pub kind: InspectionChildKind,
     pub value_der: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cms: Option<Box<ParsedCmsReport>>,
@@ -1087,6 +1477,35 @@ pub struct ParsedChildInspection {
     pub countersigner: Option<ParsedSignerInspection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parsed_time: Option<ParsedTimeReport>,
+}
+/// The kind of unsigned attribute an inspection reads (`ParsedChildInspection::kind`, LIB-T016).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum InspectionChildKind {
+    /// A nested signature.
+    #[serde(rename = "nested")]
+    Nested,
+    /// An RFC 3161 timestamp token.
+    #[serde(rename = "rfc3161")]
+    Rfc3161,
+    /// A legacy PKCS#9 countersignature.
+    #[serde(rename = "pkcs9_countersignature")]
+    Pkcs9Countersignature,
+}
+impl InspectionChildKind {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Nested => "nested",
+            Self::Rfc3161 => "rfc3161",
+            Self::Pkcs9Countersignature => "pkcs9_countersignature",
+        }
+    }
+}
+impl fmt::Display for InspectionChildKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ParsedTimeReport {
@@ -1246,9 +1665,9 @@ mod tests {
         use super::{
             BasicConstraintsReport, CertificateReport, CrlRetrievalArtifact, CrlRetrievalFailure,
             CrlRetrievalReport, CrlSourceErrorKind, DigestAlgorithm, DigestReport,
-            DistinguishedName, EkuReport, ExtensionReport, KeyUsageReport, NameAttribute,
-            OidReport, ProblemDetails, SignatureOutcome, SignaturePolicy, UndecodedExtension,
-            UndecodedReason,
+            DistinguishedName, EkuReport, ExtensionReport, KeyUsageName, KeyUsageReport,
+            NameAttribute, NameAttributeName, OidName, OidReport, ProblemDetails, SignatureOutcome,
+            SignaturePolicy, UndecodedExtension, UndecodedReason,
         };
         use serde_json::{Value, to_value};
         fn same<T: serde::Serialize>(value: T, converted: impl Into<Value>) {
@@ -1272,7 +1691,7 @@ mod tests {
         // value here and is serialized by this test.
         let attribute = NameAttribute {
             oid: "2.5.4.3".to_owned(),
-            name: Some("CN".to_owned()),
+            name: Some(NameAttributeName::Cn),
             value: Some("Leaf".to_owned()),
             asn1_tag: "utf8_string".to_owned(),
             raw_value_hex: "0c044c656166".to_owned(),
@@ -1289,7 +1708,7 @@ mod tests {
         same(name.clone(), name.clone());
         let oid = OidReport {
             oid: "1.3.6.1.5.5.7.3.3".to_owned(),
-            name: Some("codeSigning".to_owned()),
+            name: Some(OidName::CodeSigning),
         };
         let report = CertificateReport {
             sha256: "aa".to_owned(),
@@ -1308,7 +1727,7 @@ mod tests {
             }),
             key_usage: Some(KeyUsageReport {
                 critical: true,
-                usages: vec!["digital_signature".to_owned()],
+                usages: vec![KeyUsageName::DigitalSignature],
             }),
             basic_constraints: Some(BasicConstraintsReport {
                 critical: true,

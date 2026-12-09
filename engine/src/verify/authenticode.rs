@@ -69,7 +69,7 @@ pub(super) fn verify_container_budget(
     #[allow(unused_mut)]
     let mut verification = VerificationBundle {
         crl_retrieval: None,
-        format: format.report_name().into(),
+        format: format.report_format(),
         validation_time: options.now,
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
         signature_policy: options.signatures,

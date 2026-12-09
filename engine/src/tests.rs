@@ -22,6 +22,7 @@ mod timestamp_structure;
 mod trust_loading;
 pub(crate) mod tsa_name_seeds;
 mod validation_time;
+mod vocabularies;
 mod wsh_fixtures;
 
 use super::*;

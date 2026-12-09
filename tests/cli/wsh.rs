@@ -36,7 +36,7 @@ fn success(file: &str, mode: &str, format: &str) {
     let out = output(file, mode);
     expect_success(&out);
     let bundle = out.success();
-    assert_eq!(bundle.format, format);
+    assert_eq!(bundle.format.as_str(), format);
     for signature in &bundle.signatures {
         assert_eq!(signature.chain_trusted, mode != "integrity");
         assert_eq!(

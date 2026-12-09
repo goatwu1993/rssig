@@ -246,7 +246,7 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
         this_update: 0,
         next_update: None,
         signature_algorithm: unnamed,
-        role: "supplied".into(),
+        role: rssig_engine::domain::CrlRole::Supplied,
         revoked_certificates: vec![],
         extensions: vec![],
     };

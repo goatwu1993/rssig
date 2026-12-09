@@ -412,7 +412,7 @@ pub(crate) fn verify_inner_budget(
         Stage::Input,
         format_args!(
             "verifying {} input ({} bytes) at validation time {}",
-            format.report_name(),
+            format.report_format(),
             bytes.len(),
             options.now
         ),

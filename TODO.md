@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T042` | TEST-T041 test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading |
-| `LIB` | `LIB-T027` | LIB-T026 fix: Write log messages without Rust `Debug` text of a code or a status |
+| `LIB` | `LIB-T028` | LIB-T027 refactor: Type the AppX architectures and the RDP signscope as enums |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
 
@@ -546,8 +546,6 @@ that.
 
 - [ ] **LIB-T014** refactor: Mark the report structs `#[non_exhaustive]`.
   Give the application constructors for the report structs it builds as literals. From DOC-T006.
-- [ ] **LIB-T016** refactor: Type the closed string vocabularies as enums.
-  The plain-string list in [vocabularies](docs/compatibility.md#vocabularies): an enum each, same JSON, or a reason it stays a string. From DOC-T006.
 - [ ] **LIB-T017** refactor: Retire the report members kept only for historical reports.
   The `LIB-T017` rows of [inconsistencies](docs/compatibility.md#inconsistencies-found), with `docs/problems.md`. From DOC-T006.
 
@@ -986,6 +984,8 @@ that.
   The CLI adds `file_hex` to a result's JSON ([`input-names`](docs/cli.md#candidate-rules)); `FileSuccess`, `FileFailure` and `ParseFileSuccess` (`engine/src/domain.rs`) have no field for it, so reading a report back drops it. A change to the library's domain types, kept out of CLI-T003's file and stream handling. From CLI-T003.
 - [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
+- [ ] **LIB-T027** refactor: Type the AppX architectures and the RDP signscope as enums.
+  `appx.identity.processor_architecture` and `appx.bundle_packages[].architecture` (`neutral`, `x86`, `x64`, `arm`, `arm64`, checked in `engine/src/parse/appx.rs`) and `rdp.signscope` (the parser's `SCOPES`) are closed sets still written from `String`s; same JSON, as in LIB-T016. Found in LIB-T016's review.
 
 ### INSPECT
 

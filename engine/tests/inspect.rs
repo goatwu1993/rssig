@@ -26,7 +26,7 @@ fn inspection_reports_each_format_without_verifying() {
         (inspect::navx(NAVX), "navx"),
     ] {
         let report = report.unwrap();
-        assert_eq!(report.format, format);
+        assert_eq!(report.format.as_str(), format);
         assert!(!report.verification_performed);
         assert_eq!(report.signatures.len(), 1, "{format}");
     }

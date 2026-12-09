@@ -31,14 +31,6 @@ impl Kind {
         }
     }
     #[cfg(feature = "verify-core")]
-    pub(crate) fn format(self) -> &'static str {
-        match self {
-            Self::VbScript => "vbscript_authenticode",
-            Self::JScript => "jscript_authenticode",
-            Self::Wsf => "wsf_authenticode",
-        }
-    }
-    #[cfg(feature = "verify-core")]
     pub(crate) fn uuid(self) -> [u8; 16] {
         match self {
             Self::VbScript => [

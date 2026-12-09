@@ -6,7 +6,7 @@ fn successful_patch(name: &str, extended: bool) {
     let output = run_fixture(name, TRUSTED);
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.format, "msi_authenticode");
+    assert_eq!(bundle.format.as_str(), "msi_authenticode");
     assert_eq!(bundle.signatures.len(), 1);
     let sig = &bundle.signatures[0];
     assert!(sig.chain_trusted);
@@ -147,7 +147,10 @@ fn rfc3161() {
     expect_success(&output);
     let sig = &output.success().signatures[0];
     assert_eq!(sig.timestamp, Some(1800000000));
-    assert_eq!(sig.timestamp_verification.as_ref().unwrap().kind, "rfc3161");
+    assert_eq!(
+        sig.timestamp_verification.as_ref().unwrap().kind.as_str(),
+        "rfc3161"
+    );
 }
 #[test]
 fn nested() {
