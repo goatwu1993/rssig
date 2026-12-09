@@ -866,6 +866,9 @@ pub struct CrlRetrievalFailure {
     /// The point the entry is about: as the source spelled it when that
     /// spelling passes screening, otherwise the point as listed; absent for
     /// an entry about no point or about a URL outside the request (CRL-055).
+    /// Left out of the JSON when absent, as `CrlRetrievalArtifact::url` is
+    /// (CRL-T029); `Deserialize` reads a missing member or `null` as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     pub code: ErrorCode,
     pub stage: Stage,

@@ -2661,6 +2661,69 @@ mod tests {
         assert_eq!(failures, [(None, ErrorCode::InvalidCrl)]);
     }
     #[test]
+    fn a_failure_naming_no_url_is_serialized_without_the_member_and_read_back() {
+        // CRL-T029: an absent `url` is a missing member, never `null`, as for
+        // an artifact. `Value` indexing yields `Null` for a missing member, so
+        // the checks ask `get`, which tells the two apart.
+        struct NoUrl;
+        impl CrlSource for NoUrl {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                // The first body answers by certificate, so no point is left
+                // for the second, a refused body naming no URL.
+                Ok(CrlResponse::new()
+                    .with_crl(SourcedCrl::new(
+                        include_bytes!("../../tests/fixtures/good.crl").to_vec(),
+                    ))
+                    .with_crl(SourcedCrl::new(b"not a crl".to_vec())))
+            }
+        }
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        // A body naming no URL is recorded without one; a failure of a listed
+        // point carries its URL.
+        ask(&mut state, "a", &signer_with_points("a", 1), &mut NoUrl).unwrap();
+        let mut failed = Kinds::new(vec![CrlSourceErrorKind::Failed]);
+        ask(&mut state, "b", &signer_with_points("b", 1), &mut failed).unwrap();
+        let by_certificate = |certificate: &str| {
+            state
+                .report
+                .failures
+                .iter()
+                .find(|f| f.certificate_sha256 == certificate)
+                .unwrap()
+        };
+        assert_eq!(by_certificate("a").url, None);
+        assert!(by_certificate("b").url.is_some());
+
+        let json = serde_json::to_value(&state.report).unwrap();
+        let failures = json["failures"].as_array().unwrap();
+        let member = |certificate: &str| {
+            failures
+                .iter()
+                .find(|f| f["certificate_sha256"] == certificate)
+                .unwrap()
+                .as_object()
+                .unwrap()
+        };
+        assert!(!member("a").contains_key("url"), "{:?}", member("a"));
+        assert!(member("b").get("url").is_some_and(|url| url.is_string()));
+
+        // The output reads back unchanged, and the old shape, with `url`
+        // written as `null`, reads as the same report.
+        let back: CrlRetrievalReport = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), json);
+        let mut old = json.clone();
+        for failure in old["failures"].as_array_mut().unwrap() {
+            let failure = failure.as_object_mut().unwrap();
+            if !failure.contains_key("url") {
+                failure.insert("url".into(), serde_json::Value::Null);
+            }
+        }
+        let from_old: CrlRetrievalReport = serde_json::from_value(old).unwrap();
+        assert_eq!(serde_json::to_value(&from_old).unwrap(), json);
+    }
+    #[test]
     fn points_not_tried_after_an_abort_stay_in_the_report() {
         use CrlSourceErrorKind::*;
         let store = store();

@@ -206,6 +206,8 @@
       "absent-values": [
         "cli-absent-values-appx-identity-without-a-processor-architecture",
         "cli-absent-values-certificate-without-eku-or-path-length",
+        "cli-absent-values-crl-retrieval-failure-with-url",
+        "cli-absent-values-crl-retrieval-failure-without-url",
         "cli-absent-values-crl-without-next-update",
         "cli-absent-values-extended-key-usage-without-a-name",
         "cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust",

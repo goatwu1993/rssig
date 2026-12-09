@@ -6906,6 +6906,107 @@
       }
     },
     {
+      "id": "cli-absent-values-crl-retrieval-failure-without-url",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": {
+          "crls": [
+            {
+              "file": "good.crl"
+            },
+            {
+              "file": "root.der"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "crl_requests": [],
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "failures": [
+                  {
+                    "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
+                    "code": "invalid_crl"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crl_retrieval/failures/0/url"
+        ]
+      }
+    },
+    {
+      "id": "cli-absent-values-crl-retrieval-failure-with-url",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": {
+          "failures": [
+            {
+              "kind": "denied",
+              "url": "http://crl.example.invalid/test.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "crl_requests": [],
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
+                        "url": "http://crl.example.invalid/test.crl",
+                        "code": "crl_fetch_denied",
+                        "source_error": "denied"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
       "input": "msi-unsigned.msi",
       "command": [
@@ -44092,7 +44193,9 @@
       ],
       "expect": {
         "json_absent": [
-          "/results/0/error/details/crl_retrieval/failures/2/source_error"
+          "/results/0/error/details/crl_retrieval/failures/2/source_error",
+          "/results/0/error/details/crl_retrieval/failures/0/url",
+          "/results/0/error/details/crl_retrieval/failures/1/url"
         ],
         "exit_code": 1,
         "crl_requests": [],
@@ -44108,13 +44211,11 @@
                   "crl_retrieval": {
                     "failures": [
                       {
-                        "url": null,
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
                         "code": "crl_fetch_aborted",
                         "source_error": "abort"
                       },
                       {
-                        "url": null,
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
                         "code": "crl_fetch_denied",
                         "source_error": "denied"
@@ -44900,22 +45001,18 @@
                     "failures": [
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
@@ -44936,7 +45033,11 @@
           ]
         },
         "json_absent": [
-          "/results/0/error/details/crl_retrieval/failures/4/details/requested"
+          "/results/0/error/details/crl_retrieval/failures/4/details/requested",
+          "/results/0/error/details/crl_retrieval/failures/0/url",
+          "/results/0/error/details/crl_retrieval/failures/1/url",
+          "/results/0/error/details/crl_retrieval/failures/2/url",
+          "/results/0/error/details/crl_retrieval/failures/3/url"
         ]
       }
     },
@@ -45010,17 +45111,14 @@
                     "failures": [
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
                         "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
-                        "url": null,
                         "code": "invalid_crl"
                       },
                       {
@@ -45034,7 +45132,12 @@
               }
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/error/details/crl_retrieval/failures/0/url",
+          "/results/0/error/details/crl_retrieval/failures/1/url",
+          "/results/0/error/details/crl_retrieval/failures/2/url"
+        ]
       }
     },
     {
@@ -45959,7 +46062,6 @@
                     "artifacts": [],
                     "failures": [
                       {
-                        "url": null,
                         "code": "crl_fetch_denied"
                       }
                     ]
@@ -45969,7 +46071,10 @@
             }
           ]
         },
-        "crl_requests": []
+        "crl_requests": [],
+        "json_absent": [
+          "/results/0/error/details/crl_retrieval/failures/0/url"
+        ]
       },
       "crl_responses": {}
     },
@@ -46005,7 +46110,6 @@
                     "artifacts": [],
                     "failures": [
                       {
-                        "url": null,
                         "code": "crl_fetch_denied"
                       }
                     ]
@@ -46015,7 +46119,10 @@
             }
           ]
         },
-        "crl_requests": []
+        "crl_requests": [],
+        "json_absent": [
+          "/results/0/error/details/crl_retrieval/failures/0/url"
+        ]
       },
       "crl_responses": {}
     },
@@ -46051,7 +46158,6 @@
                     "artifacts": [],
                     "failures": [
                       {
-                        "url": null,
                         "code": "crl_fetch_denied"
                       }
                     ]
@@ -46061,7 +46167,10 @@
             }
           ]
         },
-        "crl_requests": []
+        "crl_requests": [],
+        "json_absent": [
+          "/results/0/error/details/crl_retrieval/failures/0/url"
+        ]
       },
       "crl_responses": {}
     },
@@ -46909,7 +47018,6 @@
                 ],
                 "failures": [
                   {
-                    "url": null,
                     "code": "crl_fetch_denied"
                   }
                 ]
@@ -46931,6 +47039,9 @@
         },
         "crl_requests": [
           "http://crl.invalid/sec10-a.crl"
+        ],
+        "json_absent": [
+          "/results/0/crl_retrieval/failures/0/url"
         ]
       }
     },

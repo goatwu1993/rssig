@@ -748,6 +748,17 @@ missing member and `null` mean the same). The Rust types do not change, and
 `Deserialize` reads both the old and the new output. Nothing `parse` reports
 besides these members changes (INSPECT-T002).
 
+#### An absent retrieval failure URL is left out, not `null`
+
+`CrlRetrievalFailure.url`, the point a failure entry is about, is left out of
+the JSON when the entry names no point (a failure or rejected body about no
+point, or about a URL outside the request, CRL-055), as
+`CrlRetrievalArtifact.url` already was; it was written as `null`. Read a
+missing member as `None` ([reading convention
+2](compatibility.md#reading-conventions) already says a missing member and
+`null` mean the same). The Rust type does not change, and `Deserialize` reads
+both the old and the new output. No verification result changes (CRL-T029).
+
 #### An absent AppX architecture is left out, not `null`
 
 `AppxIdentity.processor_architecture` and `AppxBundlePackageReport.architecture`,
