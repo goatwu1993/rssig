@@ -546,6 +546,14 @@
       "paired_good": "good-pe64.exe"
     },
     {
+      "file": "bad-signer-digest-algorithm-oid.exe",
+      "sha256": "6de6493e9fe8d8c3788b40437f0e29964d3103e479f8b3cbb5607286021cc08d",
+      "bytes": 2176,
+      "description": "SignerInfo digestAlgorithm OID has its last content byte changed from 0x01 to 0x81, a continuation bit with no byte after it, so the OID does not decode; nothing else differs from the good file.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-pe64.exe"
+    },
+    {
       "file": "bad-signer-public-key.exe",
       "sha256": "4882a389d854a9ea44a1453d644f2d877dfaea205146a01d1eb6524d635ef3fb",
       "bytes": 2176,

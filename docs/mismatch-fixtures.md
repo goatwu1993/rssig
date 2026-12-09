@@ -14,6 +14,7 @@ and timestamp faults. Never execute these synthetic PE containers.
 | `bad-cms-digest-set.exe` | `good-pe64.exe` | SignedData digestAlgorithms declares SHA384 while SignerInfo and the content digest use SHA256. |
 | `bad-signature-digest-algorithm.exe` | `good-pe64.exe` | Signature algorithm declares ECDSA-with-SHA384 while SignerInfo digestAlgorithm is SHA256. |
 | `bad-signature-key-algorithm.exe` | `good-pe64.exe` | Signature algorithm declares RSA while the embedded signer certificate contains an EC public key. |
+| `bad-signer-digest-algorithm-oid.exe` | `good-pe64.exe` | SignerInfo digestAlgorithm OID ends in 0x81 instead of 0x01, so it does not decode (an `unsupported_algorithm` error whose `details` have `oid_value_hex` and no `oid`). |
 | `bad-signer-public-key.exe` | `good-pe64.exe` | Root-signed signer certificate contains a different valid P256 public key; CMS is signed by the original key. |
 | `bad-countersignature-digest.exe` | `good-countersignature.exe` | Correctly signed PKCS9 countersignature attributes bind to different parent signature bytes. |
 | `bad-timestamp-signature.exe` | `good-rfc3161.exe` | Only the RFC3161 token signer signature is corrupted; parent CMS signature and timestamp imprint remain valid. |

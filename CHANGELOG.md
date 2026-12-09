@@ -104,6 +104,11 @@ tracking"); a release renames that section to its version.
   (a failure or rejected body about no point, or about a URL outside the
   request) instead of writing `null`, as an artifact's `url` already is
   (CRL-T029). What is accepted or rejected is unchanged.
+- An `unsupported_algorithm` error leaves out `details.oid` when the
+  algorithm's OID does not decode to a dotted form (for example one whose
+  last byte still has its continuation bit set), instead of writing `null`;
+  `details.oid_value_hex` always gives its bytes (ALG-T006). What is
+  accepted or rejected is unchanged.
 - A `parse` report leaves out a value it does not have instead of writing
   `null` (INSPECT-T002): a CMS's `content_der` (detached), an algorithm's
   `parameters_der`, a certificate choice's `certificate` (an opaque

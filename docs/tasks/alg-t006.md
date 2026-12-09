@@ -1,6 +1,6 @@
 # ALG-T006 fix: Leave out an unsupported_algorithm error's `details.oid` when the OID does not decode
 
-Task detail for **ALG-T006**. Found in the review of PR #204 (TEST-T039).
+Record of **ALG-T006**, finished in PR #206. Found in the review of PR #204 (TEST-T039).
 
 ## Why
 

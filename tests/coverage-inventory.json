@@ -806,7 +806,8 @@
       "cases": [
         "unsupported-signature",
         "unsupported-digest",
-        "bad-signature-digest-algorithm"
+        "bad-signature-digest-algorithm",
+        "cli-absent-values-unsupported-algorithm-without-a-decoded-oid"
       ],
       "gap": ""
     },

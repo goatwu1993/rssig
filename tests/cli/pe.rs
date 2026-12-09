@@ -838,6 +838,29 @@ fn bad_signature_digest_algorithm() {
 }
 
 #[test]
+fn an_undecodable_digest_algorithm_oid_is_reported_by_its_bytes_alone() {
+    // ALG-T006: the OID does not decode, so `details` carries `oid_value_hex`
+    // and no `oid` member (never `"oid": null`).
+    let output = run_fixture("bad-signer-digest-algorithm-oid.exe", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "unsupported_algorithm",
+        "Unsupported algorithm",
+        Some("cms"),
+        Some("unsupported"),
+    );
+    let details = output.json["results"][0]["error"]["details"]
+        .as_object()
+        .unwrap();
+    assert_eq!(details["oid_value_hex"], "608648016503040281");
+    assert!(
+        !details.contains_key("oid"),
+        "details must leave out an undecoded oid: {details:?}"
+    );
+}
+
+#[test]
 fn bad_signature_key_algorithm() {
     let output = run_fixture("bad-signature-key-algorithm.exe", INTEGRITY);
     expect_failure(
