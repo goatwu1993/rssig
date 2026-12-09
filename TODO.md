@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T010` | APPX-T009 fix: Decode a name attribute as text only when it holds its string type's characters |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T041` | TEST-T040 test: Flag a bare positional argument the CLI reads as an input outside the fixture directory |
+| `TEST` | `TEST-T042` | TEST-T041 test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading |
 | `LIB` | `LIB-T025` | LIB-T024 fix: Carry `file_hex` in the CLI's result domain types |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
@@ -627,13 +627,6 @@ that.
   never under `all`, `all` cases never under `any`). Add those passes, and a self-test of
   `scripts/verdict-report.sh`'s fallback and skip paths.
   Found in the review of PR #149.
-- [ ] **TEST-T033** test: Cross-check the rest of a path whose certificate a removeFromCRL listing releases.
-  The test-only webpki cross-check (CRL-T011, `engine/src/trust/crosscheck.rs`) stops at a path whose chosen CRL
-  releases a certificate (CRL-016), after checking that webpki sees the listing; the other certificates' CRLs on that
-  path are not compared. Re-run webpki without the releasing CRLs, unknown status allowed, and add an intermediate-path
-  fixture whose signer is released so the re-run executes. Also skip its `CertRevoked` assertion where webpki may pick
-  another CRL of the same issuer name first (an ambiguous-key rollover path, which rssig rejects), with a fixture for it.
-  Found in the review of PR #150.
 - [ ] **TEST-T035** test: Decide whether the test-only `chain-harness` feature needs more than being hidden.
   Cargo features are public, so any dependent crate can enable it and call
   `harness::verify_chain`, which skips the signature. Consider a build-time
@@ -657,6 +650,16 @@ that.
   inputs, says bare ones appear only in argument errors; nothing checks it).
   Tell Clap's FILES positionals from option values, flag them, and test both.
   From the review of PR #196 (LIB-T022).
+- [ ] **TEST-T041** test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading.
+  In `crosscheck.rs` a certificate decided by a CRL without nextUpdate, or one whose CRL matches its issuer only by
+  RFC 5280 comparison, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
+  signature under the issuer's key, its expiry and its scope go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
+  predicted with rssig's own helpers (`lists_releasing`, `ComparableName::matches`, `names_issuer`), so a regression in
+  one of those rules hides itself. Verify the signature with the adapter's algorithms, check expiry, and derive each
+  prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
+  check the scope (issuingDistributionPoint) of such a CRL, and that a run's `Accepted` or `Stopped` proves webpki
+  verified every certificate of the run (record the signature checks in `Watch`), not only the one it stops at.
+  Found in the review of PR #195.
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
   rssig gives one rejection for a rule it evaluated and for a form it never
   evaluates, so an agreeing row (4.6.16) is weak evidence. TEST-T038 already
@@ -738,13 +741,6 @@ that.
   CRL-002 also holds the agent's diagnostics rule for
   `decided_without_next_update`, which belongs in its own Observed entry. A
   reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
-- [ ] **CRL-T100** test: Keep the revocation cross-check strict for the certificates whose CRL has nextUpdate.
-  `crosscheck.rs` leaves a chosen CRL without nextUpdate out (webpki cannot
-  parse it), which makes the whole path lenient (`UnknownStatusPolicy::Allow`)
-  and, on a key rollover whose signer CRL lacks nextUpdate, skips the path;
-  and webpki, matching CRLs by issuer bytes, may check the left-out CRL's
-  certificate against another picked CRL of the same issuer name and report a
-  false disagreement. Found in the review of PR #187.
 - [ ] **CRL-T101** fix: Choose the deciding CRL among equally new usable CRLs independently of load order.
   On a thisUpdate tie the first loaded decides, so which CRL
   `decided_without_next_update` names, and on a key rollover whether its

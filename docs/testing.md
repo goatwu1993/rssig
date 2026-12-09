@@ -1221,16 +1221,62 @@ Every test build in the repository also enables the engine's test-only
 Every test build in the repository enables the engine's internal
 `revocation-crosscheck` feature: the engine's tests through its self
 dev-dependency in `engine/Cargo.toml`, the application's through its
-dev-dependency on `rssig-engine` in the root `Cargo.toml`. Each test crate
-includes a guard that fails the build without it. After rssig accepts a path's
-revocation status, it re-runs webpki's own revocation check with the CRLs
-rssig chose and panics on disagreement, so every fixture case with CRLs also
-checks that rssig and webpki agree, except for a chosen CRL without nextUpdate,
-which webpki cannot parse: it is left out, and a path whose chosen CRLs all
-lack nextUpdate, or a key-rollover path whose signer's CRL lacks it, is not
-cross-checked (CRL-T100). Product builds never enable it, and it is
-also compiled out without `debug_assertions`, so release test runs skip it; see
-[CRL-T011](tasks/crl-t011.md).
+dev-dependency on `rssig-engine` in the root `Cargo.toml`, and the detached
+`limbo/` and `pkits/` crates, whose release profile keeps debug assertions
+for it. Each test crate of the engine and the application includes a guard
+that fails the build without it; the harnesses fail a run that compared no path (and found none unreadable by
+design, PATH-027) though an accepted row has CRLs.
+
+After rssig accepts a path's revocation status, the cross-check re-runs
+webpki's own revocation check with the CRLs rssig chose and panics on
+disagreement, so every fixture case with CRLs also checks that rssig and
+webpki agree. It keeps webpki strict (CRL-T100): an unknown status is denied
+for every certificate, and webpki is handed a certificate's chosen CRL alone,
+in runs of certificates whose issuers do not share a name with different
+chosen CRLs (on a key rollover, the certificates of the same name are separate runs), so webpki
+matching CRLs by issuer bytes cannot judge a certificate with another CRL.
+Each run is checked from the certificate above it, made the anchor, down to
+the run's lowest certificate: the signature check of the certificate below
+the run is failed on purpose, which webpki reaches only after judging the
+run, so webpki judges nothing outside it.
+
+Where rssig decides a certificate on purpose otherwise than webpki can, the
+difference is typed, `crosscheck::PredictedDifference`, read from the chosen
+CRL's data and never from rssig's verdict, with webpki's outcome predicted
+exactly and a panic on any other (there is no allowlist):
+
+- `WithoutNextUpdate` (CRL-002, CRL-T098): the chosen CRL has no nextUpdate,
+  which webpki cannot parse. webpki must read its octets as rssig's reader
+  predicts, and is handed no CRL for that certificate; the rest of the path is
+  checked strictly.
+- `IssuerEncoding` (CRL-041): the CRL's issuer matches the certificate's only
+  by RFC 5280 comparison. Handed that CRL alone, webpki must return
+  `UnknownRevocationStatus`.
+- `RemoveFromCrl` (CRL-016): a removeFromCRL listing releases the certificate,
+  which webpki revokes. Handed that CRL alone, webpki must return
+  `CertRevoked`; the other certificates of such a path are checked as on
+  any path (TEST-T033).
+
+A path with a certificate webpki cannot read by design (PATH-027) is not
+cross-checked. Whether the path holds issuers of one name with keys their
+CRLs do not name (`ambiguous_issuer_keys`) is read from the chosen CRLs and
+must equal rssig's verdict, and where it does webpki, given every chosen CRL,
+must fail on the whole path with `InvalidCrlSignatureForPublicKey`, where it can
+pair the CRLs: not on a path with a predicted difference or a CRL with an
+issuingDistributionPoint, which is counted as an unconfirmed rejection and not
+compared further. A certificate whose CRL matches
+its issuer only by RFC 5280 comparison must not be listed there, unless a
+removeFromCRL listing releases it. webpki reads no anchor's keyUsage, so the
+cRLSign bit of an issuer made the anchor of a lower run is not cross-checked. What was compared is
+counted (`RevocationCrosscheckCounts`): the spec run, `make limbo` and
+`make pkits` report the paths, the certificates confirmed, the certificates
+taking each predicted path, and the unconfirmed rejections, and
+fail a run that compared no path though an accepted row has CRLs. The
+signature, expiry and scope of a CRL a prediction replaces, and predictions made with
+rssig's own helpers, are TEST-T041. Product builds never
+enable the cross-check, and it is also compiled out without `debug_assertions`,
+so release test runs skip it (its counts are then zero, and the spec run's
+gate on them is skipped too); see [CRL-T011](tasks/crl-t011.md).
 
 These retrieval behaviors have unit tests only: no committed input can reach
 them through the CLI, or, where noted, no case pins them yet:

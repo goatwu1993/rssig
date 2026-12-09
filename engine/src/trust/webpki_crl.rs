@@ -4,12 +4,20 @@
 //! (`crosscheck.rs`), which takes its parse ([`parsed`]). Before CRL-T093
 //! it was the reader production used (CRL-T083); rssig's own reader
 //! (`rssig_crl.rs`) replaced it, matched against it on every CRL.
-#[cfg(any(test, feature = "crl-differential"))]
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
 use super::crl_reading::{CrlDefect, CrlReading};
 
 /// webpki's own verdict on `der`, every entry included: webpki otherwise
 /// reads entries lazily, so an unsupported entry could go unnoticed.
-#[cfg(any(test, feature = "crl-differential"))]
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
 pub(super) fn verdict(der: &[u8]) -> CrlReading {
     match parse(der) {
         Ok(_) => CrlReading::Admitted,
@@ -31,7 +39,11 @@ fn parse(der: &[u8]) -> Result<webpki::OwnedCertRevocationList, webpki::Error> {
 
 /// rssig's name for a CRL that webpki cannot use, as production named it
 /// before CRL-T093.
-#[cfg(any(test, feature = "crl-differential"))]
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
 fn defect(error: &webpki::Error) -> CrlDefect {
     use webpki::Error as W;
     match error {

@@ -1,27 +1,163 @@
 //! Test-only revocation cross-check (CRL-T011), compiled only with the
-//! `revocation-crosscheck` feature, which only the test targets enable.
+//! `revocation-crosscheck` feature, which only the test targets and the
+//! detached `limbo/` and `pkits/` crates enable, and with debug assertions.
 //!
 //! rssig decides revocation alone. This module re-runs webpki's own
 //! revocation check on the accepted path with the CRLs rssig chose, the check
 //! rssig ran in production before CRL-T011, and panics if the two disagree. It
 //! guards the parts webpki can judge independently: serial lookup, the CRL
-//! signature under the adapter, scope and expiry of the chosen CRLs. It
-//! cannot judge which CRL rssig chose.
+//! signature under the adapter, scope and expiry (for a CRL webpki is handed:
+//! not one a prediction replaces, TEST-T041), and the cRLSign bit of an
+//! issuer inside a run (webpki reads no anchor's keyUsage, so the cRLSign bit
+//! of a configured root, or of the issuer made the anchor of a run, is not
+//! compared).
+//! It cannot judge which CRL rssig chose.
+//!
+//! Every certificate on the path is judged with an unknown status denied
+//! (CRL-T100), each by its own chosen CRL and no other: webpki matches a CRL
+//! to a certificate by its issuer's exact bytes, so it is handed only the
+//! CRLs of a run of certificates in which no two certificates of one issuer
+//! name have different chosen CRLs ([`runs`]). A run is checked from the
+//! certificate above it, made the anchor, down to the certificate below it,
+//! whose signature check stops webpki ([`Watch`]).
+//!
+//! Where rssig decides a certificate's status otherwise than webpki can, on
+//! purpose, the difference is typed ([`PredictedDifference`]): webpki's
+//! outcome for that certificate is predicted exactly, and anything else
+//! panics. There is no allowlist.
 //!
 //! It never changes a result: the unbudgeted algorithms are used so budgets
-//! are not charged, and nothing is logged.
+//! are not charged, and nothing is logged. What it compared is counted
+//! ([`crate::RevocationCrosscheckCounts`]).
 use super::path::AcceptedPath;
-use super::{ChosenCrl, LoadedCrl, lists_releasing, same_name_different_keys, webpki_crl};
+use super::{ChosenCrl, ComparableName, LoadedCrl, lists_releasing, webpki_crl};
+use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
-use rustls_pki_types::{CertificateDer, UnixTime};
+use rustls_pki_types::{
+    AlgorithmIdentifier, CertificateDer, InvalidSignature, SignatureVerificationAlgorithm, UnixTime,
+};
 
-/// Panic unless webpki rejects the accepted path exactly when rssig does.
-/// `rejects` is rssig's decision for the path after its per-certificate
-/// evaluation accepted every certificate on it. The path is the seam's
-/// (`path.rs`): the signer, its intermediates, and the configured roots its
-/// anchor stands for, the first of which is the anchor webpki is given.
+/// The issuingDistributionPoint extension (RFC 5280, 5.2.5).
+const ISSUING_DISTRIBUTION_POINT: ::der::asn1::ObjectIdentifier =
+    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28");
+
+/// Every panic message starts with this.
+const DISAGREES: &str = "CRL-T011 revocation cross-check";
+
+/// A certificate's status that rssig decides on purpose otherwise than
+/// webpki 0.103.16 can, with webpki's outcome for that certificate predicted
+/// exactly. Each is read from the CRL data rssig chose, never from rssig's
+/// verdict, so a wrong verdict cannot hide itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PredictedDifference {
+    /// CRL-002, CRL-T098: the certificate's chosen CRL has no nextUpdate,
+    /// which rssig counts as current and webpki cannot parse. Predicted:
+    /// webpki rejects the CRL's octets exactly as rssig's reader does
+    /// (`rssig_crl::reading`), so it has no CRL to judge the certificate
+    /// with, and is handed none.
+    WithoutNextUpdate,
+    /// CRL-041: the chosen CRL's issuer is the certificate's issuer under
+    /// RFC 5280 comparison but not in the same bytes, which webpki compares.
+    /// Predicted: handed that CRL alone, webpki finds no CRL for the
+    /// certificate, `UnknownRevocationStatus`.
+    IssuerEncoding,
+    /// CRL-016: the chosen CRL lists the certificate only with reasonCode
+    /// removeFromCRL, which releases it; webpki revokes on any entry.
+    /// Predicted: handed that CRL alone, webpki returns `CertRevoked`.
+    RemoveFromCrl,
+}
+
+impl PredictedDifference {
+    /// The predicted difference of the certificate `at`, if any, from the
+    /// CRL rssig chose for it (`crl`, read by webpki as `parsed`).
+    fn of(
+        at: &PathCertificate<'_>,
+        crl: &LoadedCrl,
+        parsed: Option<&webpki::OwnedCertRevocationList>,
+    ) -> Option<Self> {
+        let Some(parsed) = parsed else {
+            return Some(Self::WithoutNextUpdate);
+        };
+        let issuer = webpki::CertRevocationList::from(parsed.clone())
+            .issuer()
+            .to_vec();
+        if issuer != at.issuer
+            && crl
+                .issuer
+                .matches(&ComparableName::new(at.issuer_name.clone()))
+        {
+            return Some(Self::IssuerEncoding);
+        }
+        lists_releasing(&crl.tbs, &at.serial).then_some(Self::RemoveFromCrl)
+    }
+
+    /// webpki's predicted outcome for a run of the certificate alone.
+    fn predicted(self) -> webpki::Error {
+        match self {
+            Self::WithoutNextUpdate => unreachable!("webpki is handed no CRL for it"),
+            Self::IssuerEncoding => webpki::Error::UnknownRevocationStatus,
+            Self::RemoveFromCrl => webpki::Error::CertRevoked,
+        }
+    }
+}
+
+/// A certificate on the accepted path, as the cross-check needs it.
+struct PathCertificate<'a> {
+    der: &'a CertificateDer<'a>,
+    /// The issuer, in the exact bytes webpki compares with a CRL's issuer
+    /// (the Name's contents, without its SEQUENCE header).
+    issuer: Vec<u8>,
+    /// The issuer as a DER Name, for RFC 5280 comparison (CRL-041).
+    issuer_name: Vec<u8>,
+    serial: Vec<u8>,
+    /// The tbsCertificate as signed, and the subjectPublicKey: what webpki
+    /// hands an algorithm when it checks a signature by this certificate.
+    tbs: Vec<u8>,
+    key: Vec<u8>,
+}
+
+impl<'a> PathCertificate<'a> {
+    fn read(der: &'a CertificateDer<'a>) -> Self {
+        use ::der::{Decode, Reader};
+        let webpki = webpki::EndEntityCert::try_from(der).expect("a path certificate");
+        let certificate = x509_cert::Certificate::from_der(der).expect("a path certificate");
+        let tbs = ::der::SliceReader::new(der)
+            .and_then(|mut reader| {
+                ::der::Header::decode(&mut reader)?;
+                reader.tlv_bytes().map(<[u8]>::to_vec)
+            })
+            .expect("a path certificate");
+        Self {
+            der,
+            issuer: webpki.issuer().to_vec(),
+            issuer_name: ::der::Encode::to_der(&certificate.tbs_certificate.issuer)
+                .expect("a path certificate's issuer re-encodes"),
+            serial: certificate
+                .tbs_certificate
+                .serial_number
+                .as_bytes()
+                .to_vec(),
+            tbs,
+            key: certificate
+                .tbs_certificate
+                .subject_public_key_info
+                .subject_public_key
+                .raw_bytes()
+                .to_vec(),
+        }
+    }
+}
+
+/// Panic unless webpki judges every certificate on the accepted path as
+/// rssig did, and rejects the path exactly when rssig does. `rejects` is
+/// rssig's decision for the path after its per-certificate evaluation
+/// accepted every certificate on it (`ambiguous_issuer_keys`). The path is
+/// the seam's (`path.rs`): the signer, its intermediates, and the configured
+/// roots its anchor stands for, the first of which is the anchor webpki is
+/// given.
 ///
 /// webpki judges CRL freshness at `validation_time`, rssig at `now`. They
 /// cannot disagree on freshness: a timestamp later than `now` is rejected
@@ -39,170 +175,530 @@ pub(super) fn confirm(
     crls: &[LoadedCrl],
     rejects: bool,
 ) {
+    let ders: Vec<&CertificateDer<'_>> = core::iter::once(signer)
+        .chain(path.intermediates.iter())
+        .collect();
     // A path with a certificate webpki cannot read by design, a critical
     // policy extension (PATH-027, the path differential's predicted
-    // difference), gives webpki nothing to check: it is not cross-checked.
-    if core::iter::once(signer.as_ref())
-        .chain(path.intermediates.iter().map(|der| der.as_ref()))
-        .any(super::rssig_path::has_predicted_difference)
+    // difference), gives webpki nothing to check: it is not cross-checked,
+    // and is counted apart.
+    if ders
+        .iter()
+        .any(|der| super::rssig_path::has_predicted_difference(der.as_ref()))
     {
+        add(Counts {
+            unreadable_paths: 1,
+            ..Counts::default()
+        });
         return;
     }
-    let leaf = webpki::EndEntityCert::try_from(signer).expect("the signer the search accepted");
+    assert!(
+        chosen.len() == ders.len(),
+        "{DISAGREES}: an accepted path has {} certificates and {} chosen CRLs",
+        ders.len(),
+        chosen.len(),
+    );
+    let certificates: Vec<PathCertificate<'_>> =
+        ders.into_iter().map(PathCertificate::read).collect();
     // webpki's own parse of each chosen CRL's original bytes
-    // (`webpki_crl::parsed`). A CRL without nextUpdate does not parse, as
-    // webpki requires one; rssig's reader judged such a CRL on a stand-in,
-    // and uses it (CRL-002, CRL-T098), so it is left out below.
-    let parsed: alloc::collections::BTreeMap<usize, _> = chosen
-        .iter()
-        .map(|choice| (choice.index, webpki_crl::parsed(&crls[choice.index].bytes)))
-        .collect();
-    // Read as webpki reads every certificate, for its raw issuer bytes.
-    // `EndEntityCert::try_from` is `Cert::from_der` alone in webpki 0.103.16
-    // (`end_entity.rs`, `try_from`), with no end-entity rule, so a CA reads
-    // as it does on a path; the webpki builder already parsed each of these.
-    let intermediates: Vec<webpki::EndEntityCert<'_>> = path
-        .intermediates
-        .iter()
-        .map(|der| webpki::EndEntityCert::try_from(der).expect("a path certificate"))
-        .collect();
-    // webpki matches a CRL to a certificate by exact raw issuer bytes. rssig
-    // also matches one by RFC 5280 name comparison (CRL-041), which webpki
-    // cannot judge: it finds no CRL for that certificate. Whether that
-    // happened is read from the same raw bytes webpki compares, for the
-    // path's certificates in the order their CRLs were chosen. On such a path
-    // webpki is asked to allow an unknown status, so every certificate whose
-    // CRL it can find is still checked (serial, signature, scope, expiry).
-    let issuers = core::iter::once(leaf.issuer()).chain(intermediates.iter().map(|c| c.issuer()));
-    let matched: Vec<bool> = chosen
-        .iter()
-        .zip(issuers)
-        .map(|(choice, issuer)| {
-            parsed[&choice.index]
-                .as_ref()
-                .is_ok_and(|crl| webpki::CertRevocationList::from(crl.clone()).issuer() == issuer)
-        })
-        .collect();
-    let lenient = matched.iter().any(|&matched| !matched);
-    // webpki picks a CRL by issuer name alone. On a self-issued key rollover
-    // whose CRLs each name their issuer's key (two issuers of one name with
-    // different keys), rssig gives each certificate its own key's CRL; webpki
-    // can only check the signer with the signer's CRL. Decided from the CRL
-    // data, not from `rejects`, so a wrong rssig verdict cannot hide itself.
-    // The pairs come from the helper rssig's own rule uses, so they cannot
-    // drift.
-    let key_rollover = same_name_different_keys(chosen).next().is_some()
-        && same_name_different_keys(chosen)
-            .all(|(first, second)| first.names_issuer && second.names_issuer);
-    let mut indices: Vec<usize> = if key_rollover {
-        chosen.iter().take(1).map(|c| c.index).collect()
-    } else {
-        chosen.iter().map(|c| c.index).collect()
-    };
-    // A chosen CRL without nextUpdate is a feature webpki lacks: webpki is
-    // not given it, and its certificate, which webpki then finds no CRL
-    // for, is allowed an unknown status (`lenient`, as `matched` is false
-    // for a CRL webpki cannot parse). A path with no other chosen CRL gives
-    // webpki nothing to check: on a key rollover, where only the signer's
-    // CRL is given, that is any path whose signer's CRL lacks nextUpdate
-    // (CRL-T100).
-    // Every accepted path has a chosen CRL per certificate.
-    assert!(
-        !chosen.is_empty(),
-        "CRL-T011 revocation cross-check: an accepted path has no chosen CRL"
-    );
-    indices.retain(|&index| crls[index].tbs.next_update.is_some());
-    if indices.is_empty() {
-        return;
-    }
-    indices.sort_unstable();
-    indices.dedup();
-    let picked: Vec<webpki::CertRevocationList<'_>> = indices
-        .iter()
-        .filter_map(|index| parsed[index].clone().ok())
-        .map(webpki::CertRevocationList::from)
-        .collect();
-    // Apart from one without nextUpdate (left out above), rssig never
+    // (`webpki_crl::parsed`). Apart from one without nextUpdate, rssig never
     // chooses a CRL that webpki cannot parse (it reports it as `invalid_crl`
-    // and sets it aside). If rssig starts to accept other CRL features
-    // webpki lacks (CRL-T006), skip those paths here on purpose.
-    assert!(
-        picked.len() == indices.len(),
-        "CRL-T011 revocation cross-check: a chosen CRL is missing or webpki cannot parse it"
-    );
-    let picked_refs: Vec<_> = picked.iter().collect();
-    let options = webpki::RevocationOptionsBuilder::new(&picked_refs)
-        .expect("at least one CRL, checked above")
-        .with_depth(if key_rollover {
-            webpki::RevocationCheckDepth::EndEntity
-        } else {
-            webpki::RevocationCheckDepth::Chain
-        })
-        .with_status_policy(if lenient {
-            webpki::UnknownStatusPolicy::Allow
-        } else {
-            webpki::UnknownStatusPolicy::Deny
-        })
-        .with_expiration_policy(webpki::ExpirationPolicy::Enforce)
-        .build();
-    let anchor = [webpki::anchor_from_trusted_cert(
-        path.anchor_roots
-            .first()
-            .and_then(|index| roots.get(*index))
-            .expect("the accepted path's anchor stands for a configured root"),
-    )
-    .expect("a configured root loads as an anchor")];
-    let confirmed = leaf.verify_for_usage(
-        ALGORITHMS,
-        &anchor,
-        &path.intermediates,
-        UnixTime::since_unix_epoch(Duration::from_secs(validation_time)),
-        webpki::KeyUsage::required_if_present(eku),
-        Some(options),
-        None,
-    );
-    // webpki revokes on any entry for the serial; rssig releases a listing
-    // whose entries are all removeFromCRL when its CRL alone decides
-    // (CRL-016, CRL-T078). Read from the CRL data, not from `rejects`: on a
-    // path where a chosen CRL lists its certificate that way, webpki cannot
-    // judge the path. Where it finds that CRL for a certificate it checks
-    // (by exact issuer bytes; with a key rollover, the signer alone), it must
-    // see the listing, so serial lookup is still checked. The rest of such a
-    // path is not cross-checked (TEST-T033).
-    let released: Vec<bool> = chosen
+    // and sets it aside); if rssig starts to accept other CRL features
+    // webpki lacks (CRL-T006), each needs a predicted difference.
+    let parsed: Vec<Option<webpki::OwnedCertRevocationList>> = chosen
         .iter()
-        .zip(core::iter::once(signer).chain(path.intermediates.iter()))
-        .map(|(choice, der)| {
-            let certificate = <x509_cert::Certificate as ::der::Decode>::from_der(der)
-                .expect("a path certificate");
-            let serial = certificate.tbs_certificate.serial_number.as_bytes();
+        .map(|choice| {
             let crl = &crls[choice.index];
-            lists_releasing(&crl.tbs, serial)
+            if crl.tbs.next_update.is_none() {
+                expect_unreadable(&crl.bytes);
+                return None;
+            }
+            Some(webpki_crl::parsed(&crl.bytes).unwrap_or_else(|error| {
+                panic!("{DISAGREES}: webpki cannot parse a chosen CRL: {error:?}")
+            }))
         })
         .collect();
-    if released.iter().any(|&released| released) {
-        let seen =
-            (0..released.len()).any(|at| released[at] && matched[at] && (!key_rollover || at == 0));
-        if seen {
+    let differences: Vec<Option<PredictedDifference>> = certificates
+        .iter()
+        .zip(chosen)
+        .zip(&parsed)
+        .map(|((at, choice), parsed)| {
+            PredictedDifference::of(at, &crls[choice.index], parsed.as_ref())
+        })
+        .collect();
+    // webpki says nothing of the status of a certificate whose CRL it is not
+    // handed (no nextUpdate) or cannot match (the issuer's encoding), so the
+    // listing is read from the CRL itself: rssig clears the certificate, so
+    // the CRL must not list it unless a removeFromCRL listing releases it
+    // (CRL-016).
+    for ((at, choice), difference) in certificates.iter().zip(chosen).zip(&differences) {
+        if matches!(
+            difference,
+            Some(PredictedDifference::WithoutNextUpdate | PredictedDifference::IssuerEncoding)
+        ) {
+            let tbs = &crls[choice.index].tbs;
             assert!(
-                matches!(confirmed, Err(webpki::Error::CertRevoked)),
-                "CRL-T011 revocation cross-check: webpki did not see a removeFromCRL listing, \
-                 returned {:?}",
-                confirmed.err(),
+                crls[choice.index]
+                    .issuer
+                    .matches(&ComparableName::new(at.issuer_name.clone())),
+                "{DISAGREES}: rssig clears a certificate with a CRL ({difference:?}) of another \
+                 issuer",
+            );
+            let listed = tbs
+                .revoked_certificates
+                .iter()
+                .flatten()
+                .any(|entry| entry.serial_number.as_bytes() == at.serial);
+            assert!(
+                !listed || lists_releasing(tbs, &at.serial),
+                "{DISAGREES}: rssig clears a certificate its chosen CRL ({difference:?}) lists \
+                 as revoked",
             );
         }
-        return;
     }
-    // When lenient, webpki accepting a path rssig rejects proves nothing: the
-    // rejection may be for the certificate webpki found no CRL for. Every
-    // other outcome is still compared.
-    if lenient && rejects && confirmed.is_ok() {
-        return;
+    let context = Context {
+        certificates: &certificates,
+        chosen,
+        crls,
+        parsed: &parsed,
+        path,
+        roots,
+        time: UnixTime::since_unix_epoch(Duration::from_secs(validation_time)),
+        eku,
+    };
+    let mut tally = Counts {
+        paths: 1,
+        ..Counts::default()
+    };
+    // A certificate a removeFromCRL listing releases is a run of its own,
+    // judged as predicted; every other run is checked as on any path.
+    for run in runs(&certificates, chosen, &differences) {
+        let size = run.high - run.low + 1;
+        match run.difference {
+            Some(PredictedDifference::WithoutNextUpdate) => {}
+            Some(difference) => {
+                context.expect(&run, &[run.low], Outcome::Failed(difference.predicted()));
+            }
+            None => {
+                let handed: Vec<usize> = distinct(chosen, run.low..=run.high).collect();
+                // The run ends at the signer, or webpki is stopped at the
+                // signature check of the certificate below it.
+                let expected = if run.low == 0 {
+                    Outcome::Accepted
+                } else {
+                    Outcome::Stopped
+                };
+                context.expect(&run, &handed, expected);
+            }
+        }
+        *tally.of(run.difference) += size;
     }
+    // Issuers of one name with different keys whose CRLs cannot be told
+    // apart (`ambiguous_issuer_keys`): rssig rejects the path, as OpenSSL
+    // does. That rssig's verdict matches the chosen CRLs is asserted from
+    // them (the same rule, so it guards the wiring, not the rule). webpki,
+    // which picks a CRL by its issuer's name alone, confirms the rejection on
+    // the whole path where it can pair the CRLs as rssig's rule describes:
+    // given every chosen CRL, it checks one of those issuers' certificates
+    // with the other's CRL, whose signature fails under that issuer's key.
+    // That needs every chosen CRL read by webpki, matched by its issuer's
+    // exact bytes and unscoped (an issuingDistributionPoint can leave a
+    // certificate out of its scope), so a path with a predicted difference or
+    // a scoped CRL is counted as unconfirmed instead: rssig rejects it by
+    // rule, and webpki has no failure to show.
+    let ambiguous = super::same_name_different_keys(chosen)
+        .any(|(first, second)| !(first.names_issuer && second.names_issuer));
     assert!(
-        confirmed.is_err() == rejects,
-        "CRL-T011 revocation cross-check: rssig {} the accepted path, webpki returned {:?}",
+        ambiguous == rejects,
+        "{DISAGREES}: the chosen CRLs of the path {} issuers of one name with keys they do not \
+         tell apart, and rssig {} the path",
+        if ambiguous { "leave" } else { "do not leave" },
         if rejects { "rejects" } else { "accepts" },
-        confirmed.err(),
+    );
+    if ambiguous {
+        let scoped = chosen.iter().any(|choice| {
+            crls[choice.index]
+                .tbs
+                .crl_extensions
+                .iter()
+                .flatten()
+                .any(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
+        });
+        if scoped || differences.iter().any(Option::is_some) {
+            tally.unconfirmed_rejections += 1;
+        } else {
+            let handed: Vec<usize> = distinct(chosen, 0..=chosen.len() - 1).collect();
+            let whole = Run {
+                low: 0,
+                high: certificates.len() - 1,
+                difference: None,
+            };
+            let outcome = context.run(&whole, &handed, webpki::UnknownStatusPolicy::Allow);
+            assert!(
+                outcome == Outcome::Failed(webpki::Error::InvalidCrlSignatureForPublicKey),
+                "{DISAGREES}: rssig rejects the path for issuers of one name with keys their \
+                 CRLs do not tell apart, webpki {outcome:?}",
+            );
+        }
+    }
+    add(tally);
+}
+
+/// Panic unless webpki cannot read `der`, a CRL without nextUpdate, exactly
+/// as rssig's reader predicts ([`PredictedDifference::WithoutNextUpdate`]).
+fn expect_unreadable(der: &[u8]) {
+    let predicted = super::rssig_crl::reading(der);
+    let theirs = webpki_crl::verdict(der);
+    assert!(
+        matches!(predicted, super::crl_reading::CrlReading::Rejected(_)) && predicted == theirs,
+        "{DISAGREES}: a chosen CRL without nextUpdate, predicted as {predicted:?}, webpki read \
+         as {theirs:?}",
     );
 }
+
+/// A run of consecutive certificates on the path, `low` to `high` (the
+/// signer is 0), judged in one webpki check; a certificate with a predicted
+/// difference is a run of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Run {
+    low: usize,
+    high: usize,
+    difference: Option<PredictedDifference>,
+}
+
+/// The runs that cover the path, from the signer up. A certificate without
+/// a predicted difference joins the run below it unless one in that run has
+/// an issuer of the same bytes and a different chosen CRL: webpki takes the
+/// first CRL whose issuer matches, so it would judge one of the two with
+/// the other's CRL. That is the case on a key rollover (CRL-007), where an
+/// issuer and the root it replaces share a name.
+fn runs(
+    certificates: &[PathCertificate<'_>],
+    chosen: &[ChosenCrl],
+    differences: &[Option<PredictedDifference>],
+) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    for (position, difference) in differences.iter().enumerate() {
+        let joins = |run: &Run| {
+            difference.is_none()
+                && run.difference.is_none()
+                && (run.low..=run.high).all(|other| {
+                    certificates[other].issuer != certificates[position].issuer
+                        || chosen[other].index == chosen[position].index
+                })
+        };
+        match runs.last_mut() {
+            Some(run) if joins(run) => run.high = position,
+            _ => runs.push(Run {
+                low: position,
+                high: position,
+                difference: *difference,
+            }),
+        }
+    }
+    runs
+}
+
+/// The positions in `positions` whose chosen CRL no earlier one there has,
+/// so that each CRL is handed to webpki once.
+fn distinct(
+    chosen: &[ChosenCrl],
+    positions: core::ops::RangeInclusive<usize>,
+) -> impl Iterator<Item = usize> + '_ {
+    let low = *positions.start();
+    positions.filter(move |&position| {
+        !chosen[low..position]
+            .iter()
+            .any(|earlier| earlier.index == chosen[position].index)
+    })
+}
+
+/// How one webpki check of a run ended.
+#[derive(Clone, Debug, PartialEq)]
+enum Outcome {
+    /// webpki accepted: the run ends at the signer.
+    Accepted,
+    /// webpki judged every certificate of the run and was stopped at the
+    /// signature check of the certificate below it ([`Watch`]).
+    Stopped,
+    /// webpki's error otherwise; `InvalidCrlSignatureForPublicKey` for a
+    /// handed CRL whose signature failed, which webpki ranks with the stop
+    /// and may report as the stop where it tries more than one path
+    /// (`Error::most_specific`).
+    Failed(webpki::Error),
+}
+
+/// What every webpki check of one path shares.
+struct Context<'a> {
+    certificates: &'a [PathCertificate<'a>],
+    chosen: &'a [ChosenCrl],
+    crls: &'a [LoadedCrl],
+    parsed: &'a [Option<webpki::OwnedCertRevocationList>],
+    path: &'a AcceptedPath,
+    roots: &'a [CertificateDer<'static>],
+    time: UnixTime,
+    eku: &'static [u8],
+}
+
+impl Context<'_> {
+    /// Panic unless webpki, judging `run` with an unknown status denied and
+    /// the chosen CRLs of the positions `handed`, ends as `expected`.
+    fn expect(&self, run: &Run, handed: &[usize], expected: Outcome) {
+        let outcome = self.run(run, handed, webpki::UnknownStatusPolicy::Deny);
+        assert!(
+            outcome == expected,
+            "{DISAGREES}: rssig judges certificates {} to {} (the signer is 0{}), predicting \
+             webpki {expected:?}; webpki {outcome:?}",
+            run.low,
+            run.high,
+            match run.difference {
+                Some(difference) => alloc::format!(", a predicted difference: {difference:?}"),
+                None => alloc::string::String::new(),
+            },
+        );
+    }
+
+    /// webpki's revocation check of `run`, with the chosen CRLs of the
+    /// positions `handed`. The certificate above the run (or the path's
+    /// anchor) is the anchor, so webpki judges the run's top first; the
+    /// signature check of the certificate below the run is stopped
+    /// ([`Watch`]), so webpki judges none below it. webpki does not read an
+    /// anchor's keyUsage, so the cRLSign bit of the top's issuer is not
+    /// checked.
+    fn run(&self, run: &Run, handed: &[usize], policy: webpki::UnknownStatusPolicy) -> Outcome {
+        let crls: Vec<webpki::CertRevocationList<'_>> = handed
+            .iter()
+            .map(|&position| {
+                webpki::CertRevocationList::from(
+                    self.parsed[position]
+                        .clone()
+                        .expect("only a CRL webpki parsed is handed to it"),
+                )
+            })
+            .collect();
+        let crl_refs: Vec<&webpki::CertRevocationList<'_>> = crls.iter().collect();
+        let options = webpki::RevocationOptionsBuilder::new(&crl_refs)
+            .expect("at least one CRL")
+            .with_depth(webpki::RevocationCheckDepth::Chain)
+            .with_status_policy(policy)
+            .with_expiration_policy(webpki::ExpirationPolicy::Enforce)
+            .build();
+        let above = match self.certificates.get(run.high + 1) {
+            Some(issuer) => issuer.der,
+            None => self
+                .path
+                .anchor_roots
+                .first()
+                .and_then(|index| self.roots.get(*index))
+                .expect("the accepted path's anchor stands for a configured root"),
+        };
+        let anchor = [webpki::anchor_from_trusted_cert(above)
+            .expect("a path certificate or a configured root loads as an anchor")];
+        let watch = Watch {
+            stop: run.low.checked_sub(1).map(|below| {
+                (
+                    self.certificates[below].tbs.clone(),
+                    self.certificates[run.low].key.clone(),
+                )
+            }),
+            crls: handed
+                .iter()
+                .map(|&position| self.crls[self.chosen[position].index].signed.clone())
+                .collect(),
+            stopped: AtomicBool::new(false),
+            crl_signature_failed: AtomicBool::new(false),
+        };
+        let watched: Vec<Watched<'_>> = ALGORITHMS
+            .iter()
+            .map(|&inner| Watched {
+                inner,
+                watch: &watch,
+            })
+            .collect();
+        let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = watched
+            .iter()
+            .map(|watched| watched as &dyn SignatureVerificationAlgorithm)
+            .collect();
+        let leaf = webpki::EndEntityCert::try_from(self.certificates[0].der)
+            .expect("the signer the search accepted");
+        let verified = leaf.verify_for_usage(
+            &algorithms,
+            &anchor,
+            &self.path.intermediates[..run.high],
+            self.time,
+            webpki::KeyUsage::required_if_present(self.eku),
+            Some(options),
+            None,
+        );
+        let crl_signature_failed = watch.crl_signature_failed.load(Ordering::Relaxed);
+        match verified {
+            Ok(_) => Outcome::Accepted,
+            Err(
+                webpki::Error::InvalidSignatureForPublicKey
+                | webpki::Error::InvalidCrlSignatureForPublicKey,
+            ) if crl_signature_failed => {
+                Outcome::Failed(webpki::Error::InvalidCrlSignatureForPublicKey)
+            }
+            Err(webpki::Error::InvalidSignatureForPublicKey)
+                if watch.stopped.load(Ordering::Relaxed) =>
+            {
+                Outcome::Stopped
+            }
+            Err(error) => Outcome::Failed(error),
+        }
+    }
+}
+
+/// What the algorithms webpki is given watch for, in one webpki check.
+#[derive(Debug)]
+struct Watch {
+    /// The tbsCertificate of the certificate below the run and the key of
+    /// its issuer, the run's lowest certificate: that signature check fails,
+    /// so webpki judges nothing below the run.
+    stop: Option<(Vec<u8>, Vec<u8>)>,
+    /// The signed tbsCertList of each CRL handed to webpki.
+    crls: Vec<Vec<u8>>,
+    /// Whether the stop was reached.
+    stopped: AtomicBool,
+    /// Whether the signature of a handed CRL failed.
+    crl_signature_failed: AtomicBool,
+}
+
+/// One of [`ALGORITHMS`], watched ([`Watch`]).
+#[derive(Debug)]
+struct Watched<'a> {
+    inner: &'static dyn SignatureVerificationAlgorithm,
+    watch: &'a Watch,
+}
+
+impl SignatureVerificationAlgorithm for Watched<'_> {
+    fn public_key_alg_id(&self) -> AlgorithmIdentifier {
+        self.inner.public_key_alg_id()
+    }
+    fn signature_alg_id(&self) -> AlgorithmIdentifier {
+        self.inner.signature_alg_id()
+    }
+    fn verify_signature(
+        &self,
+        public_key: &[u8],
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), InvalidSignature> {
+        if let Some((tbs, key)) = &self.watch.stop
+            && tbs == message
+            && key == public_key
+        {
+            self.watch.stopped.store(true, Ordering::Relaxed);
+            return Err(InvalidSignature);
+        }
+        let result = self.inner.verify_signature(public_key, message, signature);
+        if result.is_err() && self.watch.crls.iter().any(|tbs| tbs == message) {
+            self.watch
+                .crl_signature_failed
+                .store(true, Ordering::Relaxed);
+        }
+        result
+    }
+}
+
+#[cfg(feature = "std")]
+std::thread_local! {
+    /// What the cross-check compared on this thread.
+    static THREAD: core::cell::Cell<Counts> = const { core::cell::Cell::new(Counts::ZERO) };
+}
+
+/// What the cross-check compared in this process, one atomic per field of
+/// [`Counts::to_array`].
+static PROCESS: [AtomicUsize; Counts::FIELDS] = [const { AtomicUsize::new(0) }; Counts::FIELDS];
+
+/// Add `tally`, process-wide and, with `std`, on this thread.
+fn add(tally: Counts) {
+    for (total, value) in PROCESS.iter().zip(tally.to_array()) {
+        total.fetch_add(value, Ordering::Relaxed);
+    }
+    #[cfg(feature = "std")]
+    THREAD.with(|counts| {
+        let mut sum = counts.get().to_array();
+        for (total, value) in sum.iter_mut().zip(tally.to_array()) {
+            *total += value;
+        }
+        counts.set(Counts::from_array(sum));
+    });
+}
+
+/// The comparisons made so far in this process.
+pub(crate) fn counts() -> Counts {
+    Counts::from_array(
+        PROCESS
+            .each_ref()
+            .map(|total| total.load(Ordering::Relaxed)),
+    )
+}
+
+/// The comparisons made so far on this thread.
+#[cfg(feature = "std")]
+pub(crate) fn thread_counts() -> Counts {
+    THREAD.with(core::cell::Cell::get)
+}
+
+impl Counts {
+    const FIELDS: usize = 7;
+    #[cfg(feature = "std")]
+    const ZERO: Self = Self::from_array([0; Self::FIELDS]);
+
+    const fn from_array(
+        [
+            paths,
+            confirmed,
+            without_next_update,
+            issuer_encoding,
+            remove_from_crl,
+            unreadable_paths,
+            unconfirmed_rejections,
+        ]: [usize; Self::FIELDS],
+    ) -> Self {
+        Self {
+            paths,
+            confirmed,
+            without_next_update,
+            issuer_encoding,
+            remove_from_crl,
+            unreadable_paths,
+            unconfirmed_rejections,
+        }
+    }
+
+    fn to_array(self) -> [usize; Self::FIELDS] {
+        let Self {
+            paths,
+            confirmed,
+            without_next_update,
+            issuer_encoding,
+            remove_from_crl,
+            unreadable_paths,
+            unconfirmed_rejections,
+        } = self;
+        [
+            paths,
+            confirmed,
+            without_next_update,
+            issuer_encoding,
+            remove_from_crl,
+            unreadable_paths,
+            unconfirmed_rejections,
+        ]
+    }
+
+    /// The count of certificates judged with `difference`, or confirmed.
+    fn of(&mut self, difference: Option<PredictedDifference>) -> &mut usize {
+        match difference {
+            None => &mut self.confirmed,
+            Some(PredictedDifference::WithoutNextUpdate) => &mut self.without_next_update,
+            Some(PredictedDifference::IssuerEncoding) => &mut self.issuer_encoding,
+            Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

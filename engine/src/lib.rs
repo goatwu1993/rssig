@@ -107,6 +107,67 @@ mod crosscheck_active;
 #[doc(hidden)]
 pub const REVOCATION_CROSSCHECK: bool = cfg!(debug_assertions);
 
+/// What the test-only revocation cross-check (CRL-T011, CRL-T100) compared.
+/// Exists only with the test-only `revocation-crosscheck` feature. Not a
+/// supported interface.
+#[cfg(all(feature = "revocation-crosscheck", feature = "verify-core"))]
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RevocationCrosscheckCounts {
+    /// Paths the cross-check compared: accepted paths, and paths rssig
+    /// rejects for ambiguous issuer keys.
+    pub paths: usize,
+    /// Certificates webpki judged as rssig did, an unknown status denied.
+    pub confirmed: usize,
+    /// Certificates decided by a CRL without nextUpdate (CRL-002), which
+    /// webpki cannot parse, read by webpki exactly as predicted.
+    pub without_next_update: usize,
+    /// Certificates decided by a CRL whose issuer matches theirs only under
+    /// RFC 5280 comparison (CRL-041), where webpki found no CRL, as
+    /// predicted.
+    pub issuer_encoding: usize,
+    /// Certificates a removeFromCRL listing releases (CRL-016), which webpki
+    /// revoked, as predicted.
+    pub remove_from_crl: usize,
+    /// Paths not compared because webpki cannot read one of their
+    /// certificates (PATH-027, the path differential's predicted difference).
+    pub unreadable_paths: usize,
+    /// Of `paths`, those rssig rejects for issuers of one name with keys their
+    /// CRLs do not tell apart, where webpki cannot pair the CRLs (a predicted
+    /// difference or a scoped CRL) and so shows no failure.
+    pub unconfirmed_rejections: usize,
+}
+
+/// What the test-only revocation cross-check has compared in this process;
+/// all zero where it is compiled out (without debug assertions). Exists only
+/// with the test-only `revocation-crosscheck` feature. Not a supported
+/// interface.
+#[cfg(all(feature = "revocation-crosscheck", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn revocation_crosscheck_counts() -> RevocationCrosscheckCounts {
+    #[cfg(debug_assertions)]
+    return trust::crosscheck_counts();
+    #[cfg(not(debug_assertions))]
+    RevocationCrosscheckCounts::default()
+}
+
+/// What the test-only revocation cross-check has compared on this thread;
+/// all zero where it is compiled out (without debug assertions). Exists only
+/// with the test-only `revocation-crosscheck` feature and `std`. Not a
+/// supported interface.
+#[cfg(all(
+    feature = "revocation-crosscheck",
+    feature = "verify-core",
+    feature = "std"
+))]
+#[doc(hidden)]
+pub fn revocation_crosscheck_thread_counts() -> RevocationCrosscheckCounts {
+    #[cfg(debug_assertions)]
+    return trust::crosscheck_thread_counts();
+    #[cfg(not(debug_assertions))]
+    RevocationCrosscheckCounts::default()
+}
+
 /// Whether this build runs the test-only path differential (PATH-T028):
 /// webpki beside rssig's own path builder, the one production uses
 /// (PATH-T029), on every search and every root loaded, panicking on any
