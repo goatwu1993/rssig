@@ -1083,12 +1083,7 @@ impl PathEvaluator<'_, '_> {
             evidence.path_viable = path_viable;
             match &evidence.outcome {
                 Outcome::Good(index) => {
-                    let named = self.crls[*index].authority_key.as_ref();
-                    // A positive match only: an issuer with no key identifier
-                    // never names itself, while `names_another_key` (a CRL set
-                    // aside as another key's) needs a negative one it cannot
-                    // make without an identifier.
-                    let names_issuer = matches!(named, Ok(Some(named)) if issuer.names(named));
+                    let names_issuer = names_issuer_key(&self.crls[*index], &issuer);
                     path_chosen.push(ChosenCrl {
                         index: *index,
                         names_issuer,
@@ -2257,7 +2252,11 @@ fn evaluate_crls(
         // asked about (CRL-028, CRL-052).
         if current && covers && lists {
             counting_listings.push((index, this_update));
-            if authenticated_listing.is_none_or(|(_, newest)| this_update > newest) {
+            // Among equally new listings the smaller encoding is named, not
+            // the first loaded (CRL-059).
+            if authenticated_listing.is_none_or(|(held, newest)| {
+                this_update > newest || (this_update == newest && crl.bytes < crls[held].bytes)
+            }) {
                 authenticated_listing = Some((index, this_update));
             }
         }
@@ -2389,11 +2388,17 @@ fn evaluate_crls(
         }
         match authority {
             // The newest usable CRL decides, as OpenSSL prefers the latest
-            // lastUpdate among equally good CRLs. Between two as new, the
-            // first loaded decides (CRL-T101).
+            // lastUpdate among equally good CRLs. Between two as new, their
+            // content decides (CRL-058, CRL-059), not the order they were
+            // loaded in: neither OpenSSL (the first in its list) nor Bouncy
+            // Castle (a hash set's order) has a rule to follow.
             Some(true) => {
                 usable_crls.push(index);
-                if usable.is_none_or(|(_, newest): (usize, u64)| this_update > newest) {
+                if usable.is_none_or(|(held, newest): (usize, u64)| {
+                    this_update > newest
+                        || (this_update == newest
+                            && tie_rank(crl, issuer) < tie_rank(&crls[held], issuer))
+                }) {
                     usable = Some((index, this_update));
                 }
             }
@@ -2450,7 +2455,7 @@ fn evaluate_crls(
                     .filter(|&&(j, listed)| {
                         listed >= decided && lists_revoking(&crls[j].tbs, serial)
                     })
-                    .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(j)))
+                    .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(&crls[j].bytes)))
                     .map_or(listing, |&(j, _)| j);
                 Outcome::Revoked(
                     reported_revocation_error(&sha256, RevocationFailure::Revoked)
@@ -2539,6 +2544,28 @@ fn names_another_key(crl_key: Option<&Vec<u8>>, issuer: &IssuerKey) -> bool {
     matches!(
         crl_key,
         Some(named) if !issuer.undisprovable && issuer.key_id.is_some() && !issuer.names(named)
+    )
+}
+
+/// Whether a CRL's authorityKeyIdentifier names this issuer's key. A positive
+/// match only: an issuer with no key identifier never names itself, while
+/// `names_another_key` (a CRL set aside as another key's) needs a negative
+/// one it cannot make without an identifier.
+fn names_issuer_key(crl: &LoadedCrl, issuer: &IssuerKey) -> bool {
+    matches!(crl.authority_key.as_ref(), Ok(Some(named)) if issuer.names(named))
+}
+
+/// How usable CRLs with one thisUpdate are told apart, the smallest first
+/// (CRL-058, CRL-059): one that does not name the issuer's key (the safe
+/// side of `ambiguous_issuer_keys`), then one without nextUpdate (so the
+/// report shows the reliance on a CRL that never expires), then the smaller
+/// DER encoding. Every field is the CRL's own, so the order the CRLs were
+/// loaded in never decides (CRL-T101).
+fn tie_rank<'a>(crl: &'a LoadedCrl, issuer: &IssuerKey) -> (bool, bool, &'a [u8]) {
+    (
+        names_issuer_key(crl, issuer),
+        crl.tbs.next_update.is_some(),
+        &crl.bytes,
     )
 }
 
@@ -4071,6 +4098,221 @@ mod revocation_reporting {
                 (String::from("issuer"), crl_sha)
             ]
         );
+    }
+
+    /// CRL-059 (CRL-T101): among usable CRLs with one thisUpdate that agree on
+    /// naming the issuer's key, the one without nextUpdate and then the
+    /// smallest DER decides, and the CRL a revocation names is the smallest
+    /// of the equally new listings that revoke, in every order.
+    #[test]
+    fn equally_new_crls_are_chosen_by_content_not_by_order() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let tied = |crl: &mut CertificateList, next_update: Option<u64>, other_serial: u32| {
+            crl.tbs_cert_list.this_update = at(AT - 50);
+            crl.tbs_cert_list.next_update = next_update.map(at);
+            crl.tbs_cert_list.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: x509_cert::serial_number::SerialNumber::from(other_serial),
+                revocation_date: at(AT - 60),
+                crl_entry_extensions: None,
+            }]);
+        };
+        // Four CRLs of one instant that list another certificate, so each
+        // is a distinct usable CRL that does not revoke the signer.
+        let make = || {
+            [
+                edited(REVOKING, |crl| tied(crl, Some(AT + 1000), 9)),
+                edited(REVOKING, |crl| tied(crl, None, 10)),
+                edited(REVOKING, |crl| tied(crl, None, 11)),
+                edited(REVOKING, |crl| tied(crl, Some(AT + 2000), 12)),
+            ]
+        };
+        let expected = {
+            let crls = make();
+            // Without nextUpdate first, then the smaller bytes.
+            let mut without: Vec<&Vec<u8>> = crls[1..3].iter().map(|c| &c.bytes).collect();
+            without.sort();
+            without[0].clone()
+        };
+        for order in orders(4) {
+            let crls: Vec<LoadedCrl> = {
+                let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+                order.iter().map(|&i| made[i].take().unwrap()).collect()
+            };
+            match evaluated(&cert, true, &crls) {
+                Outcome::Good(index) => assert_eq!(crls[index].bytes, expected, "{order:?}"),
+                _ => panic!("the signer is not listed: {order:?}"),
+            }
+        }
+        // Equally new listings that revoke: the error names the smallest.
+        let revoking = || {
+            [
+                edited(REVOKING, |crl| {
+                    crl.tbs_cert_list.this_update = at(AT - 50);
+                    crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                        at(AT - 61);
+                }),
+                edited(REVOKING, |crl| {
+                    crl.tbs_cert_list.this_update = at(AT - 50);
+                    crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                        at(AT - 62);
+                }),
+            ]
+        };
+        let smallest = revoking().iter().map(|c| c.bytes.clone()).min().unwrap();
+        for order in orders(2) {
+            let mut made: Vec<Option<LoadedCrl>> = revoking().into_iter().map(Some).collect();
+            let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+            let Outcome::Revoked(error) = evaluated(&cert, true, &crls) else {
+                panic!("a listing that revokes must revoke: {order:?}");
+            };
+            let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
+            assert_eq!(crls[named].bytes, smallest, "{order:?}");
+        }
+    }
+
+    /// A CRL of the `REVOKING` issuer from one instant, listing only other
+    /// certificates (`serials`), so it is usable and does not revoke the
+    /// signer. It names `key` in an authorityKeyIdentifier when given.
+    fn tied_crl(next_update: Option<u64>, serials: &[u32], key: Option<&[u8]>) -> LoadedCrl {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.this_update = at(AT - 50);
+            crl.tbs_cert_list.next_update = next_update.map(at);
+            crl.tbs_cert_list.revoked_certificates = Some(
+                serials
+                    .iter()
+                    .map(|&serial| x509_cert::crl::RevokedCert {
+                        serial_number: x509_cert::serial_number::SerialNumber::from(serial),
+                        revocation_date: at(AT - 60),
+                        crl_entry_extensions: None,
+                    })
+                    .collect(),
+            );
+            if let Some(key) = key {
+                let mut value = vec![0x30, key.len() as u8 + 2, 0x80, key.len() as u8];
+                value.extend_from_slice(key);
+                crl.tbs_cert_list
+                    .crl_extensions
+                    .get_or_insert_with(Vec::new)
+                    .push(crl_extension("2.5.29.35", false, &value));
+            }
+        })
+    }
+
+    /// Every order of `0..n`.
+    fn orders(n: usize) -> Vec<Vec<usize>> {
+        fn go(rest: &mut Vec<usize>, built: &mut Vec<usize>, all: &mut Vec<Vec<usize>>) {
+            if rest.is_empty() {
+                all.push(built.clone());
+            }
+            for i in 0..rest.len() {
+                let next = rest.remove(i);
+                built.push(next);
+                go(rest, built, all);
+                built.pop();
+                rest.insert(i, next);
+            }
+        }
+        let mut all = Vec::new();
+        go(&mut (0..n).collect(), &mut Vec::new(), &mut all);
+        all
+    }
+
+    /// CRL-058 and CRL-059 (CRL-T101): the CRL that names no key, and then the
+    /// one without nextUpdate, decide whatever their encodings' order, so the
+    /// preferred CRL is the larger one here: an order by bytes alone, or one
+    /// that drops either preference, picks the other.
+    #[test]
+    fn the_tie_prefers_no_key_then_no_next_update_before_the_smaller_bytes() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        const KEY: &[u8] = &[1, 2, 3, 4];
+        let issuer = IssuerKey {
+            spki: Vec::new(),
+            key_id: Some(KEY.to_vec()),
+            certificates: Vec::new(),
+            other_key_ids: Vec::new(),
+            undisprovable: false,
+            crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
+        };
+        let decided = |make: &dyn Fn() -> [LoadedCrl; 2], preferred: usize| {
+            let [first, second] = make();
+            let expected = [&first, &second][preferred].bytes.clone();
+            let other = [&first, &second][1 - preferred].bytes.clone();
+            // The preferred CRL is the larger one, so bytes alone would not
+            // choose it.
+            assert!(expected > other);
+            for order in orders(2) {
+                let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+                let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+                let outcome =
+                    evaluate_crls(&cert, true, &issuer, &crls, AT, &mut |_, _| Ok(Some(true)))
+                        .unwrap()
+                        .outcome;
+                match outcome {
+                    Outcome::Good(index) => assert_eq!(crls[index].bytes, expected, "{order:?}"),
+                    _ => panic!("the signer is not listed: {order:?}"),
+                }
+            }
+        };
+        // One names the issuer's key, one names none: the one that names none
+        // decides, though it is larger.
+        decided(
+            &|| {
+                [
+                    tied_crl(None, &[9, 10, 11, 12, 13], None),
+                    tied_crl(None, &[9], Some(KEY)),
+                ]
+            },
+            0,
+        );
+        let [naming, silent] = [tied_crl(None, &[9], Some(KEY)), tied_crl(None, &[9], None)];
+        assert!(names_issuer_key(&naming, &issuer) && !names_issuer_key(&silent, &issuer));
+        // Alike on the key, one with nextUpdate and one without: the one
+        // without decides, though it is larger.
+        decided(
+            &|| {
+                [
+                    tied_crl(None, &[9, 10, 11, 12, 13], None),
+                    tied_crl(Some(AT + 1000), &[9], None),
+                ]
+            },
+            0,
+        );
+    }
+
+    /// CRL-059 (CRL-T101): equally new listings that all release the signer
+    /// by removeFromCRL, beside each other, revoke (CRL-016) and the error
+    /// names the smallest encoding, in either order.
+    #[test]
+    fn equally_new_remove_from_crl_listings_name_the_smallest() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        const REMOVED: &[u8] = include_bytes!("../../tests/fixtures/crl-root-remove-from-crl.crl");
+        let make = || {
+            [
+                edited(REMOVED, |crl| {
+                    crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                        at(AT - 61);
+                }),
+                edited(REMOVED, |crl| {
+                    crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                        at(AT - 62);
+                }),
+            ]
+        };
+        let [first, second] = make();
+        assert_ne!(first.bytes, second.bytes);
+        assert_eq!(first.tbs.this_update, second.tbs.this_update);
+        let smallest = first.bytes.clone().min(second.bytes.clone());
+        for order in orders(2) {
+            let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+            let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+            let Outcome::Revoked(error) = evaluated(&cert, true, &crls) else {
+                panic!("two usable CRLs beside each other do not release: {order:?}");
+            };
+            let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
+            assert_eq!(crls[named].bytes, smallest, "{order:?}");
+        }
     }
 
     /// A newer CRL clears an older listing in a CRL without nextUpdate only

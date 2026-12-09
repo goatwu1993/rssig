@@ -327,7 +327,9 @@
         "crl-049-an-over-cap-body-is-recorded-for-the-point-it-left",
         "crl-046-an-over-cap-body-reports-the-cap-it-hit",
         "crl-045-oversized-body-does-not-count-against-the-next",
-        "crl-045-over-allowance-body-does-not-count-against-the-next"
+        "crl-045-over-allowance-body-does-not-count-against-the-next",
+        "crl-059-tied-crls-report-the-one-without-next-update",
+        "crl-059-tied-crls-report-the-one-without-next-update-reversed"
       ]
     },
     {
@@ -10415,7 +10417,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-008-self-issued-rollover-with-both-crls-is-rejected"
+        "crl-008-self-issued-rollover-with-both-crls-is-rejected",
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
       ]
     },
     {
@@ -10484,7 +10488,9 @@
       },
       "cases": [
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
-        "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed"
+        "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed",
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
       ]
     },
     {
@@ -10501,7 +10507,9 @@
       },
       "cases": [
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
-        "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed"
+        "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed",
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
       ]
     },
     {
@@ -12049,7 +12057,9 @@
         "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
         "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
         "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
-        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count"
+        "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
+        "crl-059-tied-crls-report-the-one-without-next-update",
+        "crl-059-tied-crls-report-the-one-without-next-update-reversed"
       ]
     },
     {
