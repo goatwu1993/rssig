@@ -667,18 +667,18 @@ fn the_trees_of_one_search_share_the_step_cap() {
     let mut spent = 0;
     for _ in 0..2 {
         assert_eq!(
-            process_within(&heavy, &PolicyInputs::RSSIG, &mut spent),
+            process_within(&heavy, &PolicyInputs::RSSIG, &mut spent, &|_| true),
             Ok(())
         );
     }
     assert_eq!(spent, 2 * steps);
     assert_eq!(
-        process_within(&heavy, &PolicyInputs::RSSIG, &mut spent),
+        process_within(&heavy, &PolicyInputs::RSSIG, &mut spent, &|_| true),
         Err(PolicyFailure::TreeTooLarge)
     );
     assert!(spent > MAX_POLICY_VISITS);
     assert_eq!(
-        process_within(&small, &PolicyInputs::RSSIG, &mut spent),
+        process_within(&small, &PolicyInputs::RSSIG, &mut spent, &|_| true),
         Err(PolicyFailure::TreeTooLarge)
     );
     // A path whose top certificate asserts no policy takes no step, and so
@@ -687,7 +687,7 @@ fn the_trees_of_one_search_share_the_step_cap() {
     let none: Vec<_> = none.iter().map(Cert::view).collect();
     let before = spent;
     assert_eq!(
-        process_within(&none, &PolicyInputs::RSSIG, &mut spent),
+        process_within(&none, &PolicyInputs::RSSIG, &mut spent, &|_| true),
         Ok(())
     );
     assert_eq!(spent, before);
@@ -695,21 +695,49 @@ fn the_trees_of_one_search_share_the_step_cap() {
     let (_, _, small_steps) = process_counted(&small, &PolicyInputs::RSSIG);
     let mut spent = MAX_POLICY_VISITS - small_steps;
     assert_eq!(
-        process_within(&small, &PolicyInputs::RSSIG, &mut spent),
+        process_within(&small, &PolicyInputs::RSSIG, &mut spent, &|_| true),
         Ok(())
     );
     assert_eq!(spent, MAX_POLICY_VISITS);
     // The count is spent: the next tree that takes a step fails, though no
     // tree ran out.
     assert_eq!(
-        process_within(&small, &PolicyInputs::RSSIG, &mut spent),
+        process_within(&small, &PolicyInputs::RSSIG, &mut spent, &|_| true),
         Err(PolicyFailure::TreeTooLarge)
     );
     let mut spent = MAX_POLICY_VISITS - small_steps + 1;
     assert_eq!(
-        process_within(&small, &PolicyInputs::RSSIG, &mut spent),
+        process_within(&small, &PolicyInputs::RSSIG, &mut spent, &|_| true),
         Err(PolicyFailure::TreeTooLarge)
     );
+}
+
+/// LIMIT-001: the budget is charged only for steps the search's own cap
+/// admits: over a search's trees the meter sees at most `MAX_POLICY_VISITS`,
+/// the batch that would pass it and every tree after the cap is spent are
+/// not charged.
+#[test]
+fn the_meter_is_charged_only_for_steps_the_cap_admits() {
+    use core::cell::Cell;
+    let wide: Vec<String> = (0..200).map(|i| alloc::format!("1.2.7.{i}")).collect();
+    let wide: Vec<&str> = wide.iter().map(String::as_str).collect();
+    let heavy = [Cert::asserting(&wide), Cert::asserting(&wide)];
+    let heavy: Vec<_> = heavy.iter().map(Cert::view).collect();
+    let charged = Cell::new(0usize);
+    let meter = |steps: usize| {
+        charged.set(charged.get() + steps);
+        true
+    };
+    let mut spent = 0;
+    for _ in 0..3 {
+        let _ = process_within(&heavy, &PolicyInputs::RSSIG, &mut spent, &meter);
+    }
+    assert!(spent > MAX_POLICY_VISITS);
+    assert!(charged.get() <= MAX_POLICY_VISITS);
+    // With the count spent, a tree is charged nothing.
+    let before = charged.get();
+    let _ = process_within(&heavy, &PolicyInputs::RSSIG, &mut spent, &meter);
+    assert_eq!(charged.get(), before);
 }
 
 /// Pruning (6.1.3 (d)(3)): a node left without children goes, up to the

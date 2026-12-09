@@ -140,7 +140,6 @@ macro_rules! planted {
         impl PathBuilder for $name {
             type Signer<'a> = <Webpki as PathBuilder>::Signer<'a>;
             type Anchors<'a> = <Webpki as PathBuilder>::Anchors<'a>;
-            const SEARCH_WORK: usize = Webpki::SEARCH_WORK;
             fn signer<'a>(der: &'a CertificateDer<'a>) -> anyhow::Result<Self::Signer<'a>> {
                 Webpki::signer(der)
             }
@@ -385,7 +384,6 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
     impl PathBuilder for Strict {
         type Signer<'a> = ();
         type Anchors<'a> = ();
-        const SEARCH_WORK: usize = 0;
         fn signer<'a>(_: &'a CertificateDer<'a>) -> anyhow::Result<()> {
             anyhow::bail!("refused")
         }
@@ -454,7 +452,7 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
 }
 
 /// Every counter of a budget, by field.
-const COUNTERS: [for<'b> fn(&'b Budget<'b>) -> &'b Counter; 12] = [
+const COUNTERS: [for<'b> fn(&'b Budget<'b>) -> &'b Counter; 15] = [
     |b| &b.cms_objects,
     |b| &b.certificate_entries,
     |b| &b.cms_bytes,
@@ -465,7 +463,10 @@ const COUNTERS: [for<'b> fn(&'b Budget<'b>) -> &'b Counter; 12] = [
     |b| &b.decoded_bytes,
     |b| &b.hash_bytes,
     |b| &b.containers,
+    |b| &b.path_searches,
     |b| &b.path_work,
+    |b| &b.name_constraint_comparisons,
+    |b| &b.policy_steps,
     |b| &b.crypto,
 ];
 

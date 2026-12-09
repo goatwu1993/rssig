@@ -233,7 +233,7 @@ fn verify_trust(
         .tbs_certificate
         .get::<ExtendedKeyUsage>()
         .map_err(crate::compat_error)?;
-    // LIMIT-T007: each usage reserves a whole path search, so a failure no
+    // LIMIT-T007: each usage is a whole path search, so a failure no
     // other usage can change ends the search. Every usage after it would fail
     // the same way, naming only another `required_eku`, so the failure
     // `choose_usage_failure` ranks from the usages tried (the first, with
@@ -810,12 +810,12 @@ mod tests {
         ))
         .unwrap()
     }
-    /// Leave exactly one path search reservation in a fresh budget.
+    /// Leave exactly one path search in a fresh budget.
     fn one_search_left() -> Budget<'static> {
         let budget = Budget::default();
         budget
-            .path_work
-            .charge(budget.path_work.limit() - crate::trust::SEARCH_WORK)
+            .path_searches
+            .charge(budget.path_searches.limit() - 1)
             .unwrap();
         budget
     }
@@ -825,7 +825,7 @@ mod tests {
     }
     /// LIMIT-T007: in `good-rdp-multiple-ekus.rdp` only the signer carries an
     /// extKeyUsage, so codeSigning and serverAuth build the same paths and
-    /// the first usage's failure is final: one search is reserved, not one
+    /// the first usage's failure is final: one search is made, not one
     /// per usage, and the result is the one a second search would rank.
     #[test]
     fn rdp_stops_after_a_path_failure_no_other_eku_can_change() {
@@ -843,8 +843,8 @@ mod tests {
         let error = json(verify_budget(&bytes, &options, &budget).unwrap_err());
         assert_eq!(error["code"], "untrusted_root");
         assert_eq!(error["details"]["required_eku"], "1.3.6.1.5.5.7.3.3");
-        assert_eq!(budget.path_work.used(), crate::trust::SEARCH_WORK);
-        // One reservation is enough, and the result is the same.
+        assert_eq!(budget.path_searches.used(), 1);
+        // One search is enough, and the result is the same.
         let limited = json(verify_budget(&bytes, &options, &one_search_left()).unwrap_err());
         assert_eq!(limited, error);
     }
@@ -1088,7 +1088,7 @@ mod tests {
             let budget = Budget::default();
             let error = json(run(&budget));
             assert_eq!(error["code"], code);
-            assert_eq!(budget.path_work.used(), crate::trust::SEARCH_WORK);
+            assert_eq!(budget.path_searches.used(), 1);
             assert_eq!(json(run(&one_search_left())), error);
         }
     }
@@ -1111,7 +1111,7 @@ mod tests {
         let report = verify_budget(&bytes, &options, &budget).unwrap();
         let trust = report.signatures[0].trust.as_ref().unwrap();
         assert_eq!(trust.required_eku.oid, "1.3.6.1.5.5.7.3.1");
-        assert_eq!(budget.path_work.used(), 2 * crate::trust::SEARCH_WORK);
+        assert_eq!(budget.path_searches.used(), 2);
 
         // The first accepted EKU fails on its path; the second must
         // propagate budget exhaustion.
@@ -1124,8 +1124,7 @@ mod tests {
         assert_eq!(
             json["details"],
             serde_json::json!({
-                "resource": "path_work", "limit": 64 * crate::trust::SEARCH_WORK,
-                "used": 64 * crate::trust::SEARCH_WORK, "requested": crate::trust::SEARCH_WORK,
+                "resource": "path_searches", "limit": 64, "used": 64, "requested": 1,
             })
         );
     }

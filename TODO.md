@@ -105,14 +105,6 @@ that.
   LIMIT-T004 a library store over it is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
-- [ ] **LIMIT-T015** refactor: Charge rssig's path builder's work limits to the verification budget.
-  The builder's search limits (100 signature checks, 200,000 issuers tried,
-  250,000 name-constraint subtrees; the `LIMIT-` candidate rule
-  `path-search`) and the policy tree's (1,000 nodes per path and 100,000
-  steps per search, PATH-029, `engine/src/trust/policy.rs`) are its own constants, and each search reserves its whole
-  `SEARCH_WORK` up front. Charge them to LIMIT-T002's `Budget` instead, and
-  pin when a search stops: that can move a result, so it waits for its own
-  PR with a verdict report. From PATH-T029.
 
 ### PATH
 
@@ -817,7 +809,7 @@ that.
 - [ ] **LIMIT-T005** refactor: Number the `LIMIT-` index. Fill [docs/limit.md](docs/limit.md);
   number the `limit-*` cases.
 - [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case. LIMIT-T007
-  reserves one path search for an RDP usage failure no other usage can change;
+  makes one path search for an RDP usage failure no other usage can change;
   only engine unit tests pin it. A case needs a file that reaches it with one
   search left, such as an RDP signature whose 64th signer fails that way. From LIMIT-T007.
 - [ ] **LIMIT-T012** fix: Charge reading configured roots' KeyUsage to the verification budget.

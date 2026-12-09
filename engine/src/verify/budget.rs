@@ -83,6 +83,10 @@ impl Counter {
         .detail("used", used)
         .detail("requested", requested)
     }
+    /// Whether this counter has refused a charge.
+    pub(crate) fn refused(&self) -> bool {
+        self.failure_state.load(Ordering::Acquire) != 0
+    }
     pub(crate) fn check(&self) -> Result<()> {
         loop {
             match self.failure_state.load(Ordering::Acquire) {
@@ -115,7 +119,17 @@ pub(crate) struct Budget<'a> {
     pub(crate) decoded_bytes: Counter,
     pub(crate) hash_bytes: Counter,
     pub(crate) containers: Counter,
+    /// Path searches begun (LIMIT-T015): one per `TrustStore::verify`.
+    pub(crate) path_searches: Counter,
+    /// Issuers the path builder tried, one per path-build call, charged as
+    /// each is made (LIMIT-T015).
     pub(crate) path_work: Counter,
+    /// Name-constraint subtrees the path builder read, charged as each is
+    /// read (LIMIT-T015).
+    pub(crate) name_constraint_comparisons: Counter,
+    /// Steps the certificate policy trees took, charged as each is taken
+    /// (LIMIT-T015, PATH-029).
+    pub(crate) policy_steps: Counter,
     pub(crate) crypto: Counter,
 }
 impl Default for Budget<'_> {
@@ -132,7 +146,13 @@ impl Default for Budget<'_> {
             decoded_bytes: Counter::new("decoded_bytes", 512 * 1024 * 1024),
             hash_bytes: Counter::new("hash_bytes", 1024 * 1024 * 1024),
             containers: Counter::new("containers", 64),
-            path_work: Counter::new("path_work", 64 * crate::trust::SEARCH_WORK),
+            path_searches: Counter::new("path_searches", crate::trust::MAX_SEARCHES),
+            path_work: Counter::new("path_work", crate::trust::MAX_PATH_WORK),
+            name_constraint_comparisons: Counter::new(
+                "name_constraint_comparisons",
+                crate::trust::MAX_NAME_CONSTRAINT_COMPARISONS,
+            ),
+            policy_steps: Counter::new("policy_steps", crate::trust::MAX_POLICY_STEPS),
             crypto: Counter::new("crypto_operations", 1024),
         }
     }
@@ -141,7 +161,7 @@ impl<'a> Budget<'a> {
     /// Every counter, for the path differential's checks of the whole
     /// budget. Destructured, so a counter added later is not missed.
     #[cfg(feature = "path-differential")]
-    fn counters(&self) -> [&Counter; 12] {
+    fn counters(&self) -> [&Counter; 15] {
         let Self {
             log: _,
             cms_objects,
@@ -154,7 +174,10 @@ impl<'a> Budget<'a> {
             decoded_bytes,
             hash_bytes,
             containers,
+            path_searches,
             path_work,
+            name_constraint_comparisons,
+            policy_steps,
             crypto,
         } = self;
         [
@@ -168,7 +191,10 @@ impl<'a> Budget<'a> {
             decoded_bytes,
             hash_bytes,
             containers,
+            path_searches,
             path_work,
+            name_constraint_comparisons,
+            policy_steps,
             crypto,
         ]
     }
@@ -199,7 +225,10 @@ impl<'a> Budget<'a> {
             decoded_bytes: unlimited("decoded_bytes"),
             hash_bytes: unlimited("hash_bytes"),
             containers: unlimited("containers"),
+            path_searches: unlimited("path_searches"),
             path_work: unlimited("path_work"),
+            name_constraint_comparisons: unlimited("name_constraint_comparisons"),
+            policy_steps: unlimited("policy_steps"),
             crypto: unlimited("crypto_operations"),
         }
     }
@@ -208,6 +237,23 @@ impl<'a> Budget<'a> {
             log: crate::log::Sink(logger),
             ..Self::default()
         }
+    }
+    /// Which of the counters the path search charges as it works have
+    /// refused a charge so far (LIMIT-T015): a search ends when one it did
+    /// not begin with has.
+    pub(crate) fn path_refusals(&self) -> [bool; 3] {
+        [
+            self.path_work.refused(),
+            self.name_constraint_comparisons.refused(),
+            self.policy_steps.refused(),
+        ]
+    }
+    /// The first refusal of a counter the path search charges as it works,
+    /// as the typed error the verification reports (LIMIT-T015).
+    pub(crate) fn check_path(&self) -> Result<()> {
+        self.path_work.check()?;
+        self.name_constraint_comparisons.check()?;
+        self.policy_steps.check()
     }
     pub(crate) fn depth(&self, depth: usize) -> Result<()> {
         if depth > 8 {
@@ -428,13 +474,13 @@ mod tests {
     }
 
     #[test]
-    fn path_search_reservation_is_shared() {
+    fn path_searches_are_shared() {
         let mut store = crate::TrustStore::default();
         store
             .add_roots(include_bytes!("../../../tests/fixtures/root.der"))
             .unwrap();
         let budget = Budget {
-            path_work: Counter::new("path_work", crate::trust::SEARCH_WORK),
+            path_searches: Counter::new("path_searches", 1),
             ..Budget::default()
         };
         let options = VerifyOptions::trusted_with_revocation(
@@ -446,7 +492,49 @@ mod tests {
         verify_inner_budget(bytes, &options, Format::Pe, &budget).unwrap();
         let error = verify_inner_budget(bytes, &options, Format::Pe, &budget).unwrap_err();
         let error = error.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(error.details["resource"], "path_searches");
+    }
+
+    /// LIMIT-T015: the path builder charges `path_work` for the issuers it
+    /// tries as it tries them, and a refusal ends the verification with the
+    /// counter's typed error, though the search itself would have found a
+    /// path.
+    #[test]
+    fn path_work_refusal_keeps_typed_error() {
+        let mut store = crate::TrustStore::default();
+        store
+            .add_roots(include_bytes!("../../../tests/fixtures/root.der"))
+            .unwrap();
+        let options = VerifyOptions::trusted_with_revocation(
+            &store,
+            1800000000,
+            crate::verify::RevocationPolicy::Disabled,
+        );
+        let bytes = include_bytes!("../../../tests/fixtures/good-intermediate.exe");
+        let budget = Budget::default();
+        verify_inner_budget(bytes, &options, Format::Pe, &budget).unwrap();
+        let tried = budget.path_work.used();
+        assert_eq!(budget.path_searches.used(), 1);
+        assert!(tried > 0, "the fixture's path has an intermediate");
+        assert!(tried < 100, "an unreserved search charges what it did");
+        // Enough for every issuer the path tries: no refusal.
+        let enough = Budget {
+            path_work: Counter::new("path_work", tried),
+            ..Budget::default()
+        };
+        verify_inner_budget(bytes, &options, Format::Pe, &enough).unwrap();
+        // One short: the search stops, and the verification reports why.
+        let short = Budget {
+            path_work: Counter::new("path_work", tried - 1),
+            ..Budget::default()
+        };
+        let error = verify_inner_budget(bytes, &options, Format::Pe, &short).unwrap_err();
+        let error = error.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
         assert_eq!(error.details["resource"], "path_work");
+        assert_eq!(error.details["limit"], tried - 1);
+        assert_eq!(error.details["used"], tried - 1);
+        assert_eq!(error.details["requested"], 1);
     }
 
     #[test]

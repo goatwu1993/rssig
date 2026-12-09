@@ -116,17 +116,20 @@ Every rule has a good and a bad unit test in
 ### Limits
 
 Named constants in `engine/src/trust/rssig_path/mod.rs`, with the values
-the builder was matched against. The three that end a search are the
-`LIMIT-` candidate rule `path-search` ([limit decisions](limit.md)); the depth
-is PATH-024. They are the builder's own, not the caller's: charging them to
-the verification budget (LIMIT-T002's `Budget`) changes when a search stops,
-which can move a result, so it is its own task (LIMIT-T015), beside
-LIMIT-T013, which pins what one search offers rssig's check.
+the builder was matched against. The three that end a search are
+[LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work);
+the depth is PATH-024. They are each one search's own ceiling, kept because
+the path differential's second search stops at them too. Every unit of work
+under them is also charged to the verification's `Budget` as it is done
+(`path_work` for issuers tried, `name_constraint_comparisons` for subtrees
+read, `policy_steps` for PATH-029's steps; signature checks go to
+`crypto_operations`), and a refusal ends the search (LIMIT-001,
+LIMIT-T015). What one search offers rssig's check is LIMIT-T013.
 
 | Limit | Value | Effect | Matched against webpki 0.103.16 |
 | --- | --- | --- | --- |
 | `MAX_SIGNATURE_CHECKS` | 100 | ends the search | `verify_cert.rs`, `Budget::default` (`signatures`) |
-| `MAX_PATH_BUILD_CALLS` | 200,000 | ends the search; also `SEARCH_WORK` | `verify_cert.rs`, `Budget::default` (`build_chain_calls`) |
+| `MAX_PATH_BUILD_CALLS` | 200,000 | ends the search | `verify_cert.rs`, `Budget::default` (`build_chain_calls`) |
 | `MAX_NAME_CONSTRAINT_COMPARISONS` | 250,000 | ends the search | `verify_cert.rs`, `Budget::default` (`name_constraint_comparisons`) |
 | `MAX_INTERMEDIATES` | 6 | rejects the candidate (rank 61), PATH-024 | `verify_cert.rs`, `MAX_SUB_CA_COUNT` |
 

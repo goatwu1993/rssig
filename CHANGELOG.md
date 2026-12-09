@@ -47,6 +47,14 @@ tracking"); a release renames that section to its version.
   `CommandReport::failure` takes a `CommandName`. The AppX parser's
   `parse::AppxDigestInput.tag` and `parse::BundlePackage.package_type` are the
   new plain enums `parse::AppxDigestTag` and `parse::BundlePackageType`.
+- A verification's path searches are charged to its budget as they work
+  instead of reserving a whole search each (LIMIT-T015, LIMIT-001):
+  `details.resource` of a `resource_limit_exceeded` is now `path_searches`
+  (64 searches per verification) where it was `path_work` for the 65th
+  search. `path_work` now counts issuers tried, and `name_constraint_comparisons`
+  and `policy_steps` are new counters; with the engine's fixed budget they
+  cannot be exhausted (each allowance is 64 searches' worth of a per-search
+  limit), so no file the limits did not already reject changes its result.
 - Error messages of the certificate path and CRL checks are written in words,
   not as Rust `Debug` text (LIB-T021). Codes and stages do not change.
   `certificate chain validation failed: UnsupportedSignatureAlgorithmContext(...)`

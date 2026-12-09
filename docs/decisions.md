@@ -16,7 +16,7 @@ section; a skeleton index has only the latter.
 | `CMS-` | [cms.md](cms.md) | CMS SignedData structure, signer identification and signature, nested signatures |
 | `ALG-` | [alg.md](alg.md) (skeleton) | Algorithm acceptance, SHA-1 opt-in |
 | `TRUST-` | [trust.md](trust.md) (skeleton) | Loading roots and CRLs |
-| `LIMIT-` | [limit.md](limit.md) (skeleton) | Verification budgets, nesting depth, host input limits |
+| `LIMIT-` | [limit.md](limit.md) | Verification budgets, nesting depth, host input limits |
 | `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; how a result reports the critical-TSA-EKU policy |
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
 | `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |

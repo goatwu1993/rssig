@@ -116,8 +116,7 @@ interoperability evidence.
   certificates. The first acceptable path is reported; no universal shortest,
   newest, or strongest path preference is promised. The order-pair tests have
   one acceptable chain. The builder prevents repeating a subject/SPKI pair
-  within a path and bounds search work (PATH-024, and the `LIMIT-` candidate
-  rule `path-search`); rssig's aggregate budgets additionally bound
+  within a path and bounds search work (PATH-024, and LIMIT-001); rssig's aggregate budgets additionally bound
   path attempts and cryptographic operations. See
   [verification budgets](verification-budgets.md).
 - Revocation remains required across the selected non-anchor chain, with local

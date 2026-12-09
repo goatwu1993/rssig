@@ -197,10 +197,11 @@ certificate also means the member and the bundle name the same Publisher.
     earlier one fails would accept what osslsigncode and jsign never verify
     and relic rejects; requiring each rejects more and agrees with relic.
   - The path builder's own per-search limits (`MaximumPathBuildCallsExceeded`
-    and the like, the `LIMIT-` candidate rule `path-search`) end one
+    and the like, LIMIT-001) end one
     signature's path search and are its
-    `certificate_chain_invalid`, set aside like any path failure; they are
-    not rssig's shared verification budget, which POLICY-001 makes fatal.
+    `certificate_chain_invalid`, set aside like any path failure; a refusal
+    by rssig's shared verification budget, which the search also charges
+    (LIMIT-001), is not, and POLICY-001 makes it fatal.
     The parser's inspection limit (`InspectionLimit`) is raised only by the
     `parse` command's CMS inspector, which verification never calls.
   - Some signature-specific defects carry a container code and so fail the
