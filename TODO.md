@@ -62,16 +62,16 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T107` | CRL-T106 fix: Judge a CRL that repeats authorityKeyIdentifier without reading the first one first |
+| `CRL` | `CRL-T109` | CRL-T108 docs: Say, and guard, why equally ranked `unknown_status` failures need no content order |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
 | `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T008` | ALG-T007 fix: Report an unsupported_algorithm OID's dotted form only when it re-encodes to the bytes given |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
-| `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
+| `LIMIT` | `LIMIT-T017` | LIMIT-T016 test: Pin the `path_searches` refusal of a verification's 65th path search |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
-| `CLI` | `CLI-T016` | CLI-T015 fix: Say on stderr why the binary exits 2 after an output write failure |
+| `CLI` | `CLI-T018` | CLI-T017 test: Pin that a Unix-socket input is `read_failed` with `io_kind` `other` |
 | `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
@@ -80,13 +80,13 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
-| `APPX` | `APPX-T010` | APPX-T009 fix: Decode a name attribute as text only when it holds its string type's characters |
+| `APPX` | `APPX-T011` | APPX-T010 fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision) |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T042` | TEST-T041 test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading |
-| `LIB` | `LIB-T028` | LIB-T027 refactor: Type the AppX architectures and the RDP signscope as enums |
+| `TEST` | `TEST-T044` | TEST-T043 test: Fail the file-permission test in CI instead of skipping it |
+| `LIB` | `LIB-T029` | LIB-T028 fix: Keep `VerificationError::detail` from writing `null` |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
+| `BUILD` | `BUILD-T022` | BUILD-T021 build: Make `make lint-release` refuse to run when the environment turns debug assertions on |
 
 ## P0 — Verification correctness and bounded work
 
@@ -105,6 +105,8 @@ that.
   LIMIT-T004 a library store over it is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
+- [ ] **LIMIT-T016** test: Pin the `path_searches` refusal of a verification's 65th path search.
+  LIMIT-T015 (PR #209) made the 65th search fail `resource_limit_exceeded` with `details.resource` `path_searches` (in the CHANGELOG) but added no case, saying no CLI input reaches a budget refusal; the other counters are guarded by `the_allowances_are_the_searches_worth_of_each_own_limit`, this one by neither a case nor a test that fails when a CLI input can reach it. Add one of the two (found in the audit of task reports, 2026-12-09).
 
 ### PATH
 
@@ -528,6 +530,8 @@ that.
 
 - [ ] **LIB-T017** refactor: Retire the report members kept only for historical reports.
   The `LIB-T017` rows of [inconsistencies](docs/compatibility.md#inconsistencies-found), with `docs/problems.md`. From DOC-T006.
+- [ ] **LIB-T028** fix: Keep `VerificationError::detail` from writing `null`.
+  `detail` takes `impl Into<serde_json::Value>` (LIB-T023), which accepts an `Option` and writes `null` for `None`; the spec runner's guard (TEST-T039) sees only details a case reaches. Refuse `Option` by type, or add a source scan that fails on one, so a detail no case reaches cannot write `null` (found in the audit of task reports, 2026-12-09; LIB-T013 and TEST-T039 noted the gap).
 
 ## P1 — Tests, portable specification, and engineering checks
 
@@ -639,6 +643,10 @@ that.
   narrowed `crl-unprocessable` to the rejections of the capability each 4.14
   row lacks; this task is about a rejection that names no capability.
   From the review of PR #166. Detail in [test-t036.md](docs/tasks/test-t036.md).
+- [ ] **TEST-T042** test: Check the PKITS corpus against NIST's own downloads.
+  PATH-T038 (PR #166) could not reach csrc.nist.gov, so `pkits/corpus.sha256` and the PKITS document were not checked against NIST's PKITS_data.zip; do it from an environment that can reach it and record the result in docs/pkits.md (found in the audit of task reports, 2026-12-09).
+- [ ] **TEST-T043** test: Fail the file-permission test in CI instead of skipping it.
+  `an_input_that_cannot_be_opened_for_lack_of_permission_is_read_failed` (tests/cli/input_files.rs) prints "skipped" and passes when the process can open a mode-000 file, resting on the comment that CI's runners are not root; a passing log cannot show it ran. Fail when it would skip under CI (found in the audit of task reports, 2026-12-09; from CLI-T003, PR #186).
 
 ### BUILD
 
@@ -688,6 +696,12 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
+- [ ] **BUILD-T019** build: Run `make pkits` in CI (owner decision: CI change).
+  The PKITS harness runs only by hand (docs/pkits.md says "not in CI"); x509-limbo has its own workflow. A job would download the corpus, check `pkits/corpus.sha256` and fail on any problem (found in the audit of task reports, 2026-12-09; from PATH-T038, PR #166).
+- [ ] **BUILD-T020** build: Make `make package-check` independent of a stale extracted package in the Cargo registry.
+  Three sessions (LIMIT-T014, CAB-T005, CMS-T006) saw it fail on an old extracted `rssig-engine-0.2.0` under `~/.cargo/registry/src` until it was removed; use a private `CARGO_HOME` or clear the extraction first (found in the audit of task reports, 2026-12-09).
+- [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
+  `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 
 ### CRL
 
@@ -708,6 +722,8 @@ that.
   `decided_without_next_update`, which belongs in its own Observed entry (CRL-059, CRL-T101, now holds which CRL the member names on a tie). A
   reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
 - [ ] **CRL-T103** test: Add spec fixtures where the CRL CRL-058 and CRL-059 prefer is the larger encoding. The cases `crl-058-...` and `crl-059-...` pass for a bytes-only order too (`path-rollover.crl` is smaller than `path-rollover-akid.crl`, `crl-root-no-next-update.crl` than `good.crl`); only engine unit tests guard the key and nextUpdate preferences (found in the review of PR #208).
+- [ ] **CRL-T107** test: Pin CRL-059's naming of the smallest of equally ranked unusable CRLs for each rank. Only `crl_expired` and the mixed `invalid_crl` tie have cases (`crl-059-expired-crls-name-the-smallest`, `crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason`, each with a `-reversed` twin); the other ranks share the code path without a case (found while doing CRL-T102, PR #214).
+- [ ] **CRL-T108** docs: Say, and guard, why equally ranked `unknown_status` failures need no content order. `unknown_status` keeps the first of equally ranked failures across certificates or paths; CRL-T102 judged that order to come from the certificate and path, not from `--crl`, but named no test that fails when it does. Add one (the same failures with the `--crl` arguments reversed) or order them by content as CRL-059 does (found while doing CRL-T102, PR #214).
 - [ ] **CRL-T104** fix: Decide what the reader does with a repeated field of an issuingDistributionPoint.
   The reader admits a repeated onlyContainsUserCerts or onlyContainsCACerts
   inside the extension's SEQUENCE, as webpki does (`rssig_crl.rs`,
@@ -868,6 +884,8 @@ that.
   Its bare `#[serde(default)]` only reads reports written before the field, the
   compatibility shim the release-status rule in AGENTS.md rules out, as
   TIME-T009 removed for `lifetime_signing`; `engine/src/appx.rs` tests reading one.
+- [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).
+  Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 
 ### DOC
 
@@ -937,6 +955,10 @@ that.
   (CRL-T060) is crate-private behind `retrieval`; an assignment to `message`
   compiles and only a spec case that reaches it shows the stale `detail`.
   Found in PR #132's review.
+- [ ] **CLI-T016** test: Apply the no-panic lints to `src/crl.rs` and `src/roots.rs`.
+  CLI-T003 (PR #186) linted the CLI's own modules and LIB-T023 parts of the engine; the application's CRL source and root loader have neither the lints nor a recorded reason. Apply them, or record each place they cannot hold (found in the audit of task reports, 2026-12-09).
+- [ ] **CLI-T017** test: Pin that a Unix-socket input is `read_failed` with `io_kind` `other`.
+  docs give EOPNOTSUPP for a socket on macOS (LIB-T020, PR #182) but no test opens one on either OS; only the errno-to-name mapping is unit-tested (found in the audit of task reports, 2026-12-09).
 
 ### DOC
 
