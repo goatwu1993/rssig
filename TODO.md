@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T010` | APPX-T009 fix: Decode a name attribute as text only when it holds its string type's characters |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T039` | TEST-T038 test: Tie the PKITS harness's capability agreement to each row's capability and count its own readings apart |
+| `TEST` | `TEST-T040` | TEST-T039 test: Fail the specification runner on a JSON `null` anywhere in a case's output |
 | `LIB` | `LIB-T025` | LIB-T024 fix: Carry `file_hex` in the CLI's result domain types |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T019` | BUILD-T018 build: Lint the engine's test-only features without debug assertions |
@@ -642,6 +642,12 @@ that.
   also lifts the signer's extended-key-usage requirement (PATH-007) when the
   trust step is asked for anyExtendedKeyUsage
   (`harness::verify_chain_without_signer_usage`).
+- [ ] **TEST-T039** test: Fail the specification runner on a JSON `null` anywhere in a case's output.
+  LIB-T012, LIB-T013 and LIB-T022 leave every absent value out, but the
+  compatibility state table sees only the report's members, not values inside
+  an error's `details`, so a `null` there (as `fractional_seconds` was until
+  LIB-T013) goes unseen. Check every case's actual output, error details
+  included, with a test that fails on a planted `null`. After LIB-T022.
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
   rssig gives one rejection for a rule it evaluated and for a form it never
   evaluates, so an agreeing row (4.6.16) is weak evidence. TEST-T038 already
