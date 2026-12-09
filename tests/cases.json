@@ -48746,6 +48746,156 @@
       }
     },
     {
+      "id": "crl-059-expired-crls-name-the-smallest",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/expired.crl",
+        "--crl",
+        "fixtures/crl-root-expired-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_expired",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "d393ea1236ca507f909f316b8f7e5929d0c438ba30f1c010f48d0549b7556162"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-expired-crls-name-the-smallest-reversed",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-expired-revoked.crl",
+        "--crl",
+        "fixtures/expired.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_expired",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "d393ea1236ca507f909f316b8f7e5929d0c438ba30f1c010f48d0549b7556162"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-repeated-extension.crl",
+        "--crl",
+        "fixtures/crl-root-malformed-aki.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "malformed_authority_key_identifier",
+                  "crl": {
+                    "sha256": "f71b5eb912e7ef3ece9192f4d939205332b5696e911a4bd84f95291acba7c6e4"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason-reversed",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-malformed-aki.crl",
+        "--crl",
+        "fixtures/crl-root-repeated-extension.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "malformed_authority_key_identifier",
+                  "crl": {
+                    "sha256": "f71b5eb912e7ef3ece9192f4d939205332b5696e911a4bd84f95291acba7c6e4"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-expired-crl-still-rejected-beside-good-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",
