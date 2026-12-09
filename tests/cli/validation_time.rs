@@ -184,7 +184,7 @@ fn time_lifetime_signing_requires_validity_at_signing_time() {
 #[test]
 fn time_timestamp_before_signer_not_before_is_rejected() {
     let output = run("timestamp-before-not-before", T, true);
-    not_yet_valid(&output, Some("CertNotValidYet"));
+    not_yet_valid(&output, Some("a certificate in the path is not yet valid"));
     let details = details(&output);
     assert_eq!(details["validation_time"], T - 5000);
     assert_eq!(details["not_before"], T - 4000);
@@ -476,7 +476,7 @@ fn time_tsa_fraction_after_not_after_selects_the_issuer_still_valid() {
 #[test]
 fn time_intermediate_one_second_after_not_after_is_expired() {
     let output = run("intermediate-expired", T, false);
-    expired(&output, Some("CertExpired"));
+    expired(&output, Some("a certificate in the path has expired"));
     assert_eq!(details(&output)["validation_time"], T - 1999);
     assert_eq!(details(&output)["not_after"], T - 2000);
 }

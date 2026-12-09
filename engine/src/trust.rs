@@ -2307,13 +2307,17 @@ fn evaluate_crls(
         // replace.
         if let Some(rejection) = crl.rejection() {
             fail(REPLACEABLE, &|| {
-                let (message, reason) = match &rejection {
-                    Rejection::Reader(defect) => (defect.message(), defect.reason()),
+                let (message, reason, extra) = match &rejection {
+                    Rejection::Reader(defect) => {
+                        (defect.message(), defect.reason(), defect.details())
+                    }
                     // Reported as the reader reports a malformed CRL, each
                     // cause with its own message (CRL-057).
-                    Rejection::NotJudged(cause) => {
-                        (String::from(cause.message()), "unsupported_or_malformed")
-                    }
+                    Rejection::NotJudged(cause) => (
+                        String::from(cause.message()),
+                        "unsupported_or_malformed",
+                        Vec::new(),
+                    ),
                     Rejection::CriticalCrlNumber => (
                         String::from(
                             "CRL marks its cRLNumber extension (2.5.29.20) critical, which \
@@ -2322,11 +2326,15 @@ fn evaluate_crls(
                         // Reported as the reader reports an unknown
                         // critical extension, through the same mapping.
                         CrlDefect::UnknownCriticalExtension.reason(),
+                        Vec::new(),
                     ),
                 };
+                let error = revocation_error(&sha256, ErrorCode::InvalidCrl, message)
+                    .detail("reason", reason);
                 with_crl(
-                    revocation_error(&sha256, ErrorCode::InvalidCrl, message)
-                        .detail("reason", reason),
+                    extra
+                        .into_iter()
+                        .fold(error, |error, (key, value)| error.detail(key, value)),
                 )
             });
             continue;

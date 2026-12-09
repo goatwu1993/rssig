@@ -9,7 +9,7 @@
     feature = "crl-differential",
     all(feature = "revocation-crosscheck", debug_assertions)
 ))]
-use super::crl_reading::{CrlDefect, CrlReading};
+use super::crl_reading::{CrlDefect, CrlReading, Malformation};
 
 /// webpki's own verdict on `der`, every entry included: webpki otherwise
 /// reads entries lazily, so an unsupported entry could go unnoticed.
@@ -37,6 +37,17 @@ fn parse(der: &[u8]) -> Result<webpki::OwnedCertRevocationList, webpki::Error> {
     webpki::BorrowedCertRevocationList::from_der(der).and_then(|crl| crl.to_owned())
 }
 
+/// An error of webpki's parse that no rssig defect stands for: the CRL
+/// differential panics with its name, as it does on any other difference.
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+fn unmapped(error: impl core::fmt::Debug) -> ! {
+    panic!("webpki reported {error:?} of a CRL, which no rssig CRL defect stands for")
+}
+
 /// rssig's name for a CRL that webpki cannot use, as production named it
 /// before CRL-T093.
 #[cfg(any(
@@ -56,7 +67,33 @@ fn defect(error: &webpki::Error) -> CrlDefect {
         W::UnsupportedRevocationReasonsPartitioning => CrlDefect::RevocationReasonsPartitioning,
         W::UnsupportedRevocationReason => CrlDefect::RevocationReason,
         W::InvalidCrlNumber => CrlDefect::InvalidCrlNumber,
-        other => CrlDefect::UnsupportedOrMalformed(alloc::format!("{other:?}")),
+        W::BadDer => CrlDefect::UnsupportedOrMalformed(Malformation::BadDer),
+        W::BadDerTime => CrlDefect::UnsupportedOrMalformed(Malformation::BadDerTime),
+        W::ExtensionValueInvalid => {
+            CrlDefect::UnsupportedOrMalformed(Malformation::RepeatedExtension)
+        }
+        W::InvalidSerialNumber => {
+            CrlDefect::UnsupportedOrMalformed(Malformation::InvalidSerialNumber)
+        }
+        W::SignatureAlgorithmMismatch => {
+            CrlDefect::UnsupportedOrMalformed(Malformation::SignatureAlgorithmMismatch)
+        }
+        W::TrailingData(structure) => {
+            use webpki::DerTypeId as T;
+            CrlDefect::UnsupportedOrMalformed(Malformation::TrailingData(match structure {
+                T::BitString => "bit_string",
+                T::Bool => "bool",
+                T::Time => "time",
+                T::CertRevocationList => "crl",
+                T::CertRevocationListExtension => "crl_extension",
+                T::IssuingDistributionPoint => "issuing_distribution_point",
+                T::RevocationReason => "reason_code",
+                T::RevokedCertEntry => "revoked_certificate_entry",
+                T::RevokedCertificateExtension => "entry_extension",
+                other => unmapped(other),
+            }))
+        }
+        other => unmapped(other),
     }
 }
 

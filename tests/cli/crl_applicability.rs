@@ -470,7 +470,7 @@ fn crl_from_a_root_whose_key_usage_lacks_crl_sign_is_invalid_key_usage() {
         "invalid_key_usage",
         "Invalid key usage",
         Some("revocation"),
-        Some("IssuerNotCrlSigner"),
+        Some("a CRL's issuer does not have the cRLSign key usage"),
     );
     let details = &output.json["results"][0]["error"]["details"];
     assert_eq!(details["affected_certificate"], PATH_ISSUER);
@@ -489,7 +489,7 @@ fn crl_from_a_root_whose_key_usage_does_not_decode_is_invalid_key_usage() {
         "invalid_key_usage",
         "Invalid key usage",
         Some("revocation"),
-        Some("IssuerNotCrlSigner"),
+        Some("a CRL's issuer does not have the cRLSign key usage"),
     );
     let details = &output.json["results"][0]["error"]["details"];
     assert_eq!(details["affected_certificate"], PATH_ISSUER);
@@ -578,7 +578,7 @@ fn crl_from_an_anchor_is_not_used_when_any_root_for_it_forbids_crl_sign() {
             "invalid_key_usage",
             "Invalid key usage",
             Some("revocation"),
-            Some("IssuerNotCrlSigner"),
+            Some("a CRL's issuer does not have the cRLSign key usage"),
         );
         let details = &output.json["results"][0]["error"]["details"];
         assert_eq!(details["affected_certificate"], PATH_ISSUER, "{roots:?}");
@@ -637,7 +637,7 @@ fn crl_from_a_key_is_not_used_when_a_root_for_it_with_other_name_constraints_for
             "invalid_key_usage",
             "Invalid key usage",
             Some("revocation"),
-            Some("IssuerNotCrlSigner"),
+            Some("a CRL's issuer does not have the cRLSign key usage"),
         );
         let details = &output.json["results"][0]["error"]["details"];
         assert_eq!(details["affected_certificate"], PATH_ISSUER, "{roots:?}");

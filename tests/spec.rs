@@ -534,6 +534,147 @@ fn check_detail_is_message(actual: &Value, pointer: &str, failures: &mut Vec<Str
     }
 }
 
+/// The engine files whose error enums `Debug` once wrote into messages
+/// (LIB-T021): the path builder's failures and DER structures, the CRL
+/// reader's faults and defects, the trust-loading codes.
+const ERROR_ENUM_FILES: &[&str] = &[
+    "engine/src/trust/rssig_path/error.rs",
+    "engine/src/trust/rssig_crl.rs",
+    "engine/src/trust/crl_reading.rs",
+    "engine/src/trust/error.rs",
+];
+
+/// webpki error names that revocation reports wrote as text, which no enum of
+/// rssig's names (`RevocationFailure` wrote them as string literals).
+const WEBPKI_ONLY_NAMES: &[&str] = &["InvalidCrlSignatureForPublicKey", "IssuerNotCrlSigner"];
+
+/// Variant names that are also names a spec gives, so a message may carry them
+/// as prose (`SignedData`, the ASN.1 type). As a variant they are written
+/// `TrailingData(SignedData)`, which the tuple rule finds.
+const PROSE_NAMES: &[&str] = &["SignedData", "SubjectPublicKeyInfo", "GeneralName"];
+
+/// The variant names of every enum in [`ERROR_ENUM_FILES`], and
+/// [`WEBPKI_ONLY_NAMES`], but not [`PROSE_NAMES`], read from the
+/// source so a new variant is covered without a list to keep.
+fn error_variant_names() -> &'static BTreeSet<String> {
+    static NAMES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(read_error_variant_names)
+}
+
+fn read_error_variant_names() -> BTreeSet<String> {
+    struct Variants(BTreeSet<String>);
+    impl<'ast> syn::visit::Visit<'ast> for Variants {
+        fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+            self.0
+                .extend(item.variants.iter().map(|v| v.ident.to_string()));
+            syn::visit::visit_item_enum(self, item);
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Variants(BTreeSet::new());
+    for file in ERROR_ENUM_FILES {
+        let source = std::fs::read_to_string(root.join(file)).unwrap();
+        syn::visit::Visit::visit_file(&mut found, &syn::parse_file(&source).unwrap());
+    }
+    found
+        .0
+        .extend(WEBPKI_ONLY_NAMES.iter().map(|name| name.to_string()));
+    // Only a name of two words or more can be told from prose (`Revoked`).
+    found.0.retain(|name| {
+        !PROSE_NAMES.contains(&name.as_str())
+            && name
+                .chars()
+                .zip(name.chars().skip(1))
+                .any(|(a, b)| a.is_ascii_lowercase() && b.is_ascii_uppercase())
+    });
+    found.0
+}
+
+/// The first Rust `Debug` text in a message (LIB-T021): a tuple or struct
+/// value (`Name(`, `Name { field: `), or a unit variant of one of the error
+/// enums that wrote its name into messages (`UnknownIssuer`, from
+/// [`error_variant_names`]). A message is prose; its structured parts are
+/// `details`. A variant of one word (`Sha256`) reads as a capitalized word and
+/// is not found: the vocabulary cases pin those. Names a spec gives (`AppxSignature.p7x`,
+/// `GeneralizedTime`) are prose, which is why no capitalization alone counts.
+fn debug_text_in(message: &str, variants: &BTreeSet<String>) -> Option<String> {
+    let chars: Vec<char> = message.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_alphabetic() || (i > 0 && is_word_char(chars[i - 1])) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && is_word_char(chars[i]) {
+            i += 1;
+        }
+        let word: String = chars[start..i].iter().collect();
+        let tuple = chars.get(i) == Some(&'(');
+        if word.starts_with(|c: char| c.is_ascii_uppercase()) && tuple {
+            return Some(format!("{word}("));
+        }
+        if variants.contains(&word) {
+            return Some(word);
+        }
+    }
+    message.find(" { ").and_then(|at| {
+        let field: String = message[at + 3..]
+            .chars()
+            .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+            .collect();
+        (!field.is_empty() && message[at + 3 + field.len()..].starts_with(": "))
+            .then(|| message[at..].to_string())
+    })
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// No error object's `message`, `detail` or `causes` carries Rust `Debug`
+/// text (LIB-T021).
+fn check_no_debug_text(
+    actual: &Value,
+    variants: &BTreeSet<String>,
+    pointer: &str,
+    failures: &mut Vec<String>,
+) {
+    match actual {
+        Value::Object(object) => {
+            for (key, value) in object {
+                let at = format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1"));
+                match (key.as_str(), value) {
+                    ("message" | "detail", Value::String(text)) => {
+                        if let Some(found) = debug_text_in(text, variants) {
+                            failures.push(format!("{at}: Rust Debug text {found:?} in {text:?}"));
+                        }
+                    }
+                    ("causes", Value::Array(causes)) => {
+                        for (i, cause) in causes.iter().enumerate() {
+                            if let Some(found) =
+                                cause.as_str().and_then(|c| debug_text_in(c, variants))
+                            {
+                                failures.push(format!(
+                                    "{at}/{i}: Rust Debug text {found:?} in {cause}"
+                                ));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                check_no_debug_text(value, variants, &at, failures);
+            }
+        }
+        Value::Array(items) => {
+            for (i, value) in items.iter().enumerate() {
+                check_no_debug_text(value, variants, &format!("{pointer}/{i}"), failures);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// A failed command document, or one with a root `detail`, repeats the
 /// Problem Details members of its `error`, or of its first failed input's
 /// (docs/problems.md).
@@ -1089,6 +1230,7 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
         ));
     }
     check_detail_is_message(&output, "", &mut failures);
+    check_no_debug_text(&output, error_variant_names(), "", &mut failures);
     check_root_problem(&output, &mut failures);
     for (pointer, fragment) in &case.expect.contains {
         if !output
@@ -1521,6 +1663,77 @@ fn specification_comparison_requires_exact_scalars_and_arrays() {
         &mut failures,
     );
     assert!(failures.is_empty());
+}
+
+/// The guard against Rust `Debug` text in a message (LIB-T021) finds each
+/// shape `{:?}` writes, and none of the prose a message carries.
+#[test]
+fn debug_text_in_a_message_is_found_and_prose_is_not() {
+    let variants = error_variant_names();
+    // The enums are read from source: a moved file or a renamed enum would
+    // leave the guard blind, so the names it must know are asserted.
+    for name in [
+        "UnknownIssuer",
+        "CertExpired",
+        "RequiredEkuNotFoundContext",
+        "TrailingData",
+        "UnsupportedDeltaCrl",
+        "InvalidCrlSignatureForPublicKey",
+    ] {
+        assert!(
+            variants.contains(name),
+            "{name} is not read from the engine"
+        );
+    }
+    for planted in [
+        // A unit variant, as `UnknownIssuer` is written.
+        "certificate chain validation failed: UnknownIssuer",
+        // A tuple variant.
+        "unsupported or malformed CRL: TrailingData(RevokedCertEntry)",
+        "invalid signer certificate: TrailingData(CertificateExtensions)",
+        // A struct variant.
+        "certificate chain validation failed: CertExpired { time: UnixTime(1), not_after: 0 }",
+        "UnsupportedSignatureAlgorithmContext { signature_algorithm_id: [1, 2] }",
+        // `Option` and a library's tag type.
+        "value Some(\"x\")",
+        "tag Tag(0x0c: UTF8String)",
+    ] {
+        assert!(debug_text_in(planted, variants).is_some(), "{planted}");
+    }
+    for prose in [
+        "certificate chain validation failed: a certificate has expired",
+        "unsupported signature algorithm 1.2.840.113549.1.1.5",
+        "signer verified: subject \"CN=TestSigner, O=Org\", certificate SHA-256 ab12",
+        "package has no AppxSignature.p7x; unsupported CertificateChoices tag",
+        "malformed ASN.1 DER value for GeneralizedTime in a PowerShell script",
+        "UTF8String, SHA-256, RSA, PKCS7 and X.509 are not variants",
+        "unsupported_or_malformed CRL { a prose brace without a field }",
+    ] {
+        assert_eq!(debug_text_in(prose, variants), None, "{prose}");
+    }
+    // The check reads every message, detail and cause of an output, and
+    // names where.
+    let mut failures = Vec::new();
+    check_no_debug_text(
+        &serde_json::json!({"results": [{"error": {
+            "message": "certificate chain validation failed: UnknownIssuer",
+            "detail": "fine",
+            "causes": ["fine", "TrailingData(Time)"],
+            "details": {"reason": "unknown_issuer"},
+        }}]}),
+        variants,
+        "",
+        &mut failures,
+    );
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures[0].starts_with("/results/0/error/causes/1"),
+        "{failures:?}"
+    );
+    assert!(
+        failures[1].starts_with("/results/0/error/message"),
+        "{failures:?}"
+    );
 }
 
 #[test]

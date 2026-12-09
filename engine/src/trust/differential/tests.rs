@@ -220,6 +220,18 @@ planted!(OtherReport, |signer, anchors, request, check| {
     })
 });
 
+// Reports another `details.reason` (LIB-T021): a report is compared whole,
+// the details with the message.
+planted!(OtherReason, |signer, anchors, request, check| {
+    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
+        failure
+            .report
+            .details
+            .insert("reason".into(), "planted".into());
+        failure
+    })
+});
+
 // Keeps the rejections in another order.
 planted!(OtherRejections, |signer, anchors, request, check| {
     Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
@@ -270,7 +282,7 @@ fn a_builder_that_ends_otherwise_differs() {
     let budget = Budget::default();
     assert_difference(
         compare::<FailsInstead>(&two_paths(), &|_| Ok(()), &budget),
-        "it fails (certificate chain validation failed: UnknownIssuer), rssig's builder accepts",
+        "it fails (certificate chain validation failed: no issuer chains the signer certificate to a configured trust anchor), rssig's builder accepts",
     );
     assert_difference(
         compare::<AcceptsInstead>(&expired_issuer(), &|_| Ok(()), &budget),
@@ -418,26 +430,26 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
     let read = crate::trust::rssig_path::read_anchor;
     let root = inputs.roots[0].as_slice();
     assert_eq!(
-        panic_of(|| compare_root::<Webpki, _, _>(root, &read(root))),
+        panic_of(|| compare_root::<Webpki, _>(root, &read(root))),
         None
     );
     assert_eq!(
-        panic_of(|| compare_root::<Webpki, _, _>(&[0x05, 0x00], &read(&[0x05, 0x00]))),
+        panic_of(|| compare_root::<Webpki, _>(&[0x05, 0x00], &read(&[0x05, 0x00]))),
         None
     );
     assert_difference(
-        panic_of(|| compare_root::<Strict, _, _>(root, &read(root))),
+        panic_of(|| compare_root::<Strict, _>(root, &read(root))),
         "reading the root being loaded",
     );
     // Refused with another error than webpki's.
     assert_difference(
-        panic_of(|| compare_root::<Webpki, (), _>(&[0x05, 0x00], &Err(PathError::BadDerTime))),
-        "rssig Err(BadDerTime), webpki Err(",
+        panic_of(|| compare_root::<Webpki, ()>(&[0x05, 0x00], &Err(PathError::BadDerTime))),
+        "rssig Err(a certificate has a time that is not valid), webpki Err(",
     );
     // Refused where webpki reads it.
     assert_difference(
-        panic_of(|| compare_root::<Webpki, (), _>(root, &Err(PathError::BadDer))),
-        "rssig Err(BadDer), webpki Ok",
+        panic_of(|| compare_root::<Webpki, ()>(root, &Err(PathError::BadDer))),
+        "rssig Err(a certificate is not valid DER), webpki Ok",
     );
 }
 
@@ -489,6 +501,16 @@ fn only_a_refusal_during_the_search_skips_it() {
     assert_difference(
         compare::<OtherReport>(&expired_issuer(), &|_| Ok(()), &budget),
         "(planted)",
+    );
+}
+
+/// A report that differs only in a detail the message does not carry is a
+/// difference too (LIB-T021): reports are compared whole.
+#[test]
+fn a_builder_that_reports_another_reason_differs() {
+    assert_difference(
+        compare::<OtherReason>(&expired_issuer(), &|_| Ok(()), &Budget::default()),
+        "planted",
     );
 }
 
@@ -568,7 +590,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
     };
     assert_eq!(
         search(crate::crypto::ALGORITHMS),
-        Err("certificate chain validation failed: InvalidSignatureForPublicKey".into())
+        Err("certificate chain validation failed: a certificate's signature does not verify under its issuer's public key".into())
     );
     assert_eq!(search(crate::crypto::ANY_SIGNATURE), Ok(()));
     // And the fuzz target's entry point compares both modes without a
@@ -735,7 +757,7 @@ fn a_builder_that_charges_otherwise_differs() {
     // how it ends.
     assert_difference(
         compare::<FailsAndChargesMore>(&two_paths(), &|_| Ok(()), &Budget::default()),
-        "it fails (certificate chain validation failed: UnknownIssuer), rssig's builder accepts",
+        "it fails (certificate chain validation failed: no issuer chains the signer certificate to a configured trust anchor), rssig's builder accepts",
     );
     let budget = Budget::default();
     let charging = |_| {

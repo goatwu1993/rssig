@@ -159,13 +159,13 @@ fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError
         let anchor = super::rssig_path::read_anchor(bytes);
         // Test builds only: webpki must read the root alike.
         #[cfg(feature = "path-differential")]
-        super::differential::compare_root::<super::webpki_path::Webpki, _, _>(bytes, &anchor);
+        super::differential::compare_root::<super::webpki_path::Webpki, _>(bytes, &anchor);
         anchor.map_err(|e| {
             TrustLoadError::new(
                 kind,
                 Code::UnsupportedAnchor,
                 Some(index),
-                Some(anyhow::anyhow!("{e:?}")),
+                Some(anyhow::anyhow!("{}", e.text())),
             )
         })?;
     }
@@ -303,8 +303,10 @@ mod tests {
         assert_eq!(
             format!("{refused:#}"),
             format!(
-                "unsupported trust anchor in trust input entry 1: {:?}",
-                super::super::rssig_path::read_anchor(unsupported).unwrap_err()
+                "unsupported trust anchor in trust input entry 1: {}",
+                super::super::rssig_path::read_anchor(unsupported)
+                    .unwrap_err()
+                    .text()
             )
         );
         assert_eq!(thread_counts().roots, before + 2);

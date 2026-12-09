@@ -1,5 +1,5 @@
 use super::*;
-use crate::trust::crl_reading::{CrlDefect, Unjudged};
+use crate::trust::crl_reading::{CrlDefect, Malformation, Unjudged};
 use alloc::vec::Vec;
 
 /// A CRL with nextUpdate that both readers admit.
@@ -38,13 +38,15 @@ fn a_planted_defect_panics() {
 /// A planted difference in the name a malformed CRL is reported with panics:
 /// the report text is compared, not only the reason.
 #[test]
-#[should_panic(expected = "TrailingData(RevokedCertEntry)")]
+#[should_panic(expected = "revoked_certificate_entry")]
 fn a_planted_name_panics() {
     compare_readings(
         &[0x30, 0x00],
-        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed("BadDer".into())),
         &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
-            "TrailingData(RevokedCertEntry)".into(),
+            Malformation::from_webpki_name("BadDer"),
+        )),
+        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+            Malformation::from_webpki_name("TrailingData(RevokedCertEntry)"),
         )),
     );
 }
@@ -80,7 +82,9 @@ fn every_agreed_reading_is_counted() {
     compare(&admitted(), &CrlReading::Admitted);
     compare(
         &[0x30, 0x00],
-        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed("BadDer".into())),
+        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+            Malformation::from_webpki_name("BadDer"),
+        )),
     );
     let after = thread_counts();
     assert_eq!(after.admitted, before.admitted + 1);
@@ -121,7 +125,7 @@ fn without_next_update() -> Vec<u8> {
 /// where nextUpdate should be.
 fn no_next_update() -> CrlReading {
     CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
-        "TrailingData(Time)".into(),
+        Malformation::from_webpki_name("TrailingData(Time)"),
     ))
 }
 
@@ -165,7 +169,9 @@ fn a_planted_unpredicted_name_panics() {
         &CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
         PredictedDifference::StandInDoesNotEncode,
         &no_next_update(),
-        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed("BadDer".into())),
+        &CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+            Malformation::from_webpki_name("BadDer"),
+        )),
     );
 }
 

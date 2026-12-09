@@ -220,20 +220,21 @@ harness's own reading for a row of 4.15.2 to 4.15.10:
 The table gives each invalid row its reason, and the harness holds the
 rejections of rssig that are that reason (`REASONS` in `pkits/src/main.rs`).
 A rejection is named by its error code, then `details.reason` when it has
-one, or the path builder's error for a `certificate_chain_invalid` from the
-search or from a signer neither builder reads; `invalid_key_usage`, one code
+one, or `details.failure`, the path builder's failure, for a
+`certificate_chain_invalid` from the search or from a signer neither builder
+reads (LIB-T021); `invalid_key_usage`, one code
 for three rules, is named with its stage:
 
 | PKITS's reason | Meaning | rssig's rejection |
 | --- | --- | --- |
-| `signature` | A certificate's signature does not verify | `certificate_chain_invalid:InvalidSignatureForPublicKey` |
+| `signature` | A certificate's signature does not verify | `certificate_chain_invalid:invalid_signature` |
 | `not-yet-valid`, `expired` | Outside the validity period | `certificate_not_yet_valid`, `certificate_expired` |
 | `name-chaining` | No issuer has the certificate's issuer name | `untrusted_root` |
-| `not-a-ca` | An issuer has no basicConstraints, or cA false | `certificate_chain_invalid:EndEntityUsedAsCa` |
-| `path-length` | A pathLenConstraint is exceeded | `certificate_chain_invalid:PathLenConstraintViolated` |
+| `not-a-ca` | An issuer has no basicConstraints, or cA false | `certificate_chain_invalid:end_entity_used_as_ca` |
+| `path-length` | A pathLenConstraint is exceeded | `certificate_chain_invalid:path_length_constraint_violated` |
 | `key-usage` | An issuer's keyUsage lacks keyCertSign | `invalid_key_usage:certificate_chain` |
-| `name-constraints` | A name is outside the permitted subtrees or inside an excluded one | `certificate_chain_invalid:NameConstraintViolation` |
-| `unknown-critical-extension` | A critical extension that is not processed | `certificate_chain_invalid:unknown_critical_extension` (the signer), `certificate_chain_invalid:UnsupportedCriticalExtension` (an issuer) |
+| `name-constraints` | A name is outside the permitted subtrees or inside an excluded one | `certificate_chain_invalid:name_constraint_violation` |
+| `unknown-critical-extension` | A critical extension that is not processed | `certificate_chain_invalid:unknown_critical_extension` (the signer), `certificate_chain_invalid:unsupported_critical_extension` (an issuer) |
 | `policy` | Certificate policy processing leaves no valid policy, or maps anyPolicy | `certificate_chain_invalid:no_valid_policy`, `certificate_chain_invalid:any_policy_mapped` (PATH-027) |
 | `revoked` | A CRL that covers the certificate lists it | `certificate_revoked` |
 | `no-crl` | No CRL of the certificate's issuer is given | `revocation_unknown` |
@@ -395,17 +396,17 @@ each row that the path decides.
 
 | Test | rssig | Entry or task | Why |
 | --- | --- | --- | --- |
-| `4.1.4`, `4.1.5` | `certificate_chain_invalid:UnsupportedSignatureAlgorithmContext` | PATH-021, ALG-T002 | The CA and the end entity have DSA keys and DSA with SHA-1 signatures, which rssig does not verify ([boundaries](boundaries.md)). Deliberate; PATH-021 says how the builder reports it, and ALG-T002 numbers the algorithm index. |
+| `4.1.4`, `4.1.5` | `certificate_chain_invalid:unsupported_signature_algorithm` | PATH-021, ALG-T002 | The CA and the end entity have DSA keys and DSA with SHA-1 signatures, which rssig does not verify ([boundaries](boundaries.md)). Deliberate; PATH-021 says how the builder reports it, and ALG-T002 numbers the algorithm index. |
 | `4.2.3` | `invalid_certificate` | PATH-T041 | The end entity's notBefore is 1950-01-01 as a UTCTime. x509-cert does not decode a time before 1970, so the harness's decode fails (`invalid_certificate`), and both builders refuse it too (`BadDerTime`). No entry owns the rule: PATH-T041. |
 | `4.3.3`, `4.3.4`, `4.3.5`, `4.3.10`, `4.3.11` | `untrusted_root` | PATH-002, PATH-T040 | The issuer's name differs from the certificate's issuer field in white space (4.3.3, 4.3.4), in case (4.3.5, 4.3.11) or as PrintableString against UTF8String (4.3.10); RFC 5280 section 7.1 compares them equal. Both builders find an issuer by its name octet for octet, then by its key (PATH-002). A new finding: PATH-T040. |
-| `4.3.6` | `certificate_chain_invalid:TrailingData` | PATH-T034 | The CA and end entity carry issuerUniqueID and subjectUniqueID, which both builders refuse to read (`TrailingData(CertificateExtensions)` on the signer), as webpki does. |
+| `4.3.6` | `certificate_chain_invalid:trailing_data` | PATH-T034 | The CA and end entity carry issuerUniqueID and subjectUniqueID, which both builders refuse to read (`trailing_data` after the certificate's extensions, on the signer), as webpki does. |
 | `4.4.19` | `revocation_unknown` | CRL-042, CRL-T092 | The CA has one certificate for signing certificates and another, with another key, for signing CRLs. rssig authenticates a CRL under the path's issuer key only; a CRL of the same name whose authorityKeyIdentifier names another key is another issuer's and is set aside (CRL-042), so the end entity has no CRL. A new finding: CRL-T092. |
 | `4.5.1` | `revocation_unknown` | CRL-007, CRL-T092 | A key rollover: the end entity is issued under the CA's old key and the only CRL is signed by the new one. Each certificate uses its own key's CRL (CRL-007), so the end entity has none. CRL-T092. |
 | `4.5.3` | `revocation_unknown` | CRL-010 | The self-issued CA certificate names its CRL by a directoryName distribution point, and the CRL's issuingDistributionPoint matches it. rssig matches a partition only by a fullName URI (CRL-010), so the CA has no CRL. Section 4.14's rule for an application that cannot process such a name covers only that section's tests. Deliberate. |
 | `4.5.4`, `4.5.6` | `invalid_crl:distribution_point_scope` | CRL-009, CRL-T092 | The only CRL under the key that issued the end entity is scoped to a distribution point, and the end entity lists none (CRL-009); the full CRL is signed by the CA's other key, which rssig does not use for it. CRL-T092. |
-| `4.6.8`, `4.6.14`, `4.8.6.1`, `4.8.6.2` | `certificate_chain_invalid:CaUsedAsEndEntity` | PATH-003 | The end entity is a CA certificate, and a CA certificate cannot sign (PATH-003). Deliberate: every PKITS path ends at the certificate rssig would take as the signer. (4.8.6.2 is judged with its initial policy set.) |
+| `4.6.8`, `4.6.14`, `4.8.6.1`, `4.8.6.2` | `certificate_chain_invalid:ca_used_as_end_entity` | PATH-003 | The end entity is a CA certificate, and a CA certificate cannot sign (PATH-003). Deliberate: every PKITS path ends at the certificate rssig would take as the signer. (4.8.6.2 is judged with its initial policy set.) |
 | `4.9.6`, `4.11.7`, `4.12.7`, `4.12.9` | `revocation_unknown` | CRL-007, CRL-T092 | A self-issued key rollover in the path, which the policy rules let through (counted as Bouncy Castle and RFC 5280 section 6.1.4 (h) count it). The certificate below the self-issued one is issued under the CA's new key and the only CRL is signed by the old one (or the reverse), so it has no CRL of its own key (CRL-007), as in 4.5.1. CRL-T092. Before PATH-T039 each was rejected for its critical policy extension. |
-| `4.6.15`, `4.6.17` | `certificate_chain_invalid:InvalidSignatureForPublicKey` | PATH-T036 | A self-issued intermediate: rssig's builder, as webpki, counts it against pathLenConstraint, where RFC 5280 section 6.1.4 (l) exempts it. The search then reports the signature failure of the path without that certificate, which ranks higher. |
+| `4.6.15`, `4.6.17` | `certificate_chain_invalid:invalid_signature` | PATH-T036 | A self-issued intermediate: rssig's builder, as webpki, counts it against pathLenConstraint, where RFC 5280 section 6.1.4 (l) exempts it. The search then reports the signature failure of the path without that certificate, which ranks higher. |
 
 ### Rejected for another reason
 
@@ -414,15 +415,15 @@ names (for rssig), so the row is no evidence for the rule it tests.
 
 | Test | rssig | Entry or task | Why |
 | --- | --- | --- | --- |
-| `4.1.2` | `certificate_chain_invalid:BadDer` | PATH-017 | PKITS: an invalid signature on the CA certificate. The corruption is in the first octet of the signature BIT STRING, its count of unused bits (1, not 0), so both builders refuse to read the certificate (`BadDer`) before any signature is verified (PATH-017). |
-| `4.1.6` | `certificate_chain_invalid:BadDer` | PATH-017, ALG-T002 | PKITS: an invalid DSA signature on the end entity. The same corruption of the BIT STRING, so the signer does not read (`invalid signer certificate: BadDer`); a DSA signature would not verify either (4.1.4). |
+| `4.1.2` | `certificate_chain_invalid:bad_der` | PATH-017 | PKITS: an invalid signature on the CA certificate. The corruption is in the first octet of the signature BIT STRING, its count of unused bits (1, not 0), so both builders refuse to read the certificate (`BadDer`) before any signature is verified (PATH-017). |
+| `4.1.6` | `certificate_chain_invalid:bad_der` | PATH-017, ALG-T002 | PKITS: an invalid DSA signature on the end entity. The same corruption of the BIT STRING, so the signer does not read (`invalid signer certificate: a certificate is not valid DER`); a DSA signature would not verify either (4.1.4). |
 | `4.4.20`, `4.4.21` | `revocation_unknown` | CRL-042, CRL-T092 | PKITS: the end entity is revoked in the CRL the CA's CRL-signing key signs (4.4.20), or that key's certificate is itself revoked (4.4.21). rssig sets the CRL aside as another key's (CRL-042) and reports no status. CRL-T092. |
 | `4.5.2` | `revocation_unknown` | CRL-007, CRL-T092 | PKITS: revoked in the CRL the CA's new key signs. The end entity is issued under the old key and uses only that key's CRL (CRL-007), so it has none. CRL-T092. |
 | `4.5.5`, `4.5.7` | `invalid_crl:distribution_point_scope` | CRL-009, CRL-T092 | PKITS: revoked in the full CRL the CA's other key signs. rssig stops at the point-scoped CRL under the issuing key (CRL-009). CRL-T092. |
-| `4.5.8` | `certificate_chain_invalid:InvalidSignatureForPublicKey` | PATH-003, PATH-T009 | PKITS: the end entity is signed by the CA's CRL-signing certificate, whose keyUsage has no keyCertSign. Both builders reject that certificate as an issuer because it is no CA (PATH-003), and the path through the CA's other certificate fails its signature; the search reports the signature failure, which ranks higher (the ranking has no entry yet: PATH-T009). |
-| `4.6.6`, `4.6.10`, `4.6.12`, `4.8.6.3`, `4.8.7`, `4.8.8`, `4.12.10`, `4.14.11`, `4.14.13` | `certificate_chain_invalid:CaUsedAsEndEntity` | PATH-003 | PKITS: a path length, a policy the path does not keep (4.8.6.3 with its initial policy set, 4.8.7, 4.8.8, 4.12.10), or for rssig a role-only CRL (4.14.11, 4.14.13) it does not process, that the path breaks. The end entity is a CA certificate, which cannot sign (PATH-003), and that ranks first, so the rule PKITS tests is never reached. |
+| `4.5.8` | `certificate_chain_invalid:invalid_signature` | PATH-003, PATH-T009 | PKITS: the end entity is signed by the CA's CRL-signing certificate, whose keyUsage has no keyCertSign. Both builders reject that certificate as an issuer because it is no CA (PATH-003), and the path through the CA's other certificate fails its signature; the search reports the signature failure, which ranks higher (the ranking has no entry yet: PATH-T009). |
+| `4.6.6`, `4.6.10`, `4.6.12`, `4.8.6.3`, `4.8.7`, `4.8.8`, `4.12.10`, `4.14.11`, `4.14.13` | `certificate_chain_invalid:ca_used_as_end_entity` | PATH-003 | PKITS: a path length, a policy the path does not keep (4.8.6.3 with its initial policy set, 4.8.7, 4.8.8, 4.12.10), or for rssig a role-only CRL (4.14.11, 4.14.13) it does not process, that the path breaks. The end entity is a CA certificate, which cannot sign (PATH-003), and that ranks first, so the rule PKITS tests is never reached. |
 | `4.9.7`, `4.9.8`, `4.11.8`, `4.11.9`, `4.11.10`, `4.11.11`, `4.12.8` | `revocation_unknown` | CRL-007, CRL-T092 | PKITS: the policies of a path with a self-issued certificate leave no valid policy. With its CRLs the path has a certificate without a CRL of its own key, as in 4.12.7 (CRL-007), which rssig reports first: its policy check runs after revocation (PATH-027). Without CRLs the trust step reports another candidate's signature failure, which ranks above a policy rejection (PATH-025). CRL-T092. |
-| `4.13.19` | `certificate_chain_invalid:InvalidSignatureForPublicKey` | PATH-T036 | PKITS, for rssig: a name under a directoryName constraint, which an application that cannot process that form must reject. Both builders also apply the constraint to the self-issued intermediate, which RFC 5280 section 6.1.3 (b) exempts, and the search reports the signature failure of the path without that certificate, which ranks higher. |
+| `4.13.19` | `certificate_chain_invalid:invalid_signature` | PATH-T036 | PKITS, for rssig: a name under a directoryName constraint, which an application that cannot process that form must reject. Both builders also apply the constraint to the self-issued intermediate, which RFC 5280 section 6.1.3 (b) exempts, and the search reports the signature failure of the path without that certificate, which ranks higher. |
 
 ### Against this harness's own reading
 

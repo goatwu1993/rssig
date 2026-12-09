@@ -1,16 +1,20 @@
 //! The failures of rssig's path builder, typed, with the rank that decides
 //! which one a search keeps and the report each gives.
 //!
-//! Each failure is reported exactly as webpki 0.103.16 reported the failure
-//! it stands for before the switch (PATH-T029), so that the switch changed
-//! no result: the same name in the message (`Debug`, which reads as webpki's
-//! error does), the same code, stage and details as `webpki_error`
-//! (`trust/webpki_path.rs`) gives (PATH-026), and the same rank (webpki
-//! `error.rs`, `rank`; PATH-025). The reports are not improved here; that is
-//! later work.
+//! Each failure has the rank webpki 0.103.16 gives the failure it stands for
+//! (webpki `error.rs`, `rank`; PATH-025) and the code, stage and
+//! `details.validation_time`, `not_after` and `not_before` that `webpki_error`
+//! (`trust/webpki_path.rs`) gives it (PATH-026). Its message is written in
+//! words, with the structured parts in `details` (`reason`, `structure`,
+//! OIDs as dotted strings); `webpki_error` writes the same text from webpki's
+//! error, independently, and the path differential compares the two reports
+//! (LIB-T021).
 use crate::domain::{ErrorCode, Stage, VerificationError};
-use alloc::{format, vec::Vec};
-use core::fmt;
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
 use rustls_pki_types::{AlgorithmIdentifier, UnixTime};
 use serde_json::json;
 
@@ -28,6 +32,40 @@ pub(crate) enum Structure {
     SignedData,
     SubjectPublicKeyInfo,
     Time,
+}
+
+impl Structure {
+    /// The structure's name in `details.structure`, snake case.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::BitString => "bit_string",
+            Self::Bool => "bool",
+            Self::Certificate => "certificate",
+            Self::CertificateExtensions => "certificate_extensions",
+            Self::CertificateTbsCertificate => "tbs_certificate",
+            Self::Extension => "extension",
+            Self::GeneralName => "general_name",
+            Self::SignedData => "signed_data",
+            Self::SubjectPublicKeyInfo => "subject_public_key_info",
+            Self::Time => "time",
+        }
+    }
+
+    /// The structure in a message: what the trailing data follows.
+    fn description(self) -> &'static str {
+        match self {
+            Self::BitString => "a BIT STRING",
+            Self::Bool => "a BOOLEAN",
+            Self::Certificate => "a certificate",
+            Self::CertificateExtensions => "a certificate's extensions",
+            Self::CertificateTbsCertificate => "a certificate's TBSCertificate",
+            Self::Extension => "an extension",
+            Self::GeneralName => "a general name",
+            Self::SignedData => "a certificate's signed part",
+            Self::SubjectPublicKeyInfo => "a SubjectPublicKeyInfo",
+            Self::Time => "a time",
+        }
+    }
 }
 
 /// Why rssig's builder rejected a certificate, a candidate path or a search.
@@ -107,7 +145,7 @@ pub(crate) enum PathError {
 }
 
 /// The usage a certificate's extKeyUsage did not list, and what it listed.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RequiredEkuNotFoundContext {
     /// The required purpose's OID content octets.
     pub(crate) required: Vec<u8>,
@@ -187,8 +225,148 @@ impl PathError {
         if self.rank() >= new.rank() { self } else { new }
     }
 
-    /// The report of this failure: what `webpki_error` gives for the webpki
-    /// error it stands for.
+    /// The failure's name in `details.failure`, snake case: the vocabulary
+    /// documented in docs/problems.md (`certificate_chain_invalid`,
+    /// `invalid_eku`). A failure whose code names it alone (an expired
+    /// certificate, an unknown issuer) carries none. Not `details.reason`:
+    /// that names what rssig's own check rejected (PATH-006, PATH-013).
+    pub(crate) fn failure(&self) -> &'static str {
+        match self {
+            Self::BadDer => "bad_der",
+            Self::BadDerTime => "bad_der_time",
+            Self::CaUsedAsEndEntity => "ca_used_as_end_entity",
+            Self::CertDistrusted => "cert_distrusted",
+            Self::CertExpired { .. } => "cert_expired",
+            Self::CertNotValidYet { .. } => "cert_not_valid_yet",
+            Self::CertRevoked => "cert_revoked",
+            Self::EmptyEkuExtension => "empty_eku_extension",
+            Self::EndEntityUsedAsCa => "end_entity_used_as_ca",
+            Self::ExtensionValueInvalid => "repeated_extension",
+            Self::InvalidCertValidity => "invalid_cert_validity",
+            Self::InvalidNetworkMaskConstraint => "invalid_network_mask_constraint",
+            Self::InvalidSignatureForPublicKey => "invalid_signature",
+            Self::MalformedDnsIdentifier => "malformed_dns_name",
+            Self::MalformedNameConstraint => "malformed_name_constraint",
+            Self::MaximumNameConstraintComparisonsExceeded => "name_constraint_comparison_limit",
+            Self::MaximumPathBuildCallsExceeded => "path_build_limit",
+            Self::MaximumPathDepthExceeded => "path_depth_limit",
+            Self::MaximumSignatureChecksExceeded => "signature_check_limit",
+            Self::NameConstraintViolation => "name_constraint_violation",
+            Self::PathLenConstraintViolated => "path_length_constraint_violated",
+            Self::RequiredEkuNotFoundContext(_) => "required_eku_not_found",
+            Self::SignatureAlgorithmMismatch => "signature_algorithm_mismatch",
+            Self::TrailingData(_) => "trailing_data",
+            Self::UnknownIssuer | Self::IntermediateExtensions | Self::PolicyRejected => {
+                "unknown_issuer"
+            }
+            Self::UnknownRevocationStatus => "unknown_revocation_status",
+            Self::UnsupportedCertVersion => "unsupported_cert_version",
+            Self::UnsupportedCriticalExtension => "unsupported_critical_extension",
+            Self::UnsupportedSignatureAlgorithmContext(_) => "unsupported_signature_algorithm",
+            Self::UnsupportedSignatureAlgorithmForPublicKeyContext(_) => {
+                "signature_algorithm_key_mismatch"
+            }
+        }
+    }
+
+    /// The failure in words, for the message after `certificate chain
+    /// validation failed: ` and for a signer or anchor that does not read.
+    /// Everything that varies is in `details` as well.
+    pub(crate) fn text(&self) -> String {
+        match self {
+            Self::BadDer => "a certificate is not valid DER".into(),
+            Self::BadDerTime => "a certificate has a time that is not valid".into(),
+            Self::CaUsedAsEndEntity => "the signer certificate is a CA certificate".into(),
+            Self::CertDistrusted => "a certificate's key is on the list of distrusted keys".into(),
+            Self::CertExpired { .. } => "a certificate in the path has expired".into(),
+            Self::CertNotValidYet { .. } => "a certificate in the path is not yet valid".into(),
+            Self::CertRevoked => "a certificate in the path is revoked".into(),
+            Self::EmptyEkuExtension => "a certificate's extKeyUsage lists no purpose".into(),
+            Self::EndEntityUsedAsCa => "an issuing certificate is not a CA certificate".into(),
+            Self::ExtensionValueInvalid => {
+                "a certificate carries one of its extensions twice".into()
+            }
+            Self::InvalidCertValidity => "a certificate's notBefore is after its notAfter".into(),
+            Self::InvalidNetworkMaskConstraint => {
+                "an iPAddress name constraint has a mask that is not a prefix".into()
+            }
+            Self::InvalidSignatureForPublicKey => {
+                "a certificate's signature does not verify under its issuer's public key".into()
+            }
+            Self::MalformedDnsIdentifier => "a dNSName in a certificate is not a valid name".into(),
+            Self::MalformedNameConstraint => "a dNSName name constraint is not a valid name".into(),
+            Self::MaximumNameConstraintComparisonsExceeded => {
+                "the path search exceeded its limit of name constraint comparisons".into()
+            }
+            Self::MaximumPathBuildCallsExceeded => {
+                "the path search exceeded its limit of path-building steps".into()
+            }
+            Self::MaximumPathDepthExceeded => "a path is deeper than the path search allows".into(),
+            Self::MaximumSignatureChecksExceeded => {
+                "the path search exceeded its limit of signature checks".into()
+            }
+            Self::NameConstraintViolation => {
+                "a certificate's name violates a name constraint".into()
+            }
+            Self::PathLenConstraintViolated => {
+                "a path is longer than a certificate's pathLenConstraint allows".into()
+            }
+            Self::RequiredEkuNotFoundContext(context) => {
+                let listed = if context.present.is_empty() {
+                    "nothing".to_string()
+                } else {
+                    context
+                        .present
+                        .iter()
+                        .map(|purpose| oid_text(purpose))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                format!(
+                    "a certificate's extKeyUsage does not list the required purpose {} (it lists {listed})",
+                    oid_text(&context.required),
+                )
+            }
+            Self::SignatureAlgorithmMismatch => {
+                "a certificate's two signature algorithms differ".into()
+            }
+            Self::TrailingData(structure) => {
+                format!("trailing data after {}", structure.description())
+            }
+            Self::UnknownIssuer | Self::IntermediateExtensions | Self::PolicyRejected => {
+                "no issuer chains the signer certificate to a configured trust anchor".into()
+            }
+            Self::UnknownRevocationStatus => {
+                "the revocation status of a certificate in the path is unknown".into()
+            }
+            Self::UnsupportedCertVersion => "a certificate is not version 3".into(),
+            Self::UnsupportedCriticalExtension => {
+                "a certificate has a critical extension that is not processed".into()
+            }
+            Self::UnsupportedSignatureAlgorithmContext(context) => format!(
+                "unsupported signature algorithm {}",
+                algorithm_text(&context.signature_algorithm_id)
+            ),
+            Self::UnsupportedSignatureAlgorithmForPublicKeyContext(context) => format!(
+                "signature algorithm {} does not match the issuer's public key algorithm {}",
+                algorithm_text(&context.signature_algorithm_id),
+                algorithm_text(&context.public_key_algorithm_id)
+            ),
+        }
+    }
+
+    /// The error of a signer that does not read: untyped, with the failure in
+    /// words, as before LIB-T021. The caller's tag gives its code and stage
+    /// (`certificate_chain_invalid` for the file's signer, `invalid_timestamp`
+    /// for a timestamp's), so it must not be a `VerificationError`
+    /// (`a_signer_that_does_not_read_is_left_to_the_callers_tag`).
+    pub(crate) fn signer_error(&self) -> anyhow::Error {
+        anyhow::anyhow!("invalid signer certificate: {}", self.text())
+    }
+
+    /// The report of this failure: code and stage as `webpki_error` gives for
+    /// the webpki error it stands for, the failure in words (`text`) and, in
+    /// `details`, what varies (LIB-T021, PATH-026).
     pub(crate) fn report(&self) -> VerificationError {
         if matches!(self, Self::IntermediateExtensions | Self::PolicyRejected) {
             return Self::UnknownIssuer.report();
@@ -209,19 +387,48 @@ impl PathError {
             Self::UnknownRevocationStatus => {
                 (ErrorCode::RevocationUnknown, Stage::Revocation, json!({}))
             }
-            Self::RequiredEkuNotFoundContext(_) | Self::EmptyEkuExtension => {
-                (ErrorCode::InvalidEku, Stage::CertificateChain, json!({}))
-            }
+            Self::RequiredEkuNotFoundContext(context) => (
+                ErrorCode::InvalidEku,
+                Stage::CertificateChain,
+                json!({
+                    "failure": self.failure(),
+                    "present_ekus": context.present.iter().map(|p| oid_entry(p)).collect::<Vec<_>>(),
+                }),
+            ),
+            Self::EmptyEkuExtension => (
+                ErrorCode::InvalidEku,
+                Stage::CertificateChain,
+                json!({"failure": self.failure()}),
+            ),
+            Self::TrailingData(structure) => (
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                json!({"failure": self.failure(), "structure": structure.name()}),
+            ),
+            Self::UnsupportedSignatureAlgorithmContext(context) => (
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                json!({"failure": self.failure(), "signature_algorithm": algorithm_value(&context.signature_algorithm_id)}),
+            ),
+            Self::UnsupportedSignatureAlgorithmForPublicKeyContext(context) => (
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                json!({
+                    "failure": self.failure(),
+                    "signature_algorithm": algorithm_value(&context.signature_algorithm_id),
+                    "public_key_algorithm": algorithm_value(&context.public_key_algorithm_id),
+                }),
+            ),
             _ => (
                 ErrorCode::CertificateChainInvalid,
                 Stage::CertificateChain,
-                json!({}),
+                json!({"failure": self.failure()}),
             ),
         };
         let mut report = VerificationError::new(
             code,
             stage,
-            format!("certificate chain validation failed: {self:?}"),
+            format!("certificate chain validation failed: {}", self.text()),
         );
         if let serde_json::Value::Object(map) = details {
             report.details.extend(map);
@@ -230,67 +437,121 @@ impl PathError {
     }
 }
 
-/// Written as webpki 0.103.16 writes its `RequiredEkuNotFoundContext`
-/// (`verify_cert.rs`), each OID through [`decoded_oid`].
-impl fmt::Debug for RequiredEkuNotFoundContext {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        struct Purpose<'a>(&'a [u8]);
-        impl fmt::Debug for Purpose<'_> {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "KeyPurposeId(")?;
-                for (i, arc) in decoded_oid(self.0).iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ".")?;
-                    }
-                    write!(f, "{arc}")?;
-                }
-                write!(f, ")")
-            }
-        }
-        struct Purposes<'a>(&'a [Vec<u8>]);
-        impl fmt::Debug for Purposes<'_> {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "[")?;
-                for (i, purpose) in self.0.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-                    write!(f, "{:?}", Purpose(purpose))?;
-                }
-                write!(f, "]")
-            }
-        }
-        f.debug_struct("RequiredEkuNotFoundContext")
-            .field("required", &Purpose(&self.required))
-            .field("present", &Purposes(&self.present))
-            .finish()
-    }
+/// An OID's content octets as a dotted string, read as webpki's decoder reads
+/// them (`verify_cert.rs`, `OidDecoder`), but for the value of an arc: the
+/// arcs that complete, and an arc is the value its octets carry, 7 bits each.
+/// An octet run that ends inside an arc loses that arc, and a leading 0x80
+/// octet pads. `None` when no arc completes (empty or truncated octets) or an
+/// arc passes 128 bits: the octets are not an OID, and a report that has them
+/// carries them as `hex`.
+pub(crate) fn dotted_oid(content: &[u8]) -> Option<String> {
+    read_oid(content, u128::MAX)
 }
 
-/// An OID's arcs as webpki 0.103.16 decodes them for its report
-/// (`verify_cert.rs`, `OidDecoder`): each continuation octet shifts the arc
-/// by eight bits, not seven, so an arc of two or more octets reads as webpki
-/// prints it, not as its value. Only the report reads it.
-pub(crate) fn decoded_oid(encoded: &[u8]) -> Vec<usize> {
-    let mut arcs = Vec::new();
-    let mut arc = 0usize;
-    for &octet in encoded {
-        arc = (arc << 8) + usize::from(octet & 0x7f);
+/// An extKeyUsage purpose as [`dotted_oid`] reads it, but with each arc kept
+/// to the 56 bits webpki's decoder holds (eight octets of seven bits: its
+/// `usize` drops the rest), so that its error and this report name the same
+/// purpose for any octets (LIB-T021, `webpki_error`). An arc past 2^56 is
+/// reported modulo 2^56, which no real OID has.
+pub(crate) fn purpose_oid(content: &[u8]) -> Option<String> {
+    read_oid(content, (1 << 56) - 1)
+}
+
+fn read_oid(content: &[u8], mask: u128) -> Option<String> {
+    let mut arcs: Vec<u128> = Vec::new();
+    let mut arc: u128 = 0;
+    for &octet in content {
+        arc = if mask == u128::MAX {
+            arc.checked_mul(128)?
+                .checked_add(u128::from(octet & 0x7f))?
+        } else {
+            ((arc << 7) | u128::from(octet & 0x7f)) & mask
+        };
         if octet & 0x80 != 0 {
             continue;
         }
         if arcs.is_empty() {
-            let (first, second) = match arc {
-                ..=39 => (0, arc),
-                40..=79 => (1, arc - 40),
-                _ => (2, arc - 80),
-            };
+            // The first sub-identifier carries two arcs: the first is 0, 1 or
+            // 2, and only 2 takes the rest (X.690, 8.19.4).
+            let first = (arc / 40).min(2);
             arcs.push(first);
-            arcs.push(second);
+            arcs.push(arc - first * 40);
         } else {
             arcs.push(arc);
         }
         arc = 0;
     }
-    arcs
+    if arcs.is_empty() {
+        return None;
+    }
+    Some(
+        arcs.iter()
+            .map(|arc| format!("{arc}"))
+            .collect::<Vec<_>>()
+            .join("."),
+    )
+}
+
+/// An OID's content octets as `details.present_ekus` lists them: dotted, or an
+/// empty string for octets that are not an OID ([`purpose_oid`]).
+fn oid_entry(content: &[u8]) -> String {
+    purpose_oid(content).unwrap_or_default()
+}
+
+/// A purpose in a message: its dotted OID, or a word that it is not one.
+fn oid_text(content: &[u8]) -> String {
+    purpose_text(&oid_entry(content))
+}
+
+/// A listed purpose in a message (`webpki_error` writes the same).
+pub(crate) fn purpose_text(entry: &str) -> String {
+    if entry.is_empty() {
+        "(not an OID)".into()
+    } else {
+        entry.into()
+    }
+}
+
+/// The OID that opens an AlgorithmIdentifier's content octets (its OID, then
+/// its parameters), dotted, when it is a well-formed OID.
+pub(crate) fn algorithm_oid(content: &[u8]) -> Option<String> {
+    let (&tag, rest) = content.split_first()?;
+    let (&length, rest) = rest.split_first()?;
+    let (length, rest) = match length {
+        0..=0x7f => (usize::from(length), rest),
+        0x81 => {
+            let (&length, rest) = rest.split_first()?;
+            (usize::from(length), rest)
+        }
+        _ => return None,
+    };
+    if tag != 0x06 {
+        return None;
+    }
+    let content = rest.get(..length)?;
+    // An algorithm names an OID only when its octets are one: no arc left open
+    // at the end, none padded with 0x80 (`dotted_oid` reads as webpki's decoder
+    // does, for an extKeyUsage's purposes).
+    let padded = content
+        .iter()
+        .enumerate()
+        .any(|(i, &octet)| octet == 0x80 && (i == 0 || content[i - 1] & 0x80 == 0));
+    if content.last().is_none_or(|last| last & 0x80 != 0) || padded {
+        return None;
+    }
+    dotted_oid(content)
+}
+
+/// An AlgorithmIdentifier in a message: its OID, or a word that it has none.
+fn algorithm_text(content: &[u8]) -> String {
+    algorithm_oid(content).unwrap_or_else(|| "with an unreadable identifier".into())
+}
+
+/// An AlgorithmIdentifier in `details`: its `oid` when it has one, and always
+/// its content octets (the OID, then the parameters) as `hex`.
+fn algorithm_value(content: &[u8]) -> serde_json::Value {
+    match algorithm_oid(content) {
+        Some(oid) => json!({"oid": oid, "hex": crate::domain::hex(content)}),
+        None => json!({"hex": crate::domain::hex(content)}),
+    }
 }

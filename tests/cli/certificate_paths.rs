@@ -95,7 +95,7 @@ fn bad_path_ca_false() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "EndEntityUsedAsCa",
+        "an issuing certificate is not a CA certificate",
     );
 }
 
@@ -106,7 +106,7 @@ fn bad_path_ca_missing_bc() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "EndEntityUsedAsCa",
+        "an issuing certificate is not a CA certificate",
     );
 }
 
@@ -117,7 +117,7 @@ fn bad_path_leaf_ca() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "CaUsedAsEndEntity",
+        "the signer certificate is a CA certificate",
     );
 }
 
@@ -128,7 +128,7 @@ fn bad_path_ca_critical() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "UnsupportedCriticalExtension",
+        "a certificate has a critical extension that is not processed",
     );
 }
 
@@ -217,7 +217,7 @@ fn bad_path_ca_critical_sct() {
             error["message"]
                 .as_str()
                 .unwrap()
-                .contains("UnsupportedCriticalExtension"),
+                .contains("a certificate has a critical extension that is not processed"),
             "{error}"
         ),
         Some(reason) => {
@@ -283,7 +283,10 @@ fn malformed_extension_fails_the_path(certificate: &str) {
         if certificate == "ca" && ["bc", "eku", "nc"].contains(&label) {
             assert!(details.get("reason").is_none(), "{label}: {error}");
             assert!(
-                error["message"].as_str().unwrap().contains("BadDer"),
+                error["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("a certificate is not valid DER"),
                 "{label}: {error}"
             );
             continue;
@@ -323,7 +326,7 @@ fn intermediate_san_that_is_no_sequence_fails_in_webpki() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "BadDer",
+        "a certificate is not valid DER",
     );
 }
 
@@ -404,7 +407,7 @@ fn intermediate_repeating_an_extension_webpki_keeps_fails_in_webpki() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "ExtensionValueInvalid",
+        "a certificate carries one of its extensions twice",
     );
 }
 
@@ -445,7 +448,10 @@ fn fails_in_webpki(input: &str, roots: &str) {
     assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
     assert_eq!(error["stage"], "certificate_chain", "{error}");
     let message = error["message"].as_str().unwrap();
-    assert!(message.contains("ExtensionValueInvalid"), "{error}");
+    assert!(
+        message.contains("a certificate carries one of its extensions twice"),
+        "{error}"
+    );
     assert!(error["details"].get("reason").is_none(), "{error}");
 }
 
@@ -1040,7 +1046,7 @@ fn bad_path_pathlen() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "PathLenConstraintViolated",
+        "a path is longer than a certificate's pathLenConstraint allows",
     );
 }
 
@@ -1051,7 +1057,7 @@ fn bad_path_name_outside() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "NameConstraintViolation",
+        "violates a name constraint",
     );
 }
 
@@ -1062,7 +1068,7 @@ fn bad_path_name_excluded() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "NameConstraintViolation",
+        "violates a name constraint",
     );
 }
 
@@ -1073,7 +1079,7 @@ fn bad_path_wrong_key() {
         "fixtures/path-root.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "InvalidSignatureForPublicKey",
+        "does not verify under its issuer's public key",
     );
 }
 
@@ -1138,7 +1144,7 @@ fn bad_path_ca_eku() {
         "fixtures/path-root.der",
         ErrorCode::InvalidEku,
         Stage::CertificateChain,
-        "RequiredEkuNotFoundContext",
+        "does not list the required purpose 1.3.6.1.5.5.7.3.3",
     );
 }
 
@@ -1261,7 +1267,7 @@ fn bad_path_cross_untrusted() {
         "fixtures/path-root.der",
         ErrorCode::UntrustedRoot,
         Stage::CertificateChain,
-        "UnknownIssuer",
+        "no issuer chains the signer certificate to a configured trust anchor",
     );
 }
 
@@ -1272,7 +1278,7 @@ fn bad_path_cycle() {
         "fixtures/path-root.der",
         ErrorCode::UntrustedRoot,
         Stage::CertificateChain,
-        "UnknownIssuer",
+        "no issuer chains the signer certificate to a configured trust anchor",
     );
 }
 
@@ -1283,7 +1289,7 @@ fn bad_path_cycle_reversed() {
         "fixtures/path-root.der",
         ErrorCode::UntrustedRoot,
         Stage::CertificateChain,
-        "UnknownIssuer",
+        "no issuer chains the signer certificate to a configured trust anchor",
     );
 }
 
@@ -1338,7 +1344,7 @@ fn bad_path_root_name() {
         "fixtures/path-root-denied.der",
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
-        "NameConstraintViolation",
+        "violates a name constraint",
     );
 }
 
