@@ -6,7 +6,7 @@ description: >-
   Use whenever you commit to, push, rebase, describe or merge a PR branch.
 ---
 
-AGENTS.md ("Pre-1.0 flow", "Pull request titles") sets the rules; this skill
+AGENTS.md ("Pre-1.0 flow") and "Titles and merge messages" below set the rules; this skill
 is how to keep them.
 
 ## One commit
@@ -39,6 +39,38 @@ is how to keep them.
   refused, fetch and look before anything else; never plain `--force`, and
   never drop a commit you did not write without the owner's word.
 - Run the checks AGENTS.md lists before each push; say which could not run.
+
+## Titles and merge messages
+
+A PR title is `<type>(<scope>): <TASK-ID> <description>`, for example
+`feat(crl): CRL-T001 implement xxx` or
+`fix(cms): CMS-T003 narrow single-instance attributes to RFC 5652`.
+
+- **type**: `feat`, `fix`, `refactor`, `test`, `docs` or `build`, the type of
+  the task's entry in `TODO.md`.
+- **scope**: lowercase, from the closed list in [scopes.yml](scopes.yml),
+  chosen by the task's scope (an ID `CRL-T001` has scope `crl`). Always fill
+  it, except for a generic or infrastructure PR that belongs to no task and
+  no subject: a change to `AGENTS.md`, `TODO.md`, `scopes.yml`, or repository
+  housekeeping that an agent makes on its own, such as
+  `docs: group TODO tasks by scope`. Those carry neither scope nor task ID.
+- **task ID**: first in the description, the exact `<SCOPE>-T<NNN>` from
+  `TODO.md`. One PR is one task, so there is one ID. A PR with a scope but
+  no task is a sign the work needs a task first.
+- **description**: lowercase imperative, precise about what the PR changes,
+  not the task's title copied or a label such as "fixes" or "updates".
+
+When a PR is merged, the merge commit message is written, not generated:
+squash merge, never a merge commit, and never GitHub's default list of
+commits or the unedited PR template.
+
+- The subject is the PR title as above, with the PR number GitHub appends.
+- The body states what changed and why in a few precise sentences: the
+  behavior before and after, the decision entries or cases added or changed
+  (`CRL-045`, case IDs), and any pinned expectation that moved with the
+  owner's approval. Name follow-up tasks by ID.
+- Say what the PR did, not how the work went: no review chatter, no "address
+  feedback", no list of intermediate commits.
 
 ## Title and description
 

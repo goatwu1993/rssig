@@ -2,6 +2,22 @@
 
 **Skeleton.** This index is not numbered yet. It answers one question: **What does the command line accept and report?** Its format and the rule for placing a decision are in [Decision indexes](decisions.md#which-index).
 
+## Output contract
+
+The rules AGENTS.md links to (moved from its "Architecture and constraints"):
+
+- Verification emits exactly one JSON document on stdout, including per-file
+  failures. Argument/configuration errors use plain text on stderr (exit 2);
+  help/version use plain text on stdout (exit 0). Keep logs off stdout.
+- Public verification results are Serde domain types in `engine/src/domain.rs`.
+  Successful bundles include parsed certificate names (CN and all RDNs), EKUs,
+  key usage, validity, the selected trust chain, timestamp signer, and supplied
+  CRL artifacts. Preserve DER encodings for unfamiliar values. A supplied CRL
+  must not be labeled individually verified merely because it was loaded.
+- Errors carry a typed stable `code`, verification `stage`, readable `message`,
+  structured `details`, and causal diagnostics. Consumers match enum codes,
+  never prose. Add declarative spec cases and Rust assertions for serialized domain fields before extending the schema.
+
 ## Scope
 
 Subcommands, argument and verification-option conflicts, help and version, exit codes, read errors, how a result names its input, batches of inputs, the output stream and its failures, problem-details output, and what `verify` reports for a file of no supported format.

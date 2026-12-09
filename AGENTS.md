@@ -27,16 +27,24 @@ Terms such as policy, rule, decision and spec have one meaning each, defined
 in [docs/glossary.md](docs/glossary.md); use them consistently and add new
 terms there.
 
+## Commands
+
+- `cargo test --locked`: every test, both packages.
+- `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
+- `make lint`: also the feature sets, the macOS target and fuzz lockfile drift.
+- `make verdict-report`: the verdicts a change moves (see "Pre-1.0 flow").
+
+Layout, coverage, CI and the harnesses (`make limbo`, `make pkits`,
+`make package-check`) are in [docs/testing.md](docs/testing.md).
+
 ## Release status
 
-rssig is pre-release (0.x, unpublished). Its public interfaces and contracts
-may change without notice: the library API, CLI arguments and exit codes, the
-JSON result schema and error codes, `tests/cases.json` and its schema, and the
-fixture manifest. Do not add compatibility shims, deprecation periods or
-migration layers for earlier shapes; change the contract directly and update
-the specification, documentation and migration notes in the same change. This
-does not relax the "Pinned expectations" rules below: a pinned result still
-changes only for a stated reason.
+rssig is pre-release (0.x, unpublished): the library API, CLI, JSON result
+and error codes, `tests/cases.json` and the fixture manifest may change
+without notice. Change a contract directly, with its specification,
+documentation and migration note in the same change; add no compatibility
+shims, deprecation periods or migration layers. A pinned result still changes
+only for a stated reason ("Pinned expectations").
 
 ## Pre-1.0 flow
 
@@ -55,50 +63,20 @@ Claude conversation; nothing on GitHub is an approval.
    Record the reason where the rule lives (a new entry is Observed unless
    Microsoft or the references settle it), list it in the PR description as
    decided without asking, and tell the owner when the PR merges.
-3. **One task, one PR, one commit**, kept with the `pr-maintenance` skill.
-   A PR that may change what rssig accepts or rejects carries the output of
-   `make verdict-report` (every case whose verdict it moves, reject-to-accept
-   first; it covers what the cases run, see docs/testing.md) in its
-   description before review starts. `/review-loop` runs at
-   most ten rounds; after that only a new finding the agent judges a real
-   defect is fixed. A PR with no unanswered ask-first change merges by
+3. **One task, one PR, one commit**, kept with the `pr-maintenance` skill,
+   which holds the title and merge-message rules. A title is
+   `<type>(<scope>): <TASK-ID> <description>`; a PR merges by squash with a
+   written message. A PR that may change what rssig accepts or rejects
+   carries the output of `make verdict-report` (every case whose verdict it
+   moves, reject-to-accept first; it covers what the cases run, see
+   docs/testing.md) in its description before review starts. `/review-loop`
+   runs at most ten rounds; after that only a new finding the agent judges a
+   real defect is fixed. A PR with no unanswered ask-first change merges by
    squash, without asking, once its checks are green (the fuzz job may still
    be running), and the owner is told what merged.
 4. **The 1.0 gate** (DOC-T012). Before 1.0.0 the owner reviews every
    Observed entry and every call made under item 2, and this section is
    replaced.
-
-## Pull request titles
-
-A PR title is `<type>(<scope>): <TASK-ID> <description>`, for example
-`feat(crl): CRL-T001 implement xxx` or
-`fix(cms): CMS-T003 narrow single-instance attributes to RFC 5652`.
-
-- **type**: `feat`, `fix`, `refactor`, `test`, `docs` or `build`, the type of
-  the task's entry in `TODO.md`.
-- **scope**: lowercase, from the closed list in [scopes.yml](scopes.yml),
-  chosen by the task's scope (an ID `CRL-T001` has scope `crl`). Always fill
-  it, except for a generic or infrastructure PR that belongs to no task and
-  no subject: a change to `AGENTS.md`, `TODO.md`, `scopes.yml`, or repository
-  housekeeping that an agent makes on its own, such as
-  `docs: group TODO tasks by scope`. Those carry neither scope nor task ID.
-- **task ID**: first in the description, the exact `<SCOPE>-T<NNN>` from
-  `TODO.md`. One PR is one task, so there is one ID. A PR with a scope but
-  no task is a sign the work needs a task first.
-- **description**: lowercase imperative, precise about what the PR changes,
-  not the task's title copied or a label such as "fixes" or "updates".
-
-When a PR is merged, the merge commit message is written, not generated:
-squash merge, never a merge commit, and never GitHub's default list of
-commits or the unedited PR template.
-
-- The subject is the PR title as above, with the PR number GitHub appends.
-- The body states what changed and why in a few precise sentences: the
-  behavior before and after, the decision entries or cases added or changed
-  (`CRL-045`, case IDs), and any pinned expectation that moved with the
-  owner's approval. Name follow-up tasks by ID.
-- Say what the PR did, not how the work went: no review chatter, no "address
-  feedback", no list of intermediate commits.
 
 ## Task tracking
 
@@ -152,15 +130,11 @@ GitHub issues to track tasks or sub-items.
   compiles it. Review the resolved dependency graph of both
   packages when changing dependencies.
 - `anyhow` is internal error plumbing only and must not leak into either
-  package's public API. Public signatures, fields, and trait bounds name rssig's own error types
-  (`parse::Error`, `TrustLoadError`, `domain::VerificationError`) or `std`/`core`
-  ones; convert at the public boundary.
-- Fetch policy belongs to the `CrlSource`, not the engine: the engine judges
-  evidence and bounds what it records and accepts back, and a source owns what
-  to fetch, how often and how much (OpenSSL's boundary; see
-  [docs/crl-retrieval.md](docs/crl-retrieval.md#where-the-engine-ends-and-the-application-begins)
-  and CRL-039). Put a new request, URL, time or transport limit in
-  `HttpCrlSource`, never in `Retrieval`.
+  package's public API; convert at the public boundary to rssig's own error
+  types or `std`/`core` ones.
+- Fetch policy belongs to the `CrlSource`, not the engine: put a new request,
+  URL, time or transport limit in `HttpCrlSource`, never in `Retrieval`
+  ([docs/crl-retrieval.md](docs/crl-retrieval.md#where-the-engine-ends-and-the-application-begins), CRL-039).
 - Trust anchors must come from the configured root store. Embedded certificates
   are untrusted chain candidates. A mathematically valid signature alone is not
   a trusted signature.
@@ -168,17 +142,11 @@ GitHub issues to track tasks or sub-items.
   Any integrity-only or revocation-disabled mode must be explicit and reflected
   in JSON. Unsupported policies must be documented; do not claim Windows policy
   equivalence.
-- Verification emits exactly one JSON document on stdout, including per-file
-  failures. Argument/configuration errors use plain text on stderr (exit 2);
-  help/version use plain text on stdout (exit 0). Keep logs off stdout.
-- Public verification results are Serde domain types in `engine/src/domain.rs`.
-  Successful bundles include parsed certificate names (CN and all RDNs), EKUs,
-  key usage, validity, the selected trust chain, timestamp signer, and supplied
-  CRL artifacts. Preserve DER encodings for unfamiliar values. A supplied CRL
-  must not be labeled individually verified merely because it was loaded.
-- Errors carry a typed stable `code`, verification `stage`, readable `message`,
-  structured `details`, and causal diagnostics. Consumers match enum codes,
-  never prose. Add declarative spec cases and Rust assertions for serialized domain fields before extending the schema.
+- The output contract (one JSON document on stdout, stderr and exit codes,
+  what a result and an error carry, codes matched never prose) is in
+  [docs/cli.md](docs/cli.md) and [docs/library.md](docs/library.md). Add
+  declarative spec cases and Rust assertions for serialized domain fields
+  before extending the schema.
 
 ## Required TDD workflow
 
@@ -204,6 +172,20 @@ GitHub issues to track tasks or sub-items.
    isolate the issue. Refactor only while the suite stays green.
 6. Run `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
    Record any validation that could not run, including missing target platforms.
+
+Fixtures, cases and the manifest under `tests/` are shared by both packages
+(the engine reads them as `../tests/fixtures`); with `tests/cases.json` and
+its schema they are the portable specification another language could
+implement the CLI from, so do not add test commands to the product CLI.
+
+## Fixtures
+
+Commit binary fixtures with provenance, SHA-256 digests and intended outcomes
+in `tests/fixtures/manifest.json`. Ordinary tests never regenerate or
+overwrite fixtures; regeneration is the explicit maintenance command in
+[docs/testing.md](docs/testing.md#fixtures), followed by a review of every
+binary change. Use public, deterministic test-only keys and a fixed
+validation time; never commit real private keys or proprietary binaries.
 
 ## Pinned expectations
 
@@ -242,69 +224,31 @@ A case pins what the verifier does, not proof that it is right.
 
 ## Review findings
 
-A finding is valid, or wrong on the facts (it reviewed the wrong diff, or
-misread the code). An argument that it "cannot happen" is not a third kind: it
-holds today and says nothing about the change that makes it happen.
+How to judge and close each finding is in the `review-loop` skill. Two
+rules hold for all work:
 
-1. **Guard what makes a finding invalid.** A finding judged invalid because the
-   case cannot happen, is already covered or is unreachable names the test that
-   fails when that stops being true. With no such test the finding is valid and
-   unguarded: add the test in the same change, or track it as a task in
-   `TODO.md`.
-2. **A test defends the case as well as the code.** A case, fixture or
-   validator rule that rests on an assumption (a point the request lists, a
-   size cap, a field combination that is rejected) has a test that fails when
-   the assumption stops holding, so a stale case fails loudly instead of
-   passing for another reason.
-3. A finding that is wrong on the facts needs no test; say what it misread.
-4. **A fix to code, tests or behavior comes with a test that fails without
-   it.** A fix made in review is new code and gets the same proof as the
-   change itself. A wording fix needs none.
-5. **"Document it or fix it" ends as a fix or a task.** A finding answered
-   by a note alone comes back; fix it, or track it in `TODO.md`.
-6. **Nothing ends as a note.** Anything noticed while doing a task, not only
-   a review finding (a limit, a gap, an unchecked claim, a step that could not
-   run for a reason other than a missing toolchain target), ends as a fix in
-   the same PR, a task in `TODO.md`, or invalid with the test that guards it.
-   A report or document that says "noticed", "known limit" or "not verified"
-   with none of these is unfinished.
-
-## Native Rust tests and coverage
-
-`cargo test --locked` is the single entry point for every test; the
-workspace's default members run both packages. CLI tests call
-`rssig::cli::run` or `run_with_writers` in-process with an argument array and
-captured writers, never a child process, with absolute fixture paths; engine
-tests call the `rssig_engine` API directly. Fixtures, cases and the manifest
-under `tests/` are shared by both packages: there is one fixture directory,
-and the engine's tests read it as `../tests/fixtures`. Tests are not packaged;
-`make package-check` checks that each packaged crate builds.
-`tests/cases.json`, its schema, the fixtures and the manifest are the portable
-specification another language could implement the CLI from; do not add test
-commands to the product CLI. Prefer stable codes, stages and serialized
-fields over prose. Commands, layout, coverage and CI are in
-[docs/testing.md](docs/testing.md).
+- **Guard what makes a finding invalid.** A finding judged invalid because
+  the case cannot happen, is already covered or is unreachable names the test
+  that fails when that stops being true; with no such test it is valid and
+  unguarded, so add the test or track it as a task.
+- **Nothing ends as a note.** Anything noticed while doing a task, not only
+  a review finding (a limit, a gap, an unchecked claim, a step that could not
+  run for a reason other than a missing toolchain target), ends as a fix in
+  the same PR, a task in `TODO.md`, or invalid with the test that guards it.
+  A report or document that says "noticed", "known limit" or "not verified"
+  with none of these is unfinished.
 
 ## Fuzzing
 
-Fuzz targets live in the detached `fuzz/` crate and need nightly; see
-`docs/fuzzing.md`. They are never part of `cargo test --locked`.
+Fuzz targets live in the detached `fuzz/` crate and need nightly
+([docs/fuzzing.md](docs/fuzzing.md)); they are never part of
+`cargo test --locked`.
 
 - Adding a parser or public parse/verify entry point: add a fuzz target in the
   same change (source file, `[[bin]]`, and a `fuzz/targets.txt` line).
-- Changing the root `Cargo.lock`: resynchronize `fuzz/Cargo.lock` as
-  `docs/fuzzing.md` describes. `make lint` runs `fuzz/check.sh` and fails on drift.
 - Fixing a fuzz finding: commit the minimized input as a fixture with a spec
   case and named test, per the TDD workflow. Never weaken a target to pass.
-
-## Fixtures
-
-Commit binary fixtures with provenance, SHA-256 digests and intended outcomes
-in `tests/fixtures/manifest.json`. Ordinary tests never regenerate or
-overwrite fixtures; regeneration is the explicit maintenance command in
-[docs/testing.md](docs/testing.md#fixtures), followed by a review of every
-binary change. Use public, deterministic test-only keys and a fixed
-validation time; never commit real private keys or proprietary binaries.
+- `make lint` fails when `fuzz/Cargo.lock` drifts from the root lock.
 
 ## Current boundaries
 

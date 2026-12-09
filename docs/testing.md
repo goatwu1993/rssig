@@ -155,6 +155,22 @@ cargo test --locked --test cli_interface
 ```
 
 
+## Test entry point and the portable specification
+
+`cargo test --locked` is the single entry point for every test; the
+workspace's default members run both packages. CLI tests call
+`rssig::cli::run` or `run_with_writers` in-process with an argument array and
+captured writers, never a child process, with absolute fixture paths; engine
+tests call the `rssig_engine` API directly. Fixtures, cases and the manifest
+under `tests/` are shared by both packages: there is one fixture directory,
+and the engine's tests read it as `../tests/fixtures`. Tests are not packaged;
+`make package-check` checks that each packaged crate builds.
+`tests/cases.json`, its schema, the fixtures and the manifest are the portable
+specification another language could implement the CLI from; do not add test
+commands to the product CLI. Prefer stable codes, stages and serialized
+fields over prose. Commands, layout, coverage and CI are in
+[docs/testing.md](docs/testing.md).
+
 ## Test layout
 
 | Where | Package | What |
