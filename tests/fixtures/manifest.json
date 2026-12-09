@@ -556,6 +556,30 @@
       "paired_good": "good-pe64.exe"
     },
     {
+      "file": "bad-signer-digest-algorithm-oid-non-minimal.exe",
+      "sha256": "27c168aa02b758faa72b51742e8b77d4e9c387a1bde7c6ecd62cec775e9b095d",
+      "bytes": 2168,
+      "description": "SignerInfo digestAlgorithm OID is the content octets 2a 80 01, an arc written with a leading 0x80 octet, so it does not re-encode to the same bytes; nothing else differs from the good file.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-pe64.exe"
+    },
+    {
+      "file": "bad-signer-digest-algorithm-oid-short.exe",
+      "sha256": "59dac582bfc4db465aa90a7b4dd417cb26ae2d82371fb1ff6537f69c75f051ba",
+      "bytes": 2168,
+      "description": "SignerInfo digestAlgorithm OID is the two content octets 2a 03 (1.2.3), valid but shorter than a fixed-size decoder takes; nothing else differs from the good file.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-pe64.exe"
+    },
+    {
+      "file": "bad-signer-digest-algorithm-oid-wide-arc.exe",
+      "sha256": "27ffd4a6facb570f5d40f18ea392a47943cb463e4ebb38a15b132454906270d3",
+      "bytes": 2176,
+      "description": "SignerInfo digestAlgorithm OID is the content octets 2a ff ff ff ff 0f (1.2.34359738255), a valid arc past u32::MAX; nothing else differs from the good file.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-pe64.exe"
+    },
+    {
       "file": "bad-signer-public-key.exe",
       "sha256": "4882a389d854a9ea44a1453d644f2d877dfaea205146a01d1eb6524d635ef3fb",
       "bytes": 2176,

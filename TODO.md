@@ -65,14 +65,14 @@ that.
 | `CRL` | `CRL-T109` | CRL-T108 docs: Say, and guard, why equally ranked `unknown_status` failures need no content order |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
-| `TSA` | `TSA-T011` | TSA-T010 docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at the pinned commits |
+| `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
-| `ALG` | `ALG-T008` | ALG-T007 fix: Report an unsupported_algorithm OID's dotted form only when it re-encodes to the bytes given |
+| `ALG` | `ALG-T009` | ALG-T008 fix: Report a certificate's or CRL's OIDs only as they were written |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T017` | LIMIT-T016 test: Pin the `path_searches` refusal of a verification's 65th path search |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T019` | CLI-T018 test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr |
-| `INSPECT` | `INSPECT-T004` | INSPECT-T003 fix: Decide whether `parse` detects the input format when `--format` is not given |
+| `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
 | `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
@@ -504,6 +504,16 @@ that.
   `appxbundle-different-signer` to the APPX `publisher` candidate rule. Point
   the case at POLICY-002 (renaming it) or keep the rule in `APPX-`; a reindex
   needs the owner (found in the review of PR #146).
+
+### TSA
+
+- [ ] **TSA-T011** fix: Read a TSTInfo policy as the DER OID it is.
+  `engine/src/parse/nested.rs:205` reads the policy with const-oid's
+  `ObjectIdentifier::from_der`: a non-minimal policy (`06 03 2a 80 01`) passes
+  `verify` as `1.2.1` though TSA-005 requires a DER OID, and a valid one const-oid
+  refuses (`06 02 2a 03`, an arc past `u32::MAX`) is `malformed_cms`. Reject the
+  first and, only with the owner's answer (it accepts what is rejected today),
+  accept the second; read it with `exact_oid`. Found in the review of ALG-T007.
 
 ### ALG
 
@@ -1007,22 +1017,27 @@ that.
   inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md
   "Pre-1.0 flow" item 1). From CAT-T002.
 
+- [ ] **INSPECT-T004** fix: Read the OIDs of a `parse` report as they were written.
+  `engine/src/parse/cms.rs:36` reads an AlgorithmIdentifier's OID with
+  const-oid's `ObjectIdentifier::from_der`, and `engine/src/inspect.rs` prints
+  the `content_type`, `digest_algorithms[].oid`, `tst_info.policy` and
+  `imprint_algorithm.oid` from it. The same reader takes SignedData's
+  `digestAlgorithms` on the verify path. A valid OID const-oid refuses (`2a 03`,
+  as in `bad-signer-digest-algorithm-oid-short.exe`) fails with `malformed_cms`
+  "malformed OID" where a SignerInfo's is reported as `1.2.3`; a non-minimal arc
+  (`2a 80 01`) in a `digest_algorithms` entry may print as `1.2.1`. Read them
+  with `exact_oid`, with a fixture and case; `cms.rs:228` and `:237` check a
+  certificate choice's OID the same way. Found in the review of ALG-T007.
+
 ### ALG
 
-- [ ] **ALG-T007** fix: Report an unsupported_algorithm OID's dotted form only when it re-encodes to the bytes given.
-  `unsupported_algorithm` in `engine/src/crypto.rs` takes `details.oid` from
-  const-oid 0.9.6's fixed-size `ObjectIdentifier::from_bytes`, which accepts
-  some malformed bytes and misreads them (found in the review of ALG-T006):
-  `2a 80 01` (a non-minimal arc) gives `"1.2.1"`, and `2a ff ff ff ff 0f` (an
-  arc above `u32::MAX`) gives `"1.2.4294967183"`, each beside an
-  `oid_value_hex` that says otherwise. It also refuses some valid OIDs
-  (fewer than 3 or more than 39 content bytes, as `2a 03`; a second arc of 40
-  or more under root 2; an arc of six or more octets, or of five whose last
-  octet is 0x10 or more, as 2^28+16 and `u32::MAX`) that rssig's wider
-  (u128-bounded) decoder, `dotted_oid` in
-  `engine/src/trust/rssig_path/error.rs`, could report. Write `oid` only from
-  a decode that re-encodes to the same bytes, with fixtures and cases for each
-  shape. Diagnostics only: the input is rejected either way.
+- [ ] **ALG-T008** fix: Report a certificate's or CRL's OIDs only as they were written.
+  Every OID the reports print (`details.public_key_algorithm.oid`, an extended
+  key usage, a name attribute's `oid`, a signature algorithm) is const-oid 0.9.6's reading of the DER, which ALG-T007 found misreads
+  a non-minimal arc (`2a 80 01` as `1.2.1`) and an arc above `u32::MAX`. Check
+  whether x509-cert's decode of a certificate or CRL reaches either and, if it
+  does, reject it or report it from its bytes (`exact_oid`) with a fixture and
+  case (the extKeyUsage purpose is PATH-T044's, an extension's padded arc PATH-T015's). Found in ALG-T007.
 
 ## P2 — Interoperability and existing-format coverage
 

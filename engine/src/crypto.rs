@@ -1,7 +1,7 @@
 //! RustCrypto implementations used by CMS, rssig's path builder and rssig's
 //! CRL signature checks (`signed_by` in `trust.rs`).
 use crate::domain::{ErrorCode, Stage, VerificationError, hex};
-use alloc::{boxed::Box, string::ToString, vec::Vec};
+use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
 use rsa::pkcs8::DecodePublicKey;
 use rustls_pki_types::{AlgorithmIdentifier, InvalidSignature, SignatureVerificationAlgorithm};
@@ -128,13 +128,14 @@ pub(crate) fn verify_spki(
 
 fn unsupported_algorithm(oid: &[u8], message: &str) -> VerificationError {
     let error = VerificationError::new(ErrorCode::UnsupportedAlgorithm, Stage::Cms, message);
-    // An OID this fixed-size decoder refuses (it also refuses some valid
-    // ones, and misreads some malformed ones: ALG-T007) has no dotted form
-    // here: leave `oid` out instead of writing `null`; `oid_value_hex` always
-    // gives the bytes (absent versus null, ALG-T006).
-    let error = match ::der::asn1::ObjectIdentifier::from_bytes(oid) {
-        Ok(decoded) => error.detail("oid", decoded.to_string()),
-        Err(_) => error,
+    // The dotted form is written only when the octets are an OID that
+    // re-encodes to exactly these bytes (`exact_oid`, the rule an extKeyUsage
+    // purpose follows too: ALG-T007, PATH-T044). Otherwise `oid` is left out
+    // instead of written as `null` (ALG-T006); `oid_value_hex` always gives
+    // the bytes.
+    let error = match crate::trust::exact_oid(oid) {
+        Some(dotted) => error.detail("oid", dotted),
+        None => error,
     };
     error.detail("oid_value_hex", hex(oid))
 }
@@ -323,5 +324,87 @@ impl SignatureVerificationAlgorithm for BudgetedAlgorithm<'_> {
             .charge(msg.len())
             .map_err(|_| InvalidSignature)?;
         self.algorithm.verify_signature(key, msg, sig)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsupported_algorithm;
+    use alloc::vec::Vec;
+
+    fn oid_detail(octets: &[u8]) -> Option<alloc::string::String> {
+        let error = unsupported_algorithm(octets, "unsupported");
+        let details = serde_json::to_value(&error).unwrap()["details"].clone();
+        assert_eq!(details["oid_value_hex"], crate::domain::hex(octets));
+        details.get("oid").map(|v| v.as_str().unwrap().into())
+    }
+
+    #[test]
+    fn valid_oids_are_written_as_given() {
+        for (bytes, dotted) in [
+            (&[0x2a][..], "1.2"),
+            (&[0x2a, 0x03], "1.2.3"),
+            (
+                &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01],
+                "2.16.840.1.101.3.4.2.1",
+            ),
+            (&[0x2a, 0xff, 0xff, 0xff, 0xff, 0x0f], "1.2.34359738255"),
+            (&[0x2a, 0x90, 0x80, 0x80, 0x80, 0x00], "1.2.4294967296"),
+            (&[0x2a, 0x8f, 0xff, 0xff, 0xff, 0x7f], "1.2.4294967295"),
+            (&[0x2a, 0x82, 0x00], "1.2.256"),
+            (&[0x88, 0x37, 0x03], "2.999.3"),
+            (&[0x50], "2.0"),
+            (&[0x00], "0.0"),
+            (&[0x27], "0.39"),
+            (&[0x28], "1.0"),
+            (&[0x4f], "1.39"),
+        ] {
+            assert_eq!(oid_detail(bytes).as_deref(), Some(dotted), "{bytes:02x?}");
+        }
+    }
+
+    #[test]
+    fn an_arc_is_exact_up_to_128_bits_and_has_no_dotted_form_past_it() {
+        // 2^128 - 1 is the largest arc; 2^128 is one past it (hex only).
+        let largest: Vec<u8> = [0x2a, 0x83]
+            .into_iter()
+            .chain(core::iter::repeat_n(0xff, 17))
+            .chain([0x7f])
+            .collect();
+        assert_eq!(
+            oid_detail(&largest).as_deref(),
+            Some("1.2.340282366920938463463374607431768211455")
+        );
+        let past: Vec<u8> = [0x2a, 0x84]
+            .into_iter()
+            .chain(core::iter::repeat_n(0x80, 17))
+            .chain([0x00])
+            .collect();
+        assert_eq!(oid_detail(&past), None);
+    }
+
+    #[test]
+    fn an_oid_of_more_than_39_octets_is_written_as_given() {
+        // const-oid's fixed-size decoder refuses more than 39 content octets.
+        let mut octets = Vec::from([0x2a]);
+        octets.extend((0..45u8).map(|i| i % 100 + 1));
+        assert_eq!(octets.len(), 46);
+        let dotted = oid_detail(&octets).unwrap();
+        assert!(dotted.starts_with("1.2.1.2.3."), "{dotted}");
+        assert_eq!(dotted.split('.').count(), 47);
+    }
+
+    #[test]
+    fn octets_that_do_not_encode_an_oid_have_no_dotted_form() {
+        for bytes in [
+            &[][..],
+            &[0x80, 0x01],       // a leading 0x80 in the first sub-identifier
+            &[0x2a, 0x80, 0x01], // a non-minimal arc: const-oid read "1.2.1"
+            &[0x2a, 0x80, 0x80, 0x01],
+            &[0x2a, 0x81], // truncated
+            &[0x2a, 0x86, 0x48, 0x80],
+        ] {
+            assert_eq!(oid_detail(bytes), None, "{bytes:02x?}");
+        }
     }
 }

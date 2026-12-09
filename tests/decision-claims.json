@@ -217,6 +217,9 @@
         "cli-absent-values-parse-nested-child-without-countersigner-or-time",
         "cli-absent-values-required-eku-without-a-name",
         "cli-absent-values-timestamp-in-future-without-a-fraction",
+        "cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc",
+        "cli-absent-values-unsupported-algorithm-with-a-two-octet-oid",
+        "cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32",
         "cli-absent-values-unsupported-algorithm-without-a-decoded-oid",
         "cli-absent-values-untimestamped-signature-without-revocation-method"
       ],
