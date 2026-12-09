@@ -1057,6 +1057,7 @@
     },
     "read_failed": {
       "cases": [
+        "cli-report-vocabulary-io-kind-of-a-missing-input",
         "missing-input",
         "parse-mixed-inputs"
       ],

@@ -182,7 +182,7 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of `image_digest`, `package_digest`, `script_digest`, `extended_digest`, `page_hashes`, `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
 
 Vocabularies written as plain strings follow the same convention: the root
-`command`, `details.reason`, `details.resource` and `details.recognized_format` ([problems.md](problems.md)),
+`command`, `details.reason`, `details.resource`, `details.recognized_format` and `details.io_kind` ([problems.md](problems.md)),
 `format`, `role`, `trust.revocation.method`, `timestamp_verification.kind`,
 `inspection.signers[].children[].kind`, `bundle_packages[].package_type`,
 `appx.components[].component`, `key_usage.usages`, `rdns[][].asn1_tag`
@@ -429,6 +429,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |
+| A `read_failed` error's `details.io_kind` was Rust `Debug` text (`NotFound`) | Fixed in LIB-T020: [`read_failed`](problems.md#read_failed) |
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`) are `String` in Rust, so their values are not typed | LIB-T016 |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |

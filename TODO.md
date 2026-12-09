@@ -978,8 +978,6 @@ that.
   The `LIB-T013` rows of [Serialized as null today](docs/compatibility.md#serialized-as-null-today), as LIB-T012. From DOC-T006.
 - [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
   Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
-- [ ] **LIB-T020** fix: Report `details.io_kind` as a documented value, not Rust `Debug` text.
-  `src/cli/batch.rs` writes `format!("{:?}", error.kind())` (`NotFound`) for `read_failed`; a closed snake-case vocabulary in docs/problems.md, with a case. From LIB-T015.
 - [ ] **LIB-T021** fix: Write error messages without Rust `Debug` text.
   `certificate chain validation failed: {error:?}` (`engine/src/trust/error.rs`, `trust/rssig_path/error.rs`), webpki's CRL error name (`trust/webpki_crl.rs`) and the trust-anchor messages in `trust/loading.rs`, `webpki_path.rs`, `rssig_path/mod.rs`. From LIB-T015.
 

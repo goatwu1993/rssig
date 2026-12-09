@@ -4,7 +4,42 @@ use anyhow::Result;
 use rssig_engine::domain::{CommandReport, ErrorCode, FileFailure, Stage, VerificationError};
 use serde::Serialize;
 use serde_json::Value;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+
+/// The vocabulary of `details.io_kind` for `read_failed`
+/// (docs/problems.md, `read_failed`; LIB-T020): stable `std::io::ErrorKind`s
+/// that opening, inspecting and reading an input commonly gives on macOS and
+/// Linux, each with its snake-case name. `IsADirectory` is listed but not
+/// given for the input itself, which opens and is then `InvalidInput`.
+/// Any other kind, including the ones std has not stabilized (an `EIO` is
+/// `Uncategorized`) and those it adds later, is [`IO_KIND_OTHER`].
+const IO_KINDS: &[(ErrorKind, &str)] = &[
+    (ErrorKind::NotFound, "not_found"),
+    (ErrorKind::PermissionDenied, "permission_denied"),
+    (ErrorKind::IsADirectory, "is_a_directory"),
+    (ErrorKind::NotADirectory, "not_a_directory"),
+    (ErrorKind::InvalidFilename, "invalid_filename"),
+    (ErrorKind::InvalidInput, "invalid_input"),
+    (ErrorKind::ResourceBusy, "resource_busy"),
+    (ErrorKind::TimedOut, "timed_out"),
+    (
+        ErrorKind::StaleNetworkFileHandle,
+        "stale_network_file_handle",
+    ),
+    (ErrorKind::OutOfMemory, "out_of_memory"),
+];
+
+/// `details.io_kind` for a kind outside [`IO_KINDS`].
+const IO_KIND_OTHER: &str = "other";
+
+/// The documented name of an I/O error kind, never its `Debug` text.
+fn io_kind_name(kind: ErrorKind) -> &'static str {
+    IO_KINDS
+        .iter()
+        .find(|(listed, _)| *listed == kind)
+        .map_or(IO_KIND_OTHER, |(_, name)| name)
+}
 
 pub(super) fn execute<T, S: Serialize>(
     command: &str,
@@ -47,7 +82,7 @@ pub(super) fn execute<T, S: Serialize>(
                 format!("reading {}: {error}", path.display()),
             )
             .detail("file", &path)
-            .detail("io_kind", format!("{:?}", error.kind()))
+            .detail("io_kind", io_kind_name(error.kind()))
             .detail("os_error", error.raw_os_error())),
         };
         let result = result.and_then(|value| {
@@ -109,37 +144,4 @@ pub(super) fn execute<T, S: Serialize>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn failure_evidence_is_bounded_too() {
-        let limits = super::super::limits::Limits {
-            max_input_bytes: 4096,
-            max_total_input_bytes: 4096,
-            max_report_bytes: 100,
-            max_total_report_bytes: 100,
-        };
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
-        let (json, code) = execute::<(), _>(
-            "verify",
-            vec![path],
-            &limits,
-            |_, _| {
-                Err(VerificationError::new(
-                    ErrorCode::InvalidSignature,
-                    Stage::Cms,
-                    "bad signature",
-                )
-                .detail("large_evidence", "x".repeat(100_000)))
-            },
-            |_, _| serde_json::json!({"ok": true}),
-            |failure| serde_json::to_value(failure).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(code, 1);
-        assert!(serde_json::to_vec(&json).unwrap().len() < 4096);
-        let error = &json["results"][0]["error"];
-        assert_eq!(error["details"]["resource"], "failure_report_bytes");
-        assert_eq!(error["details"]["original_code"], "invalid_signature");
-    }
-}
+mod tests;

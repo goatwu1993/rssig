@@ -249,7 +249,8 @@
         "cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer",
         "cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer",
         "cli-report-vocabulary-asn1-tags-of-a-signer-subject",
-        "cli-report-vocabulary-digest-algorithm-and-asn1-tag-names"
+        "cli-report-vocabulary-digest-algorithm-and-asn1-tag-names",
+        "cli-report-vocabulary-io-kind-of-a-missing-input"
       ]
     },
     "CRL": {
