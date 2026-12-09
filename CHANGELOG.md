@@ -35,6 +35,12 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- Every public struct in `rssig_engine::domain` is `#[non_exhaustive]`, so a
+  new field is an additive change: a struct literal outside the engine no
+  longer compiles. `FileSuccess::new`, `ParseFileSuccess::new`,
+  `FileFailure::new` and `CommandReport::new` build the per-file and command
+  documents; the JSON result does not change
+  ([migration](docs/library.md#report-structs-are-non_exhaustive), LIB-T014).
 - The closed string vocabularies of the library's report types are
   `#[non_exhaustive]` enums instead of `String`s (LIB-T016):
   `rssig_engine::domain::{CommandName, VerifiedFormat, InspectedFormat,

@@ -257,11 +257,7 @@ pub(super) fn execute<T, S: Serialize>(
             Ok(value) => output.push(value),
             Err(error) => {
                 success = false;
-                let mut failure = FileFailure {
-                    file,
-                    ok: false,
-                    error,
-                };
+                let mut failure = FileFailure::new(file, error);
                 // Reserve bounded diagnostics independently of successful reports,
                 // so every input can still receive an ordered failure result.
                 // The reserve, plus what naming the input takes, of which
@@ -309,11 +305,7 @@ pub(super) fn execute<T, S: Serialize>(
                         if first {
                             problem_of = Some(error.problem.as_ref().clone());
                         }
-                        serde_json::to_value(FileFailure {
-                            file,
-                            ok: false,
-                            error,
-                        })?
+                        serde_json::to_value(FileFailure::new(file, error))?
                     }
                 };
                 if let Some(problem_of) = problem_of {
@@ -325,14 +317,7 @@ pub(super) fn execute<T, S: Serialize>(
         }
     }
     Ok((
-        serde_json::to_value(CommandReport {
-            problem,
-            schema_version: 1,
-            command,
-            ok: success,
-            results: output,
-            error: None,
-        })?,
+        serde_json::to_value(CommandReport::new(command, problem, output))?,
         if success { 0 } else { 1 },
     ))
 }

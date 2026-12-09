@@ -536,8 +536,6 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T014** refactor: Mark the report structs `#[non_exhaustive]`.
-  Give the application constructors for the report structs it builds as literals. From DOC-T006.
 - [ ] **LIB-T017** refactor: Retire the report members kept only for historical reports.
   The `LIB-T017` rows of [inconsistencies](docs/compatibility.md#inconsistencies-found), with `docs/problems.md`. From DOC-T006.
 

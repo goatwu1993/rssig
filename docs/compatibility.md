@@ -130,9 +130,12 @@ A new optional member is written only when it has a value: its Rust field is
 
 **Rust report types.** rssig constructs the report types; a consumer reads
 them. A new public field is an additive change, so a consumer does not build a
-report struct with a struct literal or destructure one without `..`. Until
-LIB-T014 marks the report structs `#[non_exhaustive]`, the compiler does not
-enforce this. The report enums are `#[non_exhaustive]` already (reading convention
+report struct with a struct literal or destructure one without `..`; every
+public struct in `engine/src/domain.rs` is `#[non_exhaustive]`, so the compiler
+enforces this. A consumer reads a report, or builds one by deserializing its
+JSON; the application builds the per-file and command documents with
+`FileSuccess::new`, `ParseFileSuccess::new`, `FileFailure::new` and
+`CommandReport::new`. The report enums are `#[non_exhaustive]` already (reading convention
 4); the two untagged results, `FileResult` and `ParseFileResult`, are success
 or failure and stay exhaustive.
 
@@ -142,7 +145,12 @@ Check: `every_report_vocabulary_enum_is_non_exhaustive_and_listed` in
 reported too) or is missing from the [vocabularies](#vocabularies) table, when
 the table names an enum that is not there, or when an enum with data variants
 is not `#[serde(untagged)]`, since a tagged one would write a vocabulary of
-variant names.
+variant names. `every_public_report_struct_is_non_exhaustive` in the same file
+fails when any public struct in `engine/src/domain.rs` lacks a bare
+`#[non_exhaustive]` (a `cfg_attr` form is reported too); it reads every top-level
+public struct, so a new one is caught with no list to update; one in an inline
+module or an item macro fails the vocabulary and null checks instead, which
+reject items the scan cannot read.
 
 ## Schema versions
 
@@ -481,7 +489,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | --- | --- |
 | Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null` until CRL-T029) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002, AppX architectures in APPX-T004, a retrieval failure's `url` in CRL-T029; none is left in [Serialized as null today](#serialized-as-null-today) |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
-| No report struct is `#[non_exhaustive]`, so a new field breaks a consumer's struct literal | LIB-T014 |
+| No report struct was `#[non_exhaustive]`, so a new field broke a consumer's struct literal | Fixed in LIB-T014; [migration note](library.md#report-structs-are-non_exhaustive) |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |
 | A `read_failed` error's `details.io_kind` was Rust `Debug` text (`NotFound`) | Fixed in LIB-T020: [`read_failed`](problems.md#read_failed) |
 | The messages of path and CRL errors were Rust `Debug` text (`UnknownIssuer`, `CertExpired { .. }`, `TrailingData(RevokedCertEntry)`) | Fixed in LIB-T021: [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error), [CRL-057](crl.md#crl-057-a-crl-the-reader-rejects-is-invalid_crl-with-the-readers-reason-and-name) |
@@ -489,6 +497,6 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | LIB-T017 |
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
 | `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
-| The output `schema_version` is written as a literal in two places (`CommandReport::failure` and `src/cli/batch.rs`) | LIB-T017, which removes `CommandReport::failure` |
+| The output `schema_version` is written as a literal in two places (`CommandReport::failure` and `CommandReport::new`, both in `engine/src/domain.rs`) | LIB-T017, which removes `CommandReport::failure` |
 | A certificate report's `der_hex` and fingerprints are a re-encoding, not the input bytes; a CRL report's are the input | LIB-T018 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

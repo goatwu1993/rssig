@@ -119,6 +119,7 @@ pub enum Stage {
 /// CLI output has no HTTP status or occurrence URI, so those optional members
 /// are omitted. The type URI is the primary machine-readable identifier.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ProblemDetails {
     #[serde(rename = "type")]
     pub type_uri: String,
@@ -232,6 +233,7 @@ pub enum SignaturePolicy {
 
 /// One signature's own result, in file order (POLICY-003).
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SignatureOutcome {
     /// 0 for a primary signature, one more for each nesting level.
     pub nested_depth: usize,
@@ -249,6 +251,7 @@ pub struct SignatureOutcome {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct VerificationError {
     #[serde(flatten)]
     pub problem: Box<ProblemDetails>,
@@ -431,6 +434,7 @@ impl From<crate::parse::Error> for VerificationError {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct NameAttribute {
     pub oid: String,
     /// The short name (`CN`, `O`), left out for an attribute rssig has none for.
@@ -492,6 +496,7 @@ impl fmt::Display for NameAttributeName {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DistinguishedName {
     pub display: String,
     pub common_names: Vec<String>,
@@ -502,6 +507,7 @@ pub struct DistinguishedName {
     pub rdns: Vec<Vec<NameAttribute>>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct OidReport {
     pub oid: String,
     /// Left out for an OID rssig has no name for.
@@ -574,11 +580,13 @@ impl fmt::Display for OidName {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct EkuReport {
     pub critical: bool,
     pub usages: Vec<OidReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct KeyUsageReport {
     pub critical: bool,
     pub usages: Vec<KeyUsageName>,
@@ -629,6 +637,7 @@ impl fmt::Display for KeyUsageName {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct BasicConstraintsReport {
     pub critical: bool,
     pub ca: bool,
@@ -637,6 +646,7 @@ pub struct BasicConstraintsReport {
     pub path_length: Option<u8>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ExtensionReport {
     pub oid: String,
     pub critical: bool,
@@ -648,6 +658,7 @@ pub struct ExtensionReport {
 /// The report judges nothing: PATH-013 and PATH-014 fail a path certificate
 /// that has one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct UndecodedExtension {
     pub oid: String,
     pub reason: UndecodedReason,
@@ -665,6 +676,7 @@ pub enum UndecodedReason {
     RepeatedExtension,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CertificateReport {
     pub sha256: String,
     pub der_hex: String,
@@ -696,12 +708,14 @@ pub struct CertificateReport {
     pub extensions: Vec<ExtensionReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RevokedCertificateReport {
     pub serial_number: String,
     pub revocation_time: u64,
     pub extensions: Vec<ExtensionReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CrlReport {
     pub sha256: String,
     pub der_hex: String,
@@ -745,6 +759,7 @@ pub enum RevocationStatus {
     NotChecked,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RevocationReport {
     pub status: RevocationStatus,
     /// How the status was decided (`crl`); left out when revocation was not
@@ -764,6 +779,7 @@ pub struct RevocationReport {
 /// Such a CRL claims no expiry, so it is current however old it is (CRL-002);
 /// this names where the result relied on one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DecidedWithoutNextUpdate {
     /// SHA-256 of the certificate's DER, as its report's `sha256`.
     pub certificate_sha256: String,
@@ -792,6 +808,7 @@ impl fmt::Display for RevocationMethod {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TrustReport {
     /// Whole-second time at which the selected chain was validated.
     pub validation_time: u64,
@@ -803,6 +820,7 @@ pub struct TrustReport {
     pub revocation: RevocationReport,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct UnverifiedCertificateChoice {
     /// The context-specific ASN.1 tag (160 through 163), including constructed bit.
     pub tag: u8,
@@ -835,6 +853,7 @@ impl fmt::Display for TimestampKind {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TimestampReport {
     /// Exact decimal digits after the seconds, without a leading decimal point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -883,12 +902,14 @@ impl fmt::Display for DigestAlgorithm {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct DigestReport {
     pub algorithm: DigestAlgorithm,
     pub expected: String,
     pub computed: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SignatureReport {
     pub subject: String,
     pub digest_algorithm: DigestAlgorithm,
@@ -933,12 +954,14 @@ pub enum RdpValueType {
     Binary,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RdpSetting {
     pub name: String,
     pub value_type: RdpValueType,
     pub value: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RdpCoverage {
     pub full_file_signed: bool,
     pub signscope: Vec<String>,
@@ -955,6 +978,7 @@ pub enum AppxKind {
     Bundle,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AppxIdentity {
     pub name: String,
     pub publisher: String,
@@ -965,6 +989,7 @@ pub struct AppxIdentity {
     pub resource_id: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AppxBlockMapReport {
     pub algorithm: DigestAlgorithm,
     pub files_verified: usize,
@@ -972,6 +997,7 @@ pub struct AppxBlockMapReport {
     pub uncompressed_bytes: usize,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AppxComponentReport {
     pub component: AppxComponent,
     pub digest: DigestReport,
@@ -1014,6 +1040,7 @@ impl fmt::Display for AppxComponent {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AppxCatalogReport {
     pub sha256: String,
     pub signature_verified: bool,
@@ -1042,6 +1069,7 @@ impl fmt::Display for AppxPackageType {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AppxBundlePackageReport {
     pub file_name: String,
     pub package_type: AppxPackageType,
@@ -1055,6 +1083,7 @@ pub struct AppxBundlePackageReport {
     pub verification: Box<VerificationBundle>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AppxReport {
     #[serde(default)]
     pub kind: AppxKind,
@@ -1067,6 +1096,7 @@ pub struct AppxReport {
     pub bundle_packages: Option<Vec<AppxBundlePackageReport>>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CrlRetrievalArtifact {
     /// The certificate the source was asked about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1139,6 +1169,7 @@ impl CrlSourceErrorKind {
 /// `crl_fetch_failed` with `details.resource` naming the limit. Verification
 /// still decides whether the missing evidence mattered.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CrlRetrievalFailure {
     /// RFC 9457 `type`, `title` and `detail`, as on every serialized error.
     #[serde(flatten)]
@@ -1162,6 +1193,7 @@ pub struct CrlRetrievalFailure {
     pub source_error: Option<CrlSourceErrorKind>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CrlRetrievalReport {
     /// Retrieved artifacts are untrusted evidence; this is not per-CRL verification status.
     pub artifacts: Vec<CrlRetrievalArtifact>,
@@ -1196,6 +1228,7 @@ pub struct CrlRetrievalReport {
     pub failures: Vec<CrlRetrievalFailure>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct VerificationBundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crl_retrieval: Option<CrlRetrievalReport>,
@@ -1283,14 +1316,27 @@ impl core::ops::Deref for VerificationBundle {
 }
 #[cfg(feature = "std")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct FileSuccess {
     pub file: std::path::PathBuf,
     pub ok: bool,
     #[serde(flatten)]
     pub verification: VerificationBundle,
 }
+#[cfg(feature = "std")]
+impl FileSuccess {
+    /// A verified file: `ok` is `true`.
+    pub fn new(file: std::path::PathBuf, verification: VerificationBundle) -> Self {
+        Self {
+            file,
+            ok: true,
+            verification,
+        }
+    }
+}
 /// Inspection metadata only. No field in this report establishes integrity or trust.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParseReport {
     /// `pe` for an embedded PE envelope, or `cms` for standalone DER SignedData.
     pub format: InspectedFormat,
@@ -1332,6 +1378,7 @@ impl fmt::Display for InspectedFormat {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedCmsReport {
     pub version_der: String,
     pub content_type: String,
@@ -1349,6 +1396,7 @@ pub struct ParsedCmsReport {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedAlgorithmReport {
     pub oid: String,
     pub der: String,
@@ -1357,6 +1405,7 @@ pub struct ParsedAlgorithmReport {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedCertificateChoice {
     pub tag: u8,
     pub der: String,
@@ -1368,19 +1417,43 @@ pub struct ParsedCertificateChoice {
 
 #[cfg(feature = "std")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParseFileSuccess {
     pub file: std::path::PathBuf,
     pub ok: bool,
     #[serde(flatten)]
     pub parse: ParseReport,
 }
+#[cfg(feature = "std")]
+impl ParseFileSuccess {
+    /// A parsed file: `ok` is `true`.
+    pub fn new(file: std::path::PathBuf, parse: ParseReport) -> Self {
+        Self {
+            file,
+            ok: true,
+            parse,
+        }
+    }
+}
 
 #[cfg(feature = "std")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct FileFailure {
     pub file: std::path::PathBuf,
     pub ok: bool,
     pub error: VerificationError,
+}
+#[cfg(feature = "std")]
+impl FileFailure {
+    /// A failed file: `ok` is `false`.
+    pub fn new(file: std::path::PathBuf, error: VerificationError) -> Self {
+        Self {
+            file,
+            ok: false,
+            error,
+        }
+    }
 }
 #[cfg(feature = "std")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1399,6 +1472,7 @@ pub enum ParseFileResult {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CommandReport<T> {
     #[serde(flatten)]
     pub problem: Option<ProblemDetails>,
@@ -1410,6 +1484,19 @@ pub struct CommandReport<T> {
     pub error: Option<VerificationError>,
 }
 impl<T> CommandReport<T> {
+    /// A command document with per-file `results`; `problem` is the first
+    /// failure's problem details. `ok` is `problem.is_none()`, so a document
+    /// built with `new` is never ok with a problem or failed without one.
+    pub fn new(command: CommandName, problem: Option<ProblemDetails>, results: Vec<T>) -> Self {
+        Self {
+            ok: problem.is_none(),
+            problem,
+            schema_version: 1,
+            command,
+            results,
+            error: None,
+        }
+    }
     pub fn failure(command: CommandName, error: VerificationError) -> Self {
         Self {
             problem: Some(error.problem.as_ref().clone()),
@@ -1422,6 +1509,7 @@ impl<T> CommandReport<T> {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct InformationReport {
     pub schema_version: u32,
     pub command: String,
@@ -1457,17 +1545,20 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 /// Recursive structural metadata; no field establishes a verified signing time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedCmsInspection {
     pub signers: Vec<ParsedSignerInspection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tst_info: Option<ParsedTstInfo>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedSignerInspection {
     pub der: String,
     pub children: Vec<ParsedChildInspection>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedChildInspection {
     pub kind: InspectionChildKind,
     pub value_der: String,
@@ -1508,6 +1599,7 @@ impl fmt::Display for InspectionChildKind {
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedTimeReport {
     pub der: String,
     pub unix_seconds: u64,
@@ -1515,6 +1607,7 @@ pub struct ParsedTimeReport {
     pub fractional_seconds: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ParsedTstInfo {
     pub der: String,
     pub policy: String,
