@@ -619,12 +619,12 @@ fn search_limit(e: &webpki::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trust::{Certificate, ExtensionDefect};
+    use crate::trust::ExtensionDefect;
     use crate::verify::budget::Budget;
-    use ::der::{Decode, Encode};
+    use ::der::Encode;
 
-    fn certificate(der: &[u8]) -> Certificate {
-        Certificate::from_der(der).unwrap()
+    fn certificate(der: &[u8]) -> crate::report::DecodedCertificate {
+        crate::report::DecodedCertificate::decode(der).unwrap()
     }
 
     /// The signer and embedded certificates of a committed PE fixture.

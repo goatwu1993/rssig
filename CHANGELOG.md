@@ -269,6 +269,13 @@ tracking"); a release renames that section to its version.
   different, valid-looking OID, possibly the very purpose the message says is
   missing: it has no `oid`, only its octets as `hex`, and the message says
   `(not an OID)`; an arc past 56 bits is exact (PATH-T044).
+- A certificate report's `der_hex`, and its `sha256` and the signature's
+  `certificate_sha256`, are now the bytes the certificate was decoded from
+  (the embedded certificate as the file holds it, the configured root as
+  given), not the decoded certificate encoded again. They differ for a
+  certificate that decodes and does not re-encode to itself, such as one that
+  writes out `critical FALSE` on an extension, which was reported with other
+  bytes and the fingerprint of those (LIB-T018, PATH-031).
 - A detail of a CRL source's failure (`CrlSourceError::detail`) that does not
   serialize is now reported as `{"serialization_error": "<message>"}` instead
   of `null`, and so is a rejected path's `crl` detail when the CRL's report

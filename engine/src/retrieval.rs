@@ -3459,9 +3459,10 @@ mod tests {
     }
     #[test]
     fn a_certificate_named_twice_is_one_target() {
-        use ::der::Decode;
-        let cert =
-            Certificate::from_der(include_bytes!("../../tests/fixtures/path-issuer.der")).unwrap();
+        let cert = crate::report::DecodedCertificate::decode(include_bytes!(
+            "../../tests/fixtures/path-issuer.der"
+        ))
+        .unwrap();
         let report = serde_json::to_value(CertificateReport::parse(&cert).unwrap()).unwrap();
         let error = error(ErrorCode::RevocationUnknown, "x")
             .detail("certificates_without_crl", vec![report.clone()])

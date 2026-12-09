@@ -172,8 +172,10 @@ first entry of each side's `signatures` (whether every primary of an
 envelope with several SignerInfos must bind is POLICY-T007). Under `any`,
 at least one verified signature of the member, primary or nested, must have
 the signing certificate of a verified signature of the bundle, primary or
-nested. Certificates are compared by `certificate_sha256`, the SHA-256 of
-the signing certificate's DER encoding. Only signatures in `signatures` take
+nested. Certificates are compared by the SHA-256 of the signing certificate's DER
+encoding as rssig re-encodes it, which is `certificate_sha256` unless the
+certificate does not re-encode to itself (PATH-031); one certificate written
+two ways on the two sides binds. Only signatures in `signatures` take
 part: each verified completely on its own side, under the caller's options
 (CMS signature, the AppX Publisher binding, timestamp, path and revocation),
 so a certificate that only appears on a side, embedded in a SignedData

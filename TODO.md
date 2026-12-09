@@ -62,9 +62,9 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T109` | CRL-T108 docs: Say, and guard, why equally ranked `unknown_status` failures need no content order |
+| `CRL` | `CRL-T110` | CRL-T109 fix: Name a certificate in revocation results by the bytes it was given in |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T045` | PATH-T044 fix: Report a malformed extKeyUsage purpose as not an OID |
+| `PATH` | `PATH-T047` | PATH-T046 test: Pin by a case which copy is reported when an embedded certificate is written twice |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T009` | ALG-T008 fix: Report a certificate's or CRL's OIDs only as they were written |
@@ -80,11 +80,11 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
-| `APPX` | `APPX-T011` | APPX-T010 fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision) |
+| `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T044` | TEST-T043 test: Fail the file-permission test in CI instead of skipping it |
-| `LIB` | `LIB-T029` | LIB-T028 fix: Keep `VerificationError::detail` from writing `null` |
+| `LIB` | `LIB-T030` | LIB-T029 refactor: Build a certificate report without a failure |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T023` | BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check` |
 
@@ -164,7 +164,8 @@ that.
   PATH-013 and CRL-054 hash the certificate re-encoded (`with_extension_defect`),
   so a configured root or certificate whose DER is not canonical is named by a
   hash no supplied file has; on a failure no chain report shows the match
-  (found in the review of PR #135).
+  (found in the review of PR #135). Since LIB-T018 `details.certificate` and
+  the chain report the bytes it was given in, so the two differ in one error.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
@@ -241,6 +242,11 @@ that.
   it under the policy check. Rejecting it rejects more, so it is the agent's
   call, outside PATH-T039's owner decision. From PATH-T039.
 
+- [ ] **PATH-T045** fix: Give the path builder an embedded certificate as the file holds it.
+  Embedded certificates reach the builder re-encoded (`to_der`, PATH-016), so a certificate whose issuer signed a non-canonical tbsCertificate (an explicit `critical FALSE` is the usual one) is checked against other bytes. By reading, its signature then fails and the path is rejected, where OpenSSL, which should check the tbsCertificate encoding it parsed (`ASN1_ENCODING`, to be confirmed at the pinned commit), verifies it; not reproduced (accepting it accepts more: ask first). The other direction is reproduced: `good-intermediate-explicit-false.exe`, whose issuers signed the canonical bytes, verifies in rssig and fails `openssl verify` (found in LIB-T018's review); rejecting it rejects more. Decide both together.
+- [ ] **PATH-T046** test: Pin by a case which copy is reported when an embedded certificate is written twice.
+  PATH-031 reports the smaller encoding of a certificate the file holds twice, written two ways, for the signer and for an intermediate; only in-memory unit tests pin it (`the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`, `of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported`). Add a fixture with the copies in each order and a `tests/cases.json` case. Found in LIB-T018's review.
+
 ### TIME
 
 - [ ] **TIME-T006** fix: Replace the free-text `certificate_report_error` detail with a typed one.
@@ -248,7 +254,8 @@ that.
   of `certificate`, and no fixture reaches it. Since PATH-T010 a report fails
   only for a certificate that does not re-encode, so first show whether any
   certificate can parse and not be reported; if none can, remove the detail.
-  Otherwise type it, reach it with a fixture, and extend TIME-013. The
+  Otherwise type it, reach it with a fixture, and extend TIME-013. Since
+  LIB-T018 none can: remove it, with LIB-T029. The
   fractional-expiry error (TIME-005) omits `certificate` in the same
   situation; treat both alike.
 - [ ] **TIME-T010** test: Pin the fractional-expiry orderings TIME-014 leaves open.
@@ -467,6 +474,8 @@ that.
   PKITS tests of a separate CRL-signing key or a key rollover end without a
   status ([PKITS triage](docs/pkits.md#fail-closed)). Using such a CRL accepts
   more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
+- [ ] **CRL-T109** fix: Name a certificate in revocation results by the bytes it was given in.
+  The evidence of `evaluate_crls` hashes and holds the certificate re-encoded, so a certificate that does not re-encode to itself (PATH-031) has another `sha256` there than in `chain`: the `certificate_sha256` of a revocation error, of a CRL retrieval failure or artifact (the `CrlSource` is asked about those bytes) and of `decided_without_next_update`, and the reports in `certificates_without_crl`, `certificates_with_expired_crl` and `certificates_with_replaceable_crl`. Do it with PATH-T030, which is the same question for `details.certificate_sha256`. Found in LIB-T018.
 
 ### POLICY
 
@@ -898,6 +907,8 @@ that.
   TIME-T009 removed for `lifetime_signing`; `engine/src/appx.rs` tests reading one.
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
+- [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
+  `binds` is unit-tested (`one_certificate_written_two_ways_binds_alike`) but `verify_bundle` is reached by no fixture whose bundle or member embeds a certificate that does not re-encode to itself (PATH-031). Rewrite the certificate set of an `AppxSignature.p7x` as `noncanonical_certificates::with_explicit_false` does for a PE; check that the block map leaves the file out. Found in LIB-T018's review.
 
 ### DOC
 
@@ -1005,10 +1016,10 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T018** fix: Report a certificate's DER and fingerprints from the bytes it was decoded from.
-  Not `cert.to_der()`; test `der_hex` against the embedded bytes ([raw DER](docs/compatibility.md#raw-der)). From DOC-T006.
 - [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
+- [ ] **LIB-T029** refactor: Build a certificate report without a failure.
+  Since LIB-T018 `CertificateReport::parse` holds the input bytes and cannot fail, so its `anyhow::Result`, `details.certificate_report_error` (TIME-T006), the `invalid_eku` of RDP without `details.certificate` (`no_accepted_usage`, RDP-T006) and the other branches written for a certificate that does not re-encode are unreachable. Remove them and say so in their docs; no JSON member can change.
 
 ### INSPECT
 

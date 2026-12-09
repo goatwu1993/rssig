@@ -57,6 +57,7 @@ use crate::domain::{
     CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, OidReport, RevocationMethod,
     RevocationReport, RevocationStatus, Stage, TrustReport, VerificationError,
 };
+use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
@@ -163,7 +164,7 @@ impl TrustStore {
     /// `untrusted_root`, as `verify` does, so that comes first for every
     /// format; RDP's `verify_trust` asks `verify` itself then, to charge the
     /// same budget.
-    pub(crate) fn check_signer(&self, leaf: &Certificate, budget: &Budget) -> Result<()> {
+    pub(crate) fn check_signer(&self, leaf: &DecodedCertificate, budget: &Budget) -> Result<()> {
         if self.roots.is_empty() {
             return Err(no_trust_anchors().into());
         }
@@ -266,6 +267,8 @@ impl TrustStore {
         let anchor_crl_sign = roots.iter().map(RootCrlSign::of).collect();
         let evaluator = PathEvaluator {
             signer: leaf,
+            embedded: certificates,
+            candidates: &intermediates,
             anchor_certificates: roots,
             anchor_crl_sign,
             crls: &crls,
@@ -355,7 +358,7 @@ impl TrustStore {
         Ok(TrustReport {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
-            chain: self.chain_report(leaf_report, &path)?,
+            chain: self.chain_report(leaf_report, &path, certificates, &intermediates)?,
             required_eku: OidReport::new(requirements.eku_oid),
             revocation: self
                 .revocation_report(revocation, state.decided_without_next_update(&crls))?,
@@ -391,7 +394,7 @@ impl TrustStore {
     fn applicable_crls(
         &self,
         roots: &[Certificate],
-        certificates: &[Certificate],
+        certificates: &[DecodedCertificate],
     ) -> Result<Vec<LoadedCrl>> {
         let mut issuer_names = Vec::new();
         for root in roots {
@@ -429,17 +432,23 @@ impl TrustStore {
     }
 
     /// The accepted chain: the signer, the path's intermediates, and a
-    /// configured root representing the anchor actually selected.
+    /// configured root representing the anchor actually selected. Each is
+    /// reported from the bytes it was decoded from (PATH-031): an
+    /// intermediate reaches the builder re-encoded (PATH-016), so it is found
+    /// among the embedded `certificates` by that encoding,
+    /// `candidates[i]` being `certificates[i]` re-encoded.
     fn chain_report(
         &self,
         leaf_report: CertificateReport,
         path: &AcceptedPath,
+        certificates: &[DecodedCertificate],
+        candidates: &[CertificateDer<'static>],
     ) -> Result<Vec<CertificateReport>> {
         let mut chain = vec![leaf_report];
         for intermediate in &path.intermediates {
-            chain.push(CertificateReport::parse(
-                &Certificate::from_der(intermediate.as_ref()).map_err(crate::compat_error)?,
-            )?);
+            let embedded = embedded_certificate(certificates, candidates, intermediate.as_ref())
+                .context("the accepted path's intermediate is not an embedded certificate")?;
+            chain.push(CertificateReport::parse(embedded)?);
         }
         // The first configured root the anchor stands for: equal
         // subject/key pairs may carry different anchor constraints. An
@@ -451,7 +460,7 @@ impl TrustStore {
             .and_then(|index| self.roots.get(*index))
             .context("the accepted path's anchor stands for no configured root")?;
         let root = CertificateReport::parse(
-            &Certificate::from_der(root.as_ref()).map_err(crate::compat_error)?,
+            &DecodedCertificate::decode(root.as_ref()).map_err(crate::compat_error)?,
         )?;
         // A root is a key and is not judged (PATH-011), but until
         // PATH-T010 a path to a root whose report could not be built
@@ -547,9 +556,9 @@ fn lists_lifetime_signing(usage: &x509_cert::ext::pkix::ExtendedKeyUsage) -> boo
 /// One chain-validation request for [`TrustStore::verify`].
 pub(crate) struct ChainRequest<'a> {
     /// The signer certificate.
-    pub(crate) leaf: &'a Certificate,
+    pub(crate) leaf: &'a DecodedCertificate,
     /// Untrusted embedded certificates, used as chain candidates only.
-    pub(crate) certificates: &'a [Certificate],
+    pub(crate) certificates: &'a [DecodedCertificate],
     /// The extended key usage the signer must have.
     pub(crate) eku: &'static [u8],
     /// A verified timestamp's signing time, if any.
@@ -602,7 +611,7 @@ struct SignerRequirements {
 
 impl SignerRequirements {
     fn check(
-        leaf: &Certificate,
+        leaf: &DecodedCertificate,
         eku: &'static [u8],
         critical_tsa_eku: bool,
         signing_time: Option<u64>,
@@ -706,7 +715,7 @@ impl SignerRequirements {
     /// KeyUsage digitalSignature is not enforced by the path builder (nor by
     /// the TLS-oriented webpki it was matched against), so enforce it explicitly for CMS signers. It reads
     /// the signer alone, whatever the usage.
-    fn check_digital_signature(leaf: &Certificate) -> Result<()> {
+    fn check_digital_signature(leaf: &DecodedCertificate) -> Result<()> {
         if lacks_digital_signature(leaf)? {
             return Err(VerificationError::new(
                 ErrorCode::InvalidKeyUsage,
@@ -720,7 +729,7 @@ impl SignerRequirements {
     }
 
     /// `cert` was issued after the lifetime signing time `at`.
-    fn not_valid_at_signing(&self, cert: &Certificate, at: u64) -> VerificationError {
+    fn not_valid_at_signing(&self, cert: &DecodedCertificate, at: u64) -> VerificationError {
         let error = VerificationError::new(
             ErrorCode::CertificateNotYetValid,
             Stage::CertificateChain,
@@ -822,13 +831,37 @@ impl PathState {
     }
 }
 
+/// The embedded certificate that the builder read as `reencoded`, where
+/// `candidates[i]` is `embedded[i]` re-encoded: the one with the smallest
+/// bytes when several re-encode alike, so that their order never shows. A
+/// certificate is reported from the bytes it was decoded from (PATH-031), and
+/// the builder is given only its re-encoding (PATH-016).
+fn embedded_certificate<'e>(
+    embedded: &'e [DecodedCertificate],
+    candidates: &[CertificateDer<'static>],
+    reencoded: &[u8],
+) -> Option<&'e DecodedCertificate> {
+    candidates
+        .iter()
+        .zip(embedded)
+        .filter(|(candidate, _)| candidate.as_ref() == reencoded)
+        .map(|(_, certificate)| certificate)
+        .min_by(|a, b| a.der().cmp(b.der()))
+}
+
 /// rssig's checks of each candidate path the builder offers (`path.rs`).
 ///
 /// Rejecting a candidate path is non-fatal: the builder tries other issuers,
 /// and keeps one failure across every candidate by its own ranking. What
 /// each path established is kept in `state` for the final report or error.
 struct PathEvaluator<'a, 'b> {
-    signer: &'a Certificate,
+    signer: &'a DecodedCertificate,
+    /// The embedded certificates, and each one re-encoded as the builder
+    /// reads it (`candidates[i]` is `embedded[i]`): a path's intermediates
+    /// are found among them by that encoding, to be reported from the bytes
+    /// they were decoded from (PATH-031).
+    embedded: &'a [DecodedCertificate],
+    candidates: &'a [CertificateDer<'static>],
     /// Every configured root, decoded, by index in configuration order;
     /// empty without revocation.
     anchor_certificates: Vec<Certificate>,
@@ -865,6 +898,8 @@ pub(crate) fn path_checks_hold_no_usage() {
     fn fields(evaluator: PathEvaluator<'_, '_>) {
         let PathEvaluator {
             signer: _,
+            embedded: _,
+            candidates: _,
             anchor_certificates: _,
             anchor_crl_sign: _,
             crls: _,
@@ -974,11 +1009,13 @@ impl PathEvaluator<'_, '_> {
         }
     }
 
-    /// The signer and the path's intermediates, decoded under the budget.
+    /// The signer and the path's intermediates, decoded under the budget:
+    /// each intermediate is the embedded certificate the builder read it
+    /// from, with the bytes it was decoded from (PATH-031).
     fn path_certificates(
         &self,
         path: &CandidatePath<'_>,
-    ) -> core::result::Result<Vec<Certificate>, PathRejection> {
+    ) -> core::result::Result<Vec<DecodedCertificate>, PathRejection> {
         let mut path_certificates = vec![self.signer.clone()];
         for intermediate in &path.intermediates {
             for _ in 0..8 {
@@ -988,8 +1025,9 @@ impl PathEvaluator<'_, '_> {
                     .map_err(|_| PathRejection::Unreadable)?;
             }
             path_certificates.push(
-                Certificate::from_der(intermediate.as_ref())
-                    .map_err(|_| PathRejection::Unreadable)?,
+                embedded_certificate(self.embedded, self.candidates, intermediate.as_ref())
+                    .ok_or(PathRejection::Unreadable)?
+                    .clone(),
             );
         }
         Ok(path_certificates)
@@ -1053,7 +1091,7 @@ impl PathEvaluator<'_, '_> {
     fn check_revocation(
         &self,
         path: &CandidatePath<'_>,
-        path_certificates: &[Certificate],
+        path_certificates: &[DecodedCertificate],
         path_viable: bool,
     ) -> core::result::Result<(), PathRejection> {
         // Each certificate's issuer on this path: the next certificate, or
@@ -1797,9 +1835,10 @@ fn extension_defect_error(cert: &Certificate, defect: ExtensionDefect) -> Verifi
 }
 
 /// PATH-013's names for a certificate's extension defect: `reason`,
-/// `extension` and `certificate_sha256`, hashed as the certificate report
-/// hashes it so it matches that report's `sha256`, and left out for one that
-/// does not re-encode. CRL-054 names a root's KeyUsage the same way.
+/// `extension` and `certificate_sha256`, hashed re-encoded and left out for
+/// one that does not re-encode. That is the report's `sha256` only for a
+/// certificate that re-encodes to itself (PATH-031, PATH-T030). CRL-054 names
+/// a root's KeyUsage the same way.
 fn with_extension_defect(
     error: VerificationError,
     cert: &Certificate,
@@ -1819,10 +1858,10 @@ fn with_extension_defect(
 /// A path-check failure other than revocation, judged without side effects.
 enum PathCheckFailure<'c> {
     /// A CA certificate issued after the lifetime signing time.
-    IssuedAfterSigning(&'c Certificate, u64),
+    IssuedAfterSigning(&'c DecodedCertificate, u64),
     /// A signer or CA certificate whose notAfter is at or before the whole
     /// second of a fractional signing time.
-    ExpiredAtFraction(&'c Certificate, u64),
+    ExpiredAtFraction(&'c DecodedCertificate, u64),
     /// A CA certificate whose KeyUsage lacks keyCertSign.
     LacksCertSign,
     /// PATH-027 to PATH-029: the path's certificate policies, and the index
@@ -1843,7 +1882,7 @@ enum PathCheckFailure<'c> {
 /// as OpenSSL's `verify_chain` runs `check_policy` after its other checks
 /// (`x509_vfy.c`).
 fn path_check_failure<'c>(
-    path_certificates: &'c [Certificate],
+    path_certificates: &'c [DecodedCertificate],
     lifetime_signed_at: Option<u64>,
     fractional_at: Option<u64>,
     policy_inputs: &PolicyInputs<'_>,
@@ -1891,13 +1930,17 @@ fn path_check_failure<'c>(
 /// the search's `steps` (PATH-029); on failure, the index in
 /// `path_certificates` of the certificate it names, if any.
 fn path_policy_failure(
-    path_certificates: &[Certificate],
+    path_certificates: &[DecodedCertificate],
     inputs: &PolicyInputs<'_>,
     steps: &core::cell::Cell<usize>,
     budget: &Budget,
 ) -> Option<(PolicyFailure, Option<usize>)> {
     // Top down: the certificate the anchor issued first.
-    let top_down: Vec<_> = path_certificates.iter().rev().map(policy_cert).collect();
+    let top_down: Vec<_> = path_certificates
+        .iter()
+        .rev()
+        .map(|cert| policy_cert(cert))
+        .collect();
     let mut spent = steps.get();
     // Each batch of steps is charged to the verification's budget before it
     // is taken (LIMIT-T015).
@@ -1956,7 +1999,7 @@ fn same_encoding<E>(
 /// not decode is PATH-013's rejection, as rssig's check judges it before
 /// policies are processed (PATH-028).
 fn policy_rejection(
-    path_certificates: &[Certificate],
+    path_certificates: &[DecodedCertificate],
     failure: PolicyFailure,
     at: Option<usize>,
 ) -> PathRejection {
@@ -1978,7 +2021,10 @@ fn policy_rejection(
 /// `certificate_chain_invalid` at `certificate_chain`, with `details.reason`
 /// naming the rule, and for an anyPolicy mapping the extension and the
 /// certificate that carries it.
-fn policy_error(failure: PolicyFailure, certificate: Option<&Certificate>) -> VerificationError {
+fn policy_error(
+    failure: PolicyFailure,
+    certificate: Option<&DecodedCertificate>,
+) -> VerificationError {
     let (reason, message) = match failure {
         PolicyFailure::NoValidPolicy => (
             "no_valid_policy",
@@ -2760,7 +2806,9 @@ fn reports(
     for outcome in outcomes {
         if wanted(&outcome.outcome) && !seen.contains(&outcome.sha256.as_str()) {
             seen.push(&outcome.sha256);
-            if let Some(report) = Certificate::from_der(&outcome.der)
+            // Named by the encoding the evidence holds, which the builder
+            // read (CRL-T109), not by the bytes it was decoded from.
+            if let Some(report) = DecodedCertificate::decode(&outcome.der)
                 .ok()
                 .and_then(|c| CertificateReport::parse(&c).ok())
             {
@@ -3235,8 +3283,8 @@ mod revocation_reporting {
             lifetime_signed_at: None,
             now: 1_800_000_000,
         };
-        let leaf =
-            Certificate::from_der(include_bytes!("../../tests/fixtures/path-leaf.der")).unwrap();
+        let leaf = DecodedCertificate::decode(include_bytes!("../../tests/fixtures/path-leaf.der"))
+            .unwrap();
         let leaf_report = CertificateReport::parse(&leaf).unwrap();
         let reported = |decisive| {
             let failure = SearchFailure {
@@ -5008,7 +5056,7 @@ mod path_policies {
     fn the_paths_of_one_search_share_the_policy_step_cap() {
         let der = |name: &str| {
             let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-            Certificate::from_der(&std::fs::read(&path).unwrap()).unwrap()
+            DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()
         };
         // 998 mappings: the largest tree the node cap admits.
         let path = [
@@ -5074,7 +5122,7 @@ mod path_policies {
     fn policy_steps_are_charged_to_the_budget() {
         let der = |name: &str| {
             let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-            Certificate::from_der(&std::fs::read(&path).unwrap()).unwrap()
+            DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()
         };
         let path = [
             der("path-policy-node-cap-leaf.der"),
@@ -5128,13 +5176,14 @@ mod fractional_expiry {
     /// selected chain.
     #[test]
     fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
-        let root = Certificate::from_der(include_bytes!("../../tests/fixtures/root.der")).unwrap();
+        let root =
+            DecodedCertificate::decode(include_bytes!("../../tests/fixtures/root.der")).unwrap();
         let pe = crate::parse::Pe::parse(include_bytes!(
             "../../tests/fixtures/time-root-not-after-fraction.exe"
         ))
         .unwrap();
         let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
-        let leaf = sd.certificate_choices()[0].x509().unwrap().clone();
+        let leaf = DecodedCertificate::decode(sd.certificate_choices()[0].as_der()).unwrap();
         let at = not_after(&root).as_secs();
         assert!(not_after(&leaf).as_secs() > at);
         let path = [leaf, root];
@@ -5163,8 +5212,9 @@ mod fractional_expiry {
         // the fraction: TIME-014 reports the fractional expiry only of a path
         // that passed every other check (PATH-027).
         let signer =
-            Certificate::from_der(include_bytes!("../../tests/fixtures/path-leaf.der")).unwrap();
-        let requiring = Certificate::from_der(include_bytes!(
+            DecodedCertificate::decode(include_bytes!("../../tests/fixtures/path-leaf.der"))
+                .unwrap();
+        let requiring = DecodedCertificate::decode(include_bytes!(
             "../../tests/fixtures/path-policy-require-explicit-critical-ca.der"
         ))
         .unwrap();
@@ -5212,7 +5262,7 @@ mod signer_without_roots {
         let bytes = include_bytes!("../../tests/fixtures/bad-rdp-malformed-eku.rdp");
         let rdp = crate::parse::Rdp::parse(bytes).unwrap();
         let sd = crate::parse::SignedData::parse(rdp.signature()).unwrap();
-        let leaf = sd.certificate_choices()[0].x509().unwrap().clone();
+        let leaf = DecodedCertificate::decode(sd.certificate_choices()[0].as_der()).unwrap();
         let error = TrustStore::default()
             .check_signer(&leaf, &Budget::default())
             .unwrap_err();
@@ -5482,7 +5532,7 @@ mod malformed_extensions {
         let leaf = include_bytes!("../../tests/fixtures/path-leaf.der");
         let (mut intermediate, leaf) = (
             Certificate::from_der(issuer).unwrap(),
-            Certificate::from_der(leaf).unwrap(),
+            DecodedCertificate::decode(leaf).unwrap(),
         );
         let oid: ::der::asn1::ObjectIdentifier = "1.3.6.1.4.1.11129.2.4.2".parse().unwrap();
         intermediate
@@ -5499,7 +5549,7 @@ mod malformed_extensions {
         assert_eq!(defect, ExtensionDefect::UnknownCritical(oid));
         let failure = SearchFailure {
             rejections: vec![PathRejection::ExtensionDefect(
-                Box::new(intermediate.clone()),
+                Box::new(DecodedCertificate::from_certificate(intermediate.clone())),
                 defect,
             )],
             decisive: Decisive::Rejection(0),
@@ -6721,5 +6771,164 @@ mod boundary_tests {
         // The shadow must be test-gated as written: an ungated one would
         // also hide webpki from this module's tests.
         assert_eq!(findings("mod webpki {}\n"), ["no shadow"]);
+    }
+}
+
+/// PATH-031: an accepted path's intermediate is reported from the bytes of
+/// the embedded certificate the builder read it from, which it is found by
+/// through its re-encoding (PATH-016).
+#[cfg(test)]
+mod reported_from_input_bytes {
+    use super::*;
+
+    /// The two embedded certificates of `good-intermediate-explicit-false.exe`,
+    /// each written with `critical FALSE` on an extension, so each differs
+    /// from its re-encoding, and that re-encoding as the builder reads it.
+    fn embedded() -> (Vec<DecodedCertificate>, Vec<CertificateDer<'static>>) {
+        let pe = crate::parse::Pe::parse(include_bytes!(
+            "../../tests/fixtures/good-intermediate-explicit-false.exe"
+        ))
+        .unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let certificates: Vec<_> = sd
+            .certificate_choices()
+            .iter()
+            .map(|choice| DecodedCertificate::decode(choice.as_der()).unwrap())
+            .collect();
+        let candidates: Vec<_> = certificates
+            .iter()
+            .map(|c| CertificateDer::from(c.to_der().unwrap()))
+            .collect();
+        for (certificate, candidate) in certificates.iter().zip(&candidates) {
+            // The premise: the file's bytes are not the re-encoding.
+            assert_ne!(certificate.der(), candidate.as_ref());
+        }
+        (certificates, candidates)
+    }
+
+    fn path(intermediates: Vec<CertificateDer<'static>>) -> AcceptedPath {
+        AcceptedPath {
+            intermediates,
+            anchor_roots: vec![0],
+        }
+    }
+
+    fn store() -> TrustStore {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(include_bytes!("../../tests/fixtures/root.der"))
+            .unwrap();
+        store
+    }
+
+    #[test]
+    fn an_intermediate_is_found_by_its_re_encoding_and_reported_from_its_bytes() {
+        let (certificates, candidates) = embedded();
+        let found =
+            embedded_certificate(&certificates, &candidates, candidates[1].as_ref()).unwrap();
+        assert_eq!(found.der(), certificates[1].der());
+        let leaf = CertificateReport::parse(&certificates[0]).unwrap();
+        let chain = store()
+            .chain_report(
+                leaf,
+                &path(vec![candidates[1].clone()]),
+                &certificates,
+                &candidates,
+            )
+            .unwrap();
+        assert_eq!(chain.len(), 3);
+        assert_eq!(chain[0].der_hex, crate::domain::hex(certificates[0].der()));
+        assert_eq!(chain[1].der_hex, crate::domain::hex(certificates[1].der()));
+        assert_eq!(
+            chain[1].sha256,
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(certificates[1].der()))
+        );
+        // The configured root, as configured.
+        assert_eq!(
+            chain[2].der_hex,
+            crate::domain::hex(include_bytes!("../../tests/fixtures/root.der"))
+        );
+    }
+
+    /// The certificates of a candidate path, which the rejections that name
+    /// one report (a CA issued after the signing time, a CA expired at a
+    /// fractional signing time), are the embedded ones with their bytes.
+    #[test]
+    fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
+        let (certificates, candidates) = embedded();
+        let budget = Budget::default();
+        let evaluator = PathEvaluator {
+            signer: &certificates[0],
+            embedded: &certificates,
+            candidates: &candidates,
+            anchor_certificates: Vec::new(),
+            anchor_crl_sign: Vec::new(),
+            crls: &[],
+            now: 1_800_000_000,
+            revocation: false,
+            lifetime_signed_at: None,
+            fractional_at: None,
+            policy_inputs: &PolicyInputs::RSSIG,
+            policy_steps: Default::default(),
+            budget: &budget,
+            state: Default::default(),
+        };
+        let path = evaluator
+            .path_certificates(&CandidatePath {
+                intermediates: vec![candidates[1].clone()],
+                anchor_roots: vec![0],
+            })
+            .unwrap();
+        assert_eq!(path.len(), 2);
+        assert_eq!(path[0].der(), certificates[0].der());
+        assert_eq!(path[1].der(), certificates[1].der());
+        // An intermediate no embedded certificate stands for is unreadable.
+        assert!(matches!(
+            evaluator.path_certificates(&CandidatePath {
+                intermediates: vec![CertificateDer::from(vec![0x30, 0x00])],
+                anchor_roots: vec![0],
+            }),
+            Err(PathRejection::Unreadable)
+        ));
+    }
+
+    /// A path whose intermediate is no embedded certificate fails closed
+    /// rather than reporting a certificate no input holds.
+    #[test]
+    fn an_intermediate_that_is_not_embedded_fails_the_chain_report() {
+        let (certificates, candidates) = embedded();
+        let foreign =
+            CertificateDer::from(include_bytes!("../../tests/fixtures/path-issuer.der").to_vec());
+        assert!(embedded_certificate(&certificates, &candidates, foreign.as_ref()).is_none());
+        let leaf = CertificateReport::parse(&certificates[0]).unwrap();
+        let error = store()
+            .chain_report(leaf, &path(vec![foreign]), &certificates, &candidates)
+            .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("is not an embedded certificate"),
+            "{error:#}"
+        );
+    }
+
+    /// Two embedded certificates that re-encode alike are one certificate to
+    /// the builder: the one with the smaller bytes is reported, whichever
+    /// comes first.
+    #[test]
+    fn of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported() {
+        let (certificates, candidates) = embedded();
+        let canonical = DecodedCertificate::decode(candidates[1].as_ref()).unwrap();
+        let smaller = core::cmp::min(canonical.der(), certificates[1].der());
+        let same = [candidates[1].clone(), candidates[1].clone()];
+        for held in [
+            [certificates[1].clone(), canonical.clone()],
+            [canonical.clone(), certificates[1].clone()],
+        ] {
+            assert_eq!(
+                embedded_certificate(&held, &same, candidates[1].as_ref())
+                    .unwrap()
+                    .der(),
+                smaller
+            );
+        }
     }
 }

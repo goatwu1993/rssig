@@ -11,7 +11,7 @@
     )
 )]
 use crate::{crypto::Hash, domain::*};
-use ::der::{Decode, Encode, Tagged};
+use ::der::{Decode, Tagged};
 use alloc::{
     borrow::ToOwned,
     format,
@@ -19,7 +19,73 @@ use alloc::{
     vec,
     vec::Vec,
 };
+use core::ops::Deref;
 use x509_cert::{Certificate, crl::CertificateList, name::Name};
+
+/// A certificate with the bytes it was decoded from (PATH-031, LIB-T018).
+///
+/// Decoding is not lossless: x509-cert accepts a DEFAULT value written out
+/// (an extension's `critical FALSE`) and its encoder leaves it out, so
+/// `to_der` of a decoded certificate can differ from its input. A report
+/// names the input, so the bytes travel with the certificate wherever one is
+/// reported. It dereferences to the decoded certificate, which is what every
+/// judgement reads.
+#[derive(Clone, Debug)]
+pub(crate) struct DecodedCertificate {
+    certificate: Certificate,
+    der: Vec<u8>,
+}
+
+impl DecodedCertificate {
+    /// The certificate `der` encodes.
+    pub(crate) fn decode(der: &[u8]) -> Result<Self, ::der::Error> {
+        Ok(Self {
+            certificate: Certificate::from_der(der)?,
+            der: der.to_vec(),
+        })
+    }
+
+    /// `certificate` with the bytes to report for it: those the caller decoded
+    /// it from, or its encoding for one built in memory.
+    pub(crate) fn from_decoded(certificate: Certificate, der: &[u8]) -> Self {
+        Self {
+            certificate,
+            der: der.to_vec(),
+        }
+    }
+
+    /// A certificate built in memory, whose bytes are its encoding.
+    #[cfg(test)]
+    pub(crate) fn from_certificate(certificate: Certificate) -> Self {
+        use ::der::Encode;
+        let der = certificate.to_der().expect("a certificate encodes");
+        Self { certificate, der }
+    }
+
+    /// The bytes it was decoded from.
+    pub(crate) fn der(&self) -> &[u8] {
+        &self.der
+    }
+}
+
+/// Equal when the decoded certificates are: the judgements of a path read
+/// those, and a path rejection compares as it did before the bytes travelled
+/// with the certificate.
+impl PartialEq for DecodedCertificate {
+    fn eq(&self, other: &Self) -> bool {
+        self.certificate == other.certificate
+    }
+}
+
+impl Eq for DecodedCertificate {}
+
+impl Deref for DecodedCertificate {
+    type Target = Certificate;
+
+    fn deref(&self) -> &Certificate {
+        &self.certificate
+    }
+}
 
 impl DistinguishedName {
     pub(crate) fn parse(name: &Name) -> Self {
@@ -241,14 +307,19 @@ where
 }
 
 impl CertificateReport {
-    /// The report of `cert`. It reports and does not judge, as OpenSSL
-    /// decodes a certificate's extensions only when it validates a path
-    /// (PATH-013): an extension it cannot decode is listed in
-    /// `undecoded_extensions`, never an error.
-    pub(crate) fn parse(cert: &Certificate) -> anyhow::Result<Self> {
+    /// The report of `cert`, which names the bytes it was decoded from
+    /// (PATH-031). It reports and does not judge, as OpenSSL decodes a
+    /// certificate's extensions only when it validates a path (PATH-013): an
+    /// extension it cannot decode is listed in `undecoded_extensions`, never
+    /// an error.
+    pub(crate) fn parse(cert: &DecodedCertificate) -> anyhow::Result<Self> {
+        Self::new(cert, cert.der())
+    }
+
+    /// The report of `cert`, decoded from `der`.
+    pub(crate) fn new(cert: &Certificate, der: &[u8]) -> anyhow::Result<Self> {
         use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
         let tbs = &cert.tbs_certificate;
-        let der = cert.to_der().map_err(crate::compat_error)?;
         let mut undecoded_extensions = Vec::new();
         let basic_constraints =
             decoded::<BasicConstraints>(tbs, &mut undecoded_extensions).map(|(critical, bc)| {
@@ -273,8 +344,8 @@ impl CertificateReport {
                 }
             });
         Ok(Self {
-            sha256: hex(&Hash::Sha256.digest(&der)),
-            der_hex: hex(&der),
+            sha256: hex(&Hash::Sha256.digest(der)),
+            der_hex: hex(der),
             serial_number: hex(tbs.serial_number.as_bytes()),
             version: tbs.version as u8 + 1,
             subject: DistinguishedName::parse(&tbs.subject),

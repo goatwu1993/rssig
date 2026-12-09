@@ -451,13 +451,13 @@ fn tsa_certificate_sets(name: &str) -> Vec<Vec<Certificate>> {
 fn certificate_sets(bytes: &[u8]) -> Vec<Vec<Certificate>> {
     let pe = pe::Pe::parse(bytes).unwrap();
     let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
-    let mut sets = vec![sd.certs.clone()];
+    let mut sets = vec![plain(&sd.certs)];
     let fields = sd.signers[0].children().unwrap();
     for attr in fields[6].children().unwrap() {
         let attr = attr.children().unwrap();
         if attr[0].body != cms::COUNTERSIGN {
             for value in attr[1].children().unwrap() {
-                sets.push(cms::SignedData::parse(value.full).unwrap().certs);
+                sets.push(plain(&cms::SignedData::parse(value.full).unwrap().certs));
             }
         }
     }
@@ -735,6 +735,7 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
 mod tsa_name {
     use super::*;
     use crate::domain::{ErrorCode, Stage};
+    use crate::report::DecodedCertificate;
     use crate::verify::budget::{Budget, Counter};
     use crate::verify::timestamp::check_tsa_name;
 
@@ -780,7 +781,11 @@ mod tsa_name {
     }
 
     fn check(general_names: &[u8], cert: &x509_cert::Certificate) -> anyhow::Result<()> {
-        check_tsa_name(&tlv(0xa0, general_names), cert, &Budget::default())
+        check_tsa_name(
+            &tlv(0xa0, general_names),
+            &DecodedCertificate::from_certificate(cert.clone()),
+            &Budget::default(),
+        )
     }
 
     /// A directoryName with one commonName of string type `tag`.
@@ -1057,7 +1062,12 @@ mod tsa_name {
             decoded_bytes: Counter::new("decoded_bytes", 64 * wanted.len()),
             ..Budget::default()
         };
-        let error = check_tsa_name(&tlv(0xa0, &wanted), &cert, &budget).unwrap_err();
+        let error = check_tsa_name(
+            &tlv(0xa0, &wanted),
+            &DecodedCertificate::from_certificate(cert),
+            &budget,
+        )
+        .unwrap_err();
         let error = error.downcast_ref::<VerificationError>().unwrap();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
     }
@@ -1075,7 +1085,12 @@ mod tsa_name {
                 decoded_bytes: Counter::new("decoded_bytes", limit),
                 ..Budget::default()
             };
-            let error = check_tsa_name(&tlv(0xa0, &name), &cert, &budget).unwrap_err();
+            let error = check_tsa_name(
+                &tlv(0xa0, &name),
+                &DecodedCertificate::from_certificate(cert.clone()),
+                &budget,
+            )
+            .unwrap_err();
             error.downcast_ref::<VerificationError>().unwrap().code
         };
         assert_eq!(
@@ -1099,6 +1114,7 @@ mod tsa_name {
             decoded_bytes: Counter::new("decoded_bytes", limit),
             ..Budget::default()
         };
+        let cert = DecodedCertificate::from_certificate(cert);
         check_tsa_name(&tlv(0xa0, &dns), &cert, &budget(0)).unwrap();
         // Enough for the hex name, not for the certificate.
         let other = tlv(0x82, b"other.example.invalid");

@@ -688,7 +688,10 @@ pub enum UndecodedReason {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CertificateReport {
+    /// SHA-256 of `der_hex`'s bytes.
     pub sha256: String,
+    /// The bytes the certificate was decoded from, as the input holds them
+    /// (PATH-031), not the decoded certificate encoded again.
     pub der_hex: String,
     pub serial_number: String,
     pub version: u8,
@@ -791,7 +794,8 @@ pub struct RevocationReport {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct DecidedWithoutNextUpdate {
-    /// SHA-256 of the certificate's DER, as its report's `sha256`.
+    /// SHA-256 of the certificate's DER, as its report's `sha256` for a
+    /// certificate that re-encodes to itself (CRL-T109).
     pub certificate_sha256: String,
     /// SHA-256 of the deciding CRL's DER, as its report's `sha256`.
     pub crl_sha256: String,

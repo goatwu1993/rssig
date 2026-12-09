@@ -913,7 +913,12 @@ fn time_committed_fixtures_preserve_image_signatures_and_times() {
         if spec.container == Container::Rdp {
             let rdp = crate::parse::Rdp::parse(&bytes).unwrap();
             let sd = cms::DetachedData::parse(rdp.signature()).unwrap();
-            check_signer(&spec, &sd.certs, sd.signers[0], Some(rdp.canonical_bytes()));
+            check_signer(
+                &spec,
+                &plain(&sd.certs),
+                sd.signers[0],
+                Some(rdp.canonical_bytes()),
+            );
             continue;
         }
         let pe = pe::Pe::parse(&bytes).unwrap();
@@ -921,7 +926,7 @@ fn time_committed_fixtures_preserve_image_signatures_and_times() {
         let (hash, expected) = sd.image_digest().unwrap();
         assert_eq!(pe.digest(hash).unwrap(), expected, "{label}");
         if spec.container == Container::Pe {
-            check_signer(&spec, &sd.certs, sd.signers[0], None);
+            check_signer(&spec, &plain(&sd.certs), sd.signers[0], None);
             continue;
         }
         // The primary signer is the ordinary publisher; the TIME-T001 signer is
@@ -934,7 +939,7 @@ fn time_committed_fixtures_preserve_image_signatures_and_times() {
         assert_eq!(nested[0].body, cms::NESTED, "{label}");
         let nested = cms::SignedData::parse(nested[1].children().unwrap()[0].full).unwrap();
         assert_eq!(nested.image_digest().unwrap(), (hash, expected), "{label}");
-        check_signer(&spec, &nested.certs, nested.signers[0], None);
+        check_signer(&spec, &plain(&nested.certs), nested.signers[0], None);
     }
 }
 

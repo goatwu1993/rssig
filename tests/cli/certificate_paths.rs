@@ -1,6 +1,7 @@
 //! PATH-T001: exact selected chains and typed path-check failures, with offline CRLs.
 use super::support::*;
 use rssig_engine::domain::{ErrorCode, Stage};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 fn run(input: &str, roots: &str) -> Output {
@@ -1637,5 +1638,142 @@ fn a_tsa_intermediate_with_critical_certificate_policies_verifies() {
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
         assert_eq!(error.details["reason"], "malformed_extension", "{input}");
         assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+    }
+}
+
+/// PATH-031 (LIB-T018): a certificate report holds the bytes the certificate
+/// was decoded from. `good-intermediate-explicit-false.exe` carries a signer
+/// and an intermediate with `critical FALSE` written out on one extension,
+/// and `root-explicit-false.der` is the root the same way: each decodes and
+/// re-encodes to other bytes, so a report built from the re-encoding names a
+/// certificate no input holds.
+#[test]
+fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
+    use rssig_engine::parse::{Pe, SignedData};
+    use x509_cert::{
+        Certificate,
+        der::{Decode, Encode},
+    };
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let digest = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let file = std::fs::read(fixtures.join("good-intermediate-explicit-false.exe")).unwrap();
+    let root = std::fs::read(fixtures.join("root-explicit-false.der")).unwrap();
+    // The certificates as the input holds them: the signer, the intermediate
+    // and the root, found by the public parser and the file as given.
+    let pe = Pe::parse(&file).unwrap();
+    let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let mut held: Vec<Vec<u8>> = signed
+        .certificate_choices()
+        .iter()
+        .map(|choice| choice.as_der().to_vec())
+        .collect();
+    assert_eq!(held.len(), 2);
+    held.push(root);
+    // The premise the test rests on: none of them re-encodes to itself, so a
+    // report from the re-encoding differs, and each is still a certificate
+    // whose canonical form the issuer signed, so the chain verifies.
+    for der in &held {
+        let encoded = Certificate::from_der(der).unwrap().to_der().unwrap();
+        assert_ne!(&encoded, der, "{}", hex(der));
+        assert_eq!(encoded.len() + 3, der.len());
+    }
+    let reported = |report: &Value, der: &[u8], place: &str| {
+        assert_eq!(report["der_hex"], hex(der), "{place}");
+        assert_eq!(report["sha256"], digest(der), "{place}");
+    };
+
+    // A verified chain: the signer, each embedded certificate, each chain
+    // certificate (the root as configured) and the signature's own digest.
+    let output = run_fixture(
+        "good-intermediate-explicit-false.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root-explicit-false.der",
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_success(&output);
+    let signature = &output.json["results"][0]["signatures"][0];
+    reported(&signature["certificate"], &held[0], "signer");
+    assert_eq!(signature["certificate_sha256"], digest(&held[0]));
+    let embedded = signature["embedded_certificates"].as_array().unwrap();
+    assert_eq!(embedded.len(), 2);
+    for (index, report) in embedded.iter().enumerate() {
+        reported(report, &held[index], &format!("embedded {index}"));
+    }
+    let chain = signature["trust"]["chain"].as_array().unwrap();
+    assert_eq!(chain.len(), 3);
+    for (index, report) in chain.iter().enumerate() {
+        reported(report, &held[index], &format!("chain {index}"));
+    }
+    // The typed result carries the same bytes.
+    assert_eq!(
+        output.success().signatures[0].certificate.der_hex,
+        hex(&held[0])
+    );
+
+    // Integrity only reports the signer from the same bytes.
+    let output = run_fixture(
+        "good-intermediate-explicit-false.exe",
+        &["verify", "--integrity-only", "--time", "1800000000"],
+    );
+    expect_success(&output);
+    let signature = &output.json["results"][0]["signatures"][0];
+    reported(&signature["certificate"], &held[0], "integrity-only signer");
+
+    // A failure that reports the signer.
+    let output = run_fixture(
+        "good-intermediate-explicit-false.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/path-other-root.der",
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+    );
+    let error = output.failure();
+    assert_eq!(error.code, ErrorCode::UntrustedRoot);
+    reported(
+        &output.json["results"][0]["error"]["details"]["certificate"],
+        &held[0],
+        "signer in an error",
+    );
+
+    // `parse` reports each certificate choice from the bytes it holds.
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let exit = rssig::cli::run_with_writers(
+        [
+            std::ffi::OsString::from("rssig"),
+            "parse".into(),
+            fixtures
+                .join("good-intermediate-explicit-false.exe")
+                .into_os_string(),
+        ],
+        &mut stdout,
+        &mut stderr,
+    )
+    .unwrap();
+    assert_eq!(exit, 0, "{}", String::from_utf8_lossy(&stderr));
+    let parsed: Value = serde_json::from_slice(&stdout).unwrap();
+    let choices = parsed["results"][0]["signatures"][0]["certificate_choices"]
+        .as_array()
+        .unwrap();
+    assert_eq!(choices.len(), 2);
+    for (index, choice) in choices.iter().enumerate() {
+        assert_eq!(choice["der"], hex(&held[index]));
+        reported(
+            &choice["certificate"],
+            &held[index],
+            &format!("parsed choice {index}"),
+        );
     }
 }

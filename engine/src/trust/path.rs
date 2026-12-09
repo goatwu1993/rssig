@@ -11,7 +11,7 @@
 //! (PATH-T028), the builder production uses since PATH-T029, and webpki's
 //! in `webpki_path.rs`, which runs only in test builds, beside rssig's, in
 //! the path differential (`differential.rs`).
-use super::Certificate;
+use super::DecodedCertificate;
 use crate::domain::VerificationError;
 use crate::verify::budget::Budget;
 use alloc::{boxed::Box, vec::Vec};
@@ -97,16 +97,16 @@ pub(super) enum PathRejection {
     /// The anchor stands for no configured root rssig holds.
     AnchorWithoutRoot,
     /// PATH-013, PATH-014 or PATH-006: an intermediate's extensions.
-    ExtensionDefect(Box<Certificate>, super::ExtensionDefect),
+    ExtensionDefect(Box<DecodedCertificate>, super::ExtensionDefect),
     /// A CA certificate issued after the lifetime signing time `at`.
     IssuedAfterSigning {
-        certificate: Box<Certificate>,
+        certificate: Box<DecodedCertificate>,
         at: u64,
     },
     /// TIME-005: the signer or a CA expires within the whole second `at` of
     /// a fractional signing time.
     ExpiredAtFraction {
-        certificate: Box<Certificate>,
+        certificate: Box<DecodedCertificate>,
         at: u64,
     },
     /// PATH-008: a CA certificate whose KeyUsage lacks keyCertSign.
@@ -117,7 +117,10 @@ pub(super) enum PathRejection {
     RevocationUnknown,
     /// PATH-027 to PATH-029: the path's certificate policies fail, naming
     /// the certificate whose extension decides it, when one does.
-    Policy(super::policy::PolicyFailure, Option<Box<Certificate>>),
+    Policy(
+        super::policy::PolicyFailure,
+        Option<Box<DecodedCertificate>>,
+    ),
 }
 
 /// Why a search found no path.

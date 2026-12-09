@@ -583,7 +583,8 @@ A primary envelope that does not parse, a container or format error and an
 exhausted budget fail the file under both. Each PE certificate-table entry and
 each bundle member applies the policy on its own. A bundle member binds to the
 bundle through a signing certificate verified on both sides (POLICY-002),
-compared by `certificate_sha256`: the first primary of each side under `All`,
+compared by the SHA-256 of its re-encoded DER (its `certificate_sha256` unless it
+does not re-encode to itself, PATH-031): the first primary of each side under `All`,
 any of the `signatures` of each under `Any`.
 
 ```rust
@@ -725,6 +726,20 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A certificate report holds the bytes the certificate was decoded from
+
+This changes the CLI's JSON result and the library's `CertificateReport`
+values: `der_hex`, and `sha256` (and a signature's `certificate_sha256`, which
+is the signer's), are the bytes of the embedded certificate as the file holds
+it, or of the configured root as given, where they were the decoded
+certificate encoded again. They differ only for a certificate that decodes and
+does not re-encode to itself (such as one that writes out `critical FALSE` on
+an extension). Nothing else changes: a certificate's decoded members and every
+verification result are the same, an AppX bundle's binding included, which
+still compares the signing certificate's re-encoding (LIB-T018, PATH-031).
+Revocation results and `details.certificate_sha256` still name a certificate
+by its re-encoding (CRL-T109, PATH-T030).
 
 #### An RDP `invalid_eku` error without a certificate report leaves `certificate` out
 

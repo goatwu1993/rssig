@@ -17,10 +17,8 @@
 use crate::TrustStore;
 use crate::domain::{ErrorCode, Stage, TrustReport, VerificationError};
 use crate::verify::budget::Budget;
-use ::der::Decode;
 use alloc::vec::Vec;
 use rustls_pki_types::SignatureVerificationAlgorithm;
-use x509_cert::Certificate;
 
 /// The extended key usage the signer must list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -280,7 +278,7 @@ fn verify_chain_for(
     policy: &crate::trust::PolicyInputs<'_>,
 ) -> Result<TrustReport, VerificationError> {
     let decode = |der: &[u8]| {
-        Certificate::from_der(der).map_err(|e| {
+        crate::report::DecodedCertificate::decode(der).map_err(|e| {
             VerificationError::from_internal(
                 crate::compat_error(e),
                 ErrorCode::InvalidCertificate,

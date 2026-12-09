@@ -442,7 +442,9 @@ fn only_a_countersignature_may_carry_content_type_id_data() {
     let counter = |extra: Vec<Vec<u8>>| signer_info(id, b"parent", None, extra, vec![]);
     let verify = |si: &[u8], allow_id_data: bool| {
         cms::verify_countersigner(
-            core::slice::from_ref(&id.cert),
+            core::slice::from_ref(&report::DecodedCertificate::from_certificate(
+                id.cert.clone(),
+            )),
             der::one(si, 0x30).unwrap(),
             b"parent",
             false,
@@ -596,7 +598,9 @@ fn cms_attribute_and_integer_boundaries() {
     parts[0] = tlv(2, &[0, 1]);
     assert!(
         cms::verify_countersigner(
-            core::slice::from_ref(&id.cert),
+            core::slice::from_ref(&report::DecodedCertificate::from_certificate(
+                id.cert.clone()
+            )),
             der::one(&seq(&parts), 0x30).unwrap(),
             b"content",
             false,
@@ -608,7 +612,9 @@ fn cms_attribute_and_integer_boundaries() {
     parts.remove(3);
     assert!(
         cms::verify_countersigner(
-            core::slice::from_ref(&id.cert),
+            core::slice::from_ref(&report::DecodedCertificate::from_certificate(
+                id.cert.clone()
+            )),
             der::one(&seq(&parts), 0x30).unwrap(),
             b"content",
             false,

@@ -304,7 +304,10 @@ impl<'a> Budget<'a> {
         self.reports.charge(1)?;
         self.report_certificates.charge(certificates)
     }
-    pub(crate) fn certificate_bytes(&self, certificates: &[x509_cert::Certificate]) -> Result<()> {
+    pub(crate) fn certificate_bytes(
+        &self,
+        certificates: &[crate::report::DecodedCertificate],
+    ) -> Result<()> {
         use ::der::Encode;
         for cert in certificates {
             let length = usize::try_from(cert.encoded_len().map_err(crate::compat_error)?)

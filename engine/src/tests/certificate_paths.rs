@@ -1680,8 +1680,9 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
         let pe = pe::Pe::parse(bytes).unwrap();
         let envelopes = pe.certificates().unwrap();
         let sd = cms::SignedData::parse(envelopes[0]).unwrap();
-        for cert in &sd.certs {
-            let valid = sd.certs.iter().chain(&witnesses).any(|issuer| {
+        let certs = plain(&sd.certs);
+        for cert in &certs {
+            let valid = certs.iter().chain(&witnesses).any(|issuer| {
                 cert.tbs_certificate.issuer == issuer.tbs_certificate.subject
                     && crypto::verify_spki(
                         &issuer
@@ -1873,7 +1874,7 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                     let signer = sd.verify(*node, false).unwrap();
                     assert!(signer.unsigned.is_empty(), "{name}: unsigned attributes");
                 }
-                sd.certs
+                plain(&sd.certs)
             }
             Some("crl") => {
                 let crl = CertificateList::from_der(bytes).unwrap();
@@ -1984,11 +1985,10 @@ fn embedded(name: &str, issuer: &Certificate) -> Certificate {
     let signed = committed(name);
     let pe = pe::Pe::parse(&signed).unwrap();
     let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
-    sd.certs
-        .iter()
+    plain(&sd.certs)
+        .into_iter()
         .find(|c| c.tbs_certificate.issuer == issuer.tbs_certificate.subject)
         .unwrap()
-        .clone()
 }
 
 fn extension_value(cert: &Certificate, oid: &str) -> Vec<u8> {
@@ -2065,7 +2065,7 @@ fn the_repeated_extension_cases_rest_on_one_repeat_in_one_certificate() {
     let signed = committed("good-path-ca-repeated-san-first.exe");
     let pe = pe::Pe::parse(&signed).unwrap();
     let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
-    assert_eq!(sd.certs[1..], [first.clone(), issuer.clone()]);
+    assert_eq!(plain(&sd.certs)[1..], [first.clone(), issuer.clone()]);
     // The CA on no path repeats its subjectAltName, and the signer's issuer
     // is neither it nor any other embedded certificate.
     let leaf = committed_certificate("path-leaf.der");
@@ -2082,7 +2082,7 @@ fn the_repeated_extension_cases_rest_on_one_repeat_in_one_certificate() {
     // The signer is the committed leaf, and the only other certificate is the
     // one the CA issued, which repeats nothing.
     assert_eq!(sd.certs.len(), 3);
-    assert_eq!(sd.certs[0], leaf);
+    assert_eq!(*sd.certs[0], leaf);
     let stranger = embedded("bad-path-unrelated-repeated-issuer.exe", &dangling);
     assert!(repeats(&stranger).is_empty());
     // With both defects, the subjectKeyIdentifier that does not decode sits
@@ -2738,7 +2738,10 @@ fn undecoded_extensions_are_listed_basic_constraints_first() {
         Some(MALFORMED_VALUE.to_vec()),
     );
     repeat_extension(&mut cert, "2.5.29.19");
-    let report = CertificateReport::parse(&cert).unwrap();
+    let report = CertificateReport::parse(&crate::report::DecodedCertificate::from_certificate(
+        cert.clone(),
+    ))
+    .unwrap();
     let listed: Vec<_> = report
         .undecoded_extensions
         .iter()
@@ -2767,7 +2770,10 @@ fn undecoded_extensions_are_listed_basic_constraints_first() {
         Some(MALFORMED_VALUE.to_vec()),
     );
     repeat_extension(&mut cert, "1.2.3.4.5");
-    let report = CertificateReport::parse(&cert).unwrap();
+    let report = CertificateReport::parse(&crate::report::DecodedCertificate::from_certificate(
+        cert.clone(),
+    ))
+    .unwrap();
     let listed: Vec<_> = report
         .undecoded_extensions
         .iter()

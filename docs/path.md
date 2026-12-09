@@ -55,6 +55,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-028](#path-028-a-policy-extension-that-does-not-decode-fails-the-path) | A policy extension that does not decode fails the path | Observed | acceptance |
 | [PATH-029](#path-029-a-policy-tree-holds-at-most-1000-nodes-and-one-searchs-trees-take-at-most-100000-steps) | A policy tree holds at most 1000 nodes, and one search's trees take at most 100000 steps | Observed | acceptance |
 | [PATH-030](#path-030-a-path-rejected-for-its-policies-names-the-rule) | A path rejected for its policies names the rule | Observed | diagnostics |
+| [PATH-031](#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from) | A certificate report holds the bytes the certificate was decoded from | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -1309,6 +1310,62 @@ is present. The rejection is logged at debug level.
   - Written argument: a typed `details.reason`, as PATH-013 and PATH-006
     give, so a consumer can tell the policy rules apart without reading the
     message; the certificate is named where one extension decides.
+
+### PATH-031: A certificate report holds the bytes the certificate was decoded from
+
+A certificate report's `der_hex`, and the `sha256` computed from it, are the
+bytes the certificate was decoded from: the embedded certificate as the file
+holds it (the signer, an embedded certificate, a chain intermediate, a `parse`
+certificate choice, the certificate in an error's details) or the configured
+root's file as given (a chain's root). They are never the decoded certificate
+encoded again (`cert.to_der()`). The two differ only for a certificate that
+decodes and does not re-encode to itself, such as one that writes out a
+DEFAULT value DER leaves out (an extension's `critical FALSE`, X.690 section
+11.5): its report shows the encoding the input has and the fingerprint of
+those bytes, the one a tool that hashes the certificate taken from the file
+computes. The decoded fields do not depend on it. Where the file holds one
+certificate twice, written two ways (they decode and re-encode alike, so the
+builder reads one), the smaller encoding is the one reported, whichever comes
+first, for the signer (CMS-004) and for an intermediate alike.
+
+This is the report of a certificate that was decoded from the input. Three
+things still name a certificate by its re-encoding, which equals the input for
+every certificate that round-trips:
+
+- the path builder reads embedded certificates re-encoded (PATH-016), so they
+  are judged and verify as before, and `details.certificate_sha256` of
+  PATH-013, PATH-014, PATH-030 and CRL-054 (PATH-T030);
+- revocation: the certificate's CRL lookup and the `certificate_sha256` of a
+  revocation error, of a CRL retrieval failure or artifact and of
+  `decided_without_next_update`, and the `certificates_without_crl`,
+  `certificates_with_expired_crl` and `certificates_with_replaceable_crl`
+  lists, which a source is asked about by their bytes (CRL-T109);
+- an AppX bundle member binds to its bundle by the signing certificate's
+  re-encoding (POLICY-002), so one certificate written two ways on the two
+  sides still binds.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - [Raw DER](compatibility.md#raw-der): a member that carries an encoding
+    holds the exact original bytes, never re-encoded.
+  - Written argument: a fingerprint a consumer cannot match against the
+    certificate in the file, or a DER it cannot find in it, names no input.
+    x509-cert's decoder accepts an explicit `critical FALSE` and its encoder
+    drops it, so the report could not show what the file holds without
+    keeping the input bytes.
+- **Note:** The fixtures chain-verify only because the builder reads the
+  re-encoding: their issuers signed the canonical bytes, not the ones the file
+  holds, so a verifier that checks the file's bytes (OpenSSL) rejects them
+  (PATH-T045).
+- **Unit tests:** `a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from`
+  (`tests/cli/certificate_paths.rs`), `one_certificate_written_two_ways_binds_alike`
+  (`engine/src/verify/appx.rs`),
+  `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`
+  (`engine/src/tests/noncanonical_certificates.rs`) and
+  `of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported`
+  (`engine/src/trust.rs`).
 
 ## Candidate rules
 

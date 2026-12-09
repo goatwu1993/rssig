@@ -1364,6 +1364,129 @@
       }
     },
     {
+      "id": "path-031-certificate-report-holds-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55",
+                  "certificate": {
+                    "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                  },
+                  "embedded_certificates": [
+                    {
+                      "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                    },
+                    {
+                      "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                    }
+                  ],
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                      },
+                      {
+                        "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                      },
+                      {
+                        "sha256": "d41e77fe176a42c922a7f84a31b81219eba5f6af18b76157a067b6dfb176f451"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-parse-certificate-report-holds-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                      }
+                    },
+                    {
+                      "certificate": {
+                        "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-error-certificate-report-holds-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "details": {
+                  "certificate": {
+                    "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "unsupported-signature",
       "input": "unsupported-signature-algorithm.exe",
       "command": [

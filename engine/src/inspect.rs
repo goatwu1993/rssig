@@ -51,7 +51,7 @@ fn project(
                 der: hex(choice.as_der()),
                 certificate: choice
                     .x509()
-                    .map(CertificateReport::parse)
+                    .map(|certificate| CertificateReport::new(certificate, choice.as_der()))
                     .transpose()
                     .map_err(|error| {
                         VerificationError::from_internal(

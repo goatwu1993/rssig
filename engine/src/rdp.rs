@@ -1,4 +1,5 @@
 //! RDP signs selected settings, not the whole text file. No client is launched.
+use crate::report::DecodedCertificate;
 use crate::{
     cms::{self, DetachedData},
     crypto::Hash,
@@ -251,8 +252,8 @@ const USAGES: &[&[u8]] = &[
 ];
 fn verify_trust(
     store: &crate::TrustStore,
-    leaf: &x509_cert::Certificate,
-    certificates: &[x509_cert::Certificate],
+    leaf: &DecodedCertificate,
+    certificates: &[DecodedCertificate],
     signing_time: Option<crate::trust::SigningTime<'_>>,
     options: &VerifyOptions<'_>,
     budget: &Budget,
@@ -377,8 +378,8 @@ fn no_accepted_usage(report: Result<CertificateReport>) -> VerificationError {
 /// the same results, and its failure differs only in the `required_eku` it
 /// names. Any such extension, however malformed, counts as steering.
 fn usage_steers_the_path(
-    leaf: &x509_cert::Certificate,
-    certificates: &[x509_cert::Certificate],
+    leaf: &DecodedCertificate,
+    certificates: &[DecodedCertificate],
     budget: &Budget,
 ) -> Result<bool> {
     use ::der::{Encode, oid::AssociatedOid};
@@ -567,9 +568,8 @@ mod tests {
     };
     #[test]
     fn a_signer_with_no_accepted_usage_reports_its_certificate_only_when_there_is_one() {
-        use ::der::Decode;
-        let certificate = x509_cert::Certificate::from_der(&fixture("root.der"))
-            .expect("root.der is a certificate");
+        let certificate =
+            DecodedCertificate::decode(&fixture("root.der")).expect("root.der is a certificate");
         let expected = CertificateReport::parse(&certificate).unwrap().sha256;
         let reported = no_accepted_usage(CertificateReport::parse(&certificate));
         assert_eq!(reported.code, ErrorCode::InvalidEku);
@@ -1026,7 +1026,7 @@ mod tests {
             .unwrap();
         budget
     }
-    fn signers_certificates(name: &str) -> Vec<x509_cert::Certificate> {
+    fn signers_certificates(name: &str) -> Vec<DecodedCertificate> {
         let rdp = Rdp::parse(&fixture(name)).unwrap();
         DetachedData::parse(&rdp.signature).unwrap().certs
     }
@@ -1071,7 +1071,7 @@ mod tests {
         );
         // The signer rewritten to list all three usages: its own signature no
         // longer verifies, but every usage meets that the same way.
-        let mut every = original.clone();
+        let mut every: x509_cert::Certificate = (**original).clone();
         let extension = every
             .tbs_certificate
             .extensions
@@ -1100,6 +1100,7 @@ mod tests {
             }
             value
         };
+        let every = DecodedCertificate::from_certificate(every);
         for (leaf, usages) in [(original, &USAGES[..2]), (&every, USAGES)] {
             assert!(!usage_steers_the_path(leaf, &certificates, &Budget::default()).unwrap());
             for (root, crls, revocation, outcome) in [
@@ -1227,19 +1228,19 @@ mod tests {
     fn rdp_stops_after_a_signer_failure_no_other_eku_can_change() {
         use x509_cert::ext::pkix::ExtendedKeyUsage;
         let embedded = signers_certificates("good-rdp-eku-retry-ca.rdp");
-        let publisher = |c: &x509_cert::Certificate| {
+        let publisher = |c: &DecodedCertificate| {
             c.tbs_certificate.subject.to_string() == "CN=rssig test RDP publisher"
         };
         let original = embedded.iter().find(|c| publisher(c)).unwrap();
         let with = |oid: &str, value: Vec<u8>| {
-            let mut leaf = original.clone();
+            let mut leaf: x509_cert::Certificate = (**original).clone();
             let extensions = leaf.tbs_certificate.extensions.as_mut().unwrap();
             let extension = extensions
                 .iter_mut()
                 .find(|e| e.extn_id.to_string() == oid)
                 .unwrap();
             extension.extn_value = ::der::asn1::OctetString::new(value).unwrap();
-            leaf
+            DecodedCertificate::from_certificate(leaf)
         };
         let oid = |s: &str| s.parse::<::der::asn1::ObjectIdentifier>().unwrap();
         let lifetime = ExtendedKeyUsage(vec![
