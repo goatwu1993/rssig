@@ -493,15 +493,17 @@ fn cab_header_reserve_size_alone_decides_no_signature_reserve() {
         Cab::parse(&bytes).unwrap_err().kind(),
         ErrorKind::UnsignedCab
     );
-    // cbCFFolder and cbCFData do not matter once cbCFHeader is zero: like a
-    // cabinet with no reserve, the tables they size are not walked before
-    // `unsigned` is reported, so even a per-folder reserve that cannot fit
-    // stays unsigned (CAB-T005).
+    // cbCFFolder and cbCFData do not make a signature reserve, but they size
+    // the tables walked before `unsigned` is reported: a per-folder reserve
+    // that cannot fit is a malformed cabinet (docs/cab-decisions.md,
+    // `structure`).
     let mut bytes = folder.to_vec();
     bytes[38..40].copy_from_slice(&[255, 255]);
+    let error = Cab::parse(&bytes).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidCab);
     assert_eq!(
-        Cab::parse(&bytes).unwrap_err().kind(),
-        ErrorKind::UnsignedCab
+        core::error::Error::source(&error).unwrap().to_string(),
+        "invalid CAB folder table or file offset"
     );
     // A nonzero high byte of cbCFHeader is a header reserve, not none.
     let mut bytes = folder.to_vec();
@@ -717,4 +719,72 @@ fn attribute_oid_views_preserve_valid_encodings_beyond_adapter_limits() {
         SignerInfo::parse(cms.signer_infos()[0]).unwrap_err().kind(),
         ErrorKind::MalformedCms
     );
+}
+
+/// A CFFILE's iFolder of 0xFFFD, 0xFFFE or 0xFFFF (Microsoft Cabinet Format,
+/// ifoldCONTINUED_FROM_PREV, _TO_NEXT, _PREV_AND_NEXT) names a folder
+/// continued across cabinets, not a folder index, even in a cabinet with
+/// 0xFFFE or more folders, unsigned or carrying the 20-byte signature reserve
+/// (docs/cab-decisions.md, `structure`).
+#[test]
+fn cab_continued_folder_index_is_rejected_whatever_the_folder_count() {
+    use rssig_engine::parse::Cab;
+    let cabinet = |signed: bool, folders: usize, index: u16| {
+        let tables = if signed { 60 } else { 36 };
+        let files_at = tables + folders * 8;
+        let end = files_at + 18;
+        let mut b = vec![0u8; end];
+        b[..4].copy_from_slice(b"MSCF");
+        b[8..12].copy_from_slice(&(end as u32).to_le_bytes());
+        b[16..20].copy_from_slice(&(files_at as u32).to_le_bytes());
+        b[24..26].copy_from_slice(&[3, 1]);
+        b[26..28].copy_from_slice(&(folders as u16).to_le_bytes());
+        b[28..30].copy_from_slice(&1u16.to_le_bytes());
+        if signed {
+            // The supported signature reserve, with eight opaque signature
+            // bytes after cbCabinet.
+            b[30..32].copy_from_slice(&4u16.to_le_bytes());
+            b[36..40].copy_from_slice(&[20, 0, 0, 0]);
+            b[40..44].copy_from_slice(&[0, 0, 16, 0]);
+            b[44..48].copy_from_slice(&(end as u32).to_le_bytes());
+            b[48..52].copy_from_slice(&8u32.to_le_bytes());
+        }
+        for folder in 0..folders {
+            // No data blocks: each folder's data starts after the file table.
+            b[tables + folder * 8..][..4].copy_from_slice(&(end as u32).to_le_bytes());
+        }
+        b[files_at + 8..][..2].copy_from_slice(&index.to_le_bytes());
+        b[files_at + 16] = b'x';
+        if signed {
+            b.extend([0x30; 8]);
+        }
+        b
+    };
+    assert_eq!(
+        Cab::parse(&cabinet(false, 0xFFFE, 0xFFFC))
+            .unwrap_err()
+            .kind(),
+        ErrorKind::UnsignedCab
+    );
+    assert!(Cab::parse(&cabinet(true, 0xFFFE, 0xFFFC)).is_ok());
+    // 0xFFFE folders is the fewest that let a marker below cFolders through
+    // the old `iFolder < cFolders` check.
+    for (signed, folders, index) in [false, true]
+        .into_iter()
+        .flat_map(|signed| [0xFFFE, 0xFFFF].map(|folders| (signed, folders)))
+        .flat_map(|(signed, folders)| {
+            [0xFFFD, 0xFFFE, 0xFFFF].map(|index| (signed, folders, index))
+        })
+    {
+        let error = Cab::parse(&cabinet(signed, folders, index)).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            ErrorKind::InvalidCab,
+            "signed {signed}, cFolders {folders:#x}, iFolder {index:#x}"
+        );
+        assert_eq!(
+            core::error::Error::source(&error).unwrap().to_string(),
+            "invalid or split CAB file folder index"
+        );
+    }
 }

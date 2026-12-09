@@ -30,14 +30,22 @@ A cabinet with no per-cabinet reserve (the RESERVE_PRESENT flag clear, or set
 with `cbCFHeader` = 0, whatever its per-folder and per-datablock reserve sizes)
 has nowhere to hold a signature and is reported as `unsigned`; see the
 `unsigned` candidate rule in [cab-decisions.md](cab-decisions.md#candidate-rules).
-Like a cabinet with no reserve, its folder, file and data tables are not
-checked before that result (CAB-T005): of the layout rules here, only the
-magic, version, flags, single-volume index and zero reserved header fields
-apply to it, `cbCabinet` must be at least 36 (40 when the reserve flag is set,
-to cover the four reserve-size bytes at offsets 36 to 39) and no more than the
-file length, and no data may follow `cbCabinet`.
+Before that result its header must pass the same magic, version, flags,
+single-volume index and zero reserved header field checks, `cbCabinet` must be
+at least 36 (40 when the reserve flag is set, to cover the four reserve-size
+bytes at offsets 36 to 39) and no more than the file length, and no data may
+follow `cbCabinet`. Its folder, file and data tables are then walked by the
+same walk as a signed cabinet's, starting after the 36- or 40-byte header and
+counting `cbCFFolder` bytes of per-folder reserve after each folder entry and
+`cbCFData` bytes of per-datablock reserve after each data-block header: the
+tables must be nonempty, inside `cbCabinet`, contiguous, with complete data
+blocks and file ranges inside their folders, exactly as above. A cabinet that
+fails the walk is `invalid_cab` with the message a signed cabinet's walk
+gives; see the `structure` candidate rule. The per-folder and per-datablock
+reserves' contents are not read.
 
-Multipart/split cabinets, empty cabinets, additional reserve data beside a
+Multipart/split cabinets (including a file whose iFolder is a continuation
+marker, 0xFFFD to 0xFFFF, whatever `cFolders` is), empty cabinets, additional reserve data beside a
 signature reserve, inline CMS in the header reserve, noncontiguous folder
 layouts, and unknown versions or flags are rejected. The signature must start at `cbCabinet` and its declared
 length must cover exactly the remaining file. At most seven zero padding bytes
@@ -74,6 +82,22 @@ The synthetic fixture builder assembles the digest input independently of the
 production hasher. Named Rust tests also verify that tampered-payload fixtures
 retain mathematically valid CMS signatures and that the bad CMS-signature fixture
 retains a correct cabinet digest. Ordinary tests only read committed artifacts.
+
+Unsigned cabinets with no per-cabinet reserve are pinned in five good shapes:
+`unsigned-cab-no-reserve.cab` (no reserve flag),
+`unsigned-cab-zero-reserve-sizes.cab` (the flag with every size zero),
+`unsigned-cab-folder-reserve.cab` (`cbCFFolder` = 4),
+`unsigned-cab-folder-reserve-128.cab` (the reserve sizes
+jsign's `mscab/sample3.ddf` asks makecab for, `ReservePerFolderSize=128`, with
+one MSZIP block) and `unsigned-cab-data-reserve.cab` (`cbCFData` = 4). The
+`bad-cab-unsigned-*.cab` fixtures each break one table field or reserve size of
+the no-reserve, folder-reserve-128 or data-reserve one, except
+`bad-cab-unsigned-empty.cab` (the no-reserve header alone, with no folders or
+files) and `bad-cab-unsigned-unaccounted.cab` (one byte appended inside
+`cbCabinet`).
+All are built by the synthetic generator: makecab was not run, and
+`sample3.cab` itself packs Microsoft's MORE.exe and is not committed; a
+makecab-produced cabinet over inert content is CAB-T006.
 
 `cab-independent-jsign.cab` is the synthetic `unsigned.cab` container signed by
 jsign 7.6 using the public deterministic RSA-2048 test identity already used for

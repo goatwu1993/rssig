@@ -39,7 +39,10 @@ MSI package/extended metadata hashes and limits are documented in `docs/msi.md`.
 MSP patches use the same MSI SIP, `verify_msi` entry point, error codes, and
 `msi_authenticode` JSON format. Verification needs no original MSI; patch
 applicability, database semantics, and Windows patch authorization are not checked.
-CAB layouts and limits are documented in `docs/cab.md`.
+CAB layouts and limits are documented in `docs/cab.md`. A cabinet with no
+per-cabinet reserve is `unsigned` only once its folder, file and data tables
+pass the walk a signed cabinet's do, with its per-folder and per-datablock
+reserve sizes; otherwise it is `invalid_cab`.
 PowerShell hash-comment signatures for `.ps1`, `.psm1`, and `.psd1`, including strict
 UTF-8 and BOM-marked UTF-16LE/BE, are supported; see `docs/powershell.md` for limits.
 PowerShell XML-comment `.ps1xml` signatures support BOM-less ASCII and BOM-marked

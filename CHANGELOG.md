@@ -16,6 +16,14 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- A cabinet with no per-cabinet reserve is walked like a signed one before it
+  is reported `unsigned`: an empty one, one whose folder, file or data tables
+  are malformed or overrun the cabinet, or one whose per-folder or
+  per-datablock reserve sizes do not fit, is now `invalid_cab` at `cab`. A
+  file whose folder index marks a folder continued across cabinets (0xFFFD to
+  0xFFFF) is `invalid_cab` whatever the folder count, so a signed cabinet with
+  0xFFFE or more folders and such a file, which parsed and could verify
+  before, is now rejected (CAB-T005).
 - Digest algorithms and ASN.1 tags in the JSON result are documented values,
   not Rust `Debug` text (LIB-T015). `digest_algorithm` and every digest
   report's `algorithm` (also `appx.block_map.algorithm`,

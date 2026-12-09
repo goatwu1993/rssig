@@ -765,6 +765,25 @@ so every error has the same `causes` either way; this changes only the free
 `crl_fetch_aborted` had none ([CLI candidate rule
 `format-detection`](cli.md#candidate-rules), CAT-T002).
 
+#### A malformed CAB with no per-cabinet reserve, or a continued-folder file index, is `invalid_cab`
+
+`Cab::parse` returned `ErrorKind::UnsignedCab` ("CAB has no signature
+reserve"), and `verify_cab`, `inspect::cab` and `rssig parse` `unsigned`, for
+any cabinet with no per-cabinet reserve that passed the header checks, without
+reading its folder, file or data tables. Those tables are now walked first, by
+the walk a signed cabinet's take, with `cbCFFolder` bytes after each folder
+entry and `cbCFData` bytes after each data-block header: an empty cabinet, or
+one whose tables or reserve sizes overrun `cbCabinet` or are malformed, returns
+`ErrorKind::InvalidCab` and `invalid_cab` at stage `cab` with the walk's
+message (for example "empty CAB containers are unsupported"). A file whose
+iFolder is 0xFFFD to 0xFFFF (a folder continued across cabinets) is
+`InvalidCab` in every cabinet, signed or not, whatever its folder count.
+The first were rejections (`unsigned`) and still are. The second moves one
+input from accepted to rejected: a signed cabinet with 0xFFFE or more folders
+whose file names folder 0xFFFD (or 0xFFFE with 0xFFFF folders) passed the
+old `folder < cFolders` check, parsed and could verify; it is now
+`InvalidCab` (CAB-T005).
+
 #### A CAB with the reserve flag and no per-cabinet reserve is unsigned
 
 `Cab::parse` returned `ErrorKind::InvalidCab` ("unsupported CAB reserve
@@ -772,7 +791,8 @@ layout"), and `verify_cab`, `inspect::cab` and `rssig parse` `invalid_cab`, for
 a cabinet whose RESERVE_PRESENT
 flag is set with `cbCFHeader` = 0, such as one reserving only per-folder space.
 It now returns `ErrorKind::UnsignedCab` and `unsigned` at stage `cab` with
-"CAB has no signature reserve", as for a cabinet with no reserve. A
+"CAB has no signature reserve", as for a cabinet with no reserve, once its
+tables pass the walk ([above](#a-malformed-cab-with-no-per-cabinet-reserve-or-a-continued-folder-file-index-is-invalid_cab), CAB-T005). A
 reserve-flagged cabinet whose `cbCabinet` does not cover all four reserve-size
 bytes (`cbCabinet` < 40) is still `InvalidCab`, now with "CAB reserve sizes lie outside
 cbCabinet", and one with `cbCFHeader` = 0 and data after `cbCabinet` is still
