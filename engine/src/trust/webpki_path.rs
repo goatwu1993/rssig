@@ -350,7 +350,7 @@ fn unmapped(error: impl core::fmt::Debug) -> ! {
 /// sub-identifier splits into two arcs), as the dotted OID of the octets it
 /// read, or an empty string when it read no arc. webpki's `usize` holds no
 /// more than eight octets' arcs, so a longer arc is its low 56 bits, which
-/// `rssig_path::error::purpose_oid` reads alike
+/// `oid::purpose_oid` reads alike
 /// (`an_arc_past_eight_octets_reads_as_webpki_holds_it`).
 pub(super) fn true_oid(webpki_arcs: &[usize]) -> String {
     // webpki's arc, as 7-bit groups in base 256, is the true value in base 128.

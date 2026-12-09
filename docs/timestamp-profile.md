@@ -37,9 +37,11 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
 
 - Version must be the canonical INTEGER 1 in verification. Inspection preserves
   other well-formed unsigned versions without claiming support or trust.
-- Policy must be a DER OBJECT IDENTIFIER. Unknown policies are accepted as
-  identifiers; rssig does not evaluate TSA policy documents or require a policy
-  allowlist.
+- Policy must be a DER OBJECT IDENTIFIER
+  ([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)):
+  one of any length, so `2a 03` is read, and a padded arc such as `2a 80 01`
+  or a sub-identifier past 128 bits is rejected. Unknown policies are accepted as identifiers; rssig does not
+  evaluate TSA policy documents or require a policy allowlist.
 - Serial and nonce are canonical nonnegative DER INTEGERs. Their original DER
   is preserved by inspection. No global serial-uniqueness or request/nonce
   matching claim is made for embedded timestamps.

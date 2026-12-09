@@ -4,6 +4,11 @@ use super::*;
 pub(super) const FAULTS: &[&str] = &[
     "version",
     "policy",
+    // TSA-005 (TSA-T011): a policy OID that is not DER, `2a 80 01`.
+    "policy-nonminimal",
+    // TSA-005 (TSA-T011): a valid DER OID with an arc of 2^128, which no
+    // report can write exactly and rssig rejects (const-oid did too).
+    "policy-arc-too-wide",
     "serial-negative",
     "serial-nonminimal",
     "time-tag",
@@ -98,6 +103,8 @@ fn malform(exts: &mut [x509_cert::ext::Extension], oid: &str) {
 const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "version",
     "policy",
+    "policy-nonminimal",
+    "policy-arc-too-wide",
     "serial-negative",
     "serial-nonminimal",
     "time-tag",
@@ -126,6 +133,10 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "good-counter",
     "good-name",
     "good-name-case",
+    "good-policy-short",
+    "good-policy-long",
+    "good-policy-wide-arc",
+    "good-policy-root-2",
 ];
 
 fn artifact(fault: &str) -> Vec<u8> {
@@ -251,6 +262,25 @@ fn artifact(fault: &str) -> Vec<u8> {
     match fault {
         "version" => info[0] = tlv(2, &[2]),
         "policy" => info[1] = tlv(4, &[42, 3, 4]),
+        // The policy 1.2.1 with a padded arc: `2a 80 01`, not DER (X.690
+        // 8.19.2), though const-oid reads it as 1.2.1.
+        "policy-nonminimal" => info[1] = tlv(6, &[42, 0x80, 1]),
+        // The policy 1.2.3 in its two DER octets, `2a 03`: a valid OID that
+        // const-oid refuses for being under three octets.
+        "good-policy-short" => info[1] = tlv(6, &[42, 3]),
+        // 1.2 and then 40 arcs of 1: 41 content octets, where const-oid
+        // refuses more than 39.
+        "good-policy-long" => info[1] = tlv(6, &[&[42][..], &[1; 40]].concat()),
+        // 1.2.4294967312.1: the arc `90 80 80 80 10` is 2^32 + 16, past
+        // `u32::MAX`, which const-oid refuses.
+        "good-policy-wide-arc" => info[1] = tlv(6, &[42, 0x90, 0x80, 0x80, 0x80, 0x10, 1]),
+        // 2.999.1: a first sub-identifier of two octets (`88 37`, 1079), which
+        // const-oid refuses, as it does every first one of 120 or more.
+        "good-policy-root-2" => info[1] = tlv(6, &[0x88, 0x37, 1]),
+        // 1.2 and an arc of exactly 2^128 (`84`, seventeen `80`, `00`).
+        "policy-arc-too-wide" => {
+            info[1] = tlv(6, &[&[42, 0x84][..], &[0x80; 17], &[0]].concat());
+        }
         "serial-negative" => info[3] = tlv(2, &[255]),
         "serial-nonminimal" => info[3] = tlv(2, &[0, 1]),
         "time-tag" => info[4] = tlv(0x17, b"270115080000Z"),
@@ -374,13 +404,17 @@ fn artifact(fault: &str) -> Vec<u8> {
 const TSA_DNS_NAME: &[u8] = b"tsa.example.invalid";
 
 /// The good fixtures `write` adds to `FAULTS`.
-const GOOD: [&str; 6] = [
+const GOOD: [&str; 10] = [
     "good",
     "good-optional",
     "good-counter",
     "good-name",
     "good-name-case",
     "good-san",
+    "good-policy-short",
+    "good-policy-long",
+    "good-policy-wide-arc",
+    "good-policy-root-2",
 ];
 
 /// Builds every TSA fixture.

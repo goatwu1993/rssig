@@ -134,7 +134,7 @@ fn unsupported_algorithm(oid: &[u8], message: &str) -> VerificationError {
     // instead of written as `null` (ALG-T006); `oid_value_hex` always gives
     // the bytes.
     error
-        .detail_if_some("oid", crate::trust::exact_oid(oid))
+        .detail_if_some("oid", crate::oid::exact_oid(oid))
         .detail("oid_value_hex", hex(oid))
 }
 

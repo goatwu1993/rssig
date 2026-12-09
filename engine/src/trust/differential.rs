@@ -219,7 +219,7 @@ pub(super) enum PredictedDifference {
     /// (an open arc dropped, a pad ignored, an arc kept to its low 56 bits),
     /// which `webpki_error` writes as the `oid` of the purpose and no `hex`.
     /// Predicted: webpki's report is rssig's with each purpose written as
-    /// webpki's decoder reads its octets (`rssig_path::purpose_oid`), and the
+    /// webpki's decoder reads its octets (`oid::purpose_oid`), and the
     /// message rewritten to match. Keyed on the report, not on a certificate:
     /// the search and its rejections read alike.
     MalformedExtKeyUsagePurpose,
@@ -232,10 +232,10 @@ impl PredictedDifference {
     /// no `hex`, which that error cannot hold. rssig's `oid` is kept where
     /// webpki's decoder reads the octets as rssig does (an OID of arcs up to
     /// 56 bits), so webpki's own `oid` is compared with rssig's; it is
-    /// replaced by webpki's reading (`rssig_path::purpose_oid`) only where
+    /// replaced by webpki's reading (`oid::purpose_oid`) only where
     /// the two differ, and then the difference is
     /// [`Self::MalformedExtKeyUsagePurpose`]. rssig's `oid` must be the exact
-    /// reading of its `hex` (`rssig_path::exact_oid`), or this panics.
+    /// reading of its `hex` (`oid::exact_oid`), or this panics.
     pub(super) fn predicted_report(
         report: &serde_json::Value,
     ) -> (Option<Self>, serde_json::Value) {
@@ -271,13 +271,13 @@ impl PredictedDifference {
                     .step_by(2)
                     .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex octets"))
                     .collect();
-                let exact = super::rssig_path::exact_oid(&octets);
+                let exact = crate::oid::exact_oid(&octets);
                 assert!(
                     entry.get("oid").and_then(Value::as_str) == exact.as_deref(),
                     "{DIFFERENCE}: rssig reports the purpose {hex} as {entry}, not as its exact \
                      reading {exact:?}"
                 );
-                let webpki = super::rssig_path::purpose_oid(&octets);
+                let webpki = crate::oid::purpose_oid(&octets);
                 if exact == webpki {
                     // Compared as it is: webpki's `oid` against rssig's.
                     return match exact {

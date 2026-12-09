@@ -2000,7 +2000,7 @@ fn the_oid_of_a_report_is_the_value_webpki_decoded() {
         "2.487.3"
     );
     assert_eq!(
-        error::dotted_oid(&[0x84, 0x37, 0x03]).as_deref(),
+        crate::oid::dotted_oid(&[0x84, 0x37, 0x03]).as_deref(),
         Some("2.487.3")
     );
     for octets in [
@@ -2021,18 +2021,21 @@ fn the_oid_of_a_report_is_the_value_webpki_decoded() {
         let arcs = webpki_arcs(octets);
         assert_eq!(
             Some(crate::trust::webpki_path::true_oid(&arcs)).filter(|oid| !oid.is_empty()),
-            error::purpose_oid(octets),
+            crate::oid::purpose_oid(octets),
             "{octets:02x?}"
         );
     }
-    assert_eq!(error::dotted_oid(&[0x28]).as_deref(), Some("1.0"));
-    assert_eq!(error::dotted_oid(&[0x00]).as_deref(), Some("0.0"));
-    assert_eq!(error::dotted_oid(&[0x50]).as_deref(), Some("2.0"));
-    assert_eq!(error::dotted_oid(&[0x2b, 0x81]).as_deref(), Some("1.3"));
+    assert_eq!(crate::oid::dotted_oid(&[0x28]).as_deref(), Some("1.0"));
+    assert_eq!(crate::oid::dotted_oid(&[0x00]).as_deref(), Some("0.0"));
+    assert_eq!(crate::oid::dotted_oid(&[0x50]).as_deref(), Some("2.0"));
+    assert_eq!(
+        crate::oid::dotted_oid(&[0x2b, 0x81]).as_deref(),
+        Some("1.3")
+    );
     // Octets with no completed arc are not an OID: the entry has no `oid` and
     // the message says so.
-    assert_eq!(error::dotted_oid(&[]), None);
-    assert_eq!(error::dotted_oid(&[0x81]), None);
+    assert_eq!(crate::oid::dotted_oid(&[]), None);
+    assert_eq!(crate::oid::dotted_oid(&[0x81]), None);
     assert_eq!(error::purpose_text(""), "(not an OID)");
 }
 
@@ -2049,7 +2052,7 @@ fn a_purpose_that_is_no_oid_is_reported_by_its_octets() {
         &[0x81],
         &[],
     ] {
-        assert_eq!(error::exact_oid(octets), None, "{octets:02x?}");
+        assert_eq!(crate::oid::exact_oid(octets), None, "{octets:02x?}");
         let entry = error::oid_value(octets);
         assert_eq!(
             entry,
@@ -2088,10 +2091,10 @@ fn an_arc_past_eight_octets_reads_as_webpki_holds_it() {
     let nine = [0x2b, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00];
     // The value is 2^56: exact for an algorithm, 0 as webpki holds it.
     assert_eq!(
-        error::dotted_oid(&nine).as_deref(),
+        crate::oid::dotted_oid(&nine).as_deref(),
         Some("1.3.72057594037927936")
     );
-    assert_eq!(error::purpose_oid(&nine).as_deref(), Some("1.3.0"));
+    assert_eq!(crate::oid::purpose_oid(&nine).as_deref(), Some("1.3.0"));
     let mut twelve = vec![0x2b];
     twelve.extend([0xff; 11]);
     twelve.push(0x7f);
@@ -2099,7 +2102,7 @@ fn an_arc_past_eight_octets_reads_as_webpki_holds_it() {
     for octets in [&nine[..], &twelve[..]] {
         assert_eq!(
             Some(crate::trust::webpki_path::true_oid(&webpki_arcs(octets))),
-            error::purpose_oid(octets),
+            crate::oid::purpose_oid(octets),
             "{octets:02x?}"
         );
     }
@@ -2107,7 +2110,7 @@ fn an_arc_past_eight_octets_reads_as_webpki_holds_it() {
     let mut too_long = vec![0x2b];
     too_long.extend([0xff; 23]);
     too_long.push(0x7f);
-    assert_eq!(error::dotted_oid(&too_long), None);
+    assert_eq!(crate::oid::dotted_oid(&too_long), None);
 }
 
 /// PATH-T029, LIB-T021: each report rssig's builder gives, written out, so
@@ -2594,5 +2597,8 @@ fn an_algorithm_identifier_without_a_well_formed_oid_names_none() {
     ] {
         assert_eq!(error::algorithm_oid(octets), None, "{octets:02x?}");
     }
-    assert_eq!(error::dotted_oid(&[0x2a, 0x86]).as_deref(), Some("1.2"));
+    assert_eq!(
+        crate::oid::dotted_oid(&[0x2a, 0x86]).as_deref(),
+        Some("1.2")
+    );
 }

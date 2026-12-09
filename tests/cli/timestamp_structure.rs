@@ -33,6 +33,73 @@ fn tsa_policy() {
     assert_eq!(error["stage"], "timestamp");
 }
 
+/// TSA-005 (TSA-T011): a policy `2a 80 01` is not a DER OID, though const-oid
+/// reads it as 1.2.1.
+#[test]
+fn tsa_policy_nonminimal() {
+    let output = run_fixture("tsa-policy-nonminimal.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_timestamp");
+    assert_eq!(error["stage"], "timestamp");
+}
+
+/// TSA-005 (TSA-T011): a policy `2a 03`, the DER OID 1.2.3, verifies though
+/// const-oid refuses it for its two octets.
+#[test]
+fn tsa_good_policy_short() {
+    let output = run_fixture("tsa-good-policy-short.exe", TRUSTED);
+    expect_success(&output);
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["signing_time"], 1800000000u64);
+    assert_eq!(ts["kind"], "rfc3161");
+    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+}
+
+/// TSA-005 (TSA-T011): a policy that is a DER OID but has an arc of 2^128 is
+/// rejected, as const-oid rejected it: no report can write the arc exactly.
+#[test]
+fn tsa_policy_arc_past_128_bits() {
+    let output = run_fixture("tsa-policy-arc-too-wide.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_timestamp");
+    assert_eq!(error["stage"], "timestamp");
+}
+
+/// TSA-005 (TSA-T011): a policy of 41 content octets verifies though const-oid
+/// refuses more than 39.
+#[test]
+fn tsa_good_policy_long() {
+    let output = run_fixture("tsa-good-policy-long.exe", TRUSTED);
+    expect_success(&output);
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["signing_time"], 1800000000u64);
+    assert_eq!(ts["kind"], "rfc3161");
+}
+
+/// TSA-005 (TSA-T011): a policy with an arc past `u32::MAX` verifies though
+/// const-oid refuses it.
+#[test]
+fn tsa_good_policy_wide_arc() {
+    let output = run_fixture("tsa-good-policy-wide-arc.exe", TRUSTED);
+    expect_success(&output);
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["signing_time"], 1800000000u64);
+    assert_eq!(ts["kind"], "rfc3161");
+}
+
+/// TSA-005 (TSA-T011): a policy whose first sub-identifier takes two octets
+/// (2.999.1) verifies though const-oid refuses a first one of 120 or more.
+#[test]
+fn tsa_good_policy_root_arc_two() {
+    let output = run_fixture("tsa-good-policy-root-2.exe", TRUSTED);
+    expect_success(&output);
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(ts["signing_time"], 1800000000u64);
+    assert_eq!(ts["kind"], "rfc3161");
+}
+
 #[test]
 fn tsa_serial_negative() {
     let output = run_fixture("tsa-serial-negative.exe", TRUSTED);

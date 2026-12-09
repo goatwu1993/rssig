@@ -272,6 +272,18 @@ tracking"); a release renames that section to its version.
 
 ### Fixed
 
+- A TSTInfo policy is read as the DER OID it is (TSA-005, TSA-T011), with
+  `exact_oid` instead of const-oid. `06 03 2a 80 01`, a padded arc const-oid
+  read as 1.2.1, is now `invalid_timestamp` at `timestamp` where it verified.
+  A valid policy const-oid refused now verifies where the token failed: one
+  of fewer than three octets (`06 02 2a 03`, 1.2.3), one of more than 39, one
+  with an arc past `u32::MAX` and one whose first sub-identifier is 120 or more
+  (`06 03 88 37 01`, 2.999.1); an arc past 128 bits is still rejected. The
+  library's `TstInfo::policy` is the dotted `String` (an `ObjectIdentifier`
+  before), and `parse` and `SignedData::inspect` read the policy the same way:
+  a non-DER policy is now `malformed_cms` for the file, and a report's
+  `inspection.tst_info.policy` is the exact dotted form (const-oid had cut some
+  five-octet arcs to 32 bits).
 - A purpose in a `required_eku_not_found` failure whose octets are no OID (an
   arc left open at the end, a leading 0x80 octet) is no longer shown as a
   different, valid-looking OID, possibly the very purpose the message says is

@@ -10,6 +10,7 @@
 //! error, independently, and the path differential compares the two reports
 //! (LIB-T021).
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::oid::exact_oid;
 use alloc::{
     format,
     string::{String, ToString},
@@ -429,63 +430,6 @@ impl PathError {
     }
 }
 
-/// An OID's content octets as a dotted string, read as webpki's decoder reads
-/// them (`verify_cert.rs`, `OidDecoder`), but for the value of an arc: the
-/// arcs that complete, and an arc is the value its octets carry, 7 bits each.
-/// An octet run that ends inside an arc loses that arc, and a leading 0x80
-/// octet pads. `None` when no arc completes (empty or truncated octets) or an
-/// arc passes 128 bits: the octets are not an OID, and a report that has them
-/// carries them as `hex`.
-pub(crate) fn dotted_oid(content: &[u8]) -> Option<String> {
-    read_oid(content, u128::MAX)
-}
-
-/// An extKeyUsage purpose as webpki's error names it: [`dotted_oid`]'s reading
-/// with each arc kept to the 56 bits its decoder holds (eight octets of seven
-/// bits: its `usize` drops the rest), an arc left open at the end dropped and a
-/// leading 0x80 octet padding. Not what a report says (that is [`exact_oid`]):
-/// the path differential predicts webpki's report with it (PATH-T044,
-/// `webpki_error`).
-#[cfg(any(test, feature = "path-differential"))]
-pub(crate) fn purpose_oid(content: &[u8]) -> Option<String> {
-    read_oid(content, (1 << 56) - 1)
-}
-
-fn read_oid(content: &[u8], mask: u128) -> Option<String> {
-    let mut arcs: Vec<u128> = Vec::new();
-    let mut arc: u128 = 0;
-    for &octet in content {
-        arc = if mask == u128::MAX {
-            arc.checked_mul(128)?
-                .checked_add(u128::from(octet & 0x7f))?
-        } else {
-            ((arc << 7) | u128::from(octet & 0x7f)) & mask
-        };
-        if octet & 0x80 != 0 {
-            continue;
-        }
-        if arcs.is_empty() {
-            // The first sub-identifier carries two arcs: the first is 0, 1 or
-            // 2, and only 2 takes the rest (X.690, 8.19.4).
-            let first = (arc / 40).min(2);
-            arcs.push(first);
-            arcs.push(arc - first * 40);
-        } else {
-            arcs.push(arc);
-        }
-        arc = 0;
-    }
-    if arcs.is_empty() {
-        return None;
-    }
-    Some(
-        arcs.iter()
-            .map(|arc| format!("{arc}"))
-            .collect::<Vec<_>>()
-            .join("."),
-    )
-}
-
 /// A purpose in a message: its dotted OID, or a word that it is not one.
 fn oid_text(content: &[u8]) -> String {
     exact_oid(content).unwrap_or_else(|| purpose_text(""))
@@ -531,21 +475,6 @@ pub(crate) fn algorithm_oid(content: &[u8]) -> Option<String> {
         return None;
     }
     exact_oid(rest.get(..length)?)
-}
-
-/// An OID's content octets as a dotted string when they are an OID: an arc
-/// completes at the last octet and none is padded with a leading 0x80
-/// (`dotted_oid` reads as webpki's decoder does, for an extKeyUsage's
-/// purposes, and so reads some octets as an OID that are none).
-pub(crate) fn exact_oid(content: &[u8]) -> Option<String> {
-    let padded = content
-        .iter()
-        .enumerate()
-        .any(|(i, &octet)| octet == 0x80 && (i == 0 || content[i - 1] & 0x80 == 0));
-    if content.last().is_none_or(|last| last & 0x80 != 0) || padded {
-        return None;
-    }
-    dotted_oid(content)
 }
 
 /// An AlgorithmIdentifier in a message: its OID, or a word that it has none.

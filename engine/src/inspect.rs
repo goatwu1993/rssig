@@ -103,7 +103,7 @@ fn inspected(cms: InspectedCms<'_>) -> Result<ParsedCmsReport, VerificationError
             .collect::<Result<_, _>>()?,
         tst_info: cms.tst_info.map(|info| ParsedTstInfo {
             der: hex(info.as_der()),
-            policy: info.policy.to_string(),
+            policy: info.policy.clone(),
             imprint_algorithm: ParsedAlgorithmReport {
                 oid: info.imprint_algorithm.oid().to_string(),
                 der: hex(info.imprint_algorithm.as_der()),
