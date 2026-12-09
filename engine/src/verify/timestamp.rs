@@ -28,11 +28,15 @@ fn timestamp_in_future(at: u64, fractional_seconds: Option<&str>, now: u64) -> V
     error.detail("validation_time", now)
 }
 
+/// The signer's one timestamp, if any. `authenticode` is false for an RDP
+/// signer: `VerifyOptions::allow_countersignature_content_type` lets only a
+/// legacy Authenticode countersignature carry contentType id-data (CMS-006).
 pub(crate) fn verify_timestamp(
     certificates: &[x509_cert::Certificate],
     signer: &cms::Signer<'_, '_>,
     options: &VerifyOptions<'_>,
     budget: &Budget,
+    authenticode: bool,
 ) -> Result<Option<TimestampReport>> {
     // TSA-004: a signer has at most one timestamp. Count them before judging any,
     // so a second timestamp is never masked by the first one's own failure.
@@ -167,6 +171,7 @@ pub(crate) fn verify_timestamp(
                 values[0],
                 signer.signature,
                 options.allow_sha1,
+                authenticode && options.allow_countersignature_content_type,
             )?;
             let time = cms::attribute(&tsa.signed, &[42, 134, 72, 134, 247, 13, 1, 9, 5])?
                 .context("countersignature lacks signingTime")?;

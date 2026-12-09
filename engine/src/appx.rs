@@ -444,6 +444,7 @@ mod tests {
             check_revocation: true,
             allow_sha1: false,
             require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
             now: 1_800_000_000,
             signatures: crate::domain::SignaturePolicy::All,
         };

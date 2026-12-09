@@ -65,8 +65,8 @@ that.
 | `CRL` | `CRL-T102` | CRL-T101 fix: Choose the deciding CRL among equally new usable CRLs independently of load order |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T044` | PATH-T043 refactor: Name the path differential's predicted difference as the glossary does |
-| `TSA` | `TSA-T009` | TSA-T008 feat: Accept a non-critical exclusive TSA EKU by default and add an opt-in to require it critical |
-| `CMS` | `CMS-T007` | CMS-T006 fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute |
+| `TSA` | `TSA-T010` | TSA-T009 test: Pin that a PKCS#9 countersignature needs a signingTime |
+| `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T006` | ALG-T005 test: Pin that a signer whose key is DSA or P-192 fails its signature |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T016` | LIMIT-T015 refactor: Charge rssig's path builder's work limits to the verification budget |
@@ -804,6 +804,10 @@ that.
   before a matching one; add fixtures, cases and CLI tests asserting
   `invalid_timestamp` at `timestamp` without `details.reason` (found in
   PR #153).
+- [ ] **TSA-T009** test: Pin that a PKCS#9 countersignature needs a
+  signingTime. `verify/timestamp.rs` rejects one without it ("countersignature
+  lacks signingTime"), but no entry or case pins that; CMS-006's id-data
+  exception relies on it (found in PR #190).
 
 ### TRUST
 
@@ -1040,15 +1044,14 @@ that.
 
 ### CMS
 
-- [ ] **CMS-T006** fix: Decide whether a legacy Authenticode countersignature may carry a contentType attribute (owner decision).
-  CMS-006 (Decided, PR #37) requires a countersignature to omit contentType,
-  as RFC 5652 section 11.4 and Bouncy Castle do. Microsoft's pre-RFC 3161
-  Authenticode countersignatures carry one, and Windows accepts them: the
-  SHA-1 primary signature of `tools/wv2winrt/System.Numerics.Vectors.dll` in
-  Microsoft.Web.WebView2 1.0.4370.26 fails `invalid_timestamp` ("countersignature
-  must omit contentType") even with `--allow-sha1` (corpus run of 2026-12-03,
-  not committed). Accepting it loosens a Decided acceptance rule: ask first.
-  Only SHA-1 files seen so far, which need `--allow-sha1` anyway.
+- [ ] **CMS-T007** refactor: Move CMS-006's countersignature contentType
+  diagnostics to their own entry. CMS-006 (Decided, acceptance) also states the
+  `details.reason` values `countersignature_content_type_not_allowed` and
+  `countersignature_content_type_not_id_data`, and the cases pinning them carry
+  CMS-006; a rule with both sides is two entries, as TSA-003 (acceptance) and
+  TSA-009 (diagnostics) are, so renaming a reason does not touch a Decided
+  acceptance entry. Add an Observed diagnostics entry, retag those cases and
+  leave POLICY-006 to report the option only (found in PR #190).
 
 ### PE
 
@@ -1200,7 +1203,7 @@ that.
   2026-12-09): a signature made today verifies with no option, a legacy one
   needs each legacy option named until presets exist, such as `--preset
   legacy` or `--preset 2010`. Design the presets: what each era enables
-  (`--allow-sha1`, CMS-T006's countersignature option, later ones), how the
+  (`--allow-sha1`, `--allow-countersignature-content-type`, later ones), how the
   result reports a preset and the options it set, and how a preset combines
   with explicit options. Detail in [policy-t011.md](docs/tasks/policy-t011.md).
 

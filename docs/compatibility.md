@@ -24,8 +24,10 @@ item 2 and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
 them. Which members reflect each verification mode is the `POLICY-` candidate
 rule `modes`, which POLICY-T002 numbers; the
 [state table](#verification-states) documents what that rule's cases pin,
-and its `require_critical_tsa_eku` row what
+and its `require_critical_tsa_eku` and `allow_countersignature_content_type`
+rows what
 [POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)'s
+and [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)'s
 cases pin.
 
 ## Today: pre-1.0, nothing is frozen
@@ -327,12 +329,20 @@ result; it is `true` only when the critical-TSA-EKU policy was in force
 (`--require-critical-tsa-eku` or `VerifyOptions::require_critical_tsa_eku`)
 outside integrity-only verification
 ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
+`allow_countersignature_content_type` is written on every successful `verify`
+result too; it is `true` only when the allowance for a legacy Authenticode
+countersignature's contentType id-data was in force
+(`--allow-countersignature-content-type` or
+`VerifyOptions::allow_countersignature_content_type`), in every mode, and
+always `false` for an RDP signature
+([POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)).
 
 | Member | parse-only | integrity-only | revocation-disabled | trusted |
 | --- | --- | --- | --- | --- |
 | `/command` | `"parse"` | `"verify"` | `"verify"` | `"verify"` |
 | `/results/0/verification_performed` | `false` | absent | absent | absent |
 | `/results/0/require_critical_tsa_eku` | absent | `false` | `false` | `false` |
+| `/results/0/allow_countersignature_content_type` | absent | `false` | `false` | `false` |
 | `/results/0/signatures/0/chain_trusted` | absent | `false` | `true` | `true` |
 | `/results/0/signatures/0/revocation_checked` | absent | `false` | `false` | `true` |
 | `/results/0/signatures/0/trust` | absent | absent | present | present |
@@ -381,6 +391,17 @@ pins `trust` absent under integrity-only, and
 `cli-absent-values-untimestamped-signature-without-revocation-method` pins
 `method` absent without revocation (`CLI-` claim `absent-values`), on
 `tsa-good.exe` and `good-pe64.exe`.
+`policy-006-the-default-reports-no-countersignature-content-type-allowance`
+pins `allow_countersignature_content_type` `false` in trusted mode, on
+`good-countersignature.exe`, and the `policy-006-the-allowance-is-reported`,
+`-reported-for-integrity-only` and `-reported-without-revocation` cases `true`
+with the option in trusted, integrity-only and revocation-disabled mode, on
+`good-countersignature-content-type-data.exe`, and
+`policy-006-the-allowance-is-reported-false-for-rdp` `false` with the option on
+`good-rdp-countersignature.rdp` (POLICY-006);
+the row's `false` cells in integrity-only and revocation-disabled mode without
+the option, and its `absent` cell for `parse`, are pinned only by the check
+below.
 No case yet pins `require_critical_tsa_eku` absent from `parse` or `false` without
 revocation, or the catalog in the other two modes; until POLICY-T006 adds
 them, only the check below does, for the reasons in this document. The fixtures are `good-pe64.exe` for parse-only and

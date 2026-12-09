@@ -105,6 +105,7 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
             check_revocation: false,
             allow_sha1: false,
             require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
             now: 1800000000,
             signatures: rssig_engine::domain::SignaturePolicy::All,
         };
@@ -163,6 +164,7 @@ fn parse_preserves_unknown_algorithms_and_opaque_certificate_choices() {
         check_revocation: false,
         allow_sha1: false,
         require_critical_tsa_eku: false,
+        allow_countersignature_content_type: false,
         now: 1800000000,
         signatures: rssig_engine::domain::SignaturePolicy::All,
     };

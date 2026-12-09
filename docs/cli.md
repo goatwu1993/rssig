@@ -9,6 +9,7 @@ Subcommands, argument and verification-option conflicts, help and version, exit 
 ## Boundaries
 
 - Trust-input errors are `TRUST-`; what `parse` reports is `INSPECT-`.
+- Options that relax a rule are named as allowances: `--allow-sha1` (SHA-1 digests, `ALG-`) and `--allow-countersignature-content-type` (a legacy Authenticode countersignature's contentType id-data, [CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content); the result reports it, [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)); a stricter-than-Windows option is `--require-critical-tsa-eku` ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
 
 ## Sources
 

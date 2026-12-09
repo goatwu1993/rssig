@@ -1,4 +1,5 @@
 use super::*;
+use crate::cms::CONTENT_TYPE;
 
 pub(super) fn write(out: &mut Generated) {
     let id = identity();
@@ -135,6 +136,291 @@ pub(super) fn write_attribute_multiplicity(out: &mut Generated) {
     );
 }
 
+/// A PE whose publisher signature carries a legacy (PKCS#9) countersignature
+/// with the given extra signed attributes beside signingTime and
+/// messageDigest. It is `good-countersignature.exe` but for those attributes,
+/// and the countersignature is correctly signed over them.
+fn countersigned_pe(extra: Vec<Vec<u8>>) -> Vec<u8> {
+    let id = identity();
+    let tsa = tsa_identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
+    let mut signed = extra;
+    signed.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    let counter = attr(
+        cms::COUNTERSIGN,
+        signer_info(&tsa, parent, None, signed, vec![]),
+    );
+    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![counter]);
+    attach(
+        base,
+        &signed_data_extra(
+            id,
+            content,
+            cms::INDIRECT,
+            si,
+            vec![tsa.cert.to_der().unwrap()],
+        ),
+        true,
+    )
+}
+
+/// A PE whose publisher signature carries an RFC 3161 token whose signer
+/// names the given contentType; it is `good-rfc3161.exe` when that is TSTInfo.
+fn rfc3161_pe(content_type: &[u8]) -> Vec<u8> {
+    let id = identity();
+    let tsa = tsa_identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
+    let info = seq(&[
+        vec![2, 1, 1],
+        oid(&[42, 3, 4]),
+        seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(parent))]),
+        vec![2, 1, 1],
+        tm(NOW).to_der().unwrap(),
+    ]);
+    let ts = signer_info(&tsa, &info, Some(content_type), vec![], vec![]);
+    let token = attr(
+        cms::RFC3161,
+        signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts),
+    );
+    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![token]);
+    attach(
+        base,
+        &signed_data_extra(
+            id,
+            content,
+            cms::INDIRECT,
+            si,
+            vec![tsa.cert.to_der().unwrap()],
+        ),
+        true,
+    )
+}
+
+/// An RDP signature whose legacy (PKCS#9) countersignature carries the given
+/// extra signed attributes; it is `good-rdp-countersignature.rdp` without them.
+fn rdp_countersigned(extra: Vec<Vec<u8>>) -> Vec<u8> {
+    use super::rdp_fixtures::{ec_signer, envelope, fields, frame};
+    let id = identity();
+    let tsa = tsa_identity();
+    let si = ec_signer(&id.cert, false);
+    let mut parts = fields(&si);
+    let signature = der::one(parts.last().unwrap(), 4).unwrap().body;
+    let mut signed = extra;
+    signed.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    let counter = attr(
+        cms::COUNTERSIGN,
+        signer_info(&tsa, signature, None, signed, vec![]),
+    );
+    parts.push(tlv(0xa1, &counter));
+    let cms = envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &seq(&parts),
+        &[tsa.cert.to_der().unwrap()],
+    );
+    frame(&cms).into_bytes()
+}
+
+/// CMS-006 and CMS-009 for a legacy countersignature's contentType: id-data
+/// alone is allowed (Microsoft's legacy timestamps carry it); any other value,
+/// a value that is not an OID, two values or two attributes fail. Each `.exe`
+/// countersignature fixture is `good-countersignature.exe` but for the listed
+/// signed attributes. The exception is the legacy Authenticode
+/// countersignature's: an RFC 3161 token signer naming id-data (from
+/// `good-rfc3161.exe`) and an RDP countersignature carrying it (from
+/// `good-rdp-countersignature.rdp`) still fail.
+fn countersignature_content_type_fixtures() -> Vec<(&'static str, Vec<u8>)> {
+    let content_type = |value: Vec<u8>| attr(CONTENT_TYPE, value);
+    vec![
+        (
+            "good-countersignature-content-type-data.exe",
+            countersigned_pe(vec![content_type(oid(cms::DATA))]),
+        ),
+        (
+            "bad-countersignature-content-type-signed-data.exe",
+            countersigned_pe(vec![content_type(oid(cms::SIGNED_DATA))]),
+        ),
+        (
+            "bad-countersignature-content-type-not-oid.exe",
+            countersigned_pe(vec![content_type(tlv(4, cms::DATA))]),
+        ),
+        (
+            "bad-countersignature-content-type-two-values.exe",
+            countersigned_pe(vec![content_type(
+                [oid(cms::DATA), oid(cms::DATA)].concat(),
+            )]),
+        ),
+        (
+            "bad-countersignature-content-type-repeated.exe",
+            countersigned_pe(vec![
+                content_type(oid(cms::DATA)),
+                content_type(oid(cms::DATA)),
+            ]),
+        ),
+        (
+            "bad-rfc3161-token-content-type-data.exe",
+            rfc3161_pe(cms::DATA),
+        ),
+        (
+            "bad-rdp-countersignature-content-type-data.rdp",
+            rdp_countersigned(vec![content_type(oid(cms::DATA))]),
+        ),
+    ]
+}
+
+pub(super) fn write_countersignature_content_type(out: &mut Generated) {
+    for (name, bytes) in countersignature_content_type_fixtures() {
+        out.put(name, bytes);
+    }
+}
+
+#[test]
+fn countersignature_content_type_fixtures_differ_only_by_the_attribute() {
+    // The pairing the cases rest on: without the extra attributes the
+    // builders make exactly the committed good-countersignature.exe,
+    // good-rfc3161.exe and good-rdp-countersignature.rdp, and every committed
+    // fixture of this generator is what its builder makes, so each differs
+    // from them only by its contentType.
+    let committed =
+        |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    assert_eq!(
+        countersigned_pe(vec![]),
+        committed("good-countersignature.exe")
+    );
+    assert_eq!(rfc3161_pe(cms::TST_INFO), committed("good-rfc3161.exe"));
+    assert_eq!(
+        rdp_countersigned(vec![]),
+        committed("good-rdp-countersignature.rdp")
+    );
+    for (name, bytes) in countersignature_content_type_fixtures() {
+        assert!(
+            bytes == committed(name),
+            "{name} is not what its builder makes"
+        );
+    }
+}
+
+#[test]
+fn only_the_legacy_timestamp_path_verifies_a_countersigner() {
+    // CMS-006's id-data exception is `Expected::Countersignature { id_data:
+    // true }`: it must be built only in `verify_countersigner`, whose only
+    // production caller is the PKCS#9 countersignature path, which Authenticode
+    // reaches with `authenticode` true and RDP with it false. Code after
+    // `mod tests {` and the files under src/tests are not production.
+    let mut built = Vec::new();
+    let mut callers = Vec::new();
+    let mut timestamps = Vec::new();
+    for (path, text) in generated_fixtures::rust_sources() {
+        if !path.starts_with("src/") || path.starts_with("src/tests") {
+            continue;
+        }
+        let production = text.split("\nmod tests {").next().unwrap();
+        for (at, _) in production.match_indices("Expected::Countersignature {") {
+            let after = &production[at..];
+            if !after
+                .split('}')
+                .nth(1)
+                .unwrap()
+                .trim_start()
+                .starts_with("=>")
+            {
+                let function = production[..at].rsplit("fn ").next().unwrap();
+                built.push(format!("{path}:{}", function.split('<').next().unwrap()));
+            }
+        }
+        if production.contains("verify_countersigner(") {
+            callers.push(path.clone());
+        }
+        for (at, _) in production.match_indices("verify_timestamp(") {
+            if production[..at].ends_with("fn ") {
+                continue;
+            }
+            let call = &production[at..];
+            let args = &call[..call.find(')').unwrap()];
+            timestamps.push(format!("{path}:{}", args.rsplit(", ").next().unwrap()));
+        }
+    }
+    assert_eq!(built, ["src/cms.rs:verify_countersigner"]);
+    assert_eq!(callers, ["src/verify/timestamp.rs"]);
+    assert_eq!(
+        timestamps,
+        ["src/rdp.rs:false", "src/verify/authenticode.rs:true"]
+    );
+}
+
+#[test]
+fn only_a_countersignature_may_carry_content_type_id_data() {
+    // CMS-006's exception is the Authenticode countersignature's alone:
+    // verify_countersigner accepts contentType id-data only when
+    // `allow_id_data` is true, and an RFC 3161 token whose signer names id-data
+    // instead of TSTInfo still fails.
+    let id = identity();
+    let counter = |extra: Vec<Vec<u8>>| signer_info(id, b"parent", None, extra, vec![]);
+    let verify = |si: &[u8], allow_id_data: bool| {
+        cms::verify_countersigner(
+            core::slice::from_ref(&id.cert),
+            der::one(si, 0x30).unwrap(),
+            b"parent",
+            false,
+            allow_id_data,
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    let data = counter(vec![attr(CONTENT_TYPE, oid(cms::DATA))]);
+    for (allow_id_data, message) in [
+        (true, "countersignature contentType must be id-data"),
+        (false, "countersignature must omit contentType"),
+    ] {
+        assert_eq!(verify(&counter(vec![]), allow_id_data), Ok(()));
+        for value in [oid(cms::TST_INFO), oid(cms::INDIRECT), tlv(4, cms::DATA)] {
+            assert_eq!(
+                verify(&counter(vec![attr(CONTENT_TYPE, value)]), allow_id_data),
+                Err(message.into())
+            );
+        }
+        // Only an Authenticode countersignature may carry id-data; an RDP one
+        // may not.
+        let expected = if allow_id_data {
+            Ok(())
+        } else {
+            Err(message.into())
+        };
+        assert_eq!(verify(&data, allow_id_data), expected);
+    }
+    let info = b"\x30\x00";
+    let token = |content_type: &[u8]| {
+        let si = signer_info(id, info, Some(content_type), vec![], vec![]);
+        signed_data(id, tlv(4, info), cms::TST_INFO, si)
+    };
+    for (content_type, ok) in [(cms::TST_INFO, true), (cms::DATA, false)] {
+        let bytes = token(content_type);
+        let sd = cms::SignedData::parse(&bytes).unwrap();
+        let result = sd.verify(sd.signers[0], false).map(|_| ());
+        assert_eq!(result.is_ok(), ok, "{result:?}");
+        if !ok {
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "signed contentType mismatch"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_countersignature_content_type_fixtures() {
+    regenerate("cms_audit::write_countersignature_content_type");
+}
+
 #[test]
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_cms_attribute_multiplicity_fixtures() {
@@ -231,7 +517,8 @@ fn cms_attribute_and_integer_boundaries() {
             core::slice::from_ref(&id.cert),
             der::one(&seq(&parts), 0x30).unwrap(),
             b"content",
-            false
+            false,
+            true,
         )
         .is_err()
     );
@@ -242,7 +529,8 @@ fn cms_attribute_and_integer_boundaries() {
             core::slice::from_ref(&id.cert),
             der::one(&seq(&parts), 0x30).unwrap(),
             b"content",
-            false
+            false,
+            true,
         )
         .is_err()
     );

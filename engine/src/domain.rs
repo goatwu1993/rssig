@@ -880,6 +880,10 @@ pub struct VerificationBundle {
     /// (TSA-003's critical-TSA-EKU policy, POLICY-005). False in integrity-only verification, which
     /// judges no TSA certificate.
     pub require_critical_tsa_eku: bool,
+    /// Whether a legacy Authenticode countersignature could carry contentType
+    /// id-data (POLICY-006, CMS-006). False for an RDP signature, to which
+    /// the allowance does not apply.
+    pub allow_countersignature_content_type: bool,
     /// Every signature, primary and nested, in file order, with its own
     /// outcome (POLICY-003).
     pub signature_outcomes: Vec<SignatureOutcome>,

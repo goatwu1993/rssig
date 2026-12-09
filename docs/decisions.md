@@ -54,7 +54,7 @@ The usual error codes are a hint, not the rule.
 | Is this algorithm acceptable here? | `ALG-` | `unsupported_algorithm`, `weak_algorithm` |
 | What becomes a configured root or CRL? | `TRUST-` | configuration errors (exit 2) for trust inputs |
 | When does rssig stop work? | `LIMIT-` | `resource_limit_exceeded` |
-| Which checks does this verification mode run, and how does a result report the critical-TSA-EKU policy? | `POLICY-` | results of integrity-only and no-revocation runs; which signatures must verify (`--signatures`); `require_critical_tsa_eku` (what that policy checks is TSA-003's) |
+| Which checks does this verification mode run, and how does a result report the critical-TSA-EKU policy and the countersignature contentType allowance? | `POLICY-` | results of integrity-only and no-revocation runs; which signatures must verify (`--signatures`); `require_critical_tsa_eku` (what that policy checks is TSA-003's), `allow_countersignature_content_type` (what it allows is CMS-006's) |
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |

@@ -13,7 +13,7 @@ pub(crate) const DATA: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 7, 1];
 pub(crate) use crate::parse::cms::SIGNED_DATA;
 pub(crate) const INDIRECT: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 1, 4];
 const PE_IMAGE: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 1, 15];
-const CONTENT_TYPE: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 3];
+pub(crate) const CONTENT_TYPE: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 3];
 const MESSAGE_DIGEST: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 4];
 const SIGNING_TIME: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 5];
 pub(crate) const NESTED: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 4, 1];
@@ -109,14 +109,14 @@ impl<'a> SignedData<'a> {
         } else {
             self.content.full
         };
-        self.verify_signer(signer, content, Some(self.content_type), allow_sha1)
+        self.verify_signer(signer, content, self.content_type, allow_sha1)
     }
 
     pub fn verify_signer(
         &self,
         signer: Node<'a>,
         content: &[u8],
-        content_type: Option<&[u8]>,
+        content_type: &[u8],
         allow_sha1: bool,
     ) -> Result<Signer<'a, '_>> {
         verify_signer_inner(
@@ -124,7 +124,7 @@ impl<'a> SignedData<'a> {
             &self.digest_algorithms,
             signer,
             content,
-            content_type,
+            Expected::Content(content_type),
             allow_sha1,
             false,
         )
@@ -437,12 +437,22 @@ pub(crate) fn attribute<'a>(attrs: &Attributes<'a>, oid: &[u8]) -> Result<Option
     }
 }
 
+/// What a SignerInfo's signed contentType attribute must be (CMS-006).
+#[derive(Clone, Copy)]
+enum Expected<'a> {
+    /// A SignedData signer: contentType must name the encapsulated content.
+    Content(&'a [u8]),
+    /// A PKCS#9 countersignature: no contentType, or, in a legacy
+    /// Authenticode countersignature (`id_data`), id-data.
+    Countersignature { id_data: bool },
+}
+
 fn verify_signer_inner<'a, 'c>(
     certificates: &'c [Certificate],
     digest_algorithms: &[Hash],
     signer: Node<'a>,
     content: &[u8],
-    content_type: Option<&[u8]>,
+    expected: Expected<'_>,
     allow_sha1: bool,
     allow_bare: bool,
 ) -> Result<Signer<'a, 'c>> {
@@ -472,7 +482,7 @@ fn verify_signer_inner<'a, 'c>(
         allow_sha1 || hash != Hash::Sha1,
         "SHA-1 requires --allow-sha1"
     );
-    if content_type.is_some() {
+    if let Expected::Content(_) = expected {
         ensure!(
             digest_algorithms.contains(&hash),
             "signer digest absent from SignedData digestAlgorithms"
@@ -536,16 +546,38 @@ fn verify_signer_inner<'a, 'c>(
             .detail("computed", crate::domain::hex(&computed))
             .into());
         }
-        if let Some(content_type) = content_type {
-            ensure!(
+        match expected {
+            Expected::Content(content_type) => ensure!(
                 attribute(&signed, CONTENT_TYPE)?.is_some_and(|n| der::oid(n, content_type)),
                 "signed contentType mismatch"
-            );
-        } else {
-            ensure!(
-                attribute(&signed, CONTENT_TYPE)?.is_none(),
-                "countersignature must omit contentType"
-            );
+            ),
+            // CMS-006: RFC 5652 section 11.4 forbids contentType in a
+            // countersignature, but Microsoft's legacy Authenticode timestamps
+            // carry id-data, so with the allowance (POLICY-006) id-data alone
+            // is accepted there.
+            Expected::Countersignature { id_data } => {
+                let rejection = match attribute(&signed, CONTENT_TYPE)? {
+                    None => None,
+                    Some(_) if !id_data => Some((
+                        "countersignature must omit contentType",
+                        "countersignature_content_type_not_allowed",
+                    )),
+                    Some(value) if !der::oid(value, DATA) => Some((
+                        "countersignature contentType must be id-data",
+                        "countersignature_content_type_not_id_data",
+                    )),
+                    Some(_) => None,
+                };
+                if let Some((message, reason)) = rejection {
+                    return Err(VerificationError::new(
+                        ErrorCode::InvalidTimestamp,
+                        Stage::Timestamp,
+                        message,
+                    )
+                    .detail("reason", reason)
+                    .into());
+                }
+            }
         }
         attrs_der = si[3].full.to_vec();
         attrs_der[0] = 0x31;
@@ -614,13 +646,29 @@ pub(crate) fn nested_signatures(signer: Node<'_>) -> Result<Vec<Node<'_>>> {
         .collect())
 }
 
+/// A PKCS#9 countersignature's SignerInfo over `content`. `allow_id_data`
+/// allows the signed contentType id-data that Microsoft's legacy Authenticode
+/// timestamps carry (CMS-006): only a legacy Authenticode countersignature,
+/// under `VerifyOptions::allow_countersignature_content_type`, passes `true`.
 pub(crate) fn verify_countersigner<'a, 'c>(
     certificates: &'c [Certificate],
     signer: Node<'a>,
     content: &[u8],
     allow_sha1: bool,
+    allow_id_data: bool,
 ) -> Result<Signer<'a, 'c>> {
-    verify_signer_inner(certificates, &[], signer, content, None, allow_sha1, false)
+    let expected = Expected::Countersignature {
+        id_data: allow_id_data,
+    };
+    verify_signer_inner(
+        certificates,
+        &[],
+        signer,
+        content,
+        expected,
+        allow_sha1,
+        false,
+    )
 }
 
 /// Explicit detached id-data CMS entry point. Authenticode stays attached and
@@ -680,7 +728,7 @@ impl<'a> DetachedData<'a> {
             &self.digest_algorithms,
             signer,
             content,
-            Some(DATA),
+            Expected::Content(DATA),
             allow_sha1,
             true,
         )

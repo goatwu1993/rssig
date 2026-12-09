@@ -25,6 +25,7 @@ fn public_selection_preserves_magic_hints_and_explicit_dispatch() {
         check_revocation: false,
         allow_sha1: false,
         require_critical_tsa_eku: false,
+        allow_countersignature_content_type: false,
         now: 1800000000,
         signatures: rssig_engine::domain::SignaturePolicy::All,
     };
@@ -46,6 +47,7 @@ fn library_dispatch_uses_the_msi_family_without_a_filename() {
         check_revocation: true,
         allow_sha1: false,
         require_critical_tsa_eku: false,
+        allow_countersignature_content_type: false,
         now: 1800000000,
         signatures: rssig_engine::domain::SignaturePolicy::All,
     };
@@ -67,6 +69,7 @@ fn unsupported_input_is_reported_by_detection_not_by_an_explicit_parser() {
         check_revocation: false,
         allow_sha1: false,
         require_critical_tsa_eku: false,
+        allow_countersignature_content_type: false,
         now: 1800000000,
         signatures: rssig_engine::domain::SignaturePolicy::All,
     };

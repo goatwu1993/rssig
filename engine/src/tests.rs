@@ -314,6 +314,7 @@ fn opts(trust: Option<&TrustStore>, revocation: bool) -> VerifyOptions<'_> {
         check_revocation: revocation,
         allow_sha1: false,
         require_critical_tsa_eku: false,
+        allow_countersignature_content_type: false,
         now: NOW,
         signatures: crate::domain::SignaturePolicy::All,
     }
@@ -688,6 +689,10 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     (
         "cms_audit::write_attribute_multiplicity",
         cms_audit::write_attribute_multiplicity,
+    ),
+    (
+        "cms_audit::write_countersignature_content_type",
+        cms_audit::write_countersignature_content_type,
     ),
     ("signer_selection::write", signer_selection::write),
     ("crl_applicability::write", crl_applicability::write),

@@ -185,6 +185,12 @@ rssig verify application.exe --crl issuer.crl --signatures any
 # by default it needs only to hold timeStamping alone.
 rssig verify application.exe --crl issuer.crl --require-critical-tsa-eku
 
+# Allow a legacy (pre-RFC 3161) Authenticode timestamp that carries the signed
+# contentType id-data, as Microsoft's legacy timestamps do; by default any
+# contentType in a countersignature is rejected. A SHA-1 signature also needs
+# --allow-sha1.
+rssig verify application.exe --crl issuer.crl --allow-countersignature-content-type
+
 # MSI packages use the same trust and revocation policy.
 rssig verify installer.msi --no-system-roots --roots roots.pem --crl issuer.crl
 

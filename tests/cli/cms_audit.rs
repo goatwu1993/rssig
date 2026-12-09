@@ -67,3 +67,106 @@ fn cms_attribute_multiplicity() {
         assert_eq!(error["stage"], "timestamp", "{file}");
     }
 }
+
+#[test]
+fn legacy_countersignature_content_type() {
+    // CMS-006 and POLICY-006: a countersignature must omit contentType unless
+    // `--allow-countersignature-content-type` lets a legacy Authenticode one
+    // carry id-data (Microsoft's legacy timestamps do); any other value, and
+    // id-data in an RDP countersignature or an RFC 3161 token, fails even
+    // with it. CMS-009: a second value or a second attribute fails.
+    const FLAG: &str = "--allow-countersignature-content-type";
+    let args = |flag: bool| {
+        let mut args = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ];
+        if flag {
+            args.insert(1, FLAG);
+        }
+        args
+    };
+    // Verifies, reporting whether the allowance was in force.
+    for (file, flag) in [
+        ("good-countersignature.exe", false),
+        ("good-countersignature.exe", true),
+        ("good-countersignature-content-type-data.exe", true),
+    ] {
+        let out = run_fixture(file, &args(flag));
+        assert_eq!(out.exit_code, 0, "{file} {flag}: {}", out.json);
+        let result = &out.json["results"][0];
+        assert_eq!(
+            result["allow_countersignature_content_type"], flag,
+            "{file}"
+        );
+        let signature = &result["signatures"][0];
+        assert_eq!(
+            signature["timestamp_verification"]["kind"], "pkcs9_countersignature",
+            "{file}"
+        );
+        assert_eq!(signature["timestamp"], 1_800_000_000u64, "{file}");
+    }
+    for (file, flag, detail, reason) in [
+        (
+            "good-countersignature-content-type-data.exe",
+            false,
+            "countersignature must omit contentType",
+            Some("countersignature_content_type_not_allowed"),
+        ),
+        (
+            "bad-countersignature-content-type-signed-data.exe",
+            true,
+            "countersignature contentType must be id-data",
+            Some("countersignature_content_type_not_id_data"),
+        ),
+        (
+            "bad-countersignature-content-type-not-oid.exe",
+            true,
+            "countersignature contentType must be id-data",
+            Some("countersignature_content_type_not_id_data"),
+        ),
+        (
+            "bad-countersignature-content-type-two-values.exe",
+            true,
+            "expected single CMS attribute value",
+            None,
+        ),
+        (
+            "bad-countersignature-content-type-repeated.exe",
+            true,
+            "duplicate CMS attribute",
+            None,
+        ),
+        // The allowance is the legacy Authenticode countersignature's alone.
+        (
+            "bad-rfc3161-token-content-type-data.exe",
+            true,
+            "signed contentType mismatch",
+            None,
+        ),
+        (
+            "bad-rdp-countersignature-content-type-data.rdp",
+            true,
+            "countersignature must omit contentType",
+            Some("countersignature_content_type_not_allowed"),
+        ),
+    ] {
+        let out = run_fixture(file, &args(flag));
+        assert_eq!(out.exit_code, 1, "{file}");
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_timestamp", "{file}: {error}");
+        assert_eq!(error["stage"], "timestamp", "{file}");
+        assert_eq!(error["detail"], detail, "{file}");
+        assert_eq!(
+            error["details"].get("reason").and_then(|r| r.as_str()),
+            reason,
+            "{file}"
+        );
+    }
+}

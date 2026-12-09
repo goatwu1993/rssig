@@ -156,3 +156,78 @@ fn constructors_leave_the_critical_tsa_eku_off_and_the_bundle_reports_it() {
         json
     );
 }
+
+/// CMS-006 through the library: every constructor leaves
+/// `allow_countersignature_content_type` off, so a legacy countersignature
+/// carrying contentType fails `invalid_timestamp` with its own reason; a caller
+/// sets it on and an id-data one verifies, the bundle reporting the allowance
+/// in force (POLICY-006). Any other value still fails with a distinct reason,
+/// and a countersignature without contentType verifies either way.
+#[test]
+fn countersignature_content_type_is_allowed_only_by_the_option() {
+    use rssig_engine::domain::{ErrorCode, Stage};
+    let mut trust = TrustStore::default();
+    trust
+        .add_roots(include_bytes!("../../tests/fixtures/root.der"))
+        .unwrap();
+    trust
+        .add_crl(include_bytes!("../../tests/fixtures/good.crl"))
+        .unwrap();
+    for options in [
+        VerifyOptions::integrity_only(NOW),
+        VerifyOptions::trusted(&trust, NOW),
+        VerifyOptions::trusted_with_revocation(&trust, NOW, RevocationPolicy::Disabled),
+    ] {
+        assert!(!options.allow_countersignature_content_type);
+    }
+    let data = include_bytes!("../../tests/fixtures/good-countersignature-content-type-data.exe");
+    let other =
+        include_bytes!("../../tests/fixtures/bad-countersignature-content-type-signed-data.exe");
+    let none = include_bytes!("../../tests/fixtures/good-countersignature.exe");
+    let default = VerifyOptions::trusted(&trust, NOW);
+    let allowed = VerifyOptions {
+        allow_countersignature_content_type: true,
+        ..VerifyOptions::trusted(&trust, NOW)
+    };
+    let reason = |bytes: &[u8], options: &VerifyOptions<'_>| {
+        let error = rssig_engine::verify(bytes, options).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidTimestamp);
+        assert_eq!(error.stage, Stage::Timestamp);
+        error.details["reason"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(
+        reason(data, &default),
+        "countersignature_content_type_not_allowed"
+    );
+    assert_eq!(
+        reason(other, &default),
+        "countersignature_content_type_not_allowed"
+    );
+    assert_eq!(
+        reason(other, &allowed),
+        "countersignature_content_type_not_id_data"
+    );
+    let report = rssig_engine::verify(data, &allowed).unwrap();
+    assert!(report.allow_countersignature_content_type);
+    assert_eq!(
+        serde_json::to_value(&report).unwrap()["allow_countersignature_content_type"],
+        true
+    );
+    for options in [&default, &allowed] {
+        let report = rssig_engine::verify(none, options).unwrap();
+        assert_eq!(
+            report.allow_countersignature_content_type,
+            options.allow_countersignature_content_type
+        );
+    }
+    // RDP is not an Authenticode signer: the allowance does not reach it, and
+    // its result never reports it.
+    let rdp = include_bytes!("../../tests/fixtures/bad-rdp-countersignature-content-type-data.rdp");
+    assert_eq!(
+        reason(rdp, &allowed),
+        "countersignature_content_type_not_allowed"
+    );
+    let rdp = include_bytes!("../../tests/fixtures/good-rdp-countersignature.rdp");
+    let report = rssig_engine::verify(rdp, &allowed).unwrap();
+    assert!(!report.allow_countersignature_content_type);
+}
