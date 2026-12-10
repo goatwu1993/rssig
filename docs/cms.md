@@ -133,7 +133,9 @@ the candidates share the public key or one of them is trusted. Byte-identical
 duplicates are one candidate, and certificate order never changes the result
 or the selected signer. So are certificates that decode alike but are written
 differently (one with an explicit `critical FALSE`): the one reported is the
-smaller encoding, whichever comes first (PATH-031). (Embedded duplicates do not supply trust: PATH-001.)
+smaller encoding, whichever comes first (PATH-031), and it is the copy the
+path builder verifies, so a signer whose issuer signed only the larger copy
+fails (PATH-032, PATH-T047). (Embedded duplicates do not supply trust: PATH-001.)
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #38 (CMS-T002)

@@ -178,9 +178,9 @@
     },
     {
       "file": "good-intermediate-explicit-false.exe",
-      "sha256": "a0568e13de3bb04b71d6bb240a1634b49f1a835506de05cb0528e768541062ce",
+      "sha256": "a67dd574caa3522576260b2f344ab359aca422fee62677a59391f76052e46f53",
       "bytes": 2232,
-      "description": "good-intermediate.exe with `critical FALSE` written out on the subjectKeyIdentifier extension of its embedded signer and intermediate certificates. DER leaves a default value out, so each certificate decodes and re-encodes to different bytes, while the issuer's signature over the canonical tbsCertificate still verifies; the chain verifies against root-explicit-false.der because the builder reads the re-encoding (OpenSSL, which checks the file's bytes, rejects it: PATH-T045). A certificate report must hold the bytes the file holds (PATH-031).",
+      "description": "good-intermediate.exe with `critical FALSE` written out on the subjectKeyIdentifier extension of its embedded signer and intermediate certificates. DER leaves a default value out, so each certificate decodes and re-encodes to different bytes. Each issuer signed its certificate again over the tbsCertificate bytes as written, so the chain verifies over the bytes the file holds (PATH-032) against root.der or root-explicit-false.der; `openssl verify` (OpenSSL 3.0.13) accepts it. A certificate report must hold the bytes the file holds (PATH-031).",
       "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
       "paired_good": "good-intermediate.exe",
       "cases": [
@@ -191,10 +191,96 @@
         "path-031-revoked-certificate-is-named-by-the-input-bytes",
         "path-031-certificates-with-expired-crl-hold-the-input-bytes",
         "path-031-certificates-with-replaceable-crl-hold-the-input-bytes",
-        "path-031-decided-without-next-update-names-the-input-bytes"
+        "path-031-decided-without-next-update-names-the-input-bytes",
+        "path-032-a-signer-and-an-intermediate-signed-as-written-verify"
       ],
       "tests": [
-        "certificate_paths::a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from"
+        "certificate_paths::a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from",
+        "certificate_paths::a_certificate_signature_is_verified_over_the_bytes_the_file_holds"
+      ]
+    },
+    {
+      "file": "good-explicit-false-signer.exe",
+      "sha256": "e1a02987c601f710f66fc34033bc3ee6034a5dc66d354c04beb59a0177d5df2a",
+      "bytes": 2224,
+      "description": "good-intermediate.exe with `critical FALSE` written out (DER leaves a default value out, X.690 section 11.5) on the subjectKeyIdentifier extension of its embedded signer certificate, so that certificate decodes and re-encodes to other bytes. The intermediate signed the signer again over the tbsCertificate bytes as written, so the chain verifies over the bytes the file holds (PATH-032); `openssl verify` (OpenSSL 3.0.13) accepts it.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "path-032-a-signer-signed-as-written-verifies"
+      ],
+      "tests": [
+        "certificate_paths::a_certificate_signature_is_verified_over_the_bytes_the_file_holds"
+      ]
+    },
+    {
+      "file": "good-explicit-false-intermediate.exe",
+      "sha256": "8facd463e455ea307e10c12346aaeeff0585a97b2dc3270a6afc4167a8660baa",
+      "bytes": 2224,
+      "description": "good-intermediate.exe with `critical FALSE` written out (DER leaves a default value out, X.690 section 11.5) on the subjectKeyIdentifier extension of its embedded intermediate certificate, so that certificate decodes and re-encodes to other bytes. The root signed the intermediate again over the tbsCertificate bytes as written, so the chain verifies over the bytes the file holds (PATH-032); `openssl verify` (OpenSSL 3.0.13) accepts it.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "path-032-an-intermediate-signed-as-written-verifies"
+      ],
+      "tests": [
+        "certificate_paths::a_certificate_signature_is_verified_over_the_bytes_the_file_holds"
+      ]
+    },
+    {
+      "file": "bad-explicit-false-intermediate-twice-canonical-first.exe",
+      "sha256": "c2ec51ba571054f22325ec89659fba079793097fcb04a97197d4ce4cbceba642",
+      "bytes": 2624,
+      "description": "good-intermediate.exe holding its intermediate twice: once canonical and once with `critical FALSE` written out on the subjectKeyIdentifier extension, both carrying the one signature the root made over the bytes written. The two copies re-encode alike, so they are one candidate, the first in the file (PATH-032), and here that is the canonical copy, which the root's signature does not cover: the path fails `invalid_signature`, as it does on main. `openssl verify` (OpenSSL 3.0.13) also rejects it with both copies given as untrusted certificates, since it takes the first issuer matching by name and does not try another copy. The paired good file is good-explicit-false-intermediate-twice-written-first.exe.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-explicit-false-intermediate-twice-written-first.exe",
+      "cases": [
+        "path-032-an-intermediate-held-twice-canonical-copy-first-fails"
+      ],
+      "tests": [
+        "certificate_paths::an_intermediate_held_twice_is_one_candidate_the_first_copy"
+      ]
+    },
+    {
+      "file": "good-explicit-false-intermediate-twice-written-first.exe",
+      "sha256": "93d49251ed5e52dfc0a2f91c8a62fbc85ebb74943c2e737ebf0e90c7c8116d12",
+      "bytes": 2624,
+      "description": "good-intermediate.exe holding its intermediate twice: once with `critical FALSE` written out on the subjectKeyIdentifier extension and once canonical, both carrying the one signature the root made over the bytes written. The two copies re-encode alike, so they are one candidate, the first in the file (PATH-032), and here that is the written copy, which the root signed: the chain verifies and reports it. `openssl verify` (OpenSSL 3.0.13) accepts it with both copies given as untrusted certificates. The paired bad file is bad-explicit-false-intermediate-twice-canonical-first.exe.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "path-032-an-intermediate-held-twice-written-copy-first-verifies"
+      ],
+      "tests": [
+        "certificate_paths::an_intermediate_held_twice_is_one_candidate_the_first_copy"
+      ]
+    },
+    {
+      "file": "bad-explicit-false-signer.exe",
+      "sha256": "6e80fde222936b733d8c93b89881cbd8654f4006c319cb0320ac489dec3122cc",
+      "bytes": 2224,
+      "description": "good-intermediate.exe with `critical FALSE` written out (DER leaves a default value out, X.690 section 11.5) on the subjectKeyIdentifier extension of its embedded signer certificate, so that certificate decodes and re-encodes to other bytes. The intermediate's signature is still over the canonical tbsCertificate bytes, which the file does not hold, so the signer's signature does not verify (invalid_signature, PATH-032); `openssl verify` (OpenSSL 3.0.13) rejects it. The paired good file is good-explicit-false-signer.exe.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-explicit-false-signer.exe",
+      "cases": [
+        "path-032-a-signer-signed-over-its-canonical-bytes-fails"
+      ],
+      "tests": [
+        "certificate_paths::a_certificate_signature_is_verified_over_the_bytes_the_file_holds"
+      ]
+    },
+    {
+      "file": "bad-explicit-false-intermediate.exe",
+      "sha256": "bf700ac1f419b40158472d560b294f7e91fe1fc0b7271582ad46ae544b904b22",
+      "bytes": 2224,
+      "description": "good-intermediate.exe with `critical FALSE` written out (DER leaves a default value out, X.690 section 11.5) on the subjectKeyIdentifier extension of its embedded intermediate certificate, so that certificate decodes and re-encodes to other bytes. The root's signature is still over the canonical tbsCertificate bytes, which the file does not hold, so the intermediate's signature does not verify (invalid_signature, PATH-032); `openssl verify` (OpenSSL 3.0.13) rejects it. The paired good file is good-explicit-false-intermediate.exe.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-explicit-false-intermediate.exe",
+      "cases": [
+        "path-032-an-intermediate-signed-over-its-canonical-bytes-fails"
+      ],
+      "tests": [
+        "certificate_paths::a_certificate_signature_is_verified_over_the_bytes_the_file_holds"
       ]
     },
     {

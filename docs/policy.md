@@ -175,7 +175,9 @@ the signing certificate of a verified signature of the bundle, primary or
 nested. Certificates are compared by the SHA-256 of the signing certificate's DER
 encoding as rssig re-encodes it, which is `certificate_sha256` unless the
 certificate does not re-encode to itself (PATH-031); one certificate written
-two ways on the two sides binds. Only signatures in `signatures` take
+two ways on the two sides binds, which a verification that checks the path
+can only meet where each copy verifies over its own bytes (PATH-032): in
+practice integrity-only verification. Only signatures in `signatures` take
 part: each verified completely on its own side, under the caller's options
 (CMS signature, the AppX Publisher binding, timestamp, path and revocation),
 so a certificate that only appears on a side, embedded in a SignedData

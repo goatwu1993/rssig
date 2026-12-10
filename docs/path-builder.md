@@ -59,7 +59,8 @@ webpki's data, copied (NOTICE).
 Each rule the builder implements, the decision entry that owns it (PATH-T029
 added PATH-016 to PATH-026 for the rules that had none), and the webpki
 0.103.16 source it was matched against.
-Every rule has a good and a bad unit test in
+Every rule but PATH-032's, whose tests are named in its entry (it is a rule
+of what `TrustStore::verify` hands the builder), has a good and a bad unit test in
 `engine/src/trust/rssig_path/tests.rs`.
 
 ### Reading a certificate
@@ -69,6 +70,7 @@ Every rule has a good and a bad unit test in
 | A tag is one octet (no high-tag-number form); a length is short or long form in one to four octets, shortest form, never indefinite; a defect is `BadDer`, or `TrailingData` naming the structure read with it | [PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | `der.rs`, `read_tag_and_get_value_limited` |
 | No value is 65,535 octets or longer: a certificate's content holds at most 65,534 octets | [PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | `der.rs`, `TWO_BYTE_DER_SIZE` |
 | A certificate is SEQUENCE { tbsCertificate SEQUENCE, signatureAlgorithm SEQUENCE, signature BIT STRING with no unused bits }, with nothing after it | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input`; `signed_data.rs`, `SignedData::from_der`; `der.rs`, `bit_string_with_no_unused_bits` |
+| A certificate's signature is verified over its tbsCertificate bytes as given, never over a re-encoding | [PATH-032](path.md#path-032-a-certificates-signature-is-verified-over-the-tbscertificate-bytes-the-file-holds) | `signed_data.rs`, `SignedData::from_der` (`data` is the TBSCertificate's whole encoding as read) |
 | Only version 3 is read (`UnsupportedCertVersion`) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `version3` |
 | The serial number is any INTEGER | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `lenient_certificate_serial_number` |
 | The TBSCertificate's signature algorithm equals the outer one, octet for octet | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input` (`SignatureAlgorithmMismatch`) |

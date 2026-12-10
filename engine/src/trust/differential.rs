@@ -943,8 +943,8 @@ fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), Pat
 /// `compare_paths`, through `harness::compare_paths`): the signer and roots
 /// are read by both, and, when they read, one search is made by each, rssig's
 /// check answering the i-th candidate with `verdict(i)`. The certificates are
-/// not re-encoded first, unlike `TrustStore::verify`'s, so this reaches what
-/// x509-cert would refuse too. Beside what was compared comes the failure
+/// not decoded by x509-cert first, unlike `TrustStore::verify`'s, so this
+/// reaches what x509-cert would refuse too. Beside what was compared comes the failure
 /// both builders report, when there is one: a search's report, or the error
 /// reading the signer or a root (the signer's first).
 pub(crate) fn compare_raw(

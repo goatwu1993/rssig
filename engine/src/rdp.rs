@@ -369,9 +369,11 @@ fn no_accepted_usage(report: Result<CertificateReport>) -> VerificationError {
 /// builder takes an intermediate only when its subject is the issuer of the
 /// path's head, octet for octet, so one is a candidate when its subject is
 /// the signer's issuer or another candidate's. Names are compared
-/// re-encoded, the same bytes the builder compares: `TrustStore::verify`
-/// hands it the re-encoded signer and certificates (`to_der`), which this
-/// rests on.
+/// re-encoded, which is the builder's comparison of the names the file holds
+/// or a coarser one: `TrustStore::verify` hands the builder the signer and
+/// certificates as the file holds them (PATH-032), and two names equal in the
+/// file are equal re-encoded, so a certificate the builder would take is
+/// never missed here, which this rests on.
 /// A timestamp authority's certificate beside them is one only if its subject
 /// is on that issuer chain, which it usually is not. While no
 /// candidate carries an extKeyUsage, every usage builds the same paths with
@@ -385,7 +387,7 @@ fn usage_steers_the_path(
     use ::der::{Encode, oid::AssociatedOid};
     use alloc::collections::{BTreeMap, BTreeSet};
     use x509_cert::ext::pkix::ExtendedKeyUsage;
-    // Names are compared re-encoded, as the path builder sees them. Each
+    // Names are compared re-encoded (see above). Each
     // certificate is encoded and looked up once, so the work is linear in
     // the certificates, and the encoded names are charged as decoded bytes.
     // A name that does not re-encode counts as steering.

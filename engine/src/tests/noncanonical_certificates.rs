@@ -1,12 +1,15 @@
 //! Certificates that decode but do not re-encode to the bytes they were
-//! decoded from (LIB-T018, PATH-031): the same certificate with an explicit
-//! `critical FALSE` written on its subjectKeyIdentifier extension, which DER
-//! leaves out (X.690 section 11.5) and x509-cert's decoder accepts and its
-//! encoder drops. The extension is not critical either way, so the issuer's
-//! signature over the canonical tbsCertificate still verifies the re-encoded
-//! form that the path builder reads (PATH-016, PATH-018), and only the bytes
-//! the file holds differ.
+//! decoded from (LIB-T018, PATH-031, PATH-032): the same certificate with an
+//! explicit `critical FALSE` written on its subjectKeyIdentifier extension,
+//! which DER leaves out (X.690 section 11.5) and x509-cert's decoder accepts
+//! and its encoder drops. The extension is not critical either way, so the
+//! certificate means the same, but its tbsCertificate bytes differ, and a
+//! signature covers bytes: the path builder verifies each certificate over the
+//! bytes the file holds (PATH-032). A written certificate is either left
+//! signed by its issuer over the canonical bytes (it fails) or signed again
+//! over the bytes written (it verifies).
 use super::*;
+use p256::ecdsa::signature::Signer;
 
 const SUBJECT_KEY_IDENTIFIER: &[u8] = &[0x55, 0x1d, 0x0e];
 
@@ -48,6 +51,89 @@ pub(super) fn with_explicit_false(certificate: &[u8]) -> Vec<u8> {
     seq(&[seq(&tbs), outer[1].full.to_vec(), outer[2].full.to_vec()])
 }
 
+/// `certificate` with its signature made again, by `issuer`, over the
+/// tbsCertificate bytes it holds: ECDSA P-256 with SHA-256, as the fixtures'
+/// issuers sign.
+fn signed_as_written(certificate: &[u8], issuer: &SigningKey) -> Vec<u8> {
+    let outer = der::one(certificate, 0x30).unwrap().children().unwrap();
+    let signature: Signature = issuer.sign(outer[0].full);
+    let mut bits = vec![0];
+    bits.extend_from_slice(signature.to_der().as_bytes());
+    seq(&[
+        outer[0].full.to_vec(),
+        outer[1].full.to_vec(),
+        tlv(0x03, &bits),
+    ])
+}
+
+/// `certificate` with the signatureValue of `other`.
+fn with_signature_of(certificate: &[u8], other: &[u8]) -> Vec<u8> {
+    let outer = der::one(certificate, 0x30).unwrap().children().unwrap();
+    let signature = der::one(other, 0x30).unwrap().children().unwrap()[2]
+        .full
+        .to_vec();
+    seq(&[outer[0].full.to_vec(), outer[1].full.to_vec(), signature])
+}
+
+/// The key of the intermediate CA of `good-intermediate.exe`, which signs the
+/// signer (`intermediate_pe`).
+fn intermediate_key() -> SigningKey {
+    SigningKey::from_bytes((&[15u8; 32]).into()).unwrap()
+}
+
+/// How a certificate of `good-intermediate.exe` is rewritten.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rewrite {
+    /// As it is.
+    Plain,
+    /// `critical FALSE` written out, the issuer's signature left over the
+    /// canonical bytes: the certificate does not verify.
+    Written,
+    /// `critical FALSE` written out and signed again by its issuer over the
+    /// bytes written: the certificate verifies.
+    WrittenAndSigned,
+    /// The certificate held twice, once canonical and once written, both
+    /// carrying the one signature its issuer made over the bytes written: the
+    /// two copies decode alike (they differ only in the bytes of an extension),
+    /// and only the written copy verifies. The canonical copy is first.
+    CanonicalThenWritten,
+    /// The same two copies, the written one first.
+    WrittenThenCanonical,
+}
+
+/// `good-intermediate.exe` with its signer (the first embedded certificate)
+/// and its intermediate (the second) rewritten as `signer` and `intermediate`
+/// say.
+fn rewritten_chain(out: &Generated, signer: Rewrite, intermediate: Rewrite) -> Vec<u8> {
+    let issuer_of_signer = intermediate_key();
+    let issuer_of_intermediate = &identity().root_key;
+    let position = std::cell::Cell::new(0);
+    rewrite_certificates(&out.read("good-intermediate.exe"), true, |certificate| {
+        let index = position.replace(position.get() + 1);
+        let (how, issuer) = match index {
+            0 => (signer, &issuer_of_signer),
+            1 => (intermediate, issuer_of_intermediate),
+            _ => panic!("good-intermediate.exe embeds two certificates"),
+        };
+        match how {
+            Rewrite::Plain => certificate.to_vec(),
+            Rewrite::Written => with_explicit_false(certificate),
+            Rewrite::WrittenAndSigned => {
+                signed_as_written(&with_explicit_false(certificate), issuer)
+            }
+            Rewrite::CanonicalThenWritten | Rewrite::WrittenThenCanonical => {
+                let signed = signed_as_written(&with_explicit_false(certificate), issuer);
+                let canonical = with_signature_of(certificate, &signed);
+                if how == Rewrite::CanonicalThenWritten {
+                    [canonical, signed].concat()
+                } else {
+                    [signed, canonical].concat()
+                }
+            }
+        }
+    })
+}
+
 /// `pe`'s signature with every embedded certificate rewritten by `rewrite`.
 fn rewrite_certificates(pe: &[u8], plus: bool, rewrite: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let parsed = pe::Pe::parse(pe).unwrap();
@@ -80,12 +166,42 @@ pub(super) fn write(out: &mut Generated) {
         "root-explicit-false.der",
         with_explicit_false(&out.read("root.der")),
     );
-    out.put(
-        "good-intermediate-explicit-false.exe",
-        rewrite_certificates(&out.read("good-intermediate.exe"), true, |certificate| {
-            with_explicit_false(certificate)
-        }),
-    );
+    use Rewrite::*;
+    for (name, signer, intermediate) in [
+        // Both written and signed again over the bytes written: verifies.
+        (
+            "good-intermediate-explicit-false.exe",
+            WrittenAndSigned,
+            WrittenAndSigned,
+        ),
+        ("good-explicit-false-signer.exe", WrittenAndSigned, Plain),
+        (
+            "good-explicit-false-intermediate.exe",
+            Plain,
+            WrittenAndSigned,
+        ),
+        // The intermediate held twice, canonical and written, both with the
+        // signature over the bytes written: the copies re-encode alike, so
+        // they are one candidate, the first in the file, as OpenSSL takes the
+        // first issuer it finds. The written copy first verifies; the
+        // canonical copy first fails.
+        (
+            "bad-explicit-false-intermediate-twice-canonical-first.exe",
+            Plain,
+            CanonicalThenWritten,
+        ),
+        (
+            "good-explicit-false-intermediate-twice-written-first.exe",
+            Plain,
+            WrittenThenCanonical,
+        ),
+        // Written, and signed over the canonical bytes: does not verify.
+        ("bad-explicit-false-signer.exe", Written, Plain),
+        ("bad-explicit-false-intermediate.exe", Plain, Written),
+    ] {
+        let bytes = rewritten_chain(out, signer, intermediate);
+        out.put(name, bytes);
+    }
 }
 
 /// CMS-004: a certificate and the same certificate written with
@@ -131,4 +247,24 @@ fn the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one() {
 #[ignore = "regenerates the explicit-FALSE certificate fixtures; review binaries and update manifest"]
 fn regenerate_noncanonical_certificate_fixtures() {
     regenerate("noncanonical_certificates::write");
+}
+
+/// PATH-032, PATH-T048: another difference that reaches the builder as bytes
+/// other than the re-encoding: a multi-valued RDN whose SET OF is not in DER
+/// order decodes (x509-cert's decoder does not refuse it) and encodes sorted.
+/// The builder compares names octet for octet on the bytes the file holds, so
+/// it does not match such a name to the same name sorted, as OpenSSL's
+/// canonical name comparison does.
+#[test]
+fn a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted() {
+    use ::der::{Decode, Encode};
+    let attribute = |value: &[u8]| seq(&[oid(&[0x55, 0x04, 0x03]), tlv(0x0c, value)]);
+    let name = |first: &[u8], second: &[u8]| {
+        seq(&[tlv(0x31, &[attribute(first), attribute(second)].concat())])
+    };
+    let sorted = name(b"a", b"b");
+    let unsorted = name(b"b", b"a");
+    let decoded = x509_cert::name::Name::from_der(&unsorted).unwrap();
+    assert_eq!(decoded.to_der().unwrap(), sorted);
+    assert_ne!(sorted, unsorted);
 }

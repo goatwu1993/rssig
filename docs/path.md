@@ -56,6 +56,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-029](#path-029-a-policy-tree-holds-at-most-1000-nodes-and-one-searchs-trees-take-at-most-100000-steps) | A policy tree holds at most 1000 nodes, and one search's trees take at most 100000 steps | Observed | acceptance |
 | [PATH-030](#path-030-a-path-rejected-for-its-policies-names-the-rule) | A path rejected for its policies names the rule | Observed | diagnostics |
 | [PATH-031](#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from) | A certificate report holds the bytes the certificate was decoded from | Observed | diagnostics |
+| [PATH-032](#path-032-a-certificates-signature-is-verified-over-the-tbscertificate-bytes-the-file-holds) | A certificate's signature is verified over the tbsCertificate bytes the file holds | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -510,8 +511,8 @@ only the test-only chain harness does, for NIST PKITS.
 - The path is the signer and its issuers, the certificate the anchor issued
   first; the configured root is the trust anchor, none of whose extensions is
   processed (PATH-011). A certificate is self-issued when its subject and
-  issuer are equal octet for octet, as the path builder compares names
-  (PATH-T040).
+  issuer are equal octet for octet re-encoded, as the path builder compares
+  names but for a SET OF out of DER order (PATH-T040, PATH-T048).
 - A path whose explicit_policy is 0 while its valid_policy_tree is NULL
   fails (sections 6.1.3 (f) and 6.1.5): `certificate_chain_invalid` at
   `certificate_chain` with `details.reason` `no_valid_policy` (PATH-030).
@@ -599,6 +600,130 @@ only the test-only chain harness does, for NIST PKITS.
   no valid policy verified (`path-027-bad-require-explicit`, PKITS 4.8.4,
   4.8.5, 4.8.9 and 4.8.12), and a critical one failed the path under
   PATH-006 (`path-027-good-ca-critical-policies`, PKITS 4.9 to 4.12).
+
+### PATH-032: A certificate's signature is verified over the tbsCertificate bytes the file holds
+
+rssig verifies the signature of each certificate on a path, the signer's and
+each intermediate's, under its issuer's key over the tbsCertificate bytes
+exactly as the file holds them, never over the certificate decoded and encoded
+again. A certificate that decodes and does not re-encode to itself, such as
+one that writes out a DEFAULT value DER leaves out (an extension's
+`critical FALSE`, X.690 section 11.5), therefore verifies only if its issuer
+signed the bytes written. If its issuer signed only the canonical encoding,
+which the file does not hold, the path through it fails:
+`certificate_chain_invalid` at `certificate_chain`, `details.failure`
+`invalid_signature`. A certificate written that way whose issuer signed the
+bytes written verifies. A configured root is a key and its own signature is
+never checked (PATH-011), so the bytes it is configured with do not matter
+here. One embedded certificate the file holds twice, written two ways, with
+one signature (the copies re-encode alike), is one candidate, the first in the
+file, verified over its own bytes and reported (PATH-031): the later copy is
+not tried, so a copy its issuer signed that follows a copy it did not fails
+the path, as in OpenSSL. A copy with another signature is another certificate
+and a candidate of its own (PATH-009). Byte-identical copies are one candidate
+too, as they re-encode alike, so the builder does less work for a file that
+repeats a certificate: a search that stopped at a limit (path-build calls)
+on the repeated copies can now reach the issuer behind them and accept.
+`of_copies_that_re_encode_alike_only_the_first_is_a_candidate` pins that a
+repeated copy is one candidate; PATH-T049 tracks a test that reaches the
+limit.
+
+Before this entry the builder read each embedded certificate re-encoded
+(PATH-016), so the rule was the opposite way round: a certificate whose
+issuer signed the canonical bytes verified though the file held others
+(`openssl verify` rejects it), and one whose issuer signed the bytes written
+failed (`openssl verify` accepts it).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #232 (PATH-T045; asked and answered in the Claude
+  conversation, 2026-12-09): verify every certificate signature over the
+  tbsCertificate bytes exactly as the file holds them, as OpenSSL does.
+  Rejecting a certificate whose issuer signed only its canonical re-encoding
+  rejects more; accepting one whose issuer signed the bytes given accepts
+  more, and both are the owner's. And, 2026-12-10 (same conversation), for an
+  intermediate the file holds twice as copies that re-encode alike: follow
+  OpenSSL, only the first copy in the file is a candidate (this narrows
+  PATH-009, whose own entry records it).
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1.1.3: "The signatureValue field contains a digital
+    signature computed upon the ASN.1 DER encoded tbsCertificate." A
+    certificate that writes a DEFAULT is not DER, so the text does not say
+    which bytes are meant for one; the two references below, and the owner's
+    decision, take those the certificate was given.
+  - OpenSSL 3a3f1356: `crypto/x509/x_all.c:133-142` (`ossl_x509_verify_ex`
+    verifies `X509_CINF`), `crypto/asn1/a_verify.c:188` (`ASN1_item_i2d` of
+    the data), `crypto/asn1/tasn_enc.c:151` and `crypto/asn1/tasn_utl.c:189-203`
+    (`ossl_asn1_enc_restore` copies the encoding saved at parse time unless
+    the structure was modified), `crypto/x509/x_x509.c:18-29`
+    (`ASN1_SEQUENCE_enc(X509_CINF, enc, 0)` saves it): the signature is
+    checked over the encoding the certificate was parsed from. Measured with
+    OpenSSL 3.0.13: `openssl verify` accepts `good-explicit-false-signer.exe`,
+    `good-explicit-false-intermediate.exe` and the both-written
+    `good-intermediate-explicit-false.exe`, and
+    rejects the `bad-explicit-false-*` ones (`ASN1_item_verify_ctx` fails).
+  - Bouncy Castle e03fee0b (read, not run): `X509CertificateImpl.java:618-636`
+    (`checkSignature` encodes `c.getTBSCertificate()` as DER) and
+    `TBSCertificate.java:361-376` (`toASN1Primitive` returns the parsed
+    sequence, `seq`, unless `org.bouncycastle.x509.allow_non-der_tbscert` is
+    set false), whose elements keep an explicit FALSE that `Extension` would
+    drop: for a DEFAULT written out the signature is checked over the bytes
+    parsed, as OpenSSL does. Bouncy Castle encodes the parsed elements as DER,
+    which sorts a SET OF, so it differs from OpenSSL for a multi-valued RDN
+    written out of order.
+  - Two copies of one issuer that re-encode alike: OpenSSL takes the first
+    certificate matching by name and does not try the other when its
+    signature fails (`openssl verify`, 3.0.13, fails on the file with the
+    canonical copy first,
+    `bad-explicit-false-intermediate-twice-canonical-first.exe`, and accepts
+    it with the written copy first,
+    `good-explicit-false-intermediate-twice-written-first.exe`; read at
+    3a3f1356: `crypto/x509/x509_vfy.c:424-460`, `get0_best_issuer_sk`, takes
+    the first untrusted certificate that `check_issued` (names, key identifier
+    and key type, `ossl_x509_likely_issued` in `v3_purp.c:1287-1325`; not the
+    signature) and the validity time accept, and
+    `x509_vfy.c:4175-4190` (`build_chain`) takes that certificate and
+    removes it from the untrusted certificates; `verify_chain`
+    (`x509_vfy.c:266-303`) builds that one chain and checks its signatures
+    with `internal_verify` (line 284), and returns the error when one fails,
+    building no other chain, so a later copy is never tried). The owner decided on 2026-12-10
+    (Claude conversation) that rssig follows OpenSSL here, so the first copy
+    is the candidate. Bouncy Castle e03fee0b (read,
+    not run) tries every issuer it finds in turn and keeps the first that
+    builds (`PKIXCertPathBuilderSpi.java:244-262`), so it accepts both
+    orders, as main did not (it handed the builder both copies re-encoded,
+    as the same bytes, and failed both): the owner's choice departs from
+    Bouncy Castle and narrows PATH-009's reach (a rejected candidate does
+    not stop the search) across copies of one certificate.
+  - webpki 0.103.16 reads the bytes it is given as the signed data
+    (`signed_data.rs`, `SignedData::from_der`), so the differential needs no
+    predicted difference.
+- **Unit tests:** `the_re_encoding_of_an_embedded_certificate_is_not_the_one_the_builder_read`,
+  `of_copies_that_re_encode_alike_only_the_first_is_a_candidate`
+  (`engine/src/trust.rs`),
+  `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and
+  `an_intermediate_held_twice_is_one_candidate_the_first_copy`
+  (`tests/cli/certificate_paths.rs`), and
+  `a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted`
+  (`engine/src/tests/noncanonical_certificates.rs`).
+- **Note:** Fixtures: `good-explicit-false-signer.exe`,
+  `good-explicit-false-intermediate.exe` and `good-intermediate-explicit-false.exe`
+  (written, then signed again by the issuer over the bytes written: verify)
+  and `bad-explicit-false-signer.exe` and `bad-explicit-false-intermediate.exe`
+  (written, signed over the canonical bytes: fail), and
+  `good-explicit-false-intermediate-twice-written-first.exe` and
+  `bad-explicit-false-intermediate-twice-canonical-first.exe` (the
+  intermediate held twice, canonical and written, with one signature over the
+  bytes written: the first copy decides), built by
+  `noncanonical_certificates::write`. The signer is the first
+  certificate of a CMS signer's selection (CMS-004), which for two copies of
+  it written two ways is the smaller encoding whichever comes first
+  (PATH-031), so a signer whose issuer signed only the larger copy fails
+  though the file holds a copy that would verify; PATH-T047 tracks it.
+  The builder also compares names octet for octet on the bytes the file
+  holds, so a name whose SET OF is written out of DER order (which x509-cert
+  decodes and encodes sorted) does not match the same name sorted, as
+  OpenSSL's canonical comparison does; PATH-T048 tracks it.
 
 ### PATH-014: A path certificate that repeats an extension fails the path
 
@@ -707,9 +832,11 @@ it (PATH-009), and a configured root is refused when it is loaded
   `a_value_of_the_size_limit_or_more_is_refused`,
   `octets_after_the_certificate_are_refused`
   (`engine/src/trust/rssig_path/tests.rs`).
-- **Note:** Embedded certificates reach the builder re-encoded by
-  x509-cert, which refuses most of what is not DER first; a configured root
-  reaches it as configured.
+- **Note:** x509-cert refuses most of what is not DER first, and the builder
+  reads a certificate as the file holds it, an embedded one and a configured
+  root alike (PATH-032): an extension's `critical FALSE`, which x509-cert
+  accepts, is read as not critical (PATH-018), and the bytes verified are
+  those written.
 
 ### PATH-017: A path certificate is a version 3 certificate of three fields
 
@@ -980,7 +1107,10 @@ An otherwise valid CA missing keyCertSign does not prevent selection of an
 acceptable alternative with the same subject and key, in either order.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001)
+- **Decided by:** written argument, PR #40 (PATH-T001); narrowed by the
+  owner on 2026-12-10 (Claude conversation, PR #232, PATH-032): the rule does
+  not reach across copies of one certificate that re-encode alike, of which
+  only the first in the file is a candidate, as OpenSSL does.
 - **Pins:** acceptance
 - **Sources:**
   - Written argument: a valid embedded issuer must not be lost because
@@ -1324,9 +1454,10 @@ DEFAULT value DER leaves out (an extension's `critical FALSE`, X.690 section
 11.5): its report shows the encoding the input has and the fingerprint of
 those bytes, the one a tool that hashes the certificate taken from the file
 computes. The decoded fields do not depend on it. Where the file holds one
-certificate twice, written two ways (they decode and re-encode alike, so the
-builder reads one), the smaller encoding is the one reported, whichever comes
-first, for the signer (CMS-004) and for an intermediate alike.
+certificate twice, written two ways (they decode and re-encode alike), the
+signer is the smaller encoding, whichever comes first (CMS-004), and an
+intermediate is the first copy in the file: the builder reads the copies that
+re-encode alike as one candidate, as the file holds it (PATH-032).
 
 This is the report of a certificate that was decoded from the input, and so
 is every name a revocation result gives it but CRL-054's (below): the evidence of a certificate's
@@ -1340,12 +1471,12 @@ are decided on the decoded certificate and do not depend on its encoding. Two
 things still name a certificate by its re-encoding, which equals the input for
 every certificate that round-trips:
 
-- the path builder reads embedded certificates re-encoded (PATH-016), so they
-  are judged and verify as before, and `details.certificate_sha256` of
-  PATH-013, PATH-014, PATH-030 and CRL-054 (PATH-T030);
+- `details.certificate_sha256` of PATH-013, PATH-014, PATH-030 and CRL-054
+  (PATH-T030);
 - an AppX bundle member binds to its bundle by the signing certificate's
   re-encoding (POLICY-002), so one certificate written two ways on the two
-  sides still binds.
+  sides still binds (in practice in integrity-only verification: PATH-032
+  verifies each copy over its own bytes).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1358,16 +1489,15 @@ every certificate that round-trips:
     x509-cert's decoder accepts an explicit `critical FALSE` and its encoder
     drops it, so the report could not show what the file holds without
     keeping the input bytes.
-- **Note:** The fixtures chain-verify only because the builder reads the
-  re-encoding: their issuers signed the canonical bytes, not the ones the file
-  holds, so a verifier that checks the file's bytes (OpenSSL) rejects them
-  (PATH-T045).
+- **Note:** The fixtures chain-verify because their issuers signed the bytes
+  the file holds (PATH-032).
 - **Unit tests:** `a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from`
   (`tests/cli/certificate_paths.rs`), `one_certificate_written_two_ways_binds_alike`
   (`engine/src/verify/appx.rs`),
   `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`
   (`engine/src/tests/noncanonical_certificates.rs`) and
-  `of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported`
+  `of_copies_that_re_encode_alike_only_the_first_is_a_candidate` and
+  `an_intermediate_is_found_by_the_bytes_the_builder_read_and_reported_from_them`
   (`engine/src/trust.rs`); for revocation results (CRL-T109)
   `revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from`
   (`engine/src/trust.rs`) and

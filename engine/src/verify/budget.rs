@@ -308,10 +308,10 @@ impl<'a> Budget<'a> {
         &self,
         certificates: &[crate::report::DecodedCertificate],
     ) -> Result<()> {
-        use ::der::Encode;
         for cert in certificates {
-            let length = usize::try_from(cert.encoded_len().map_err(crate::compat_error)?)
-                .map_err(crate::compat_error)?;
+            // The bytes the file holds, which the path builder reads
+            // (PATH-032).
+            let length = cert.der().len();
             // Reserve DER hex plus decoded names/extensions/report copies.
             for _ in 0..8 {
                 self.hash_bytes.charge(length)?;
