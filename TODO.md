@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T117` | CRL-T116 fix: Decide whether `fetch_each` leaves an issuer's status unknown for a later over-cap body it reports as a failure |
+| `CRL` | `CRL-T118` | CRL-T117 feat: Add an option that refuses a CRL without nextUpdate |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T050` | PATH-T049 test: Pin that repeated copies of an embedded certificate do not spend the path-build call limit |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -85,7 +85,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T046` | TEST-T045 test: Make the `check_url` fuzz target assert what its doc comment and the product check promise |
 | `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
-| `DOC` | `DOC-T022` | DOC-T021 docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill) |
+| `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
 | `BUILD` | `BUILD-T026` | BUILD-T025 build: Keep seed fixtures that exceed the fuzz per-input timeout out of the fuzz corpus |
 
 ## P0 — Verification correctness and bounded work
@@ -899,6 +899,12 @@ that.
 
 ### DOC
 
+- [ ] **DOC-T022** docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate.
+  docs/boundaries.md says retrieval is plain HTTP only for the no-nextUpdate
+  shape (CRL-002). Any CA-signed CRL older than a revocation can be replayed
+  until its nextUpdate; blocking a CRL only yields `revocation_unknown`. Say so
+  in docs/boundaries.md and docs/crl-retrieval.md, and name the mitigations:
+  supplied CRLs over a trusted channel, CRL-T117, OCSP (CRL-T031).
 - [ ] **DOC-T010** test: Check `scopes.yml` against its users. Every scope has a
   decision-index row when its kind is `decision` or `format` with an index, every
   `TODO.md` task ID and `### <SCOPE>` heading names a listed scope, and the file
@@ -1170,6 +1176,14 @@ that.
 
 ### CRL
 
+- [ ] **CRL-T117** feat: Add an option that refuses a CRL without nextUpdate.
+  CRL-002 makes such a CRL current however old it is (owner, CRL-T098), so a
+  replayed old one never goes stale. An opt-in `VerifyOptions` field and CLI
+  flag would make it unusable instead, for users who prefer failing closed;
+  default unchanged. It changes the CLI and library contract (CHANGELOG). Files
+  timestamped under Microsoft's Time-Stamp PCA 2010 (`MicTimStaPCA_2010-07-01.crl`,
+  no nextUpdate) then fail revocation, so the docs say so. The owner declined a
+  general maximum CRL age (2026-12-10). After 0.3.0.
 - [ ] **CRL-T031** feat: Add OCSP with explicit evidence rules. Require responder
   authorization, signature/freshness checks, issuer/serial binding, and tested
   unknown/revoked/error behavior. Define interaction with CRLs, caches, offline
