@@ -66,8 +66,9 @@ use core::time::Duration;
 use crl_reading::{CrlDefect, CrlReading, Unjudged};
 use error::RevocationFailure;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
+pub(crate) use loading::RefusedCrl;
 #[cfg(feature = "retrieval")]
-pub(crate) use loading::crl_issuers;
+pub(crate) use loading::{crl_issuers, refused_crls};
 /// RFC 5280 name comparison: CRL-041 matches a CRL's issuer with it, and
 /// TSA-006 a timestamp's `tsa` name.
 pub(crate) use names::ComparableName;
@@ -103,6 +104,13 @@ use x509_cert::{
 
 /// The path builder behind the seam (`path.rs`): rssig's own (PATH-T029).
 type Builder = rssig_path::Rssig;
+/// The refused bodies kept for one issuer (CRL-061) before they become one that
+/// always counts.
+#[cfg(feature = "retrieval")]
+pub(crate) const MAX_REFUSED_PER_ISSUER: usize = 64;
+/// The blocks one marker stands for (CRL-061) before it is never cleared.
+#[cfg(feature = "retrieval")]
+pub(crate) const MAX_BLOCKS_PER_MARKER: usize = 64;
 /// The path searches one verification may make (LIMIT-T015): the allowances
 /// below are this many searches' worth of each limit one search has.
 pub(crate) const MAX_SEARCHES: usize = 64;
@@ -126,6 +134,10 @@ const LIFETIME_SIGNING: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 10, 3, 13];
 pub struct TrustStore {
     roots: Vec<CertificateDer<'static>>,
     crls: Vec<Vec<u8>>,
+    /// Retrieved bodies that did not load but claim the issuer of a
+    /// certificate they were asked about (CRL-061). Only retrieval adds one;
+    /// no input loaded by `add_crl` ever does.
+    refused: Vec<RefusedCrl>,
 }
 
 impl TrustStore {
@@ -133,6 +145,85 @@ impl TrustStore {
     #[cfg(feature = "retrieval")]
     pub(crate) fn has_crl(&self, der: &[u8]) -> bool {
         self.crls.iter().any(|crl| crl == der)
+    }
+    /// A CRL that loaded since the first `since` was held is read, not guessed
+    /// at: a marker kept for that very block (an earlier body that carried it
+    /// framed so that the loader refused it) goes, so what it said does not
+    /// depend on which body came first (CRL-061).
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn forget_loaded(&mut self, since: usize) {
+        for crl in &self.crls[since..] {
+            let digest = crate::crypto::Hash::Sha256.digest(crl);
+            for held in &mut self.refused {
+                if let Some(blocks) = &mut held.blocks {
+                    blocks.retain(|block| *block != digest);
+                }
+            }
+        }
+        self.refused
+            .retain(|held| held.blocks.as_ref().is_none_or(|blocks| !blocks.is_empty()));
+    }
+    /// What retrieval kept of the bodies that did not load (CRL-061).
+    #[cfg(all(test, feature = "retrieval"))]
+    pub(crate) fn refused(&self) -> &[RefusedCrl] {
+        &self.refused
+    }
+    /// Keep what a body that did not load says of itself (CRL-061), once. At
+    /// most `MAX_REFUSED_PER_ISSUER` are kept for one issuer: past that they
+    /// become one that always counts (no thisUpdate, no nextUpdate), which is
+    /// what none of them could read as, so the work and memory stay bounded
+    /// and the status stays unknown.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn note_refused(&mut self, refused: RefusedCrl) {
+        let same = |held: &RefusedCrl| {
+            held.issuer == refused.issuer
+                && held.this_update == refused.this_update
+                && held.next_update == refused.next_update
+        };
+        let always = |held: &RefusedCrl| {
+            held.issuer == refused.issuer
+                && held.this_update.is_none()
+                && held.next_update.is_none()
+        };
+        // One that always counts holds every other of its issuer.
+        if self
+            .refused
+            .iter()
+            .any(|held| always(held) && held.blocks.is_none())
+        {
+            return;
+        }
+        // The same times: one marker, standing for each block.
+        if let Some(held) = self.refused.iter_mut().find(|held| same(held)) {
+            held.blocks = match (held.blocks.take(), refused.blocks) {
+                (Some(mut blocks), Some(more)) => {
+                    for block in more {
+                        if !blocks.contains(&block) {
+                            blocks.push(block);
+                        }
+                    }
+                    (blocks.len() <= MAX_BLOCKS_PER_MARKER).then_some(blocks)
+                }
+                _ => None,
+            };
+            return;
+        }
+        let held = self
+            .refused
+            .iter()
+            .filter(|held| held.issuer == refused.issuer)
+            .count();
+        if held >= MAX_REFUSED_PER_ISSUER {
+            self.refused.retain(|held| held.issuer != refused.issuer);
+            self.refused.push(RefusedCrl {
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                ..refused
+            });
+        } else {
+            self.refused.push(refused);
+        }
     }
     /// Drop the CRLs loaded after the first `len`: undoes an `add_crl`
     /// that would exceed a cap, since it only appends.
@@ -266,6 +357,7 @@ impl TrustStore {
             anchor_certificates: roots,
             anchor_crl_sign,
             crls: &crls,
+            refused: &self.refused,
             now,
             revocation,
             lifetime_signed_at: requirements.lifetime_signed_at,
@@ -871,6 +963,8 @@ struct PathEvaluator<'a, 'b> {
     /// verification; empty without revocation (CRL-015, CRL-053).
     anchor_crl_sign: Vec<RootCrlSign>,
     crls: &'a [LoadedCrl],
+    /// Bodies a source returned that did not load (CRL-061).
+    refused: &'a [RefusedCrl],
     now: u64,
     revocation: bool,
     lifetime_signed_at: Option<u64>,
@@ -904,6 +998,7 @@ pub(crate) fn path_checks_hold_no_usage() {
             anchor_certificates: _,
             anchor_crl_sign: _,
             crls: _,
+            refused: _,
             now: _,
             revocation: _,
             lifetime_signed_at: _,
@@ -1120,6 +1215,7 @@ impl PathEvaluator<'_, '_> {
                 depth == 0,
                 &issuer,
                 self.crls,
+                self.refused,
                 self.now,
                 &mut |index, crl: &LoadedCrl| self.crl_signature(index, crl, &issuer),
             )
@@ -2176,6 +2272,7 @@ fn evaluate_crls(
     end_entity: bool,
     issuer: &IssuerKey,
     crls: &[LoadedCrl],
+    refused: &[RefusedCrl],
     now: u64,
     verify_signature: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
 ) -> Option<CertificateEvidence> {
@@ -2532,6 +2629,22 @@ fn evaluate_crls(
         (Some((index, _)), _) => Outcome::Good(index),
         // Without one the status is unknown, even if a CRL lists it.
         (None, _) => Outcome::Missing(failure),
+    };
+    // A body a source returned that did not load, and claims this issuer, is
+    // read as a CRL with a listing that cannot be read: it makes the status
+    // unknown unless the deciding CRL is newer than it (CRL-061). A
+    // revocation stays one.
+    let outcome = match (outcome, usable) {
+        (Outcome::Good(_), Some((_, decided)))
+            if refused.iter().any(|body| {
+                body.could_count(decided, now)
+                    && ComparableName::new(body.issuer.clone()).matches(&issuer_name)
+            }) =>
+        {
+            released = false;
+            Outcome::Missing(None)
+        }
+        (outcome, _) => outcome,
     };
     // With a good status, no listing counted; the deciding CRL's own is
     // reported apart when it released the certificate.
@@ -3948,6 +4061,15 @@ mod revocation_reporting {
     /// The outcome for `cert` as an end entity, every CRL counting as
     /// authenticated under its issuer's key.
     fn evaluated(cert: &Certificate, crl_sign: bool, crls: &[LoadedCrl]) -> Outcome {
+        evaluated_with(cert, crl_sign, crls, &[])
+    }
+    /// [`evaluated`] with the bodies a source returned that did not load.
+    fn evaluated_with(
+        cert: &Certificate,
+        crl_sign: bool,
+        crls: &[LoadedCrl],
+        refused: &[RefusedCrl],
+    ) -> Outcome {
         let issuer = IssuerKey {
             spki: Vec::new(),
             key_id: None,
@@ -3959,10 +4081,208 @@ mod revocation_reporting {
             key_usage_omits: false,
         };
         let cert = DecodedCertificate::from_certificate(cert.clone());
-        evaluate_crls(&cert, true, &issuer, crls, AT, &mut |_, _| Ok(Some(true)))
-            .unwrap()
-            .outcome
+        evaluate_crls(&cert, true, &issuer, crls, refused, AT, &mut |_, _| {
+            Ok(Some(true))
+        })
+        .unwrap()
+        .outcome
     }
+    /// CRL-061: a body that did not load but claims the certificate's issuer
+    /// leaves a status that a usable CRL decided unknown, unless the deciding
+    /// CRL is newer than it; with no usable CRL, or a revocation, nothing
+    /// changes.
+    #[test]
+    fn a_refused_crl_makes_a_good_status_unknown_unless_a_newer_crl_decides() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let good = || LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap();
+        let decided = good().tbs.this_update.to_unix_duration().as_secs();
+        let issuer = good().tbs.issuer.to_der().unwrap();
+        let body = |this_update: Option<u64>| RefusedCrl {
+            issuer: issuer.clone(),
+            this_update,
+            next_update: Some(AT + 1000),
+            blocks: None,
+        };
+        let outcome = |refused: &[RefusedCrl]| evaluated_with(&cert, true, &[good()], refused);
+        assert!(matches!(outcome(&[]), Outcome::Good(0)));
+        // No newer than the deciding CRL: unknown, as with no CRL at all.
+        for this_update in [Some(decided), Some(decided + 1), Some(AT), None] {
+            assert!(
+                matches!(outcome(&[body(this_update)]), Outcome::Missing(None)),
+                "{this_update:?}"
+            );
+        }
+        // Older: the deciding CRL is newer and decides.
+        assert!(matches!(
+            outcome(&[body(Some(decided - 1))]),
+            Outcome::Good(0)
+        ));
+        // Any one body that counts is enough, in any order.
+        let older = body(Some(decided - 1));
+        assert!(matches!(
+            outcome(&[older.clone(), body(Some(decided))]),
+            Outcome::Missing(None)
+        ));
+        assert!(matches!(
+            outcome(&[body(Some(decided)), older]),
+            Outcome::Missing(None)
+        ));
+        // No usable CRL: the status was unknown already, and keeps its reason.
+        assert!(matches!(
+            evaluated_with(&cert, true, &[], &[body(Some(decided))]),
+            Outcome::Missing(None)
+        ));
+    }
+
+    /// CRL-061: a body counts only while a loaded CRL's listing would (current
+    /// at the validation time) and only for the issuer it claims.
+    #[test]
+    fn a_refused_crl_counts_only_while_it_is_current_and_for_its_issuer() {
+        use core::str::FromStr;
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let good = || LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap();
+        let decided = good().tbs.this_update.to_unix_duration().as_secs();
+        let issuer = good().tbs.issuer.to_der().unwrap();
+        let refused = |issuer: &[u8], this_update, next_update| RefusedCrl {
+            issuer: issuer.to_vec(),
+            this_update,
+            next_update,
+            blocks: None,
+        };
+        let outcome = |body: RefusedCrl| evaluated_with(&cert, true, &[good()], &[body]);
+        // Expired, or not yet current: no listing of it would count.
+        assert!(matches!(
+            outcome(refused(&issuer, Some(decided), Some(AT))),
+            Outcome::Good(0)
+        ));
+        assert!(matches!(
+            outcome(refused(&issuer, Some(AT + 1), Some(AT + 1000))),
+            Outcome::Good(0)
+        ));
+        // One that never expires, or whose nextUpdate does not read, counts.
+        assert!(matches!(
+            outcome(refused(&issuer, Some(decided), None)),
+            Outcome::Missing(None)
+        ));
+        // Another issuer's name: not this certificate's issuer's.
+        let other = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
+        assert!(matches!(
+            outcome(refused(&other.to_der().unwrap(), Some(decided), None)),
+            Outcome::Good(0)
+        ));
+        // The issuer's name written another way, as CRL-041 compares names.
+        let upper = x509_cert::name::Name::from_str("CN=RSSIG TEST ROOT").unwrap();
+        assert!(matches!(
+            outcome(refused(&upper.to_der().unwrap(), Some(decided), None)),
+            Outcome::Missing(None)
+        ));
+    }
+
+    /// CRL-061: a body that did not load never turns a revocation into
+    /// unknown, nor a revoked certificate good.
+    #[test]
+    fn a_refused_crl_never_overrides_a_revocation() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let listing = LoadedCrl::load(REVOKING).unwrap();
+        let issuer = listing.tbs.issuer.to_der().unwrap();
+        let body = RefusedCrl {
+            issuer,
+            this_update: None,
+            next_update: None,
+            blocks: None,
+        };
+        assert!(matches!(
+            evaluated_with(&cert, true, &[listing], &[body]),
+            Outcome::Revoked(_)
+        ));
+    }
+
+    /// CRL-061: the bodies kept for one issuer are bounded; past the bound they
+    /// become one that always counts, so the status stays unknown.
+    #[cfg(feature = "retrieval")]
+    #[test]
+    fn refused_bodies_are_bounded_per_issuer_and_then_always_count() {
+        let mut store = TrustStore::default();
+        let body = |issuer: &[u8], this_update| RefusedCrl {
+            issuer: issuer.to_vec(),
+            this_update: Some(this_update),
+            next_update: Some(AT + 1000),
+            blocks: None,
+        };
+        for t in 0..MAX_REFUSED_PER_ISSUER as u64 {
+            store.note_refused(body(b"a", t));
+            store.note_refused(body(b"a", t));
+        }
+        store.note_refused(body(b"b", 1));
+        assert_eq!(store.refused().len(), MAX_REFUSED_PER_ISSUER + 1);
+        store.note_refused(body(b"a", 1_000));
+        let always =
+            |refused: &RefusedCrl| refused.this_update.is_none() && refused.next_update.is_none();
+        assert_eq!(
+            store.refused().iter().filter(|r| r.issuer == b"a").count(),
+            1
+        );
+        assert!(
+            store
+                .refused()
+                .iter()
+                .filter(|r| r.issuer == b"a")
+                .all(always)
+        );
+        // Another issuer keeps its own; later ones add nothing to the one
+        // that always counts.
+        assert_eq!(
+            store.refused().iter().filter(|r| r.issuer == b"b").count(),
+            1
+        );
+        store.note_refused(body(b"a", 2_000));
+        assert_eq!(store.refused().len(), 2);
+        // It counts against any deciding CRL while it is current.
+        let counts = store.refused().iter().find(|r| r.issuer == b"a").unwrap();
+        assert!(counts.could_count(u64::MAX - 1, 5));
+    }
+
+    /// CRL-061: one marker stands for each block that shares its times; it goes
+    /// when every one of those has loaded, and never when it stands for more
+    /// than `MAX_BLOCKS_PER_MARKER`.
+    #[cfg(feature = "retrieval")]
+    #[test]
+    fn a_marker_stands_for_each_of_its_blocks_until_all_have_loaded() {
+        let digest = |der: &[u8]| crate::crypto::Hash::Sha256.digest(der);
+        let (a, b) = (b"first".to_vec(), b"second".to_vec());
+        let body = |der: &[u8]| RefusedCrl {
+            issuer: b"i".to_vec(),
+            this_update: Some(7),
+            next_update: None,
+            blocks: Some(vec![digest(der)]),
+        };
+        let mut store = TrustStore::default();
+        store.note_refused(body(&a));
+        store.note_refused(body(&b));
+        store.note_refused(body(&b));
+        assert_eq!(store.refused().len(), 1);
+        assert_eq!(store.refused()[0].blocks.as_ref().unwrap().len(), 2);
+        // One of them loads: the marker still stands for the other.
+        store.crls.push(a.clone());
+        store.forget_loaded(0);
+        assert_eq!(store.refused().len(), 1);
+        // The other loads: nothing is left to guess at.
+        store.crls.push(b.clone());
+        store.forget_loaded(1);
+        assert!(store.refused().is_empty());
+        // Past the bound a marker is never cleared by a load.
+        for i in 0..=MAX_BLOCKS_PER_MARKER {
+            store.note_refused(body(format!("block {i}").as_bytes()));
+        }
+        assert_eq!(store.refused().len(), 1);
+        assert_eq!(store.refused()[0].blocks, None);
+        for i in 0..=MAX_BLOCKS_PER_MARKER {
+            store.crls.push(format!("block {i}").into_bytes());
+        }
+        store.forget_loaded(2);
+        assert_eq!(store.refused().len(), 1);
+    }
+
     /// The rank and `details.reason` (or the code) of an unusable-CRL outcome.
     fn unusable(outcome: &Outcome) -> (u8, String) {
         match outcome {
@@ -4016,7 +4336,7 @@ mod revocation_reporting {
         };
         let outcome = |bytes: &[u8]| {
             let crls = [LoadedCrl::load(bytes).unwrap()];
-            evaluate_crls(&cert, true, &issuer, &crls, AT, &mut |_, _| Ok(None))
+            evaluate_crls(&cert, true, &issuer, &crls, &[], AT, &mut |_, _| Ok(None))
                 .unwrap()
                 .outcome
         };
@@ -4315,10 +4635,11 @@ mod revocation_reporting {
             for order in orders(2) {
                 let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
                 let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
-                let outcome =
-                    evaluate_crls(&cert, true, &issuer, &crls, AT, &mut |_, _| Ok(Some(true)))
-                        .unwrap()
-                        .outcome;
+                let outcome = evaluate_crls(&cert, true, &issuer, &crls, &[], AT, &mut |_, _| {
+                    Ok(Some(true))
+                })
+                .unwrap()
+                .outcome;
                 match outcome {
                     Outcome::Good(index) => assert_eq!(crls[index].bytes, expected, "{order:?}"),
                     _ => panic!("the signer is not listed: {order:?}"),
@@ -6974,6 +7295,7 @@ mod reported_from_input_bytes {
                 true,
                 &issuer,
                 &[],
+                &[],
                 1_800_000_000,
                 &mut |_, _| Ok(Some(true)),
             )
@@ -7050,6 +7372,7 @@ mod reported_from_input_bytes {
             anchor_certificates: Vec::new(),
             anchor_crl_sign: Vec::new(),
             crls: &[],
+            refused: &[],
             now: 1_800_000_000,
             revocation: false,
             lifetime_signed_at: None,

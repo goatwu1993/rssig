@@ -1621,10 +1621,10 @@ replaced: the owner has decided that they are read (ALG-T009).
   decoded extensions. The path differential and the CRL differential see only
   what the boundary admits (a root is checked by it before webpki reads it). A
   retrieved CRL body that is refused (a padded OID, or a third-kind OID) is
-  skipped, which can leave another CRL of its issuer to decide (CRL-T111): a
-  fetched CRL whose only fault is a padded OID revoked before and no longer
-  does beside another current CRL of its issuer. The owner's answer refuses
-  the padded OID and asks CRL-T111 for the rest.
+  not loaded, and leaves the status of the issuer it claims unknown unless a
+  newer usable CRL of that issuer decides (CRL-061): a fetched CRL whose only
+  fault is a padded OID revoked before and no longer does, but it no longer
+  lets another current CRL of its issuer that is not newer decide good.
 - **Unit tests:**
   `a_certificate_oid_that_is_no_der_oid_is_refused_and_a_wide_arc_read_exactly_at_every_position`,
   `a_crl_oid_that_is_no_der_oid_is_refused_and_a_wide_arc_read_exactly_at_every_position`,

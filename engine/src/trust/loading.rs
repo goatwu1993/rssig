@@ -137,6 +137,148 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
         .collect()
 }
 
+/// What a retrieved body that did not load says of itself, read from its
+/// CRL envelope without decoding anything inside it (CRL-061): the issuer
+/// name it claims, as written, and its thisUpdate and nextUpdate when they
+/// read. It is unauthenticated, so it is never evidence of a status; it only
+/// keeps a status from being called good while a newer CRL of the issuer might
+/// have said otherwise.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RefusedCrl {
+    /// The issuer Name as the body wrote it.
+    pub(crate) issuer: Vec<u8>,
+    /// Seconds since the epoch; `None` when it does not read.
+    pub(crate) this_update: Option<u64>,
+    /// `None` when the body has none or it does not read.
+    pub(crate) next_update: Option<u64>,
+    /// The SHA-256 of the exact DER of each block this marker stands for, so
+    /// that the marker goes when the store has loaded every one of them (what
+    /// each said is then read, not guessed). `None` when it is never cleared:
+    /// it stands for more than `MAX_BLOCKS_PER_MARKER`, or for the many a
+    /// collapse made of one issuer's markers.
+    pub(crate) blocks: Option<Vec<Vec<u8>>>,
+}
+
+impl RefusedCrl {
+    /// Whether a listing in this body could count against a certificate of
+    /// its issuer whose deciding CRL has `decided` as thisUpdate at `now`, as
+    /// a listing in a loaded CRL would (CRL-016): the body is current, and no
+    /// older than the deciding CRL. A time that does not read counts.
+    pub(crate) fn could_count(&self, decided: u64, now: u64) -> bool {
+        self.this_update.is_none_or(|t| t <= now && t >= decided)
+            && self.next_update.is_none_or(|n| n > now)
+    }
+}
+
+/// The CRL envelope of each block of `bytes` that `held` does not already
+/// have (its exact DER), whether or not the block would load: a SEQUENCE of
+/// tbsCertList, signatureAlgorithm and signature whose tbsCertList has, after
+/// an optional version and the signature AlgorithmIdentifier, an issuer Name.
+/// The loader is strict about framing (DER exact, PEM only blocks labelled
+/// `X509 CRL`), and a body it refused for that is still a body that may hold
+/// the CRL that revokes: so every `X509 CRL` PEM block is read wherever it
+/// stands (after other text, after a block that does not decode), a body that
+/// has none, or that starts with the DER SEQUENCE tag, is also read as one DER
+/// block with its surrounding white space and trailing octets ignored, and a
+/// block that is no envelope is left out. A block
+/// `held` already has was read, so it says nothing more (CRL-061).
+#[cfg(feature = "retrieval")]
+pub(crate) fn refused_crls(bytes: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Vec<RefusedCrl> {
+    const HEADER: &[u8] = b"-----BEGIN X509 CRL-----";
+    const FOOTER: &[u8] = b"-----END X509 CRL-----";
+    let find = |from: &[u8], needle: &[u8]| from.windows(needle.len()).position(|w| w == needle);
+    let mut blocks: Vec<Vec<u8>> = Vec::new();
+    if find(bytes, HEADER).is_some() {
+        let mut rest = bytes;
+        while let Some(first) = find(rest, HEADER) {
+            let Some(footer) = find(&rest[first..], FOOTER) else {
+                break;
+            };
+            let end = first + footer + FOOTER.len();
+            // The header nearest the footer: an earlier one with no footer of
+            // its own does not hide the block that follows it.
+            let start = (first..end - HEADER.len() + 1)
+                .rev()
+                .find(|at| rest[*at..].starts_with(HEADER))
+                .unwrap_or(first);
+            if let Some(decoded) = lenient_pem(&rest[start..end]) {
+                blocks.push(decoded);
+            }
+            rest = &rest[end..];
+        }
+    }
+    // A body that starts like DER is read as one too, whatever text it holds:
+    // the header's bytes can stand inside a name or an extension value.
+    if bytes.trim_ascii_start().first() == Some(&0x30) || blocks.is_empty() {
+        blocks.push(bytes.trim_ascii_start().to_vec());
+    }
+    blocks
+        .iter()
+        .filter_map(|der| envelope(der, held))
+        .collect()
+}
+
+/// The octets of one `X509 CRL` PEM block (header to footer) whatever the
+/// width of its lines: the loader reads exactly 64 (RFC 7468), and a CRL
+/// wrapped at 76 (MIME), on one line or with RFC 1421 header lines is one a
+/// verifier may read, so its envelope is read all the same (CRL-061).
+#[cfg(feature = "retrieval")]
+fn lenient_pem(block: &[u8]) -> Option<Vec<u8>> {
+    use base64ct::{Base64, Encoding};
+    let text = core::str::from_utf8(block).ok()?;
+    let body = text
+        .strip_prefix("-----BEGIN X509 CRL-----")?
+        .strip_suffix("-----END X509 CRL-----")?;
+    let base64: String = body
+        .split(['\r', '\n'])
+        .filter(|line| !line.contains(':'))
+        .flat_map(|line| line.chars().filter(|c| !c.is_ascii_whitespace()))
+        .collect();
+    Base64::decode_vec(&base64).ok()
+}
+
+/// [`refused_crls`] for one DER block.
+#[cfg(feature = "retrieval")]
+fn envelope(der: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Option<RefusedCrl> {
+    use crate::der::take;
+    let mut input = der;
+    let list = take(&mut input).ok()?;
+    if held(list.full) {
+        return None;
+    }
+    let exact = list.full;
+    let list = list.expect(0x30).ok()?.children().ok()?;
+    let [tbs, algorithm, signature] = list.as_slice() else {
+        return None;
+    };
+    algorithm.expect(0x30).ok()?;
+    signature.expect(0x03).ok()?;
+    let tbs = tbs.expect(0x30).ok()?.children().ok()?;
+    let mut fields = tbs.iter().peekable();
+    // The optional version, then the signature and the issuer.
+    fields.next_if(|f| f.tag == 0x02);
+    fields.next()?.expect(0x30).ok()?;
+    let issuer = fields.next()?.expect(0x30).ok()?.full.to_vec();
+    let time = |node: &crate::der::Node<'_>| {
+        let time = <x509_cert::time::Time as ::der::Decode>::from_der(node.full).ok()?;
+        Some(time.to_unix_duration().as_secs())
+    };
+    // A time, even one whose content does not read, is what follows the
+    // issuer in a CRL; anything else is no CRL (a v1 certificate's validity
+    // is a SEQUENCE there).
+    let node = fields.next_if(|f| matches!(f.tag, 0x17 | 0x18))?;
+    let this_update = time(node);
+    let next_update = fields
+        .next_if(|f| matches!(f.tag, 0x17 | 0x18))
+        .and_then(time);
+    Some(RefusedCrl {
+        issuer,
+        this_update,
+        next_update,
+        blocks: Some(vec![crate::crypto::Hash::Sha256.digest(exact)]),
+    })
+}
+
 fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError> {
     let parsed = match kind {
         Kind::Crl => crate::oid::crl_from_der(bytes).map(|_| ()),
@@ -218,6 +360,226 @@ mod tests {
 
     const ROOT: &[u8] = include_bytes!("../../../tests/fixtures/root.der");
     const CRL: &[u8] = include_bytes!("../../../tests/fixtures/good.crl");
+
+    /// CRL-061: the envelope of a body that does not load.
+    #[cfg(feature = "retrieval")]
+    mod refused {
+        use super::super::*;
+        use ::der::{Decode, Encode, pem::LineEnding};
+
+        const PADDED: &[u8] =
+            include_bytes!("../../../tests/fixtures/crl-issuer-extension-oid-padded-revoked.crl");
+        const OLDER: &[u8] =
+            include_bytes!("../../../tests/fixtures/crl-issuer-extension-oid-padded-older.crl");
+        const GOOD: &[u8] = include_bytes!("../../../tests/fixtures/path-issuer.crl");
+
+        fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+            assert!(body.len() < 128);
+            [&[tag, body.len() as u8][..], body].concat()
+        }
+
+        #[test]
+        fn refused_crls_read_the_envelope_of_a_body_that_does_not_load() {
+            let good = x509_cert::crl::CertificateList::from_der(GOOD).unwrap();
+            assert!(crate::oid::crl_from_der(PADDED).is_err());
+            let seconds = |time: x509_cert::time::Time| time.to_unix_duration().as_secs();
+            let read = refused_crls(PADDED, &|_| false);
+            assert_eq!(
+                read,
+                [RefusedCrl {
+                    issuer: good.tbs_cert_list.issuer.to_der().unwrap(),
+                    this_update: Some(seconds(good.tbs_cert_list.this_update)),
+                    next_update: good.tbs_cert_list.next_update.map(seconds),
+                    blocks: Some(vec![crate::crypto::Hash::Sha256.digest(PADDED)]),
+                }]
+            );
+            // A CRL that loads has an envelope too: the caller asks only after
+            // the loader refused the body.
+            assert_eq!(refused_crls(GOOD, &|_| false).len(), 1);
+            // Octets after a DER body do not hide it; a body that is no CRL
+            // envelope says nothing.
+            assert_eq!(
+                refused_crls(&[PADDED, &[0][..]].concat(), &|_| false).len(),
+                1
+            );
+            for body in [
+                b"<html>not found</html>".as_slice(),
+                b"",
+                &PADDED[..PADDED.len() - 1],
+                &tlv(0x30, &[]),
+                // A tbsCertList with no issuer.
+                &tlv(
+                    0x30,
+                    &[tlv(0x30, &tlv(0x30, &[])), tlv(0x30, &[]), tlv(0x03, &[0])].concat(),
+                ),
+            ] {
+                assert!(refused_crls(body, &|_| false).is_empty(), "{body:02x?}");
+            }
+        }
+
+        #[test]
+        fn a_refused_body_is_read_per_pem_block() {
+            let pem =
+                |der: &[u8]| ::der::pem::encode_string("X509 CRL", LineEnding::LF, der).unwrap();
+            let body = [pem(PADDED), pem(OLDER), pem(GOOD)].concat();
+            let read = refused_crls(body.as_bytes(), &|_| false);
+            assert_eq!(read.len(), 3);
+            assert!(read[1].this_update < read[0].this_update);
+            // A header with no footer of its own does not hide the block after it.
+            let stray = format!("-----BEGIN X509 CRL-----\nnot a block\n{}", pem(PADDED));
+            assert_eq!(refused_crls(stray.as_bytes(), &|_| false).len(), 1);
+            // The loader reads PEM lines of exactly 64 characters; a CRL it would
+            // load wrapped at 64 but not at 76 (MIME), on one line, with CRLF or
+            // bare CR endings, or with RFC 1421 header lines, is read all the
+            // same, and it is the framing alone that the loader refuses.
+            let base64 = ::der::pem::encode_string("X509 CRL", LineEnding::LF, GOOD)
+                .unwrap()
+                .lines()
+                .filter(|line| !line.starts_with("-----"))
+                .collect::<String>();
+            assert!(crate::trust::TrustStore::default().add_crl(GOOD).is_ok());
+            let wrap = |width: usize, ending: &str, header: &str| {
+                let wrapped = base64
+                    .as_bytes()
+                    .chunks(width)
+                    .map(|line| core::str::from_utf8(line).unwrap())
+                    .collect::<Vec<_>>()
+                    .join(ending);
+                format!(
+                    "-----BEGIN X509 CRL-----{ending}{header}{wrapped}{ending}-----END X509 CRL-----{ending}"
+                )
+            };
+            // Each with whether the loader refuses it: the line endings
+            // alone it reads, so those are read here as it reads them.
+            for (body, refused) in [
+                (wrap(76, "\n", ""), true),
+                (wrap(40, "\n", ""), true),
+                (wrap(base64.len(), "\n", ""), true),
+                (wrap(64, "\r\n", ""), false),
+                (wrap(64, "\r", ""), false),
+                (wrap(64, "\n", "Proc-Type: 4,ENCRYPTED\n\n"), true),
+                (wrap(64, "\r", "Comment: a CRL\r\r"), true),
+            ] {
+                let loads = crate::trust::TrustStore::default()
+                    .add_crl(body.as_bytes())
+                    .is_ok();
+                assert_eq!(loads, !refused, "{body:?}");
+                assert_eq!(
+                    refused_crls(body.as_bytes(), &|_| false).len(),
+                    1,
+                    "{body:?}"
+                );
+            }
+            // A DER CRL that holds a PEM header's bytes, or is followed by a
+            // complete PEM block (of anything), is still read as DER.
+            let mut der_with_header = PADDED.to_vec();
+            der_with_header.extend_from_slice(b"-----BEGIN X509 CRL-----");
+            assert_eq!(refused_crls(&der_with_header, &|_| false).len(), 1);
+            let mut der_then_pem = PADDED.to_vec();
+            der_then_pem
+                .extend_from_slice(b"-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n");
+            assert_eq!(refused_crls(&der_then_pem, &|_| false).len(), 1);
+            // A block that does not decode is left out, and what follows it is
+            // still read, as is a CRL after other text or another PEM label.
+            let broken = format!(
+                "{}-----BEGIN X509 CRL-----\n!\n-----END X509 CRL-----\n{}",
+                pem(PADDED),
+                pem(OLDER)
+            );
+            assert_eq!(refused_crls(broken.as_bytes(), &|_| false).len(), 2);
+            let certificate = ::der::pem::encode_string(
+                "CERTIFICATE",
+                LineEnding::LF,
+                include_bytes!("../../../tests/fixtures/root.der"),
+            )
+            .unwrap();
+            for body in [
+                format!("Subject: a CRL\n\n{}", pem(PADDED)),
+                format!("{certificate}{}", pem(PADDED)),
+            ] {
+                assert!(
+                    crate::trust::TrustStore::default()
+                        .add_crl(body.as_bytes())
+                        .is_err()
+                );
+                assert_eq!(refused_crls(body.as_bytes(), &|_| false).len(), 1, "{body}");
+            }
+        }
+
+        /// The loader wants DER exact; a body it refused for its framing is
+        /// still read, unless the CRL is one the store holds.
+        #[test]
+        fn a_der_body_is_read_through_its_framing_unless_it_is_held() {
+            for body in [
+                [b" \n".as_slice(), PADDED].concat(),
+                [PADDED, b"\n".as_slice()].concat(),
+            ] {
+                assert_eq!(refused_crls(&body, &|_| false).len(), 1);
+                assert!(refused_crls(&body, &|der| der == PADDED).is_empty());
+            }
+            // A DER body whose last octet is white space in ASCII is not cut.
+            let name = tlv(0x30, &tlv(0x31, &tlv(0x30, b"\x06\x03\x55\x04\x03")));
+            let alg = tlv(0x30, &tlv(0x06, &[0x2a, 0x03, 0x04]));
+            let tbs = [alg.clone(), name.clone(), tlv(0x17, b"270115075820Z")].concat();
+            let ends_in_space = tlv(
+                0x30,
+                &[tlv(0x30, &tbs), alg, tlv(0x03, &[0, 0x20])].concat(),
+            );
+            assert_eq!(refused_crls(&ends_in_space, &|_| false).len(), 1);
+            // One block of a bundle held, the other not.
+            let pem =
+                |der: &[u8]| ::der::pem::encode_string("X509 CRL", LineEnding::LF, der).unwrap();
+            let body = [pem(PADDED), pem(OLDER)].concat();
+            let read = refused_crls(body.as_bytes(), &|der| der == PADDED);
+            assert_eq!(read.len(), 1);
+            assert_eq!(read[0], refused_crls(OLDER, &|_| false)[0]);
+        }
+
+        #[test]
+        fn an_envelope_with_unreadable_times_counts_as_newest() {
+            let name = tlv(0x30, &tlv(0x31, &tlv(0x30, b"\x06\x03\x55\x04\x03")));
+            let alg = tlv(0x30, &tlv(0x06, &[0x2a, 0x03, 0x04]));
+            let wrap = |tbs: &[u8]| {
+                tlv(
+                    0x30,
+                    &[tlv(0x30, tbs), alg.clone(), tlv(0x03, &[0])].concat(),
+                )
+            };
+            // A thisUpdate that is a time whose content does not read; with no
+            // time after the issuer (or another type, as a v1 certificate's
+            // validity SEQUENCE) the block is no CRL envelope at all.
+            for tbs in [
+                [alg.clone(), name.clone(), tlv(0x05, &[])].concat(),
+                [alg.clone(), name.clone(), tlv(0x30, &[])].concat(),
+                [alg.clone(), name.clone()].concat(),
+            ] {
+                assert!(refused_crls(&wrap(&tbs), &|_| false).is_empty());
+            }
+            for (tbs, next) in [
+                (
+                    [alg.clone(), name.clone(), tlv(0x17, b"not a time!")].concat(),
+                    None,
+                ),
+                (
+                    [
+                        alg.clone(),
+                        name.clone(),
+                        tlv(0x17, b"not a time!"),
+                        tlv(0x17, b"270115075820Z"),
+                    ]
+                    .concat(),
+                    Some(1_799_999_900),
+                ),
+            ] {
+                let [ref read] = refused_crls(&wrap(&tbs), &|_| false)[..] else {
+                    panic!("one envelope");
+                };
+                assert_eq!((read.this_update, read.next_update), (None, next));
+                assert_eq!(read.issuer, name);
+                assert!(read.could_count(u64::MAX - 1, 5));
+            }
+        }
+    }
 
     #[test]
     fn exact_duplicates_are_idempotent_but_distinct_anchors_remain() {
