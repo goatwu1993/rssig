@@ -745,8 +745,14 @@ does not re-encode to itself (such as one that writes out `critical FALSE` on
 an extension). Nothing else changes: a certificate's decoded members and every
 verification result are the same, an AppX bundle's binding included, which
 still compares the signing certificate's re-encoding (LIB-T018, PATH-031).
-`details.certificate_sha256` of the path errors and of CRL-054's
-`invalid_key_usage` still names a certificate by its re-encoding (PATH-T030).
+
+#### A path error names a certificate by the bytes it was decoded from
+
+`details.certificate_sha256` of the path errors (PATH-006, PATH-013, PATH-014,
+PATH-028, PATH-030) and of CRL-054's `invalid_key_usage` was the certificate
+encoded again, and is now the SHA-256 of the bytes it was decoded from, as its
+report's `sha256` is. It differs only for a certificate that decodes and does
+not re-encode to itself; no verification result changes (PATH-T030).
 
 #### A revocation result names a certificate by the bytes it was decoded from
 

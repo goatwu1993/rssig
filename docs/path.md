@@ -1460,19 +1460,23 @@ intermediate is the first copy in the file: the builder reads the copies that
 re-encode alike as one candidate, as the file holds it (PATH-032).
 
 This is the report of a certificate that was decoded from the input, and so
-is every name a revocation result gives it but CRL-054's (below): the evidence of a certificate's
+is every name an error or a result gives it. The `certificate_sha256` of
+PATH-006, PATH-013, PATH-014, PATH-028 and PATH-030's errors and of CRL-054's
+`invalid_key_usage` (a path certificate's, the signer's or a configured
+root's extension defect) is the SHA-256 of those bytes (PATH-T030), so it is
+the `sha256` of that certificate's report wherever one is given (the signer's
+`details.certificate`, the `chain` of a verification that passes) and of
+the certificate's bytes as the file holds them. The evidence of a certificate's
 CRLs holds the bytes it was decoded from (CRL-T109), so the
 `affected_certificate` of a revocation error, the `certificate_sha256` of a
 CRL retrieval failure or artifact and of `decided_without_next_update`, and the `certificates_without_crl`,
 `certificates_with_expired_crl` and `certificates_with_replaceable_crl` lists
 are the `chain`'s, and a `CrlSource` is asked about those bytes
 (`CrlRequest::certificate`). Which CRL applies, and every revocation verdict,
-are decided on the decoded certificate and do not depend on its encoding. Two
-things still name a certificate by its re-encoding, which equals the input for
+are decided on the decoded certificate and do not depend on its encoding. One
+thing still reads a certificate by its re-encoding, which equals the input for
 every certificate that round-trips:
 
-- `details.certificate_sha256` of PATH-013, PATH-014, PATH-030 and CRL-054
-  (PATH-T030);
 - an AppX bundle member binds to its bundle by the signing certificate's
   re-encoding (POLICY-002), so one certificate written two ways on the two
   sides still binds (in practice in integrity-only verification: PATH-032
@@ -1504,7 +1508,11 @@ every certificate that round-trips:
   `crl_fetch_names_and_asks_about_a_certificate_by_the_bytes_it_was_given_in`
   (`tests/cli/crl_fetch.rs`), and `the_issuer_a_source_is_asked_about_is_the_decoded_name_encoded`
   (`engine/src/retrieval.rs`: the issuer name a source is asked about stays the
-  decoded name encoded).
+  decoded name encoded); for the path errors (PATH-T030)
+  `an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in`
+  (`tests/cli/certificate_paths.rs`) and, for CRL-054,
+  `a_root_whose_key_usage_does_not_decode_is_named_by_the_bytes_it_was_given_in`
+  (`tests/cli/crl_applicability.rs`).
 
 ## Candidate rules
 

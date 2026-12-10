@@ -809,7 +809,7 @@ When an anchor may not sign CRLs because a configured root's KeyUsage does not d
 - **Sources:**
   - Written argument (PR #135, decided without asking): the reason, extension and certificate are PATH-013's names for an extension that does not decode, so a consumer that already matches them needs nothing new. A well-formed KeyUsage that omits cRLSign is CRL-015's plain failure and is the more definite statement about the key, so it wins.
   - OpenSSL and Bouncy Castle have no equivalent: neither reports why a CRL issuer's KeyUsage could not be read.
-- **Unit tests:** `a_root_whose_key_usage_does_not_decode_issues_no_usable_crl` in `engine/src/tests/certificate_paths.rs`.
+- **Unit tests:** `a_root_whose_key_usage_does_not_decode_issues_no_usable_crl` in `engine/src/tests/certificate_paths.rs`; `a_root_whose_key_usage_does_not_decode_is_named_by_the_bytes_it_was_given_in` in `tests/cli/crl_applicability.rs` (PATH-031, PATH-T030).
 
 ### CRL-055: A retrieval entry records only a point's URL, a withheld spelling as listed, and no redirect target for a body naming no URL
 

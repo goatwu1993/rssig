@@ -264,7 +264,7 @@ impl TrustStore {
         } else {
             Vec::new()
         };
-        let anchor_crl_sign = roots.iter().map(RootCrlSign::of).collect();
+        let anchor_crl_sign = roots.iter().map(|root| RootCrlSign::of(root)).collect();
         let evaluator = PathEvaluator {
             signer: leaf,
             embedded: certificates,
@@ -392,7 +392,7 @@ impl TrustStore {
     /// passes it has its issuer prepared again when it is loaded (CRL-T033).
     fn applicable_crls(
         &self,
-        roots: &[Certificate],
+        roots: &[DecodedCertificate],
         certificates: &[DecodedCertificate],
     ) -> Result<Vec<LoadedCrl>> {
         let mut issuer_names = Vec::new();
@@ -423,10 +423,10 @@ impl TrustStore {
     /// Every configured root, decoded once per verification. Loading has
     /// already decoded each one (`validate` in `loading.rs`), so this fails
     /// only if that check and this decoding disagree.
-    fn decoded_roots(&self) -> Result<Vec<Certificate>> {
+    fn decoded_roots(&self) -> Result<Vec<DecodedCertificate>> {
         self.roots
             .iter()
-            .map(|root| Certificate::from_der(root.as_ref()).map_err(crate::compat_error))
+            .map(|root| DecodedCertificate::decode(root.as_ref()).map_err(crate::compat_error))
             .collect()
     }
 
@@ -876,7 +876,7 @@ struct PathEvaluator<'a, 'b> {
     embedded: &'a [DecodedCertificate],
     /// Every configured root, decoded, by index in configuration order;
     /// empty without revocation.
-    anchor_certificates: Vec<Certificate>,
+    anchor_certificates: Vec<DecodedCertificate>,
     /// Whether each configured root permits cRLSign, read once per
     /// verification; empty without revocation (CRL-015, CRL-053).
     anchor_crl_sign: Vec<RootCrlSign>,
@@ -1577,7 +1577,7 @@ struct IssuerKey {
     /// does not decode, so it does not permit cRLSign (CRL-053). Named with
     /// the failure when no root's KeyUsage decodes and omits cRLSign
     /// (`key_usage_omits`, CRL-054).
-    key_usage_malformed: Option<Certificate>,
+    key_usage_malformed: Option<DecodedCertificate>,
     /// A configured root that is this anchor has a KeyUsage that decodes and
     /// omits cRLSign: that, not a malformed one, is then the failure.
     key_usage_omits: bool,
@@ -1641,7 +1641,7 @@ impl IssuerKey {
     /// Let a configured root with this anchor's name and key forbid cRLSign
     /// (CRL-015, CRL-053): one whose KeyUsage omits it, or does not decode
     /// and so cannot show it.
-    fn restrict_crl_sign_by(&mut self, permission: RootCrlSign, root: &Certificate) {
+    fn restrict_crl_sign_by(&mut self, permission: RootCrlSign, root: &DecodedCertificate) {
         match permission {
             RootCrlSign::Permits => {}
             RootCrlSign::Omits => {
@@ -1658,7 +1658,7 @@ impl IssuerKey {
     }
     /// The root whose KeyUsage does not decode, when that is why the anchor
     /// may not sign CRLs (CRL-054).
-    fn malformed_key_usage(&self) -> Option<&Certificate> {
+    fn malformed_key_usage(&self) -> Option<&DecodedCertificate> {
         self.key_usage_malformed
             .as_ref()
             .filter(|_| !self.crl_sign && !self.key_usage_omits)
@@ -1819,7 +1819,7 @@ fn charge_extensions(cert: &Certificate, budget: &Budget) -> Result<()> {
 
 /// The failure of PATH-013, PATH-014 or PATH-006 for `cert`, whose
 /// extensions have `defect`.
-fn extension_defect_error(cert: &Certificate, defect: ExtensionDefect) -> VerificationError {
+fn extension_defect_error(cert: &DecodedCertificate, defect: ExtensionDefect) -> VerificationError {
     let (oid, reason, message) = match defect {
         ExtensionDefect::Repeated(oid) => (
             oid,
@@ -1846,24 +1846,22 @@ fn extension_defect_error(cert: &Certificate, defect: ExtensionDefect) -> Verifi
 }
 
 /// PATH-013's names for a certificate's extension defect: `reason`,
-/// `extension` and `certificate_sha256`, hashed re-encoded and left out for
-/// one that does not re-encode. That is the report's `sha256` only for a
-/// certificate that re-encodes to itself (PATH-031, PATH-T030). CRL-054 names
+/// `extension` and `certificate_sha256`, hashed from the bytes the certificate
+/// was decoded from, so it is the report's `sha256` (PATH-031). CRL-054 names
 /// a root's KeyUsage the same way.
 fn with_extension_defect(
     error: VerificationError,
-    cert: &Certificate,
+    cert: &DecodedCertificate,
     reason: &str,
     oid: &str,
 ) -> VerificationError {
-    let error = error.detail("reason", reason).detail("extension", oid);
-    match cert.to_der() {
-        Ok(der) => error.detail(
+    error
+        .detail("reason", reason)
+        .detail("extension", oid)
+        .detail(
             "certificate_sha256",
-            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&der)),
-        ),
-        Err(_) => error,
-    }
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
+        )
 }
 
 /// A path-check failure other than revocation, judged without side effects.

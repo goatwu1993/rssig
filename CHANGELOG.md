@@ -344,7 +344,14 @@ tracking"); a release renames that section to its version.
   The JSON changes only for a certificate that decodes and does not re-encode
   to itself, such as one that writes out `critical FALSE` on an extension;
   `details.certificate_sha256` of the path errors and of CRL-054's
-  `invalid_key_usage` is still the re-encoding (CRL-T109, PATH-T030).
+  `invalid_key_usage` follows below (CRL-T109, PATH-T030).
+- `details.certificate_sha256` of the path errors (PATH-006, PATH-013,
+  PATH-014, PATH-028, PATH-030) and of CRL-054's `invalid_key_usage` is now the SHA-256
+  of the bytes the certificate was decoded from, the `sha256` of its report
+  where one is given, not of the certificate encoded again. It changes only for a
+  certificate that decodes and does not re-encode to itself, such as one that
+  writes out `critical FALSE` on an extension; the error was left without it
+  for one that does not encode at all, and now always has it (PATH-T030).
 - A rejected path's `crl` detail whose CRL report does not serialize is now
   reported as `{"serialization_error": "<message>"}` instead of being left
   out (LIB-T025); a CRL source's detail of a type outside the `DetailValue` set

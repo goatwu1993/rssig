@@ -504,6 +504,32 @@
       ]
     },
     {
+      "file": "noncanonical-leaf-malformed-bc.exe",
+      "sha256": "e1404cca5f9d60a8f0c8c29460afe307d391077485a8c5ae25b16339378c6ad6",
+      "bytes": 2200,
+      "description": "PATH-T030: bad-path-leaf-malformed-bc.exe with `critical FALSE` written out on the subjectKeyIdentifier extension of each embedded certificate. The signer's basicConstraints does not decode (PATH-013) and it decodes and re-encodes to different bytes, so the error names it by the bytes the file holds (PATH-031), as `details.certificate` does.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "cases": [
+        "path-031-extension-defect-names-the-input-bytes"
+      ],
+      "tests": [
+        "certificate_paths::an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in"
+      ]
+    },
+    {
+      "file": "crl-root-malformed-key-usage-explicit-false.der",
+      "sha256": "d88257d74f9ab0bfc0d937ecf4bb0de933e4a1886b4d8d59b8bd81e5e54d6a5d",
+      "bytes": 389,
+      "description": "PATH-T030: crl-root-malformed-key-usage.der with `critical FALSE` written out on its subjectKeyIdentifier extension; it decodes and re-encodes to different bytes. As the configured root, the invalid_key_usage of CRL-054 names it by these bytes (PATH-031). Its self-signature no longer matches its tbsCertificate bytes, which a root's is not checked for (PATH-011).",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "cases": [
+        "path-031-root-key-usage-defect-names-the-input-bytes"
+      ],
+      "tests": [
+        "crl_applicability::a_root_whose_key_usage_does_not_decode_is_named_by_the_bytes_it_was_given_in"
+      ]
+    },
+    {
       "file": "root-explicit-false.der",
       "sha256": "d41e77fe176a42c922a7f84a31b81219eba5f6af18b76157a067b6dfb176f451",
       "bytes": 365,

@@ -160,12 +160,6 @@ that.
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes a rule kept in
   TIME-T002: PATH-T009 adds its entry first.
-- [ ] **PATH-T030** fix: Name a certificate in `details.certificate_sha256` by the bytes it was given in.
-  PATH-013 and CRL-054 hash the certificate re-encoded (`with_extension_defect`),
-  so a configured root or certificate whose DER is not canonical is named by a
-  hash no supplied file has; on a failure no chain report shows the match
-  (found in the review of PR #135). Since LIB-T018 `details.certificate` and
-  the chain report the bytes it was given in, so the two differ in one error.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo

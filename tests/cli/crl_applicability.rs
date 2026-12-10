@@ -505,6 +505,38 @@ fn crl_from_a_root_whose_key_usage_does_not_decode_is_invalid_key_usage() {
 }
 
 #[test]
+fn a_root_whose_key_usage_does_not_decode_is_named_by_the_bytes_it_was_given_in() {
+    // CRL-054, PATH-031 (PATH-T030): the root is written with `critical FALSE`,
+    // which it does not re-encode with, so its fingerprint is that of the file.
+    use sha2::Digest;
+    let file = "crl-root-malformed-key-usage-explicit-false.der";
+    let bytes = std::fs::read(format!(
+        "{}/tests/fixtures/{file}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("the fixture is committed");
+    let given: String = sha2::Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    // The premise: the decoded root does not encode to the file.
+    let root = fixture_certificate(file);
+    assert_ne!(x509_cert::der::Encode::to_der(&root).unwrap(), bytes);
+    let output = run_path_root(file);
+    expect_failure(
+        &output,
+        1,
+        "invalid_key_usage",
+        "Invalid key usage",
+        Some("revocation"),
+        Some("a CRL's issuer does not have the cRLSign key usage"),
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["extension"], "2.5.29.15");
+    assert_eq!(details["certificate_sha256"], given.as_str());
+}
+
+#[test]
 fn crl_from_a_root_without_key_usage_is_used() {
     let output = run_path_root("crl-root-no-key-usage.der");
     revocation_good(&output);
