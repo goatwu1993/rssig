@@ -56,6 +56,7 @@ use super::rssig_path::reader::{
     CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, nonnegative_integer,
     optional_boolean, read_all, small_unsigned, whole_octets,
 };
+#[cfg(test)]
 use ::der::Encode;
 use alloc::collections::BTreeSet;
 
@@ -80,12 +81,12 @@ pub(super) fn read(crl: &CertificateList, bytes: &[u8]) -> CrlReading {
     if crl.tbs_cert_list.next_update.is_some() {
         return verdict(bytes);
     }
-    if crl.to_der().ok().as_deref() != Some(bytes) {
+    if crate::universal_string::crl_der(crl).ok().as_deref() != Some(bytes) {
         return CrlReading::NotJudged(Unjudged::NotCanonical);
     }
     let mut synthetic = crl.clone();
     synthetic.tbs_cert_list.next_update = Some(synthetic.tbs_cert_list.this_update);
-    let encoded = synthetic.to_der();
+    let encoded = crate::universal_string::crl_der(&synthetic);
     drop(synthetic);
     let reading = stand_in_verdict(encoded);
     #[cfg(feature = "crl-differential")]
@@ -230,7 +231,7 @@ pub(super) fn without_next_update_of_length(
         .filter(|value| *value >= 1 << 24)
         .unwrap_or_else(|| panic!("{len} is too small"));
     crl = with(value);
-    let bytes = crl.to_der().unwrap();
+    let bytes = crate::universal_string::crl_der(&crl).unwrap();
     assert_eq!(bytes.len(), len);
     (crl, bytes)
 }

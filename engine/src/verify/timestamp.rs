@@ -221,14 +221,16 @@ pub(crate) fn verify_timestamp(
 /// and each subjectAltName searched as GeneralNames, with the decoder PATH-013
 /// applies to a path certificate's subjectAltName
 /// (`trust::subject_alt_name_decodes`), so trusted and integrity-only
-/// verification agree on which names are malformed. A malformed field or
-/// subjectAltName fails closed without a mismatch reason (TSA-008).
+/// verification agree on which names are malformed; the field alone also
+/// reads a UniversalString in a directoryName (PATH-034), which that decoder
+/// does not. A malformed field or subjectAltName fails closed without a
+/// mismatch reason (TSA-008).
 pub(crate) fn check_tsa_name(
     field: &[u8],
     cert: &crate::report::DecodedCertificate,
     budget: &Budget,
 ) -> Result<()> {
-    use ::der::{Encode, oid::AssociatedOid};
+    use ::der::oid::AssociatedOid;
     let mut body = der::one(field, 0xa0)?.body;
     let name = der::take(&mut body)?;
     ensure!(
@@ -248,10 +250,7 @@ pub(crate) fn check_tsa_name(
     if let Some(wanted) = &wanted
         && compare(
             wanted,
-            &cert
-                .tbs_certificate
-                .subject
-                .to_der()
+            &crate::universal_string::name_der(&cert.tbs_certificate.subject)
                 .map_err(crate::compat_error)?,
         )?
     {
@@ -319,19 +318,15 @@ pub(crate) fn fuzz_tsa_name(
     subject: &[u8],
     alt_names: &[&[u8]],
 ) -> Option<core::result::Result<(), VerificationError>> {
-    use ::der::{
-        Decode,
-        asn1::{BitString, GeneralizedTime, OctetString},
-    };
+    use ::der::asn1::{BitString, GeneralizedTime, OctetString};
     use x509_cert::{
         certificate::{Certificate, TbsCertificate, Version},
         ext::Extension,
-        name::Name,
         serial_number::SerialNumber,
         spki::{AlgorithmIdentifierOwned, SubjectPublicKeyInfoOwned},
         time::{Time, Validity},
     };
-    let subject = Name::from_der(subject).ok()?;
+    let subject = crate::universal_string::name_from_der(subject).ok()?;
     let time = |seconds| {
         GeneralizedTime::from_unix_duration(core::time::Duration::from_secs(seconds))
             .map(Time::GeneralTime)
@@ -381,12 +376,11 @@ pub(crate) fn fuzz_tsa_name(
         signature: BitString::from_bytes(&[]).expect("no octets"),
     };
     let cert = {
-        use ::der::Encode;
         // An encoding that fails is not the report's concern: the matcher's
         // own budget charge reads the encoding too.
         crate::report::DecodedCertificate::from_decoded(
             cert.clone(),
-            &cert.to_der().unwrap_or_default(),
+            &crate::universal_string::certificate_der(&cert).unwrap_or_default(),
         )
     };
     Some(
@@ -396,12 +390,11 @@ pub(crate) fn fuzz_tsa_name(
     )
 }
 
-/// Decodes a GeneralName as x509-cert does, the decoder PATH-013 applies
-/// to a subjectAltName, and returns the Name a directoryName holds, or
+/// Decodes a GeneralName as x509-cert does (the decoder PATH-013 applies to a
+/// subjectAltName, but for a UniversalString in a directoryName, PATH-034), and returns the Name a directoryName holds, or
 /// `None` for any other alternative.
 fn general_name(node: Node<'_>) -> Result<Option<&[u8]>> {
-    use ::der::Decode;
-    x509_cert::ext::pkix::name::GeneralName::from_der(node.full)
+    crate::universal_string::decode_general_name(node.full)
         .map_err(|_| anyhow::anyhow!("GeneralName {:#x} does not decode", node.tag))?;
     Ok(directory_name(node))
 }

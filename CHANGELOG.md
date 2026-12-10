@@ -16,6 +16,13 @@ tracking"); a release renames that section to its version.
 
 ### Added
 
+- A certificate or CRL whose issuer or subject writes a name value as a
+  UniversalString (UCS-4) is read, as OpenSSL reads it, where it did not decode
+  before: a report names the attribute `universal_string` and writes its text,
+  a CRL's issuer and a timestamp's `tsa` name match as text, and a malformed
+  value (a length that is no multiple of four, a surrogate or a value above
+  U+10FFFF) still refuses the certificate or CRL (PATH-T006, PATH-034).
+
 - `rssig_engine::domain::SCHEMA_VERSION`, the one place the `schema_version`
   of a report is written (LIB-T017).
 - `trust.revocation.decided_without_next_update` (library:
@@ -45,6 +52,17 @@ tracking"); a release renames that section to its version.
   CRL is `crl_fetch_aborted` without a request). The rule reads counts and the wait the lookup was given, not the
   state of an abandoned lookup's thread, so results do not depend on thread
   timing (CRL-039, CRL-T015).
+- A name value of a certificate's issuer or subject or of a CRL's issuer that
+  is written as a primitive PRIVATE-class tag number 28 (0xDC), which rssig
+  read as an unfamiliar string before, is now refused, as OpenSSL refuses a
+  name value of a class other than universal. A name that holds a value under
+  that tag is compared as a whole by its bytes, where its other attributes
+  compared as text before, which can move a timestamp token's `tsa` name match.
+  A UniversalString in an RDN of several attributes is still refused, as before
+  (PATH-034, PATH-T050).
+- Library: `parse::CertificateChoice::x509()` holds a UniversalString name
+  value under the private tag 0xDC (the file's octets, UCS-4); the choice's
+  bytes are `as_der()` (PATH-034, `docs/library.md`).
 - The `certificate_report_error` detail of `certificate_not_yet_valid`
   (lifetime signing) is removed, and the fractional-expiry `certificate_expired`
   always carries `details.certificate`: no certificate can fail to be reported

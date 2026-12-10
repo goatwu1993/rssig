@@ -24,6 +24,7 @@ mod signer_views;
 mod timestamp_structure;
 mod trust_loading;
 pub(crate) mod tsa_name_seeds;
+mod universal_names;
 mod validation_time;
 mod vocabularies;
 mod wsh_fixtures;
@@ -171,7 +172,7 @@ fn signer_info(
     let encoded = tlv(0x31, &attrs.concat());
     let signature: Signature = id.key.sign(&encoded);
     let sid = seq(&[
-        id.cert.tbs_certificate.issuer.to_der().unwrap(),
+        crate::universal_string::name_der(&id.cert.tbs_certificate.issuer).unwrap(),
         id.cert.tbs_certificate.serial_number.to_der().unwrap(),
     ]);
     let mut parts = vec![
@@ -721,6 +722,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         "noncanonical_certificates::write",
         noncanonical_certificates::write,
     ),
+    ("universal_names::write", universal_names::write),
     (
         "path_limit_certificates::write",
         path_limit_certificates::write,

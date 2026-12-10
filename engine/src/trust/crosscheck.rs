@@ -133,7 +133,7 @@ impl<'a> PathCertificate<'a> {
         Self {
             der,
             issuer: webpki.issuer().to_vec(),
-            issuer_name: ::der::Encode::to_der(&certificate.tbs_certificate.issuer)
+            issuer_name: crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
                 .expect("a path certificate's issuer re-encodes"),
             serial: certificate
                 .tbs_certificate

@@ -621,7 +621,6 @@ mod tests {
     use super::*;
     use crate::trust::ExtensionDefect;
     use crate::verify::budget::Budget;
-    use ::der::Encode;
 
     fn certificate(der: &[u8]) -> crate::report::DecodedCertificate {
         crate::report::DecodedCertificate::decode(der).unwrap()
@@ -636,7 +635,9 @@ mod tests {
             .certificate_choices()
             .iter()
             .filter_map(|choice| choice.x509())
-            .map(|cert| CertificateDer::from(cert.to_der().unwrap()))
+            .map(|cert| {
+                CertificateDer::from(crate::universal_string::certificate_der(cert).unwrap())
+            })
             .collect();
         // The signer comes first; the fixture also embeds the root.
         let signer = certificate(certificates[0].as_ref());

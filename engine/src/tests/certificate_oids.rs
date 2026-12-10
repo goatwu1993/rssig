@@ -294,8 +294,13 @@ fn every_fixture_certificate_and_crl_that_decodes_is_read_except_the_padded_ones
         } else {
             CertificateList::from_der(&der).is_ok() && crate::oid::crl_from_der(&der).is_err()
         };
-        // Only the fixtures of PATH-033.
-        assert_eq!(refused, name.contains("oid-padded"), "{name}");
+        // Only the fixtures of PATH-033, and the CRL of PATH-034 whose name
+        // value is written under the tag a UniversalString is read under.
+        assert_eq!(
+            refused,
+            name.contains("oid-padded") || name.contains("private-28"),
+            "{name}"
+        );
         checked += 1;
     }
     assert!(checked > 100, "{checked} fixtures");
@@ -363,13 +368,21 @@ fn a_certificate_or_crl_is_decoded_only_through_the_oid_check() {
         concat!("CertificateList", " as "),
         concat!("decode::<", "Certificate"),
         concat!("decode::<x509_cert::", "Certificate"),
+        // The decoders of `universal_string`, which `oid` calls and checks the
+        // OIDs after; called elsewhere they would skip that check.
+        // Any use, a call or a function value (`and_then(...)`) or an import.
+        concat!("universal_string::decode_", "certificate"),
+        concat!("universal_string::decode_", "crl"),
     ];
     let mut scanned = 0;
     for (path, text) in generated_fixtures::rust_sources() {
         let test_file = path.starts_with("tests/")
             || path.starts_with("src/tests")
             || path.ends_with("/tests.rs")
-            || path == "src/oid.rs";
+            || path == "src/oid.rs"
+            // The boundary that reads a UniversalString name, which x509-cert
+            // cannot, and then decodes (PATH-034); `oid` reads through it.
+            || path == "src/universal_string.rs";
         if test_file {
             continue;
         }
@@ -398,4 +411,69 @@ fn a_certificate_or_crl_is_decoded_only_through_the_oid_check() {
     assert!(lib.contains("fn after"));
     let split = production_part("fn before() {}\n#[cfg(test)]\nmod unit {\nfn x() {}\n}\n");
     assert_eq!(split, "fn before() {}\n#[cfg(test)]\n");
+}
+
+/// A name is decoded and written back only through `universal_string`
+/// (PATH-034): x509-cert holds a UniversalString under a placeholder tag, so a
+/// name written back by x509-cert alone would carry the placeholder where the
+/// file has the UniversalString, and one decoded by it alone would not decode.
+#[test]
+fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
+    // Whitespace is left out of the text searched, so a chain that rustfmt
+    // has broken over lines is found too.
+    let forbidden = [
+        concat!("Name", "::from_der("),
+        concat!("name::Name", "::from_der("),
+        ".issuer.to_der(",
+        ".subject.to_der(",
+        // A whole certificate or CRL written back by x509-cert alone.
+        "crl.to_der(",
+        "certificate.to_der(",
+        "cert.to_der(",
+        "synthetic.to_der(",
+    ];
+    let mut scanned = 0;
+    for (path, text) in generated_fixtures::rust_sources() {
+        let test_file = path.starts_with("tests/")
+            || path.starts_with("src/tests")
+            || path.ends_with("/tests.rs")
+            || path.ends_with("/tests/mod.rs")
+            || path == "src/universal_string.rs";
+        if test_file {
+            continue;
+        }
+        let production: String = production_part(&text)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        scanned += production.len();
+        for call in forbidden {
+            let call: String = call.chars().filter(|c| !c.is_whitespace()).collect();
+            let named = production.match_indices(&call).any(|(at, _)| {
+                !production[..at]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            });
+            assert!(
+                !named,
+                "{path} uses `{call}`: use crate::universal_string::name_from_der or name_der"
+            );
+        }
+        // `Encode::to_der(&x.issuer)`, the same call written the other way.
+        for (at, _) in production.match_indices("to_der(&") {
+            let argument = production[at + "to_der(&".len()..]
+                .split(')')
+                .next()
+                .unwrap_or_default();
+            assert!(
+                !(argument.ends_with(".issuer") || argument.ends_with(".subject")),
+                "{path} encodes `{argument}`: use crate::universal_string::name_der"
+            );
+        }
+    }
+    assert!(
+        scanned > 400_000,
+        "only {scanned} bytes of production code scanned"
+    );
 }

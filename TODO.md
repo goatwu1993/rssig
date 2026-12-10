@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T118` | CRL-T117 feat: Add an option that refuses a CRL without nextUpdate |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T050` | PATH-T049 test: Pin that repeated copies of an embedded certificate do not spend the path-build call limit |
+| `PATH` | `PATH-T052` | PATH-T051 fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T010` | ALG-T009 fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold |
@@ -146,10 +146,6 @@ that.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [ ] **PATH-T006** fix: Decode certificate names that carry a UniversalString.
-  `der` 0.7 has no tag for UniversalString (0x1C), so a certificate or CRL
-  whose name carries one does not decode (RFC 5280 section 7.1: optional).
-  Check how it is reported and whether to read it.
 - [ ] **PATH-T007** fix: Report the keyCertSign rejection per candidate path. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
   `path_error` asks whether any candidate's rejection is `LacksCertSign`
   (once a shared flag), so a later unknown-issuer failure is reported as
@@ -239,6 +235,10 @@ that.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T048** fix: Decide whether the builder matches a name whose SET OF is not in DER order to the same name sorted.
   x509-cert decodes a multi-valued RDN written out of DER order and encodes it sorted (`a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted`). Since PATH-032 the builder compares names octet for octet on the bytes the file holds, so an intermediate whose subject is written out of order, signed by the root over those bytes, is not found under a signer whose issuer is written in DER order; OpenSSL accepts it (`X509_NAME_cmp` compares the canonical encoding, which sorts the SET OF: `x_name.c`, `tasn_enc.c` `asn1_set_seq_out`). No verdict moves against main (it rejected the file for its signature). Accepting it accepts more: ask first. It is the part of PATH-T040 (RFC 5280 name comparison) that PATH-032 makes reachable, so the owner's answer to PATH-T040 decides it too; the places that compare re-encoded names (`policy_cert`, CRL-008's issuer names) agree with the builder except for such a name. Found in PATH-032's review.
+- [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
+  PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
+- [ ] **PATH-T051** fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision).
+  PATH-034 compares an RDN that holds a UniversalString with the other name's RDN as OpenSSL's `asn1_string_canon` does, as the owner's answer said: both sides' text folded for ASCII case and ASCII white space only. CRL-041 folds Unicode case and Unicode white space for every other pair (RFC 5280 section 7.1, departing from OpenSSL), so a UTF8String "ZOË CA" matches "Zoë CA" but a UniversalString "ZOË CA" matches only the UTF8String "ZOË CA" (and the comparison of names is not transitive across such RDNs). Folding as CRL-041 does accepts more than OpenSSL: ask first. Pinned by `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`. Found in PATH-T006's review.
 
 ### TIME
 
@@ -1163,7 +1163,7 @@ that.
 - [ ] **APPX-T009** fix: Decode a name attribute as text only when it holds its string type's characters.
   `attribute_text` (`engine/src/report.rs`) accepts any UTF-8 for IA5String, PrintableString, NumericString and VisibleString, and UTF-16 surrogates in a BMPString, so a Publisher `CN=é` matches an IA5String holding `c3 a9`. A fixture with an out-of-alphabet value. From LIB-T015 review.
 - [ ] **APPX-T008** fix: Never match a manifest Publisher value to a signer attribute that is not a string.
-  An undecoded signer value is compared as `<der Debug tag>:<hex>`, so a Publisher spelled that way matches it.
+  An undecoded signer value is compared as `<der Debug tag>:<hex>`, so a Publisher spelled that way matches it (a UniversalString too, PATH-034: `Tag(0x1c: UniversalString):<hex>`).
   Detail: [docs/tasks/appx-t008.md](docs/tasks/appx-t008.md). From APPX-T006 review.
 
 ## P3 — Additional capabilities requiring separate design

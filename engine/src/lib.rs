@@ -80,6 +80,7 @@ mod report;
 pub mod retrieval;
 #[cfg(feature = "verify-core")]
 mod trust;
+mod universal_string;
 #[cfg(feature = "verify-core")]
 pub mod verify;
 #[cfg(feature = "verify-core")]

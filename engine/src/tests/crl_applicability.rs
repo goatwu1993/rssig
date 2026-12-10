@@ -214,6 +214,58 @@ fn bmp(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_be_bytes).collect()
 }
 
+/// UCS-4 big-endian, the encoding of a UniversalString.
+fn universal(text: &str) -> Vec<u8> {
+    text.chars()
+        .flat_map(|c| u32::from(c).to_be_bytes())
+        .collect()
+}
+
+/// A fresh CRL signed by the test root whose issuer is a commonName whose
+/// value has identifier octet `tag` and exactly the content octets `value`,
+/// for a UniversalString (0x1c) that x509-cert cannot hold: the issuer's
+/// bytes replace a placeholder's in the tbsCertList, which is then signed.
+fn crl_with_name_value(tag: u8, value: &[u8]) -> Vec<u8> {
+    crl_with_name_value_until(tag, value, Some(NOW + 1000))
+}
+
+/// [`crl_with_name_value`] with the CRL's nextUpdate as given.
+fn crl_with_name_value_until(tag: u8, value: &[u8], next_update: Option<u64>) -> Vec<u8> {
+    use ::der::{Decode, Encode};
+    let key = &identity().root_key;
+    let placeholder = CertificateList::from_der(&crl_full_named(
+        common_name(0x0c, "rssig test root"),
+        key,
+        NOW - 100,
+        next_update,
+        None,
+        vec![],
+        None,
+    ))
+    .unwrap();
+    let tbs = placeholder.tbs_cert_list.to_der().unwrap();
+    let old = placeholder.tbs_cert_list.issuer.to_der().unwrap();
+    let new = seq(&[tlv(0x31, &seq(&[tlv(6, &[0x55, 4, 3]), tlv(tag, value)]))]);
+    // The tbsCertList's header is a tag and a short or long length.
+    let header = if tbs[1] < 0x80 {
+        2
+    } else {
+        2 + usize::from(tbs[1] & 0x7f)
+    };
+    let body = &tbs[header..];
+    let at = body.windows(old.len()).position(|w| w == old).unwrap();
+    let tbs = tlv(0x30, &[&body[..at], &new, &body[at + old.len()..]].concat());
+    let sig: Signature = key.sign(&tbs);
+    seq(&[
+        tbs,
+        placeholder.signature_algorithm.to_der().unwrap(),
+        BitString::from_bytes(sig.to_der().as_bytes())
+            .unwrap()
+            .to_der()
+            .unwrap(),
+    ])
+}
+
 pub(super) fn crl_full_named(
     issuer: Name,
     key: &SigningKey,
@@ -371,6 +423,42 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 vec![],
                 None,
             ),
+        ),
+        // PATH-T006: the root's name with the commonName as a UniversalString
+        // (UCS-4), which RFC 5280 section 7.1 makes optional.
+        (
+            "crl-root-issuer-universal.crl",
+            crl_with_name_value(0x1c, &universal("rssig test root")),
+        ),
+        // PATH-034: without a nextUpdate, whose reading re-encodes the CRL to
+        // compare it with its bytes (CRL-056), so it needs the UniversalString
+        // written back as it was read.
+        (
+            "crl-root-issuer-universal-no-next-update.crl",
+            crl_with_name_value_until(0x1c, &universal("rssig test root"), None),
+        ),
+        // PATH-034: one letter changed: not the root's name, so no CRL applies.
+        (
+            "crl-root-issuer-universal-other-text.crl",
+            crl_with_name_value(0x1c, &universal("rssig test roof")),
+        ),
+        // PATH-034: a value of 59 octets, no whole number of characters, and
+        // one holding a surrogate, which is no Unicode scalar value: each
+        // refuses the whole CRL, as OpenSSL refuses the name.
+        (
+            "crl-root-issuer-universal-length.crl",
+            crl_with_name_value(0x1c, &universal("rssig test root")[1..]),
+        ),
+        (
+            "crl-root-issuer-universal-scalar.crl",
+            crl_with_name_value(0x1c, &[0, 0, 0xd8, 0]),
+        ),
+        // PATH-034: the tag the reader holds a UniversalString under
+        // (PRIVATE 28) is refused where it is written, so it names no
+        // UniversalString.
+        (
+            "crl-root-issuer-private-28.crl",
+            crl_with_name_value(0xdc, &universal("rssig test root")),
         ),
         // CRL-041: the root's name with the commonName as a BMPString and as a
         // TeletexString (Latin-1), the other DirectoryString types: the same

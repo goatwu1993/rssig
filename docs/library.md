@@ -386,7 +386,13 @@ defines alternatives to ordinary X.509 certificates in a CMS CertificateSet.
 Microsoft timestamp tokens can contain a context-specific `[1]` entry.
 
 Ordinary X.509 entries are decoded as certificates and remain untrusted signer
-or chain candidates. Other defined choices (`[0]` through `[3]`) retain their
+or chain candidates. `CertificateChoice::x509()` returns an
+`x509_cert::Certificate`, which has no UniversalString tag: where an issuer or
+subject writes an attribute value as a UniversalString (PATH-034), the
+certificate holds that value under the private tag `Tag::Private` number 28
+(0xDC), with the file's length and content octets (UCS-4). The bytes of the
+choice are always `as_der()`; re-encoding `x509()` with x509-cert writes 0xDC
+where the file has 0x1C. Other defined choices (`[0]` through `[3]`) retain their
 complete DER. Their outer envelope and constructed-value framing are checked,
 with a limit of 32 nesting levels and 16,384 elements per opaque choice.
 Their internal semantics and signatures are not verified. Unknown choice tags,
