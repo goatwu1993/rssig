@@ -835,11 +835,12 @@ as a string, such as a tuple or struct, a `Serialize` impl that returns an error
 a `Path` that is not UTF-8). It now takes `impl Into<serde_json::Value>`, so
 the failure cannot reach it (LIB-T023): pass a `Value`, a string (`&str`,
 `String`), a bool, an integer of 64 bits or fewer or a float taken by value
-(not `u128`, `i128` or a reference such as `&u64`), an `Option` or `Vec` of
-these, or one of the domain types `ErrorCode`, `Stage`,
+(not `u128`, `i128` or a reference such as `&u64`; LIB-T028 later refused a
+float, which can convert to `null`), an `Option` or `Vec` of
+these (LIB-T028 later refused an `Option`), or one of the domain types `ErrorCode`, `Stage`,
 `CertificateReport`, `DigestReport`, `DistinguishedName`,
 `CrlRetrievalReport` and `VerificationError`, owned or borrowed. A `&String`
-becomes `.as_str()` and an `&Option<String>` `.as_deref()`; any other
+becomes `.as_str()` and an `&Option<String>` `.as_deref()` (an `Option` is then recorded with `detail_if_some`, LIB-T028); any other
 `Serialize` value is converted by the caller with `serde_json::to_value`,
 whose error the caller handles. The domain types convert to the JSON
 `serde_json::to_value` gave them, so no detail's JSON changes. They derive
@@ -853,6 +854,35 @@ can see it, where recording a failure marker for any `impl Serialize` would
 keep a run-time failure path for every caller. The domain types keep the
 marker only as a fallback for a failure their derived serialization cannot
 produce today.
+
+#### `VerificationError::detail` refuses an `Option`
+
+`detail` took any `impl Into<serde_json::Value>` (LIB-T023), which accepts an
+`Option` and writes `null` for `None`, where a result writes no `null`
+([compatibility](compatibility.md#serialized-as-null-today)). It now takes
+`rssig_engine::detail::DetailValue`, a sealed trait implemented for the types
+`impl Into<Value>` accepted except `Option`, `()`, a float and a `Vec` or slice of any of
+them: a
+`Value`, a string (`&str`, `String`, `Cow<str>`), a bool, an integer of 64
+bits or fewer, a `serde_json::Map` or `Number`, a `Vec` or slice of these, and
+the domain types, owned or borrowed. Passing an `Option` is a compile error
+(`E0277`). Floats are refused because `serde_json` converts NaN and infinity
+to `null`; record one as a string or integer, or convert it yourself with
+`serde_json::Number::from_f64`, which returns `None` for them. An array
+(`[T; N]`) is no longer accepted; pass a `Vec` or slice.
+Record a value that may be absent with
+the new `detail_if_some(key, Option<impl DetailValue>)`, which leaves the
+member out for `None`; use `.detail("k", v)` inside `if let Some(v)`
+otherwise. A `Value`, `Map` or `Vec<Value>` is the caller's own JSON and is not
+inspected, so `Value::Null` inside one still writes `null`, and a
+`VerificationError` or `CrlRetrievalReport` keeps the `null` that a
+`CrlSourceError::detail` recorded (LIB-T030); the spec runner's
+null check (TEST-T039) is what sees that one. No caller in the repository
+passed an `Option`, a float or an array, and no JSON output changes.
+
+Why a sealed trait (decided without asking, pre-1.0 item 2): it makes
+`null` impossible by type for every caller, reached by a case or not, where a
+source scan would only find the spelling it looks for.
 
 #### `CrlSourceError::detail` and the `crl` detail record a serialization failure
 

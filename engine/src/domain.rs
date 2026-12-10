@@ -276,14 +276,18 @@ impl VerificationError {
     }
     /// Record `value` under `key` in `details`, replacing any value there.
     ///
-    /// The value is a [`Value`] or converts to one infallibly: a string
-    /// (`&str`, `String`), a bool, an integer of 64 bits or fewer or a float
-    /// taken by value, an `Option` or `Vec` of these, or one of rssig's domain
+    /// The value is a [`Value`] or converts to one infallibly and, at its top
+    /// level and apart from a `Value` the caller built, never to `null` ([`DetailValue`](crate::detail::DetailValue)): a string
+    /// (`&str`, `String`, `Cow<str>`), a bool, an integer of 64 bits or fewer
+    /// taken by value (not a float: NaN and infinity convert to `null`), a
+    /// `Vec` or slice of these, a [`serde_json::Map`], a [`serde_json::Number`], or one of rssig's domain
     /// types [`ErrorCode`], [`Stage`], [`CertificateReport`],
     /// [`DigestReport`], [`DistinguishedName`], [`CrlRetrievalReport`] and
     /// [`VerificationError`], owned or borrowed. A caller with any other
     /// `Serialize` type converts it first, where a failure is its to handle
-    /// (LIB-T023):
+    /// (LIB-T023); a value that may be absent goes through
+    /// [`detail_if_some`](Self::detail_if_some), which leaves the member out
+    /// (LIB-T028), and an `Option` is refused here:
     ///
     /// ```compile_fail,E0277
     /// use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
@@ -291,9 +295,24 @@ impl VerificationError {
     /// struct Other;
     /// VerificationError::new(ErrorCode::InternalError, Stage::Input, "x").detail("other", Other);
     /// ```
-    pub fn detail(mut self, key: &str, value: impl Into<Value>) -> Self {
+    ///
+    /// ```compile_fail,E0277
+    /// use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
+    /// VerificationError::new(ErrorCode::InternalError, Stage::Input, "x")
+    ///     .detail("absent", None::<&str>);
+    /// ```
+    pub fn detail(mut self, key: &str, value: impl crate::detail::DetailValue) -> Self {
         self.details.insert(key.into(), value.into());
         self
+    }
+    /// Record `value` under `key` when it is present and leave `details`
+    /// unchanged when it is `None`, so an absent value is never written as
+    /// JSON `null` (LIB-T028).
+    pub fn detail_if_some(self, key: &str, value: Option<impl crate::detail::DetailValue>) -> Self {
+        match value {
+            Some(value) => self.detail(key, value),
+            None => self,
+        }
     }
     /// Reword the error: `message` and `problem.detail` both become
     /// `message`, and so does a last cause with the old message's text. A

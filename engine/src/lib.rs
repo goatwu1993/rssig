@@ -46,6 +46,8 @@ mod cms;
 mod crypto;
 mod der;
 #[cfg(feature = "verify-core")]
+pub mod detail;
+#[cfg(feature = "verify-core")]
 pub mod domain;
 #[cfg(feature = "verify-core")]
 pub mod format;

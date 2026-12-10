@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
-| `LIB` | `LIB-T030` | LIB-T029 refactor: Build a certificate report without a failure |
+| `LIB` | `LIB-T031` | LIB-T030 fix: Keep `CrlSourceError::detail` from writing `null` |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T023` | BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check` |
 
@@ -551,8 +551,8 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T028** fix: Keep `VerificationError::detail` from writing `null`.
-  `detail` takes `impl Into<serde_json::Value>` (LIB-T023), which accepts an `Option` and writes `null` for `None`; the spec runner's guard (TEST-T039) sees only details a case reaches. Refuse `Option` by type, or add a source scan that fails on one, so a detail no case reaches cannot write `null` (found in the audit of task reports, 2026-12-09; LIB-T013 and TEST-T039 noted the gap).
+- [ ] **LIB-T030** fix: Keep `CrlSourceError::detail` from writing `null`.
+  `detail(key, impl Serialize)` stores `None` as `null` (`to_value(&None)` succeeds), `into_error` copies it into the failing CRL's `details`, and `VerificationError`/`CrlRetrievalReport` carry it on into any detail; no case reaches it. Refuse `Option` by type as LIB-T028 did for `VerificationError::detail`, with an omit-when-absent helper (found in the review of PR #226).
 
 ## P1 — Tests, portable specification, and engineering checks
 
