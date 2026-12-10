@@ -929,6 +929,33 @@ fn generate(out: &mut Files) {
         "crl-issuer-extension-oid-padded-other-issuer.crl",
         padded_revoked(NOW - 100, "CN=unrelated test root"),
     );
+    // CRL-T118 (CRL-062): the padded revoking CRL of the root, which revokes the
+    // issuer's certificate and is as new as the root's good CRL
+    // (`path-root.crl`): refused when a source returns it, so that it leaves the
+    // issuer certificate's status unknown beside that good CRL, however the
+    // source returns it (CRL-061). `crl-chain-shared-crl-dp.exe` lists one point
+    // for the signer and for this certificate.
+    put(
+        out,
+        "crl-path-root-revoked-issuer-extension-oid-padded.crl",
+        crl_applicability::crl_full(
+            &root.tbs_certificate.subject.to_string(),
+            &root_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            vec![octets_extension(
+                &[0x55, 0x1d, 0x80, 0x0f],
+                false,
+                tlv(5, &[]),
+            )],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: ca.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 50),
+                crl_entry_extensions: None,
+            }]),
+        ),
+    );
     // CRL-T111 (CRL-061): 65 CRLs of the issuer in one PEM body, so that loading
     // it takes the retained CRLs past their cap of 64 and none of them is kept.
     // The first revokes the signer; the others revoke other serials, so that

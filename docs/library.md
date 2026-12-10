@@ -1487,6 +1487,15 @@ response, so a response rebuilt with `CrlResponse::new()` from its bodies and
 failures, or merged into another, leaves that behind, and a revoking CRL that
 was such a body is then no evidence (CRL-T120).
 
+A source that holds a body back and reports it as a failure for a limit of its
+own (a replay past its allowance, a body over the request's room, a response
+past 64 bodies) calls `response.note_unread_body(request, &body)` on the response
+it returns: the engine reads the body's CRL envelope for `request.issuer`, keeps
+what it claims, and charges the read to the work budget, so a body that may be
+the issuer's revoking CRL is not no evidence because the source would not return
+it (CRL-062, CRL-T118). `HttpCrlSource` does this for a kept body it answers a
+later request with a failure.
+
 **The source now owns the transport policy.** Before, the engine refused
 non-HTTP and private URLs before calling `fetch`. Now a source is passed every
 listed URI that passes input hygiene (no control characters, whitespace or
