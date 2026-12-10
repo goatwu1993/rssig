@@ -289,6 +289,34 @@ tracking"); a release renames that section to its version.
 
 ### Fixed
 
+- Every OID of a certificate or CRL is written from its octets, and a padded
+  one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
+  decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as
+  commonName, `55 1d 80 0f` as keyUsage) as another OID and cut a valid arc of
+  2^32 or more to 32 bits, in a name attribute's type, an extension id (a CRL's
+  and a CRL entry's too) or an AlgorithmIdentifier, so a report named an OID
+  that was not in the file and an extension could pass for another. A
+  certificate or CRL with a padded OID is now refused: an embedded certificate
+  is `malformed_cms` at `cms` where the file verified (`parse` too), a
+  configured root or CRL is exit 2 (`invalid root encoding` or `invalid CRL
+  encoding ...: malformed OID`). A valid arc of 2^32 or more is accepted, as
+  before, and read exactly: every `oid` a certificate or CRL report prints,
+  every attribute's short name and every comparison of an extension id is made
+  from the octets (the report named `55 04 90 80 80 80 03` commonName and listed
+  its value among `common_names`). A purpose of an extKeyUsage written with a
+  padded arc is no longer reported as another OID: the report lists the
+  extension in `undecoded_extensions` as `malformed_extension`. A valid OID
+  const-oid refuses (fewer than three or more than 39 octets, a first
+  sub-identifier of 120 or more, an arc of five octets whose last is 0x10 or
+  more or of six or more) still fails the certificate or CRL, as before; the
+  owner has decided to read them (ALG-T009). Two changes follow for inputs that
+  carry such an OID: an AppX package whose signing certificate has a name
+  attribute of type `55 04 90 80 80 80 03` (2.5.4.4294967299, which const-oid
+  printed as commonName) no longer matches a Publisher `CN=...`
+  (`appx_publisher_mismatch`), and a CRL a source returns whose only fault is a
+  padded OID is now refused and skipped (`invalid_crl` in `crl_retrieval`)
+  where it loaded and revoked, so another current CRL of its issuer can decide
+  (CRL-T111).
 - A TSTInfo policy is read as the DER OID it is (TSA-005, TSA-T011), with
   `exact_oid` instead of const-oid. `06 03 2a 80 01`, a padded arc const-oid
   read as 1.2.1, is now `invalid_timestamp` at `timestamp` where it verified.

@@ -260,7 +260,7 @@ Beyond that, compared with docs/cms.md:
   - Algorithm parameters are not checked (CMS-002).
   - BER input and SignedData versions are not limited (CMS-010).
   - Possibly CMS-011 as well. const-oid 0.10 is reported to accept a padded
-    arc in an unknown attribute's OID; not checked here (compare PATH-T015).
+    arc in an unknown attribute's OID; not checked here (compare PATH-033, which reads a certificate's OIDs as written).
 - **Missing entirely:** unsigned attributes are never read, so there are no
   countersignatures, RFC 3161 tokens or nested signatures (CMS-013, and the
   TSA- index). There are no format bindings (page hashes, SIP digests).

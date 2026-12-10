@@ -534,6 +534,19 @@ fn parse_reports_a_malformed_cab_with_no_per_cabinet_reserve_as_invalid() {
     assert_eq!(error["message"], "empty CAB containers are unsupported");
 }
 
+/// PATH-033 (ALG-T008): `parse` reads a certificate as verification does, so a
+/// certificate with an attribute type `55 04 80 03` (commonName with a padded
+/// arc, which const-oid read as 2.5.4.3 and the report named commonName) fails
+/// the file as `malformed_cms`.
+#[test]
+fn parse_rejects_a_certificate_with_a_non_minimal_name_attribute_oid() {
+    let (exit, json) = invoke(&["bad-path-leaf-name-oid-padded.exe"], &[]);
+    assert_eq!(exit, 1);
+    let error = &json["results"][0]["error"];
+    assert_eq!(error["code"], "malformed_cms");
+    assert_eq!(error["stage"], "cms");
+}
+
 /// TSA-005 (TSA-T011): `parse` reads a TSTInfo policy as the DER OID it is, as
 /// verification does: `2a 03` is 1.2.3, though const-oid refused it.
 #[test]

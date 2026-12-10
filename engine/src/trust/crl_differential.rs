@@ -213,7 +213,7 @@ fn hex(der: &[u8]) -> String {
 /// the first comparison made).
 pub(crate) fn compare_raw(der: &[u8]) {
     super::rssig_crl::verdict(der);
-    if let Ok(crl) = <x509_cert::crl::CertificateList as ::der::Decode>::from_der(der)
+    if let Ok(crl) = crate::oid::crl_from_der(der)
         && crl.tbs_cert_list.next_update.is_none()
     {
         super::rssig_crl::read(&crl, der);

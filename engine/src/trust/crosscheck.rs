@@ -123,7 +123,7 @@ impl<'a> PathCertificate<'a> {
     fn read(der: &'a CertificateDer<'a>) -> Self {
         use ::der::{Decode, Reader};
         let webpki = webpki::EndEntityCert::try_from(der).expect("a path certificate");
-        let certificate = x509_cert::Certificate::from_der(der).expect("a path certificate");
+        let certificate = crate::oid::certificate_from_der(der).expect("a path certificate");
         let tbs = ::der::SliceReader::new(der)
             .and_then(|mut reader| {
                 ::der::Header::decode(&mut reader)?;

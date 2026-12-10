@@ -227,7 +227,7 @@ fn certificate_choice(node: Node<'_>) -> Result<CertificateChoice<'_>> {
         return Ok(CertificateChoice {
             node,
             x509: Some(
-                Certificate::from_der(node.full)
+                crate::oid::certificate_from_der(node.full)
                     .map_err(DecodeError)
                     .context("invalid embedded certificate")?,
             ),

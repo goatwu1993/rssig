@@ -5,9 +5,7 @@
 use super::{TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind, TrustStore};
 use alloc::{format, vec, vec::Vec};
 use anyhow::ensure;
-use der::Decode;
 use rustls_pki_types::CertificateDer;
-use x509_cert::{Certificate, crl::CertificateList};
 
 impl TrustStore {
     /// Atomically load DER or a nonempty CERTIFICATE PEM bundle.
@@ -124,14 +122,14 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
     decode_input(bytes, Kind::Crl)
         .unwrap_or_default()
         .iter()
-        .filter_map(|der| CertificateList::from_der(der).ok().map(|list| (der, list)))
+        .filter_map(|der| crate::oid::crl_from_der(der).ok().map(|list| (der, list)))
         .filter_map(|(der, list)| {
-            let full = !list
-                .tbs_cert_list
-                .crl_extensions
-                .iter()
-                .flatten()
-                .any(|e| matches!(e.extn_id.to_string().as_str(), "2.5.29.28" | "2.5.29.27"));
+            let full = !list.tbs_cert_list.crl_extensions.iter().flatten().any(|e| {
+                matches!(
+                    crate::oid::dotted(&e.extn_id).as_str(),
+                    "2.5.29.28" | "2.5.29.27"
+                )
+            });
             ::der::Encode::to_der(&list.tbs_cert_list.issuer)
                 .ok()
                 .map(|issuer| (issuer, full, der.clone()))
@@ -141,8 +139,8 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
 
 fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError> {
     let parsed = match kind {
-        Kind::Crl => CertificateList::from_der(bytes).map(|_| ()),
-        _ => Certificate::from_der(bytes).map(|_| ()),
+        Kind::Crl => crate::oid::crl_from_der(bytes).map(|_| ()),
+        _ => crate::oid::certificate_from_der(bytes).map(|_| ()),
     };
     parsed.map_err(|e| {
         TrustLoadError::new(

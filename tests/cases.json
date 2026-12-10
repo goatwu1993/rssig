@@ -35088,6 +35088,562 @@
       }
     },
     {
+      "id": "path-033-leaf-name-oid-padded",
+      "decision": "PATH-033",
+      "input": "bad-path-leaf-name-oid-padded.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "invalid embedded certificate: malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-ca-extension-oid-padded",
+      "decision": "PATH-033",
+      "input": "bad-path-ca-extension-oid-padded.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "invalid embedded certificate: malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-ca-extension-oid-wide-arc",
+      "decision": "PATH-033",
+      "input": "good-path-ca-extension-oid-wide-arc.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/embedded_certificates/1/extensions/4/oid": "2.5.29.4294967310"
+        }
+      }
+    },
+    {
+      "id": "path-033-leaf-name-oid-wide-arc",
+      "decision": "PATH-033",
+      "input": "good-path-leaf-name-oid-wide-arc.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/certificate/subject/rdns/1/0/oid": "2.5.4.4294967299",
+          "/results/0/signatures/0/subject": "2.5.4.4294967299=#0c0477696465,CN=SEC-06 publisher",
+          "/results/0/signatures/0/certificate/subject/display": "2.5.4.4294967299=#0c0477696465,CN=SEC-06 publisher"
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate/subject/rdns/1/0/name"
+        ]
+      }
+    },
+    {
+      "id": "path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid",
+      "decision": "PATH-033",
+      "input": "good-path-ca-eku-padded-purpose.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid": "2.5.29.37",
+          "/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason": "malformed_extension"
+        },
+        "json_absent": [
+          "/results/0/signatures/0/embedded_certificates/1/extended_key_usage"
+        ]
+      }
+    },
+    {
+      "id": "path-033-name-oid-short-const-oid-refuses",
+      "decision": "PATH-033",
+      "input": "bad-cert-oid-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: "
+        }
+      }
+    },
+    {
+      "id": "path-033-name-oid-long-const-oid-refuses",
+      "decision": "PATH-033",
+      "input": "bad-cert-oid-long.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: "
+        }
+      }
+    },
+    {
+      "id": "path-033-name-oid-root-2-const-oid-refuses",
+      "decision": "PATH-033",
+      "input": "bad-cert-oid-root-2.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: "
+        }
+      }
+    },
+    {
+      "id": "path-033-name-oid-six-octet-arc-const-oid-refuses",
+      "decision": "PATH-033",
+      "input": "bad-cert-oid-six-octet-arc.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: "
+        }
+      }
+    },
+    {
+      "id": "parse-path-033-leaf-name-oid-padded",
+      "decision": "PATH-033",
+      "input": "bad-path-leaf-name-oid-padded.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "invalid embedded certificate: malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-root-extension-oid-padded",
+      "decision": "PATH-033",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--roots",
+        "fixtures/bad-root-extension-oid-padded.der"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid root encoding in trust input entry 1: malformed OID"
+        ]
+      }
+    },
+    {
+      "id": "path-033-root-extension-oid-wide-arc",
+      "decision": "PATH-033",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--roots",
+        "fixtures/path-root-extension-oid-wide-arc.der"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-crl-extension-oid-padded",
+      "decision": "PATH-033",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-extension-oid-padded.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid CRL encoding in trust input entry 1: malformed OID"
+        ]
+      }
+    },
+    {
+      "id": "path-033-crl-extension-oid-wide-arc",
+      "decision": "PATH-033",
+      "input": "good-countersignature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-extension-oid-wide-arc.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-fetched-crl-with-a-wide-arc-extension-id-revokes",
+      "decision": "PATH-033",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {
+        "http://crl.invalid/sec10-a.crl": "crl-issuer-extension-oid-wide-arc-revoked.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.invalid/sec10-a.crl"
+        ]
+      }
+    },
+    {
+      "id": "path-033-fetched-crl-with-a-padded-extension-id-is-refused",
+      "decision": "PATH-033",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {
+        "http://crl.invalid/sec10-a.crl": "crl-issuer-extension-oid-padded-revoked.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.invalid/sec10-a.crl"
+        ]
+      }
+    },
+    {
+      "id": "path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl",
+      "decision": "PATH-033",
+      "input": "crl-leaf-crl-dp.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-extension-oid-wide-arc-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-007-bad-leaf-no-eku",
       "input": "bad-path-leaf-no-eku.exe",
       "decision": "PATH-007",

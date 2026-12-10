@@ -118,32 +118,6 @@ pub(crate) fn publisher(report: &AppxReport, cert: &Certificate) -> Result<()> {
     // Parsing the manifest already admitted the Publisher by its schema.
     let name =
         crate::parse::appx::publisher_name(publisher, crate::parse::appx::Keywords::Admitted)?;
-    // A value it cannot decode is written `<tag>:<hex>`, the tag in `der`'s
-    // `Debug` spelling it had before the report's `asn1_tag` became a
-    // documented value (LIB-T015), so that change left every match as it
-    // was; APPX-T008 replaces the spelling with a mismatch.
-    fn canonical(name: &Name) -> Vec<Vec<(String, String)>> {
-        use ::der::Tagged;
-        name.0
-            .iter()
-            .map(|rdn| {
-                let mut v: Vec<_> = rdn
-                    .0
-                    .iter()
-                    .map(|a| {
-                        let (tag, raw) = (a.value.tag(), a.value.value());
-                        (
-                            a.oid.to_string(),
-                            crate::report::attribute_text(tag, raw)
-                                .unwrap_or_else(|| format!("{tag:?}:{}", hex(raw))),
-                        )
-                    })
-                    .collect();
-                v.sort();
-                v
-            })
-            .collect()
-    }
     if canonical(&name) != canonical(&cert.tbs_certificate.subject) {
         return Err(VerificationError::new(
             ErrorCode::AppxPublisherMismatch,
@@ -249,6 +223,34 @@ pub(crate) fn architecture(value: crate::parse::AppxArchitecture) -> AppxArchite
         P::Arm64 => AppxArchitecture::Arm64,
     }
 }
+
+// A value it cannot decode is written `<tag>:<hex>`, the tag in `der`'s
+// `Debug` spelling it had before the report's `asn1_tag` became a
+// documented value (LIB-T015), so that change left every match as it
+// was; APPX-T008 replaces the spelling with a mismatch.
+pub(crate) fn canonical(name: &Name) -> Vec<Vec<(String, String)>> {
+    use ::der::Tagged;
+    name.0
+        .iter()
+        .map(|rdn| {
+            let mut v: Vec<_> = rdn
+                .0
+                .iter()
+                .map(|a| {
+                    let (tag, raw) = (a.value.tag(), a.value.value());
+                    (
+                        crate::oid::dotted(&a.oid),
+                        crate::report::attribute_text(tag, raw)
+                            .unwrap_or_else(|| format!("{tag:?}:{}", hex(raw))),
+                    )
+                })
+                .collect();
+            v.sort();
+            v
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +262,30 @@ mod tests {
         )
         .unwrap()
     }
+    /// PATH-033: a Publisher attribute type is compared by its octets, so `55 04
+    /// 90 80 80 80 03` (2.5.4.4294967299, which const-oid prints as
+    /// commonName) is not commonName: a certificate whose subject has it does not
+    /// match `CN=...`.
+    #[test]
+    fn a_wide_arc_attribute_type_is_not_the_common_name_const_oid_prints() {
+        use ::der::{Any, Tag, asn1::ObjectIdentifier};
+        use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
+        let name = |id: &[u8]| {
+            Name::from(vec![
+                RelativeDistinguishedName::try_from(vec![AttributeTypeAndValue {
+                    oid: ObjectIdentifier::from_bytes(id).unwrap(),
+                    value: Any::new(Tag::Utf8String, b"Contoso".as_slice()).unwrap(),
+                }])
+                .unwrap(),
+            ])
+        };
+        let common_name = name(&[0x55, 0x04, 0x03]);
+        let wide = name(&[0x55, 0x04, 0x90, 0x80, 0x80, 0x80, 0x03]);
+        assert_ne!(common_name, wide);
+        assert_eq!(common_name.to_string(), "CN=Contoso");
+        assert_ne!(canonical(&common_name), canonical(&wide));
+    }
+
     #[test]
     fn payload_faults_preserve_signature_math_and_isolate_axpc() {
         for (good, bad) in [

@@ -34,6 +34,19 @@ fn rejected(file: &str, flag: &str, fragment: &str) {
     assert_eq!(stderr.matches(fragment).count(), 1, "{stderr}");
 }
 
+/// PATH-033 (ALG-T008): a configured root or a supplied CRL with an OID that is
+/// no DER OID, a padded arc (`55 1d 80 0f`, which const-oid prints as keyUsage),
+/// is refused when it is loaded.
+#[test]
+fn a_root_or_crl_with_a_padded_oid_is_refused() {
+    for (file, flag) in [
+        ("bad-root-extension-oid-padded.der", "--roots"),
+        ("crl-root-extension-oid-padded.crl", "--crl"),
+    ] {
+        rejected(file, flag, "malformed OID");
+    }
+}
+
 #[test]
 fn unsupported_anchor_is_not_silently_excluded() {
     let bytes = include_bytes!("../fixtures/root-unsupported.der");

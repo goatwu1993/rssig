@@ -8,7 +8,6 @@ use crate::{
     domain::*,
     verify::{VerifyOptions, budget::Budget, verify_inner_budget},
 };
-use ::der::Decode;
 use std::collections::{BTreeMap, BTreeSet};
 use x509_cert::{
     Certificate,
@@ -1656,7 +1655,7 @@ fn decode_report(
                 "malformed certificate report",
             )
         })?;
-    let cert = Certificate::from_der(&der)
+    let cert = crate::oid::certificate_from_der(&der)
         .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
     Ok((report.sha256.clone(), der, cert))
 }
@@ -1751,6 +1750,7 @@ fn verify_with(
 mod tests {
     use super::*;
     use crate::{TrustStore, verify::RevocationPolicy};
+    use ::der::Decode;
     struct Never;
     impl CrlSource for Never {
         fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
