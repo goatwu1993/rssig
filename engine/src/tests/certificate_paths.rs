@@ -2578,7 +2578,7 @@ fn the_shared_point_cases_rest_on_the_fixtures_certificates() {
     let root = committed_certificate("path-root.der");
     let issuer = committed_certificate("path-issuer.der");
     // CRL-050 and CRL-051 rest on two certificates of two issuers listing one
-    // point, and their cases name the certificates by hash: signer first, then
+    // point (the CRL-062 cases only on the two certificates), and their cases name the certificates by hash: signer first, then
     // its issuer.
     let (signer, shared) = (
         embedded("crl-chain-shared-crl-dp.exe", &issuer),
@@ -2676,7 +2676,7 @@ fn the_shared_point_cases_rest_on_the_fixtures_certificates() {
         if case["input"] != "crl-chain-shared-crl-dp.exe" {
             continue;
         }
-        // The entry a case names is its id's: CRL-050 or CRL-051.
+        // The entry a case names is its id's: CRL-050, CRL-051 or CRL-062.
         assert_eq!(
             case["decision"].as_str().unwrap(),
             id.splitn(3, '-')
@@ -2719,6 +2719,56 @@ fn the_shared_point_cases_rest_on_the_fixtures_certificates() {
                 } else {
                     assert_eq!(answer["crls"][0]["file"], certificate_file, "{id}");
                     assert_eq!(answer["crls"][0]["url"], LISTED_POINT, "{id}");
+                }
+            }
+            // CRL-062's entry-bound cases script no point: the signer's answer
+            // is a response past the bound, which drops all its bodies, and the
+            // issuer certificate's answer carries the good CRL of the signer's
+            // issuer that the dropped response could not (whatever a source
+            // returns is judged as a supplied CRL is, CRL-048).
+            id if id.starts_with("crl-062-a-response-past-the-entry-bound-") => {
+                assert!(responses.is_empty() && errors.is_none(), "{id}");
+                let answers = case["crl_certificate_responses"].as_object().unwrap();
+                assert_eq!(answers.len(), 2, "{id}");
+                let bodies = |hash: &str| answers[hash]["crls"].as_array().unwrap().clone();
+                // How many bodies make it past the entry bound is held by
+                // `specification_the_crl_062_entry_bound_cases_rest_on_the_engines_bound`.
+                assert!(
+                    bodies(&signer_hash).len() > bodies(&shared_hash).len(),
+                    "{id}"
+                );
+                let files: Vec<_> = bodies(&shared_hash)
+                    .iter()
+                    .map(|body| body["file"].as_str().unwrap().to_owned())
+                    .collect();
+                assert_eq!(files, ["path-root.crl", "crl-issuer-idp-match.crl"], "{id}");
+                // The signer's bodies: the 'unknown' case holds the issuer's
+                // loadable revoking CRL once, neither first nor last, among
+                // refused bodies of another issuer, which is what lets it fail
+                // when an engine notes only the first or last body of a dropped
+                // response; each control is one refused file repeated.
+                let signer: Vec<String> = bodies(&signer_hash)
+                    .iter()
+                    .map(|body| body["file"].as_str().unwrap().to_owned())
+                    .collect();
+                let (revoking, other, older) = (
+                    "crl-issuer-idp-match-revoked.crl",
+                    "crl-issuer-extension-oid-padded-other-issuer.crl",
+                    "crl-issuer-extension-oid-padded-older.crl",
+                );
+                if id.contains("-claiming-the-issuer-") {
+                    let at: Vec<_> = (0..signer.len())
+                        .filter(|i| signer[*i] == revoking)
+                        .collect();
+                    assert_eq!(at.len(), 1, "{id}");
+                    assert!(at[0] > 0 && at[0] + 1 < signer.len(), "{id}");
+                    assert!(
+                        signer.iter().filter(|f| *f != revoking).all(|f| f == other),
+                        "{id}"
+                    );
+                } else {
+                    let control = if id.contains("-older-") { older } else { other };
+                    assert!(signer.iter().all(|f| f == control), "{id}");
                 }
             }
             "crl-051-a-failed-point-is-asked-and-recorded-for-each-certificate" => {
@@ -2764,6 +2814,9 @@ fn the_shared_point_cases_rest_on_the_fixtures_certificates() {
             "crl-050-a-certificate-whose-point-another-used-is-still-asked",
             "crl-051-a-failed-point-is-asked-and-recorded-for-each-certificate",
             "crl-051-a-denied-point-is-recorded-for-each-certificate",
+            "crl-062-a-response-past-the-entry-bound-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown",
+            "crl-062-a-response-past-the-entry-bound-older-than-a-good-crl-is-superseded",
+            "crl-062-a-response-past-the-entry-bound-of-another-issuer-is-skipped",
         ]
         .into_iter()
         .map(str::to_owned)

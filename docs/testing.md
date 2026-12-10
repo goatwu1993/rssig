@@ -1253,8 +1253,9 @@ shared result code, each pins its own entry's part:
   CRL, so only the last body can answer whatever the CRL decoder accepts, and the
   artifacts show the fifth was not taken)
 
-The cases on `crl-chain-shared-crl-dp.exe` (CRL-050 and CRL-051), which answer
-by certificate, fail a point or deny it:
+The CRL-050 and CRL-051 cases on `crl-chain-shared-crl-dp.exe`, which answer
+by certificate, fail a point or deny it (its CRL-062 cases are described with
+the `crl-062-` cases below):
 - `crl-050-a-point-left-unused-is-offered-for-a-certificate-of-another-issuer`
   (the signer's answer by certificate leaves the point unused, so the issuer's
   certificate carries it and the URL answers it)
@@ -1267,7 +1268,7 @@ by certificate, fail a point or deny it:
   requested for each certificate, fails or is denied each time, and each
   certificate's report records it)
 
-The `crl-062-` cases pin CRL-062 on `crl-leaf-crl-dp.exe`, as the `crl-061-`
+The `crl-062-` cases, but the three of a response past the entry bound (below), pin CRL-062 on `crl-leaf-crl-dp.exe`, as the `crl-061-`
 cases do for a body that does not load: the revoking CRL of the issuer is a
 body rssig drops unread, padded over 8 MiB or (within the cap) past the
 request's allowance, beside the issuer's good CRL, and the status is unknown
@@ -1276,7 +1277,7 @@ request's allowance, beside the issuer's good CRL, and the status is unknown
 the same body older than the good CRL, or claiming another issuer, leaves it
 good. `specification_the_crl_062_allowance_case_rests_on_the_engines_caps`
 fails if a cap moves so that the allowance case would load or over-cap its
-body. No case reaches a response past the entry bound yet (CRL-T115).
+body. The three `crl-062-a-response-past-the-entry-bound-` cases pin a response of more than 64 bodies on `crl-chain-shared-crl-dp.exe`: the signer's request is given a scripted answer of 65 bodies, and its issuer certificate's request carries the good CRL of the signer's issuer that the dropped response could not. In the first, one body (mid-response, among 64 of another issuer) is the issuer's loadable revoking CRL, so only the engine's drop and its noting of each body give unknown (certificate_revoked if the bound stops dropping, good if nothing is noted); the other two (a refused body older than the good CRL, one of another issuer) are controls that the drop notes no more than it should, and pass without the bound. A response with bodies and failures past 64 plus the points is not reached by a case. `specification_the_crl_062_entry_bound_cases_rest_on_the_engines_bound` fails if the bound moves so that the answer would be loaded.
 
 The `crl-045-` cases pin CRL-045. The two `does-not-count-against-the-next`
 cases each fail if a rejected body counted against the bodies after it, which
@@ -1416,10 +1417,10 @@ them through the CLI, or, where noted, no case pins them yet:
   Every certificate reaching retrieval has already been decoded from DER, and
   a decoded name always re-encodes, so no fixture reaches this branch.
 - At most 64 CRL bodies, and bodies and failures together at most 64 plus one per point offered, in one source response
-  (`crl_response_entries`). A scripted answer can now reach it, and no case
-  pins it yet (LIMIT-T006); what its bodies claim for the issuer (CRL-062) is
-  pinned by `retrieval::tests::a_response_past_the_entry_bound_notes_its_bodies_for_the_issuer_they_claim`
-  until a case can (CRL-T115);
+  (`crl_response_entries`). A scripted answer can reach it, and no case
+  pins the limit's failure yet (LIMIT-T006); what its bodies claim for the issuer (CRL-062) is
+  pinned by the `crl-062-a-response-past-the-entry-bound-` cases for more than 64 bodies and, for bodies and failures past 64 plus the points,
+  `retrieval::tests::a_response_past_the_entry_bound_notes_its_bodies_for_the_issuer_they_claim`;
   `retrieval::tests::a_response_with_too_many_entries_is_not_used_and_the_run_goes_on` covers it,
   and `retrieval::tests::an_abort_in_a_response_past_the_entry_bound_still_stops_retrieval`
   an abort inside such a response.
