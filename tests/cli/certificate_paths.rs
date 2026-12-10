@@ -2004,3 +2004,59 @@ fn an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in() {
     );
     assert_eq!(details["certificate_sha256"], report["sha256"]);
 }
+
+/// PATH-032, PATH-T049: byte-identical copies of one embedded certificate are
+/// one candidate, so they do not spend the path-build call limit. The file
+/// holds eight decoy issuers of the intermediate's name, two copies of each,
+/// before the real intermediate: were every copy a candidate the search would
+/// stop at the limit (LIMIT-001) before the intermediate, as it does with
+/// the dedupe of `builder_candidates` removed; as it is, it reaches it and
+/// the chain verifies, through the intermediate `good-intermediate.exe` holds.
+#[test]
+fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
+    use rssig_engine::parse::{Pe, SignedData};
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let held = |name: &str| -> Vec<Vec<u8>> {
+        let file = std::fs::read(fixtures.join(name)).unwrap();
+        let pe = Pe::parse(&file).unwrap();
+        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        signed
+            .certificate_choices()
+            .iter()
+            .map(|choice| choice.as_der().to_vec())
+            .collect()
+    };
+    let name = "good-intermediate-behind-repeated-decoys.exe";
+    let plain = held("good-intermediate.exe");
+    let copies = held(name);
+    // The premise: the signer, then sixteen decoy certificates that are eight
+    // distinct ones twice each, then the real intermediate, last.
+    assert_eq!(copies.len(), 1 + 16 + 1);
+    assert_eq!(copies[0], plain[0]);
+    assert_eq!(copies[17], plain[1]);
+    let decoys = &copies[1..17];
+    assert_eq!(decoys[..8], decoys[8..]);
+    let distinct: std::collections::BTreeSet<_> = decoys.iter().collect();
+    assert_eq!(distinct.len(), 8);
+    let output = run_fixture(
+        name,
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_success(&output);
+    let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+        .as_array()
+        .unwrap();
+    assert_eq!(chain.len(), 3);
+    assert_eq!(
+        chain[1]["sha256"],
+        format!("{:x}", Sha256::digest(&plain[1]))
+    );
+}

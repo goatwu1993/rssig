@@ -625,8 +625,11 @@ too, as they re-encode alike, so the builder does less work for a file that
 repeats a certificate: a search that stopped at a limit (path-build calls)
 on the repeated copies can now reach the issuer behind them and accept.
 `of_copies_that_re_encode_alike_only_the_first_is_a_candidate` pins that a
-repeated copy is one candidate; PATH-T049 tracks a test that reaches the
-limit.
+repeated copy is one candidate, and
+`repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit` (case
+`path-032-repeated-decoy-issuers-do-not-spend-the-path-build-limit`) that a
+file whose search would stop at the limit with every copy a candidate (eight
+decoy issuers held twice, ahead of the real one) verifies.
 
 Before this entry the builder read each embedded certificate re-encoded
 (PATH-016), so the rule was the opposite way round: a certificate whose
@@ -702,8 +705,14 @@ failed (`openssl verify` accepts it).
   `of_copies_that_re_encode_alike_only_the_first_is_a_candidate`
   (`engine/src/trust.rs`),
   `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and
-  `an_intermediate_held_twice_is_one_candidate_the_first_copy`
-  (`tests/cli/certificate_paths.rs`), and
+  `an_intermediate_held_twice_is_one_candidate_the_first_copy` and
+  `repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit`
+  (`tests/cli/certificate_paths.rs`),
+  `repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate`
+  and `the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate`
+  (`engine/src/trust/rssig_path/tests.rs`: the same search, on forged
+  certificates and on the fixture's own, stops at the limit with every copy a
+  candidate), and
   `a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted`
   (`engine/src/tests/noncanonical_certificates.rs`).
 - **Note:** Fixtures: `good-explicit-false-signer.exe`,
@@ -715,7 +724,10 @@ failed (`openssl verify` accepts it).
   `bad-explicit-false-intermediate-twice-canonical-first.exe` (the
   intermediate held twice, canonical and written, with one signature over the
   bytes written: the first copy decides), built by
-  `noncanonical_certificates::write`. The signer is the first
+  `noncanonical_certificates::write`; and
+  `good-intermediate-behind-repeated-decoys.exe` (eight decoy issuers held
+  twice each, ahead of the real intermediate), built by
+  `path_limit_certificates::write`. The signer is the first
   certificate of a CMS signer's selection (CMS-004), which for two copies of
   it written two ways is the smaller encoding whichever comes first
   (PATH-031), so a signer whose issuer signed only the larger copy fails
