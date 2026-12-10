@@ -35724,6 +35724,456 @@
       }
     },
     {
+      "id": "crl-061-refused-padded-body-beside-a-good-crl-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-extension-oid-padded-revoked.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-refused-padded-body-after-a-good-crl-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-idp-match.crl"
+            },
+            {
+              "file": "crl-issuer-extension-oid-padded-revoked.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-extension-oid-short-revoked.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-refused-body-older-than-a-good-crl-is-superseded",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-extension-oid-padded-older.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-refused-body-of-another-issuer-is-skipped",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-extension-oid-padded-other-issuer.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-a-body-the-retained-crl-cap-drops-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-idp-match.crl"
+            },
+            {
+              "file": "crl-issuer-65-crls.pem"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-a-crl-wrapped-at-76-columns-beside-a-good-crl-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-revoked-wrapped-76.pem"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-idp-match-wrapped-76.pem"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-the-same-crl-loaded-then-unreadable-decides-good",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-idp-match.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match-wrapped-76.pem"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-a-certificate-claiming-the-issuer-beside-a-good-crl-is-skipped",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "path-leaf.der"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl",
       "decision": "PATH-033",
       "input": "crl-leaf-crl-dp.exe",

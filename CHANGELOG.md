@@ -293,6 +293,19 @@ tracking"); a release renames that section to its version.
 
 ### Fixed
 
+- A CRL body a source returns that does not load (a padded OID, a valid OID
+  const-oid refuses, any other refusal that leaves a DER CRL envelope) that claims the
+  issuer of the certificate asked about now leaves that issuer's status
+  unknown (`revocation_unknown`) unless a usable CRL of the issuer with a later
+  thisUpdate decides; before, it was skipped and another current CRL that
+  listed nothing decided good, which could hide the revocation it held
+  (CRL-061, CRL-T111). So does a CRL body dropped by the retained-CRL cap of
+  64. A rejection: a file that verified beside such a body now ends
+  `revocation_unknown`.
+  The builder then tries another candidate path, as it does after a
+  revocation (CRL-017), so a file whose first accepted path main rejected as
+  `ambiguous_issuer_keys` can now verify by a second one; the owner approved this
+  accept-more consequence (2026-12-10).
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as
@@ -318,9 +331,8 @@ tracking"); a release renames that section to its version.
   attribute of type `55 04 90 80 80 80 03` (2.5.4.4294967299, which const-oid
   printed as commonName) no longer matches a Publisher `CN=...`
   (`appx_publisher_mismatch`), and a CRL a source returns whose only fault is a
-  padded OID is now refused and skipped (`invalid_crl` in `crl_retrieval`)
-  where it loaded and revoked, so another current CRL of its issuer can decide
-  (CRL-T111).
+  padded OID is now refused (`invalid_crl` in `crl_retrieval`) where it loaded
+  and revoked; what a refused body does to its issuer's status is CRL-061.
 - A TSTInfo policy is read as the DER OID it is (TSA-005, TSA-T011), with
   `exact_oid` instead of const-oid. `06 03 2a 80 01`, a padded arc const-oid
   read as 1.2.1, is now `invalid_timestamp` at `timestamp` where it verified.

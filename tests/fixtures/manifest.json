@@ -10451,7 +10451,8 @@
         "path-009-good-ca-ku-last",
         "path-010-good-cross-other-root",
         "path-011-good-root-expired",
-        "path-011-good-root-profile"
+        "path-011-good-root-profile",
+        "crl-061-a-certificate-claiming-the-issuer-beside-a-good-crl-is-skipped"
       ]
     },
     {
@@ -13688,7 +13689,17 @@
         "crl-033-fetch-mixed-point-requests-plain-uri",
         "crl-030-fetch-expired-partition-for-another-point-still-fetches",
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
-        "limit-fetch-with-64-supplied-crls-asks-nothing"
+        "limit-fetch-with-64-supplied-crls-asks-nothing",
+        "crl-061-refused-padded-body-beside-a-good-crl-leaves-status-unknown",
+        "crl-061-refused-padded-body-after-a-good-crl-leaves-status-unknown",
+        "crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown",
+        "crl-061-refused-body-older-than-a-good-crl-is-superseded",
+        "crl-061-refused-body-of-another-issuer-is-skipped",
+        "crl-061-a-body-the-retained-crl-cap-drops-leaves-status-unknown",
+        "crl-061-a-certificate-claiming-the-issuer-beside-a-good-crl-is-skipped",
+        "crl-061-a-crl-wrapped-at-76-columns-beside-a-good-crl-leaves-status-unknown",
+        "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
+        "crl-061-the-same-crl-loaded-then-unreadable-decides-good"
       ]
     },
     {
@@ -13729,7 +13740,7 @@
       "file": "crl-issuer-extension-oid-padded-revoked.crl",
       "sha256": "b0b06cb79aae04fea545d36329b74a696412c7356328d85e6065577bea96a794",
       "bytes": 218,
-      "description": "ALG-T008: Correctly signed, fresh full CRL from the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121) and carries one non-critical extension whose id is the octets `55 1d 80 0f`, keyUsage's arc 15 written with a padding 0x80 octet, which is no DER OID. Expected outcome: refused when a source returns it (invalid_crl in the retrieval failures), so it adds nothing and the signer's revocation status is unknown here; CRL-T111 asks that a refused body leave the issuer's status unknown always (PATH-033).",
+      "description": "ALG-T008: Correctly signed, fresh full CRL from the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121) and carries one non-critical extension whose id is the octets `55 1d 80 0f`, keyUsage's arc 15 written with a padding 0x80 octet, which is no DER OID. Expected outcome: refused when a source returns it (invalid_crl in the retrieval failures), so it adds nothing and the signer's revocation status is unknown here; a refused body leaves the issuer's status unknown, beside a good CRL of the issuer too (CRL-061).",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -13738,7 +13749,100 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-033-fetched-crl-with-a-padded-extension-id-is-refused"
+        "path-033-fetched-crl-with-a-padded-extension-id-is-refused",
+        "crl-061-refused-padded-body-beside-a-good-crl-leaves-status-unknown",
+        "crl-061-refused-padded-body-after-a-good-crl-leaves-status-unknown"
+      ]
+    },
+    {
+      "file": "crl-issuer-extension-oid-padded-older.crl",
+      "sha256": "84f7e74f6fcd43fd7e6ba15b6b03983e062375a4b803983dc1e5447057e409f3",
+      "bytes": 219,
+      "description": "CRL-T111: As crl-issuer-extension-oid-padded-revoked.crl (the padded extension id `55 1d 80 0f`, revoking serial 121), but with thisUpdate 100 seconds earlier than the issuer's good CRLs. Expected outcome: refused when a source returns it, yet a newer usable CRL of the issuer supersedes it, so the signer is good (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-refused-body-older-than-a-good-crl-is-superseded"
+      ]
+    },
+    {
+      "file": "crl-issuer-extension-oid-padded-other-issuer.crl",
+      "sha256": "3b2cdc8f1d58a5c7abda824194a69a5ea6730f04544dce3f7f796424887dcccf",
+      "bytes": 225,
+      "description": "CRL-T111: As crl-issuer-extension-oid-padded-revoked.crl, but its issuer is CN=unrelated test root, not the signer's issuer. Expected outcome: refused when a source returns it, and not the signer's issuer's, so it leaves the signer's status alone (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-refused-body-of-another-issuer-is-skipped"
+      ]
+    },
+    {
+      "file": "crl-issuer-extension-oid-short-revoked.crl",
+      "sha256": "f0450e74acb4dd64e98fc38107d9570fa8fca439cad4af9a5562849e112c4167",
+      "bytes": 216,
+      "description": "CRL-T111: As crl-issuer-extension-oid-padded-revoked.crl with its extension id rewritten to `2a 03` (1.2.3, two content octets), a valid DER OID const-oid refuses. Not re-signed: the CRL is refused before its signature is read. Expected outcome: refused when a source returns it, and the signer's status is unknown beside a good CRL of the issuer (CRL-061; ALG-T009 asks whether to read such an OID).",
+      "generator": "engine/src/tests/certificate_oids.rs::regenerate_certificate_oid_fixtures",
+      "cases": [
+        "crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown"
+      ]
+    },
+    {
+      "file": "crl-issuer-65-crls.pem",
+      "sha256": "324384504950cd98fbb28631bb11935cbe26497c262aaa16b57aa9a495e0ebf2",
+      "bytes": 21437,
+      "description": "CRL-T111: 65 distinct full CRLs of the PATH-T001 issuer in one PEM body (the first revokes the CRL-T001 single-point signer, serial 121; the others revoke other serials), each as new as the issuer's good CRLs. Expected outcome: a body past the retained-CRL cap of 64 is not loaded, and the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-a-body-the-retained-crl-cap-drops-leaves-status-unknown"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-wrapped-76.pem",
+      "sha256": "1e28085e8d0c20129e4ef5e74d3df9dbaa963d38d5b7e65593f786305e56adf3",
+      "bytes": 328,
+      "description": "CRL-T111: one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121), correctly signed and fresh, in PEM wrapped at 76 columns where the loader reads exactly 64. Expected outcome: refused when a source returns it, for its framing alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-a-crl-wrapped-at-76-columns-beside-a-good-crl-leaves-status-unknown"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-match-wrapped-76.pem",
+      "sha256": "f10a3d33474894ea6935fb6b5306b6b82c1a5512c8b2e8eadf5d519cd866ca3a",
+      "bytes": 365,
+      "description": "CRL-T111: crl-issuer-idp-match.crl (the PATH-T001 issuer's good, empty CRL for the single-point signer's point) in PEM wrapped at 76 columns, which the loader refuses for its framing. Expected outcome: noted as a refused body, but the status is good when the same CRL loads from another body, whichever body comes first (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
+        "crl-061-the-same-crl-loaded-then-unreadable-decides-good"
       ]
     },
     {

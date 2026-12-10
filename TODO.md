@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T112` | CRL-T111 fix: Leave an issuer's revocation status unknown when a retrieved CRL body does not load |
+| `CRL` | `CRL-T115` | CRL-T114 fix: Read the envelope of a PEM CRL whose base64 has non-zero trailing bits |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T050` | PATH-T049 test: Pin that repeated copies of an embedded certificate do not spend the path-build call limit |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -446,16 +446,27 @@ that.
   No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
   sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
   PR #154.
-- [ ] **CRL-T111** fix: Leave an issuer's revocation status unknown when a retrieved CRL body does not load.
-  A body a source returns that fails `add_crl` (a padded OID: PATH-033, a certificate or CRL OID const-oid refuses, any
-  other decoding failure) is recorded as `invalid_crl` and skipped, adding nothing (retrieval.rs, `docs/crl-retrieval.md`
-  "Combined trust evidence"). Another current CRL of the same issuer that lists nothing then decides the certificate good, where
-  the refused body might have revoked it. OpenSSL and Bouncy Castle read what rssig refuses only for the const-oid-refused OIDs
-  (ALG-T009), so the gap is rssig's own; the status should be unknown (fail closed) while the issuer has a CRL
-  that was refused. Pinned today by `path-033-fetched-crl-with-a-padded-extension-id-is-refused`. Reproduction: the issuer's revoking CRL carries an extension whose id is a valid DER OID const-oid
-  refuses (`2a 03`, 1.2.3; `an_oid_const_oid_refuses_refuses_the_certificate_and_the_crl` builds one), fetched beside a
-  second current CRL of the issuer that lists nothing: it is skipped and the second decides good. Asked by the owner
-  (2026-12-10); from PR #238 (ALG-T008).
+- [ ] **CRL-T112** fix: Decide whether a retrieved CRL body that rssig drops unread and that claims the certificate's issuer leaves its status unknown.
+  CRL-061 makes a body that does not load, or that the retained-CRL cap drops, leave its issuer's status unknown. Two
+  other drops by rssig's own limits are still no evidence, so another current CRL of the issuer decides good though the
+  dropped body may be the revoking CRL: a body over 8 MiB or over the request's allowance (CRL-045), and every body of a
+  response past `MAX_RESPONSE_ENTRIES` (only a custom `CrlSource` reaches it; `request` in retrieval.rs). The envelope of
+  the first can be read without decoding the rest (only the first level of the tbsCertList is walked), and the second
+  could read each body's envelope. That rejects more; CRL-045 is Observed. Pin each with a case (a scripted answer's
+  `pad_to` makes the first; the second needs 65 bodies). Found in the review of PR #244 (CRL-T111).
+- [ ] **CRL-T113** fix: Read the envelope of a CRL that the loader refuses for non-DER framing of the envelope itself.
+  CRL-061's envelope reader walks the outer SEQUENCE and the first level of the tbsCertList with the strict DER reader
+  (`der::take`), so a revoking CRL whose outer SEQUENCE, revokedCertificates or extensions carry a non-minimal or
+  indefinite length is still skipped when it is fetched beside another current CRL of its issuer: no envelope is read
+  from it. OpenSSL's reader accepts such lengths (to be read at 3a3f1356 before deciding), so a verifier may read the CRL
+  rssig refuses; a lenient length reader for this one purpose closes it. That rejects more. Found in the review of
+  PR #244 (CRL-T111).
+- [ ] **CRL-T114** fix: Read the envelope of a PEM CRL whose base64 has non-zero trailing bits.
+  CRL-061's envelope reader decodes a PEM block with base64ct, as the loader does, which refuses a last quantum whose
+  unused bits are not zero. A CRL written that way is still skipped when it is fetched beside another current CRL of its
+  issuer. OpenSSL's decoder (`EVP_DecodeUpdate`) is believed to ignore those bits (to be read at 3a3f1356 before
+  deciding), so a verifier may read a CRL rssig refuses; a decoder that ignores them for this one purpose closes it. That
+  rejects more. Found in the review of PR #244 (CRL-T111).
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
 - [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.

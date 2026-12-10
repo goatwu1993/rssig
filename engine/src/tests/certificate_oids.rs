@@ -241,6 +241,15 @@ pub(super) fn write(out: &mut Generated) {
             }),
         );
     }
+    // CRL-T111: the padded revoking CRL of the PATH-T001 issuer with its
+    // extension id rewritten to `2a 03` (1.2.3), a valid DER OID const-oid
+    // refuses: refused when a source returns it, as a padded one is. Not
+    // re-signed: the CRL is refused before its signature is read.
+    let padded = out.read("crl-issuer-extension-oid-padded-revoked.crl");
+    out.put(
+        "crl-issuer-extension-oid-short-revoked.crl",
+        rewrite_oid(&padded, &[0x55, 0x1d, 0x80, 0x0f], &[0x2a, 0x03]),
+    );
 }
 
 #[test]

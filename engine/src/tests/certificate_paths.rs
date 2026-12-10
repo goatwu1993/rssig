@@ -870,8 +870,8 @@ fn generate(out: &mut Files) {
     );
     // ALG-T008 (PATH-033): the same CRL with its extension id padded, `55 1d 80
     // 0e` (keyUsage's arc 15 with a padding 0x80 octet, no DER OID): refused
-    // when a source returns it, so it adds nothing (CRL-T111 asks that it leave
-    // the issuer's status unknown).
+    // when a source returns it, so it adds nothing, and leaves the issuer's
+    // status unknown beside a good CRL of it (CRL-061).
     put(
         out,
         "crl-issuer-extension-oid-padded-revoked.crl",
@@ -892,6 +892,122 @@ fn generate(out: &mut Files) {
                 crl_entry_extensions: None,
             }]),
         ),
+    );
+    // CRL-T111 (PATH-033): the padded revoking CRL as `crl-issuer-extension-oid-
+    // padded-revoked.crl` but older than the good CRLs of the issuer (thisUpdate
+    // NOW - 200, theirs NOW - 100): a CRL of that issuer that is newer decides
+    // beside the refused body, which it supersedes.
+    let padded_revoked = |this_update: u64, issuer: &str| {
+        crl_applicability::crl_full(
+            issuer,
+            &ca_key,
+            this_update,
+            Some(NOW + 1000),
+            None,
+            vec![octets_extension(
+                &[0x55, 0x1d, 0x80, 0x0f],
+                false,
+                tlv(5, &[]),
+            )],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 250),
+                crl_entry_extensions: None,
+            }]),
+        )
+    };
+    let issuer_name = ca.tbs_certificate.subject.to_string();
+    put(
+        out,
+        "crl-issuer-extension-oid-padded-older.crl",
+        padded_revoked(NOW - 200, &issuer_name),
+    );
+    // CRL-T111: the padded revoking CRL claiming another issuer's name: not the
+    // signer's issuer's, so refusing it leaves the signer's status alone.
+    put(
+        out,
+        "crl-issuer-extension-oid-padded-other-issuer.crl",
+        padded_revoked(NOW - 100, "CN=unrelated test root"),
+    );
+    // CRL-T111 (CRL-061): 65 CRLs of the issuer in one PEM body, so that loading
+    // it takes the retained CRLs past their cap of 64 and none of them is kept.
+    // The first revokes the signer; the others revoke other serials, so that
+    // the 65 are distinct. Each is as new as the issuer's good CRLs.
+    let pem = (0..65u8)
+        .map(|i| {
+            let serial = if i == 0 {
+                scoped.tbs_certificate.serial_number.clone()
+            } else {
+                x509_cert::serial_number::SerialNumber::new(&[0x7f, i]).unwrap()
+            };
+            let der = crl_applicability::crl_full(
+                &issuer_name,
+                &ca_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                Vec::new(),
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: serial,
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]),
+            );
+            ::der::pem::encode_string("X509 CRL", ::der::pem::LineEnding::LF, &der).unwrap()
+        })
+        .collect::<String>();
+    put(out, "crl-issuer-65-crls.pem", pem.into_bytes());
+    // CRL-T111 (CRL-061): a CRL that loads and revokes the signer, in PEM wrapped
+    // at 76 columns (MIME, as Java and .NET write it) where the loader reads
+    // exactly 64: it is refused for its framing alone, so beside a good CRL of
+    // the issuer that is not newer the status is unknown, not good.
+    let revoking = crl_applicability::crl_full(
+        &issuer_name,
+        &ca_key,
+        NOW - 100,
+        Some(NOW + 1000),
+        None,
+        Vec::new(),
+        Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: scoped.tbs_certificate.serial_number.clone(),
+            revocation_date: tm(NOW - 50),
+            crl_entry_extensions: None,
+        }]),
+    );
+    let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(&revoking);
+    let wrapped: Vec<&str> = base64
+        .as_bytes()
+        .chunks(76)
+        .map(|line| core::str::from_utf8(line).unwrap())
+        .collect();
+    put(
+        out,
+        "crl-issuer-revoked-wrapped-76.pem",
+        format!(
+            "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
+            wrapped.join("\n")
+        )
+        .into_bytes(),
+    );
+    // CRL-T111 (CRL-061): the issuer's good CRL for the signer's point, wrapped at
+    // 76 columns so that the loader refuses it for its framing: the same CRL as
+    // `crl-issuer-idp-match.crl`, which loads. A body that carries it unreadably
+    // must not block it when it loads from another body, in either order.
+    let good = out["crl-issuer-idp-match.crl"].clone();
+    let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(&good);
+    let wrapped: Vec<&str> = base64
+        .as_bytes()
+        .chunks(76)
+        .map(|line| core::str::from_utf8(line).unwrap())
+        .collect();
+    put(
+        out,
+        "crl-issuer-idp-match-wrapped-76.pem",
+        format!(
+            "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
+            wrapped.join("\n")
+        )
+        .into_bytes(),
     );
     // CRL-T001: an expired partition for another point. It cannot decide the
     // signer, so its age must not either.
@@ -1974,6 +2090,22 @@ fn the_manifest_states_exactly_the_keys_the_path_generator_uses() {
     );
 }
 
+/// The DER of each `X509 CRL` block of a PEM body.
+fn pem_crls(pem: &[u8]) -> Vec<Vec<u8>> {
+    let text = core::str::from_utf8(pem).unwrap();
+    text.split_inclusive("-----END X509 CRL-----")
+        .filter(|block| block.contains("-----BEGIN X509 CRL-----"))
+        .map(|block| {
+            // Whatever the width of the lines (CRL-T111 has one wrapped at 76).
+            let body: String = block
+                .lines()
+                .filter(|line| !line.starts_with("-----"))
+                .collect();
+            <base64ct::Base64 as base64ct::Encoding>::decode_vec(&body).unwrap()
+        })
+        .collect()
+}
+
 /// Every certificate the generator writes, as a `.der` or `.pem` file or in a
 /// PE's CMS, holds a key `generated_keys` recorded and is signed by one, and
 /// so is every CRL, so a key built without `key` (`identity()` in another
@@ -2032,7 +2164,6 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                 assert!(run.len() > 1, "{name}: not a run of certificates");
                 run
             }
-            Some("pem") => Certificate::load_pem_chain(bytes).unwrap(),
             Some("exe") if is_refused_oid_fixture(name) => {
                 // PATH-033: read with x509-cert alone, as the signature test does.
                 let pe = pe::Pe::parse(bytes).unwrap();
@@ -2063,20 +2194,30 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                 }
                 plain(&sd.certs)
             }
-            Some("crl") => {
-                let crl = CertificateList::from_der(bytes).unwrap();
-                let signer = signer_of(
-                    name,
-                    &crl.signature_algorithm.oid,
-                    &crl.tbs_cert_list.to_der().unwrap(),
-                    crl.signature.as_bytes().unwrap(),
-                );
-                found.insert(
-                    signer.unwrap_or_else(|| panic!("{name} is not signed by a key `key` built")),
-                );
-                crls_checked += 1;
+            // A CRL, or CRL-T111's body of CRLs in PEM: each is checked.
+            Some("crl" | "pem") if name.ends_with(".crl") || name.starts_with("crl-") => {
+                let blocks = match bytes.starts_with(b"-----BEGIN") {
+                    true => pem_crls(bytes),
+                    false => vec![bytes.to_vec()],
+                };
+                assert!(!blocks.is_empty(), "{name}: no CRL");
+                for block in blocks {
+                    let crl = CertificateList::from_der(&block).unwrap();
+                    let signer = signer_of(
+                        name,
+                        &crl.signature_algorithm.oid,
+                        &crl.tbs_cert_list.to_der().unwrap(),
+                        crl.signature.as_bytes().unwrap(),
+                    );
+                    found
+                        .insert(signer.unwrap_or_else(|| {
+                            panic!("{name} is not signed by a key `key` built")
+                        }));
+                    crls_checked += 1;
+                }
                 continue;
             }
+            Some("pem") => Certificate::load_pem_chain(bytes).unwrap(),
             other => panic!("{name}: no key check for {other:?} files"),
         };
         for cert in certificates {

@@ -605,6 +605,34 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         }
     }
 
+    /// Apply a body's [`Evidence`] class to the store: only
+    /// `UnusableIssuer` acts, keeping what each CRL envelope in the body
+    /// claims for the issuer of the certificate asked about, unless that CRL
+    /// is already held.
+    fn settle(&mut self, class: Evidence, bytes: &[u8], issuer: &[u8]) {
+        if class != Evidence::UnusableIssuer {
+            return;
+        }
+        let wanted = crate::trust::ComparableName::new(issuer.to_vec());
+        let held = |der: &[u8]| self.store.has_crl(der);
+        let claimed: Vec<_> = crate::trust::refused_crls(bytes, &held)
+            .into_iter()
+            .filter(|refused| {
+                crate::trust::ComparableName::new(refused.issuer.clone()).matches(&wanted)
+            })
+            // Kept under the certificate's issuer, as the request has it, not
+            // under the spelling the body used: every spelling that matches is
+            // that issuer, so the bound per issuer is a bound (CRL-061).
+            .map(|refused| crate::trust::RefusedCrl {
+                issuer: issuer.to_vec(),
+                ..refused
+            })
+            .collect();
+        for refused in claimed {
+            self.store.note_refused(refused);
+        }
+    }
+
     /// Record something that yielded no evidence. This never accepts
     /// anything: the next verification still requires evidence for every
     /// certificate. Only the LIMIT-T002 work budget ends the run; the
@@ -1277,6 +1305,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // the engine and every source (a replay adds nothing to the store,
         // but a source cannot tell the engine's room from its own).
         if let Some(e) = body_over_allowance(len, *total, max_bytes) {
+            self.settle(Evidence::None, &crl.bytes, issuer);
             refuse(self, e);
             return Ok((None, false));
         }
@@ -1319,6 +1348,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 ErrorCode::InvalidCrl,
                 format!("decoding retrieved CRL: {e:#}"),
             );
+            self.settle(Evidence::UnusableIssuer, &crl.bytes, issuer);
             refuse(self, e);
             return Ok((None, false));
         }
@@ -1337,12 +1367,17 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 loaded - prior,
             )
             .with_message("not loaded: the body would take the retained CRLs past their cap");
+            // rssig's own limit dropped it: it may be the issuer's revoking
+            // CRL, so it is not silently skipped either (CRL-061).
+            self.settle(Evidence::UnusableIssuer, &crl.bytes, issuer);
             refuse(self, e);
             return Ok((None, false));
         }
         // An answer by certificate, and whether it brought a new full CRL,
         // which serves every certificate of that issuer and role.
         let answer = (!of_issuer.is_empty()).then(|| of_issuer.contains(&true));
+        // What an earlier body said of a CRL that has loaded now is read.
+        self.store.forget_loaded(prior);
         // A body identical to a loaded CRL adds nothing to verify.
         Ok((answer, loaded > prior))
     }
@@ -1550,6 +1585,25 @@ fn body_over_allowance(len: usize, total: usize, max_bytes: usize) -> Option<Ver
     } else {
         None
     }
+}
+
+/// What a retrieved body that is not loaded is to the verdict (CRL-061),
+/// decided once where it fails to load or the retained-CRL cap drops it. The
+/// detailed code stays in `crl_retrieval.failures`; only this class acts. A
+/// body that loads is evaluated as any CRL is, and a source's own failure
+/// never reaches the engine as a body, so neither has a class here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Evidence {
+    /// No evidence, and no effect on the others: other usable CRLs decide,
+    /// and with none the status is unknown as before. A body over the size
+    /// caps (never decoded, CRL-045; CRL-T112 asks whether it should count).
+    None,
+    /// A body that is not loaded though it may be a CRL of the certificate's
+    /// issuer (a failure to load, or the retained-CRL cap). `settle` reads its
+    /// CRL envelope: one claiming that issuer leaves the certificates it could
+    /// cover unknown unless a usable CRL of the issuer that is newer decides;
+    /// a body that is no CRL envelope, or claims another issuer, has no effect.
+    UnusableIssuer,
 }
 
 /// What one response's bodies turned out to be.
@@ -2347,6 +2401,193 @@ mod tests {
     }
     fn point(tag: &str, i: usize) -> Option<String> {
         Some(format!("http://crl.example.invalid/{tag}-{i}.crl"))
+    }
+    /// A body that is a CRL envelope and nothing else, so no loader reads it:
+    /// a SEQUENCE of tbsCertList (signature algorithm, `issuer`, thisUpdate),
+    /// signatureAlgorithm and signature.
+    fn envelope_claiming(issuer: &[u8], this_update: &str) -> SourcedCrl {
+        let algorithm = tlv(0x30, &tlv(0x06, &[0x2a, 0x03, 0x04]));
+        let tbs = [
+            algorithm.clone(),
+            issuer.to_vec(),
+            tlv(0x17, this_update.as_bytes()),
+        ]
+        .concat();
+        SourcedCrl::new(tlv(
+            0x30,
+            &[tlv(0x30, &tbs), algorithm, tlv(0x03, &[0])].concat(),
+        ))
+    }
+    #[test]
+    fn a_body_that_does_not_load_is_noted_for_the_issuer_it_claims() {
+        // CRL-061: a body the loader refuses that claims the issuer of the
+        // certificate asked about is kept, with its thisUpdate, so that the
+        // verification does not call the status good without it; the
+        // refusal is still recorded.
+        use ::der::Encode;
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let cert = signer_with_points("a", 1);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let mut source = Scripted(
+            vec![envelope_claiming(&issuer, "270115075820Z")],
+            Vec::new(),
+        );
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(entries(&state), [(point("a", 0), ErrorCode::InvalidCrl)]);
+        assert_eq!(state.store.crl_count(), 0);
+        let [refused] = state.store.refused() else {
+            panic!("one body noted");
+        };
+        assert_eq!(refused.issuer, issuer);
+        assert_eq!(refused.this_update, Some(1_799_999_900));
+        assert_eq!(refused.next_update, None);
+        // The same body again is noted once.
+        let mut source = Scripted(
+            vec![envelope_claiming(&issuer, "270115075820Z")],
+            Vec::new(),
+        );
+        ask(&mut state, "b", &cert, &mut source).unwrap();
+        assert_eq!(state.store.refused().len(), 1);
+    }
+    #[test]
+    fn every_spelling_of_the_issuer_is_kept_as_one_issuer() {
+        // CRL-061: names that match as CRL-041 compares them are the
+        // certificate's issuer, kept once under the request's own spelling, so
+        // spellings an attacker can make without limit do not make more.
+        use ::der::Encode;
+        use core::str::FromStr;
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let cert = signer_with_points("a", 1);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let bodies: Vec<SourcedCrl> = (0..60)
+            .map(|i| {
+                let name = format!(
+                    "CN={}",
+                    "RSSIG TEST ROOT".replace(' ', &" ".repeat(1 + i % 3))
+                );
+                let name = x509_cert::name::Name::from_str(&name)
+                    .unwrap()
+                    .to_der()
+                    .unwrap();
+                envelope_claiming(&name, "270115075820Z")
+            })
+            .collect();
+        let mut source = Scripted(bodies, Vec::new());
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        let [refused] = state.store.refused() else {
+            panic!(
+                "one marker for one issuer, got {}",
+                state.store.refused().len()
+            );
+        };
+        assert_eq!(refused.issuer, issuer);
+    }
+    #[test]
+    fn a_marker_goes_when_the_same_crl_loads_from_another_body() {
+        // CRL-061: a CRL that arrives framed so that the loader refuses it is
+        // noted; when the same CRL then loads from another body what it said
+        // is read, so the marker goes, and what decides does not depend on
+        // which body came first.
+        use ::der::Encode;
+        let good = include_bytes!("../../tests/fixtures/good.crl");
+        let wrapped = {
+            let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(good);
+            let lines: Vec<&str> = base64
+                .as_bytes()
+                .chunks(76)
+                .map(|line| core::str::from_utf8(line).unwrap())
+                .collect();
+            format!(
+                "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
+                lines.join("\n")
+            )
+        };
+        let cert = signer_with_points("a", 1);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        for wrapped_first in [true, false] {
+            let store = store();
+            let budget = Budget::default();
+            let mut state = Retrieval::new(&store, &budget);
+            let (wrapped, der) = (
+                SourcedCrl::new(wrapped.clone().into_bytes()),
+                SourcedCrl::new(good.to_vec()),
+            );
+            let bodies = if wrapped_first {
+                vec![wrapped, der]
+            } else {
+                vec![der, wrapped]
+            };
+            let mut source = Scripted(bodies, Vec::new());
+            ask(&mut state, "a", &cert, &mut source).unwrap();
+            assert_eq!(state.store.crl_count(), 1);
+            assert!(state.store.refused().is_empty(), "{wrapped_first}");
+        }
+        // Without that CRL loaded, the wrapped one is noted for its issuer.
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Scripted(vec![SourcedCrl::new(wrapped.into_bytes())], Vec::new());
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(state.store.refused().len(), 1);
+        assert_eq!(state.store.refused()[0].issuer, issuer);
+    }
+    #[test]
+    fn a_body_claiming_another_issuer_is_not_noted() {
+        // CRL-061: a body that claims another issuer's name is another
+        // issuer's, and a body that is no CRL envelope says nothing: both are
+        // skipped, as before.
+        use ::der::Encode;
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let cert = signer_with_points("a", 1);
+        let other = tlv(
+            0x30,
+            &tlv(
+                0x31,
+                &tlv(
+                    0x30,
+                    &[tlv(0x06, &[0x55, 4, 3]), tlv(0x0c, b"another")].concat(),
+                ),
+            ),
+        );
+        assert_ne!(other, cert.tbs_certificate.issuer.to_der().unwrap());
+        let mut source = Scripted(
+            vec![
+                envelope_claiming(&other, "270115075820Z"),
+                not_a_crl(),
+                SourcedCrl::new(b"<html>404 not found</html>".to_vec()),
+            ],
+            Vec::new(),
+        );
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert!(state.store.refused().is_empty());
+    }
+    #[test]
+    fn a_body_the_retained_crl_cap_drops_is_noted_for_its_issuer() {
+        // CRL-061: rssig's own cap drops 65 CRLs of the certificate's issuer,
+        // any of which may have revoked it, so the issuer's status is not left
+        // to another CRL as if the body never came. They are one marker: the
+        // CRLs share a thisUpdate.
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Scripted(
+            vec![SourcedCrl::new(
+                include_bytes!("../../tests/fixtures/limit-fetch-65-crls.pem").to_vec(),
+            )],
+            Vec::new(),
+        );
+        ask(&mut state, "a", &signer_with_points("a", 1), &mut source).unwrap();
+        assert_eq!(state.store.crl_count(), 0);
+        let [refused] = state.store.refused() else {
+            panic!("one marker");
+        };
+        assert_eq!(refused.this_update, Some(1_799_999_900));
     }
     #[test]
     fn a_refused_body_without_a_url_is_recorded_for_each_point_it_left() {
