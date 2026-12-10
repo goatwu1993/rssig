@@ -1550,6 +1550,44 @@
       }
     },
     {
+      "id": "path-032-repeated-decoy-issuers-do-not-spend-the-path-build-limit",
+      "input": "good-intermediate-behind-repeated-decoys.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "chain": [
+                      {},
+                      {
+                        "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                      },
+                      {}
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-032-a-signer-signed-over-its-canonical-bytes-fails",
       "input": "bad-explicit-false-signer.exe",
       "decision": "PATH-032",

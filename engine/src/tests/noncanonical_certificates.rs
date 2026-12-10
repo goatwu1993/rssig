@@ -135,7 +135,11 @@ fn rewritten_chain(out: &Generated, signer: Rewrite, intermediate: Rewrite) -> V
 }
 
 /// `pe`'s signature with every embedded certificate rewritten by `rewrite`.
-fn rewrite_certificates(pe: &[u8], plus: bool, rewrite: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+pub(super) fn rewrite_certificates(
+    pe: &[u8],
+    plus: bool,
+    rewrite: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
     let parsed = pe::Pe::parse(pe).unwrap();
     let cms = parsed.certificates().unwrap()[0];
     // The certificate table follows the image and is left out of the

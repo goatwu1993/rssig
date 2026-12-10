@@ -1180,6 +1180,67 @@ fn hostile() -> Chain {
     Chain::new(&leaf, &refs, &root)
 }
 
+/// PATH-032, PATH-T049: the search behind the fixture
+/// `good-intermediate-behind-repeated-decoys.exe` (eight decoy issuers of the
+/// real issuer's name, each twice, the real issuer last). With every copy a
+/// candidate it stops at the path-build limit before the real issuer; with
+/// the copies one candidate (`builder_candidates`) it reaches it. This is the
+/// premise the file's CLI test relies on: that test passes only with the
+/// dedupe, and this one fails if the limit or the search stops making that so.
+#[test]
+fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let decoys: Vec<Forged> = (0..8)
+        .map(|k| Forged::ca("x", 20 + k, "x", 20 + k))
+        .collect();
+    // pathLen 0, as the fixture's intermediate: below a decoy it is refused
+    // before any signature is checked.
+    let mut real = Forged::ca("x", 40, "root", 1);
+    real.extensions = Some(vec![forge::basic_constraints(true, Some(0))]);
+    let leaf = Forged::leaf("publisher", 3, "x", 40);
+    let once: Vec<&Forged> = decoys.iter().chain([&real]).collect();
+    let twice: Vec<&Forged> = decoys.iter().chain(decoys.iter()).chain([&real]).collect();
+    let budget = Budget::default();
+    Chain::new(&leaf, &twice, &root).fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
+    assert_eq!(budget.path_work.used(), MAX_PATH_BUILD_CALLS);
+    let budget = Budget::default();
+    match Chain::new(&leaf, &once, &root).run_in(&budget, &|_| Ok(())) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [8]),
+        other => panic!("{other:?}"),
+    }
+    assert!(budget.path_work.used() < MAX_PATH_BUILD_CALLS);
+}
+
+/// PATH-032, PATH-T049: the same premise on the fixture's own certificates
+/// (which carry key identifiers the forged ones do not): offered every
+/// embedded certificate after the signer as a candidate, as `builder_candidates`
+/// would not, the search stops at the path-build limit before the real
+/// intermediate, the last of them.
+#[test]
+fn the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate() {
+    let pe = crate::parse::Pe::parse(include_bytes!(
+        "../../../../tests/fixtures/good-intermediate-behind-repeated-decoys.exe"
+    ))
+    .unwrap();
+    let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let held: Vec<Vec<u8>> = sd
+        .certificate_choices()
+        .iter()
+        .map(|choice| choice.as_der().to_vec())
+        .collect();
+    assert_eq!(held.len(), 18);
+    let chain = Chain {
+        signer: held[0].clone(),
+        candidates: held[1..].to_vec(),
+        roots: vec![include_bytes!("../../../../tests/fixtures/root.der").to_vec()],
+        time: 1_800_000_000,
+        usage: forge::CODE_SIGNING,
+    };
+    let budget = Budget::default();
+    chain.fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
+    assert_eq!(budget.path_work.used(), MAX_PATH_BUILD_CALLS);
+}
+
 /// What a budget's counter says it refused (`Counter::check`): the typed
 /// error's details, or `None` while nothing was refused.
 fn refusal(counter: &crate::verify::budget::Counter) -> Option<serde_json::Value> {

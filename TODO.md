@@ -197,7 +197,11 @@ that.
   applies name constraints to it (RFC 5280 section 6.1.4 (l) and 6.1.3 (b)
   exempt it), and rejects a name under a directoryName or rfc822Name
   constraint instead of processing it. Accepting any of them accepts more:
-  ask first. x509-limbo `pathlen::self-issued-certs-pathlen`,
+  ask first. Exempting a self-issued certificate from the count also changes
+  `good-intermediate-behind-repeated-decoys.exe` (PATH-T049), which relies on
+  its self-issued decoys counting against the real intermediate's pathLen 0
+  to stay under the signature-check limit: re-derive that fixture then.
+  x509-limbo `pathlen::self-issued-certs-pathlen`,
   `rfc5280::nc::permitted-self-issued`, `rfc5280::nc::permitted-dn-match` and
   five `rfc5280::nc::nc-permits-email-*` cases ([limbo triage](docs/limbo.md#fail-closed)).
   NIST PKITS fails closed the same way on 4.6.15 and 4.6.17 (a self-issued
@@ -242,8 +246,6 @@ that.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T048** fix: Decide whether the builder matches a name whose SET OF is not in DER order to the same name sorted.
   x509-cert decodes a multi-valued RDN written out of DER order and encodes it sorted (`a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted`). Since PATH-032 the builder compares names octet for octet on the bytes the file holds, so an intermediate whose subject is written out of order, signed by the root over those bytes, is not found under a signer whose issuer is written in DER order; OpenSSL accepts it (`X509_NAME_cmp` compares the canonical encoding, which sorts the SET OF: `x_name.c`, `tasn_enc.c` `asn1_set_seq_out`). No verdict moves against main (it rejected the file for its signature). Accepting it accepts more: ask first. It is the part of PATH-T040 (RFC 5280 name comparison) that PATH-032 makes reachable, so the owner's answer to PATH-T040 decides it too; the places that compare re-encoded names (`policy_cert`, CRL-008's issuer names) agree with the builder except for such a name. Found in PATH-032's review.
-- [ ] **PATH-T049** test: Pin that repeated copies of an embedded certificate do not spend the path-build call limit.
-  Since PATH-032, embedded certificates that re-encode alike (byte-identical copies included) are one candidate (`builder_candidates`), so a search that stopped at `MAX_PATH_BUILD_CALLS` on many repeated copies of an issuer can reach the issuer behind them and accept; main rejected it for the limit. Only `of_copies_that_re_encode_alike_only_the_first_is_a_candidate` pins that a repeated copy is one candidate. Add a test whose decoy issuers are repeated enough to exhaust the limit without the dedupe, behind which the real issuer sits. Found in PATH-032's review.
 
 ### TIME
 

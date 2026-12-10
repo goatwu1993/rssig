@@ -13,6 +13,7 @@ mod msp_fixtures;
 mod navx_fixtures;
 mod noncanonical_certificates;
 mod parser_boundaries;
+mod path_limit_certificates;
 mod powershell_fixtures;
 mod psxml_fixtures;
 mod rdp_fixtures;
@@ -718,6 +719,10 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     (
         "noncanonical_certificates::write",
         noncanonical_certificates::write,
+    ),
+    (
+        "path_limit_certificates::write",
+        path_limit_certificates::write,
     ),
     ("msi_fixtures::write", msi_fixtures::write),
     ("cab_fixtures::write", cab_fixtures::write),
