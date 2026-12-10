@@ -1328,18 +1328,21 @@ certificate twice, written two ways (they decode and re-encode alike, so the
 builder reads one), the smaller encoding is the one reported, whichever comes
 first, for the signer (CMS-004) and for an intermediate alike.
 
-This is the report of a certificate that was decoded from the input. Three
+This is the report of a certificate that was decoded from the input, and so
+is every name a revocation result gives it but CRL-054's (below): the evidence of a certificate's
+CRLs holds the bytes it was decoded from (CRL-T109), so the
+`affected_certificate` of a revocation error, the `certificate_sha256` of a
+CRL retrieval failure or artifact and of `decided_without_next_update`, and the `certificates_without_crl`,
+`certificates_with_expired_crl` and `certificates_with_replaceable_crl` lists
+are the `chain`'s, and a `CrlSource` is asked about those bytes
+(`CrlRequest::certificate`). Which CRL applies, and every revocation verdict,
+are decided on the decoded certificate and do not depend on its encoding. Two
 things still name a certificate by its re-encoding, which equals the input for
 every certificate that round-trips:
 
 - the path builder reads embedded certificates re-encoded (PATH-016), so they
   are judged and verify as before, and `details.certificate_sha256` of
   PATH-013, PATH-014, PATH-030 and CRL-054 (PATH-T030);
-- revocation: the certificate's CRL lookup and the `certificate_sha256` of a
-  revocation error, of a CRL retrieval failure or artifact and of
-  `decided_without_next_update`, and the `certificates_without_crl`,
-  `certificates_with_expired_crl` and `certificates_with_replaceable_crl`
-  lists, which a source is asked about by their bytes (CRL-T109);
 - an AppX bundle member binds to its bundle by the signing certificate's
   re-encoding (POLICY-002), so one certificate written two ways on the two
   sides still binds.
@@ -1365,7 +1368,13 @@ every certificate that round-trips:
   `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`
   (`engine/src/tests/noncanonical_certificates.rs`) and
   `of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported`
-  (`engine/src/trust.rs`).
+  (`engine/src/trust.rs`); for revocation results (CRL-T109)
+  `revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from`
+  (`engine/src/trust.rs`) and
+  `crl_fetch_names_and_asks_about_a_certificate_by_the_bytes_it_was_given_in`
+  (`tests/cli/crl_fetch.rs`), and `the_issuer_a_source_is_asked_about_is_the_decoded_name_encoded`
+  (`engine/src/retrieval.rs`: the issuer name a source is asked about stays the
+  decoded name encoded).
 
 ## Candidate rules
 

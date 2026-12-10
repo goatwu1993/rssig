@@ -800,6 +800,66 @@ fn crl_fetch_asks_only_the_certificate_without_a_crl() {
     );
 }
 
+/// PATH-031 (CRL-T109): a certificate that does not re-encode to itself is
+/// asked about by the bytes the file holds, and its retrieval failure and the
+/// result name it by their fingerprint, the one `chain` has.
+#[test]
+fn crl_fetch_names_and_asks_about_a_certificate_by_the_bytes_it_was_given_in() {
+    struct Recorder(Vec<Vec<u8>>);
+    impl rssig_engine::retrieval::CrlSource for Recorder {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            self.0.push(request.certificate.to_vec());
+            Err(rssig_engine::retrieval::CrlSourceError::new(
+                rssig_engine::domain::CrlSourceErrorKind::Failed,
+                "unreachable",
+            ))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let args = [
+        "rssig".to_owned(),
+        "verify".to_owned(),
+        "--no-system-roots".to_owned(),
+        "--roots".to_owned(),
+        path("root-explicit-false.der"),
+        "--time".to_owned(),
+        "1800000000".to_owned(),
+        "--crl".to_owned(),
+        path("good.crl"),
+        "--fetch-crls".to_owned(),
+        path("good-intermediate-explicit-false.exe"),
+    ];
+    let mut source = Recorder(Vec::new());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rssig::cli::run_with_crl_source(args, &mut out, &mut err, &mut source).unwrap();
+    assert!(err.is_empty());
+    assert_eq!(code, 1);
+    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let error = &report["results"][0]["error"];
+    assert_eq!(error["code"], "revocation_unknown");
+    // The premise: the leaf's fingerprint `chain` would carry is the file's,
+    // and the certificate does not re-encode to it.
+    let leaf = "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55";
+    let canonical = "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9";
+    assert_eq!(source.0.len(), 1);
+    assert_eq!(sha256_hex(&source.0[0]), leaf);
+    assert_ne!(sha256_hex(&source.0[0]), canonical);
+    let failures = error["details"]["crl_retrieval"]["failures"]
+        .as_array()
+        .unwrap();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0]["certificate_sha256"], leaf);
+    assert_eq!(
+        error["details"]["certificates_without_crl"][0]["sha256"],
+        leaf
+    );
+}
+
 /// CRL-T001: a response that is not a CRL, and a failed request, are no evidence;
 /// another listed point of the same certificate still supplies its CRL.
 #[test]

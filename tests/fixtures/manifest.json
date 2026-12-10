@@ -186,7 +186,12 @@
       "cases": [
         "path-031-certificate-report-holds-the-input-bytes",
         "path-031-parse-certificate-report-holds-the-input-bytes",
-        "path-031-error-certificate-report-holds-the-input-bytes"
+        "path-031-error-certificate-report-holds-the-input-bytes",
+        "path-031-certificates-without-crl-hold-the-input-bytes",
+        "path-031-revoked-certificate-is-named-by-the-input-bytes",
+        "path-031-certificates-with-expired-crl-hold-the-input-bytes",
+        "path-031-certificates-with-replaceable-crl-hold-the-input-bytes",
+        "path-031-decided-without-next-update-names-the-input-bytes"
       ],
       "tests": [
         "certificate_paths::a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from"
@@ -834,6 +839,17 @@
       "description": "Current CRL signed by the deterministic intermediate CA key, covering the leaf of good-intermediate.exe. Paired with good.crl for complete chain revocation coverage.",
       "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
       "paired_good": "good.crl"
+    },
+    {
+      "file": "good-intermediate-revoked-leaf.crl",
+      "sha256": "f4869c7aaf85e64ac85dabc866c993845ff78efa8bcf3b0e0baf327c73b4c327",
+      "bytes": 211,
+      "description": "Current CRL signed by the deterministic intermediate CA key, listing the serial number of the leaf of good-intermediate.exe as revoked. Beside good.crl (the root's CRL), it revokes the leaf of good-intermediate-explicit-false.exe, whose certificates are named by the bytes the file holds (PATH-031).",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-intermediate.crl",
+      "cases": [
+        "path-031-revoked-certificate-is-named-by-the-input-bytes"
+      ]
     },
     {
       "file": "msi-bad-ca-key-usage.msi",

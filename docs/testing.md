@@ -1038,10 +1038,9 @@ each CRL-037 case among them (`crl-037-fetch-builtin-source-denies-*`) expects
 exactly those points denied.
 An empty request array asserts no calls. The request expectation requires an
 injected response map and never triggers real network requests itself.
-`crl_certificate_responses` (lowercase SHA-256 of a certificate's DER, as
-rssig re-encodes it, which equals the original for every committed fixture but
-the explicit-FALSE ones (`good-intermediate-explicit-false.exe`,
-`root-explicit-false.der`), to an injected answer; requires `crl_responses`) makes the injected source
+`crl_certificate_responses` (lowercase SHA-256 of a certificate's DER, as the
+certificate's report names it (PATH-031, CRL-T109), to an injected answer;
+requires `crl_responses`) makes the injected source
 respond to a request for that certificate with that alone, as
 a source keyed by certificate or issuer does; none of that certificate's
 listed URLs is requested. Such answers are not listed in

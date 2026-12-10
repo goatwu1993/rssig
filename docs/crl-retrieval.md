@@ -275,7 +275,7 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   by one.
 - `CrlSource` is the single interface through which the engine obtains CRLs,
   asked once per certificate that lacks a usable CRL (CRL-033): `crls(&CrlRequest)` receives the certificate
-  (DER, as rssig re-encodes it), its issuer name (DER, the key for a store of CRLs by issuer, like
+  (DER, as the input holds it, PATH-031), its issuer name (DER, the decoded name encoded as a CRL's issuer is read, so it is the key for a store of CRLs by issuer and may differ from the issuer bytes inside `certificate`, like
   OpenSSL's `lookup_crls`), its supported listed URIs in order (a hint:
   each once, deduplicated after normalization, including URIs offered for
   another certificate earlier in the verification) and a byte budget for the

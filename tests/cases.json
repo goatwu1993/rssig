@@ -1487,6 +1487,197 @@
       }
     },
     {
+      "id": "path-031-certificates-without-crl-hold-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "certificates_without_crl": [
+                    {
+                      "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-revoked-certificate-is-named-by-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/good-intermediate-revoked-leaf.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "affected_certificate": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-certificates-with-expired-crl-hold-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--crl",
+        "fixtures/expired.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "crl_expired",
+                "stage": "revocation",
+                "details": {
+                  "affected_certificate": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1",
+                  "certificates_with_expired_crl": [
+                    {
+                      "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-certificates-with-replaceable-crl-hold-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--crl",
+        "fixtures/bad-crl-not-yet-valid.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "crl_not_yet_valid",
+                "stage": "revocation",
+                "details": {
+                  "affected_certificate": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1",
+                  "certificates_with_replaceable_crl": [
+                    {
+                      "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-decided-without-next-update-names-the-input-bytes",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--crl",
+        "fixtures/crl-root-no-next-update-aki.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "decided_without_next_update": [
+                        {
+                          "certificate_sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1",
+                          "crl_sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "unsupported-signature",
       "input": "unsupported-signature-algorithm.exe",
       "command": [

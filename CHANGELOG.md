@@ -326,6 +326,17 @@ tracking"); a release renames that section to its version.
   certificate that decodes and does not re-encode to itself, such as one that
   writes out `critical FALSE` on an extension, which was reported with other
   bytes and the fingerprint of those (LIB-T018, PATH-031).
+- A revocation result names a certificate by the bytes it was decoded from, as
+  its report in `chain` does: the `affected_certificate` of a revocation error,
+  the `certificate_sha256` of a CRL retrieval failure or artifact and of
+  `decided_without_next_update`, the certificates of
+  `certificates_without_crl`, `certificates_with_expired_crl` and
+  `certificates_with_replaceable_crl`, and the certificate a `CrlSource` is
+  asked about (`CrlRequest::certificate`) were the certificate encoded again.
+  The JSON changes only for a certificate that decodes and does not re-encode
+  to itself, such as one that writes out `critical FALSE` on an extension;
+  `details.certificate_sha256` of the path errors and of CRL-054's
+  `invalid_key_usage` is still the re-encoding (CRL-T109, PATH-T030).
 - A rejected path's `crl` detail whose CRL report does not serialize is now
   reported as `{"serialization_error": "<message>"}` instead of being left
   out (LIB-T025); a CRL source's detail of a type outside the `DetailValue` set

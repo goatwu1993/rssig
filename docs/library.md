@@ -745,8 +745,25 @@ does not re-encode to itself (such as one that writes out `critical FALSE` on
 an extension). Nothing else changes: a certificate's decoded members and every
 verification result are the same, an AppX bundle's binding included, which
 still compares the signing certificate's re-encoding (LIB-T018, PATH-031).
-Revocation results and `details.certificate_sha256` still name a certificate
-by its re-encoding (CRL-T109, PATH-T030).
+`details.certificate_sha256` of the path errors and of CRL-054's
+`invalid_key_usage` still names a certificate by its re-encoding (PATH-T030).
+
+#### A revocation result names a certificate by the bytes it was decoded from
+
+This changes the CLI's JSON result, the library's reports and errors, and what
+a `CrlSource` is asked: the `affected_certificate` of a revocation error, the
+`certificate_sha256` of a CRL retrieval failure or
+artifact, `decided_without_next_update`'s `certificate_sha256`, the
+certificates of `certificates_without_crl`, `certificates_with_expired_crl` and
+`certificates_with_replaceable_crl`, and `CrlRequest::certificate` hold or hash
+the bytes of the certificate as the file holds it, where they held or hashed
+the decoded certificate encoded again. They
+differ only for a certificate that decodes and does not re-encode to itself
+(such as one that writes out `critical FALSE` on an extension), and now equal
+its report in `chain`. Nothing else changes: which CRL applies, how CRLs match
+a certificate and every verdict are the same, and so is `CrlRequest::issuer`,
+which stays the decoded issuer name encoded (and so may differ from the issuer
+bytes inside `CrlRequest::certificate`) (CRL-T109, PATH-031).
 
 #### An RDP `invalid_eku` error without a certificate report leaves `certificate` out
 
