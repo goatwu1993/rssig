@@ -51728,6 +51728,310 @@
       }
     },
     {
+      "id": "crl-059-not-yet-valid-crls-name-the-smallest",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/bad-crl-not-yet-valid.crl",
+        "--crl",
+        "fixtures/crl-root-not-yet-valid-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_not_yet_valid",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "fc66805dd5dbf064f05ee2abe12fe843568c9ae6e41eacbe75d1f301a4a32b8c"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-not-yet-valid-crls-name-the-smallest-reversed",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-not-yet-valid-revoked.crl",
+        "--crl",
+        "fixtures/bad-crl-not-yet-valid.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_not_yet_valid",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "fc66805dd5dbf064f05ee2abe12fe843568c9ae6e41eacbe75d1f301a4a32b8c"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-unsupported-signature-crls-name-the-smallest",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-unsupported-signature-algorithm.crl",
+        "--crl",
+        "fixtures/crl-root-unsupported-signature-algorithm-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_signature_algorithm",
+                  "crl": {
+                    "sha256": "371356c07766a1ee0600070e5ccf24c227dadb2cd275a433897c7896217ef50b"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-unsupported-signature-crls-name-the-smallest-reversed",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-unsupported-signature-algorithm-revoked.crl",
+        "--crl",
+        "fixtures/crl-root-unsupported-signature-algorithm.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_signature_algorithm",
+                  "crl": {
+                    "sha256": "371356c07766a1ee0600070e5ccf24c227dadb2cd275a433897c7896217ef50b"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-crls-of-an-issuer-without-crl-sign-name-the-smallest",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-root-no-crl-sign.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "revocation",
+                "details": {
+                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "crl": {
+                    "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-crls-of-an-issuer-without-crl-sign-name-the-smallest-reversed",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-root-no-crl-sign.der",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "revocation",
+                "details": {
+                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "crl": {
+                    "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-forged-crls-name-the-smallest",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/forged.crl",
+        "--crl",
+        "fixtures/crl-root-forged-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl_signature",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "1ff08ad2626514f7884e1e1e8465f1173af83c602e83c9f35506c24c9b347434"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-059-forged-crls-name-the-smallest-reversed",
+      "input": "good-pe64.exe",
+      "decision": "CRL-059",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-forged-revoked.crl",
+        "--crl",
+        "fixtures/forged.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl_signature",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "1ff08ad2626514f7884e1e1e8465f1173af83c602e83c9f35506c24c9b347434"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-expired-crl-still-rejected-beside-good-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",

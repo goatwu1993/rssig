@@ -725,7 +725,6 @@ that.
   CRL-002 also holds the agent's diagnostics rule for
   `decided_without_next_update`, which belongs in its own Observed entry (CRL-059, CRL-T101, now holds which CRL the member names on a tie). A
   reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
-- [ ] **CRL-T107** test: Pin CRL-059's naming of the smallest of equally ranked unusable CRLs for each rank. Only `crl_expired` and the mixed `invalid_crl` tie have cases (`crl-059-expired-crls-name-the-smallest`, `crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason`, each with a `-reversed` twin); the other ranks share the code path without a case (found while doing CRL-T102, PR #214).
 - [ ] **CRL-T108** docs: Say, and guard, why equally ranked `unknown_status` failures need no content order. `unknown_status` keeps the first of equally ranked failures across certificates or paths; CRL-T102 judged that order to come from the certificate and path, not from `--crl`, but named no test that fails when it does. Add one (the same failures with the `--crl` arguments reversed) or order them by content as CRL-059 does (found while doing CRL-T102, PR #214).
 - [ ] **CRL-T104** fix: Decide what the reader does with a repeated field of an issuingDistributionPoint.
   The reader admits a repeated onlyContainsUserCerts or onlyContainsCACerts

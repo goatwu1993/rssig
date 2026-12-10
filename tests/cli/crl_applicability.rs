@@ -1995,3 +1995,166 @@ fn crl_058_and_059_preferred_crls_are_larger_and_tied_on_this_update() {
     );
     assert!(parse("good.crl").tbs_cert_list.next_update.is_some());
 }
+
+/// CRL-059 (CRL-T107): each `crl-059-*-name-the-smallest` case rests on its
+/// two tied CRLs being a real tie and on the one it names being the smaller
+/// encoding (compared byte by byte, as the verifier does). Each case loads
+/// the pair below among its `--crl` arguments (the engine test checks the
+/// rest; its other fields are its twin's), the expected `sha256` must be the named file's, the named file
+/// must sort first, and each CRL alone must fail with the same code and the
+/// same reason (except in the `with-its-reason` pair, where the reasons must
+/// differ), so that a fixture regenerated to be set aside, to fail otherwise
+/// or to sort the other way fails here instead of the cases passing for
+/// another reason.
+#[test]
+fn crl_059_each_named_crl_of_a_rank_is_the_smaller_of_a_real_tie() {
+    use sha2::{Digest, Sha256};
+    let root = env!("CARGO_MANIFEST_DIR");
+    let read = |file: &str| std::fs::read(format!("{root}/tests/fixtures/{file}")).unwrap();
+    let cases: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(format!("{root}/tests/cases.json")).unwrap())
+            .unwrap();
+    let find = |id: &str| {
+        cases["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == id)
+            .unwrap_or_else(|| panic!("no case {id}"))
+            .clone()
+    };
+    let failure = |output: &Output| {
+        let error = &output.json["results"][0]["error"];
+        (error["code"].clone(), error["details"]["reason"].clone())
+    };
+    // (case, the CRL it names, the larger CRL tied with it)
+    for (id, named, other) in [
+        (
+            "crl-059-expired-crls-name-the-smallest",
+            "expired.crl",
+            "crl-root-expired-revoked.crl",
+        ),
+        (
+            "crl-059-not-yet-valid-crls-name-the-smallest",
+            "bad-crl-not-yet-valid.crl",
+            "crl-root-not-yet-valid-revoked.crl",
+        ),
+        (
+            "crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason",
+            "crl-root-malformed-aki.crl",
+            "crl-root-repeated-extension.crl",
+        ),
+        (
+            "crl-059-unsupported-signature-crls-name-the-smallest",
+            "crl-root-unsupported-signature-algorithm.crl",
+            "crl-root-unsupported-signature-algorithm-revoked.crl",
+        ),
+        (
+            "crl-059-crls-of-an-issuer-without-crl-sign-name-the-smallest",
+            "path-root.crl",
+            "path-root-akid.crl",
+        ),
+        (
+            "crl-059-forged-crls-name-the-smallest",
+            "forged.crl",
+            "crl-root-forged-revoked.crl",
+        ),
+    ] {
+        assert!(
+            read(named) < read(other),
+            "{named} must sort before {other}"
+        );
+        let named_sha = format!("{:x}", Sha256::digest(read(named)));
+        // Whether the named CRL is loaded before its partner, in the case
+        // and in its twin: the two orders must differ.
+        let mut named_first = Vec::new();
+        // Everything but the id and the `--crl` arguments, which the twin must
+        // share: it is the same case with the order reversed.
+        let mut shared = Vec::new();
+        for case_id in [id.to_string(), format!("{id}-reversed")] {
+            let case = find(&case_id);
+            assert_eq!(
+                case["expect"]["json"]["results"][0]["error"]["details"]["crl"]["sha256"],
+                named_sha.as_str(),
+                "{case_id} names {named}"
+            );
+            let command: Vec<&str> = case["command"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a.as_str().unwrap())
+                .collect();
+            let tied = [named, other].map(|f| format!("fixtures/{f}"));
+            let crls: Vec<&str> = command
+                .windows(2)
+                .filter(|pair| pair[0] == "--crl" && tied.iter().any(|t| t == pair[1]))
+                .map(|pair| pair[1])
+                .collect();
+            let others: Vec<String> = command
+                .iter()
+                .enumerate()
+                .filter(|&(i, a)| *a != "--crl" && !(i > 0 && command[i - 1] == "--crl"))
+                .map(|(_, a)| a.to_string())
+                .collect();
+            // The whole case but its id and the `--crl` arguments: the
+            // input, the scripted answers and the expectation too.
+            let mut rest = case.clone();
+            rest.as_object_mut().unwrap().remove("id");
+            rest["command"] = serde_json::json!(others);
+            shared.push(rest);
+            assert_eq!(crls.len(), 2, "{case_id} loads the pair");
+            named_first.push(crls[0] == format!("fixtures/{named}"));
+            assert!(
+                tied.iter().all(|t| crls.contains(&t.as_str())),
+                "{case_id} loads {named} and {other}"
+            );
+            // The same arguments with one of the pair left out: each one
+            // alone fails as the named one does.
+            let alone = |keep: &str| {
+                let mut args: Vec<&str> = Vec::new();
+                let mut i = 0;
+                while i < command.len() {
+                    if command[i] == "--crl"
+                        && tied.iter().any(|t| t == command[i + 1])
+                        && command[i + 1] != keep
+                    {
+                        i += 2;
+                        continue;
+                    }
+                    args.push(command[i]);
+                    i += 1;
+                }
+                run_fixture(case["input"].as_str().unwrap(), &args)
+            };
+            let [named_alone, other_alone] = tied.clone().map(|keep| alone(&keep));
+            // The code always; the reason too, except in the one pair that
+            // pins that the named CRL's reason is the one reported.
+            let ((code, reason), (other_code, other_reason)) =
+                (failure(&named_alone), failure(&other_alone));
+            assert_eq!(
+                code, other_code,
+                "{case_id}: {named} and {other} fail alike"
+            );
+            if id.contains("with-its-reason") {
+                assert_ne!(reason, other_reason, "{case_id}: the reasons differ");
+            } else {
+                assert_eq!(reason, other_reason, "{case_id}");
+            }
+            assert_eq!(
+                failure(&named_alone).0,
+                case["expect"]["json"]["results"][0]["error"]["code"],
+                "{case_id}"
+            );
+        }
+        assert_eq!(shared.len(), 2, "{id} and its twin");
+        assert_eq!(
+            shared[0], shared[1],
+            "{id}: the twin differs in more than order"
+        );
+        assert_eq!(named_first.len(), 2, "{id} and its twin");
+        assert_ne!(
+            named_first[0], named_first[1],
+            "{id}: the twin loads the named CRL on the other side of its partner"
+        );
+    }
+}

@@ -4415,6 +4415,139 @@ mod revocation_reporting {
         }
     }
 
+    /// CRL-059 names, of equally ranked unusable CRLs, the one with the smallest
+    /// encoding, and the test above shows it for one rank. This one makes every
+    /// rank have a spec case with a `-reversed` twin (CRL-T107): a rank constant
+    /// added to the list above `FORGED` without an entry here fails, naming the
+    /// constant, so that the new rank is not left to share the code path unpinned.
+    #[test]
+    fn every_failure_rank_has_a_case_naming_the_smallest_crl_in_both_orders() {
+        // The rank constants as the source declares them.
+        let source = include_str!("trust.rs");
+        let block = source
+            .split("// The ranks of unusable-CRL failures")
+            .nth(1)
+            .and_then(|rest| rest.split("const _: () = assert!(").next())
+            .expect("the rank block");
+        let declared: Vec<&str> = block
+            .lines()
+            .filter_map(|line| line.strip_prefix("const "))
+            .filter_map(|rest| rest.split_once(": u8 = ").map(|(name, _)| name))
+            .collect();
+        // Rank, the error code and `details.reason` its failure reports (the
+        // reason where two ranks share a code), and its case.
+        let pinned = [
+            (
+                "EXPIRED",
+                EXPIRED,
+                "crl_expired",
+                None,
+                "crl-059-expired-crls-name-the-smallest",
+            ),
+            (
+                "NOT_YET_VALID",
+                NOT_YET_VALID,
+                "crl_not_yet_valid",
+                None,
+                "crl-059-not-yet-valid-crls-name-the-smallest",
+            ),
+            (
+                "REPLACEABLE",
+                REPLACEABLE,
+                "invalid_crl",
+                Some("malformed_authority_key_identifier"),
+                "crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason",
+            ),
+            (
+                "UNUSABLE",
+                UNUSABLE,
+                "invalid_crl",
+                Some("unsupported_signature_algorithm"),
+                "crl-059-unsupported-signature-crls-name-the-smallest",
+            ),
+            (
+                "NO_CRL_SIGN",
+                NO_CRL_SIGN,
+                "invalid_key_usage",
+                None,
+                "crl-059-crls-of-an-issuer-without-crl-sign-name-the-smallest",
+            ),
+            (
+                "FORGED",
+                FORGED,
+                "invalid_crl_signature",
+                None,
+                "crl-059-forged-crls-name-the-smallest",
+            ),
+        ];
+        assert_eq!(
+            declared,
+            pinned.map(|(name, ..)| name),
+            "a rank was added, removed or moved: pin it with a case and its -reversed twin"
+        );
+        // Whatever form a declaration takes, a rank a failure is recorded
+        // with is one of them.
+        let call = concat!("fail(", "index, ");
+        for used in source.split(call).skip(1) {
+            let rank = used.split(',').next().unwrap().trim();
+            assert!(
+                declared.contains(&rank),
+                "a failure is recorded with `{rank}`, which is no pinned rank constant"
+            );
+        }
+        assert!(pinned.windows(2).all(|pair| pair[0].1 < pair[1].1));
+        let cases: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../../tests/cases.json")).unwrap();
+        let find = |id: &str| {
+            cases["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|case| case["id"] == id)
+                .unwrap_or_else(|| panic!("no case {id}"))
+        };
+        let crls = |case: &serde_json::Value| -> Vec<String> {
+            let command = case["command"].as_array().unwrap();
+            command
+                .windows(2)
+                .filter(|pair| pair[0] == "--crl")
+                .map(|pair| pair[1].as_str().unwrap().to_string())
+                .collect()
+        };
+        for (name, _, code, reason, id) in pinned {
+            let (first, second) = (find(id), find(&format!("{id}-reversed")));
+            for case in [first, second] {
+                assert_eq!(case["decision"], "CRL-059", "{id}");
+                let error = &case["expect"]["json"]["results"][0]["error"];
+                assert_eq!(error["code"], code, "{name}: {id}");
+                if let Some(reason) = reason {
+                    assert_eq!(error["details"]["reason"], reason, "{name}: {id}");
+                }
+                assert!(error["details"]["crl"]["sha256"].is_string(), "{id}");
+            }
+            // The twin is the case with the two tied CRLs swapped and nothing
+            // else moved: exactly two positions differ, each holding the
+            // other's CRL, so each order shows the verifier the tie both ways.
+            let (straight, swapped) = (crls(first), crls(second));
+            assert_eq!(straight.len(), swapped.len(), "{id}");
+            let moved: Vec<usize> = (0..straight.len())
+                .filter(|&i| straight[i] != swapped[i])
+                .collect();
+            assert_eq!(moved.len(), 2, "{id}: the twin swaps the two tied CRLs");
+            let (x, y) = (moved[0], moved[1]);
+            assert!(
+                straight[x] == swapped[y] && straight[y] == swapped[x],
+                "{id}"
+            );
+            // The same CRL is named in both orders.
+            assert_eq!(
+                first["expect"]["json"]["results"][0]["error"]["details"],
+                second["expect"]["json"]["results"][0]["error"]["details"],
+                "{id}: the same CRL named in both orders"
+            );
+        }
+    }
+
     /// A newer CRL clears an older listing in a CRL without nextUpdate only
     /// if it is current, covers the certificate, and is otherwise usable.
     #[test]

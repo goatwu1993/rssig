@@ -152,6 +152,18 @@ pub(super) fn padding_extension(len: usize) -> x509_cert::ext::Extension {
     }
 }
 
+/// `crl` with NULL parameters on its signature algorithm, inner and outer
+/// (the identifier the adapter matches whole and rejects), the signature
+/// itself unchanged.
+fn with_null_algorithm_parameters(crl: &[u8]) -> Vec<u8> {
+    use ::der::{Decode, Encode};
+    let mut crl = CertificateList::from_der(crl).unwrap();
+    let null = ::der::Any::from_der(&[0x05, 0x00]).unwrap();
+    crl.signature_algorithm.parameters = Some(null.clone());
+    crl.tbs_cert_list.signature.parameters = Some(null);
+    crl.to_der().unwrap()
+}
+
 pub(super) fn crl_full(
     issuer: &str,
     key: &SigningKey,
@@ -907,6 +919,79 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                     crl_entry_extensions: None,
                 }]),
             ),
+        ),
+        // CRL-059 (CRL-T107): a second CRL that fails at the rank of an
+        // existing one, so that the two tie there (that one is
+        // `bad-crl-not-yet-valid.crl`, `forged.crl`, and for the unsupported
+        // signature algorithm the unlisted CRL below). The larger twins list
+        // the test signer, which no failure makes definite, so only the
+        // naming tells a pair apart. First, not yet valid (thisUpdate NOW + 1).
+        (
+            "crl-root-not-yet-valid-revoked.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW + 1,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        ),
+        // Current and listing the signer, with its signature's last byte
+        // changed.
+        ("crl-root-forged-revoked.crl", {
+            let mut crl = crl_full(
+                root,
+                root_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]),
+            );
+            *crl.last_mut().unwrap() ^= 1;
+            crl
+        }),
+        // Signed with an identifier the path builder's adapter rejects (the
+        // ECDSA OID with NULL parameters, inner and outer), so that the
+        // signature is never checked: unsupported, not forged. Without and
+        // with a listing of the signer.
+        (
+            "crl-root-unsupported-signature-algorithm.crl",
+            with_null_algorithm_parameters(&crl_full(
+                root,
+                root_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                None,
+            )),
+        ),
+        (
+            "crl-root-unsupported-signature-algorithm-revoked.crl",
+            with_null_algorithm_parameters(&crl_full(
+                root,
+                root_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]),
+            )),
         ),
         // A root CRL still within its validity but older than `good.crl`
         // (thisUpdate NOW - 200 against NOW - 100), listing the test signer:
