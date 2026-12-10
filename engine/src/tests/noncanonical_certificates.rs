@@ -202,6 +202,20 @@ pub(super) fn write(out: &mut Generated) {
         let bytes = rewritten_chain(out, signer, intermediate);
         out.put(name, bytes);
     }
+    // PATH-T030: a certificate that is not written as DER leaves it, and has
+    // an extension defect that a path error names it for.
+    out.put(
+        "noncanonical-leaf-malformed-bc.exe",
+        rewrite_certificates(
+            &out.read("bad-path-leaf-malformed-bc.exe"),
+            true,
+            with_explicit_false,
+        ),
+    );
+    out.put(
+        "crl-root-malformed-key-usage-explicit-false.der",
+        with_explicit_false(&out.read("crl-root-malformed-key-usage.der")),
+    );
 }
 
 /// CMS-004: a certificate and the same certificate written with

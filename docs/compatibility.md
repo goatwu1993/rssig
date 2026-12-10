@@ -381,10 +381,9 @@ whitespace, never re-encoded. A certificate report's `der_hex`, and the
 certificate was decoded from, not the decoded certificate encoded again
 ([PATH-031](path.md#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from)):
 the two differ for a certificate that decodes and does not re-encode to
-itself, such as one that writes out `critical FALSE`. One exception remains,
-where rssig names a certificate by its re-encoding (PATH-T030):
+itself, such as one that writes out `critical FALSE`. The
 `details.certificate_sha256` of the path errors and of CRL-054's
-`invalid_key_usage`. The revocation results'
+`invalid_key_usage` is computed from the same bytes (PATH-T030). The revocation results'
 `affected_certificate`, `decided_without_next_update`'s `certificate_sha256`
 and certificate lists (`certificates_without_crl`,
 `certificates_with_expired_crl`, `certificates_with_replaceable_crl`) and the
@@ -542,5 +541,5 @@ The DOC-T006 inventory found these; each is tracked where named.
 | `AppxReport.kind` defaults to `package` when absent, a reader for reports older than the field | APPX-T003 |
 | `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
 | The output `schema_version` was written as a literal in two places (`CommandReport::failure` and `CommandReport::new`) | Fixed in LIB-T017: one constant, `domain::SCHEMA_VERSION`, and `CommandReport::failure` is removed |
-| `details.certificate_sha256` of the path errors and of CRL-054's `invalid_key_usage` names a certificate by its re-encoding, which differs from the bytes in `chain` for a certificate that does not re-encode to itself | PATH-T030 |
+| `details.certificate_sha256` of the path errors and of CRL-054's `invalid_key_usage` named a certificate by its re-encoding, which differs from the bytes in `chain` for a certificate that does not re-encode to itself | Fixed in PATH-T030 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

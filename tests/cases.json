@@ -1944,6 +1944,81 @@
       }
     },
     {
+      "id": "path-031-extension-defect-names-the-input-bytes",
+      "input": "noncanonical-leaf-malformed-bc.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.19",
+                  "certificate_sha256": "86dd5278839171cf84d63c9034db2473dea94cc95eda30a13c748c3c777f4985",
+                  "certificate": {
+                    "sha256": "86dd5278839171cf84d63c9034db2473dea94cc95eda30a13c748c3c777f4985"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-031-root-key-usage-defect-names-the-input-bytes",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-031",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-root-malformed-key-usage-explicit-false.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "revocation",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.15",
+                  "certificate_sha256": "d88257d74f9ab0bfc0d937ecf4bb0de933e4a1886b4d8d59b8bd81e5e54d6a5d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "unsupported-signature",
       "input": "unsupported-signature-algorithm.exe",
       "command": [

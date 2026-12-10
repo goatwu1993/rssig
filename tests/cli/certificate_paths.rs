@@ -1978,3 +1978,29 @@ fn an_intermediate_held_twice_is_one_candidate_the_first_copy() {
         }
     }
 }
+
+#[test]
+fn an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in() {
+    // PATH-013, PATH-031 (PATH-T030): the signer is written with `critical
+    // FALSE`, which it does not re-encode with, so `certificate_sha256` is the
+    // fingerprint of the bytes the file holds, which `details.certificate`
+    // reports in the same error.
+    let output = run(
+        "noncanonical-leaf-malformed-bc.exe",
+        "fixtures/path-root.der",
+    );
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["reason"], "malformed_extension");
+    assert_eq!(details["extension"], "2.5.29.19");
+    let report = &details["certificate"];
+    let hex = report["der_hex"].as_str().unwrap();
+    let der: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+        .collect();
+    assert_eq!(
+        details["certificate_sha256"],
+        format!("{:x}", Sha256::digest(&der)).as_str()
+    );
+    assert_eq!(details["certificate_sha256"], report["sha256"]);
+}
