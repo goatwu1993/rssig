@@ -44,6 +44,15 @@ tracking"); a release renames that section to its version.
   a detail that may be absent goes through the new
   `VerificationError::detail_if_some`, which leaves the member out (LIB-T028;
   migration note in docs/library.md). No JSON output changes.
+- `CrlSourceError::detail` takes the same `DetailValue` instead of any
+  `impl Serialize`, so an `Option` (which wrote `null`) is a compile error,
+  and so are the types that serialized to ordinary JSON but are outside the
+  `DetailValue` set (a float, a reference such as `&u64`, `u128`, any other
+  `Serialize` struct): pass an owned value or convert it yourself. A type
+  outside the set can no longer be passed to reach the `serialization_error`
+  marker; the domain types in the set keep it. A detail that may be
+  absent goes through the new `CrlSourceError::detail_if_some` (LIB-T030; migration note in
+  docs/library.md). No JSON output changes.
 
 - Removed the report members kept only for historical reports (library
   `ErrorCode::InvalidArguments`, `InvalidTestSuite`, `TestAssertionFailed`,
@@ -296,11 +305,11 @@ tracking"); a release renames that section to its version.
   certificate that decodes and does not re-encode to itself, such as one that
   writes out `critical FALSE` on an extension, which was reported with other
   bytes and the fingerprint of those (LIB-T018, PATH-031).
-- A detail of a CRL source's failure (`CrlSourceError::detail`) that does not
-  serialize is now reported as `{"serialization_error": "<message>"}` instead
-  of `null`, and so is a rejected path's `crl` detail when the CRL's report
-  does not serialize, which was left out (LIB-T025). Neither happens for a
-  value rssig itself records today.
+- A rejected path's `crl` detail whose CRL report does not serialize is now
+  reported as `{"serialization_error": "<message>"}` instead of being left
+  out (LIB-T025); a CRL source's detail of a type outside the `DetailValue` set
+  is a compile error (LIB-T030, above). Neither happens for a value
+  rssig itself records today.
 - An input path that is not UTF-8 no longer panics or ends the command with
   a plain-text error (CLI-T003). Its result is in the one JSON document like
   any other: `file`, and a `read_failed` error's `details.file`, give the path

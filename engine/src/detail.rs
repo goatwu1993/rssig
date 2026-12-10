@@ -1,15 +1,17 @@
-//! What `VerificationError::detail` accepts as a value (LIB-T028).
+//! What `VerificationError::detail` and `CrlSourceError::detail` accept as a
+//! value (LIB-T028, LIB-T030).
 //!
 //! A detail converts to a [`Value`] infallibly (LIB-T023) and, apart from JSON
 //! a caller builds as a [`Value`] (below), is never `null`: the accepted types
 //! are those that convert to something other than `null`, so an `Option`, `()`
 //! or a `Vec` or slice of either is a compile error,
 //! not a `null` written at run time. A detail that may be absent is recorded
-//! with `VerificationError::detail_if_some`, which leaves the member out. A
-//! detail that is itself a `VerificationError` or `CrlRetrievalReport` keeps
-//! any `null` already inside it, which `CrlSourceError::detail` can record
-//! (LIB-T030).
-//! The trait is sealed, so the accepted set changes only here.
+//! with `VerificationError::detail_if_some`, which leaves the member out.
+//! `CrlSourceError::detail` takes the same trait and has its own
+//! `detail_if_some` (LIB-T030), so neither API records an `Option` as `null`,
+//! and no `Option` reaches a `VerificationError` or `CrlRetrievalReport`
+//! through a source error (a `Value::Null` or a direct write to its public
+//! `details` still can). The trait is sealed, so the accepted set changes only here.
 //!
 //! ```compile_fail,E0277
 //! use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
@@ -48,7 +50,7 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// A value `VerificationError::detail` records. It converts to a [`Value`]
+/// A value `VerificationError::detail` or `CrlSourceError::detail` records. It converts to a [`Value`]
 /// that is not `null`, except JSON the caller built as a `Value` (see the
 /// module documentation); the trait is sealed.
 pub trait DetailValue: Into<Value> + sealed::Sealed {}

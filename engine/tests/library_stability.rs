@@ -691,3 +691,28 @@ fn historical_codes_and_stages_are_retired() {
             .is_none()
     );
 }
+
+/// LIB-T030: `CrlSourceError::detail` and `detail_if_some` are bounded by
+/// `DetailValue`, as `VerificationError::detail` is. Calling them with a
+/// generic `DetailValue` fails to compile if the bound is widened to something
+/// `DetailValue` does not imply, such as `impl Serialize`. Widening it to
+/// `impl Into<Value>` (which accepts an `Option`) still compiles here; the
+/// `compile_fail` doctest on `detail` is the guard for that.
+#[cfg(feature = "retrieval")]
+#[test]
+fn crl_source_error_detail_takes_a_detail_value() {
+    use rssig_engine::retrieval::{CrlSourceError, CrlSourceErrorKind};
+    // `V` is only a `DetailValue`, not `Serialize`, so these compile only
+    // while the methods ask no more than that.
+    fn bound<V: rssig_engine::detail::DetailValue>(error: CrlSourceError, value: V) {
+        let _ = error.detail("k", value);
+    }
+    fn bound_if_some<V: rssig_engine::detail::DetailValue>(error: CrlSourceError, v: Option<V>) {
+        let _ = error.detail_if_some("k", v);
+    }
+    let _ = bound_if_some::<String>;
+    let _ = bound::<String>;
+    let error =
+        CrlSourceError::new(CrlSourceErrorKind::Failed, "x").detail_if_some("a", None::<u8>);
+    assert!(error.details.is_empty());
+}
