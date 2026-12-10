@@ -235,8 +235,6 @@ that.
   it under the policy check. Rejecting it rejects more, so it is the agent's
   call, outside PATH-T039's owner decision. From PATH-T039.
 
-- [ ] **PATH-T046** test: Pin by a case which copy is reported when a signer is written twice.
-  CMS-004 reports the smaller encoding of a signer the file holds twice, written two ways, whichever comes first (PATH-031); only the in-memory unit test `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one` pins it. Add a fixture with the copies in each order and a `tests/cases.json` case. Found in LIB-T018's review.
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T048** fix: Decide whether the builder matches a name whose SET OF is not in DER order to the same name sorted.

@@ -156,7 +156,14 @@ fails (PATH-032, PATH-T047). (Embedded duplicates do not supply trust: PATH-001.
   selection;
   `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`
   in `engine/src/tests/noncanonical_certificates.rs` covers two encodings of
-  one signer certificate.
+  one signer certificate,
+  and `a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first`
+  in `tests/cli/certificate_paths.rs` pins it through the CLI: the cases
+  `cms-004-signer-held-twice-reports-the-smaller-encoding` and its `-reversed`
+  twin hold the signer canonical and written, both with the signature its
+  issuer made over the canonical bytes, in each order, and verify reporting the
+  canonical copy (`good-explicit-false-signer-twice.exe` and
+  `good-explicit-false-signer-twice-reversed.exe`).
 
 ### CMS-005: The messageDigest attribute must match the content
 

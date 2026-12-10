@@ -192,6 +192,8 @@
       "claim": "Duplicate, conflicting and missing signer certificates",
       "cases": [
         "cms-004-good-signer-duplicate",
+        "cms-004-signer-held-twice-reports-the-smaller-encoding",
+        "cms-004-signer-held-twice-reports-the-smaller-encoding-reversed",
         "cms-004-good-signer-reordered",
         "cms-004-bad-signer-key-first",
         "cms-004-bad-signer-key-last",

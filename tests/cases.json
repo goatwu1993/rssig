@@ -1400,6 +1400,120 @@
       }
     },
     {
+      "id": "cms-004-signer-held-twice-reports-the-smaller-encoding",
+      "input": "good-explicit-false-signer-twice.exe",
+      "decision": "CMS-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9",
+                  "certificate": {
+                    "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                  },
+                  "embedded_certificates": [
+                    {
+                      "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                    },
+                    {
+                      "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                    },
+                    {
+                      "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                    }
+                  ],
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                      },
+                      {
+                        "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                      },
+                      {
+                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-004-signer-held-twice-reports-the-smaller-encoding-reversed",
+      "input": "good-explicit-false-signer-twice-reversed.exe",
+      "decision": "CMS-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9",
+                  "certificate": {
+                    "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                  },
+                  "embedded_certificates": [
+                    {
+                      "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                    },
+                    {
+                      "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                    },
+                    {
+                      "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                    }
+                  ],
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                      },
+                      {
+                        "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                      },
+                      {
+                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-032-an-intermediate-signed-as-written-verifies",
       "input": "good-explicit-false-intermediate.exe",
       "decision": "PATH-032",

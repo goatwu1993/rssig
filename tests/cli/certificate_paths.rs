@@ -2113,6 +2113,81 @@ fn an_intermediate_held_twice_is_one_candidate_the_first_copy() {
     }
 }
 
+/// CMS-004, PATH-031: a signer the file holds twice, canonical and written
+/// with `critical FALSE`, both carrying the signature its issuer made over the
+/// canonical bytes, is one candidate and the report is the smaller encoding
+/// (the canonical copy) whichever comes first. That is the copy the issuer
+/// signed, so the file verifies: the case pins the report, not a failure.
+#[test]
+fn a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first() {
+    use rssig_engine::parse::{Pe, SignedData};
+    use x509_cert::{
+        Certificate,
+        der::{Decode, Encode},
+    };
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let held = |name: &str| -> Vec<Vec<u8>> {
+        let file = std::fs::read(fixtures.join(name)).unwrap();
+        let pe = Pe::parse(&file).unwrap();
+        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        signed
+            .certificate_choices()
+            .iter()
+            .map(|choice| choice.as_der().to_vec())
+            .collect()
+    };
+    // The signer as `good-intermediate.exe` holds it: canonical, and the
+    // smaller encoding.
+    let canonical = held("good-intermediate.exe")[0].clone();
+    for (name, canonical_first) in [
+        ("good-explicit-false-signer-twice.exe", true),
+        ("good-explicit-false-signer-twice-reversed.exe", false),
+    ] {
+        let copies = held(name);
+        assert_eq!(copies.len(), 3, "{name}");
+        // The premise: the two copies of the signer decode alike, differ in
+        // bytes, re-encode alike, the written one is larger, and the order is
+        // the one the name says.
+        let decoded: Vec<_> = copies[..2]
+            .iter()
+            .map(|der| Certificate::from_der(der).unwrap())
+            .collect();
+        assert_eq!(decoded[0], decoded[1], "{name}");
+        assert_ne!(copies[0], copies[1], "{name}");
+        assert_eq!(
+            decoded[0].to_der().unwrap(),
+            decoded[1].to_der().unwrap(),
+            "{name}"
+        );
+        assert_eq!(copies[0] == canonical, canonical_first, "{name}");
+        assert_eq!(
+            copies[..2].iter().filter(|c| **c == canonical).count(),
+            1,
+            "{name}"
+        );
+        let written = &copies[usize::from(canonical_first)];
+        assert!(canonical < *written, "{name}");
+        let output = run_fixture(
+            name,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+        );
+        expect_success(&output);
+        let signature = &output.json["results"][0]["signatures"][0];
+        let digest = format!("{:x}", Sha256::digest(&canonical));
+        assert_eq!(signature["certificate"]["sha256"], digest, "{name}");
+        assert_eq!(signature["certificate_sha256"], digest, "{name}");
+        assert_eq!(signature["trust"]["chain"][0]["sha256"], digest, "{name}");
+    }
+}
+
 #[test]
 fn an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in() {
     // PATH-013, PATH-031 (PATH-T030): the signer is written with `critical
