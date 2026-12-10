@@ -28,8 +28,8 @@ pub(super) trait PathBuilder {
     type Signer<'a>;
     /// The configured roots, read as anchors.
     type Anchors<'a>;
-    /// Read the signer (DER, re-encoded); fails for one the builder cannot
-    /// read.
+    /// Read the signer (DER, as the file holds it: PATH-032); fails for one
+    /// the builder cannot read.
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>>;
     /// Read the configured roots, in configuration order; fails for one the
     /// builder cannot use as an anchor.
@@ -48,8 +48,8 @@ pub(super) trait PathBuilder {
 
 /// What a search needs besides the signer and the anchors.
 pub(super) struct PathRequest<'a> {
-    /// The untrusted certificates a path may use as issuers (DER,
-    /// re-encoded): chain candidates only, never anchors.
+    /// The untrusted certificates a path may use as issuers (DER, as the file
+    /// holds them: PATH-032): chain candidates only, never anchors.
     pub(super) candidates: &'a [CertificateDer<'static>],
     /// The time every certificate on a path must be valid at, in seconds.
     pub(super) time: u64,

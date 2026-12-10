@@ -29,7 +29,9 @@ fn binding_signers(
 /// signing certificate's DER as rssig re-encodes it. That is the signature's
 /// `certificate_sha256` for a certificate that re-encodes to itself, and the
 /// same certificate written two ways still binds, as before a report held the
-/// bytes it was decoded from (PATH-031).
+/// bytes it was decoded from (PATH-031). A verification that checks the path
+/// verifies each copy over its own bytes (PATH-032), so such a pair is met in
+/// practice in integrity-only verification.
 fn binding_digest(signature: &SignatureReport) -> Result<String> {
     use ::der::Encode;
     let hex = signature.certificate.der_hex.as_bytes();
@@ -203,8 +205,10 @@ mod tests {
 
     /// POLICY-002 binds by the signing certificate as rssig re-encodes it, so
     /// the same certificate written two ways (PATH-031: one with
-    /// `critical FALSE` written out) binds, though the reports' fingerprints,
-    /// which are of the bytes each file holds, differ.
+    /// `critical FALSE` written out, its signature left over the canonical
+    /// bytes, as in `bad-explicit-false-signer.exe`, which only the path
+    /// check rejects, PATH-032) binds, though the reports' fingerprints, which
+    /// are of the bytes each file holds, differ.
     #[test]
     fn one_certificate_written_two_ways_binds_alike() {
         let signer = |bytes: &[u8]| {
@@ -215,7 +219,7 @@ mod tests {
             "../../../tests/fixtures/good-intermediate.exe"
         ));
         let written = signer(include_bytes!(
-            "../../../tests/fixtures/good-intermediate-explicit-false.exe"
+            "../../../tests/fixtures/bad-explicit-false-signer.exe"
         ));
         assert_ne!(plain.certificate_sha256, written.certificate_sha256);
         assert_eq!(

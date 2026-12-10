@@ -844,8 +844,17 @@ fn crl_fetch_names_and_asks_about_a_certificate_by_the_bytes_it_was_given_in() {
     assert_eq!(error["code"], "revocation_unknown");
     // The premise: the leaf's fingerprint `chain` would carry is the file's,
     // and the certificate does not re-encode to it.
-    let leaf = "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55";
-    let canonical = "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9";
+    let leaf = "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3";
+    // The leaf's re-encoding, computed from the bytes the source was asked
+    // about so that it cannot go stale with the fixture.
+    let canonical = {
+        use x509_cert::der::{Decode, Encode};
+        let reencoded = x509_cert::Certificate::from_der(&source.0[0])
+            .unwrap()
+            .to_der()
+            .unwrap();
+        sha256_hex(&reencoded)
+    };
     assert_eq!(source.0.len(), 1);
     assert_eq!(sha256_hex(&source.0[0]), leaf);
     assert_ne!(sha256_hex(&source.0[0]), canonical);

@@ -225,7 +225,12 @@ impl TrustStore {
             return Err(requirements.not_valid_at_signing(leaf, at).into());
         }
         let leaf_report = CertificateReport::parse(leaf)?;
-        let leaf_der = CertificateDer::from(leaf.to_der().map_err(crate::compat_error)?);
+        // The builder verifies each certificate over the tbsCertificate bytes
+        // the file holds, so it is given those, not the certificate encoded
+        // again (PATH-032). A decoded certificate always encodes (der 0.7); the
+        // one re-encoding left, the dedupe key of `builder_candidates`, fails
+        // closed all the same.
+        let leaf_der = CertificateDer::from(leaf.der().to_vec());
         let signer = Builder::signer(&leaf_der);
         // Test builds only: webpki must read the signer alike.
         #[cfg(feature = "path-differential")]
@@ -237,11 +242,7 @@ impl TrustStore {
         #[cfg(feature = "path-differential")]
         differential::compare_anchors::<webpki_path::Webpki, _>(&self.roots, &anchors);
         let anchors = anchors?;
-        let intermediates: Vec<_> = certificates
-            .iter()
-            .map(|c| c.to_der().map(CertificateDer::from))
-            .collect::<core::result::Result<_, _>>()
-            .map_err(crate::compat_error)?;
+        let intermediates = builder_candidates(certificates)?;
         // Revocation is checked here, certificate by certificate on each
         // candidate path, as OpenSSL's check_cert_crl and Bouncy Castle's
         // X509RevocationChecker do: each certificate's CRLs are authenticated
@@ -267,7 +268,6 @@ impl TrustStore {
         let evaluator = PathEvaluator {
             signer: leaf,
             embedded: certificates,
-            candidates: &intermediates,
             anchor_certificates: roots,
             anchor_crl_sign,
             crls: &crls,
@@ -357,7 +357,7 @@ impl TrustStore {
         Ok(TrustReport {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
-            chain: self.chain_report(leaf_report, &path, certificates, &intermediates)?,
+            chain: self.chain_report(leaf_report, &path, certificates)?,
             required_eku: OidReport::new(requirements.eku_oid),
             revocation: self
                 .revocation_report(revocation, state.decided_without_next_update(&crls))?,
@@ -433,19 +433,17 @@ impl TrustStore {
     /// The accepted chain: the signer, the path's intermediates, and a
     /// configured root representing the anchor actually selected. Each is
     /// reported from the bytes it was decoded from (PATH-031): an
-    /// intermediate reaches the builder re-encoded (PATH-016), so it is found
-    /// among the embedded `certificates` by that encoding,
-    /// `candidates[i]` being `certificates[i]` re-encoded.
+    /// intermediate reaches the builder as the file holds it (PATH-032), so it
+    /// is found among the embedded `certificates` by those bytes.
     fn chain_report(
         &self,
         leaf_report: CertificateReport,
         path: &AcceptedPath,
         certificates: &[DecodedCertificate],
-        candidates: &[CertificateDer<'static>],
     ) -> Result<Vec<CertificateReport>> {
         let mut chain = vec![leaf_report];
         for intermediate in &path.intermediates {
-            let embedded = embedded_certificate(certificates, candidates, intermediate.as_ref())
+            let embedded = embedded_certificate(certificates, intermediate.as_ref())
                 .context("the accepted path's intermediate is not an embedded certificate")?;
             chain.push(CertificateReport::parse(embedded)?);
         }
@@ -830,22 +828,39 @@ impl PathState {
     }
 }
 
-/// The embedded certificate that the builder read as `reencoded`, where
-/// `candidates[i]` is `embedded[i]` re-encoded: the one with the smallest
-/// bytes when several re-encode alike, so that their order never shows. A
-/// certificate is reported from the bytes it was decoded from (PATH-031), and
-/// the builder is given only its re-encoding (PATH-016).
+/// The embedded certificates the builder is given as path candidates, each as
+/// the file holds it (PATH-032), in file order. Of embedded certificates that
+/// re-encode alike (the same certificate held twice, with the same signature,
+/// and written two ways), only the first is a candidate: as OpenSSL takes the
+/// first issuer it finds and does not try another copy of it, a copy whose
+/// issuer's signature covers only the later one's bytes is not tried. A copy
+/// with another signature is another certificate and is a candidate of its
+/// own (PATH-009).
+fn builder_candidates(certificates: &[DecodedCertificate]) -> Result<Vec<CertificateDer<'static>>> {
+    let mut seen = alloc::collections::BTreeSet::new();
+    let mut candidates = Vec::with_capacity(certificates.len());
+    for certificate in certificates {
+        let reencoded = certificate.to_der().map_err(crate::compat_error)?;
+        if seen.insert(reencoded) {
+            candidates.push(CertificateDer::from(certificate.der().to_vec()));
+        }
+    }
+    Ok(candidates)
+}
+
+/// The embedded certificate the builder was given as `held`: the builder
+/// reads each embedded certificate as the file holds it (PATH-032), so it is
+/// the one whose bytes those are. Copies that re-encode alike are not both
+/// candidates (`builder_candidates`), so the copy a path went through is the
+/// first of them (PATH-031); byte-identical copies are one certificate, so the
+/// first is as good as any.
 fn embedded_certificate<'e>(
     embedded: &'e [DecodedCertificate],
-    candidates: &[CertificateDer<'static>],
-    reencoded: &[u8],
+    held: &[u8],
 ) -> Option<&'e DecodedCertificate> {
-    candidates
+    embedded
         .iter()
-        .zip(embedded)
-        .filter(|(candidate, _)| candidate.as_ref() == reencoded)
-        .map(|(_, certificate)| certificate)
-        .min_by(|a, b| a.der().cmp(b.der()))
+        .find(|certificate| certificate.der() == held)
 }
 
 /// rssig's checks of each candidate path the builder offers (`path.rs`).
@@ -855,12 +870,10 @@ fn embedded_certificate<'e>(
 /// each path established is kept in `state` for the final report or error.
 struct PathEvaluator<'a, 'b> {
     signer: &'a DecodedCertificate,
-    /// The embedded certificates, and each one re-encoded as the builder
-    /// reads it (`candidates[i]` is `embedded[i]`): a path's intermediates
-    /// are found among them by that encoding, to be reported from the bytes
-    /// they were decoded from (PATH-031).
+    /// The embedded certificates, which the builder reads as the file holds
+    /// them (PATH-032): a path's intermediates are found among them by
+    /// those bytes, to be reported from them (PATH-031).
     embedded: &'a [DecodedCertificate],
-    candidates: &'a [CertificateDer<'static>],
     /// Every configured root, decoded, by index in configuration order;
     /// empty without revocation.
     anchor_certificates: Vec<Certificate>,
@@ -898,7 +911,6 @@ pub(crate) fn path_checks_hold_no_usage() {
         let PathEvaluator {
             signer: _,
             embedded: _,
-            candidates: _,
             anchor_certificates: _,
             anchor_crl_sign: _,
             crls: _,
@@ -1024,7 +1036,7 @@ impl PathEvaluator<'_, '_> {
                     .map_err(|_| PathRejection::Unreadable)?;
             }
             path_certificates.push(
-                embedded_certificate(self.embedded, self.candidates, intermediate.as_ref())
+                embedded_certificate(self.embedded, intermediate.as_ref())
                     .ok_or(PathRejection::Unreadable)?
                     .clone(),
             );
@@ -1958,8 +1970,9 @@ fn path_policy_failure(
 }
 
 /// `cert` as policy processing reads it: whether it is self-issued (its
-/// subject and issuer the same name, compared as the path builder compares
-/// names, octet for octet; PATH-T040), and its policy extensions' values.
+/// subject and issuer the same name, compared octet for octet re-encoded,
+/// which is the path builder's comparison but for a SET OF out of DER order:
+/// PATH-T040, PATH-T048), and its policy extensions' values.
 /// The first of each is taken; a repeat fails the path before this is asked
 /// (PATH-014).
 fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
@@ -2077,7 +2090,7 @@ struct ChosenCrl {
     /// That issuer's subjectPublicKeyInfo.
     issuer_spki: Vec<u8>,
     /// The certificate's issuer name, as the path builder matched it to that
-    /// issuer (exact bytes, PATH-T040).
+    /// issuer (exact bytes, re-encoded: PATH-T040, PATH-T048).
     issuer_name: Vec<u8>,
 }
 
@@ -2115,7 +2128,8 @@ fn same_name_different_keys(
                     // former rule did.
                     first.index != second.index
                         // The issuers' names on the path, compared as the
-                        // builder linked them (exact bytes), not the
+                        // builder linked them (exact bytes, re-encoded:
+                        // PATH-T048), not the
                         // CRLs' issuer fields,
                         // which CRL-041 lets differ in encoding: a CRL cannot
                         // escape this rule by spelling its issuer differently.
@@ -6776,17 +6790,17 @@ mod boundary_tests {
     }
 }
 
-/// PATH-031: an accepted path's intermediate is reported from the bytes of
-/// the embedded certificate the builder read it from, which it is found by
-/// through its re-encoding (PATH-016).
+/// PATH-031, PATH-032: an accepted path's intermediate is reported from the
+/// bytes of the embedded certificate the builder read it from, which it is
+/// found by: the builder reads each embedded certificate as the file holds it.
 #[cfg(test)]
 mod reported_from_input_bytes {
     use super::*;
 
     /// The two embedded certificates of `good-intermediate-explicit-false.exe`,
     /// each written with `critical FALSE` on an extension, so each differs
-    /// from its re-encoding, and that re-encoding as the builder reads it.
-    fn embedded() -> (Vec<DecodedCertificate>, Vec<CertificateDer<'static>>) {
+    /// from its re-encoding.
+    fn embedded() -> Vec<DecodedCertificate> {
         let pe = crate::parse::Pe::parse(include_bytes!(
             "../../tests/fixtures/good-intermediate-explicit-false.exe"
         ))
@@ -6797,15 +6811,11 @@ mod reported_from_input_bytes {
             .iter()
             .map(|choice| DecodedCertificate::decode(choice.as_der()).unwrap())
             .collect();
-        let candidates: Vec<_> = certificates
-            .iter()
-            .map(|c| CertificateDer::from(c.to_der().unwrap()))
-            .collect();
-        for (certificate, candidate) in certificates.iter().zip(&candidates) {
+        for certificate in &certificates {
             // The premise: the file's bytes are not the re-encoding.
-            assert_ne!(certificate.der(), candidate.as_ref());
+            assert_ne!(certificate.der(), certificate.to_der().unwrap());
         }
-        (certificates, candidates)
+        certificates
     }
 
     /// CRL-T109: the evidence of `evaluate_crls` hashes and holds the bytes
@@ -6814,7 +6824,7 @@ mod reported_from_input_bytes {
     /// those of the re-encoding.
     #[test]
     fn revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from() {
-        let (certificates, candidates) = embedded();
+        let certificates = embedded();
         let issuer = IssuerKey {
             spki: Vec::new(),
             key_id: None,
@@ -6825,7 +6835,8 @@ mod reported_from_input_bytes {
             key_usage_malformed: None,
             key_usage_omits: false,
         };
-        for (certificate, reencoded) in certificates.iter().zip(&candidates) {
+        for certificate in &certificates {
+            let reencoded = certificate.to_der().unwrap();
             let evidence = evaluate_crls(
                 certificate,
                 true,
@@ -6839,7 +6850,7 @@ mod reported_from_input_bytes {
                 |bytes: &[u8]| crate::domain::hex(&crate::crypto::Hash::Sha256.digest(bytes));
             assert_eq!(evidence.der, certificate.der());
             assert_eq!(evidence.sha256, sha256(certificate.der()));
-            assert_ne!(evidence.sha256, sha256(reencoded.as_ref()));
+            assert_ne!(evidence.sha256, sha256(&reencoded));
             // A list's report is the certificate's report from the file.
             let evidence = [&evidence];
             let listed = reports(&evidence, |outcome| {
@@ -6859,6 +6870,10 @@ mod reported_from_input_bytes {
         }
     }
 
+    fn held(certificate: &DecodedCertificate) -> CertificateDer<'static> {
+        CertificateDer::from(certificate.der().to_vec())
+    }
+
     fn store() -> TrustStore {
         let mut store = TrustStore::default();
         store
@@ -6868,19 +6883,13 @@ mod reported_from_input_bytes {
     }
 
     #[test]
-    fn an_intermediate_is_found_by_its_re_encoding_and_reported_from_its_bytes() {
-        let (certificates, candidates) = embedded();
-        let found =
-            embedded_certificate(&certificates, &candidates, candidates[1].as_ref()).unwrap();
+    fn an_intermediate_is_found_by_the_bytes_the_builder_read_and_reported_from_them() {
+        let certificates = embedded();
+        let found = embedded_certificate(&certificates, certificates[1].der()).unwrap();
         assert_eq!(found.der(), certificates[1].der());
         let leaf = CertificateReport::parse(&certificates[0]).unwrap();
         let chain = store()
-            .chain_report(
-                leaf,
-                &path(vec![candidates[1].clone()]),
-                &certificates,
-                &candidates,
-            )
+            .chain_report(leaf, &path(vec![held(&certificates[1])]), &certificates)
             .unwrap();
         assert_eq!(chain.len(), 3);
         assert_eq!(chain[0].der_hex, crate::domain::hex(certificates[0].der()));
@@ -6901,12 +6910,11 @@ mod reported_from_input_bytes {
     /// fractional signing time), are the embedded ones with their bytes.
     #[test]
     fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
-        let (certificates, candidates) = embedded();
+        let certificates = embedded();
         let budget = Budget::default();
         let evaluator = PathEvaluator {
             signer: &certificates[0],
             embedded: &certificates,
-            candidates: &candidates,
             anchor_certificates: Vec::new(),
             anchor_crl_sign: Vec::new(),
             crls: &[],
@@ -6921,7 +6929,7 @@ mod reported_from_input_bytes {
         };
         let path = evaluator
             .path_certificates(&CandidatePath {
-                intermediates: vec![candidates[1].clone()],
+                intermediates: vec![held(&certificates[1])],
                 anchor_roots: vec![0],
             })
             .unwrap();
@@ -6942,13 +6950,13 @@ mod reported_from_input_bytes {
     /// rather than reporting a certificate no input holds.
     #[test]
     fn an_intermediate_that_is_not_embedded_fails_the_chain_report() {
-        let (certificates, candidates) = embedded();
+        let certificates = embedded();
         let foreign =
             CertificateDer::from(include_bytes!("../../tests/fixtures/path-issuer.der").to_vec());
-        assert!(embedded_certificate(&certificates, &candidates, foreign.as_ref()).is_none());
+        assert!(embedded_certificate(&certificates, foreign.as_ref()).is_none());
         let leaf = CertificateReport::parse(&certificates[0]).unwrap();
         let error = store()
-            .chain_report(leaf, &path(vec![foreign]), &certificates, &candidates)
+            .chain_report(leaf, &path(vec![foreign]), &certificates)
             .unwrap_err();
         assert!(
             format!("{error:#}").contains("is not an embedded certificate"),
@@ -6956,25 +6964,49 @@ mod reported_from_input_bytes {
         );
     }
 
-    /// Two embedded certificates that re-encode alike are one certificate to
-    /// the builder: the one with the smaller bytes is reported, whichever
-    /// comes first.
+    /// The re-encoding of an embedded certificate is not the certificate the
+    /// builder read: it was given the bytes the file holds (PATH-032), so a
+    /// path never names an intermediate by its re-encoding, and one that does
+    /// is no embedded certificate.
     #[test]
-    fn of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported() {
-        let (certificates, candidates) = embedded();
-        let canonical = DecodedCertificate::decode(candidates[1].as_ref()).unwrap();
-        let smaller = core::cmp::min(canonical.der(), certificates[1].der());
-        let same = [candidates[1].clone(), candidates[1].clone()];
-        for held in [
+    fn the_re_encoding_of_an_embedded_certificate_is_not_the_one_the_builder_read() {
+        let certificates = embedded();
+        let reencoded = certificates[1].to_der().unwrap();
+        assert!(embedded_certificate(&certificates, &reencoded).is_none());
+    }
+
+    /// Copies that re-encode alike (the same certificate and signature, written
+    /// two ways) are one candidate, the first in file order; a copy with
+    /// another signature is another certificate and a candidate of its own
+    /// (PATH-032, PATH-009).
+    #[test]
+    fn of_copies_that_re_encode_alike_only_the_first_is_a_candidate() {
+        let certificates = embedded();
+        let canonical = DecodedCertificate::decode(&certificates[1].to_der().unwrap()).unwrap();
+        for copies in [
             [certificates[1].clone(), canonical.clone()],
             [canonical.clone(), certificates[1].clone()],
         ] {
-            assert_eq!(
-                embedded_certificate(&held, &same, candidates[1].as_ref())
-                    .unwrap()
-                    .der(),
-                smaller
-            );
+            let candidates = builder_candidates(&copies).unwrap();
+            assert_eq!(candidates.len(), 1);
+            assert_eq!(candidates[0].as_ref(), copies[0].der());
         }
+        // The same intermediate with the signature its issuer made over the
+        // canonical bytes is another certificate.
+        let pe = crate::parse::Pe::parse(include_bytes!(
+            "../../tests/fixtures/bad-explicit-false-intermediate.exe"
+        ))
+        .unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let other = DecodedCertificate::decode(sd.certificate_choices()[1].as_der()).unwrap();
+        assert_ne!(other.der(), certificates[1].der());
+        let candidates = builder_candidates(&[certificates[1].clone(), other.clone()]).unwrap();
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(candidates[1].as_ref(), other.der());
+        // Byte-identical copies are one.
+        assert_eq!(
+            builder_candidates(&[other.clone(), other]).unwrap().len(),
+            1
+        );
     }
 }

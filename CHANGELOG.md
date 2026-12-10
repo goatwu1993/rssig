@@ -53,7 +53,15 @@ tracking"); a release renames that section to its version.
   marker; the domain types in the set keep it. A detail that may be
   absent goes through the new `CrlSourceError::detail_if_some` (LIB-T030; migration note in
   docs/library.md). No JSON output changes.
-
+- A certificate's signature is verified over the tbsCertificate bytes the file
+  holds, as OpenSSL does, not over the certificate decoded and encoded again.
+  A signer or intermediate that writes out a DEFAULT DER leaves out (an
+  extension's `critical FALSE`) now verifies when its issuer signed the bytes
+  written, and fails `certificate_chain_invalid` (`invalid_signature`) when its
+  issuer signed only the canonical encoding, which it verified before. An
+  intermediate the file holds twice with one signature (canonical and
+  written) is one candidate, the first in the file, as in OpenSSL; so are
+  byte-identical copies of a certificate (PATH-032, PATH-009, PATH-T045).
 - Removed the report members kept only for historical reports (library
   `ErrorCode::InvalidArguments`, `InvalidTestSuite`, `TestAssertionFailed`,
   `Stage::Arguments`, `TestSuite`, `CommandReport.error`,

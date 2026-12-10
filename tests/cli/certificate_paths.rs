@@ -1671,8 +1671,8 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
     assert_eq!(held.len(), 2);
     held.push(root);
     // The premise the test rests on: none of them re-encodes to itself, so a
-    // report from the re-encoding differs, and each is still a certificate
-    // whose canonical form the issuer signed, so the chain verifies.
+    // report from the re-encoding differs, and each issuer signed the bytes
+    // the file holds (PATH-032), so the chain verifies.
     for der in &held {
         let encoded = Certificate::from_der(der).unwrap().to_der().unwrap();
         assert_ne!(&encoded, der, "{}", hex(der));
@@ -1775,5 +1775,206 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
             &held[index],
             &format!("parsed choice {index}"),
         );
+    }
+}
+
+/// PATH-032: a certificate's signature is verified over the
+/// tbsCertificate bytes the file holds, not over their re-encoding.
+/// Each fixture writes `critical FALSE` on one extension of its signer, of its
+/// intermediate or of both, which DER leaves out (X.690 section 11.5), so the
+/// certificate decodes and re-encodes to other bytes. Where its issuer signed
+/// the bytes written, the chain verifies; where it signed only the canonical
+/// bytes, which the file does not hold, the path fails, as `openssl verify`
+/// does (OpenSSL 3.0.13 checked each fixture's two embedded certificates).
+#[test]
+fn a_certificate_signature_is_verified_over_the_bytes_the_file_holds() {
+    use rssig_engine::parse::{Pe, SignedData};
+    use x509_cert::{
+        Certificate,
+        der::{Decode, Encode},
+    };
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    // Which of the signer and the intermediate (in the file's order) each
+    // fixture writes with `critical FALSE`, and whether the file verifies.
+    let fixtures_and_outcomes = [
+        ("good-explicit-false-signer.exe", [true, false], true),
+        ("good-explicit-false-intermediate.exe", [false, true], true),
+        ("good-intermediate-explicit-false.exe", [true, true], true),
+        ("bad-explicit-false-signer.exe", [true, false], false),
+        ("bad-explicit-false-intermediate.exe", [false, true], false),
+    ];
+    for (name, written, verifies) in fixtures_and_outcomes {
+        // The premise: a certificate is written out exactly where the
+        // fixture says, so it does not re-encode to itself.
+        let file = std::fs::read(fixtures.join(name)).unwrap();
+        let pe = Pe::parse(&file).unwrap();
+        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let choices = signed.certificate_choices();
+        assert_eq!(choices.len(), 2, "{name}");
+        let canonical = {
+            let file = std::fs::read(fixtures.join("good-intermediate.exe")).unwrap();
+            let pe = Pe::parse(&file).unwrap();
+            let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+            signed
+                .certificate_choices()
+                .iter()
+                .map(|choice| choice.as_der().to_vec())
+                .collect::<Vec<_>>()
+        };
+        for (index, choice) in choices.iter().enumerate() {
+            let der = choice.as_der();
+            let encoded = Certificate::from_der(der).unwrap().to_der().unwrap();
+            assert_eq!(encoded != der, written[index], "{name} certificate {index}");
+            if !written[index] {
+                // A certificate the fixture leaves alone is the one
+                // `good-intermediate.exe` holds, which verifies, so the
+                // failure below is the written certificate's.
+                assert_eq!(
+                    der,
+                    canonical[index].as_slice(),
+                    "{name} certificate {index}"
+                );
+            } else {
+                // A written certificate has the tbsCertificate of the one in
+                // `good-intermediate.exe` (its re-encoding is that
+                // certificate). One that fails keeps its issuer's signature
+                // over the canonical bytes, so it re-encodes to that
+                // certificate; one that verifies carries another signature,
+                // made over the bytes written.
+                let original = Certificate::from_der(&canonical[index]).unwrap();
+                let written_certificate = Certificate::from_der(der).unwrap();
+                assert_eq!(
+                    written_certificate.tbs_certificate, original.tbs_certificate,
+                    "{name} certificate {index}"
+                );
+                assert_eq!(
+                    written_certificate.signature == original.signature,
+                    !verifies,
+                    "{name} certificate {index}"
+                );
+            }
+        }
+        let output = run_fixture(
+            name,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+        );
+        if verifies {
+            expect_success(&output);
+            let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+                .as_array()
+                .unwrap();
+            assert_eq!(chain.len(), 3, "{name}");
+        } else {
+            let error = output.failure();
+            assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{name}");
+            assert_eq!(error.stage, Stage::CertificateChain, "{name}");
+            assert_eq!(error.details["failure"], "invalid_signature", "{name}");
+        }
+    }
+}
+
+/// PATH-032: an embedded certificate the file holds twice, once canonical and
+/// once written with `critical FALSE`, with the one signature its issuer made
+/// over the bytes written, is one candidate (the copies re-encode alike): the
+/// first in the file, as OpenSSL takes the first issuer it finds. Written
+/// first, the path verifies and the chain reports that copy; canonical first,
+/// the copy tried is the one the issuer's signature does not cover and the
+/// path fails, though the written copy follows.
+#[test]
+fn an_intermediate_held_twice_is_one_candidate_the_first_copy() {
+    use rssig_engine::parse::{Pe, SignedData};
+    use x509_cert::{
+        Certificate,
+        der::{Decode, Encode},
+    };
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let held = |name: &str| -> Vec<Vec<u8>> {
+        let file = std::fs::read(fixtures.join(name)).unwrap();
+        let pe = Pe::parse(&file).unwrap();
+        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        signed
+            .certificate_choices()
+            .iter()
+            .map(|choice| choice.as_der().to_vec())
+            .collect()
+    };
+    // The written copy, as the file with the intermediate once holds it.
+    let written = held("good-explicit-false-intermediate.exe")[1].clone();
+    for (name, written_first) in [
+        (
+            "good-explicit-false-intermediate-twice-written-first.exe",
+            true,
+        ),
+        (
+            "bad-explicit-false-intermediate-twice-canonical-first.exe",
+            false,
+        ),
+    ] {
+        let copies = held(name);
+        assert_eq!(copies.len(), 3, "{name}");
+        // The premise: the two copies of the intermediate decode alike, are
+        // other bytes, re-encode alike, the written copy is the one the
+        // issuer signed, and the other is canonical, in the order the name
+        // says.
+        let decoded: Vec<_> = copies[1..]
+            .iter()
+            .map(|der| Certificate::from_der(der).unwrap())
+            .collect();
+        assert_eq!(decoded[0], decoded[1], "{name}");
+        assert_ne!(copies[1], copies[2], "{name}");
+        assert_eq!(
+            decoded[0].to_der().unwrap(),
+            decoded[1].to_der().unwrap(),
+            "{name}"
+        );
+        assert_eq!(
+            copies[1..].iter().filter(|c| **c == written).count(),
+            1,
+            "{name}"
+        );
+        assert_eq!(copies[1] == written, written_first, "{name}");
+        let canonical = &copies[if written_first { 2 } else { 1 }];
+        assert_eq!(
+            &Certificate::from_der(canonical).unwrap().to_der().unwrap(),
+            canonical,
+            "{name}"
+        );
+        let output = run_fixture(
+            name,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+        );
+        if written_first {
+            expect_success(&output);
+            let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+                .as_array()
+                .unwrap();
+            assert_eq!(chain.len(), 3, "{name}");
+            assert_eq!(
+                chain[1]["sha256"],
+                format!("{:x}", Sha256::digest(&written)),
+                "{name}"
+            );
+        } else {
+            let error = output.failure();
+            assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{name}");
+            assert_eq!(error.stage, Stage::CertificateChain, "{name}");
+            assert_eq!(error.details["failure"], "invalid_signature", "{name}");
+        }
     }
 }

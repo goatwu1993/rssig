@@ -4,9 +4,10 @@
 //! while reading one (`cert.rs`, `x509.rs`, `trust_anchor.rs`,
 //! `signed_data.rs`).
 //!
-//! The certificates a production search reads arrive re-encoded by
-//! x509-cert, which has already refused much of what is not DER; configured
-//! roots arrive as configured. Either way each rejection below is named and
+//! The certificates a production search reads arrive as the file holds them
+//! (PATH-032), after x509-cert has decoded them and refused much of what is
+//! not DER; configured roots arrive as configured. Either way each rejection
+//! below is named and
 //! made here, in webpki's order, so that a certificate fails for the same
 //! reason in both builders.
 use super::error::{PathError, Structure};

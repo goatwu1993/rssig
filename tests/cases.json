@@ -1364,6 +1364,272 @@
       }
     },
     {
+      "id": "path-032-a-signer-signed-as-written-verifies",
+      "input": "good-explicit-false-signer.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "chain": [
+                      {},
+                      {},
+                      {}
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-032-an-intermediate-signed-as-written-verifies",
+      "input": "good-explicit-false-intermediate.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "chain": [
+                      {},
+                      {},
+                      {}
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-032-a-signer-and-an-intermediate-signed-as-written-verify",
+      "input": "good-intermediate-explicit-false.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "chain": [
+                      {},
+                      {},
+                      {}
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-032-an-intermediate-held-twice-canonical-copy-first-fails",
+      "input": "bad-explicit-false-intermediate-twice-canonical-first.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_chain_invalid",
+          "title": "Invalid certificate chain",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_chain_invalid",
+                "title": "Invalid certificate chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "does not verify under its issuer's public key",
+          "/results/0/error/detail": "does not verify under its issuer's public key",
+          "/results/0/error/details/failure": "invalid_signature"
+        }
+      }
+    },
+    {
+      "id": "path-032-an-intermediate-held-twice-written-copy-first-verifies",
+      "input": "good-explicit-false-intermediate-twice-written-first.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "chain": [
+                      {},
+                      {
+                        "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
+                      },
+                      {}
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-032-a-signer-signed-over-its-canonical-bytes-fails",
+      "input": "bad-explicit-false-signer.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_chain_invalid",
+          "title": "Invalid certificate chain",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_chain_invalid",
+                "title": "Invalid certificate chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "does not verify under its issuer's public key",
+          "/results/0/error/detail": "does not verify under its issuer's public key",
+          "/results/0/error/details/failure": "invalid_signature"
+        }
+      }
+    },
+    {
+      "id": "path-032-an-intermediate-signed-over-its-canonical-bytes-fails",
+      "input": "bad-explicit-false-intermediate.exe",
+      "decision": "PATH-032",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_chain_invalid",
+          "title": "Invalid certificate chain",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_chain_invalid",
+                "title": "Invalid certificate chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "does not verify under its issuer's public key",
+          "/results/0/error/detail": "does not verify under its issuer's public key",
+          "/results/0/error/details/failure": "invalid_signature"
+        }
+      }
+    },
+    {
       "id": "path-031-certificate-report-holds-the-input-bytes",
       "input": "good-intermediate-explicit-false.exe",
       "decision": "PATH-031",
@@ -1385,25 +1651,25 @@
               "ok": true,
               "signatures": [
                 {
-                  "certificate_sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55",
+                  "certificate_sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3",
                   "certificate": {
-                    "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                    "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                   },
                   "embedded_certificates": [
                     {
-                      "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                      "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                     },
                     {
-                      "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                      "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                     }
                   ],
                   "trust": {
                     "chain": [
                       {
-                        "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                        "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                       },
                       {
-                        "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                        "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                       },
                       {
                         "sha256": "d41e77fe176a42c922a7f84a31b81219eba5f6af18b76157a067b6dfb176f451"
@@ -1437,12 +1703,12 @@
                   "certificate_choices": [
                     {
                       "certificate": {
-                        "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                        "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                       }
                     },
                     {
                       "certificate": {
-                        "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                        "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                       }
                     }
                   ]
@@ -1477,7 +1743,7 @@
                 "stage": "certificate_chain",
                 "details": {
                   "certificate": {
-                    "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                    "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                   }
                 }
               }
@@ -1512,7 +1778,7 @@
                 "details": {
                   "certificates_without_crl": [
                     {
-                      "sha256": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                      "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                     }
                   ]
                 }
@@ -1548,7 +1814,7 @@
                 "code": "certificate_revoked",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+                  "affected_certificate": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
                 }
               }
             }
@@ -1582,10 +1848,10 @@
                 "code": "crl_expired",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1",
+                  "affected_certificate": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d",
                   "certificates_with_expired_crl": [
                     {
-                      "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                      "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                     }
                   ]
                 }
@@ -1621,10 +1887,10 @@
                 "code": "crl_not_yet_valid",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1",
+                  "affected_certificate": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d",
                   "certificates_with_replaceable_crl": [
                     {
-                      "sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1"
+                      "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                     }
                   ]
                 }
@@ -1664,7 +1930,7 @@
                       "status": "good",
                       "decided_without_next_update": [
                         {
-                          "certificate_sha256": "866dab199fd23cce534aaa6aa5517438e67233c5eb43c1c8bd4db49642030bc1",
+                          "certificate_sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d",
                           "crl_sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
                         }
                       ]
