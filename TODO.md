@@ -448,12 +448,6 @@ that.
   from it. OpenSSL's reader accepts such lengths (to be read at 3a3f1356 before deciding), so a verifier may read the CRL
   rssig refuses; a lenient length reader for this one purpose closes it. That rejects more. Found in the review of
   PR #244 (CRL-T111).
-- [ ] **CRL-T115** test: Pin CRL-062's response past the entry bound with a case.
-  A response past `MAX_RESPONSE_ENTRIES` drops the issuer's good CRL with its other bodies, so a case needs that good CRL
-  from another request (a second certificate of one issuer in one input) before the bodies it drops can turn the status
-  unknown; none of the inputs the CRL cases use was found to have one. Only
-  `retrieval::tests::a_response_past_the_entry_bound_notes_its_bodies_for_the_issuer_they_claim` pins it. Found in
-  CRL-T112.
 - [ ] **CRL-T116** fix: Decide whether `fetch_each` leaves an issuer's status unknown for a later over-cap body it reports as a failure.
   `fetch_each` passes on only the first over-cap body of a request and reports each later one as a `Failed` source error
   without its bytes (CRL-046), so a custom source built on it that fetches a revoking CRL over the cap as its second

@@ -2898,6 +2898,38 @@ fn specification_the_crl_062_allowance_case_rests_on_the_engines_caps() {
     assert!(supplied + 5 * size + good_len > MAX_TOTAL_BYTES);
 }
 
+/// The CRL-062 entry-bound cases script one answer of one body more than
+/// `MAX_RESPONSE_ENTRIES` for the signer, and a shorter one for its issuer's
+/// certificate. They rest on the bound: were it raised, the answer would be
+/// loaded and the 'unknown' case would fail with `certificate_revoked`, since
+/// its one revoking body (among 64 refused ones) would load.
+#[test]
+fn specification_the_crl_062_entry_bound_cases_rest_on_the_engines_bound() {
+    use rssig_engine::retrieval::MAX_RESPONSE_ENTRIES;
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let cases: Vec<_> = suite
+        .cases
+        .iter()
+        .filter(|c| c.id.starts_with("crl-062-a-response-past-the-entry-bound-"))
+        .collect();
+    assert_eq!(cases.len(), 3);
+    for case in cases {
+        let answers = case.crl_certificate_responses.as_ref().unwrap();
+        let mut sizes: Vec<usize> = answers
+            .values()
+            .map(|answer| match answer {
+                spec_suite::CertificateAnswer::Scripted(script) => {
+                    script.crls.as_ref().unwrap().len()
+                }
+                _ => panic!("{}: a scripted answer", case.id),
+            })
+            .collect();
+        sizes.sort_unstable();
+        assert!(sizes[0] <= MAX_RESPONSE_ENTRIES, "{}", case.id);
+        assert_eq!(sizes[1], MAX_RESPONSE_ENTRIES + 1, "{}", case.id);
+    }
+}
+
 /// `pad_to` only pads: a size under the file's own would cut it, and the case
 /// would then test a truncated CRL without saying so.
 #[test]
