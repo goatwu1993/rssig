@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
 | `LIB` | `LIB-T031` | LIB-T030 fix: Keep `CrlSourceError::detail` from writing `null` |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
-| `BUILD` | `BUILD-T023` | BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check` |
+| `BUILD` | `BUILD-T024` | BUILD-T023 build: Make `cargo doc` pass with `-D warnings` and check it in `make lint` |
 
 ## P0 — Verification correctness and bounded work
 
@@ -727,6 +727,8 @@ that.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle, `make quick` and `make pr-check`.
   One pre-push command whose steps follow from the files a branch changes (`scripts/pr-check.map`, fail safe: an unmatched path runs every step), a summary for the PR, repository tests that keep the map and the Makefile in step, and AGENTS.md naming the cycle. Owner-approved design in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
+- [ ] **BUILD-T023** build: Make `cargo doc` pass with `-D warnings` and check it in `make lint`.
+  `RUSTDOCFLAGS=-D warnings cargo doc --no-deps --workspace --document-private-items` fails on unresolved links (`0`, `Rules::Rssig`, `SIZE_LIMIT`, `read_anchor`), and `-p rssig-engine --all-features` on `verify_chain` and two public docs linking the private `counts` (2026-12-10; the default features pass). Fix the links and add the check (found while doing LIB-T028, PR #226).
 
 ### CRL
 
