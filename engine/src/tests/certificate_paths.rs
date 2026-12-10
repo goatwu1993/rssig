@@ -989,6 +989,50 @@ fn generate(out: &mut Files) {
         )
         .into_bytes(),
     );
+    // CRL-T114 (CRL-061): the revoking CRL again, revoked four seconds earlier
+    // so that its DER is not a multiple of 3 octets long (the last base64
+    // quantum is then padded, and has bits no octet uses).
+    let revoking = crl_applicability::crl_full(
+        &issuer_name,
+        &ca_key,
+        NOW - 100,
+        Some(NOW + 1000),
+        None,
+        Vec::new(),
+        Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: scoped.tbs_certificate.serial_number.clone(),
+            revocation_date: tm(NOW - 54),
+            crl_entry_extensions: None,
+        }]),
+    );
+    // The same CRL in PEM at the loader's 64 columns, whose last base64
+    // character has an unused bit set. OpenSSL's and Bouncy Castle's decoders
+    // ignore those bits and read the CRL; base64ct refuses it. It is refused
+    // for that alone, so beside a good CRL of the issuer that is not newer the
+    // status is unknown, not good. The DER is the same octets, so a verifier
+    // that reads it finds the signer revoked.
+    assert_ne!(revoking.len() % 3, 0, "the last quantum needs padding");
+    let mut base64 =
+        <base64ct::Base64 as base64ct::Encoding>::encode_string(&revoking).into_bytes();
+    let padding = base64.iter().rev().take_while(|c| **c == b'=').count();
+    let last = base64.len() - padding - 1;
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let value = ALPHABET.iter().position(|c| *c == base64[last]).unwrap();
+    assert_eq!(value & 1, 0, "the unused bits are zero as encoded");
+    base64[last] = ALPHABET[value | 1];
+    let wrapped: Vec<&str> = base64
+        .chunks(64)
+        .map(|line| core::str::from_utf8(line).unwrap())
+        .collect();
+    put(
+        out,
+        "crl-issuer-revoked-trailing-bits.pem",
+        format!(
+            "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
+            wrapped.join("\n")
+        )
+        .into_bytes(),
+    );
     // CRL-T111 (CRL-061): the issuer's good CRL for the signer's point, wrapped at
     // 76 columns so that the loader refuses it for its framing: the same CRL as
     // `crl-issuer-idp-match.crl`, which loads. A body that carries it unreadably
@@ -2097,11 +2141,26 @@ fn pem_crls(pem: &[u8]) -> Vec<Vec<u8>> {
         .filter(|block| block.contains("-----BEGIN X509 CRL-----"))
         .map(|block| {
             // Whatever the width of the lines (CRL-T111 has one wrapped at 76).
-            let body: String = block
+            let mut body: Vec<u8> = block
                 .lines()
                 .filter(|line| !line.starts_with("-----"))
-                .collect();
-            <base64ct::Base64 as base64ct::Encoding>::decode_vec(&body).unwrap()
+                .collect::<String>()
+                .into_bytes();
+            // Nor the bits of the last character that no octet uses
+            // (CRL-T114 has one set): base64ct refuses them, so they are
+            // cleared and the octets are those a verifier that ignores them reads.
+            let padding = body.iter().rev().take_while(|c| **c == b'=').count();
+            if let (1 | 2, Some(last)) = (padding, (body.len() - padding).checked_sub(1)) {
+                const ALPHABET: &[u8; 64] =
+                    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+                let value = ALPHABET.iter().position(|c| *c == body[last]).unwrap();
+                let unused = if padding == 1 { 0b11 } else { 0b1111 };
+                body[last] = ALPHABET[value & !unused];
+            }
+            <base64ct::Base64 as base64ct::Encoding>::decode_vec(
+                core::str::from_utf8(&body).unwrap(),
+            )
+            .unwrap()
         })
         .collect()
 }

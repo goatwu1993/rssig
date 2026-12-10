@@ -2,8 +2,8 @@
 //! like a PE (`MZ`) is the signed artifact, and the source answers with the
 //! committed CRL; any other input is the source's answer to every request for
 //! a fixed artifact whose signer and issuer both list a distribution point.
-//! So `.exe` seeds fuzz the artifact and `.crl`/`.der` seeds the response. Reaches retrieval ordering, the DER issuer walker over
-//! certificates and fetched CRLs, failure recording and the engine's limits.
+//! So `.exe` seeds fuzz the artifact and `.crl`/`.der`/`.pem` seeds the response. Reaches retrieval ordering, the DER issuer walker over
+//! certificates and fetched CRLs, the envelope reader of bodies that do not load (PEM too), failure recording and the engine's limits.
 //! Property: no input panics, and the source is the only I/O.
 #![no_main]
 

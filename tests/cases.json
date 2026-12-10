@@ -36045,6 +36045,100 @@
       }
     },
     {
+      "id": "crl-061-a-crl-with-unused-base64-bits-set-beside-a-good-crl-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-revoked-trailing-bits.pem"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-a-crl-with-unused-base64-bits-set-after-a-good-crl-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-idp-match.crl"
+            },
+            {
+              "file": "crl-issuer-revoked-trailing-bits.pem"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
       "decision": "CRL-061",
       "input": "crl-leaf-crl-dp.exe",
