@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
-| `LIB` | `LIB-T031` | LIB-T030 fix: Keep `CrlSourceError::detail` from writing `null` |
+| `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
 | `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
 | `BUILD` | `BUILD-T024` | BUILD-T023 build: Make `cargo doc` pass with `-D warnings` and check it in `make lint` |
 
@@ -1009,6 +1009,8 @@ that.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
 - [ ] **LIB-T029** refactor: Build a certificate report without a failure.
   Since LIB-T018 `CertificateReport::parse` holds the input bytes and cannot fail, so its `anyhow::Result`, `details.certificate_report_error` (TIME-T006), the `invalid_eku` of RDP without `details.certificate` (`no_accepted_usage`, RDP-T006) and the other branches written for a certificate that does not re-encode are unreachable. Remove them and say so in their docs; no JSON member can change.
+- [ ] **LIB-T031** fix: Keep a `serde_json::Value` detail from carrying `null`.
+  `DetailValue` (`engine/src/detail.rs`, LIB-T028, LIB-T030) still takes a `Value` or a `Map<String, Value>`, so `Value::Null` or a map holding one reaches the output; TEST-T039 sees it only where a case reaches it. Refuse or strip `null` at that conversion, with a test that fails on a planted one (found in LIB-T030, PR #231).
 
 ### INSPECT
 
