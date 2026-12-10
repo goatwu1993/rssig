@@ -771,14 +771,20 @@ a certificate and every verdict are the same, and so is `CrlRequest::issuer`,
 which stays the decoded issuer name encoded (and so may differ from the issuer
 bytes inside `CrlRequest::certificate`) (CRL-T109, PATH-031).
 
-#### An RDP `invalid_eku` error without a certificate report leaves `certificate` out
+#### An RDP `invalid_eku` error never writes `certificate` as `null`
 
 This changes the CLI's JSON result and the error `verify_rdp` returns: an
-`invalid_eku` error's `details.certificate`, which was `null` when the signer
-certificate cannot be reported (a certificate that does not re-encode), is now
-left out. Read a missing member as "no report" ([reading convention
-2](compatibility.md#reading-conventions) already says a missing member and
-`null` mean the same). No verification result changes (RDP-T006).
+`invalid_eku` error's `details.certificate` was written `null` for a signer
+certificate with no report (RDP-T006), and is now always the report: since
+LIB-T018 a report cannot fail (LIB-T029). No verification result changes.
+
+#### The `certificate_report_error` detail is removed
+
+`certificate_not_yet_valid` (lifetime signing) no longer has a
+`details.certificate_report_error` member, and the fractional-expiry
+`certificate_expired` error always carries `details.certificate`: no certificate
+can fail to be reported since LIB-T018, so neither form could occur. Stop
+matching the member; no verification result changes (TIME-T006, LIB-T029).
 
 #### Absent parse-report values are left out, not `null`
 

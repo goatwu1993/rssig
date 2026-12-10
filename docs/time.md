@@ -255,7 +255,10 @@ lifetime EKU. Both outcomes reject.
 ### TIME-013: Failure details name the chain certificate that failed
 
 `details.certificate` names the certificate that failed the signing-time or
-fractional-expiry check, an intermediate when it is the cause. A signing-time
+fractional-expiry check, an intermediate when it is the cause. On these two errors it is
+always present: a certificate report holds the bytes it was given and cannot fail
+(LIB-T018), so neither error has a form without it, and the free-text
+`certificate_report_error` detail does not exist (TIME-T006). A signing-time
 message and certificate are attached only when the surviving path-builder
 error carries that certificate's notBefore at the signing time; otherwise the
 generic chain error is reported. Successful reports set
@@ -272,7 +275,10 @@ generic chain error is reported. Successful reports set
   - AGENTS.md, "Release status": no compatibility shims for earlier shapes.
 - **Note:** pinned by named tests in `tests/cli/validation_time.rs`, and the
   required field by `core_checks_trust_revocation_and_integrity` in
-  `engine/tests/verification_core.rs`; no spec case names this entry yet.
+  `engine/tests/verification_core.rs`; no spec case names this entry yet. That
+  `certificate` is always present is guarded by
+  `every_decoded_certificate_is_reported_from_its_own_bytes` in
+  `engine/src/report.rs`, which stops compiling if a report can fail again.
   Webpki validity errors naming the leaf, the signing-time error details and
   store-wide CRL presence and freshness errors carrying no `lifetime_signing`
   detail are not pinned here yet (TIME-T008).

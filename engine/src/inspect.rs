@@ -38,32 +38,19 @@ fn signed_data(
     inspected(SignedData::inspect(bytes, budget)?)
 }
 
-fn project(
-    parsed: &SignedData<'_>,
-    inspection: ParsedCmsInspection,
-) -> Result<ParsedCmsReport, VerificationError> {
+fn project(parsed: &SignedData<'_>, inspection: ParsedCmsInspection) -> ParsedCmsReport {
     let certificate_choices = parsed
         .certificate_choices()
         .iter()
-        .map(|choice| {
-            Ok(ParsedCertificateChoice {
-                tag: choice.tag(),
-                der: hex(choice.as_der()),
-                certificate: choice
-                    .x509()
-                    .map(|certificate| CertificateReport::new(certificate, choice.as_der()))
-                    .transpose()
-                    .map_err(|error| {
-                        VerificationError::from_internal(
-                            error,
-                            ErrorCode::InvalidCertificate,
-                            Stage::Certificate,
-                        )
-                    })?,
-            })
+        .map(|choice| ParsedCertificateChoice {
+            tag: choice.tag(),
+            der: hex(choice.as_der()),
+            certificate: choice
+                .x509()
+                .map(|certificate| CertificateReport::new(certificate, choice.as_der())),
         })
-        .collect::<Result<_, VerificationError>>()?;
-    Ok(ParsedCmsReport {
+        .collect();
+    ParsedCmsReport {
         version_der: hex(parsed.version_der()),
         content_type: parsed.content_type().to_string(),
         content_der: parsed.content_der().map(hex),
@@ -84,7 +71,7 @@ fn project(
             .collect(),
         signer_infos_der: parsed.signer_infos().iter().copied().map(hex).collect(),
         inspection,
-    })
+    }
 }
 
 fn parsed_time(time: &ParsedTime<'_>) -> ParsedTimeReport {
@@ -115,7 +102,7 @@ fn inspected(cms: InspectedCms<'_>) -> Result<ParsedCmsReport, VerificationError
             optional_fields_der: info.optional_fields.into_iter().map(hex).collect(),
         }),
     };
-    project(&cms.signed_data, inspection)
+    Ok(project(&cms.signed_data, inspection))
 }
 fn inspected_signer(
     signer: InspectedSigner<'_>,

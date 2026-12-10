@@ -244,15 +244,6 @@ that.
 
 ### TIME
 
-- [ ] **TIME-T006** fix: Replace the free-text `certificate_report_error` detail with a typed one.
-  A late lifetime certificate whose report cannot be built gets prose instead
-  of `certificate`, and no fixture reaches it. Since PATH-T010 a report fails
-  only for a certificate that does not re-encode, so first show whether any
-  certificate can parse and not be reported; if none can, remove the detail.
-  Otherwise type it, reach it with a fixture, and extend TIME-013. Since
-  LIB-T018 none can: remove it, with LIB-T029. The
-  fractional-expiry error (TIME-005) omits `certificate` in the same
-  situation; treat both alike.
 - [ ] **TIME-T010** test: Pin the fractional-expiry orderings TIME-014 leaves open.
   Since TIME-T005 the comparison runs inside path building, so three results
   may differ from before and no fixture reaches them: an RDP signer with two
@@ -1013,8 +1004,6 @@ that.
 
 - [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
-- [ ] **LIB-T029** refactor: Build a certificate report without a failure.
-  Since LIB-T018 `CertificateReport::parse` holds the input bytes and cannot fail, so its `anyhow::Result`, `details.certificate_report_error` (TIME-T006), the `invalid_eku` of RDP without `details.certificate` (`no_accepted_usage`, RDP-T006) and the other branches written for a certificate that does not re-encode are unreachable. Remove them and say so in their docs; no JSON member can change.
 - [ ] **LIB-T031** fix: Keep a `serde_json::Value` detail from carrying `null`.
   `DetailValue` (`engine/src/detail.rs`, LIB-T028, LIB-T030) still takes a `Value` or a `Map<String, Value>`, so `Value::Null` or a map holding one reaches the output; TEST-T039 sees it only where a case reaches it. Refuse or strip `null` at that conversion, with a test that fails on a planted one (found in LIB-T030, PR #231).
 

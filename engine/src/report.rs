@@ -340,12 +340,12 @@ impl CertificateReport {
     /// certificate's extensions only when it validates a path (PATH-013): an
     /// extension it cannot decode is listed in `undecoded_extensions`, never
     /// an error.
-    pub(crate) fn parse(cert: &DecodedCertificate) -> anyhow::Result<Self> {
+    pub(crate) fn parse(cert: &DecodedCertificate) -> Self {
         Self::new(cert, cert.der())
     }
 
     /// The report of `cert`, decoded from `der`.
-    pub(crate) fn new(cert: &Certificate, der: &[u8]) -> anyhow::Result<Self> {
+    pub(crate) fn new(cert: &Certificate, der: &[u8]) -> Self {
         use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
         let tbs = &cert.tbs_certificate;
         let mut undecoded_extensions = Vec::new();
@@ -386,7 +386,7 @@ impl CertificateReport {
                     None
                 }
             });
-        Ok(Self {
+        Self {
             sha256: hex(&Hash::Sha256.digest(der)),
             der_hex: hex(der),
             serial_number: hex(tbs.serial_number.as_bytes()),
@@ -402,7 +402,7 @@ impl CertificateReport {
             basic_constraints,
             undecoded_extensions,
             extensions: extensions(tbs.extensions.as_deref().unwrap_or_default()),
-        })
+        }
     }
 }
 fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
@@ -446,6 +446,35 @@ impl CrlReport {
 mod tests {
     use super::*;
     use ::der::Tag;
+
+    /// TIME-T006, LIB-T029: no certificate that decodes can fail to be
+    /// reported. `parse` holds the bytes it was given (LIB-T018), so a report
+    /// has no failure to branch on; `SignerRequirements::not_valid_at_signing`, the
+    /// fractional-expiry error and RDP's `invalid_eku` rest on it and give no
+    /// other shape. This stops compiling where `parse` is bound to a
+    /// `CertificateReport` if it can fail again, and checks that each report
+    /// names the bytes it was decoded from.
+    #[test]
+    fn every_decoded_certificate_is_reported_from_its_own_bytes() {
+        let mut seen = 0;
+        for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures"))
+            .expect("the fixture directory reads")
+        {
+            let path = entry.expect("an entry").path();
+            if path.extension().is_none_or(|e| e != "der") {
+                continue;
+            }
+            let der = std::fs::read(&path).expect("a fixture reads");
+            let Ok(cert) = DecodedCertificate::decode(&der) else {
+                continue;
+            };
+            let report = CertificateReport::parse(&cert);
+            assert_eq!(report.der_hex, hex(&der), "{}", path.display());
+            assert_eq!(report.sha256, hex(&Hash::Sha256.digest(&der)));
+            seen += 1;
+        }
+        assert!(seen > 10, "only {seen} certificates were reported");
+    }
 
     /// LIB-T016: each OID rssig names, beside the string the JSON result
     /// wrote before the names were an enum, so a swapped pair fails here and

@@ -170,13 +170,9 @@ impl TrustStore {
         let Some(defect) = extension_defect(leaf) else {
             return Ok(());
         };
-        // The report fails only for a certificate that does not re-encode;
-        // the defect is reported without it then.
-        let mut error = extension_defect_error(leaf, defect);
-        if let Ok(report) = CertificateReport::parse(leaf) {
-            error = error.detail("certificate", report);
-        }
-        Err(error.into())
+        Err(extension_defect_error(leaf, defect)
+            .detail("certificate", CertificateReport::parse(leaf))
+            .into())
     }
     /// Build and validate the signer's chain to a configured root, checking
     /// revocation per certificate on each candidate path when requested.
@@ -223,7 +219,7 @@ impl TrustStore {
         if let Some(at) = issued_after(leaf, requirements.lifetime_signed_at) {
             return Err(requirements.not_valid_at_signing(leaf, at).into());
         }
-        let leaf_report = CertificateReport::parse(leaf)?;
+        let leaf_report = CertificateReport::parse(leaf);
         // The builder verifies each certificate over the tbsCertificate bytes
         // the file holds, so it is given those, not the certificate encoded
         // again (PATH-032). A decoded certificate always encodes (der 0.7); the
@@ -444,7 +440,7 @@ impl TrustStore {
         for intermediate in &path.intermediates {
             let embedded = embedded_certificate(certificates, intermediate.as_ref())
                 .context("the accepted path's intermediate is not an embedded certificate")?;
-            chain.push(CertificateReport::parse(embedded)?);
+            chain.push(CertificateReport::parse(embedded));
         }
         // The first configured root the anchor stands for: equal
         // subject/key pairs may carry different anchor constraints. An
@@ -457,7 +453,7 @@ impl TrustStore {
             .context("the accepted path's anchor stands for no configured root")?;
         let root = CertificateReport::parse(
             &DecodedCertificate::decode(root.as_ref()).map_err(crate::compat_error)?,
-        )?;
+        );
         // A root is a key and is not judged (PATH-011), but until
         // PATH-T010 a path to a root whose report could not be built
         // failed here. Accepting it is the owner's call (PATH-T016), so
@@ -650,7 +646,7 @@ impl SignerRequirements {
                     message,
                 )
                 .detail("reason", reason)
-                .detail("certificate", CertificateReport::parse(leaf)?)
+                .detail("certificate", CertificateReport::parse(leaf))
                 .into());
             }
             false
@@ -674,7 +670,7 @@ impl SignerRequirements {
                     Stage::Certificate,
                     "signer certificate lacks required EKU",
                 )
-                .detail("certificate", CertificateReport::parse(leaf)?)
+                .detail("certificate", CertificateReport::parse(leaf))
                 .into());
             }
             lists_lifetime_signing(&usage)
@@ -718,7 +714,7 @@ impl SignerRequirements {
                 Stage::Certificate,
                 "signer KeyUsage lacks digitalSignature",
             )
-            .detail("certificate", CertificateReport::parse(leaf)?)
+            .detail("certificate", CertificateReport::parse(leaf))
             .into());
         }
         Ok(())
@@ -726,7 +722,7 @@ impl SignerRequirements {
 
     /// `cert` was issued after the lifetime signing time `at`.
     fn not_valid_at_signing(&self, cert: &DecodedCertificate, at: u64) -> VerificationError {
-        let error = VerificationError::new(
+        VerificationError::new(
             ErrorCode::CertificateNotYetValid,
             Stage::CertificateChain,
             "lifetime-signing certificate was not valid at the signing time",
@@ -735,13 +731,8 @@ impl SignerRequirements {
         .detail("signing_time", at)
         .detail("validation_time", self.now)
         .detail("not_before", not_before(cert).as_secs())
-        .detail("required_eku", self.eku_oid.to_string());
-        // Keep the signing-time reason even if the report cannot be built
-        // (a certificate that does not re-encode).
-        match CertificateReport::parse(cert) {
-            Ok(report) => error.detail("certificate", report),
-            Err(cause) => error.detail("certificate_report_error", format!("{cause:#}")),
-        }
+        .detail("required_eku", self.eku_oid.to_string())
+        .detail("certificate", CertificateReport::parse(cert))
     }
 }
 
@@ -1280,18 +1271,14 @@ fn path_error(
         false,
     ) = (signing_time, fraction_expiry, revoked_elsewhere)
     {
-        let error = VerificationError::new(
+        return VerificationError::new(
             ErrorCode::CertificateExpired,
             Stage::CertificateChain,
             "fractional timestamp exceeds certificate validity",
-        );
-        let error = match CertificateReport::parse(cert) {
-            Ok(report) => error.detail("certificate", report),
-            Err(_) => error,
-        };
-        return error
-            .detail("validation_time", seconds)
-            .detail("fractional_seconds", fraction);
+        )
+        .detail("certificate", CertificateReport::parse(cert))
+        .detail("validation_time", seconds)
+        .detail("fractional_seconds", fraction);
     }
     let revocation_error = if revocation_rejected || revoked_elsewhere {
         revocation_failure(&state.outcomes)
@@ -2835,7 +2822,7 @@ fn reports(
             // (PATH-031), so its report is the one `chain` has.
             if let Some(report) = DecodedCertificate::decode(&outcome.der)
                 .ok()
-                .and_then(|c| CertificateReport::parse(&c).ok())
+                .map(|c| CertificateReport::parse(&c))
             {
                 listed.push(report);
             }
@@ -3308,7 +3295,7 @@ mod revocation_reporting {
         };
         let leaf = DecodedCertificate::decode(include_bytes!("../../tests/fixtures/path-leaf.der"))
             .unwrap();
-        let leaf_report = CertificateReport::parse(&leaf).unwrap();
+        let leaf_report = CertificateReport::parse(&leaf);
         let reported = |decisive| {
             let failure = SearchFailure {
                 rejections: Vec::new(),
@@ -5590,7 +5577,7 @@ mod malformed_extensions {
             lifetime_signed_at: None,
             now: 1_800_000_000,
         };
-        let leaf_report = CertificateReport::parse(&leaf).unwrap();
+        let leaf_report = CertificateReport::parse(&leaf);
         let error = path_error(
             &failure,
             &PathState::default(),
@@ -6899,7 +6886,7 @@ mod reported_from_input_bytes {
         let certificates = embedded();
         let found = embedded_certificate(&certificates, certificates[1].der()).unwrap();
         assert_eq!(found.der(), certificates[1].der());
-        let leaf = CertificateReport::parse(&certificates[0]).unwrap();
+        let leaf = CertificateReport::parse(&certificates[0]);
         let chain = store()
             .chain_report(leaf, &path(vec![held(&certificates[1])]), &certificates)
             .unwrap();
@@ -6966,7 +6953,7 @@ mod reported_from_input_bytes {
         let foreign =
             CertificateDer::from(include_bytes!("../../tests/fixtures/path-issuer.der").to_vec());
         assert!(embedded_certificate(&certificates, foreign.as_ref()).is_none());
-        let leaf = CertificateReport::parse(&certificates[0]).unwrap();
+        let leaf = CertificateReport::parse(&certificates[0]);
         let error = store()
             .chain_report(leaf, &path(vec![foreign]), &certificates)
             .unwrap_err();
