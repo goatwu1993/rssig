@@ -146,7 +146,7 @@ signer. Every Publisher value is a string, compared with the signer's value
 decoded from any ASN.1 string type rssig recognizes. A multi-valued signer RDN
 never matches, since the grammar cannot spell one. A signer value rssig does
 not decode as a string is compared as the text `<tag>:<hex>`, the tag in the
-`der` crate's `Debug` spelling (`Tag(0x04: OCTET STRING):6162`), not the
+`der` crate's `Debug` spelling (`Tag(0x04: OCTET STRING):6162`; a UniversalString, which `der` has no tag for, as `Tag(0x1c: UniversalString)`, PATH-034), not the
 report's documented `asn1_tag` (`octet_string`), so a Publisher value written
 that way matches it (APPX-T008). This is deliberately strict: alternative DN orderings, case and spacing conventions, and
 arbitrary Windows name-comparison policy are not inferred. Code-signing EKU,

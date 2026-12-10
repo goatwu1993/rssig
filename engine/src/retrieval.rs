@@ -891,7 +891,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // one on both sides, so a body without a URL is matched to it
         // (`load`). No committed input reaches the failure branch: a decoded
         // name re-encodes (docs/testing.md).
-        let issuer = match ::der::Encode::to_der(&cert.tbs_certificate.issuer) {
+        let issuer = match crate::universal_string::name_der(&cert.tbs_certificate.issuer) {
             Ok(encoded) => encoded,
             Err(_) => {
                 let e = error(

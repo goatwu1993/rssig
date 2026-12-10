@@ -57,8 +57,8 @@ impl DecodedCertificate {
     /// A certificate built in memory, whose bytes are its encoding.
     #[cfg(test)]
     pub(crate) fn from_certificate(certificate: Certificate) -> Self {
-        use ::der::Encode;
-        let der = certificate.to_der().expect("a certificate encodes");
+        let der =
+            crate::universal_string::certificate_der(&certificate).expect("a certificate encodes");
         Self { certificate, der }
     }
 
@@ -96,7 +96,16 @@ pub(crate) fn name_display(name: &Name) -> String {
     use ::der::Encode;
     let attribute = |atv: &x509_cert::attr::AttributeTypeAndValue| {
         let exact = crate::oid::dotted(&atv.oid);
-        if exact == ::alloc::string::ToString::to_string(&atv.oid) {
+        if crate::universal_string::is_placeholder(atv.value.tag()) {
+            // x509-cert holds a UniversalString under a placeholder tag and would
+            // write that: write the value as it was, as for any type it has
+            // no text for (PATH-034).
+            let mut value = atv.value.to_der().unwrap_or_default();
+            if let Some(first) = value.first_mut() {
+                *first = crate::universal_string::UNIVERSAL_STRING;
+            }
+            format!("{exact}=#{}", hex(&value))
+        } else if exact == ::alloc::string::ToString::to_string(&atv.oid) {
             atv.to_string()
         } else {
             let value = atv.value.to_der().unwrap_or_default();
@@ -127,7 +136,14 @@ impl DistinguishedName {
                 let oid = crate::oid::dotted(&atv.oid);
                 let raw = atv.value.value();
                 let tag = atv.value.tag();
-                let value = attribute_text(tag, raw);
+                // A UniversalString is read under a placeholder tag
+                // (`crate::universal_string`), named and decoded as one.
+                let placeholder = crate::universal_string::is_placeholder(tag);
+                let value = if placeholder {
+                    crate::universal_string::text(raw)
+                } else {
+                    attribute_text(tag, raw)
+                };
                 if let Some(value) = &value {
                     match oid.as_str() {
                         "2.5.4.3" => result.common_names.push(value.clone()),
@@ -142,7 +158,11 @@ impl DistinguishedName {
                     oid,
                     name: short,
                     value,
-                    asn1_tag: asn1_tag_name(tag),
+                    asn1_tag: if placeholder {
+                        "universal_string".into()
+                    } else {
+                        asn1_tag_name(tag)
+                    },
                     raw_value_hex: hex(raw),
                 });
             }

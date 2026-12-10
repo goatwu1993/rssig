@@ -366,8 +366,10 @@ fn the_tsa_006_fixtures_are_seeds() {
     let reaching = [
         ("tsa-good-name.exe", Verdict::Match),
         ("tsa-good-name-case.exe", Verdict::Match),
+        ("tsa-good-name-universal.exe", Verdict::Match),
         ("tsa-good-san.exe", Verdict::Match),
         ("tsa-name-mismatch.exe", Verdict::Mismatch),
+        ("tsa-name-universal-mismatch.exe", Verdict::Mismatch),
         ("tsa-san-mismatch.exe", Verdict::Mismatch),
         ("tsa-tsa.exe", Verdict::Mismatch),
     ];

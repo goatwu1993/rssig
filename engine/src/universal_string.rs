@@ -1,0 +1,454 @@
+//! Reading a name that carries a UniversalString (PATH-T006).
+//!
+//! `der` 0.7, and so `x509-cert`, has no tag for a UniversalString (0x1C), so
+//! a certificate or CRL whose issuer or subject holds one does not decode.
+//! RFC 5280 section 7.1 makes support for it optional; OpenSSL reads it as
+//! UCS-4 text, and the owner decided rssig does too (PATH-034).
+//!
+//! The decode here changes only the identifier octet. Before `x509-cert`
+//! reads a certificate or CRL, [`readable`] re-tags each UniversalString
+//! attribute value of its issuer and subject as a primitive PRIVATE tag
+//! number 28 (0xDC), which `der` holds as any other value: the length and
+//! contents do not move, so no offset does. Whatever re-encodes a decoded
+//! name or certificate for its bytes calls [`name_der`], [`certificate_der`]
+//! or [`crl_der`], which put the original tag back, so the bytes rssig
+//! compares, hashes and reports are the bytes that came in. The one route out
+//! that is not restored is the library's `parse::CertificateChoice::x509()`,
+//! which hands out the decoded certificate itself, with the placeholder tag
+//! in it (documented in `docs/library.md`); the choice's bytes are `as_der()`. A name value that already carries
+//! 0xDC is refused (`TagUnknown`), so the placeholder is never ambiguous; no
+//! name rssig read before holds one except by mistake.
+//!
+//! `der` sorts the attributes of an RDN as it decodes, by type and then by
+//! tag, and a larger tag could move a re-tagged value past another of its
+//! type, so a UniversalString in an RDN of several attributes is left as it
+//! is, and refused (PATH-T050).
+//!
+//! A UniversalString whose length is not a multiple of 4, or that holds a
+//! code point that is no Unicode scalar value (a surrogate, or above
+//! U+10FFFF), is left as it is: `x509-cert` then refuses the whole
+//! certificate or CRL on the 0x1C it cannot read, as it does for any value
+//! OpenSSL's name canonicalisation would refuse (`asn1_string_canon`,
+//! `crypto/asn1/a_mbstr.c` `traverse_string`).
+//!
+//! Only the attribute values of a certificate's issuer and subject, of a CRL's
+//! issuer, of a bare Name and of a directoryName GeneralName that is decoded
+//! as one (a TSTInfo `tsa` field) are re-tagged. A name inside an extension
+//! (a directoryName) or a CRL entry is not, and a UniversalString there still
+//! fails to decode. A GeneralName is decoded only to be judged well formed
+//! (its Name is compared from its own bytes), so a value under 0xDC in it is
+//! not refused: it decoded before, and nothing reads it as a UniversalString.
+#[cfg(feature = "verify-core")]
+use ::der::Encode;
+use ::der::{Error, ErrorKind, Length};
+use alloc::{borrow::Cow, string::String, vec::Vec};
+use x509_cert::Certificate;
+#[cfg(feature = "verify-core")]
+use x509_cert::{crl::CertificateList, name::Name};
+
+use crate::der::{Node, one, take};
+
+/// The identifier octet of a UniversalString.
+pub(crate) const UNIVERSAL_STRING: u8 = 0x1c;
+
+/// The identifier octet `x509-cert` reads in its place: PRIVATE class,
+/// primitive, number 28.
+pub(crate) const PLACEHOLDER: u8 = 0xdc;
+
+/// Whether a decoded value's tag is the placeholder, that is, a name value that
+/// was a UniversalString.
+#[cfg(feature = "verify-core")]
+pub(crate) fn is_placeholder(tag: ::der::Tag) -> bool {
+    u8::from(tag) == PLACEHOLDER
+}
+
+/// A UniversalString's content octets as text: UCS-4, big endian (X.680
+/// clause 41, Table 9). `None` when the length is not a multiple of 4 or a
+/// value is no Unicode scalar value.
+pub(crate) fn text(content: &[u8]) -> Option<String> {
+    let (units, rest) = content.as_chunks::<4>();
+    if !rest.is_empty() {
+        return None;
+    }
+    units
+        .iter()
+        .map(|unit| char::from_u32(u32::from_be_bytes(*unit)))
+        .collect()
+}
+
+/// Where the names are in the DER being read.
+#[derive(Clone, Copy)]
+enum Kind {
+    Certificate,
+    #[cfg(feature = "verify-core")]
+    Crl,
+    #[cfg(feature = "verify-core")]
+    Name,
+    /// A GeneralName: only a directoryName, `[4] EXPLICIT Name`, holds one.
+    #[cfg(feature = "verify-core")]
+    GeneralName,
+}
+
+/// The names `kind` holds in `der`: at most two, or `None` where the DER is
+/// not the shape expected, which `x509-cert` then reports as it did before
+/// this module. The fields around the names of a certificate or CRL are a
+/// handful, so reading them whole is bounded; the names themselves are
+/// walked without being collected (`walk`).
+fn names(der: &[u8], kind: Kind) -> Option<Vec<Node<'_>>> {
+    #[cfg(feature = "verify-core")]
+    if let Kind::GeneralName = kind {
+        let explicit = one(der, 0xa4).ok()?;
+        return Some(alloc::vec![*explicit.children().ok()?.first()?]);
+    }
+    let top = one(der, 0x30).ok()?;
+    #[cfg(feature = "verify-core")]
+    if let Kind::Name = kind {
+        return Some(alloc::vec![top]);
+    }
+    let tbs = top
+        .children()
+        .ok()?
+        .first()?
+        .expect(0x30)
+        .ok()?
+        .children()
+        .ok()?;
+    match kind {
+        // [0] version, serial, signature, issuer, validity, subject.
+        Kind::Certificate => {
+            let first = usize::from(tbs.first().is_some_and(|field| field.tag == 0xa0));
+            Some(alloc::vec![*tbs.get(first + 2)?, *tbs.get(first + 4)?])
+        }
+        // version INTEGER, signature, issuer; a v1 CRL has no version.
+        #[cfg(feature = "verify-core")]
+        Kind::Crl => {
+            let first = usize::from(tbs.first().is_some_and(|field| field.tag == 0x02));
+            Some(alloc::vec![*tbs.get(first + 1)?])
+        }
+        #[cfg(feature = "verify-core")]
+        Kind::Name | Kind::GeneralName => None,
+    }
+}
+
+/// Calls `visit` on the value of each attribute of the names `kind` holds in
+/// `der` (`SEQUENCE OF SET OF SEQUENCE { type, value }`), in order, with
+/// whether its RDN holds more than one attribute; `None` where the DER is not
+/// that shape. It holds no collection of the elements, so a name of any
+/// number of RDNs costs no more memory than one of few, and has no count
+/// limit: x509-cert reads as many.
+fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option<()> {
+    for name in names(der, kind)? {
+        let mut rdns = name.expect(0x30).ok()?.body;
+        while !rdns.is_empty() {
+            let rdn = take(&mut rdns).ok()?.expect(0x31).ok()?;
+            let mut count = 0usize;
+            let mut counted = rdn.body;
+            while !counted.is_empty() {
+                take(&mut counted).ok()?;
+                count += 1;
+            }
+            let mut attributes = rdn.body;
+            while !attributes.is_empty() {
+                let mut parts = take(&mut attributes).ok()?.expect(0x30).ok()?.body;
+                take(&mut parts).ok()?;
+                let value = take(&mut parts).ok()?;
+                if parts.is_empty() {
+                    visit(value, count > 1);
+                }
+            }
+        }
+    }
+    Some(())
+}
+
+/// The offset of `part`, a sub-slice, in `whole`.
+fn offset(whole: &[u8], part: &[u8]) -> usize {
+    part.as_ptr() as usize - whole.as_ptr() as usize
+}
+
+/// `der` with each UniversalString name value re-tagged for `x509-cert`.
+///
+/// A UniversalString in an RDN of several attributes is left as it is: `der`
+/// sorts the attributes of an RDN as it decodes them, by type and then by tag,
+/// so the placeholder (a larger tag) could move it past another attribute of
+/// its type and write the RDN back in another order than the file's.
+fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
+    let mut changed: Vec<usize> = Vec::new();
+    let mut refused = None;
+    #[cfg(feature = "verify-core")]
+    let refuses_placeholder = !matches!(kind, Kind::GeneralName);
+    #[cfg(not(feature = "verify-core"))]
+    let refuses_placeholder = true;
+    let walked = walk(der, kind, |value, multi_valued| {
+        let at = offset(der, value.full);
+        match value.tag {
+            UNIVERSAL_STRING if !multi_valued && text(value.body).is_some() => changed.push(at),
+            PLACEHOLDER if refuses_placeholder && refused.is_none() => {
+                let position = Length::try_from(at).unwrap_or(Length::ZERO);
+                refused = Some(Error::new(
+                    ErrorKind::TagUnknown { byte: PLACEHOLDER },
+                    position,
+                ));
+            }
+            _ => {}
+        }
+    });
+    if let Some(error) = refused {
+        return Err(error);
+    }
+    if walked.is_none() || changed.is_empty() {
+        return Ok(Cow::Borrowed(der));
+    }
+    let mut readable = der.to_vec();
+    for at in changed {
+        readable[at] = PLACEHOLDER;
+    }
+    Ok(Cow::Owned(readable))
+}
+
+/// `der`, the encoding of a certificate, a CRL or a Name that `x509-cert`
+/// wrote back, with the original tag of each name value put back.
+#[cfg(feature = "verify-core")]
+fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
+    let mut at: Vec<usize> = Vec::new();
+    let _ = walk(&der, kind, |value, _| {
+        if value.tag == PLACEHOLDER {
+            at.push(offset(&der, value.full));
+        }
+    });
+    for at in at {
+        der[at] = UNIVERSAL_STRING;
+    }
+    der
+}
+
+/// A certificate decoded as `x509-cert` decodes it, but for the
+/// UniversalString names described in the module documentation.
+pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, Error> {
+    use ::der::Decode;
+    Certificate::from_der(&readable(der, Kind::Certificate)?)
+}
+
+/// A CRL decoded as [`decode_certificate`] decodes a certificate.
+#[cfg(feature = "verify-core")]
+pub(crate) fn decode_crl(der: &[u8]) -> Result<CertificateList, Error> {
+    use ::der::Decode;
+    CertificateList::from_der(&readable(der, Kind::Crl)?)
+}
+
+/// A GeneralName decoded as [`decode_certificate`] decodes a certificate: a
+/// directoryName may hold a UniversalString.
+#[cfg(feature = "verify-core")]
+pub(crate) fn decode_general_name(
+    der: &[u8],
+) -> Result<x509_cert::ext::pkix::name::GeneralName, Error> {
+    use ::der::Decode;
+    x509_cert::ext::pkix::name::GeneralName::from_der(&readable(der, Kind::GeneralName)?)
+}
+
+/// A Name decoded as [`decode_certificate`] decodes a certificate.
+#[cfg(feature = "verify-core")]
+pub(crate) fn name_from_der(der: &[u8]) -> Result<Name, Error> {
+    use ::der::Decode;
+    Name::from_der(&readable(der, Kind::Name)?)
+}
+
+/// The DER of `name` with its UniversalString values as they were read.
+#[cfg(feature = "verify-core")]
+pub(crate) fn name_der(name: &Name) -> Result<Vec<u8>, Error> {
+    Ok(restored(name.to_der()?, Kind::Name))
+}
+
+/// The DER of `certificate` with its UniversalString name values as they
+/// were read.
+#[cfg(feature = "verify-core")]
+pub(crate) fn certificate_der(certificate: &Certificate) -> Result<Vec<u8>, Error> {
+    Ok(restored(certificate.to_der()?, Kind::Certificate))
+}
+
+/// The DER of `crl` with its UniversalString name values as they were read.
+#[cfg(feature = "verify-core")]
+pub(crate) fn crl_der(crl: &CertificateList) -> Result<Vec<u8>, Error> {
+    Ok(restored(crl.to_der()?, Kind::Crl))
+}
+
+#[cfg(all(test, feature = "verify-core"))]
+mod tests {
+    use super::*;
+    use ::der::Tagged;
+    use alloc::vec;
+
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        assert!(body.len() < 128);
+        let mut out = vec![tag, body.len() as u8];
+        out.extend_from_slice(body);
+        out
+    }
+
+    fn ucs4(text: &str) -> Vec<u8> {
+        text.chars()
+            .flat_map(|c| u32::from(c).to_be_bytes())
+            .collect()
+    }
+
+    /// `CN=<value>` with the value of the given identifier octet.
+    fn name(tag: u8, value: &[u8]) -> Vec<u8> {
+        let attribute = tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(tag, value)].concat());
+        tlv(0x30, &tlv(0x31, &attribute))
+    }
+
+    #[test]
+    fn a_ucs4_value_reads_as_text() {
+        assert_eq!(text(&ucs4("rssig ß 😀")).as_deref(), Some("rssig ß 😀"));
+        assert_eq!(text(&[]).as_deref(), Some(""));
+        // Not whole characters.
+        assert_eq!(text(&[0, 0, 0]), None);
+        assert_eq!(text(&[0, 0, 0, b'a', 0]), None);
+        // A surrogate and a value past U+10FFFF are no scalar value.
+        assert_eq!(text(&[0, 0, 0xd8, 0]), None);
+        assert_eq!(text(&[0, 0x11, 0, 0]), None);
+        assert_eq!(text(&[0xff, 0xff, 0xff, 0xff]), None);
+    }
+
+    #[test]
+    fn a_name_with_a_universal_string_decodes_and_encodes_as_it_was_written() {
+        let der = name(0x1c, &ucs4("rssig test root"));
+        assert!(::der::Decode::from_der(&der).map(|_: Name| ()).is_err());
+        let decoded = name_from_der(&der).unwrap();
+        let value = &decoded.0[0].0.as_slice()[0].value;
+        assert!(is_placeholder(value.tag()));
+        assert_eq!(text(value.value()).as_deref(), Some("rssig test root"));
+        // x509-cert writes the placeholder; the module writes what was read.
+        assert_ne!(decoded.to_der().unwrap(), der);
+        assert_eq!(name_der(&decoded).unwrap(), der);
+    }
+
+    #[test]
+    fn other_names_decode_unchanged() {
+        for tag in [0x0c, 0x13, 0x1e] {
+            let der = name(tag, b"\0a");
+            assert!(matches!(readable(&der, Kind::Name), Ok(Cow::Borrowed(_))));
+            assert_eq!(name_der(&name_from_der(&der).unwrap()).unwrap(), der);
+        }
+    }
+
+    #[test]
+    fn a_malformed_universal_string_is_left_for_x509_cert_to_refuse() {
+        for value in [vec![0, 0, 0], vec![0, 0, 0xd8, 0], vec![0, 0x11, 0, 0]] {
+            let der = name(0x1c, &value);
+            assert!(matches!(readable(&der, Kind::Name), Ok(Cow::Borrowed(_))));
+            let error = name_from_der(&der).unwrap_err();
+            assert!(
+                matches!(error.kind(), ErrorKind::TagUnknown { byte: 0x1c }),
+                "{error}"
+            );
+        }
+    }
+
+    /// PATH-T050: the name of an extension is not re-tagged, so a
+    /// directoryName holding a UniversalString does not decode there.
+    #[test]
+    fn an_extension_name_with_a_universal_string_does_not_decode() {
+        use ::der::Decode;
+        let san = tlv(0x30, &tlv(0xa4, &name(0x1c, &ucs4("rssig"))));
+        assert!(x509_cert::ext::pkix::SubjectAltName::from_der(&san).is_err());
+        // The same name written as a UTF8String decodes, so the string type
+        // is what refuses it.
+        let utf8 = tlv(0x30, &tlv(0xa4, &name(0x0c, b"rssig")));
+        assert!(x509_cert::ext::pkix::SubjectAltName::from_der(&utf8).is_ok());
+    }
+
+    /// An RDN of the given `(type, tag, content)` attributes.
+    fn rdn(attributes: &[(u8, u8, &[u8])]) -> Vec<u8> {
+        let attributes: Vec<u8> = attributes
+            .iter()
+            .flat_map(|(last, tag, content)| {
+                tlv(
+                    0x30,
+                    &[tlv(6, &[0x55, 4, *last]), tlv(*tag, content)].concat(),
+                )
+            })
+            .collect();
+        tlv(0x31, &attributes)
+    }
+
+    /// `der` sorts the attributes of an RDN as it decodes, by type and then by
+    /// tag, so a placeholder tag could move a UniversalString past another
+    /// value of its type: it is left as it is in an RDN of several attributes,
+    /// and x509-cert refuses it, as before PATH-034 (PATH-T050).
+    #[test]
+    fn a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse() {
+        let universal = ucs4("a");
+        for attributes in [
+            // Beside a value of its own type, with a tag between the two.
+            vec![(11, 0x1c, &universal[..]), (11, 0x1e, &[0u8, b'b'][..])],
+            // Beside another type.
+            vec![(3, 0x0c, &b"a"[..]), (11, 0x1c, &universal[..])],
+        ] {
+            let der = tlv(0x30, &rdn(&attributes));
+            assert!(matches!(readable(&der, Kind::Name), Ok(Cow::Borrowed(_))));
+            let error = name_from_der(&der).unwrap_err();
+            assert!(
+                matches!(error.kind(), ErrorKind::TagUnknown { byte: 0x1c }),
+                "{error}"
+            );
+        }
+        // The same RDN without a UniversalString reads, in DER order, and
+        // writes back as it was.
+        let der = tlv(0x30, &rdn(&[(3, 0x0c, b"a"), (11, 0x1e, &[0, b'b'][..])]));
+        assert_eq!(name_der(&name_from_der(&der).unwrap()).unwrap(), der);
+    }
+
+    /// A name of any number of RDNs is walked: the walk has no element cap,
+    /// so a UniversalString in the last of 20 000 RDNs is read, and the
+    /// placeholder tag is refused there as anywhere.
+    #[test]
+    fn a_name_of_many_rdns_is_walked_to_its_last_value() {
+        let many = |tag: u8, content: &[u8]| {
+            let mut rdns = rdn(&[(11, 0x0c, b"a")]).repeat(20_000);
+            rdns.extend(rdn(&[(3, tag, content)]));
+            let len = rdns.len();
+            let mut der = vec![0x30, 0x83, (len >> 16) as u8, (len >> 8) as u8, len as u8];
+            der.extend(rdns);
+            der
+        };
+        let der = many(0x1c, &ucs4("last"));
+        let name = name_from_der(&der).unwrap();
+        assert_eq!(name.0.len(), 20_001);
+        assert_eq!(name_der(&name).unwrap(), der);
+        let error = name_from_der(&many(PLACEHOLDER, &ucs4("last"))).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::TagUnknown { byte: PLACEHOLDER }),
+            "{error}"
+        );
+    }
+
+    /// A directoryName GeneralName is decoded to be judged well formed and its
+    /// Name is compared from its own bytes, so a value under 0xDC in it still
+    /// decodes, as it did before PATH-034; a UniversalString there reads.
+    #[test]
+    fn a_general_name_with_the_placeholder_tag_still_decodes() {
+        let general = |tag: u8, content: &[u8]| tlv(0xa4, &name(tag, content));
+        assert!(decode_general_name(&general(PLACEHOLDER, &ucs4("rssig"))).is_ok());
+        assert!(decode_general_name(&general(0x1c, &ucs4("rssig"))).is_ok());
+        // A UniversalString that is no whole character does not.
+        assert!(decode_general_name(&general(0x1c, &[0, 0, 0])).is_err());
+    }
+
+    #[test]
+    fn the_placeholder_tag_in_a_name_is_refused() {
+        let der = name(PLACEHOLDER, &ucs4("rssig"));
+        let error = name_from_der(&der).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::TagUnknown { byte: PLACEHOLDER }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_name_that_is_not_a_name_is_left_to_x509_cert() {
+        for der in [vec![], vec![0x30], vec![0x31, 0], vec![0x30, 2, 0x31, 0]] {
+            assert!(matches!(readable(&der, Kind::Name), Ok(Cow::Borrowed(_))));
+        }
+    }
+}

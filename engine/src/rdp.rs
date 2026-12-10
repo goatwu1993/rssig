@@ -374,7 +374,7 @@ fn usage_steers_the_path(
     certificates: &[DecodedCertificate],
     budget: &Budget,
 ) -> Result<bool> {
-    use ::der::{Encode, oid::AssociatedOid};
+    use ::der::oid::AssociatedOid;
     use alloc::collections::{BTreeMap, BTreeSet};
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     // Names are compared re-encoded (see above). Each
@@ -386,13 +386,14 @@ fn usage_steers_the_path(
         .iter()
         .filter(|certificate| *certificate != leaf)
     {
-        let Ok(subject) = certificate.tbs_certificate.subject.to_der() else {
+        let Ok(subject) = crate::universal_string::name_der(&certificate.tbs_certificate.subject)
+        else {
             return Ok(true);
         };
         budget.decoded_bytes.charge(subject.len())?;
         by_subject.entry(subject).or_default().push(certificate);
     }
-    let Ok(issuer) = leaf.tbs_certificate.issuer.to_der() else {
+    let Ok(issuer) = crate::universal_string::name_der(&leaf.tbs_certificate.issuer) else {
         return Ok(true);
     };
     budget.decoded_bytes.charge(issuer.len())?;
@@ -412,7 +413,8 @@ fn usage_steers_the_path(
             {
                 return Ok(true);
             }
-            let Ok(issuer) = certificate.tbs_certificate.issuer.to_der() else {
+            let Ok(issuer) = crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
+            else {
                 return Ok(true);
             };
             budget.decoded_bytes.charge(issuer.len())?;

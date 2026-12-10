@@ -7,7 +7,7 @@
 use alloc::{string::String, vec::Vec};
 use core::fmt::Write as _;
 
-use ::der::{Decode, asn1::ObjectIdentifier};
+use ::der::asn1::ObjectIdentifier;
 #[cfg(feature = "verify-core")]
 use x509_cert::crl::CertificateList;
 use x509_cert::{Certificate, ext::Extension, name::Name};
@@ -121,9 +121,10 @@ fn not_der(algorithms: &[&ObjectIdentifier], names: &[&Name], extensions: &[&Ext
 /// when an OID of an AlgorithmIdentifier, a name attribute or an extension id
 /// is not a DER OID ([`is_der_oid`]): every OID a report prints and a decision
 /// reads is then the one its octets write (PATH-033, ALG-T008). The only way
-/// to decode a certificate in the engine; a source scan pins it.
+/// to decode a certificate in the engine (`universal_string`'s decoder, which
+/// it calls, is not to be called elsewhere); a source scan pins both.
 pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, ::der::Error> {
-    let certificate = Certificate::from_der(der)?;
+    let certificate = crate::universal_string::decode_certificate(der)?;
     let tbs = &certificate.tbs_certificate;
     let extensions: Vec<&Extension> = tbs.extensions.iter().flatten().collect();
     if not_der(
@@ -145,7 +146,7 @@ pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, ::der::Err
 /// extension ids and those of each entry's.
 #[cfg(feature = "verify-core")]
 pub(crate) fn crl_from_der(der: &[u8]) -> Result<CertificateList, ::der::Error> {
-    let crl = CertificateList::from_der(der)?;
+    let crl = crate::universal_string::decode_crl(der)?;
     let tbs = &crl.tbs_cert_list;
     let extensions: Vec<&Extension> = tbs
         .crl_extensions

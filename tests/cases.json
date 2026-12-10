@@ -35625,6 +35625,72 @@
       }
     },
     {
+      "id": "path-034-crl-universal-string-of-a-partial-character-is-refused",
+      "input": "good-countersignature.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-universal-length.crl"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid CRL encoding in trust input entry 1: unknown/unsupported ASN.1 DER tag: 0x1c"
+        ]
+      }
+    },
+    {
+      "id": "path-034-crl-universal-string-of-a-surrogate-is-refused",
+      "input": "good-countersignature.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-universal-scalar.crl"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid CRL encoding in trust input entry 1: unknown/unsupported ASN.1 DER tag: 0x1c"
+        ]
+      }
+    },
+    {
+      "id": "path-034-crl-name-value-under-the-private-28-tag-is-refused",
+      "input": "good-countersignature.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-private-28.crl"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid CRL encoding in trust input entry 1: unknown/unsupported ASN.1 DER tag: 0xdc"
+        ]
+      }
+    },
+    {
       "id": "path-033-crl-extension-oid-wide-arc",
       "decision": "PATH-033",
       "input": "good-countersignature.exe",
@@ -35642,6 +35708,302 @@
         "exit_code": 0,
         "json": {
           "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-034-chain-with-universal-string-names-verifies",
+      "input": "good-universal-names.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/universal-names-root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "subject": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "utf8_string",
+                                "value": "rssig test publisher"
+                              }
+                            ]
+                          ]
+                        },
+                        "issuer": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig intermediate",
+                                "raw_value_hex": "000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                              }
+                            ]
+                          ]
+                        }
+                      },
+                      {
+                        "subject": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig intermediate",
+                                "raw_value_hex": "000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                              }
+                            ]
+                          ]
+                        },
+                        "issuer": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig test root",
+                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                              }
+                            ]
+                          ]
+                        }
+                      },
+                      {
+                        "subject": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig test root",
+                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                              }
+                            ]
+                          ]
+                        },
+                        "issuer": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig test root",
+                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                              }
+                            ]
+                          ]
+                        }
+                      }
+                    ],
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise",
+      "input": "good-universal-names.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-embedded-universal-string-of-a-partial-character-is-refused",
+      "input": "bad-universal-names-length.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/universal-names-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: unknown/unsupported ASN.1 DER tag: 0x1c"
+        }
+      }
+    },
+    {
+      "id": "path-034-embedded-universal-string-of-a-surrogate-is-refused",
+      "input": "bad-universal-names-scalar.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/universal-names-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: unknown/unsupported ASN.1 DER tag: 0x1c"
+        }
+      }
+    },
+    {
+      "id": "path-034-parse-reports-a-universal-string-name",
+      "input": "good-universal-names.exe",
+      "decision": "PATH-034",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "subject": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "utf8_string",
+                                "value": "rssig test publisher"
+                              }
+                            ]
+                          ]
+                        },
+                        "issuer": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig intermediate",
+                                "raw_value_hex": "000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                              }
+                            ]
+                          ],
+                          "display": "2.5.4.3=#1c48000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                        }
+                      }
+                    },
+                    {
+                      "certificate": {
+                        "subject": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig intermediate",
+                                "raw_value_hex": "000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                              }
+                            ]
+                          ],
+                          "display": "2.5.4.3=#1c48000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                        },
+                        "issuer": {
+                          "rdns": [
+                            [
+                              {
+                                "oid": "2.5.4.3",
+                                "asn1_tag": "universal_string",
+                                "value": "rssig test root",
+                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                              }
+                            ]
+                          ],
+                          "display": "2.5.4.3=#1c3c0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -40365,6 +40727,80 @@
                   }
                 }
               ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-directory-name-written-as-a-universal-string-verifies",
+      "input": "tsa-good-name-universal.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-directory-name-written-as-a-universal-string-of-other-text-is-rejected",
+      "input": "tsa-name-universal-mismatch.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch"
+                }
+              }
             }
           ]
         }
@@ -55215,6 +55651,142 @@
                 "code": "revocation_unknown",
                 "stage": "revocation"
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-universal-string-issuer-matches-a-utf8-subject",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-universal.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl",
+                      "crls": [
+                        {
+                          "issuer": {
+                            "rdns": [
+                              [
+                                {
+                                  "oid": "2.5.4.3",
+                                  "asn1_tag": "universal_string",
+                                  "value": "rssig test root",
+                                  "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-universal-string-issuer-with-other-text-matches-nothing",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-universal-other-text.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good",
+      "input": "good-countersignature.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-issuer-universal-no-next-update.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl",
+                      "decided_without_next_update": [
+                        {}
+                      ],
+                      "crls": [
+                        {
+                          "issuer": {
+                            "rdns": [
+                              [
+                                {
+                                  "oid": "2.5.4.3",
+                                  "asn1_tag": "universal_string",
+                                  "value": "rssig test root"
+                                }
+                              ]
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ]
         }

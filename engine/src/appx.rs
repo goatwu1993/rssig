@@ -238,10 +238,18 @@ pub(crate) fn canonical(name: &Name) -> Vec<Vec<(String, String)>> {
                 .iter()
                 .map(|a| {
                     let (tag, raw) = (a.value.tag(), a.value.value());
+                    // A UniversalString is held under a placeholder tag
+                    // (PATH-034) that is not what the file holds: it is
+                    // written as the tag it is, in the same spelling.
+                    let spelled = if crate::universal_string::is_placeholder(tag) {
+                        "Tag(0x1c: UniversalString)".into()
+                    } else {
+                        format!("{tag:?}")
+                    };
                     (
                         crate::oid::dotted(&a.oid),
                         crate::report::attribute_text(tag, raw)
-                            .unwrap_or_else(|| format!("{tag:?}:{}", hex(raw))),
+                            .unwrap_or_else(|| format!("{spelled}:{}", hex(raw))),
                     )
                 })
                 .collect();
@@ -261,6 +269,33 @@ mod tests {
                 .join(name),
         )
         .unwrap()
+    }
+    /// PATH-034: a UniversalString subject is not text to the Publisher check
+    /// (APPX-T008 decides what it is), and its key is spelled with the tag it
+    /// is, not the placeholder tag it is held under: a Publisher written with
+    /// that tag's spelling matches nothing.
+    #[test]
+    fn a_universal_string_subject_is_keyed_by_its_own_tag_not_the_placeholder() {
+        let name = crate::universal_string::name_from_der(&[
+            0x30, 0x0c, 0x31, 0x0a, 0x30, 0x08, 0x06, 0x03, 0x55, 0x04, 0x03, 0x1c, 0x01, 0x61,
+        ])
+        .err();
+        // One octet is no whole character: the name does not decode.
+        assert!(name.is_some());
+        let universal = crate::universal_string::name_from_der(&[
+            0x30, 0x0f, 0x31, 0x0d, 0x30, 0x0b, 0x06, 0x03, 0x55, 0x04, 0x03, 0x1c, 0x04, 0, 0, 0,
+            b'a',
+        ])
+        .unwrap();
+        let key = canonical(&universal);
+        assert_eq!(
+            key,
+            vec![vec![(
+                "2.5.4.3".to_string(),
+                "Tag(0x1c: UniversalString):00000061".to_string()
+            )]]
+        );
+        assert!(!format!("{key:?}").contains("PRIVATE"));
     }
     /// PATH-033: a Publisher attribute type is compared by its octets, so `55 04
     /// 90 80 80 80 03` (2.5.4.4294967299, which const-oid prints as

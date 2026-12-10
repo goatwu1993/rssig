@@ -58,6 +58,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-031](#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from) | A certificate report holds the bytes the certificate was decoded from | Observed | diagnostics |
 | [PATH-032](#path-032-a-certificates-signature-is-verified-over-the-tbscertificate-bytes-the-file-holds) | A certificate's signature is verified over the tbsCertificate bytes the file holds | Decided | acceptance |
 | [PATH-033](#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets) | A certificate or CRL is read only when every OID in it is a DER OID, and each is written from its octets | Decided | acceptance |
+| [PATH-034](#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read) | A name with a UniversalString is read as UCS-4 text and written as it was read | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1636,6 +1637,151 @@ replaced: the owner has decided that they are read (ALG-T009).
   (`tests/cli/certificate_paths.rs`), and
   `a_wide_arc_attribute_type_is_not_the_common_name_const_oid_prints`
   (`engine/src/appx.rs`).
+
+### PATH-034: A name with a UniversalString is read as UCS-4 text and written as it was read
+
+A certificate's issuer or subject, a CRL's issuer, and a directoryName
+holding a TSTInfo `tsa` name may write an attribute value as a UniversalString
+(tag 0x1C, X.680 clause 41: UCS-4, four octets a character, big endian). RFC
+5280 section 7.1 makes support for it optional; rssig supports it as OpenSSL
+does, in one boundary (`engine/src/universal_string.rs`):
+
+- It decodes: x509-cert (`der` 0.7) has no tag for it, so before each decode
+  the one identifier octet of such a value is re-tagged, in place, as a
+  primitive PRIVATE 28 (0xDC), which `der` holds as any value of that class.
+  Lengths and contents do not move. Every route that writes a name or a whole
+  certificate or CRL back to bytes (`name_der`, `certificate_der`, `crl_der`)
+  puts the 0x1C back, so the bytes rssig compares, hashes and reports are the
+  bytes the file holds; a source scan
+  (`a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary`)
+  pins that no other production code decodes a name with x509-cert, or writes
+  an `issuer`, a `subject`, a CRL or a certificate back with it, in the
+  spellings the code has; the name of an extension (an authorityKeyIdentifier's
+  authorityCertIssuer) is outside it, being never re-tagged.
+- It reads as text where rssig compares names as text: a CRL's issuer against
+  a certificate's (CRL-041) and a TSTInfo `tsa` directoryName against the TSA
+  certificate's subject (TSA-006) take the UCS-4 text, and an RDN that holds one
+  compares with the other name's RDN as OpenSSL's `asn1_string_canon` makes
+  names comparable (`x_name.c:403-460`): the text of both sides, whatever their
+  string type CRL-041 reads as text (a value it compares by its exact bytes, such
+  as a PrintableString outside its character set, still does, where OpenSSL
+  reads it as Latin-1: `a_malformed_narrow_string_facing_a_universal_string_compares_by_its_bytes`),
+  folded for ASCII case and ASCII white space only, which the
+  owner's answer named. So a UniversalString matches a UTF8String of the same
+  text, and not one that differs in the case of a non-ASCII letter or in a
+  non-ASCII space, whichever side holds the UniversalString. Every other RDN
+  folds Unicode (CRL-041's departure from OpenSSL, which its entry records), so
+  the comparison of two names depends on whether either holds a UniversalString
+  and is symmetric but not transitive; PATH-T051 asks whether such an RDN folds
+  as CRL-041 does. A report names the attribute
+  `asn1_tag: universal_string`, writes its text as `value` and the content
+  octets as `raw_value_hex`, and the name's `display` writes the value under
+  its own tag (`2.5.4.3=#1c...`).
+- It refuses what OpenSSL refuses: a value whose length is no multiple of four
+  (`ASN1_R_UNIVERSALSTRING_IS_WRONG_LENGTH`), or that holds a surrogate or a
+  value above U+10FFFF, which is no Unicode scalar value (OpenSSL's
+  canonicalisation of the name fails and with it the decode). Such a value is
+  left under 0x1C and x509-cert refuses the whole certificate or CRL as it did
+  for every UniversalString before: an embedded certificate is `malformed_cms`
+  at `cms` (`invalid embedded certificate: unknown/unsupported ASN.1 DER tag:
+  0x1c at DER byte N`), a configured root or supplied CRL a configuration
+  error, exit 2.
+- It refuses a name value written under PRIVATE 28 itself (0xDC), the tag a
+  UniversalString is read under, so that tag never means two things:
+  `unknown/unsupported ASN.1 DER tag: 0xdc`. rssig read such a value before as
+  an unfamiliar string; this rejects more than before, as OpenSSL rejects a
+  name value of any class but universal (`ASN1_R_MSTRING_NOT_UNIVERSAL`,
+  `crypto/asn1/tasn_dec.c:268-271`). The agent's call, decided without asking
+  (AGENTS.md "Pre-1.0 flow" item 2, 2026-12-10), so it may change without the
+  owner; the owner's decision is the rest of this entry.
+- It leaves a UniversalString in an RDN of several attributes as it is, so
+  x509-cert refuses it as before: `der` sorts the attributes of an RDN as it
+  decodes (by type, then by tag), and the placeholder tag could move the value
+  past another of its type, so the RDN would be written back in another order
+  than the file's. PATH-T050 tracks reading it.
+- A name that holds a value under 0xDC does not decode as a name, so where
+  rssig compares names (CRL-041, TSA-006; an authorityKeyIdentifier's
+  authorityCertIssuer too) it compares by its own bytes only
+  (`a_name_with_a_placeholder_tag_value_compares_by_its_bytes`), where its
+  other attributes compared as text before: two TSTInfo names that differ in
+  such an attribute's text, which matched, no longer do (OpenSSL refuses such a
+  name value outright). A TSTInfo
+  `tsa` directoryName is only judged well formed and compared from its own
+  bytes, so a value under 0xDC there does not refuse it, as before
+  (`a_general_name_with_the_placeholder_tag_still_decodes`).
+
+What it leaves as it was: the path builder matches a certificate's issuer to
+its issuer's subject byte for byte (PATH-T040), so a chain written with
+UniversalStrings builds only to a root written the same way, though a CRL
+spelled with UTF8Strings applies to it; and a UniversalString in an extension
+(a directoryName in subjectAltName, nameConstraints, authorityKeyIdentifier,
+cRLDistributionPoints or a CRL entry's certificateIssuer, or an ediPartyName)
+does not decode, so that extension is malformed as before (PATH-013; PATH-T050
+tracks reading it); and the AppX Publisher check does not read a
+UniversalString subject as text: it is keyed by its tag and bytes, as any value
+that check has no text for (APPX-T008 decides what that key becomes).
+
+- **Status:** Decided
+- **Decided by:** owner, 2026-12-10 (Claude conversation, relayed by the
+  parent session, PATH-T006, "1 A": read the UniversalString name and compare
+  it as OpenSSL 3a3f1356 does); the PRIVATE 28 refusal and the multi-valued
+  RDN limit are the agent's, told with the PR.
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 7.1 ([rfc/rfc5280.txt](rfc/rfc5280.txt)): "Implementations
+    may encounter certificates and CRLs with names encoded using
+    TeletexString, BMPString, or UniversalString, but support for these is
+    OPTIONAL." RFC 4518 section 2.1 ([rfc/rfc4518.txt](rfc/rfc4518.txt)):
+    UniversalString values "need not be transcoded as they are Unicode-based
+    strings". X.680 clause 41 (UniversalString, four octets a character).
+  - OpenSSL 3a3f1356 reads it as text: `crypto/x509/x_name.c:26-60` decodes
+    each value as `ASN1_PRINTABLE`, whose set holds `B_ASN1_UNIVERSALSTRING`
+    (`include/openssl/asn1.h.in:498`); `crypto/asn1/tasn_dec.c:957-959` refuses
+    a length that is not a multiple of four; `x_name.c:398-401`
+    (`ASN1_MASK_CANON`) and `x_name.c:403-418` (`asn1_string_canon`) convert
+    the value to UTF-8 (`ASN1_STRING_to_UTF8`, `crypto/asn1/a_strex.c:630-653`,
+    through `ASN1_mbstring_copy`), where `crypto/asn1/a_mbstr.c:128-130` and `:328-368`
+    (`ASN1_mbstring_ncopy` runs `type_str`, whose `is_unicode_valid` check at
+    `:363` refuses a value that is not a Unicode scalar value with
+    `ASN1_R_ILLEGAL_CHARACTERS`), and `x_name.c:195` fails the decode when the
+    conversion does.
+  - Bouncy Castle e03fee0b decodes it and never as text:
+    `ASN1UniversalString.getString` (`ASN1UniversalString.java:88-103`) returns
+    `#1C` and the hex of the encoding, which `IETFUtils.canonicalize`
+    (`IETFUtils.java:564-601`) lower-cases, so two names match only when their
+    values are byte for byte equal, and never a UTF8String of the same text; it
+    has no length check. The references differ; the owner chose OpenSSL's.
+  - Written argument: one boundary, so that a UniversalString is read in every
+    place a name is, and the bytes that leave it are the bytes that came in;
+    the placeholder changes one octet, so no offset, length or signature moves.
+- **Unit tests:** `a_ucs4_value_reads_as_text`,
+  `a_name_with_a_universal_string_decodes_and_encodes_as_it_was_written`,
+  `a_malformed_universal_string_is_left_for_x509_cert_to_refuse`,
+  `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`,
+  `a_name_of_many_rdns_is_walked_to_its_last_value`,
+  `the_placeholder_tag_in_a_name_is_refused` and
+  `an_extension_name_with_a_universal_string_does_not_decode`
+  (`engine/src/universal_string.rs`),
+  `a_certificate_or_crl_with_a_universal_string_is_written_back_as_it_was_read`
+  (`engine/src/tests/universal_names.rs`),
+  `a_universal_string_subject_is_keyed_by_its_own_tag_not_the_placeholder`
+  (`engine/src/appx.rs`), `a_universal_string_name_is_reported_under_its_own_tag`
+  (`tests/cli/certificate_paths.rs`),
+  `parsing_a_universal_string_name_holds_it_under_the_private_28_tag`
+  (`engine/tests/parse.rs`),
+  `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`,
+  `comparing_a_name_with_a_universal_string_prepares_each_rdn_once`,
+  `a_malformed_narrow_string_facing_a_universal_string_compares_by_its_bytes`
+  (`engine/src/trust/names.rs`), and
+  `a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary`
+  (`engine/src/tests/certificate_oids.rs`).
+- **Note:** A certificate that OpenSSL reads with a UniversalString in an
+  issuer or subject now verifies in rssig only where its issuer's subject
+  repeats the same bytes: chains written alike are built, and a root that
+  spells the name another way (UTF8String, say) is not matched
+  (`path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise`),
+  where OpenSSL's canonical name comparison would chain them (PATH-T040). The
+  decision this extends is CRL-041's: it matches a CRL's issuer, not a path.
 
 ## Candidate rules
 

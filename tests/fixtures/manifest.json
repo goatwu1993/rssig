@@ -15457,6 +15457,158 @@
       "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a tsa field with no GeneralName, the empty Name as subject and a one-entry dNSName subjectAltName, built like the input on which a run before the recorded 12-minute one (docs/fuzzing.md) found the target's own harness panicking, with its subjectAltName value now framed as an extnValue OCTET STRING. Intended outcome: invalid_timestamp without a mismatch reason (a malformed field, TSA-006). Pinned by an_empty_tsa_field_is_malformed_in_the_target and the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
       "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
       "license": "Apache-2.0"
+    },
+    {
+      "file": "crl-root-issuer-universal.crl",
+      "sha256": "870c6e31f3c4e1dff9d700dd480ec5e2cb36487f1971f73ee10a9d4825d3dc8f",
+      "bytes": 229,
+      "description": "PATH-034, CRL-041: Fresh CRL signed by the test root whose issuer is the root's name with the commonName as a UniversalString (UCS-4; the root uses UTF8String): the same name by OpenSSL's canonicalisation and RFC 4518 section 2.1. x509-cert cannot hold the tag, so the generator writes the issuer's bytes and signs the tbsCertList. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-universal-string-issuer-matches-a-utf8-subject"
+      ]
+    },
+    {
+      "file": "crl-root-issuer-universal-other-text.crl",
+      "sha256": "0ebdb0b5623c0aebe4243b88dff6c4c9bba6a9a11548124a14fbe02b5cf3b67a",
+      "bytes": 231,
+      "description": "PATH-034, CRL-041: Fresh CRL signed by the test root whose issuer is the root's name with the commonName as a UniversalString with one letter changed: not the root's name, so no CRL applies. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-universal-string-issuer-with-other-text-matches-nothing"
+      ]
+    },
+    {
+      "file": "crl-root-issuer-universal-length.crl",
+      "sha256": "05b7a1516f85d1b9b501d95d0675b34cb86ca725113f0d1dd6f7f5f1ab3d0b93",
+      "bytes": 229,
+      "description": "PATH-034: CRL signed by the test root whose issuer commonName is a UniversalString of 59 content octets, no whole number of four-octet characters: OpenSSL refuses such a name (tasn_dec.c UNIVERSALSTRING_IS_WRONG_LENGTH), so rssig refuses the CRL. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-crl-universal-string-of-a-partial-character-is-refused"
+      ]
+    },
+    {
+      "file": "crl-root-issuer-universal-scalar.crl",
+      "sha256": "3734048cdc19ad3b1cd62682b558d6ce5bbce0c8caba0fa0e0d6c6c6dbd88da1",
+      "bytes": 174,
+      "description": "PATH-034: CRL signed by the test root whose issuer commonName is a UniversalString holding U+D800, a surrogate and no Unicode scalar value: OpenSSL's name canonicalisation refuses it (a_mbstr.c out_utf8), so rssig refuses the CRL. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-crl-universal-string-of-a-surrogate-is-refused"
+      ]
+    },
+    {
+      "file": "crl-root-issuer-private-28.crl",
+      "sha256": "dfaf09e4ecc7bad2fefec04d0c9bbbf4144cc94b4a95333e8d39ae4e5a7d7c79",
+      "bytes": 229,
+      "description": "PATH-034: CRL signed by the test root whose issuer commonName value is written under the PRIVATE 28 tag (0xdc), the tag rssig's reader holds a UniversalString under: refused where it is written, so that tag never means a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-crl-name-value-under-the-private-28-tag-is-refused"
+      ]
+    },
+    {
+      "file": "universal-names-root.der",
+      "sha256": "64f49123db333966ab24f0fb59ccd819184cf88ed01c623e677373c711836791",
+      "bytes": 451,
+      "description": "PATH-034: the test root with its issuer and subject written as UCS-4 UniversalStrings of the same text, signed again by the root key. Pairs with good-universal-names.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/universal_names.rs::regenerate_universal_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-chain-with-universal-string-names-verifies",
+        "path-034-embedded-universal-string-of-a-partial-character-is-refused",
+        "path-034-embedded-universal-string-of-a-surrogate-is-refused"
+      ]
+    },
+    {
+      "file": "good-universal-names.exe",
+      "sha256": "089c56636e05c0e41b27337efd1d1004924882c1006d4d41f67d9646c3859868",
+      "bytes": 2432,
+      "description": "PATH-034: good-intermediate.exe with the names of its chain (the root, the intermediate and the signer's issuer) written as UCS-4 UniversalStrings of the same text; each certificate and the SignerInfo's issuerAndSerialNumber are written to match and each certificate is signed again over the bytes written. Verifies with universal-names-root.der; the CRLs good.crl and good-intermediate.crl spell the names as UTF8Strings and apply by name comparison.",
+      "generator": "engine/src/tests/universal_names.rs::regenerate_universal_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-chain-with-universal-string-names-verifies",
+        "path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise",
+        "path-034-parse-reports-a-universal-string-name"
+      ]
+    },
+    {
+      "file": "bad-universal-names-length.exe",
+      "sha256": "f2b0cfd33ba6a936be719d0ec5b08aae0c8bf976e3797aad07f49197fbdf7dc8",
+      "bytes": 2296,
+      "description": "PATH-034: good-universal-names.exe with the signer's issuer a UniversalString of 3 content octets, no whole character: the embedded certificate does not decode, so the file is malformed_cms at cms.",
+      "generator": "engine/src/tests/universal_names.rs::regenerate_universal_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-embedded-universal-string-of-a-partial-character-is-refused"
+      ]
+    },
+    {
+      "file": "bad-universal-names-scalar.exe",
+      "sha256": "59cd7ee72be87f94ba8ec06eb3813128cb7d24c712218ec82d6aff1fdde1b6d9",
+      "bytes": 2296,
+      "description": "PATH-034: good-universal-names.exe with the signer's issuer a UniversalString holding U+D800, a surrogate: the embedded certificate does not decode, so the file is malformed_cms at cms.",
+      "generator": "engine/src/tests/universal_names.rs::regenerate_universal_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-embedded-universal-string-of-a-surrogate-is-refused"
+      ]
+    },
+    {
+      "file": "tsa-good-name-universal.exe",
+      "sha256": "850d969d12592ca9ef784d002d780c4231351576b766891b83c39df30fdf9cd3",
+      "bytes": 3840,
+      "description": "PATH-034, TSA-006: the TSTInfo tsa field is a directoryName with the TSA certificate's subject CN as a UCS-4 UniversalString (the certificate has a UTF8String): equal by name comparison only. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-written-as-a-universal-string-verifies"
+      ]
+    },
+    {
+      "file": "tsa-name-universal-mismatch.exe",
+      "sha256": "5db172dc80124b399d8d40a126922ff81fb531a9b6dc25769fb6f6bde9ad6f5d",
+      "bytes": 3840,
+      "description": "PATH-034, TSA-006: the TSTInfo tsa field is a directoryName with another CN written as a UCS-4 UniversalString: no match, so the token is rejected with details.reason tsa_name_mismatch. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-written-as-a-universal-string-of-other-text-is-rejected"
+      ]
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-good-name-universal.exe.tsaname",
+      "sha256": "e0be9988a998038cf3c59001a60c1a241f4dfce0c0e448fba236d84400f42b4d",
+      "bytes": 100,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-good-name-universal.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-good-name-universal.exe's own verification got (a match).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-name-universal-mismatch.exe.tsaname",
+      "sha256": "28584c44660c8bc37f1292851f058a666103066feb9957cc08b52e2271be402f",
+      "bytes": 104,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-name-universal-mismatch.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-name-universal-mismatch.exe's own verification got (a mismatch).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "crl-root-issuer-universal-no-next-update.crl",
+      "sha256": "ad62df080d588ad51a2970398b1fc831e8328b22071ae86ff9d6a2e41d4ab48d",
+      "bytes": 211,
+      "description": "PATH-034, CRL-002: Fresh CRL without nextUpdate signed by the test root whose issuer is the root's name with the commonName as a UniversalString (UCS-4): the CRL's reading re-encodes it to compare with its bytes (CRL-056), which needs the UniversalString written back as it was read. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good"
+      ]
     }
   ]
 }

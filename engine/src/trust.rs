@@ -520,18 +520,13 @@ impl TrustStore {
         let mut issuer_names = Vec::new();
         for root in roots {
             issuer_names.push(ComparableName::new(
-                root.tbs_certificate
-                    .subject
-                    .to_der()
+                crate::universal_string::name_der(&root.tbs_certificate.subject)
                     .map_err(crate::compat_error)?,
             ));
         }
         for certificate in certificates {
             issuer_names.push(ComparableName::new(
-                certificate
-                    .tbs_certificate
-                    .subject
-                    .to_der()
+                crate::universal_string::name_der(&certificate.tbs_certificate.subject)
                     .map_err(crate::compat_error)?,
             ));
         }
@@ -957,7 +952,8 @@ fn builder_candidates(certificates: &[DecodedCertificate]) -> Result<Vec<Certifi
     let mut seen = alloc::collections::BTreeSet::new();
     let mut candidates = Vec::with_capacity(certificates.len());
     for certificate in certificates {
-        let reencoded = certificate.to_der().map_err(crate::compat_error)?;
+        let reencoded =
+            crate::universal_string::certificate_der(certificate).map_err(crate::compat_error)?;
         if seen.insert(reencoded) {
             candidates.push(CertificateDer::from(certificate.der().to_vec()));
         }
@@ -1197,10 +1193,7 @@ impl PathEvaluator<'_, '_> {
         // compare as a CRL's issuer does (CRL-041), so a root that spells
         // the name another way is the same issuer of the same CRLs.
         let name = ComparableName::new(
-            first
-                .tbs_certificate
-                .subject
-                .to_der()
+            crate::universal_string::name_der(&first.tbs_certificate.subject)
                 .map_err(|_| PathRejection::Unreadable)?,
         );
         for (index, root) in self.anchor_certificates.iter().enumerate() {
@@ -1209,10 +1202,7 @@ impl PathEvaluator<'_, '_> {
             {
                 continue;
             }
-            let same_name = root
-                .tbs_certificate
-                .subject
-                .to_der()
+            let same_name = crate::universal_string::name_der(&root.tbs_certificate.subject)
                 .is_ok_and(|der| name.matches(&ComparableName::new(der)));
             if let (true, Some(permission)) = (same_name, self.anchor_crl_sign.get(index)) {
                 anchor_key.restrict_crl_sign_by(*permission, root);
@@ -1264,11 +1254,10 @@ impl PathEvaluator<'_, '_> {
                         index: *index,
                         names_issuer,
                         issuer_spki: issuer.spki.clone(),
-                        issuer_name: cert
-                            .tbs_certificate
-                            .issuer
-                            .to_der()
-                            .map_err(|_| PathRejection::Unreadable)?,
+                        issuer_name: crate::universal_string::name_der(
+                            &cert.tbs_certificate.issuer,
+                        )
+                        .map_err(|_| PathRejection::Unreadable)?,
                     });
                 }
                 Outcome::Revoked(_) => rejected = Some(PathRejection::Revoked),
@@ -1575,7 +1564,9 @@ impl LoadedCrl {
             .map(|tbs| tbs.full.to_vec())
             .context("CRL lacks tbsCertList")?;
         let tbs = crl.tbs_cert_list;
-        let issuer = ComparableName::new(tbs.issuer.to_der().map_err(crate::compat_error)?);
+        let issuer = ComparableName::new(
+            crate::universal_string::name_der(&tbs.issuer).map_err(crate::compat_error)?,
+        );
         let aki = tbs
             .crl_extensions
             .iter()
@@ -1665,9 +1656,7 @@ impl CertificateName {
     fn of(cert: &Certificate) -> Result<Self> {
         Ok(Self {
             issuer: ComparableName::new(
-                cert.tbs_certificate
-                    .issuer
-                    .to_der()
+                crate::universal_string::name_der(&cert.tbs_certificate.issuer)
                     .map_err(crate::compat_error)?,
             ),
             serial: cert.tbs_certificate.serial_number.as_bytes().to_vec(),
@@ -1798,8 +1787,8 @@ impl IssuerKey {
 /// decoded and judged.
 fn crl_may_apply(bytes: &[u8], issuer_names: &[ComparableName]) -> bool {
     crate::der::tbs_issuer(bytes, 0x02, 1)
-        .and_then(|raw| x509_cert::name::Name::from_der(raw).ok())
-        .and_then(|name| name.to_der().ok())
+        .and_then(|raw| crate::universal_string::name_from_der(raw).ok())
+        .and_then(|name| crate::universal_string::name_der(&name).ok())
         .map(ComparableName::new)
         .is_none_or(|issuer| issuer_names.iter().any(|name| name.matches(&issuer)))
 }
@@ -2115,8 +2104,8 @@ fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
     };
     PolicyCert {
         self_issued: same_encoding(
-            cert.tbs_certificate.subject.to_der(),
-            cert.tbs_certificate.issuer.to_der(),
+            crate::universal_string::name_der(&cert.tbs_certificate.subject),
+            crate::universal_string::name_der(&cert.tbs_certificate.issuer),
         ),
         policies: value(policy::CERTIFICATE_POLICIES),
         mappings: value(policy::POLICY_MAPPINGS),
@@ -2319,7 +2308,8 @@ fn evaluate_crls(
     let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&der));
     // Prepared at most once per certificate per candidate path, when a CRL's
     // issuer differs in bytes (CRL-T033).
-    let issuer_name = ComparableName::new(cert.tbs_certificate.issuer.to_der().ok()?);
+    let issuer_name =
+        ComparableName::new(crate::universal_string::name_der(&cert.tbs_certificate.issuer).ok()?);
     let serial = cert.tbs_certificate.serial_number.as_bytes();
     let lists_points = has_extension(cert, "2.5.29.31");
     let points_unreadable = cert

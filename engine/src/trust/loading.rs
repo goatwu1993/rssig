@@ -130,7 +130,7 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
                     "2.5.29.28" | "2.5.29.27"
                 )
             });
-            ::der::Encode::to_der(&list.tbs_cert_list.issuer)
+            crate::universal_string::name_der(&list.tbs_cert_list.issuer)
                 .ok()
                 .map(|issuer| (issuer, full, der.clone()))
         })

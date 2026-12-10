@@ -495,10 +495,7 @@ fn verify_signer_inner<'a, 'c>(
     let mut matching_certificates = 0usize;
     let mut ambiguous = false;
     for candidate in certificates {
-        if candidate
-            .tbs_certificate
-            .issuer
-            .to_der()
+        if crate::universal_string::name_der(&candidate.tbs_certificate.issuer)
             .map_err(crate::compat_error)?
             != sid[0].full
             || candidate

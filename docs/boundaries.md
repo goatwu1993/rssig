@@ -80,15 +80,17 @@ unusable
 ([CRL-060](crl.md#crl-060-a-crl-that-repeats-an-extension-is-unusable)).
 No product build compiles webpki (CRL-T093). A CRL's issuer matches a
 certificate's by RFC 5280 name comparison limited to string type (UTF8String,
-PrintableString, BMPString, TeletexString read as Latin-1, VisibleString,
-IA5String), lower case and white space
+PrintableString, BMPString, UniversalString read as UCS-4, TeletexString read
+as Latin-1, VisibleString, IA5String), lower case and white space (an RDN that
+holds a UniversalString folds ASCII case and ASCII white space only, on both
+sides, PATH-034)
 ([CRL-041](crl.md#crl-041-a-crls-issuer-name-matches-by-rfc-5280-name-comparison)).
 A TeletexString is read as Latin-1, which is not always what T.61 means. Any
 other string type (NumericString, say) compares by exact bytes, and Unicode
 normalization and the other RFC 4518 steps are not applied on purpose, so rssig
 matches fewer names than RFC 5280 section 7.1 requires: a CRL whose issuer
 differs from the certificate's only that way is not matched, and the status is
-`revocation_unknown`. A name with a UniversalString does not decode (PATH-T006).
+`revocation_unknown`. A UniversalString in a certificate's or CRL's issuer or subject, or in a TSTInfo `tsa` directoryName, is read (PATH-034), unless its RDN holds several attributes; in an extension's name, or in such an RDN, it does not decode (PATH-T050).
 A CRL may mark critical only issuingDistributionPoint and
 authorityKeyIdentifier among its own extensions: any other critical CRL
 extension, including a cRLNumber that rssig's CRL reader would admit, makes it unusable

@@ -33,7 +33,6 @@ fn binding_signers(
 /// verifies each copy over its own bytes (PATH-032), so such a pair is met in
 /// practice in integrity-only verification.
 fn binding_digest(signature: &SignatureReport) -> Result<String> {
-    use ::der::Encode;
     let hex = signature.certificate.der_hex.as_bytes();
     let der = hex
         .chunks(2)
@@ -46,7 +45,8 @@ fn binding_digest(signature: &SignatureReport) -> Result<String> {
         .context("malformed certificate report")?;
     let certificate =
         crate::report::DecodedCertificate::decode(&der).map_err(crate::compat_error)?;
-    let reencoded = certificate.to_der().map_err(crate::compat_error)?;
+    let reencoded =
+        crate::universal_string::certificate_der(&certificate).map_err(crate::compat_error)?;
     Ok(hex_digest(&reencoded))
 }
 

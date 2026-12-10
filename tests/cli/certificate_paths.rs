@@ -2269,3 +2269,59 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
         format!("{:x}", Sha256::digest(&plain[1]))
     );
 }
+
+/// PATH-034: a name written as a UniversalString is reported under its own
+/// tag, in every place a report holds a name: `rdns` as `universal_string`
+/// with its text and octets, and `display` as `<oid>=#<DER>` with the tag the
+/// file has (0x1c), not the tag the engine reads it under; the bytes the report
+/// holds are the file's.
+#[test]
+fn a_universal_string_name_is_reported_under_its_own_tag() {
+    let output = run_fixture(
+        "good-universal-names.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/universal-names-root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--crl",
+            "fixtures/good-intermediate.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_success(&output);
+    let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+        .as_array()
+        .unwrap();
+    let ucs4 = |text: &str| -> String {
+        text.chars()
+            .map(|c| format!("{:08x}", u32::from(c)))
+            .collect()
+    };
+    for (certificate, field, text) in [
+        (0, "issuer", "rssig intermediate"),
+        (1, "subject", "rssig intermediate"),
+        (1, "issuer", "rssig test root"),
+        (2, "subject", "rssig test root"),
+    ] {
+        let name = &chain[certificate][field];
+        assert_eq!(
+            name["display"],
+            format!("2.5.4.3=#1c{:02x}{}", 4 * text.len(), ucs4(text)),
+            "{field} of certificate {certificate}"
+        );
+        let attribute = &name["rdns"][0][0];
+        assert_eq!(attribute["asn1_tag"], "universal_string");
+        assert_eq!(attribute["value"], text);
+        assert_eq!(attribute["raw_value_hex"], ucs4(text));
+    }
+    // The bytes of each certificate are the file's: x509-cert alone would
+    // write the placeholder tag where the file has 0x1c.
+    for certificate in chain {
+        let hex = certificate["der_hex"].as_str().unwrap();
+        assert!(!hex.contains("dc4800") && !hex.contains("dc3c00"), "{hex}");
+    }
+}

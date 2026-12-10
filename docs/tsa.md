@@ -250,7 +250,10 @@ applies to a path certificate's subjectAltName (one function,
 `trust::subject_alt_name_decodes`), so integrity-only verification does not
 accept a subjectAltName that trusted verification rejects. Every
 subjectAltName is searched, and each decodes whole before any of its entries
-compares, so a malformed entry after the matching one still fails. This
+compares, so a malformed entry after the matching one still fails. The `tsa`
+field alone also reads a UniversalString (UCS-4) in a directoryName, which
+the subjectAltName decoder refuses ([PATH-034](path.md#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read)),
+so it matches a subject written as a UTF8String of the same text. This
 decoding is stricter than OpenSSL's in ways that only reject more (and a
 subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
 them:
@@ -275,7 +278,10 @@ built, so integrity-only mode checks it too.
 - **Status:** Decided
 - **Decided by:** written choice, PR #42 (TSA-T001), which rejected both
   fields; the `tsa` rule, owner, PR #153 (2026-12-02, in the Claude
-  conversation, TSA-T004, option B)
+  conversation, TSA-T004, option B); owner, 2026-12-10 (Claude conversation,
+  relayed by the parent session, PATH-T006, "1 A"): the `tsa` directoryName
+  and the subject may write a name value as a UniversalString, which compares
+  as text (PATH-034, CRL-041)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines

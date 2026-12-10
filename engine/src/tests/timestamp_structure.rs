@@ -32,6 +32,8 @@ pub(super) const FAULTS: &[&str] = &[
     // TSA-006 after TSA-002: name-mismatch whose TSA signature covers another
     // TSTInfo, so the token fails before its name is matched.
     "name-mismatch-bad-signature",
+    // PATH-034: a directoryName written as a UniversalString of other text.
+    "name-universal-mismatch",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -125,6 +127,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "tsa",
     "name-mismatch",
     "name-mismatch-bad-signature",
+    "name-universal-mismatch",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -139,6 +142,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "good-counter",
     "good-name",
     "good-name-case",
+    "good-name-universal",
     "good-policy-short",
     "good-policy-long",
     "good-policy-wide-arc",
@@ -334,6 +338,23 @@ fn artifact(fault: &str) -> Vec<u8> {
             );
             info.push(tlv(0xa0, &tlv(0xa4, &name)))
         }
+        // PATH-034: the subject's text as a UniversalString (UCS-4), which
+        // matches by name comparison as OpenSSL canonicalises it, and the
+        // same with another text, which does not.
+        "good-name-universal" | "name-universal-mismatch" => info.push(tlv(
+            0xa0,
+            &tlv(
+                0xa4,
+                &super::universal_names::common_name(
+                    0x1c,
+                    &super::universal_names::ucs4(if fault == "good-name-universal" {
+                        "rssig test TSA"
+                    } else {
+                        "rssig other TSA"
+                    }),
+                ),
+            ),
+        )),
         "name-mismatch" | "name-mismatch-bad-signature" => info.push(tlv(
             0xa0,
             &tlv(
@@ -422,12 +443,13 @@ fn artifact(fault: &str) -> Vec<u8> {
 const TSA_DNS_NAME: &[u8] = b"tsa.example.invalid";
 
 /// The good fixtures `write` adds to `FAULTS`.
-const GOOD: [&str; 10] = [
+const GOOD: [&str; 11] = [
     "good",
     "good-optional",
     "good-counter",
     "good-name",
     "good-name-case",
+    "good-name-universal",
     "good-san",
     "good-policy-short",
     "good-policy-long",

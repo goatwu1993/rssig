@@ -21,19 +21,19 @@
 //! decode, compare as text: PrintableString and UTF8String, BMPString
 //! (UTF-16BE), TeletexString (as Latin-1) and VisibleString, with IA5String
 //! (domainComponent, emailAddress), which RFC 5280 section 7.3 and PKCS #9
-//! match case-insensitively. Any other string type, a malformed value, and a
+//! match case-insensitively, and a UniversalString (UCS-4, PATH-034): an RDN
+//! that holds one compares with ASCII case and ASCII white space folded on
+//! both sides only, as OpenSSL does. Any other string type, a malformed value, and a
 //! PrintableString outside its character set compare by exact bytes.
-use ::der::{Decode, Encode, Tag, Tagged};
+use ::der::{Encode, Tag, Tagged};
 use alloc::{string::String, vec::Vec};
-use x509_cert::{
-    attr::AttributeTypeAndValue,
-    name::{Name, RelativeDistinguishedName},
-};
+use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 
 /// A DER-encoded name and, when it decodes, its prepared form: each RDN in
 /// order as the sorted keys of its attributes. Two names match when their
-/// bytes are equal or their prepared forms are; a name that does not decode
-/// matches only its own bytes. A value prepares its name only when it is
+/// bytes are equal or their prepared forms are, except that where either holds
+/// a UniversalString the RDNs that do compare as OpenSSL does (`matches`); a
+/// name that does not decode matches only its own bytes. A value prepares its name only when it is
 /// first compared with different bytes, and keeps the result, so its later
 /// comparisons are equality checks. Separate values of one name prepare it
 /// separately: a CRL's issuer when the prefilter reads it and again when the
@@ -41,7 +41,57 @@ use x509_cert::{
 #[derive(Clone, Debug)]
 pub(crate) struct ComparableName {
     der: Vec<u8>,
-    prepared: core::cell::OnceCell<Option<Vec<Vec<Key>>>>,
+    prepared: core::cell::OnceCell<Option<Prepared>>,
+}
+
+/// A name's RDNs, each prepared (`Rdn`).
+#[derive(Clone, Debug, PartialEq)]
+struct Prepared {
+    rdns: Vec<Rdn>,
+}
+
+/// One RDN prepared. `ascii` is the key of its one attribute folded for ASCII
+/// case and ASCII white space only, as OpenSSL folds a name that holds a
+/// UniversalString; it is made when first needed, once, from `single`, so
+/// comparing two names that hold one repeats no decoding or preparation.
+#[derive(Clone, Debug, PartialEq)]
+struct Rdn {
+    keys: Vec<Key>,
+    universal: bool,
+    /// The attribute of an RDN that has only one: a UniversalString is never
+    /// in another (PATH-034), so no other RDN compares by `ascii`.
+    single: Option<AttributeTypeAndValue>,
+    ascii: core::cell::OnceCell<Option<Key>>,
+}
+
+impl Rdn {
+    fn new(rdn: &RelativeDistinguishedName) -> Option<Self> {
+        Some(Self {
+            keys: sorted_keys(rdn)?,
+            universal: universal(rdn),
+            single: match rdn.0.as_slice() {
+                [only] => Some(only.clone()),
+                _ => None,
+            },
+            ascii: core::cell::OnceCell::new(),
+        })
+    }
+
+    fn ascii(&self) -> Option<&Key> {
+        self.ascii
+            .get_or_init(|| self.single.as_ref().and_then(|only| key(only, true)))
+            .as_ref()
+    }
+
+    /// Whether the two RDNs match: with ASCII-only folding of both when either
+    /// holds a UniversalString (`ComparableName::matches`), else by `keys`.
+    fn matches(&self, other: &Self) -> bool {
+        if self.universal || other.universal {
+            matches!((self.ascii(), other.ascii()), (Some(a), Some(b)) if a == b)
+        } else {
+            self.keys == other.keys
+        }
+    }
 }
 
 /// An attribute's type and its prepared value or exact encoding.
@@ -55,19 +105,12 @@ impl ComparableName {
         }
     }
 
-    fn prepared(&self) -> Option<&Vec<Vec<Key>>> {
+    fn prepared(&self) -> Option<&Prepared> {
         self.prepared
             .get_or_init(|| {
-                Name::from_der(&self.der).ok().and_then(|name| {
-                    name.0
-                        .iter()
-                        .map(|rdn| {
-                            let mut keys = keys(rdn)?;
-                            keys.sort_unstable();
-                            Some(keys)
-                        })
-                        .collect()
-                })
+                let name = crate::universal_string::name_from_der(&self.der).ok()?;
+                let rdns: Vec<Rdn> = name.0.iter().map(Rdn::new).collect::<Option<_>>()?;
+                Some(Prepared { rdns })
             })
             .as_ref()
     }
@@ -79,23 +122,48 @@ impl ComparableName {
 
     /// Whether the two are the same name under RFC 5280 section 7.1: an RDN's
     /// attributes compare as a multiset (sorted keys), RDNs in order.
+    ///
+    /// An RDN of either name that holds a UniversalString compares with the
+    /// other as OpenSSL's `asn1_string_canon` makes names comparable: both
+    /// sides' text folded for ASCII case and ASCII white space only (PATH-034),
+    /// where every other RDN folds Unicode (CRL-041). So the result for two
+    /// names depends on whether either holds one, and `matches` is symmetric
+    /// but not transitive across such names.
     pub(crate) fn matches(&self, other: &Self) -> bool {
         self.der == other.der
-            || self
-                .prepared()
-                .is_some_and(|prepared| Some(prepared) == other.prepared())
+            || match (self.prepared(), other.prepared()) {
+                (Some(a), Some(b)) => {
+                    a.rdns.len() == b.rdns.len()
+                        && a.rdns.iter().zip(&b.rdns).all(|(x, y)| x.matches(y))
+                }
+                _ => false,
+            }
     }
 }
 
-fn keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
-    rdn.0.iter().map(key).collect()
+/// Whether an RDN holds an attribute written as a UniversalString.
+fn universal(rdn: &RelativeDistinguishedName) -> bool {
+    rdn.0
+        .iter()
+        .any(|attribute| crate::universal_string::is_placeholder(attribute.value.tag()))
+}
+
+/// The keys of an RDN's attributes, sorted.
+fn sorted_keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
+    let mut keys: Vec<Key> = rdn
+        .0
+        .iter()
+        .map(|attribute| key(attribute, false))
+        .collect::<Option<_>>()?;
+    keys.sort_unstable();
+    Some(keys)
 }
 
 /// An attribute's type and value in a form that is equal exactly when the
 /// attributes match: a prepared value is marked 0, an exact encoding 1, so the
 /// two cannot collide.
-fn key(attribute: &AttributeTypeAndValue) -> Option<Key> {
-    let value = match prepared(&attribute.value) {
+fn key(attribute: &AttributeTypeAndValue, ascii_only: bool) -> Option<Key> {
+    let value = match prepared(&attribute.value, ascii_only) {
         Some(text) => [&[0][..], text.as_bytes()].concat(),
         None => [&[1][..], &attribute.value.to_der().ok()?].concat(),
     };
@@ -105,7 +173,11 @@ fn key(attribute: &AttributeTypeAndValue) -> Option<Key> {
 /// The text of a DirectoryString or IA5String value after lower-casing and
 /// insignificant space handling; `None` for any other type or bytes that are
 /// not valid text, which compare by exact bytes.
-fn prepared(value: &::der::Any) -> Option<String> {
+fn prepared(value: &::der::Any, ascii_only: bool) -> Option<String> {
+    // A UniversalString folds as OpenSSL's `asn1_string_canon` folds the UTF-8
+    // text it makes of it: ASCII case and ASCII white space only (PATH-034);
+    // so does any value compared with one (`ComparableName::matches`).
+    let ascii_only = ascii_only || crate::universal_string::is_placeholder(value.tag());
     let text: String = match value.tag() {
         Tag::Utf8String => core::str::from_utf8(value.value()).ok()?.into(),
         // A PrintableString outside its character set is malformed.
@@ -134,6 +206,13 @@ fn prepared(value: &::der::Any) -> Option<String> {
                 .map(|unit| char::from_u32(u32::from(u16::from_be_bytes(*unit))))
                 .collect::<Option<String>>()?
         }
+        // RFC 4518 section 2.1: a UniversalString is Unicode, UCS-4 (PATH-034).
+        // Its tag reads as the placeholder (`crate::universal_string`); a length
+        // that is no whole number of characters or a value that is no Unicode
+        // scalar value does not decode at all, so none reaches here.
+        tag if crate::universal_string::is_placeholder(tag) => {
+            crate::universal_string::text(value.value())?
+        }
         // RFC 4518 section 2.1 leaves the TeletexString mapping "a local
         // matter"; OpenSSL and Bouncy Castle read each byte as Latin-1.
         Tag::TeletexString => value.value().iter().map(|b| char::from(*b)).collect(),
@@ -146,7 +225,12 @@ fn prepared(value: &::der::Any) -> Option<String> {
     let mut out = String::new();
     let mut gap = false;
     for c in text.chars() {
-        if c.is_whitespace() {
+        let space = if ascii_only {
+            matches!(c, ' ' | '\t'..='\r')
+        } else {
+            c.is_whitespace()
+        };
+        if space {
             gap = true;
             continue;
         }
@@ -154,7 +238,11 @@ fn prepared(value: &::der::Any) -> Option<String> {
             out.push(' ');
         }
         gap = false;
-        out.extend(c.to_lowercase());
+        if ascii_only {
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.extend(c.to_lowercase());
+        }
     }
     // RFC 4518 section 2.6.1 pads a value with one space at each end, doubles
     // inner runs of spaces, and makes a value of only spaces two spaces.
@@ -268,10 +356,190 @@ mod tests {
     const TELETEX: u8 = 0x14;
     const VIDEOTEX: u8 = 0x15;
     const BMP: u8 = 0x1e;
+    const UNIVERSAL: u8 = 0x1c;
     const VISIBLE: u8 = 0x1a;
     const NUMERIC: u8 = 0x12;
     const IA5: u8 = 0x16;
     const DC: &[u8] = &[0x09, 0x92, 0x26, 0x89, 0x93, 0xf2, 0x2c, 0x64, 0x01, 0x19];
+
+    /// PATH-034, CRL-041: a UniversalString is UCS-4 text, as OpenSSL
+    /// canonicalises it, so it matches the same text in another string type
+    /// and another case; a value that is no whole number of characters or no
+    /// Unicode scalar value does not decode and matches only its own bytes.
+    #[test]
+    fn a_universal_string_name_matches_a_utf8_string_name_of_the_same_text() {
+        let ucs4 = |text: &str| -> Vec<u8> {
+            text.chars()
+                .flat_map(|c| u32::from(c).to_be_bytes())
+                .collect()
+        };
+        let universal = |text: &str| name_bytes(CN, UNIVERSAL, &ucs4(text));
+        let root = name(&[&[(CN, UTF8, "rssig test root")]]);
+        assert!(names_match(&root, &universal("rssig test root")));
+        assert!(names_match(&universal("rssig test root"), &root));
+        assert!(names_match(&root, &universal("  RSSIG   Test  Root ")));
+        // An RDN with a UniversalString compares as OpenSSL does: both sides
+        // fold ASCII case and ASCII white space only, whichever side holds the
+        // UniversalString, where two UTF8Strings fold Unicode (CRL-041).
+        let utf8 = |text: &str| name(&[&[(CN, UTF8, text)]]);
+        for (universal_text, utf8_text, matched) in [
+            // The same text, capitals included, matches as OpenSSL matches it.
+            ("ZOË CA", "ZOË CA", true),
+            ("Zoë CA", "Zoë CA", true),
+            ("a \t\u{b}\r b", "a b", true),
+            // Another case of a non-ASCII letter does not, in either direction.
+            ("Zoë CA", "ZOË CA", false),
+            ("ZOË CA", "Zoë CA", false),
+            // Nor does a non-ASCII space or a compatibility letter.
+            ("a\u{a0}b", "a b", false),
+            ("a b", "a\u{a0}b", false),
+            ("k", "\u{212a}", false),
+        ] {
+            assert_eq!(
+                names_match(&universal(universal_text), &utf8(utf8_text)),
+                matched,
+                "{universal_text:?} and {utf8_text:?}"
+            );
+            assert_eq!(
+                names_match(&utf8(utf8_text), &universal(universal_text)),
+                matched,
+                "{utf8_text:?} and {universal_text:?}"
+            );
+        }
+        // An RDN without one still folds Unicode, in a name that has another
+        // RDN with one.
+        let mixed = |first: &str, second: &str| {
+            [
+                name(&[&[(CN, UTF8, first)]]),
+                name_bytes(O, UNIVERSAL, &ucs4(second)),
+            ]
+            .map(|rdn| rdn[2..].to_vec())
+            .concat()
+        };
+        let der = |body: Vec<u8>| tlv(0x30, &body);
+        assert!(names_match(
+            &der(mixed("ZOË", "org")),
+            &der(mixed("Zoë", "ORG"))
+        ));
+        assert!(!names_match(
+            &der(mixed("ZOË", "org")),
+            &der(mixed("Zoë", "ORË"))
+        ));
+        // Another UCS-4 spelling of the same text: all four octets count.
+        assert!(!names_match(&root, &universal("rssig test roof")));
+        // The same octets under the BMPString tag are not the same text.
+        assert!(!names_match(
+            &name_bytes(CN, BMP, &ucs4("rssig test root")),
+            &universal("rssig test root")
+        ));
+        // A partial character or a surrogate does not decode: only its own
+        // bytes match it.
+        for bad in [vec![0, 0, 0], vec![0, 0, 0xd8, 0], vec![0, 0x11, 0, 0]] {
+            let name = name_bytes(CN, UNIVERSAL, &bad);
+            assert!(names_match(&name, &name.clone()));
+            assert!(!names_match(&name, &root));
+        }
+    }
+
+    /// PATH-034: comparing names of which one holds a UniversalString decodes
+    /// and prepares each once, as any comparison does: the second comparison
+    /// finds the folded keys made by the first, and a different RDN count
+    /// fails before any RDN is looked at.
+    #[test]
+    fn comparing_a_name_with_a_universal_string_prepares_each_rdn_once() {
+        let rdn =
+            |tag: u8, value: &[u8]| tlv(0x31, &tlv(0x30, &[tlv(6, CN), tlv(tag, value)].concat()));
+        let der = |rdns: &[Vec<u8>]| tlv(0x30, &rdns.concat());
+        let universal =
+            ComparableName::new(der(&[rdn(UTF8, b"a"), rdn(UNIVERSAL, &[0, 0, 0, b'B'])]));
+        let utf8 = ComparableName::new(der(&[rdn(UTF8, b"A"), rdn(UTF8, b"b")]));
+        let longer = ComparableName::new(der(&[
+            rdn(UTF8, b"a"),
+            rdn(UNIVERSAL, &[0, 0, 0, b'b']),
+            rdn(UTF8, b"c"),
+        ]));
+        assert!(universal.matches(&utf8));
+        let folded = |name: &ComparableName| -> Vec<bool> {
+            name.prepared()
+                .unwrap()
+                .rdns
+                .iter()
+                .map(|rdn| rdn.ascii.get().is_some())
+                .collect()
+        };
+        // The RDN pair that holds a UniversalString made its folded keys; the
+        // other pair compared by the keys made when the names were prepared.
+        assert_eq!(folded(&universal), [false, true]);
+        assert_eq!(folded(&utf8), [false, true]);
+        assert!(utf8.matches(&universal));
+        assert_eq!(folded(&universal), [false, true]);
+        // A name of another RDN count fails on the count: nothing is folded.
+        assert!(!universal.matches(&longer));
+        assert!(!longer.matches(&utf8));
+        assert_eq!(folded(&longer), [false, false, false]);
+    }
+
+    /// PATH-034, CRL-041: a value that CRL-041 compares by its exact bytes (a
+    /// PrintableString outside its character set, a non-ASCII IA5String, a
+    /// VisibleString outside printable ASCII) is not read as text facing a
+    /// UniversalString either, where OpenSSL reads such a value as Latin-1.
+    #[test]
+    fn a_malformed_narrow_string_facing_a_universal_string_compares_by_its_bytes() {
+        let ucs4 = |text: &str| -> Vec<u8> {
+            text.chars()
+                .flat_map(|c| u32::from(c).to_be_bytes())
+                .collect()
+        };
+        let universal = |text: &str| name_bytes(CN, UNIVERSAL, &ucs4(text));
+        assert!(!names_match(
+            &universal("acme_ca"),
+            &name_bytes(CN, PRINTABLE, b"Acme_CA")
+        ));
+        assert!(!names_match(
+            &universal("\u{e9}"),
+            &name_bytes(CN, IA5, &[0xe9])
+        ));
+        assert!(!names_match(
+            &universal("a b"),
+            &name_bytes(CN, VISIBLE, b"a\tb")
+        ));
+        // The same text in a well-formed value does match.
+        assert!(names_match(
+            &universal("acme"),
+            &name_bytes(CN, PRINTABLE, b"Acme")
+        ));
+    }
+
+    /// PATH-034: a name value written under the placeholder tag (0xDC) does
+    /// not decode as a name, so the whole name compares by its own bytes: its
+    /// other attributes no longer compare as text (they did before PATH-034,
+    /// each attribute by itself), as OpenSSL, which refuses such a value, would
+    /// not match it either.
+    #[test]
+    fn a_name_with_a_placeholder_tag_value_compares_by_its_bytes() {
+        let two = |common_name: &str, tag: u8| {
+            // Two RDNs: a UniversalString in an RDN of several attributes does
+            // not read (PATH-034).
+            let rdn = |oid: &[u8], tag: u8, value: &[u8]| {
+                tlv(0x31, &tlv(0x30, &[tlv(6, oid), tlv(tag, value)].concat()))
+            };
+            tlv(
+                0x30,
+                &[
+                    rdn(CN, UTF8, common_name.as_bytes()),
+                    rdn(O, tag, &[0, 0, 0, b'x']),
+                ]
+                .concat(),
+            )
+        };
+        let marked = two("TSA", 0xdc);
+        assert!(names_match(&marked, &marked.clone()));
+        // The common names differ only in case; the other value is the same.
+        assert!(!names_match(&marked, &two("tsa", 0xdc)));
+        // Without the placeholder value the same two names match as text.
+        assert!(names_match(&two("TSA", UNIVERSAL), &two("tsa", UNIVERSAL)));
+        assert!(!names_match(&marked, &name(&[&[(CN, UTF8, "TSA")]])));
+    }
 
     #[test]
     fn names_match_as_rfc_5280_compares_them() {

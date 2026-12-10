@@ -310,14 +310,19 @@ form); but a report holds only the tags rssig's decoder
 `bit_string`, `octet_string`, `null`, `object_identifier`, `real`,
 `enumerated`, `utf8_string`, `sequence`, `set`, `numeric_string`,
 `printable_string`, `teletex_string`, `videotex_string`, `ia5_string`,
-`utc_time`, `generalized_time`, `visible_string` and `bmp_string`, and the
-other three classes in the low tag number form (numbers 0 to 30). A
-certificate or CRL whose name holds any other tag, such as a UniversalString
-(PATH-T006) or a high tag number, does not decode, so no name is written for
-it. A name
+`utc_time`, `generalized_time`, `visible_string`, `bmp_string` and, in an
+issuer or subject, `universal_string` (PATH-034), and the
+other three classes in the low tag number form (numbers 0 to 30), except that
+a value in an issuer or subject written as a primitive `private_28` is refused
+(PATH-034). A certificate or CRL whose name holds any other tag, such as a high
+tag number, a primitive `private_28`, a UniversalString of a length that is no
+multiple of four or that holds a value that is no Unicode scalar value, or a
+UniversalString in an RDN of several attributes (PATH-T050), does not decode,
+so no name is written for it. A name
 attribute's value is decoded for `utf8_string`, `printable_string`,
 `ia5_string`, `visible_string`, `numeric_string` and `bmp_string` when its
-content octets are valid UTF-8 (UTF-16 for `bmp_string`); otherwise, and for
+content octets are valid UTF-8 (UTF-16 for `bmp_string`), and for
+`universal_string` as UCS-4; otherwise, and for
 any other tag, `value` is left out (LIB-T012) and `raw_value_hex` holds the
 content octets.
 

@@ -268,3 +268,32 @@ fn parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks() {
         ErrorCode::UntrustedRoot
     );
 }
+
+/// PATH-034: a certificate that writes a name value as a UniversalString
+/// parses, and `CertificateChoice::x509()` holds the value under the private
+/// tag number 28 (0xDC) with the file's octets; the choice's own bytes are the
+/// file's, where x509-cert writes 0xDC back (`docs/library.md`).
+#[test]
+fn parsing_a_universal_string_name_holds_it_under_the_private_28_tag() {
+    use der::{Encode, Tagged};
+    const UNIVERSAL: &[u8] = include_bytes!("../../tests/fixtures/good-universal-names.exe");
+    let pe = Pe::parse(UNIVERSAL).unwrap();
+    let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let choices = cms.certificate_choices();
+    assert_eq!(choices.len(), 2);
+    for choice in choices {
+        let certificate = choice.x509().unwrap();
+        let issuer = &certificate.tbs_certificate.issuer.0[0].0.as_slice()[0].value;
+        assert_eq!(u8::from(issuer.tag()), 0xdc);
+        // UCS-4: four octets a character.
+        assert_eq!(issuer.value().len() % 4, 0);
+        assert!(
+            choice
+                .as_der()
+                .windows(2)
+                .any(|w| w == [0x1c, issuer.value().len() as u8])
+        );
+        // x509-cert writes the tag it holds, which is not the file's.
+        assert_ne!(certificate.to_der().unwrap(), choice.as_der());
+    }
+}
