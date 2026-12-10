@@ -353,8 +353,8 @@ and the `compile_fail` examples on both `detail`s, the guard against a bound
 widened to `impl Into<Value>`; `detail_accepts_exactly_the_non_null_types`
 probes the accepted set both share); a `Value` built with `null` is still not seen. A `details` member
 that no case reaches is not seen by either check; the [`absent-values`](cli.md) rule names the unit tests that keep the
-ones it lists (an RDP `invalid_eku` error's `certificate`, a `read_failed`
-error's `os_error`, a `crl`), and review keeps the rest. No such `null` is
+ones it lists (a `read_failed` error's
+`os_error`, a `crl`), and review keeps the rest. No such `null` is
 known.
 
 | Field | Task |

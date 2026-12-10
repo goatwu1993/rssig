@@ -2740,8 +2740,7 @@ fn undecoded_extensions_are_listed_basic_constraints_first() {
     repeat_extension(&mut cert, "2.5.29.19");
     let report = CertificateReport::parse(&crate::report::DecodedCertificate::from_certificate(
         cert.clone(),
-    ))
-    .unwrap();
+    ));
     let listed: Vec<_> = report
         .undecoded_extensions
         .iter()
@@ -2772,8 +2771,7 @@ fn undecoded_extensions_are_listed_basic_constraints_first() {
     repeat_extension(&mut cert, "1.2.3.4.5");
     let report = CertificateReport::parse(&crate::report::DecodedCertificate::from_certificate(
         cert.clone(),
-    ))
-    .unwrap();
+    ));
     let listed: Vec<_> = report
         .undecoded_extensions
         .iter()

@@ -48,7 +48,7 @@ pub enum Verdict {
     /// TSA-006's rejection: `details.reason` is `tsa_name_mismatch`.
     Mismatch,
     /// Any other error: a malformed field or subjectAltName (TSA-006), a
-    /// budget limit, or a mismatch whose report could not be built.
+    /// budget limit.
     Malformed,
 }
 

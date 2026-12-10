@@ -3547,7 +3547,7 @@ mod tests {
             "../../tests/fixtures/path-issuer.der"
         ))
         .unwrap();
-        let report = serde_json::to_value(CertificateReport::parse(&cert).unwrap()).unwrap();
+        let report = serde_json::to_value(CertificateReport::parse(&cert)).unwrap();
         let error = error(ErrorCode::RevocationUnknown, "x")
             .detail("certificates_without_crl", vec![report.clone()])
             .detail("certificates_with_expired_crl", vec![report]);

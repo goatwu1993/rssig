@@ -56,10 +56,9 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   `certificate_not_yet_valid` with message "lifetime-signing certificate was
   not valid at the signing time". Details name the offending `certificate`, its
   `not_before`, the `signing_time` that failed, the `validation_time` and
-  `required_eku`. If the certificate report cannot be built (the certificate
-  does not re-encode; a malformed extension is marked in the report instead),
-  `certificate_report_error` replaces `certificate` so the signing-time reason
-  is still reported.
+  `required_eku`. `certificate` is always present: a report holds the bytes it
+  was given and cannot fail (LIB-T018), and a malformed extension is marked in
+  the report instead (TIME-T006).
 - Candidate rejection follows the path builder's ranking of failures
   (PATH-025, matched against webpki's): the signing-time
   rejection ranks as a certificate-validity error, above an intermediate

@@ -37,6 +37,10 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- The `certificate_report_error` detail of `certificate_not_yet_valid`
+  (lifetime signing) is removed, and the fractional-expiry `certificate_expired`
+  always carries `details.certificate`: no certificate can fail to be reported
+  since LIB-T018, so neither form could occur (TIME-T006, LIB-T029).
 - `VerificationError::detail` takes a `rssig_engine::detail::DetailValue`
   (sealed) instead of any `impl Into<serde_json::Value>`, so an `Option`, a
   `Vec` or slice of `Option`s or `()` is a compile error rather than a `null` detail (floats are refused too: NaN
@@ -136,9 +140,9 @@ tracking"); a release renames that section to its version.
   in words (`invalid signer certificate: a certificate is not valid DER`),
   with the code and stage its caller gives it, as before.
   What is accepted or rejected is unchanged (PATH-026, CRL-057).
-- An RDP `invalid_eku` error leaves out `details.certificate` when the signer
-  certificate cannot be reported (one that does not re-encode) instead of
-  writing `null` (RDP-T006). What is accepted or rejected is unchanged.
+- An RDP `invalid_eku` error never writes `details.certificate` as `null`
+  (RDP-T006); since LIB-T018 the signer's report always exists, so the member
+  is always present (LIB-T029). What is accepted or rejected is unchanged.
 - A CRL without nextUpdate now counts as current, supplied or retrieved, as
   OpenSSL, BoringSSL and Bouncy Castle treat it (CRL-002, CRL-T098). A
   correctly signed, in-scope one that does not list a certificate clears it,

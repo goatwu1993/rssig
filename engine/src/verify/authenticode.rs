@@ -577,7 +577,7 @@ fn verify_signer<'a>(
     } else {
         None
     };
-    let certificate = CertificateReport::parse(signer.cert)?;
+    let certificate = CertificateReport::parse(signer.cert);
     log_signer(budget, &certificate, timestamp, trust_report.as_ref());
     let report = SignatureReport {
         unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
@@ -589,11 +589,7 @@ fn verify_signer<'a>(
         revocation_checked: options.trust.is_some() && options.check_revocation,
         nested_depth: depth,
         certificate,
-        embedded_certificates: sd
-            .certs
-            .iter()
-            .map(CertificateReport::parse)
-            .collect::<Result<_>>()?,
+        embedded_certificates: sd.certs.iter().map(CertificateReport::parse).collect(),
         image_digest: integrity.image_digest.clone(),
         package_digest: integrity.package_digest.clone(),
         script_digest: integrity.script_digest.clone(),
