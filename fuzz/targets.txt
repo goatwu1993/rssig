@@ -21,6 +21,6 @@ compare_paths der
 compare_crls crl
 policy_tree
 match_tsa_name tsaname
-verify_retrieval exe crl der
+verify_retrieval exe crl der pem
 
 check_url

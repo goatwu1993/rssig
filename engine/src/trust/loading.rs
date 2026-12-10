@@ -221,7 +221,9 @@ pub(crate) fn refused_crls(bytes: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Vec<Re
 /// The octets of one `X509 CRL` PEM block (header to footer) whatever the
 /// width of its lines: the loader reads exactly 64 (RFC 7468), and a CRL
 /// wrapped at 76 (MIME), on one line or with RFC 1421 header lines is one a
-/// verifier may read, so its envelope is read all the same (CRL-061).
+/// verifier may read, so its envelope is read all the same. So is one whose
+/// base64 has bits set that no octet uses, which OpenSSL's and Bouncy
+/// Castle's decoders ignore and the loader refuses (CRL-061).
 #[cfg(feature = "retrieval")]
 fn lenient_pem(block: &[u8]) -> Option<Vec<u8>> {
     use base64ct::{Base64, Encoding};
@@ -234,7 +236,33 @@ fn lenient_pem(block: &[u8]) -> Option<Vec<u8>> {
         .filter(|line| !line.contains(':'))
         .flat_map(|line| line.chars().filter(|c| !c.is_ascii_whitespace()))
         .collect();
-    Base64::decode_vec(&base64).ok()
+    Base64::decode_vec(core::str::from_utf8(&clear_unused_bits(base64)).ok()?).ok()
+}
+
+/// `base64` with the bits of its last character that no octet uses cleared:
+/// the two before one `=` and the four before `==`. base64ct refuses a last
+/// quantum with one of them set; OpenSSL (`evp_decodeblock_int`) and Bouncy
+/// Castle (`Base64Encoder.decodeLastBlock`) decode the octets and drop them
+/// (CRL-061). Nothing else is made lenient: a text that is not base64ct's
+/// padded alphabet still fails to decode, and the result is read for its
+/// envelope only, never loaded.
+#[cfg(feature = "retrieval")]
+fn clear_unused_bits(base64: String) -> Vec<u8> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = base64.into_bytes();
+    let padding = bytes.iter().rev().take_while(|c| **c == b'=').count();
+    let unused = match padding {
+        1 => 0b11,
+        2 => 0b1111,
+        _ => 0,
+    };
+    if unused != 0
+        && let Some(last) = (bytes.len() - padding).checked_sub(1)
+        && let Some(value) = ALPHABET.iter().position(|c| *c == bytes[last])
+    {
+        bytes[last] = ALPHABET[value & !unused];
+    }
+    bytes
 }
 
 /// [`refused_crls`] for one DER block.
@@ -414,6 +442,148 @@ mod tests {
                 ),
             ] {
                 assert!(refused_crls(body, &|_| false).is_empty(), "{body:02x?}");
+            }
+        }
+
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const UNUSED_BITS: &[u8] =
+            include_bytes!("../../../tests/fixtures/crl-issuer-revoked-trailing-bits.pem");
+
+        /// `base64` as PEM at the loader's 64 columns.
+        fn pem_of(base64: &str) -> String {
+            let lines: Vec<&str> = base64
+                .as_bytes()
+                .chunks(64)
+                .map(|line| core::str::from_utf8(line).unwrap())
+                .collect();
+            format!(
+                "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
+                lines.join("\n")
+            )
+        }
+
+        /// CRL-061: the base64 of a CRL whose last quantum is padded, and
+        /// the bits of its last character that no octet uses.
+        fn padded_base64(der: &[u8]) -> (Vec<u8>, usize, usize) {
+            let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(der).into_bytes();
+            let padding = base64.iter().rev().take_while(|c| **c == b'=').count();
+            let unused = match padding {
+                1 => 0b11,
+                2 => 0b1111,
+                _ => 0,
+            };
+            let last = base64.len() - padding - 1;
+            (base64, last, unused)
+        }
+
+        /// CRL-061: the committed fixture is refused by the loader for the
+        /// bit it sets alone (cleared, the same text loads), and its envelope
+        /// is read.
+        #[test]
+        fn a_crl_with_an_unused_base64_bit_set_is_read_but_not_loaded() {
+            let pem = core::str::from_utf8(UNUSED_BITS).unwrap();
+            let loads = |text: &str| crate::trust::TrustStore::default().add_crl(text.as_bytes());
+            assert!(loads(pem).is_err());
+            // The last character before the padding, with the bit cleared.
+            let clear = pem.replace("W6mR=", "W6mQ=");
+            assert_ne!(clear, pem);
+            assert!(loads(&clear).is_ok());
+            let read = refused_crls(UNUSED_BITS, &|_| false);
+            assert_eq!(read.len(), 1);
+            let clean = refused_crls(clear.as_bytes(), &|_| false);
+            assert_eq!(read, clean, "the bit changes nothing that is read");
+            assert_eq!(
+                read[0].issuer,
+                x509_cert::crl::CertificateList::from_der(GOOD)
+                    .unwrap()
+                    .tbs_cert_list
+                    .issuer
+                    .to_der()
+                    .unwrap()
+            );
+        }
+
+        /// CRL-061: every setting of the unused bits, after one `=` and
+        /// after two, reads the same envelope; with no padding there are none.
+        #[test]
+        fn every_setting_of_the_unused_base64_bits_reads_alike() {
+            let want = refused_crls(PADDED, &|_| false);
+            assert_eq!(want.len(), 1);
+            // PADDED is 218 octets; the octets after a DER body do not hide it,
+            // and give the last quantum one `=`, none and two.
+            for (extra, padded) in [(0usize, true), (1, false), (2, true)] {
+                let der = [PADDED, &[0u8; 2][..extra]].concat();
+                let (base64, last, unused) = padded_base64(&der);
+                assert_eq!(unused != 0, padded, "{extra} octets after the DER");
+                let value = ALPHABET.iter().position(|c| *c == base64[last]).unwrap();
+                assert_eq!(value & unused, 0, "the bits are clear as encoded");
+                for bits in (0..=unused).filter(|bits| bits & !unused == 0) {
+                    let mut text = base64.clone();
+                    text[last] = ALPHABET[value | bits];
+                    let body = pem_of(core::str::from_utf8(&text).unwrap());
+                    assert_eq!(
+                        refused_crls(body.as_bytes(), &|_| false),
+                        want,
+                        "{extra} octets after the DER, bits {bits:#b}"
+                    );
+                }
+            }
+        }
+
+        /// CRL-061: a last quantum with no padding has no unused bits, so it is
+        /// decoded as it is: the marker stands for the exact octets the base64
+        /// writes (a regression that cleared bits there would change the last
+        /// octet of the signature and so the marker's hash).
+        #[test]
+        fn an_unpadded_last_quantum_is_decoded_as_it_is() {
+            use base64ct::{Base64, Encoding};
+            let many = include_bytes!("../../../tests/fixtures/crl-issuer-65-crls.pem");
+            let text = core::str::from_utf8(many).unwrap();
+            let mut checked = 0;
+            for block in text.split_inclusive("-----END X509 CRL-----\n") {
+                let base64: String = block.lines().filter(|l| !l.starts_with("-----")).collect();
+                let last = ALPHABET
+                    .iter()
+                    .position(|c| *c == *base64.as_bytes().last().unwrap());
+                // Only a block with no padding whose last character has low bits.
+                let Some(last) = last.filter(|v| v & 0b11 != 0) else {
+                    continue;
+                };
+                let der = Base64::decode_vec(&base64).unwrap();
+                let read = refused_crls(block.as_bytes(), &|_| false);
+                assert_eq!(read.len(), 1);
+                assert_eq!(
+                    read[0].blocks,
+                    Some(vec![crate::crypto::Hash::Sha256.digest(&der)]),
+                    "last character {last}"
+                );
+                checked += 1;
+            }
+            assert!(checked > 0, "the fixture holds no such block");
+        }
+
+        /// CRL-061: nothing else in the base64 is read more leniently.
+        #[test]
+        fn the_envelope_reader_stays_strict_about_the_rest_of_the_base64() {
+            let (base64, last, _) = padded_base64(PADDED);
+            let base64 = String::from_utf8(base64).unwrap();
+            assert!(base64.ends_with('='), "{base64}");
+            assert!(!refused_crls(pem_of(&base64).as_bytes(), &|_| false).is_empty());
+            // A character outside the alphabet, padding cut off, padding in
+            // the middle, and padding where the length does not call for it.
+            for broken in [
+                format!("!{}", &base64[1..]),
+                format!("{}-{}", &base64[..last], &base64[last + 1..]),
+                base64.trim_end_matches('=').to_owned(),
+                format!("{}={}", &base64[..8], &base64[8..]),
+                format!("{base64}="),
+                format!("{base64}A"),
+            ] {
+                assert!(
+                    refused_crls(pem_of(&broken).as_bytes(), &|_| false).is_empty(),
+                    "{broken}"
+                );
             }
         }
 

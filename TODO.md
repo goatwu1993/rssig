@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
+| `TEST` | `TEST-T046` | TEST-T045 test: Make the `check_url` fuzz target assert what its doc comment and the product check promise |
 | `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
 | `DOC` | `DOC-T022` | DOC-T021 docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill) |
 | `BUILD` | `BUILD-T026` | BUILD-T025 build: Keep seed fixtures that exceed the fuzz per-input timeout out of the fuzz corpus |
@@ -456,12 +456,6 @@ that.
   from it. OpenSSL's reader accepts such lengths (to be read at 3a3f1356 before deciding), so a verifier may read the CRL
   rssig refuses; a lenient length reader for this one purpose closes it. That rejects more. Found in the review of
   PR #244 (CRL-T111).
-- [ ] **CRL-T114** fix: Read the envelope of a PEM CRL whose base64 has non-zero trailing bits.
-  CRL-061's envelope reader decodes a PEM block with base64ct, as the loader does, which refuses a last quantum whose
-  unused bits are not zero. A CRL written that way is still skipped when it is fetched beside another current CRL of its
-  issuer. OpenSSL's decoder (`EVP_DecodeUpdate`) is believed to ignore those bits (to be read at 3a3f1356 before
-  deciding), so a verifier may read a CRL rssig refuses; a decoder that ignores them for this one purpose closes it. That
-  rejects more. Found in the review of PR #244 (CRL-T111).
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
 - [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.
@@ -653,6 +647,8 @@ that.
   `an_input_that_cannot_be_opened_for_lack_of_permission_is_read_failed` (tests/cli/input_files.rs) prints "skipped" and passes when the process can open a mode-000 file, resting on the comment that CI's runners are not root; a passing log cannot show it ran. Fail when it would skip under CI (found in the audit of task reports, 2026-12-09; from CLI-T003, PR #186).
 - [ ] **TEST-T044** test: Fail a case whose ID does not start with its decision's prefix and number.
   docs/decisions.md "Cases" says a case naming `"decision": "PREFIX-NNN"` has an ID starting `prefix-nnn-`; `tests/spec.rs` checks only that the decision exists, so a case can break the rule unnoticed (found in review of LIMIT-T016). Add the check and rename any case it flags.
+- [ ] **TEST-T045** test: Make the `check_url` fuzz target assert what its doc comment and the product check promise.
+  `fuzz/fuzz_targets/check_url.rs` says an accepted URL has no credentials and asserts only the `http:` scheme and no NUL, while `checked_url` (src/crl.rs) refuses every control character, any user name or password, and any port but 80. Assert no control character and no credentials in an accepted URL (parse it with `url`). Found in the round 3 review of PR #251 (CRL-T114).
 
 ### BUILD
 

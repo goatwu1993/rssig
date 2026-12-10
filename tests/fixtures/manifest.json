@@ -13829,6 +13829,23 @@
       ]
     },
     {
+      "file": "crl-issuer-revoked-trailing-bits.pem",
+      "sha256": "84faffe08b62578af17d0d2b759cc331a7fbbb3fcd1772c3b4cfbbb09f732e3a",
+      "bytes": 329,
+      "description": "CRL-T114: one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121), correctly signed and fresh, in PEM at the loader's 64 columns, whose last base64 character has an unused bit set (`R` for `Q`, so that `=` follows two of the quantum's three octets). OpenSSL's and Bouncy Castle's decoders ignore the bit and read the CRL; the loader refuses it. Expected outcome: refused when a source returns it, for those bits alone, so the signer's status is unknown beside a good CRL of the issuer, in either order (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-a-crl-with-unused-base64-bits-set-beside-a-good-crl-leaves-status-unknown",
+        "crl-061-a-crl-with-unused-base64-bits-set-after-a-good-crl-leaves-status-unknown"
+      ]
+    },
+    {
       "file": "crl-issuer-idp-match-wrapped-76.pem",
       "sha256": "f10a3d33474894ea6935fb6b5306b6b82c1a5512c8b2e8eadf5d519cd866ca3a",
       "bytes": 365,

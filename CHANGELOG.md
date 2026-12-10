@@ -314,6 +314,13 @@ tracking"); a release renames that section to its version.
   revocation (CRL-017), so a file whose first accepted path main rejected as
   `ambiguous_issuer_keys` can now verify by a second one; the owner approved this
   accept-more consequence (2026-12-10).
+- A CRL body a source returns whose base64 has bits set in its last character
+  that no octet uses (`QR==` for `QQ==`) leaves its issuer's status unknown
+  too, as any body CRL-061 reads; before, it was skipped when a current CRL of
+  the issuer decided good, though OpenSSL and Bouncy Castle ignore those bits
+  and read the CRL it holds. The loader still refuses the CRL (`invalid_crl`).
+  A rejection: a file that verified beside such a body now ends
+  `revocation_unknown` (CRL-061, CRL-T114).
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as
