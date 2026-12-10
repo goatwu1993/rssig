@@ -538,9 +538,6 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T030** fix: Keep `CrlSourceError::detail` from writing `null`.
-  `detail(key, impl Serialize)` stores `None` as `null` (`to_value(&None)` succeeds), `into_error` copies it into the failing CRL's `details`, and `VerificationError`/`CrlRetrievalReport` carry it on into any detail; no case reaches it. Refuse `Option` by type as LIB-T028 did for `VerificationError::detail`, with an omit-when-absent helper (found in the review of PR #226).
-
 ## P1 — Tests, portable specification, and engineering checks
 
 ### TEST

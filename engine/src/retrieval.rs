@@ -210,13 +210,36 @@ impl CrlSourceError {
         self.url = Some(url.into());
         self
     }
-    /// Add a detail. A value that does not serialize is recorded as
-    /// `{"serialization_error": <serde_json's message>}`, never `null`
-    /// (LIB-T025).
-    pub fn detail(mut self, key: impl Into<String>, value: impl serde::Serialize) -> Self {
-        self.details
-            .insert(key.into(), crate::domain::detail_value(&value));
+    /// Add a detail. The value is a [`DetailValue`](crate::detail::DetailValue),
+    /// as for `VerificationError::detail`: an `Option`, `()` or a float is a
+    /// compile error, not a `null` written at run time. A value that may be
+    /// absent goes through [`detail_if_some`](Self::detail_if_some)
+    /// (LIB-T030).
+    ///
+    /// ```compile_fail,E0277
+    /// use rssig_engine::retrieval::{CrlSourceError, CrlSourceErrorKind};
+    /// CrlSourceError::new(CrlSourceErrorKind::Failed, "x").detail("absent", None::<&str>);
+    /// ```
+    pub fn detail(
+        mut self,
+        key: impl Into<String>,
+        value: impl crate::detail::DetailValue,
+    ) -> Self {
+        self.details.insert(key.into(), value.into());
         self
+    }
+    /// Record `value` under `key` when it is present and leave `details`
+    /// unchanged when it is `None`, so an absent value is never written as
+    /// JSON `null` (LIB-T030).
+    pub fn detail_if_some(
+        self,
+        key: impl Into<String>,
+        value: Option<impl crate::detail::DetailValue>,
+    ) -> Self {
+        match value {
+            Some(value) => self.detail(key, value),
+            None => self,
+        }
     }
     /// The verification error this failure is reported as. `details.url` is
     /// the engine's to set, from [`Self::with_url`] and only when that URL
@@ -1744,35 +1767,26 @@ mod tests {
             .unwrap();
         store
     }
-    /// LIB-T025: a detail that does not serialize is recorded as the
-    /// `serialization_error` marker, as `VerificationError::detail` does, not
-    /// as `null`; one that does is unchanged.
+    /// LIB-T030: a source error's detail is a `DetailValue`. The
+    /// `compile_fail` doctest on `detail` is what pins the refusal of an
+    /// `Option`; `crl_source_error_detail_takes_a_detail_value` pins that the
+    /// bound asks no more than `DetailValue`, and
+    /// `detail_accepts_exactly_the_non_null_types` the accepted set. So an absent value is left out with
+    /// `detail_if_some` and reaches neither the failure's `details` nor the error it becomes.
     #[test]
-    fn a_source_error_detail_that_does_not_serialize_is_recorded_as_a_marker() {
-        struct Fails;
-        impl serde::Serialize for Fails {
-            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
-                Err(serde::ser::Error::custom("refused"))
-            }
-        }
+    fn an_absent_source_error_detail_is_omitted_never_null() {
         let error = CrlSourceError::new(CrlSourceErrorKind::Failed, "x")
-            .detail("bad", Fails)
-            .detail("good", 7u64);
-        assert_eq!(
-            error.details.get("bad"),
-            Some(&serde_json::json!({"serialization_error": "refused"}))
-        );
+            .detail("good", 7u64)
+            .detail_if_some("present", Some("a"))
+            .detail_if_some("absent", None::<&str>)
+            .detail_if_some("none", None::<ErrorCode>);
         assert_eq!(error.details.get("good"), Some(&serde_json::json!(7)));
-        // A map with a non-string key is a real `serde_json` failure.
-        let keyed = std::collections::BTreeMap::from([((1, 2), 3)]);
-        let error = CrlSourceError::new(CrlSourceErrorKind::Failed, "x").detail("keyed", keyed);
-        assert!(
-            error.details["keyed"]
-                .get("serialization_error")
-                .is_some_and(|message| message.is_string()),
-            "{:?}",
-            error.details
-        );
+        assert_eq!(error.details.get("present"), Some(&serde_json::json!("a")));
+        assert!(!error.details.contains_key("absent"));
+        assert!(!error.details.contains_key("none"));
+        let error = error.into_error();
+        assert!(!error.details.contains_key("absent"));
+        assert!(!serde_json::to_string(&error).unwrap().contains("null"));
     }
     #[test]
     fn retrieval_cannot_bypass_integrity_trust_or_explicit_revocation() {

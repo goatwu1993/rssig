@@ -877,27 +877,62 @@ Record a value that may be absent with
 the new `detail_if_some(key, Option<impl DetailValue>)`, which leaves the
 member out for `None`; use `.detail("k", v)` inside `if let Some(v)`
 otherwise. A `Value`, `Map` or `Vec<Value>` is the caller's own JSON and is not
-inspected, so `Value::Null` inside one still writes `null`, and a
-`VerificationError` or `CrlRetrievalReport` keeps the `null` that a
-`CrlSourceError::detail` recorded (LIB-T030); the spec runner's
-null check (TEST-T039) is what sees that one. No caller in the repository
+inspected, so `Value::Null` inside one still writes `null`; the spec runner's null check (TEST-T039) is what sees that one.
+No caller in the repository
 passed an `Option`, a float or an array, and no JSON output changes.
 
 Why a sealed trait (decided without asking, pre-1.0 item 2): it makes
 `null` impossible by type for every caller, reached by a case or not, where a
 source scan would only find the spelling it looks for.
 
-#### `CrlSourceError::detail` and the `crl` detail record a serialization failure
+#### `CrlSourceError::detail` takes a `DetailValue`, which refuses an `Option`
+
+`CrlSourceError::detail(key, value)` took any `impl serde::Serialize`, which
+accepts an `Option` and wrote `null` for `None` (and `{"serialization_error":
+...}` for a value that did not serialize, LIB-T025); the `null` was copied into
+the failure's `details` and on into any `VerificationError` or
+`CrlRetrievalReport` built from it. It now takes
+`rssig_engine::detail::DetailValue`, the sealed trait of
+`VerificationError::detail` above, with the same accepted set: an `Option`,
+`()`, a float, an array, a reference such as `&u64` or `&String` (pass an
+owned value or `.as_str()`), `u128` and any other `Serialize` type that is not
+one of the listed domain types (a struct, a `BTreeMap` with a tuple key) is a
+compile error (`E0277`); `.detail("limit", &self.limit)` becomes
+`.detail("limit", self.limit)`. Convert such a value
+yourself with `serde_json::to_value` and handle its error, or pass a field of
+it. Record a value that may be absent with the new
+`CrlSourceError::detail_if_some(key, Option<impl DetailValue>)`, which leaves
+the member out for `None`. No value that a case reaches changes, so no JSON
+output changes. The `serialization_error` marker stays only where a value can
+still fail to serialize: the domain types' conversion to a detail
+(LIB-T023) and a rejected path's `crl` detail (LIB-T025). A `DetailValue`
+whose conversion can fail is one of those domain types, so
+`CrlSourceError::detail` can still record the marker for one of them. The
+public `details` map of either error is still writable directly, as it was,
+and `Value::Null` is still a `Value`.
+
+Why the same trait (decided without asking, pre-1.0 item 2): a source then
+cannot write `null` by type, as a verifier cannot, and one conversion
+failure path is not kept for every source; LIB-T025's reason for keeping a
+source's arbitrary `Serialize` values (no panic to remove) lost to a `null`
+that reached results unseen. Guards: the `compile_fail` example on
+`CrlSourceError::detail`, `an_absent_source_error_detail_is_omitted_never_null` (in
+`engine/src/retrieval.rs`) and `crl_source_error_detail_takes_a_detail_value`
+(in `engine/tests/library_stability.rs`).
+
+#### A rejected path's `crl` detail records a serialization failure (and, before LIB-T030, so did `CrlSourceError::detail`)
 
 `CrlSourceError::detail(key, value)` wrote `null` for a value that did not
 serialize, and a rejected path's `crl` detail was left out when the CRL's
 report did not serialize. Both now record
 `{"serialization_error": "<serde_json's message>"}`, as a domain type's detail
 does (LIB-T025), so a consumer sees that a detail was lost, not that it was
-empty. `CrlSourceError::detail` still takes any `impl Serialize`; nothing
-changes for a value that serializes.
+empty. (`CrlSourceError::detail` no longer takes any `impl Serialize`;
+LIB-T030 above, which supersedes the reasoning below for that method.) Nothing changes for a value that serializes.
 
-Why the marker and not LIB-T023's `Into<Value>` bound (decided without
+Why the marker and not LIB-T023's `Into<Value>` bound (superseded for
+`CrlSourceError::detail` by LIB-T030; the `crl` detail's marker is kept for
+the first paragraph's reason, a consumer sees a lost detail; decided without
 asking, pre-1.0 item 2): the bound there removed a panic by type. This method
 never panicked, so the failure only needed to stop being silent, and a source
 may then keep passing any serializable value as a detail, with the failure
