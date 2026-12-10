@@ -364,6 +364,17 @@ tracking"); a release renames that section to its version.
   consequence of the entry above, which the owner approved for every marker,
   whatever the kind of body (CRL-062, CRL-T116). `HttpCrlSource`, which never
   returns such a body, is unchanged.
+- The CRL envelope that leaves a status unknown (CRL-061) is now read through
+  the lengths OpenSSL and Bouncy Castle read though DER forbids them: a
+  non-minimal length, or an indefinite one ended by `00 00`, on the outer
+  SEQUENCE, the tbsCertList, its fields or the issuer Name. A revoking CRL
+  written so, returned beside another current CRL of its issuer, used to be
+  skipped and now leaves the status `revocation_unknown`, as a revoking CRL
+  the loader refuses for another reason does. A rejection: a file that
+  verified beside such a body now ends `revocation_unknown`. The CRL is
+  still not loaded. With the candidate-path consequence of the CRL-061 entry
+  above, a file whose first accepted path main rejected as
+  `ambiguous_issuer_keys` can verify by a second one (CRL-T113).
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as

@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T122` | CRL-T121 fix: Leave an issuer's status unknown when HttpCrlSource refuses a body over the per-body cap |
+| `CRL` | `CRL-T124` | CRL-T123 fix: Check whether CRL-061's unknown status can send a certificate that was never asked about to a source |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T052` | PATH-T051 fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -441,13 +441,6 @@ that.
   No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
   sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
   PR #154.
-- [ ] **CRL-T113** fix: Read the envelope of a CRL that the loader refuses for non-DER framing of the envelope itself.
-  CRL-061's envelope reader walks the outer SEQUENCE and the first level of the tbsCertList with the strict DER reader
-  (`der::take`), so a revoking CRL whose outer SEQUENCE, revokedCertificates or extensions carry a non-minimal or
-  indefinite length is still skipped when it is fetched beside another current CRL of its issuer: no envelope is read
-  from it. OpenSSL's reader accepts such lengths (to be read at 3a3f1356 before deciding), so a verifier may read the CRL
-  rssig refuses; a lenient length reader for this one purpose closes it. That rejects more. Found in the review of
-  PR #244 (CRL-T111).
 - [ ] **CRL-T118** fix: Keep what a body claims when HttpCrlSource answers a replay of it with a failure.
   `HttpCrlSource` keeps the bodies it fetched and answers a repeated URL from memory, but turns a kept body into a failure
   with no bytes when it is over the new request's room (`crl_response_bytes`), past the replay allowance
@@ -478,6 +471,21 @@ that.
   body of either is no evidence again (CRL-T116's gap, for that source). A public merge, with a test that the claims
   and the bytes read survive it, closes it; the `fetch_each` documentation says today to return or edit the response.
   Found in the review of PR #254 (CRL-T116).
+- [ ] **CRL-T122** fix: Read the envelope of a CRL whose issuer Name holds a constructed string.
+  CRL-061's envelope reader claims each issuer Name as the body wrote it and with its lengths in DER's minimal form
+  (CRL-T113), so a Name whose string value is a BER constructed string (a UTF8String of OCTET STRING segments, with a
+  definite or an indefinite length) does not decode and compares byte for byte, and a revoking CRL written so is still
+  skipped when it is fetched beside another current CRL of its issuer. OpenSSL reads such a value
+  (`asn1_d2i_ex_primitive`, crypto/asn1/tasn_dec.c at 3a3f1356, :808-830, `asn1_collect`), so a verifier may read the CRL
+  rssig refuses; joining the segments of a constructed string for this one purpose closes it. That rejects more. Found
+  in CRL-T113.
+- [ ] **CRL-T123** fix: Check whether CRL-061's unknown status can send a certificate that was never asked about to a source.
+  A marker makes the status of a certificate of the issuer unknown, so it is listed in `certificates_without_crl`
+  (`retrieval.rs`) and may be asked in the next round, where CRL-061 says nothing is asked again (CRL-033). Found by
+  reading the code in the review of PR #250 (CRL-T113), not probed: if a certificate good by a supplied CRL is asked
+  and the source's answer loads a CRL that covers another certificate, that one is accepted where it was rejected
+  before. Probe it with a case; then fix the entry's claim, or decide with the owner whether the candidate-path
+  approval covers it.
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
 - [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.

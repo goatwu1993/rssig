@@ -85,7 +85,7 @@ mutates the roots or CRLs it is verified against.
 
 All four use a fixed validation time and perform no clock, system-root,
 network, or filesystem access, so runs are reproducible. `verify_retrieval`
-drives the engine's retrieval through an in-memory source; the application's
+drives the engine's retrieval through an in-memory source, so its `.crl` seeds (the CRL-T113 fixtures among them) reach the lenient length reader of the CRL envelope (`engine/src/trust/loading/lenient_framing.rs`); the application's
 HTTP transport (`rssig::crl::HttpCrlSource`) is **not** fuzzed beyond its URL
 check (`check_url`).
 
