@@ -174,6 +174,27 @@ impl CrlResponse {
         self.failures.push(failure);
         self
     }
+    /// Tells the engine what a body the source holds and does not return
+    /// claims, for a source that reports it as a failure instead, because
+    /// returning it would break a limit of the source's own (a replay past
+    /// its allowance, a body over the request's room, a response past
+    /// [`MAX_RESPONSE_ENTRIES`], a body it read only a prefix of): the body
+    /// may be a CRL of the request's issuer that revokes the certificate, and
+    /// a failure alone leaves it no evidence (CRL-062). The envelope of
+    /// `body` is read now, against [`CrlRequest::issuer`], and what it claims
+    /// is kept with the response, as [`fetch_each`] keeps what it reads of the
+    /// later over-cap bodies; the engine charges the bytes read to the work
+    /// budget when it takes the response, and a run it cannot afford ends
+    /// with `resource_limit_exceeded`. The failure for the body is the
+    /// source's to report, as before. A body that is no CRL envelope or claims
+    /// another issuer leaves nothing; once the issuer's markers always count,
+    /// no more body is read. The reading is bounded by the length of `body`.
+    ///
+    /// What is kept stays in the response, which a source returns as it is
+    /// built or edits in place (CRL-T120 tracks combining two).
+    pub fn note_unread_body(&mut self, request: &CrlRequest<'_>, body: &[u8]) {
+        self.unread.read_body(body, request.issuer);
+    }
 }
 
 /// One response body: DER or PEM, possibly several CRLs.
@@ -314,7 +335,9 @@ impl CrlSourceError {
 ///
 /// What is read is kept in the response, which a source returns as it is built
 /// or edits in place: one it rebuilds (`CrlResponse::new()` with the bodies
-/// and failures of this one) leaves the claims behind (CRL-T120).
+/// and failures of this one) leaves the claims behind (CRL-T120). A body the
+/// source holds and answers with a failure itself is noted with
+/// [`CrlResponse::note_unread_body`].
 pub fn fetch_each(
     request: &CrlRequest<'_>,
     mut fetch: impl FnMut(&str, usize) -> Result<SourcedCrl, CrlSourceError>,
@@ -4190,6 +4213,87 @@ mod tests {
             "{:?}",
             state.report.failures
         );
+    }
+    /// A source that holds `body` and reports it as a failure, noting what it
+    /// claims with `CrlResponse::note_unread_body`.
+    struct HoldsBack(Vec<u8>);
+    impl CrlSource for HoldsBack {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let mut response = CrlResponse::new().with_failure(
+                CrlSourceError::new(CrlSourceErrorKind::Denied, "not returned again")
+                    .with_url(request.distribution_points[0].clone())
+                    .detail("resource", "crl_replay_bytes"),
+            );
+            response.note_unread_body(request, &self.0);
+            Ok(response)
+        }
+    }
+    #[test]
+    fn a_body_a_source_holds_back_is_noted_for_the_issuer_it_claims() {
+        // CRL-062, CRL-T118: a source that reports a body it holds as a failure
+        // tells the engine what it claims, and the engine keeps it as it does
+        // for a body it dropped itself: a body of the request's issuer is a
+        // marker, one of another issuer or no envelope is not, and the failure
+        // is recorded as before.
+        use ::der::Encode;
+        let cert = signer_with_points("a", 1);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let body = padded_envelope(&issuer, 4096).bytes;
+        ask(&mut state, "a", &cert, &mut HoldsBack(body.clone())).unwrap();
+        let [refused] = state.store.refused() else {
+            panic!("one marker for the body held back");
+        };
+        assert_eq!(refused.issuer, issuer);
+        assert_eq!(refused.this_update, Some(1_799_999_900));
+        assert_eq!(
+            state.report.failures.len(),
+            1,
+            "{:?}",
+            state.report.failures
+        );
+        assert!(state.report.artifacts.is_empty());
+        // Decoded once and hashed twice, as a body the engine reads itself.
+        assert_eq!(budget.decoded_bytes.used(), body.len());
+        assert_eq!(budget.hash_bytes.used(), 2 * body.len());
+        // Another issuer's body and one that is no envelope are no evidence.
+        let other = tlv(
+            0x30,
+            &tlv(
+                0x31,
+                &tlv(
+                    0x30,
+                    &[tlv(0x06, &[0x55, 4, 3]), tlv(0x0c, b"another")].concat(),
+                ),
+            ),
+        );
+        for body in [padded_envelope(&other, 4096).bytes, vec![0; 4096]] {
+            let budget = Budget::default();
+            let mut state = Retrieval::new(&store, &budget);
+            ask(&mut state, "a", &cert, &mut HoldsBack(body)).unwrap();
+            assert!(state.store.refused().is_empty());
+        }
+    }
+    #[test]
+    fn what_a_source_holds_back_is_charged_and_a_run_that_cannot_afford_it_ends() {
+        // CRL-062: reading a body the source did not return is charged to the
+        // work budget as the engine's own reads are, and never passes as no
+        // evidence when the budget cannot afford it.
+        use ::der::Encode;
+        let cert = signer_with_points("a", 1);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let store = store();
+        let body = padded_envelope(&issuer, 4096).bytes;
+        let budget = Budget::default();
+        budget
+            .decoded_bytes
+            .charge(budget.decoded_bytes.limit() - body.len() + 1)
+            .unwrap();
+        let mut state = Retrieval::new(&store, &budget);
+        let e = ask(&mut state, "a", &cert, &mut HoldsBack(body)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
     }
     #[test]
     fn a_run_the_budget_ends_on_a_later_over_cap_body_keeps_what_was_held() {

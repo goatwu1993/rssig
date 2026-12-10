@@ -13787,6 +13787,20 @@
       ]
     },
     {
+      "file": "crl-path-root-revoked-issuer-extension-oid-padded.crl",
+      "sha256": "b4700119cdfd8907006154f665ca56763fbf60b62e46b69261c4c4a940bf5741",
+      "bytes": 216,
+      "description": "CRL-T118: A CRL of the SEC-06 root (CN=SEC-06 root) as new as path-root.crl (thisUpdate NOW - 100) that revokes the issuer's certificate (serial 110) and carries a non-critical extension whose id is the padded `55 1d 80 0f`, as crl-issuer-extension-oid-padded-revoked.crl does for the issuer's CRL. Expected outcome: refused when a source returns it, and the root's, so it leaves the status of the issuer's certificate unknown beside path-root.crl (CRL-061). Used by the unit tests of the built-in source in src/crl.rs (CRL-062), which answer a replay of it with a failure.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": []
+    },
+    {
       "file": "crl-issuer-extension-oid-short-revoked.crl",
       "sha256": "f0450e74acb4dd64e98fc38107d9570fa8fca439cad4af9a5562849e112c4167",
       "bytes": 216,
