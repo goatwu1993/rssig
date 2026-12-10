@@ -1,4 +1,4 @@
-# BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check`
+# BUILD-T022 build: Give every agent one development cycle, `make quick` and `make pr-check` (renamed `make check`, see "Progress")
 
 Task detail for **BUILD-T022** in [TODO.md](../../TODO.md), which keeps the
 ID, title and checkbox.
@@ -166,3 +166,87 @@ blocked stays visible until it runs in CI (BUILD-T019).
 - It does not replace CI. CI still runs on every PR and is what the merge
   waits for. The cycle makes local runs identical and fail fast; CI stays the
   gate.
+
+## Progress
+
+**Step 1, PR #233 (this task stays open for the rest).** `make help` (every
+target with a `##` text, a test that none lacks one), `make quick` (formatting
+of the four crates, lockfile drift, the repository tests, Clippy; it runs only
+what `make lint` runs besides the repository tests) and the private
+`CARGO_HOME` of `make package-check`, which finishes BUILD-T020, documented in
+docs/testing.md. The owner chose this smaller first step on 2026-12-10, after
+a first version of the whole design proved heavy (a rebase onto a moved `main`
+recompiled everything and a full run took 15 minutes), and then dropped two
+parts of it from this PR: AGENTS.md's "Commands" section and TDD step 6
+naming the commands (an ask-first change, and "run all of them before every
+push" is not settled: in review `make lint` and `make package-check` never
+failed in ten runs, the bugs came from the review rounds, and the verdict
+report and the PKITS and limbo harnesses matter only for verifier code), and
+the `BLOCKED:` lines of the corpus scripts and `package-check.sh` (nothing
+reads them until a runner exists). Both stay wanted for the later steps and
+are listed in the task's entry in TODO.md.
+
+**Owner decisions made while the whole design was built (2026-12-09, relayed
+by the parent session), still wanted for the later steps:** `make check`
+instead of `make pr-check`, and a target `make check-all` instead of
+`PR_CHECK_ALL=1` (no variable changes which steps run), with
+`scripts/check.sh`, `scripts/check.map` and `target/check/summary.md`;
+`make check-plan` (a dry run: base, changed paths, each step with its rule),
+printed first by `make check`; `make doctor` (the tools and versions the
+steps need, each with its install command; a tool a triggered step needs
+missing fails there, only a corpus that cannot be had leaves limbo or pkits
+blocked); the planner in Rust, called directly by the repository tests, kept
+out of both packages (a detached std-only crate), with shell only running the
+chosen steps; per-step logs under `target/check/<step>.log`, with only results,
+times and log paths on the terminal; two map rules beyond the design,
+`tests/** engine/tests/** : lint` and `LICENSE NOTICE engine/LICENSE
+engine/NOTICE : package`, since otherwise a test-only change ran every step.
+
+**Measured while building it** (four cores, `make check-all`, every job):
+
+| Run | Time |
+| --- | --- |
+| the jobs one after another | 11 min 35 s |
+| one lane per Cargo build directory, `quick` first, a failure stops every lane, warm caches | 4 min 53 s |
+| the same with the dependencies optimized in test builds and the verdict report's base and head side by side, warm | 3 min 44 s |
+| the same after a rebase onto a moved `main`, so most of it compiled again | 9 to 15 min |
+
+- `[profile.dev.package."*"] opt-level = 2` about halves the specification
+  runner (30 s to 15 s) and the CLI tests (7 s to 3.5 s); the engine's unit
+  tests did not change (about 28 s). The first build after a lockfile change
+  costs about a minute and a half more.
+- `scripts/verdict-report.sh` ran four specification runs one after another;
+  its base and head sides share nothing and run side by side (281 s to 139 s
+  in the lane run).
+- The specification runner's cases cannot simply run in parallel: the
+  differential counters it asserts on are read per thread
+  (`tests/spec.rs`, `cli_conforms_to_committed_json_specification`).
+- The lanes: `quick` alone, then debug (`cargo test --locked`,
+  the debug lint jobs of that version's runner), release (`lint-release`), `fuzz-lint`,
+  `limbo-lint` then `limbo`, `pkits-lint` then `pkits`, `package-check` (in
+  its own build directory) and `verdict-report`.
+- Follow-ups step 1 does not need, each already a task: CI's
+  `library-features` tests and the macOS Clippy have no local command
+  (BUILD-T024); CI's `package` job lacks the `thumbv7em-none-eabi` target, so
+  no CI run builds the packaged engine for it (BUILD-T011); the review-loop
+  skill names `make verdict-report` where a skill should defer to AGENTS.md
+  (DOC-T021, a skill change is ask-first).
+
+**Edges of the private `CARGO_HOME` of `make package-check`** (BUILD-T020's
+fix; settle them before it runs beside other Cargo jobs, in the runner's
+lanes): (1) the private home, `<target dir>/package-check-home`, is shared by
+every run with that target directory, including two worktrees sharing one, and
+its preparation (removing `registry/src/*/rssig-*`, relinking) is not under a
+lock, so two overlapping runs can delete the extraction the other is building
+against, or build against the other's sources; a lock directory would end it;
+(2) Cargo's lock on the package cache is the private home's own while
+`registry/cache` and `registry/index` are the caller's, so a `package-check`
+beside another Cargo job that downloads the same crate could race it; (3) a
+relative path in the caller's linked `config.toml` (`build.target-dir`,
+`[source] directory`) resolves against the private home's parent, and a
+configuration read both through the link and by Cargo's walk up from the
+checkout is read twice; (4) Cargo's automatic cleanup keeps one usage database
+per `CARGO_HOME`, so the private home may in time delete crates, through the
+link, that the caller's other projects use (`CARGO_GC_AUTO_FREQUENCY` is
+unstable); (5) `build.target-dir` in a configuration and
+`CARGO_BUILD_TARGET_DIR` do not move the private home.

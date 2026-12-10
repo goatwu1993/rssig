@@ -1,0 +1,309 @@
+//! BUILD-T022: the commands a session types after each edit (`make help`,
+//! `make quick`) stay what docs/testing.md ("Development cycle") says:
+//!
+//! 1. every target the Makefile lists has a help text on its rule line, and
+//!    `make help` prints them, `help` and `quick` first;
+//! 2. `make quick` runs only commands `make lint` (most of CI's lint job) runs, besides
+//!    the repository tests, so a check that passes it cannot fail CI's lint
+//!    for a reason it checks;
+//! 3. bare `make` runs the tests, not the listing.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    process::Command,
+};
+
+/// The repository root, which is the root package's directory.
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// The phony targets of a Makefile, from its `.PHONY:` lines.
+fn phony_targets(makefile: &str) -> BTreeSet<String> {
+    makefile
+        .lines()
+        .filter_map(|line| line.strip_prefix(".PHONY:"))
+        .flat_map(str::split_whitespace)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The targets with a `## ` help text on their rule line, as `make help`
+/// prints them, with the text.
+fn help_lines(makefile: &str) -> BTreeMap<String, String> {
+    makefile
+        .lines()
+        .filter_map(|line| {
+            let (rule, help) = line.rsplit_once("## ")?;
+            let (target, _) = rule.split_once(':')?;
+            let target = target.trim();
+            (!target.is_empty() && target.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+                .then(|| (target.to_owned(), help.trim().to_owned()))
+        })
+        .collect()
+}
+
+/// Phony targets that are no command a session types: helpers of another
+/// target, each with the reason.
+const NO_HELP: [(&str, &str); 4] = [
+    ("check-coverage-tools", "a part of coverage"),
+    ("check-fuzz-tools", "a part of fuzz"),
+    ("fuzz-check", "a part of fuzz-lint"),
+    ("fuzz-seed", "a part of fuzz"),
+];
+
+/// What is wrong with a Makefile's help: a phony target with no help text
+/// and not listed in [`NO_HELP`], a help text on a target that is not phony,
+/// a listed helper that is gone or has help after all, or an empty text.
+fn help_problems(makefile: &str) -> Vec<String> {
+    let phony = phony_targets(makefile);
+    let help = help_lines(makefile);
+    let mut problems = Vec::new();
+    for target in &phony {
+        let listed = NO_HELP.iter().any(|(name, _)| name == target);
+        if !help.contains_key(target) && !listed {
+            problems.push(format!(
+                "`make {target}` has no `## ` help text and is not listed in NO_HELP"
+            ));
+        }
+        if help.contains_key(target) && listed {
+            problems.push(format!("`make {target}` is in NO_HELP and has help text"));
+        }
+    }
+    for (target, text) in &help {
+        if !phony.contains(target) {
+            problems.push(format!("`make {target}` has help text and is not phony"));
+        }
+        if text.is_empty() {
+            problems.push(format!("`make {target}` has an empty help text"));
+        }
+    }
+    for (name, _) in NO_HELP {
+        if !phony.contains(name) {
+            problems.push(format!(
+                "NO_HELP lists `make {name}`, which the Makefile lacks"
+            ));
+        }
+    }
+    problems
+}
+
+#[test]
+fn every_listed_target_has_a_help_line() {
+    let makefile = read("Makefile");
+    let problems = help_problems(&makefile);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(help_lines(&makefile).len() > 10);
+    #[cfg(unix)]
+    {
+        let output = Command::new("make")
+            .args(["-s", "--no-print-directory", "help"])
+            .current_dir(root())
+            .env_remove("MAKEFLAGS")
+            .env_remove("MAKELEVEL")
+            .env_remove("MFLAGS")
+            .env_remove("GNUMAKEFLAGS")
+            // Files make reads first must not displace the Makefile.
+            .env("MAKEFILES", "/dev/null")
+            .output()
+            .expect("make runs");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let printed: Vec<String> = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.split_whitespace().next().map(str::to_owned))
+            .collect();
+        let problems = printed_problems(&printed, &help_lines(&makefile));
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+}
+
+#[test]
+fn a_target_without_help_or_with_stray_help_is_reported() {
+    let makefile = ".PHONY: a b c fuzz-seed\na: ## Does a\n\ttrue\nb:\n\ttrue\nc: ## \n\ttrue\nfuzz-seed: ## Seeds\n\ttrue\nd: ## Not phony\n\ttrue\n";
+    let problems = help_problems(makefile);
+    for expected in [
+        "`make b` has no `## ` help text and is not listed in NO_HELP",
+        "`make fuzz-seed` is in NO_HELP and has help text",
+        "`make d` has help text and is not phony",
+        "NO_HELP lists `make check-coverage-tools`, which the Makefile lacks",
+    ] {
+        assert!(
+            problems.contains(&expected.to_owned()),
+            "{expected}: {problems:?}"
+        );
+    }
+    // An empty text after the marker is reported.
+    assert!(
+        problems.contains(&"`make c` has an empty help text".to_owned()),
+        "{problems:?}"
+    );
+}
+
+/// The commands of `make <target>` (a dry run with Cargo as `echo`), in order.
+#[cfg(unix)]
+fn dry_run(target: &str) -> Vec<String> {
+    let output = Command::new("make")
+        .args(["-n", "-s", "--no-print-directory", "CARGO=echo", target])
+        .current_dir(root())
+        .env_remove("MAKEFLAGS")
+        .env_remove("MAKELEVEL")
+        .env_remove("MFLAGS")
+        .env_remove("GNUMAKEFLAGS")
+        .env_remove("MAKEFILES")
+        .output()
+        .expect("make runs");
+    assert!(
+        output.status.success(),
+        "make -n {target}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The commands `make quick` must keep: formatting of the four crates,
+/// lockfile drift, the repository tests and Clippy.
+const QUICK_NEEDS: [&str; 9] = [
+    "echo fmt --check",
+    "echo fmt --check --manifest-path fuzz/Cargo.toml",
+    "echo fmt --check --manifest-path limbo/Cargo.toml",
+    "echo fmt --check --manifest-path pkits/Cargo.toml",
+    "./fuzz/check.sh",
+    "scripts/lockfile-drift.sh limbo",
+    "scripts/lockfile-drift.sh pkits",
+    "echo test --locked --test repository",
+    "echo clippy --all-targets --locked -- -D warnings",
+];
+
+/// The commands of [`QUICK_NEEDS`] that `quick` lacks.
+fn quick_missing(quick: &[String]) -> Vec<&'static str> {
+    QUICK_NEEDS
+        .iter()
+        .copied()
+        .filter(|needed| !quick.iter().any(|c| c == needed))
+        .collect()
+}
+
+/// The commands of `quick` that `lint` does not run.
+fn quick_extra(quick: &[String], lint: &BTreeSet<String>) -> Vec<String> {
+    quick
+        .iter()
+        .filter(|c| !lint.contains(*c))
+        .cloned()
+        .collect()
+}
+
+/// What is wrong with `make help`'s output against the help texts of the
+/// Makefile: a target printed that has none, one with a text not printed, or
+/// `help` and `quick` not first.
+fn printed_problems(printed: &[String], help: &BTreeMap<String, String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    if printed.len() < 2 || printed[..2] != ["help", "quick"] {
+        problems.push("`make help` does not print `help` and `quick` first".to_owned());
+    }
+    for target in printed {
+        if !help.contains_key(target) {
+            problems.push(format!(
+                "`make help` prints `{target}`, which has no help text"
+            ));
+        }
+    }
+    for target in help.keys() {
+        if !printed.contains(target) {
+            problems.push(format!("`make help` does not print `{target}`"));
+        }
+    }
+    problems
+}
+
+#[test]
+fn a_help_listing_that_differs_from_the_help_texts_is_reported() {
+    let help: BTreeMap<String, String> = [("help", "a"), ("quick", "b"), ("lint", "c")]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .into();
+    let list = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        printed_problems(&list(&["help", "quick", "lint"]), &help),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        printed_problems(&list(&["quick", "help", "lint"]), &help),
+        ["`make help` does not print `help` and `quick` first"]
+    );
+    assert_eq!(
+        printed_problems(&list(&["help", "quick", "extra"]), &help),
+        [
+            "`make help` prints `extra`, which has no help text",
+            "`make help` does not print `lint`"
+        ]
+    );
+}
+
+/// `make quick` runs the repository tests and otherwise only what `make lint`
+/// runs, so the fast check and CI's lint job do not drift apart.
+#[cfg(unix)]
+#[test]
+fn quick_runs_only_what_lint_runs_besides_the_repository_tests() {
+    let lint: BTreeSet<String> = dry_run("lint").into_iter().collect();
+    let quick = dry_run("quick");
+    // Formatting, drift and Clippy are all still there: a `quick` that dropped
+    // one would pass the comparison below.
+    let missing = quick_missing(&quick);
+    assert!(
+        missing.is_empty(),
+        "make quick lacks {missing:?}: {quick:?}"
+    );
+    // A dropped command is found.
+    let mut fewer = quick.clone();
+    fewer.retain(|c| c != "scripts/lockfile-drift.sh pkits");
+    assert_eq!(quick_missing(&fewer), ["scripts/lockfile-drift.sh pkits"]);
+    assert_eq!(
+        quick_extra(&quick, &lint),
+        ["echo test --locked --test repository"],
+        "make quick runs something make lint does not"
+    );
+    // A command lint lacks is found.
+    let mut more = quick.clone();
+    more.push("echo doc --no-deps".to_owned());
+    assert_eq!(
+        quick_extra(&more, &lint),
+        ["echo test --locked --test repository", "echo doc --no-deps"]
+    );
+}
+
+/// Bare `make` runs the tests, as it did before `make help` became the first
+/// rule of the Makefile: a session that types it must not get a listing and a
+/// zero status with nothing run.
+#[cfg(unix)]
+#[test]
+fn bare_make_runs_the_tests() {
+    let output = Command::new("make")
+        .args(["-n", "-s", "--no-print-directory", "CARGO=echo"])
+        .current_dir(root())
+        .env_remove("MAKEFLAGS")
+        .env_remove("MAKELEVEL")
+        .env_remove("MFLAGS")
+        .env_remove("GNUMAKEFLAGS")
+        .env_remove("MAKEFILES")
+        .output()
+        .expect("make runs");
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        "echo test --locked"
+    );
+}

@@ -85,8 +85,8 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
 | `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
-| `DOC` | `DOC-T021` | DOC-T020 docs: Record architecture and process decisions in an `ARCH-` index |
-| `BUILD` | `BUILD-T024` | BUILD-T023 build: Make `cargo doc` pass with `-D warnings` and check it in `make lint` |
+| `DOC` | `DOC-T022` | DOC-T021 docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill) |
+| `BUILD` | `BUILD-T025` | BUILD-T024 build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md) |
 
 ## P0 — Verification correctness and bounded work
 
@@ -698,14 +698,14 @@ that.
   fails without it. Found in the review of PR #110.
 - [ ] **BUILD-T019** build: Run `make pkits` in CI (owner decision: CI change).
   The PKITS harness runs only by hand (docs/pkits.md says "not in CI"); x509-limbo has its own workflow. A job would download the corpus, check `pkits/corpus.sha256` and fail on any problem (found in the audit of task reports, 2026-12-09; from PATH-T038, PR #166).
-- [ ] **BUILD-T020** build: Make `make package-check` independent of a stale extracted package in the Cargo registry.
-  Three sessions (LIMIT-T014, CAB-T005, CMS-T006) saw it fail on an old extracted `rssig-engine-0.2.0` under `~/.cargo/registry/src` until it was removed; use a private `CARGO_HOME` or clear the extraction first (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
-- [ ] **BUILD-T022** build: Give every agent one development cycle, `make quick` and `make pr-check`.
-  One pre-push command whose steps follow from the files a branch changes (`scripts/pr-check.map`, fail safe: an unmatched path runs every step), a summary for the PR, repository tests that keep the map and the Makefile in step, and AGENTS.md naming the cycle. Owner-approved design in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
+- [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).
+  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: a command that picks the pre-push checks from the changed files, `BLOCKED:` lines, AGENTS.md naming the commands (owner decision), a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T023** build: Make `cargo doc` pass with `-D warnings` and check it in `make lint`.
   `RUSTDOCFLAGS=-D warnings cargo doc --no-deps --workspace --document-private-items` fails on unresolved links (`0`, `Rules::Rssig`, `SIZE_LIMIT`, `read_anchor`), and `-p rssig-engine --all-features` on `verify_chain` and two public docs linking the private `counts` (2026-12-10; the default features pass). Fix the links and add the check (found while doing LIB-T028, PR #226).
+- [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
+  CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
 
 ### CRL
 
@@ -980,6 +980,8 @@ that.
   boundaries, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
+- [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill).
+  `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
 
 ### BUILD
 
