@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T110` | CRL-T109 fix: Name a certificate in revocation results by the bytes it was given in |
+| `CRL` | `CRL-T111` | CRL-T110 fix: Ask a source once about a certificate the file holds written two ways |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T047` | PATH-T046 test: Pin by a case which copy is reported when an embedded certificate is written twice |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -245,6 +245,7 @@ that.
 - [ ] **PATH-T045** fix: Give the path builder an embedded certificate as the file holds it.
   Embedded certificates reach the builder re-encoded (`to_der`, PATH-016), so a certificate whose issuer signed a non-canonical tbsCertificate (an explicit `critical FALSE` is the usual one) is checked against other bytes. By reading, its signature then fails and the path is rejected, where OpenSSL, which should check the tbsCertificate encoding it parsed (`ASN1_ENCODING`, to be confirmed at the pinned commit), verifies it; not reproduced (accepting it accepts more: ask first). The other direction is reproduced: `good-intermediate-explicit-false.exe`, whose issuers signed the canonical bytes, verifies in rssig and fails `openssl verify` (found in LIB-T018's review); rejecting it rejects more. Decide both together.
   Owner decision (2026-12-09, in the Claude conversation): verify every certificate signature over the tbsCertificate bytes exactly as the file holds them, as OpenSSL does. A certificate whose issuer signed only its canonical re-encoding is rejected; one whose issuer signed the bytes given verifies. Pin both directions with fixtures.
+  `good-intermediate-explicit-false.exe` stops verifying then (its issuers signed the canonical bytes), and with it the cases and tests that use it to reach a result that needs a verified path, among them PATH-031's own (`path-031-certificate-report-holds-the-input-bytes`, `a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from`) and CRL-T109's (`path-031-certificates-without-crl-hold-the-input-bytes`, `path-031-revoked-certificate-is-named-by-the-input-bytes`, `path-031-certificates-with-expired-crl-hold-the-input-bytes`, `path-031-certificates-with-replaceable-crl-hold-the-input-bytes` and `path-031-decided-without-next-update-names-the-input-bytes`) and `crl_fetch_names_and_asks_about_a_certificate_by_the_bytes_it_was_given_in`. Move them to a fixture whose issuers signed the bytes given, in the same change.
 - [ ] **PATH-T046** test: Pin by a case which copy is reported when an embedded certificate is written twice.
   PATH-031 reports the smaller encoding of a certificate the file holds twice, written two ways, for the signer and for an intermediate; only in-memory unit tests pin it (`the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`, `of_two_embedded_certificates_that_re_encode_alike_the_smaller_is_reported`). Add a fixture with the copies in each order and a `tests/cases.json` case. Found in LIB-T018's review.
 
@@ -463,6 +464,8 @@ that.
   No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
   sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
   PR #154.
+- [ ] **CRL-T110** fix: Ask a source once about a certificate the file holds written two ways.
+  Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109), so one certificate that two signatures (nested, or `--signatures any`) embed written two ways is asked about twice, where CRL-033 asks once per certificate; a source that answers by certificate bytes may then answer the second. Within one signature the smaller encoding is the one reported (PATH-031), so only across signatures. Key it by the decoded certificate, and pin it with a fixture.
 - [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.
   RFC 5280 section 5.2.3 requires it in every CRL; rssig and webpki use such a
   CRL as evidence, including of good status. x509-limbo `crl::crlnumber-missing`
@@ -475,8 +478,6 @@ that.
   PKITS tests of a separate CRL-signing key or a key rollover end without a
   status ([PKITS triage](docs/pkits.md#fail-closed)). Using such a CRL accepts
   more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
-- [ ] **CRL-T109** fix: Name a certificate in revocation results by the bytes it was given in.
-  The evidence of `evaluate_crls` hashes and holds the certificate re-encoded, so a certificate that does not re-encode to itself (PATH-031) has another `sha256` there than in `chain`: the `certificate_sha256` of a revocation error, of a CRL retrieval failure or artifact (the `CrlSource` is asked about those bytes) and of `decided_without_next_update`, and the reports in `certificates_without_crl`, `certificates_with_expired_crl` and `certificates_with_replaceable_crl`. Do it with PATH-T030, which is the same question for `details.certificate_sha256`. Found in LIB-T018.
 
 ### POLICY
 

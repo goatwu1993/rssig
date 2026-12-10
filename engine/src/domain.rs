@@ -813,8 +813,8 @@ pub struct RevocationReport {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct DecidedWithoutNextUpdate {
-    /// SHA-256 of the certificate's DER, as its report's `sha256` for a
-    /// certificate that re-encodes to itself (CRL-T109).
+    /// SHA-256 of the certificate's DER, as its report's `sha256`: the bytes
+    /// it was decoded from (PATH-031, CRL-T109).
     pub certificate_sha256: String,
     /// SHA-256 of the deciding CRL's DER, as its report's `sha256`.
     pub crl_sha256: String,

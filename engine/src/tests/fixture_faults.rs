@@ -414,6 +414,23 @@ pub(super) fn write(out: &mut Generated) {
     let sig: Signature = ca_key.sign(&intermediate_crl.tbs_cert_list.to_der().unwrap());
     intermediate_crl.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
     out.put("good-intermediate.crl", intermediate_crl.to_der().unwrap());
+    // The same CRL listing the leaf's serial number: the leaf of
+    // good-intermediate.exe is revoked (CRL-T109 reaches the error it
+    // reports).
+    let mut revoked_leaf = x509_cert::crl::CertificateList::from_der(&crl(true, false)).unwrap();
+    revoked_leaf.tbs_cert_list.issuer = good_cms.certs[1].tbs_certificate.subject.clone();
+    revoked_leaf
+        .tbs_cert_list
+        .revoked_certificates
+        .as_mut()
+        .unwrap()[0]
+        .serial_number = good_cms.certs[0].tbs_certificate.serial_number.clone();
+    let sig: Signature = ca_key.sign(&revoked_leaf.tbs_cert_list.to_der().unwrap());
+    revoked_leaf.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
+    out.put(
+        "good-intermediate-revoked-leaf.crl",
+        revoked_leaf.to_der().unwrap(),
+    );
     let cms = edit_cms(pe.certificates().unwrap()[0], |sd| {
         let mut certs = der::one(&sd[3], 0xa0)
             .unwrap()

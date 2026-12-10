@@ -85,12 +85,15 @@ pub trait CrlSource {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct CrlRequest<'a> {
-    /// The certificate, DER as rssig re-encodes it after decoding. That is
-    /// the original encoding for DER-conformant input; a name whose SET OF is
-    /// out of DER order is sorted (CRL-T010).
+    /// The certificate, DER, as the input holds it: the bytes it was decoded
+    /// from, so their SHA-256 is the `sha256` of the certificate's report
+    /// even for a certificate that does not re-encode to itself (PATH-031,
+    /// CRL-T109).
     pub certificate: &'a [u8],
-    /// Its issuer Name, DER, read from `certificate`: the key a store of CRLs
-    /// by issuer looks up.
+    /// Its issuer Name, DER: the decoded name encoded, as a CRL's issuer is
+    /// read, so it is the key a store of CRLs by issuer looks up. For a name
+    /// whose SET OF is out of DER order it is the sorted form, which is not
+    /// the issuer's bytes inside `certificate` (CRL-T109).
     pub issuer: &'a [u8],
     /// Its supported cRLDistributionPoints URIs, in listed order, each once
     /// (compared after normalization), including those offered for another
@@ -853,36 +856,32 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         }
         // The issuer name is the key for a source that stores CRLs by
         // issuer; a certificate without a readable one is not asked about,
-        // and each of its listed points is recorded with that reason. The
-        // certificate here is itself a re-encoding (CRL-T010), so its issuer
-        // bytes are sorted like the chain's names. No committed input
-        // reaches the failure branch: a decoded name re-encodes
-        // (docs/testing.md).
-        let decoded_issuer;
-        let issuer = match crate::der::tbs_issuer(der, 0xa0, 2) {
-            Some(issuer) => issuer,
-            None => match ::der::Encode::to_der(&cert.tbs_certificate.issuer) {
-                Ok(encoded) => {
-                    decoded_issuer = encoded;
-                    &decoded_issuer
+        // and each of its listed points is recorded with that reason. It is
+        // the decoded name encoded, as a CRL's issuer is read, never the
+        // bytes the certificate was given in (CRL-T109 names the certificate
+        // by those): a name whose SET OF is out of DER order is the sorted
+        // one on both sides, so a body without a URL is matched to it
+        // (`load`). No committed input reaches the failure branch: a decoded
+        // name re-encodes (docs/testing.md).
+        let issuer = match ::der::Encode::to_der(&cert.tbs_certificate.issuer) {
+            Ok(encoded) => encoded,
+            Err(_) => {
+                let e = error(
+                    ErrorCode::InvalidCertificate,
+                    "certificate issuer name cannot be read for a CRL request",
+                );
+                // Reported for this certificate only: no source was
+                // given the points.
+                if points.is_empty() {
+                    self.record(sha256, None, &e, None);
                 }
-                Err(_) => {
-                    let e = error(
-                        ErrorCode::InvalidCertificate,
-                        "certificate issuer name cannot be read for a CRL request",
-                    );
-                    // Reported for this certificate only: no source was
-                    // given the points.
-                    if points.is_empty() {
-                        self.record(sha256, None, &e, None);
-                    }
-                    for point in &points {
-                        self.record(sha256, Some(point), &e, None);
-                    }
-                    return Ok(false);
+                for point in &points {
+                    self.record(sha256, Some(point), &e, None);
                 }
-            },
+                return Ok(false);
+            }
         };
+        let issuer = issuer.as_slice();
         // Every certificate that lacks a CRL is asked about, even one whose
         // issuer or points another certificate's request already carried:
         // reusing that answer is the source's (CRL-033). The engine keeps no
@@ -1952,6 +1951,80 @@ mod tests {
         use ::der::Encode;
         let der = cert.to_der().unwrap();
         state.request(sha256, &der, cert, source)
+    }
+    /// A DER TLV with a one- or two-octet length.
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        match body.len() {
+            n if n < 0x80 => out.push(n as u8),
+            n => out.extend([0x82, (n >> 8) as u8, n as u8]),
+        }
+        out.extend(body);
+        out
+    }
+
+    /// CRL-T109 asks about a certificate by the bytes it was given in, but the
+    /// issuer name a source is asked about stays the decoded name encoded:
+    /// that is how every CRL's issuer is read (`trust::crl_issuers`) and what
+    /// `load` compares an answer without a URL with, so a name whose SET OF is
+    /// out of DER order is the sorted one on both sides. The test pins the
+    /// request; `load` compares with that same name.
+    #[test]
+    fn the_issuer_a_source_is_asked_about_is_the_decoded_name_encoded() {
+        // path-leaf.der with its issuer rewritten to a name whose one RDN
+        // lists organizationName before commonName: not DER order.
+        let leaf = include_bytes!("../../tests/fixtures/path-leaf.der");
+        let attribute = |oid: u8, value: &[u8]| {
+            tlv(
+                0x30,
+                &[tlv(0x06, &[0x55, 0x04, oid]), tlv(0x0c, value)].concat(),
+            )
+        };
+        let out_of_order = tlv(
+            0x30,
+            &tlv(
+                0x31,
+                &[attribute(0x0a, b"a"), attribute(0x03, b"b")].concat(),
+            ),
+        );
+        let outer = crate::der::one(leaf, 0x30).unwrap().children().unwrap();
+        let mut tbs: Vec<Vec<u8>> = crate::der::one(outer[0].full, 0x30)
+            .unwrap()
+            .children()
+            .unwrap()
+            .iter()
+            .map(|n| n.full.to_vec())
+            .collect();
+        tbs[3] = out_of_order.clone();
+        let raw = tlv(
+            0x30,
+            &[
+                tlv(0x30, &tbs.concat()),
+                outer[1].full.to_vec(),
+                outer[2].full.to_vec(),
+            ]
+            .concat(),
+        );
+        let cert = Certificate::from_der(&raw).unwrap();
+        let sorted = ::der::Encode::to_der(&cert.tbs_certificate.issuer).unwrap();
+        // The premises: the file's issuer is as written, and the decoded name
+        // encodes sorted, so it is another byte string.
+        assert_eq!(crate::der::tbs_issuer(&raw, 0xa0, 2).unwrap(), out_of_order);
+        assert_ne!(sorted, out_of_order);
+
+        struct Issuers(Vec<Vec<u8>>);
+        impl CrlSource for Issuers {
+            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                self.0.push(request.issuer.to_vec());
+                Ok(CrlResponse::default())
+            }
+        }
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = Issuers(Vec::new());
+        state.request("a", &raw, &cert, &mut source).unwrap();
+        assert_eq!(source.0, [sorted]);
     }
     /// Records what the source was asked, and answers every listed URI with
     /// the next kind in turn.

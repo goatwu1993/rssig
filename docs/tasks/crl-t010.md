@@ -12,14 +12,13 @@ and `certificates_with_replaceable_crl`),
 so `--fetch-crls` stops fetching with no error. Carry the uncovered certificates' DER
 beside the error inside the crate, keep the JSON field for consumers, and
 pin the request sequence with a test.
-Carry the original certificate bytes through that channel too. Today
-`CrlRequest.certificate`, its `issuer`, `certificates_without_crl` and
-`certificate_sha256` all use rssig's re-encoding, which equals the
-original for DER-conformant input. der sorts a SET OF while decoding, so
-a certificate whose name has a multi-valued RDN out of DER order reaches a
-source with an invalid signature and a sorted issuer key, and a portable
-`crl_certificate_responses` implementation hashing the original bytes
-disagrees. Add a fixture with such a name before changing it.
+The original certificate bytes travel through that channel since CRL-T109:
+`CrlRequest.certificate`, `certificates_without_crl` and the retrieval
+`certificate_sha256` are, or hash, the bytes the certificate was decoded from, so a
+portable `crl_certificate_responses` implementation hashing the original bytes
+agrees. `CrlRequest.issuer` stays the decoded name encoded (der sorts a SET OF
+while decoding, as it does for a CRL's issuer), pinned by
+`the_issuer_a_source_is_asked_about_is_the_decoded_name_encoded`.
 Also open: the three gap keys (`certificates_without_crl`,
 `certificates_with_expired_crl`, `certificates_with_replaceable_crl`) are
 partly string literals in `engine/src/trust.rs`, `engine/src/retrieval.rs` and

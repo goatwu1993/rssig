@@ -2160,16 +2160,18 @@ enum Outcome {
 /// out of scope, or not current is set aside when another is usable. Only
 /// when none is usable does the most specific of their failures decide.
 fn evaluate_crls(
-    cert: &Certificate,
+    cert: &DecodedCertificate,
     end_entity: bool,
     issuer: &IssuerKey,
     crls: &[LoadedCrl],
     now: u64,
     verify_signature: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
 ) -> Option<CertificateEvidence> {
-    // A certificate decoded from DER re-encodes; one that does not is no
-    // evidence of anything and rejects the path.
-    let der = cert.to_der().ok()?;
+    // The bytes the certificate was decoded from, not its re-encoding: they
+    // are what `chain` names, what a source is asked about and what the
+    // reports below hold, for a certificate that does not re-encode to itself
+    // as for one that does (PATH-031, CRL-T109).
+    let der = cert.der().to_vec();
     let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&der));
     // Prepared at most once per certificate per candidate path, when a CRL's
     // issuer differs in bytes (CRL-T033).
@@ -2768,8 +2770,7 @@ fn completable_path(outcomes: &[CertificateEvidence]) -> Option<VerificationErro
 }
 
 /// The certificates with no CRL at all, once each, and whether there were
-/// any. A certificate whose report cannot be built (one that does not
-/// re-encode) still counts; it is only not offered for retrieval by name.
+/// any, each as the report of the bytes it was decoded from.
 fn without_crl(outcomes: &[&CertificateEvidence]) -> (bool, Vec<CertificateReport>) {
     reports(outcomes, |o| matches!(o, Outcome::Missing(None)))
 }
@@ -2805,8 +2806,8 @@ fn reports(
     for outcome in outcomes {
         if wanted(&outcome.outcome) && !seen.contains(&outcome.sha256.as_str()) {
             seen.push(&outcome.sha256);
-            // Named by the encoding the evidence holds, which the builder
-            // read (CRL-T109), not by the bytes it was decoded from.
+            // The evidence holds the bytes the certificate was decoded from
+            // (PATH-031), so its report is the one `chain` has.
             if let Some(report) = DecodedCertificate::decode(&outcome.der)
                 .ok()
                 .and_then(|c| CertificateReport::parse(&c).ok())
@@ -3944,7 +3945,8 @@ mod revocation_reporting {
             key_usage_malformed: None,
             key_usage_omits: false,
         };
-        evaluate_crls(cert, true, &issuer, crls, AT, &mut |_, _| Ok(Some(true)))
+        let cert = DecodedCertificate::from_certificate(cert.clone());
+        evaluate_crls(&cert, true, &issuer, crls, AT, &mut |_, _| Ok(Some(true)))
             .unwrap()
             .outcome
     }
@@ -3986,7 +3988,9 @@ mod revocation_reporting {
     /// issuer's unsupported CRL; an exactly named one is reported unusable.
     #[test]
     fn a_loosely_named_crl_that_cannot_be_verified_is_set_aside() {
-        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+            "../../tests/fixtures/good-pe64.exe"
+        )));
         let issuer = IssuerKey {
             spki: Vec::new(),
             key_id: None,
@@ -4274,7 +4278,9 @@ mod revocation_reporting {
     /// that drops either preference, picks the other.
     #[test]
     fn the_tie_prefers_no_key_then_no_next_update_before_the_smaller_bytes() {
-        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+            "../../tests/fixtures/good-pe64.exe"
+        )));
         const KEY: &[u8] = &[1, 2, 3, 4];
         let issuer = IssuerKey {
             spki: Vec::new(),
@@ -6800,6 +6806,50 @@ mod reported_from_input_bytes {
             assert_ne!(certificate.der(), candidate.as_ref());
         }
         (certificates, candidates)
+    }
+
+    /// CRL-T109: the evidence of `evaluate_crls` hashes and holds the bytes
+    /// the certificate was decoded from, so the `certificate_sha256` of a
+    /// revocation result and the reports of its lists are the `chain`'s, not
+    /// those of the re-encoding.
+    #[test]
+    fn revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from() {
+        let (certificates, candidates) = embedded();
+        let issuer = IssuerKey {
+            spki: Vec::new(),
+            key_id: None,
+            certificates: Vec::new(),
+            other_key_ids: Vec::new(),
+            undisprovable: false,
+            crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
+        };
+        for (certificate, reencoded) in certificates.iter().zip(&candidates) {
+            let evidence = evaluate_crls(
+                certificate,
+                true,
+                &issuer,
+                &[],
+                1_800_000_000,
+                &mut |_, _| Ok(Some(true)),
+            )
+            .unwrap();
+            let sha256 =
+                |bytes: &[u8]| crate::domain::hex(&crate::crypto::Hash::Sha256.digest(bytes));
+            assert_eq!(evidence.der, certificate.der());
+            assert_eq!(evidence.sha256, sha256(certificate.der()));
+            assert_ne!(evidence.sha256, sha256(reencoded.as_ref()));
+            // A list's report is the certificate's report from the file.
+            let evidence = [&evidence];
+            let listed = reports(&evidence, |outcome| {
+                matches!(outcome, Outcome::Missing(None))
+            })
+            .1;
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].sha256, sha256(certificate.der()));
+            assert_eq!(listed[0].der_hex, crate::domain::hex(certificate.der()));
+        }
     }
 
     fn path(intermediates: Vec<CertificateDer<'static>>) -> AcceptedPath {
