@@ -192,6 +192,39 @@ fn note_refused_in(markers: &mut Vec<RefusedCrl>, refused: RefusedCrl) -> bool {
     })
 }
 
+/// Keep what each CRL envelope in a body that was not loaded claims for
+/// `issuer` in `markers` (CRL-061, CRL-062), leaving out a CRL `held` has: the
+/// claims are noted under the spelling `issuer` has, so every spelling that
+/// matches it (CRL-041) is that issuer. Reading stops once the issuer's
+/// markers have become the one that always counts, which nothing more can
+/// change. Answers whether anything more can: not once that is so.
+#[cfg(feature = "retrieval")]
+pub(crate) fn note_body_in(
+    markers: &mut Vec<RefusedCrl>,
+    held: &dyn Fn(&[u8]) -> bool,
+    bytes: &[u8],
+    issuer: &[u8],
+) -> bool {
+    let wanted = ComparableName::new(issuer.to_vec());
+    let mut more = true;
+    loading::refused_crls_each(
+        bytes,
+        held,
+        &|name| ComparableName::new(name.to_vec()).matches(&wanted),
+        &mut |read| {
+            more = note_refused_in(
+                markers,
+                RefusedCrl {
+                    issuer: issuer.to_vec(),
+                    ..read
+                },
+            );
+            more
+        },
+    );
+    more
+}
+
 #[derive(Clone, Default)]
 pub struct TrustStore {
     roots: Vec<CertificateDer<'static>>,
@@ -238,22 +271,42 @@ impl TrustStore {
     /// nothing more can change.
     #[cfg(feature = "retrieval")]
     pub(crate) fn note_refused_body(&mut self, bytes: &[u8], issuer: &[u8]) {
-        let wanted = ComparableName::new(issuer.to_vec());
         let Self { crls, refused, .. } = self;
-        loading::refused_crls_each(
-            bytes,
+        note_body_in(
+            refused,
             &|der| crls.iter().any(|crl| crl == der),
-            &|name| ComparableName::new(name.to_vec()).matches(&wanted),
-            &mut |read| {
-                note_refused_in(
-                    refused,
-                    RefusedCrl {
-                        issuer: issuer.to_vec(),
-                        ..read
-                    },
-                )
-            },
+            bytes,
+            issuer,
         );
+    }
+    /// Keep the markers `fetch_each` read from over-cap bodies it dropped
+    /// without keeping them (CRL-062), as [`Self::note_refused_body`] would
+    /// have kept them, so a CRL the store holds, or loaded from another body,
+    /// is not held against the issuer: a block whose SHA-256 is one of the
+    /// held CRLs' is left out of its marker, and a marker left with no block
+    /// goes. Hashes the held CRLs, which the caller charges.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn note_unread_markers(&mut self, markers: &[RefusedCrl]) {
+        let held: Vec<Vec<u8>> = self
+            .crls
+            .iter()
+            .map(|crl| crate::crypto::Hash::Sha256.digest(crl))
+            .collect();
+        for marker in markers {
+            let mut marker = marker.clone();
+            if let Some(blocks) = &mut marker.blocks {
+                blocks.retain(|block| !held.contains(block));
+                if blocks.is_empty() {
+                    continue;
+                }
+            }
+            note_refused_in(&mut self.refused, marker);
+        }
+    }
+    /// The bytes of the CRLs held, which hashing them is charged for.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn crl_encoded_len(&self) -> usize {
+        self.crls.iter().map(Vec::len).sum()
     }
     /// [`note_refused_in`] on this store's markers.
     #[cfg(all(test, feature = "retrieval"))]

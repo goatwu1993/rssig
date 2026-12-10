@@ -1067,7 +1067,13 @@ its references; it records open gaps separately from existing evidence.
 Retrieval cases can provide `crl_responses` (URL to fixture filename),
 `crl_errors` (URL to the fetch-error kind the injected source returns instead:
 `denied`, `failed`, `abort` or `unknown`; it reads no file and requires
-`crl_responses`; an unmapped URL is `failed`) and `expect.crl_requests`
+`crl_responses`; an unmapped URL is `failed`),
+`crl_response_pad_to` (URL of `crl_responses` to the size, at least its file's
+and at most 16777216, that its body is zero-padded to, so that a source built
+on `fetch_each`, which answers each listed point by its URL, returns a body over
+a size cap without a large fixture; it counts toward the 67108864 total of
+`pad_to` values a case may add up to, and the runner fails a case whose size
+would cut its file) and `expect.crl_requests`
 (exact ordered URL array, including failed requests).
 `crl_public_http_only: true` (requires `crl_responses`; not allowed with
 `crl_certificate_responses`, whose answers request no URL, nor with a
@@ -1278,6 +1284,17 @@ the same body older than the good CRL, or claiming another issuer, leaves it
 good. `specification_the_crl_062_allowance_case_rests_on_the_engines_caps`
 fails if a cap moves so that the allowance case would load or over-cap its
 body. The three `crl-062-a-response-past-the-entry-bound-` cases pin a response of more than 64 bodies on `crl-chain-shared-crl-dp.exe`: the signer's request is given a scripted answer of 65 bodies, and its issuer certificate's request carries the good CRL of the signer's issuer that the dropped response could not. In the first, one body (mid-response, among 64 of another issuer) is the issuer's loadable revoking CRL, so only the engine's drop and its noting of each body give unknown (certificate_revoked if the bound stops dropping, good if nothing is noted); the other two (a refused body older than the good CRL, one of another issuer) are controls that the drop notes no more than it should, and pass without the bound. A response with bodies and failures past 64 plus the points is not reached by a case. `specification_the_crl_062_entry_bound_cases_rest_on_the_engines_bound` fails if the bound moves so that the answer would be loaded.
+Three cases run `crl-leaf-crl-dp-multi.exe` against a source built on
+`fetch_each` (`crl_responses` with `crl_response_pad_to`), whose first two
+points answer a body padded over 8 MiB and whose third answers the issuer's good
+CRL: the second over-cap body, the one `fetch_each` reports as a failure without
+its bytes, claims the issuer and leaves the status unknown
+(`crl-062-a-later-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown`,
+which reached `ok` before CRL-T116), or is older than the good CRL, or claims
+another issuer, and leaves it good (`crl-062-a-later-over-cap-body-older-than-a-good-crl-is-superseded`,
+`crl-062-a-later-over-cap-body-of-another-issuer-is-skipped`).
+`specification_the_crl_062_later_over_cap_cases_rest_on_the_engines_caps`
+fails if the per-body cap moves so that the second body would load.
 
 The `crl-045-` cases pin CRL-045. The two `does-not-count-against-the-next`
 cases each fail if a rejected body counted against the bodies after it, which

@@ -128,6 +128,39 @@ pub struct CrlResponse {
     /// Per-URL problems; the engine records each. An `Abort` here stops
     /// retrieval like an `Err` of that kind.
     pub failures: Vec<CrlSourceError>,
+    /// What `fetch_each` read of the over-cap bodies it dropped after the
+    /// first (CRL-062).
+    pub(crate) unread: UnreadClaims,
+}
+
+/// What `fetch_each` read of the over-cap bodies it dropped after the first
+/// of a request (CRL-062): the claims of their CRL envelopes for the request's
+/// issuer, and how many bytes were read to find them, which the engine
+/// charges to the work budget. A body is reported as a failure without its
+/// bytes (CRL-046), so a response cannot pile them up; its envelope is read as
+/// it passes, one block at a time, and only the claims are kept: at most
+/// `MAX_REFUSED_PER_ISSUER` markers and the one that always counts, as the
+/// store keeps those of a body the engine read itself.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct UnreadClaims {
+    pub(crate) markers: Vec<crate::trust::RefusedCrl>,
+    /// The bytes of the bodies read.
+    pub(crate) read: usize,
+    /// The issuer's markers are the one that always counts: nothing more
+    /// can change them, so no further body is read.
+    saturated: bool,
+}
+impl UnreadClaims {
+    /// Read `body` for what its CRL envelopes claim for `issuer`.
+    fn read_body(&mut self, body: &[u8], issuer: &[u8]) {
+        if self.saturated {
+            return;
+        }
+        self.read = self.read.saturating_add(body.len());
+        // Nothing is held here: what the store holds is left out when the
+        // engine takes the markers (`TrustStore::note_unread_markers`).
+        self.saturated = !crate::trust::note_body_in(&mut self.markers, &|_| false, body, issuer);
+    }
 }
 impl CrlResponse {
     pub fn new() -> Self {
@@ -270,6 +303,18 @@ impl CrlSourceError {
 /// every URI a certificate lists (CRL-024), so a source built on it bounds
 /// its own count of points per request, as the application's
 /// `HttpCrlSource` does.
+///
+/// A body over what was allowed is passed on whole only the first time in a
+/// request, for the engine to reject and report; each later one is reported
+/// as a failure without its bytes, so a response cannot pile them up. Its CRL
+/// envelope is read first, against [`CrlRequest::issuer`], and what it claims
+/// is kept with the response for the engine, which charges the read to the
+/// work budget: a body that may be the issuer's revoking CRL is not skipped
+/// as no evidence because of where it stood in the response (CRL-062).
+///
+/// What is read is kept in the response, which a source returns as it is built
+/// or edits in place: one it rebuilds (`CrlResponse::new()` with the bodies
+/// and failures of this one) leaves the claims behind (CRL-T120).
 pub fn fetch_each(
     request: &CrlRequest<'_>,
     mut fetch: impl FnMut(&str, usize) -> Result<SourcedCrl, CrlSourceError>,
@@ -289,9 +334,14 @@ pub fn fetch_each(
             // reject and report, but does not spend the allowance: the next
             // point is still tried.
             // Only the first such body is kept; later ones are reported
-            // without their bytes, so a response cannot pile them up.
+            // without their bytes, so a response cannot pile them up. What
+            // their envelopes claim for the request's issuer is kept.
             Ok(crl) if crl.bytes.len() > allowed => {
                 if oversized {
+                    // It may be the issuer's revoking CRL, which the engine
+                    // would have read had the body been kept: what its
+                    // envelope claims is kept instead (CRL-062).
+                    response.unread.read_body(&crl.bytes, request.issuer);
                     response.failures.push(
                         CrlSourceError::new(
                             CrlSourceErrorKind::Failed,
@@ -634,6 +684,36 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         Ok(())
     }
 
+    /// Keep what `fetch_each` read of the over-cap bodies it reported as
+    /// failures without their bytes (CRL-062), as [`Self::settle`] keeps what
+    /// the engine reads itself of a body it drops unread. The read happened
+    /// as the bodies passed, so it is charged here, before anything is kept:
+    /// as bytes decoded and twice as bytes hashed, and a read the budget
+    /// cannot afford ends the run (LIMIT-T002), never passes as no evidence.
+    /// The CRLs the store holds are hashed to leave out what it already has,
+    /// which is charged as well.
+    fn settle_unread(&mut self, unread: UnreadClaims) -> Result<(), VerificationError> {
+        if unread.read == 0 {
+            return Ok(());
+        }
+        self.budget
+            .decoded_bytes
+            .charge(unread.read)
+            .map_err(crl_internal)?;
+        self.budget
+            .hash_bytes
+            .charge(unread.read.saturating_mul(2))
+            .map_err(crl_internal)?;
+        if !unread.markers.is_empty() {
+            self.budget
+                .hash_bytes
+                .charge(self.store.crl_encoded_len())
+                .map_err(crl_internal)?;
+            self.store.note_unread_markers(&unread.markers);
+        }
+        Ok(())
+    }
+
     /// Record something that yielded no evidence. This never accepts
     /// anything: the next verification still requires evidence for every
     /// certificate. Only the LIMIT-T002 work budget ends the run; the
@@ -963,7 +1043,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 &points[..points.len().min(LOGGED_POINTS)]
             ),
         );
-        let response = match source.crls(&request) {
+        let mut response = match source.crls(&request) {
             Ok(response) => response,
             Err(e) => {
                 // The whole request failed: every point it carried yielded
@@ -995,6 +1075,9 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // is recorded with the limit, and the run goes on with the evidence
         // it has (LIMIT-T004). An `Abort` in it still means the source can
         // do no more, so the first one is recorded and stops retrieval.
+        // What `fetch_each` read of the later over-cap bodies it reported as
+        // failures: settled once the response's own entries are recorded.
+        let unread = core::mem::take(&mut response.unread);
         let allowed = MAX_RESPONSE_ENTRIES.saturating_add(points.len());
         let entries = response.crls.len().saturating_add(response.failures.len());
         let over = if response.crls.len() > MAX_RESPONSE_ENTRIES {
@@ -1033,6 +1116,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             for crl in &response.crls {
                 self.settle(Evidence::Unread, &crl.bytes, issuer)?;
             }
+            self.settle_unread(unread)?;
             return Ok(false);
         }
         // A failure naming a URL that is none of this request's points says
@@ -1103,6 +1187,19 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             // an abort the points left were not tried, so it answers none.
             !unanswered.is_empty() && whole_request.is_none() && !self.aborted,
         )?;
+        // The later over-cap bodies `fetch_each` read are noted after the
+        // bodies loaded, so a CRL that loaded is not held against the issuer.
+        // A run the work budget ends records what it holds first, as
+        // `load_all` does.
+        if let Err(e) = self.settle_unread(unread) {
+            if let Some(held) = loaded.refused.take() {
+                self.skip(sha256, None, held, None);
+            }
+            if let Some(failure) = whole_request {
+                self.source_failure(sha256, failure);
+            }
+            return Err(e);
+        }
         let returned = loaded.accepted_bytes;
         // Whether the held failure naming no URL answers the points. Beside
         // an answer by certificate, it is recorded as it is: the points were
@@ -3851,6 +3948,365 @@ mod tests {
         assert_eq!(response.crls.len(), 1);
         assert_eq!(response.failures.len(), 2);
         assert_eq!(response.failures[0].details["requested"], 11);
+    }
+    /// A source built on `fetch_each` that answers the request's points, in
+    /// order, with these bodies.
+    struct PerPoint(Vec<SourcedCrl>);
+    impl CrlSource for PerPoint {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let mut next = self.0.iter();
+            Ok(fetch_each(request, |_, _| {
+                Ok(next.next().expect("a body for each point").clone())
+            }))
+        }
+    }
+    /// The bodies of `padded_envelope(issuer, len)`, each with its own
+    /// thisUpdate (a second apart from 07:00:00), so that no two are one marker.
+    fn envelopes_over_time(issuer: &[u8], len: usize, count: usize) -> Vec<SourcedCrl> {
+        (0..count)
+            .map(|i| {
+                let this_update =
+                    format!("2701150{}{:02}{:02}Z", 7 + i / 3600, i / 60 % 60, i % 60);
+                let mut body = envelope_claiming(issuer, &this_update).bytes;
+                body.resize(len, 0);
+                SourcedCrl::new(body)
+            })
+            .collect()
+    }
+    #[test]
+    fn fetch_each_keeps_what_a_later_over_cap_body_claims_and_not_the_body() {
+        // CRL-062: a body over the cap after the first is still reported as a
+        // failure without its bytes (CRL-046), so a response cannot pile
+        // them up, but the envelope is read as the body passes and what it
+        // claims for the request's issuer is kept, with the bytes read, so the
+        // engine can charge them.
+        use ::der::Encode;
+        let cert = signer_with_points("a", 3);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let points: Vec<String> = (0..3)
+            .map(|i| format!("http://crl.example.invalid/c-{i}.crl"))
+            .collect();
+        let mut bodies = envelopes_over_time(&issuer, 4096, 3).into_iter();
+        let response = fetch_each(&CrlRequest::new(b"", &issuer, &points, 10), |_, _| {
+            Ok(bodies.next().unwrap())
+        });
+        // The first over-cap body is the engine's to read; the others are
+        // failures with no bytes.
+        assert_eq!(response.crls.len(), 1);
+        assert_eq!(response.failures.len(), 2);
+        // What the later two claim is kept, one marker per thisUpdate, and
+        // the bytes read are those of the two bodies.
+        let claims = &response.unread;
+        assert_eq!(claims.read, 2 * 4096);
+        assert_eq!(claims.markers.len(), 2);
+        assert!(claims.markers.iter().all(|marker| marker.issuer == issuer));
+        let times: Vec<_> = claims.markers.iter().map(|m| m.this_update).collect();
+        assert_eq!(times, [Some(1_799_996_401), Some(1_799_996_402)]);
+    }
+    #[test]
+    fn what_fetch_each_keeps_of_later_over_cap_bodies_is_bounded() {
+        // CRL-062: however many over-cap bodies a source returns, what is
+        // kept is bounded as the markers of one issuer are (CRL-061): past
+        // `MAX_REFUSED_PER_ISSUER` they are the one marker that always counts,
+        // after which nothing more is read.
+        use ::der::Encode;
+        let cert = signer_with_points("a", 1);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let count = crate::trust::MAX_REFUSED_PER_ISSUER + 20;
+        let points: Vec<String> = (0..count + 1)
+            .map(|i| format!("http://crl.example.invalid/d-{i}.crl"))
+            .collect();
+        let mut bodies = envelopes_over_time(&issuer, 4096, count + 1).into_iter();
+        let response = fetch_each(&CrlRequest::new(b"", &issuer, &points, 10), |_, _| {
+            Ok(bodies.next().unwrap())
+        });
+        // The first is the engine's; the 64 after it are 64 markers, the next
+        // makes one that always counts, and the rest are not read.
+        assert_eq!(response.failures.len(), count);
+        let claims = &response.unread;
+        assert_eq!(
+            claims.read,
+            (crate::trust::MAX_REFUSED_PER_ISSUER + 1) * 4096
+        );
+        let [always] = claims.markers.as_slice() else {
+            panic!("one marker, got {}", claims.markers.len());
+        };
+        assert_eq!((always.this_update, always.next_update), (None, None));
+        assert!(always.blocks.is_none());
+    }
+    #[test]
+    fn a_later_over_cap_body_a_fetch_each_source_returns_is_noted_for_its_issuer() {
+        // CRL-062: the revoking CRL of the issuer is the second over-cap body
+        // of a response, which `fetch_each` reports as a failure without its
+        // bytes. The engine still keeps what it claims.
+        use ::der::Encode;
+        let cert = signer_with_points("a", 3);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = PerPoint(vec![
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+            padded_envelope(&issuer, MAX_CRL_BYTES + 1),
+            not_a_crl(),
+        ]);
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        let [refused] = state.store.refused() else {
+            panic!("one marker for the later over-cap body");
+        };
+        assert_eq!(refused.issuer, issuer);
+        assert_eq!(refused.this_update, Some(1_799_999_900));
+        // Both over-cap bodies are still failures, and neither is an artifact.
+        assert_eq!(state.report.artifacts.len(), 1);
+        assert_eq!(
+            state
+                .report
+                .failures
+                .iter()
+                .filter(|f| f.details.get("resource") == Some(&"crl_response_bytes".into()))
+                .count(),
+            2,
+            "{:?}",
+            state.report.failures
+        );
+        // Another issuer's body, or no envelope, in the same place is skipped.
+        let other = tlv(
+            0x30,
+            &tlv(
+                0x31,
+                &tlv(
+                    0x30,
+                    &[tlv(0x06, &[0x55, 4, 3]), tlv(0x0c, b"another")].concat(),
+                ),
+            ),
+        );
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = PerPoint(vec![
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+            padded_envelope(&other, MAX_CRL_BYTES + 1),
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+        ]);
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert!(state.store.refused().is_empty());
+    }
+    #[test]
+    fn a_later_over_cap_body_of_a_crl_the_store_holds_is_no_marker() {
+        // CRL-061, CRL-062: a CRL that decides keeps its decision whichever
+        // body came first, as for a body read by the engine: the marker of a
+        // CRL already held, or that loads from another body of the response,
+        // goes.
+        use ::der::Encode;
+        let good = include_bytes!("../../tests/fixtures/good.crl");
+        let cert = signer_with_points("a", 3);
+        assert_eq!(
+            cert.tbs_certificate.issuer.to_der().unwrap(),
+            crate::trust::crl_issuers(good)[0].0
+        );
+        let padded = |len: usize| {
+            let mut body = good.to_vec();
+            body.resize(len, 0);
+            SourcedCrl::new(body)
+        };
+        // Held before the request.
+        let mut held = store();
+        held.add_crl(good).unwrap();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&held, &budget);
+        let mut source = PerPoint(vec![
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+            padded(MAX_CRL_BYTES + 1),
+            not_a_crl(),
+        ]);
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert!(state.store.refused().is_empty());
+        // Both over-cap bodies were read (hashed twice each) and the CRL held
+        // was hashed to leave it out, which is charged, besides the body
+        // that was loaded.
+        assert_eq!(
+            budget.hash_bytes.used(),
+            4 * (MAX_CRL_BYTES + 1) + good.len() + not_a_crl().bytes.len()
+        );
+        // Loaded by a body of the same response.
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = PerPoint(vec![
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+            padded(MAX_CRL_BYTES + 1),
+            SourcedCrl::new(good.to_vec()),
+        ]);
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(state.store.crl_count(), 1);
+        assert!(state.store.refused().is_empty());
+        // Not held, it is a marker.
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let mut source = PerPoint(vec![
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+            padded(MAX_CRL_BYTES + 1),
+            not_a_crl(),
+        ]);
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(state.store.refused().len(), 1);
+    }
+    #[test]
+    fn reading_a_later_over_cap_body_is_charged_to_the_work_budget() {
+        // CRL-062: what `fetch_each` read of the later over-cap bodies is
+        // charged as the read of the first is, bytes decoded once and hashed
+        // twice, and a run that cannot afford it ends.
+        use ::der::Encode;
+        let cert = signer_with_points("a", 2);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let store = store();
+        let over = MAX_CRL_BYTES + 1;
+        let bodies = || {
+            PerPoint(vec![
+                SourcedCrl::new(vec![0; over]),
+                padded_envelope(&issuer, over),
+            ])
+        };
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        ask(&mut state, "a", &cert, &mut bodies()).unwrap();
+        assert_eq!(budget.decoded_bytes.used(), 2 * over);
+        assert_eq!(budget.hash_bytes.used(), 4 * over);
+        // Room for the first only.
+        let budget = Budget::default();
+        budget
+            .decoded_bytes
+            .charge(budget.decoded_bytes.limit() - over)
+            .unwrap();
+        let mut state = Retrieval::new(&store, &budget);
+        let e = ask(&mut state, "a", &cert, &mut bodies()).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
+        // The first body's own read was afforded, so it is the later body's
+        // that ended the run.
+        assert_eq!(budget.decoded_bytes.used(), budget.decoded_bytes.limit());
+        // The failures of both bodies were recorded before the run ended.
+        assert_eq!(
+            state.report.failures.len(),
+            2,
+            "{:?}",
+            state.report.failures
+        );
+    }
+    #[test]
+    fn a_run_the_budget_ends_on_a_later_over_cap_body_keeps_what_was_held() {
+        // The body naming no URL that the response refused and held for the
+        // point it left is recorded as the run ends on the charge for the
+        // later over-cap body, as `load_all` does for its own.
+        use ::der::Encode;
+        struct Source(Vec<u8>);
+        impl CrlSource for Source {
+            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                let over = MAX_CRL_BYTES + 1;
+                let mut bodies = [vec![0; over], padded_envelope(&self.0, over).bytes].into_iter();
+                // The last of the three points is left unanswered, so a
+                // refused body naming no URL answers it and is held.
+                let first_two = CrlRequest::new(
+                    request.certificate,
+                    request.issuer,
+                    &request.distribution_points[..2],
+                    request.max_bytes,
+                );
+                Ok(fetch_each(&first_two, |_, _| {
+                    Ok(SourcedCrl::new(bodies.next().unwrap()))
+                })
+                .with_crl(not_a_crl()))
+            }
+        }
+        let cert = signer_with_points("a", 3);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let store = store();
+        let over = MAX_CRL_BYTES + 1;
+        let budget = Budget::default();
+        // Room for the first body's read and the loading of the last, not the
+        // later body's read.
+        let room = over + 8 * not_a_crl().bytes.len();
+        budget
+            .decoded_bytes
+            .charge(budget.decoded_bytes.limit() - room)
+            .unwrap();
+        let mut state = Retrieval::new(&store, &budget);
+        let e = ask(&mut state, "a", &cert, &mut Source(issuer)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
+        let codes: Vec<_> = state.report.failures.iter().map(|f| f.code).collect();
+        assert!(codes.contains(&ErrorCode::InvalidCrl), "{codes:?}");
+    }
+    #[test]
+    fn a_run_the_budget_ends_on_a_later_over_cap_body_keeps_a_held_failure() {
+        // The same for a failure naming no URL, which answers the point the
+        // response left and is held until the response is settled.
+        use ::der::Encode;
+        struct Source(Vec<u8>);
+        impl CrlSource for Source {
+            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                let over = MAX_CRL_BYTES + 1;
+                let mut bodies = [vec![0; over], padded_envelope(&self.0, over).bytes].into_iter();
+                let first_two = CrlRequest::new(
+                    request.certificate,
+                    request.issuer,
+                    &request.distribution_points[..2],
+                    request.max_bytes,
+                );
+                Ok(fetch_each(&first_two, |_, _| {
+                    Ok(SourcedCrl::new(bodies.next().unwrap()))
+                })
+                .with_failure(CrlSourceError::new(
+                    CrlSourceErrorKind::Failed,
+                    "the whole request failed",
+                )))
+            }
+        }
+        let cert = signer_with_points("a", 3);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let store = store();
+        let budget = Budget::default();
+        // Room for the first body's read, not the later body's.
+        budget
+            .decoded_bytes
+            .charge(budget.decoded_bytes.limit() - (MAX_CRL_BYTES + 1))
+            .unwrap();
+        let mut state = Retrieval::new(&store, &budget);
+        let e = ask(&mut state, "a", &cert, &mut Source(issuer)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
+        assert!(
+            state
+                .report
+                .failures
+                .iter()
+                .any(|f| f.message == "the whole request failed"),
+            "{:?}",
+            state.report.failures
+        );
+    }
+    #[test]
+    fn a_later_over_cap_body_in_a_response_past_the_entry_bound_is_noted() {
+        // CRL-062: a source built on `fetch_each` for a certificate that lists
+        // many points can return more bodies than the engine accepts; none is
+        // loaded, and what the later over-cap body claims is still kept.
+        use ::der::Encode;
+        let cert = signer_with_points("a", MAX_RESPONSE_ENTRIES + 3);
+        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
+        let mut bodies = vec![
+            SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
+            padded_envelope(&issuer, MAX_CRL_BYTES + 1),
+        ];
+        bodies.extend((0..MAX_RESPONSE_ENTRIES + 1).map(|_| not_a_crl()));
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        ask(&mut state, "a", &cert, &mut PerPoint(bodies)).unwrap();
+        assert!(
+            state.report.artifacts.is_empty(),
+            "the response is not used"
+        );
+        let [refused] = state.store.refused() else {
+            panic!("one marker for the later over-cap body");
+        };
+        assert_eq!(refused.issuer, issuer);
+        assert_eq!(refused.this_update, Some(1_799_999_900));
     }
     #[test]
     fn points_unused_by_an_answer_by_certificate_are_offered_again() {

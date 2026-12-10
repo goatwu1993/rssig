@@ -5,7 +5,9 @@
 //! So `.exe` seeds fuzz the artifact and `.crl`/`.der`/`.pem` seeds the
 //! response, once as a response of its own and once repeated past the response
 //! entry bound, whose bodies are never loaded but are read for the issuer they
-//! claim (CRL-062). Reaches retrieval ordering, the DER issuer walker over
+//! claim (CRL-062), and, for one input in sixteen, as every body of a source
+//! that ignores its allowance, so `fetch_each` reads the envelope of each over-cap
+//! body after the first (CRL-062). Reaches retrieval ordering, the DER issuer walker over
 //! certificates and fetched CRLs, the envelope reader of bodies that do not
 //! load (PEM too), failure recording and the engine's limits.
 //! Property: no input panics, and the source is the only I/O.
@@ -40,6 +42,20 @@ static PATH_PKI: LazyLock<TrustStore> = LazyLock::new(|| {
     trust
         .add_crl(include_bytes!("../../tests/fixtures/path-issuer.crl"))
         .expect("committed path test issuer CRL loads");
+    trust
+});
+
+/// The root and CRL under which `crl-leaf-crl-dp-multi.exe` has no usable CRL
+/// of its own: its three points are asked about (`PATH_PKI` holds an issuer CRL
+/// that decides it good, so nothing is asked).
+static PATH_ROOT: LazyLock<TrustStore> = LazyLock::new(|| {
+    let mut trust = TrustStore::default();
+    trust
+        .add_roots(include_bytes!("../../tests/fixtures/path-root.der"))
+        .expect("committed path test root loads");
+    trust
+        .add_crl(include_bytes!("../../tests/fixtures/path-root.crl"))
+        .expect("committed path test root CRL loads");
     trust
 });
 
@@ -80,6 +96,21 @@ impl CrlSource for Flood<'_> {
     }
 }
 
+/// Answers each point of a certificate that lists three with the same bytes
+/// padded to one more than the allowance, as a source that ignores it does:
+/// `fetch_each` keeps the first body for the engine and reads the envelope of
+/// the others as they pass.
+struct Padded<'a>(&'a [u8]);
+impl CrlSource for Padded<'_> {
+    fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+        Ok(fetch_each(request, |_, max_bytes| {
+            let mut body = self.0.to_vec();
+            body.resize(body.len().max(max_bytes.saturating_add(1)), 0);
+            Ok(SourcedCrl::new(body))
+        }))
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     if data.starts_with(b"MZ") {
         let options = VerifyOptions::trusted(&TEST_ROOT, NOW);
@@ -90,5 +121,11 @@ fuzz_target!(|data: &[u8]| {
         let input = include_bytes!("../../tests/fixtures/crl-chain-crl-dp.exe");
         let _ = verify_with_crl_source(input, None, &options, &mut Answer(data));
         let _ = verify_with_crl_source(input, None, &options, &mut Flood(data));
+        // Padding is a body of megabytes, so only some inputs are given it.
+        if data.first().is_some_and(|b| b % 16 == 0) {
+            let input = include_bytes!("../../tests/fixtures/crl-leaf-crl-dp-multi.exe");
+            let options = VerifyOptions::trusted(&PATH_ROOT, NOW);
+            let _ = verify_with_crl_source(input, None, &options, &mut Padded(data));
+        }
     }
 });

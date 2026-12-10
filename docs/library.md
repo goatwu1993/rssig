@@ -1481,6 +1481,12 @@ fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceErr
 }
 ```
 
+Return the response `fetch_each` built, or edit it in place (`response.failures.push(..)`).
+What it read of the later over-cap bodies of a request (CRL-062) is kept in the
+response, so a response rebuilt with `CrlResponse::new()` from its bodies and
+failures, or merged into another, leaves that behind, and a revoking CRL that
+was such a body is then no evidence (CRL-T120).
+
 **The source now owns the transport policy.** Before, the engine refused
 non-HTTP and private URLs before calling `fetch`. Now a source is passed every
 listed URI that passes input hygiene (no control characters, whitespace or

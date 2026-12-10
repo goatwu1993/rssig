@@ -235,7 +235,7 @@ beside another current CRL of the issuer that lists nothing, unless a usable
 CRL of the issuer that is newer decides ([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
 So is a body rssig drops unread, over the size caps or in a response past the
 entry bound ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)):
-the body is scanned for its CRL envelopes, charged to the work budget, and only what an envelope claims for that issuer is kept.
+the body is scanned for its CRL envelopes, charged to the work budget, and only what an envelope claims for that issuer is kept (a later over-cap body of a `fetch_each` source is scanned as it passes, and the engine charges the read).
 
 When evidence stays missing the result is the verifier's own
 `revocation_unknown` (with `details.unusable_crl` naming the most specific CRL
@@ -312,7 +312,11 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   allowance as `abort`); the engine independently checks every size.
 - `fetch_each(&request, |url, max_bytes| ...)` builds a response for a source
   that works URL by URL: it asks for each listed URI in order, with the bytes
-  still allowed, and stops at the first `abort`. `HttpCrlSource` uses it.
+  still allowed, and stops at the first `abort`. `HttpCrlSource` uses it. A body
+  over what was allowed is passed on whole only the first time in a request;
+  each later one is reported as a failure without its bytes, after its CRL
+  envelopes are read for what they claim for the request's issuer, which the
+  engine keeps and charges ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)).
 - `CrlRequest`, `CrlResponse`, `SourcedCrl`, `CrlSourceError` and
   `CrlSourceErrorKind` are `#[non_exhaustive]`, so fields and kinds can be
   added without breaking sources; build them with their constructors
