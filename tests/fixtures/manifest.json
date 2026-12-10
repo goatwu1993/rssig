@@ -270,6 +270,34 @@
       ]
     },
     {
+      "file": "good-explicit-false-signer-twice.exe",
+      "sha256": "9df7e03ec3dea449116cf426e36cc1f39b575a55b4f58c0b952e4b5b7f7ff0e0",
+      "bytes": 2648,
+      "description": "good-intermediate.exe holding its signer twice, canonical copy first: once canonical and once with `critical FALSE` written out on the subjectKeyIdentifier extension, both carrying the one signature the intermediate made over the canonical bytes. The copies decode alike, so CMS-004 takes them as one candidate and reports the smaller encoding, the canonical copy, whichever comes first (PATH-031); the path builder verifies that copy over its own bytes, which the intermediate signed (PATH-032), so the file verifies and reports the signer good-intermediate.exe holds. The twin good-explicit-false-signer-twice-reversed.exe holds the copies in the other order.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "cms-004-signer-held-twice-reports-the-smaller-encoding"
+      ],
+      "tests": [
+        "certificate_paths::a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first"
+      ]
+    },
+    {
+      "file": "good-explicit-false-signer-twice-reversed.exe",
+      "sha256": "0bd68b73bb39190e0088eec789630e139dbc9258671520a70f84e893728bae24",
+      "bytes": 2648,
+      "description": "good-intermediate.exe holding its signer twice, written copy first: once canonical and once with `critical FALSE` written out on the subjectKeyIdentifier extension, both carrying the one signature the intermediate made over the canonical bytes. The copies decode alike, so CMS-004 takes them as one candidate and reports the smaller encoding, the canonical copy, whichever comes first (PATH-031); the path builder verifies that copy over its own bytes, which the intermediate signed (PATH-032), so the file verifies and reports the signer good-intermediate.exe holds. The twin good-explicit-false-signer-twice.exe holds the copies in the other order.",
+      "generator": "engine/src/tests/noncanonical_certificates.rs::regenerate_noncanonical_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "cms-004-signer-held-twice-reports-the-smaller-encoding-reversed"
+      ],
+      "tests": [
+        "certificate_paths::a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first"
+      ]
+    },
+    {
       "file": "bad-explicit-false-signer.exe",
       "sha256": "6e80fde222936b733d8c93b89881cbd8654f4006c319cb0320ac489dec3122cc",
       "bytes": 2224,

@@ -99,6 +99,13 @@ enum Rewrite {
     CanonicalThenWritten,
     /// The same two copies, the written one first.
     WrittenThenCanonical,
+    /// The certificate held twice, canonical and written, both carrying the
+    /// signature its issuer made over the canonical bytes: the copies decode
+    /// alike and only the canonical copy verifies, which is also the smaller
+    /// encoding. The canonical copy is first.
+    SignedCanonicalThenWritten,
+    /// The same two copies, the written one first.
+    SignedWrittenThenCanonical,
 }
 
 /// `good-intermediate.exe` with its signer (the first embedded certificate)
@@ -120,6 +127,12 @@ fn rewritten_chain(out: &Generated, signer: Rewrite, intermediate: Rewrite) -> V
             Rewrite::Written => with_explicit_false(certificate),
             Rewrite::WrittenAndSigned => {
                 signed_as_written(&with_explicit_false(certificate), issuer)
+            }
+            Rewrite::SignedCanonicalThenWritten => {
+                [certificate.to_vec(), with_explicit_false(certificate)].concat()
+            }
+            Rewrite::SignedWrittenThenCanonical => {
+                [with_explicit_false(certificate), certificate.to_vec()].concat()
             }
             Rewrite::CanonicalThenWritten | Rewrite::WrittenThenCanonical => {
                 let signed = signed_as_written(&with_explicit_false(certificate), issuer);
@@ -198,6 +211,20 @@ pub(super) fn write(out: &mut Generated) {
             "good-explicit-false-intermediate-twice-written-first.exe",
             Plain,
             WrittenThenCanonical,
+        ),
+        // CMS-004: the signer held twice, canonical and written, both with the
+        // issuer's signature over the canonical bytes. The smaller encoding is
+        // the canonical copy, whichever comes first, and it is the copy that
+        // verifies, so the file verifies and reports it.
+        (
+            "good-explicit-false-signer-twice.exe",
+            SignedCanonicalThenWritten,
+            Plain,
+        ),
+        (
+            "good-explicit-false-signer-twice-reversed.exe",
+            SignedWrittenThenCanonical,
+            Plain,
         ),
         // Written, and signed over the canonical bytes: does not verify.
         ("bad-explicit-false-signer.exe", Written, Plain),

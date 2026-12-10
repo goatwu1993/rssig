@@ -707,6 +707,7 @@ failed (`openssl verify` accepts it).
   (`engine/src/trust.rs`),
   `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and
   `an_intermediate_held_twice_is_one_candidate_the_first_copy` and
+  `a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first` and
   `repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit`
   (`tests/cli/certificate_paths.rs`),
   `repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate`
@@ -724,7 +725,11 @@ failed (`openssl verify` accepts it).
   `good-explicit-false-intermediate-twice-written-first.exe` and
   `bad-explicit-false-intermediate-twice-canonical-first.exe` (the
   intermediate held twice, canonical and written, with one signature over the
-  bytes written: the first copy decides), built by
+  bytes written: the first copy decides),
+  `good-explicit-false-signer-twice.exe` and
+  `good-explicit-false-signer-twice-reversed.exe` (the signer held twice,
+  canonical and written, with the signature over the canonical bytes: CMS-004
+  reports the smaller, canonical copy, the one the builder verifies), built by
   `noncanonical_certificates::write`; and
   `good-intermediate-behind-repeated-decoys.exe` (eight decoy issuers held
   twice each, ahead of the real intermediate), built by
@@ -1510,6 +1515,7 @@ every certificate that round-trips:
 - **Note:** The fixtures chain-verify because their issuers signed the bytes
   the file holds (PATH-032).
 - **Unit tests:** `a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from`
+  and `a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first`
   (`tests/cli/certificate_paths.rs`), `one_certificate_written_two_ways_binds_alike`
   (`engine/src/verify/appx.rs`),
   `the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one`
