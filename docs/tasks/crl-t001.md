@@ -658,11 +658,12 @@ bc-java e03fee0b, relic 02c54d58 and BoringSSL `main`.
     reuses one source across verifications, like the CLI across files, never
     has an earlier verification's allowances charged to a later one. Unit
     tests `a_source_is_told_when_a_verification_begins` and
-    `a_new_verification_restores_a_sources_allowances_but_a_dns_timeout_closes_it_for_good`.
+    `a_new_verification_restores_a_sources_allowances_but_not_a_closed_source`.
   - A source closed by a DNS timeout aborts every later request before any
     work, including a URL its policy would refuse (reported `abort`, not
     `denied`) and across later verifications, so no request is spent and the
-    "closed for good" contract holds
+    "closed for good" contract holds (since CRL-T015 for a timeout of a whole
+    wait or the fourth deadline-cut lookup; see CRL-039)
     (`a_source_closed_by_a_dns_timeout_aborts_every_request_even_after_a_new_verification`).
   - An RDP signer with several usages: when one usage is revoked, the
     revocation is the result (it is definite), and it names the certificates
@@ -727,7 +728,8 @@ bc-java e03fee0b, relic 02c54d58 and BoringSSL `main`.
   still read to its end (`a_body_ending_exactly_at_the_byte_cap_still_reads_its_end`),
   with the byte limit reported ahead of the deadline. A URL that does not
   parse is reported as not an absolute URL.
-- **A DNS timeout still closes the built-in source for the run.** Reopening
+- **A DNS timeout still closes the built-in source for the run** (CRL-T015 later
+  reopened it after a lookup the deadline cut short). Reopening
   once the stale resolver finished was tried in review and reverted: it made
   a batch's result depend on thread timing and made `HttpCrlSource` stop
   being `Sync`. The close keeps at most one unfinished resolver thread.
@@ -805,8 +807,10 @@ bc-java e03fee0b, relic 02c54d58 and BoringSSL `main`.
   (`CrlCache.java:41-46`). Neither lets what one validation fetched exhaust
   the next, so the engine renews a source's allowances for each verification
   (`CrlSource::begin_verification`), which the CLI relies on. A DNS timeout still closes the source for the
-  invocation, to keep at most one unfinished resolver worker. Unit test
-  `a_new_verification_restores_a_sources_allowances_but_a_dns_timeout_closes_it_for_good`.
+  invocation (since CRL-T015 only after a lookup's whole wait or the fourth
+  lookup the deadline cut), to keep a bounded number of unfinished resolver
+  workers. Unit test
+  `a_new_verification_restores_a_sources_allowances_but_not_a_closed_source`.
 - **Scope of a listing, refined after review.** Decided, acceptance, by the
   same OpenSSL (`crl_crldp_check`) and Bouncy Castle (processCRLB2) rules: a
   named partition's listing counts only on a positive match with a fullName

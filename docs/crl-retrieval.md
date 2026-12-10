@@ -383,7 +383,7 @@ reviewed pure-Rust TLS backend; no TLS downgrade is attempted.
 | HTTP headers | At most 16 KiB and 64 fields. A response is refused in this order: a head that is cut short or whose read fails (`crl_fetch_failed`; a read past the wire-byte budget or the deadline fails as those limits do), over 16 KiB (`resource_limit_exceeded`, `details.resource` `crl_http_headers`), or that does not parse, malformed or over 64 fields (`crl_fetch_failed`), with no `http_status` (`a_refused_status_is_reported_as_itself_whatever_its_framing`); then a status other than 200 or a redirect, including an interim 1xx, fails as itself (`details.http_status`) and nothing else in its head is judged (`an_interim_1xx_response_is_still_the_status_that_fails`; reading past a 1xx, as RFC 9110 section 15.2 asks of an HTTP/1.1 client, is CRL-T087); then, on a 200 or a redirect, chunked or encoded framing; then a duplicate or invalid Content-Length or Location (a 200 too, though it uses no Location: kept from before CRL-T086, fail closed); then a redirect without Location |
 | HTTP bodies | HTTP 200 only; identity, EOF-terminated body; Content-Length, if present, must match exactly |
 | Unsupported framing | Chunked transfer and content encodings fail closed on a 200 or a redirect, under HTTP/1.1 too (CRL-T087 asks whether to decode chunked bodies and follow such redirects) |
-| Time | 30 seconds per verification, starting with its first fetch (restarted by `begin_verification`); after them, or after a DNS timeout (which closes the source for the rest of the run), the source reports `abort`: no further request is made, and the result is `crl_fetch_aborted` when that left a certificate unasked or cut its request short ([CRL-047](crl.md#crl-047-an-aborted-source-stops-retrieval-and-is-reported-as-crl_fetch_aborted)); each DNS/connect/read/write wait is capped at five seconds and the remaining lifetime |
+| Time | 30 seconds per verification, starting with its first fetch (restarted by `begin_verification`); after them, or after a DNS timeout (a lookup that used its whole five-second wait closes the source for the rest of the run; one cut short by the deadline spends only that verification, until four lookups are abandoned in a run, the last of which closes it), the source reports `abort`: no further request is made, and the result is `crl_fetch_aborted` when that left a certificate unasked or cut its request short ([CRL-047](crl.md#crl-047-an-aborted-source-stops-retrieval-and-is-reported-as-crl_fetch_aborted)); each DNS/connect/read/write wait is capped at five seconds and the remaining lifetime |
 
 The engine offers a source every listed point (CRL-024), and the built-in source fetches at most 16 per request (`MAX_POINTS_PER_REQUEST`), counting only points it does not answer from the verification's memory: the others are `Denied` with `details.resource` `crl_request_points`, cost no HTTP request and no distinct-URL slot, so one certificate cannot spend the allowances the others need.
 
@@ -410,10 +410,15 @@ counters) likewise charge nothing from one validation to the next, and the
 owner chose this over a batch-wide bound. A batch is therefore bounded by its
 file count (a slow CRL host can cost each file up to 30 seconds), so a batch
 over untrusted files should be split or run under the caller's own timeout.
-One state does persist: after a DNS timeout the source stays closed for the
-rest of the invocation (see below), and each later file that needs a CRL is
-reported `crl_fetch_aborted` without a request. This is deterministic, and it
-keeps at most one unfinished resolver thread.
+Two states persist. After a DNS timeout in which the lookup had its whole
+five-second wait the source stays closed for the rest of the invocation (see
+below), and each later file that needs a CRL is reported `crl_fetch_aborted`
+without a request. A lookup the verification's remaining deadline cut short
+spends that verification only, and the next file is served; the source counts
+such lookups and closes at the fourth. Both rules read counts and the wait
+given, never whether an abandoned lookup has finished, so they do not
+depend on thread timing (they do depend on how much of the 30 seconds the
+earlier fetches left, as the deadline always has), and they keep at most four unfinished resolver threads.
 There is no persistent HTTP or disk cache. The built-in source keeps each URL's
 outcome for one verification (CRL-051), so a point several certificates list
 is fetched once; final validation checks all
@@ -421,8 +426,10 @@ freshness against the caller's validation time. Other invocations fetch again.
 HTTP cache headers cannot override signed CRL validity.
 
 The OS resolver has no cancellable std API. DNS runs in a worker with a bounded
-wait; a timeout permanently closes the source to further requests. At most one
-unfinished resolver worker can remain for that source. It cannot open a socket
+wait; a timeout after the whole wait permanently closes the source to further
+requests, and one cut short by the deadline ends only that verification (the
+fourth abandoned lookup of a run closes the source too). At most four
+unfinished resolver workers can remain for that source. It cannot open a socket
 or fetch a CRL itself. This bounds the CLI wait but does not cancel the platform
 resolver's internal work. IP restrictions describe the built-in address policy,
 not a replacement for an application's network routing/firewall policy.

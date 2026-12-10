@@ -37,6 +37,14 @@ tracking"); a release renames that section to its version.
 
 ### Changed
 
+- The built-in CRL source (`HttpCrlSource`, used by `--fetch-crls`) no longer
+  closes for the rest of the run when a DNS timeout was caused by a short
+  remaining deadline: that file's verification is spent and the next file
+  fetches again. A lookup that used its whole five-second wait, or the fourth
+  lookup the deadline cut in a run, still closes it (every later file needing a
+  CRL is `crl_fetch_aborted` without a request). The rule reads counts and the wait the lookup was given, not the
+  state of an abandoned lookup's thread, so results do not depend on thread
+  timing (CRL-039, CRL-T015).
 - The `certificate_report_error` detail of `certificate_not_yet_valid`
   (lifetime signing) is removed, and the fractional-expiry `certificate_expired`
   always carries `details.certificate`: no certificate can fail to be reported

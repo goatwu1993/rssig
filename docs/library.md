@@ -1515,8 +1515,10 @@ The engine counts no requests to a source (CRL-039), so a source of your own
 that wants a cap enforces it, and reports the call past it as `abort`. One that
 keeps per-verification allowances should do the
 same; the default does nothing, and a source that delegates to another must
-forward it. A DNS timeout closes the built-in source for good, whatever a
-later verification does.
+forward it. A DNS timeout that used the lookup's whole five-second wait closes the built-in
+source for good, whatever a later verification does; one cut short by the
+verification's deadline spends only that verification (the fourth such lookup
+in a run closes the source too).
 
 Results: missing evidence is `revocation_unknown` (with each problem in
 `crl_retrieval.failures`) or `crl_fetch_aborted` when an aborted source left a

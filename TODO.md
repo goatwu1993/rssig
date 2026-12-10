@@ -272,11 +272,6 @@ that.
 - [ ] **CRL-T014** feat: Bound CRL retrieval across a batch. The CLI's fetch
   limits are per file (up to 16 requests, 32 MiB and 30 s each), so a batch
   is bounded only by its file count. Consider an optional batch-wide cap.
-- [ ] **CRL-T015** fix: Reopen the built-in CRL source after a DNS timeout. A DNS
-  timeout closes `HttpCrlSource` for the rest of the run, even when only a
-  short remaining deadline caused it. Reopening once the stale resolver
-  finished was reverted in PR #60 (timing-dependent results, and the source
-  stopped being `Sync`); find a deterministic, `Sync`-safe way.
 - [ ] **CRL-T016** fix: Classify over-allowance CRL bodies consistently. With
   `fetch_each`, a request's first over-allowance body is the engine's
   `resource_limit_exceeded` and later ones the source's `crl_fetch_failed`;
