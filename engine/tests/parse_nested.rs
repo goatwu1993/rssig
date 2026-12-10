@@ -296,3 +296,83 @@ fn tst_info_accuracy_bounds_and_truncations() {
         );
     }
 }
+
+/// TSA-005 (TSA-T011): a TSTInfo policy is read as the DER OID it is
+/// (`exact_oid`: an arc completes at the last octet, none is padded with a
+/// leading 0x80 octet, none passes 128 bits), not as const-oid reads it.
+#[test]
+fn tst_info_policy_is_read_as_a_der_oid() {
+    use rssig_engine::parse::TstInfo;
+    fn info(policy: &[u8]) -> Vec<u8> {
+        let mut fields = vec![2, 1, 1];
+        fields.extend(policy);
+        fields.extend(der(
+            0x30,
+            &[
+                0x30, 13, 6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 1, 5, 0, 4, 1, 0,
+            ],
+        ));
+        fields.extend([2, 1, 0]);
+        fields.extend(der(0x18, b"20270115080000Z"));
+        der(0x30, &fields)
+    }
+    // An arc of exactly 128 bits (2^128 - 1) and one of exactly 2^128.
+    let mut widest = vec![6, 20, 0x2a, 0x83];
+    widest.extend([0xff; 17]);
+    widest.push(0x7f);
+    let mut too_wide = vec![6, 20, 0x2a, 0x84];
+    too_wide.extend([0x80; 17]);
+    too_wide.push(0);
+    let mut huge = vec![6, 0x82, 0x10, 0x01, 42];
+    huge.extend([1; 4096]);
+    let huge_dotted = format!("1.2{}", ".1".repeat(4096));
+    let mut long = vec![6, 41, 42];
+    long.extend([1; 40]);
+    let long_dotted = format!("1.2{}", ".1".repeat(40));
+    for (policy, dotted) in [
+        (&[6, 3, 42, 3, 4][..], Some("1.2.3.4")),
+        // Two octets, which const-oid refuses.
+        (&[6, 2, 42, 3], Some("1.2.3")),
+        (&[6, 1, 42], Some("1.2")),
+        (&[6, 1, 85], Some("2.5")),
+        // A first sub-identifier of two octets, which const-oid refuses.
+        (&[6, 3, 0x88, 0x37, 1], Some("2.999.1")),
+        // An arc past `u32::MAX`, and more than const-oid's 39 octets.
+        (
+            &[6, 7, 42, 0x90, 0x80, 0x80, 0x80, 0x10, 1],
+            Some("1.2.4294967312.1"),
+        ),
+        (&long, Some(&long_dotted)),
+        // const-oid read this arc (2^32 + 15) as 15, cut to 32 bits.
+        (
+            &[6, 7, 42, 0x90, 0x80, 0x80, 0x80, 0x0f, 1],
+            Some("1.2.4294967311.1"),
+        ),
+        // More than the 4096 octets Bouncy Castle allows.
+        (&huge, Some(&huge_dotted)),
+        (&widest, Some("1.2.340282366920938463463374607431768211455")),
+        // Not DER: a padded arc const-oid reads as 1.2.1.
+        (&[6, 3, 42, 0x80, 1], None),
+        (&[6, 4, 42, 0x80, 0x80, 1], None),
+        // An arc that does not complete, and no octets.
+        (&[6, 2, 42, 0x81], None),
+        (&[6, 0], None),
+        // Past 128 bits, which no report can write exactly.
+        (&too_wide, None),
+        // A long-form length where the short form fits is not DER either.
+        (&[6, 0x81, 2, 42, 3], None),
+        // Not an OID at all.
+        (&[4, 2, 42, 3], None),
+    ] {
+        let bytes = info(policy);
+        let parsed = TstInfo::parse(&bytes);
+        match dotted {
+            Some(dotted) => assert_eq!(parsed.unwrap().policy, dotted, "{policy:02x?}"),
+            None => assert_eq!(
+                parsed.unwrap_err().kind(),
+                ErrorKind::MalformedCms,
+                "{policy:02x?}"
+            ),
+        }
+    }
+}

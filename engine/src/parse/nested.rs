@@ -1,11 +1,12 @@
 //! Bounded structural inspection. Every assertion here remains unauthenticated.
 use super::{AlgorithmIdentifier, Error, ErrorKind, SignedData, SignerInfo, error::DecodeError};
 use crate::der::{self, Node};
-use ::der::{
-    Decode,
-    asn1::{ObjectIdentifier, UintRef},
+use ::der::{Decode, asn1::UintRef};
+use alloc::{
+    string::{String, ToString},
+    vec,
+    vec::Vec,
 };
-use alloc::{string::ToString, vec, vec::Vec};
 use anyhow::{Result, ensure};
 
 const NESTED: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 4, 1];
@@ -181,12 +182,17 @@ fn validate_accuracy(node: Node<'_>) -> Result<()> {
     Ok(())
 }
 
-/// RFC3161 TSTInfo fields. Unknown TSA policy OIDs and algorithms are preserved without checks.
+/// RFC3161 TSTInfo fields. Unknown TSA policy OIDs and algorithms are preserved
+/// without checks, but a policy must be a DER OID that [`crate::oid::exact_oid`]
+/// can write (TSA-005): a padded arc or a sub-identifier past 128 bits is
+/// `MalformedCms`.
 #[derive(Debug)]
 pub struct TstInfo<'a> {
     der: &'a [u8],
     pub version_der: &'a [u8],
-    pub policy: ObjectIdentifier,
+    /// The TSA policy, dotted: the OID's content octets are an OID that
+    /// re-encodes to exactly them (TSA-005, `oid::exact_oid`).
+    pub policy: String,
     pub imprint_algorithm: AlgorithmIdentifier<'a>,
     pub imprint: &'a [u8],
     pub serial_number_der: &'a [u8],
@@ -202,7 +208,10 @@ impl<'a> TstInfo<'a> {
         let f = der::one(bytes, 0x30)?.children()?;
         ensure!(f.len() >= 5, "truncated TSTInfo");
         UintRef::from_der(f[0].full).map_err(DecodeError)?;
-        let policy = ObjectIdentifier::from_der(f[1].full).map_err(DecodeError)?;
+        // A DER OID of any length and with no sub-identifier past 128 bits (X.690 8.19), not const-oid's
+        // reading, which misreads `2a 80 01` as 1.2.1 and refuses `2a 03`.
+        let policy = crate::oid::exact_oid(f[1].expect(0x06)?.body)
+            .ok_or_else(|| anyhow::anyhow!("TSTInfo policy is not a DER OID"))?;
         let imprint = der::fields(f[2].expect(0x30)?, 2)?;
         UintRef::from_der(f[3].full).map_err(DecodeError)?;
         f[4].expect(0x18)?;

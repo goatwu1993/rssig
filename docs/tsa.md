@@ -156,20 +156,63 @@ for example).
 
 ### TSA-005: TSTInfo must follow the RFC 3161 profile exactly
 
-Verification requires version 1, a DER policy OID, canonical nonnegative
-serial and nonce, GeneralizedTime with strict calendar, UTC and exact
+Verification requires version 1, a policy that is a DER OID, canonical
+nonnegative serial and nonce, GeneralizedTime with strict calendar, UTC and exact
 fractional digits (PKCS#9 signingTime also allows canonical UTCTime),
 optional fields in RFC order without duplicates or unknown tags, accuracy
 millis and micros from 1 through 999 in order, and ordering omitted or DER
 TRUE. Anything else is `invalid_timestamp` at `timestamp`.
 
+A policy is a DER OID when its content octets are not empty, the last octet
+ends an arc (no continuation bit) and no arc starts with a padding 0x80 octet
+(X.690 8.19.2). It is read with `exact_oid` (`engine/src/oid.rs`; PATH-T044,
+ALG-T007: the reader an extKeyUsage purpose and an `unsupported_algorithm` OID
+use), whatever its length and however few its octets, and however large its
+arcs up to 128 bits (for the first sub-identifier, which carries two arcs, the
+whole of it: 80 more than the second arc when the first is 2). So `06 02 2a 03`
+(1.2.3), an OID of 41 octets, one with an arc past `u32::MAX` and one whose
+first sub-identifier takes two octets (`06 03 88 37 01`, 2.999.1) verify, and `06 03 2a 80 01` (the padded arc
+const-oid read as 1.2.1) is `invalid_timestamp`, as is an arc past 128 bits,
+which no report could write exactly (OpenSSL and Bouncy Castle accept it).
+Inspection reads the policy the same way, as `parse` and
+`SignedData::inspect` share the TSTInfo parser: `inspection.tst_info.policy` is
+the dotted form, and a policy that is not such an OID fails the file as
+`malformed_cms` at `cms`.
+
 - **Status:** Decided
 - **Decided by:** written argument, PR #42 (TSA-T001); before it, such tokens
-  were accepted
+  were accepted. The policy rule: owner, PR #229 (TSA-T011), in the Claude
+  conversation on 2026-12-09: read any policy that is a valid DER OID, `2a 03`
+  included, with `exact_oid`, and reject a non-minimal one; the classes of OID
+  this accepts that were rejected are those below. Before it the policy was
+  read with const-oid, which accepted `2a 80 01` as 1.2.1 and refused every
+  valid OID of fewer than three content octets (`2a 03`), of more than 39, with
+  a first sub-identifier of 120 or more (2.40 and up, `88 37` for 2.999), and
+  some with an arc past `u32::MAX` (it truncated others to a different arc).
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 (TSTInfo fields and accuracy bounds).
-  - X.690 DER rules for canonical encodings.
+  - X.690 DER rules for canonical encodings; X.690 8.19.2 for the OID
+    subidentifier encoding.
+  - OpenSSL reads `policy_id` as an `ASN1_OBJECT` (`crypto/ts/ts_asn1.c:88`),
+    and `ossl_c2i_ASN1_OBJECT` (`crypto/asn1/a_object.c:246`) rejects an OID
+    with no content octets, a last octet with its continuation bit set
+    (`:259`) or a subidentifier that starts with 0x80 (`:289`); it sets no
+    limit on length or arcs. Bouncy Castle reads it with
+    `ASN1ObjectIdentifier.getInstance` (`util/src/main/java/org/bouncycastle/asn1/tsp/TSTInfo.java:62`),
+    whose `createPrimitive` (`core/src/main/java/org/bouncycastle/asn1/ASN1ObjectIdentifier.java:353`)
+    throws unless `ASN1RelativeOID.isValidContents` (`ASN1RelativeOID.java:364-383`:
+    non-empty, no subidentifier starting with 0x80, last octet ends an arc)
+    holds, unless the property `org.bouncycastle.asn1.allow_wrong_oid_enc` is
+    set, and limits the contents to 4096 octets (`ASN1ObjectIdentifier.java:34`, `:306`). The two agree
+    with the rule here on what is a DER OID. The departures: rssig rejects an
+    arc past 128 bits, which both accept, and accepts the OID of more than
+    4096 octets that Bouncy Castle rejects.
+- **Unit tests:** `tst_info_policy_is_read_as_a_der_oid` in
+  `engine/tests/parse_nested.rs` (the policy octets read, a padded or open arc,
+  empty octets, a long-form length and another tag rejected, and the 128-bit
+  boundary, a policy of 4097 octets read), and `the_first_subidentifier_as_a_whole_must_fit_128_bits` in
+  `engine/src/oid.rs`.
 
 ### TSA-006: A TSTInfo tsa name must name the TSA certificate, and extensions are rejected
 

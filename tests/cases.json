@@ -36088,6 +36088,426 @@
       }
     },
     {
+      "id": "tsa-005-policy-nonminimal",
+      "input": "tsa-policy-nonminimal.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-policy-short-der-oid-verifies",
+      "input": "tsa-good-policy-short.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-policy-arc-past-128-bits",
+      "input": "tsa-policy-arc-too-wide.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-policy-over-39-octets-der-oid-verifies",
+      "input": "tsa-good-policy-long.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-policy-arc-past-u32-der-oid-verifies",
+      "input": "tsa-good-policy-wide-arc.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-policy-root-arc-two-der-oid-verifies",
+      "input": "tsa-good-policy-root-2.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000,
+                    "trust": {
+                      "revocation": {
+                        "status": "good"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-tsa-005-policy-short-der-oid",
+      "input": "tsa-good-policy-short.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "rfc3161",
+                            "cms": {
+                              "inspection": {
+                                "tst_info": {
+                                  "policy": "1.2.3"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-tsa-005-policy-over-39-octets-der-oid",
+      "input": "tsa-good-policy-long.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "rfc3161",
+                            "cms": {
+                              "inspection": {
+                                "tst_info": {
+                                  "policy": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-tsa-005-policy-arc-past-u32-der-oid",
+      "input": "tsa-good-policy-wide-arc.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "rfc3161",
+                            "cms": {
+                              "inspection": {
+                                "tst_info": {
+                                  "policy": "1.2.4294967312.1"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-tsa-005-policy-root-arc-two-der-oid",
+      "input": "tsa-good-policy-root-2.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "rfc3161",
+                            "cms": {
+                              "inspection": {
+                                "tst_info": {
+                                  "policy": "2.999.1"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-tsa-005-policy-nonminimal",
+      "input": "tsa-policy-nonminimal.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "tsa-005-serial-negative",
       "input": "tsa-serial-negative.exe",
       "decision": "TSA-005",

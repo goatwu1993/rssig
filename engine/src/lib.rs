@@ -66,6 +66,7 @@ pub mod log;
 mod msi;
 #[cfg(feature = "verify-core")]
 mod navx;
+mod oid;
 pub mod parse;
 #[cfg(feature = "verify-core")]
 mod pe;

@@ -533,3 +533,48 @@ fn parse_reports_a_malformed_cab_with_no_per_cabinet_reserve_as_invalid() {
     assert_eq!(error["stage"], "cab");
     assert_eq!(error["message"], "empty CAB containers are unsupported");
 }
+
+/// TSA-005 (TSA-T011): `parse` reads a TSTInfo policy as the DER OID it is, as
+/// verification does: `2a 03` is 1.2.3, though const-oid refused it.
+#[test]
+fn parse_reports_a_short_der_policy_oid_of_a_timestamp_token() {
+    let (exit, json) = invoke(&["tsa-good-policy-short.exe"], &[]);
+    assert_eq!(exit, 0);
+    let child = &json["results"][0]["signatures"][0]["inspection"]["signers"][0]["children"][0];
+    assert_eq!(child["kind"], "rfc3161");
+    assert_eq!(child["cms"]["inspection"]["tst_info"]["policy"], "1.2.3");
+}
+
+/// TSA-005 (TSA-T011): a policy `2a 80 01`, which const-oid read as 1.2.1, is
+/// no DER OID: the file's whole result is `malformed_cms`, as for any other
+/// malformed TSTInfo.
+#[test]
+fn parse_rejects_a_non_minimal_policy_oid_of_a_timestamp_token() {
+    let (exit, json) = invoke(&["tsa-policy-nonminimal.exe"], &[]);
+    assert_eq!(exit, 1);
+    let error = &json["results"][0]["error"];
+    assert_eq!(error["code"], "malformed_cms");
+    assert_eq!(error["stage"], "cms");
+}
+
+/// TSA-005 (TSA-T011): `parse` reports the policies const-oid refused (41
+/// octets, an arc past `u32::MAX`, a two-octet first sub-identifier) exactly.
+#[test]
+fn parse_reports_the_policy_oids_const_oid_refused() {
+    for (file, policy) in [
+        (
+            "tsa-good-policy-long.exe",
+            format!("1.2{}", ".1".repeat(40)),
+        ),
+        ("tsa-good-policy-wide-arc.exe", "1.2.4294967312.1".into()),
+        ("tsa-good-policy-root-2.exe", "2.999.1".into()),
+    ] {
+        let (exit, json) = invoke(&[file], &[]);
+        assert_eq!(exit, 0, "{file}");
+        let child = &json["results"][0]["signatures"][0]["inspection"]["signers"][0]["children"][0];
+        assert_eq!(
+            child["cms"]["inspection"]["tst_info"]["policy"], policy,
+            "{file}"
+        );
+    }
+}

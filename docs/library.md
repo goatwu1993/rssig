@@ -165,11 +165,14 @@ and PKCS#9 countersignatures. Every value in a recognized attribute is visited;
 multiple timestamps are inspectable even when verification rejects them.
 Unknown attributes remain available as opaque values in each `SignerInfo`.
 
-RFC 3161 tokens expose `TstInfo`: original DER, version DER, policy OID, imprint
+RFC 3161 tokens expose `TstInfo`: original DER, version DER, policy OID (a
+dotted string, read as a DER OID: TSA-005), imprint
 algorithm/parameters, imprint bytes, serial DER, `parsed_time`, and optional
 field DER. Optional fields have ordered, unique envelope tags; accuracy, TSA
-names, and extensions retain opaque semantics. Versions, policy OIDs, algorithms,
-and imprint lengths are not checked against verification rules. PKCS#9 children
+names, and extensions retain opaque semantics. Versions, algorithms, and imprint
+lengths are not checked against verification rules, and a policy OID only for
+being a DER OID with no sub-identifier past 128 bits (otherwise parsing fails
+with `MalformedCms`). PKCS#9 children
 contain a countersigner and its optional signed `signingTime` assertion.
 Missing signingTime is inspectable; malformed or multiple signingTime values
 fail. `ParsedTime` exposes original DER, nonnegative Unix seconds, and an optional

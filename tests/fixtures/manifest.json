@@ -10973,6 +10973,79 @@
       "paired_good": "tsa-good.exe"
     },
     {
+      "file": "tsa-policy-nonminimal.exe",
+      "sha256": "ba15524dac135d35aa68a3d3a851ae965055b75e38d0178710e39759921595c4",
+      "bytes": 3760,
+      "description": "TSA-T011: policy-nonminimal. The TSTInfo policy is `06 03 2a 80 01`, the arc 1 with a leading 0x80 octet, which is not DER (X.690 8.19.2); const-oid reads it as 1.2.1. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-nonminimal",
+        "parse-tsa-005-policy-nonminimal"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-good-policy-short.exe",
+      "sha256": "dae17197d47f04f2146642a6fc05338d4f90b70e49143f2f7731c940a5265774",
+      "bytes": 3760,
+      "description": "TSA-T011: good-policy-short. The TSTInfo policy is `06 02 2a 03`, the DER OID 1.2.3, which const-oid refuses for having fewer than three content octets. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-short-der-oid-verifies",
+        "parse-tsa-005-policy-short-der-oid"
+      ]
+    },
+    {
+      "file": "tsa-policy-arc-too-wide.exe",
+      "sha256": "671d9f31a372a00d5c3f212f4bec43eef1d90d2d8eae6e76eb8f655065970c7e",
+      "bytes": 3776,
+      "description": "TSA-T011: policy-arc-too-wide. The TSTInfo policy is a valid DER OID, `06 14 2a 84 80...80 00`, whose arc after 1.2 is exactly 2^128, which rssig cannot write as a dotted OID and rejects (const-oid refused it too; OpenSSL and Bouncy Castle read it). Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-arc-past-128-bits"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-good-policy-long.exe",
+      "sha256": "626ce24ff3705742261e7afdc9d4df43615f5aadd3193e35ac0b859ffc4c06d4",
+      "bytes": 3800,
+      "description": "TSA-T011: good-policy-long. The TSTInfo policy is a DER OID of 41 content octets (1.2 and 40 arcs of 1), which const-oid refuses for being over 39. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-over-39-octets-der-oid-verifies",
+        "parse-tsa-005-policy-over-39-octets-der-oid"
+      ]
+    },
+    {
+      "file": "tsa-good-policy-wide-arc.exe",
+      "sha256": "f9875edd81376587786e7b227f704c2eec58c95dcbebcdd9447d397659e51960",
+      "bytes": 3768,
+      "description": "TSA-T011: good-policy-wide-arc. The TSTInfo policy is the DER OID 1.2.4294967312.1, `06 07 2a 90 80 80 80 10 01`, an arc past u32::MAX, which const-oid refuses. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-arc-past-u32-der-oid-verifies",
+        "parse-tsa-005-policy-arc-past-u32-der-oid"
+      ]
+    },
+    {
+      "file": "tsa-good-policy-root-2.exe",
+      "sha256": "117a70ddc4b5390faff060214dbbe238bf8fa902ef3778ab62a4fe5403ece084",
+      "bytes": 3760,
+      "description": "TSA-T011: good-policy-root-2. The TSTInfo policy is the DER OID 2.999.1, `06 03 88 37 01`, whose first sub-identifier takes two octets, which const-oid refuses for any first sub-identifier of 120 or more. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-root-arc-two-der-oid-verifies",
+        "parse-tsa-005-policy-root-arc-two-der-oid"
+      ]
+    },
+    {
       "file": "tsa-serial-negative.exe",
       "sha256": "952b11f07d14792ec212071a188d75a5b17a8b63c6724a15ff77fc680ac24fd1",
       "bytes": 3760,

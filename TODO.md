@@ -515,19 +515,6 @@ that.
   the case at POLICY-002 (renaming it) or keep the rule in `APPX-`; a reindex
   needs the owner (found in the review of PR #146).
 
-### TSA
-
-- [ ] **TSA-T011** fix: Read a TSTInfo policy as the DER OID it is.
-  `engine/src/parse/nested.rs:205` reads the policy with const-oid's
-  `ObjectIdentifier::from_der`: a non-minimal policy (`06 03 2a 80 01`) passes
-  `verify` as `1.2.1` though TSA-005 requires a DER OID, and a valid one const-oid
-  refuses (`06 02 2a 03`, an arc past `u32::MAX`) is `malformed_cms`. Reject the
-  first and, only with the owner's answer (it accepts what is rejected today),
-  accept the second; read it with `exact_oid`. Found in the review of ALG-T007.
-  Owner decision (2026-12-09, in the Claude conversation): read any policy that
-  is a valid DER OID (X.690 8.19), `2a 03` included, with `exact_oid`, and
-  reject a non-minimal one; pin both with fixtures.
-
 ### ALG
 
 - [ ] **ALG-T001** test: Complete cryptographic algorithm invariant coverage. Inventory
@@ -1038,8 +1025,9 @@ that.
 - [ ] **INSPECT-T004** fix: Read the OIDs of a `parse` report as they were written.
   `engine/src/parse/cms.rs:36` reads an AlgorithmIdentifier's OID with
   const-oid's `ObjectIdentifier::from_der`, and `engine/src/inspect.rs` prints
-  the `content_type`, `digest_algorithms[].oid`, `tst_info.policy` and
-  `imprint_algorithm.oid` from it. The same reader takes SignedData's
+  the `content_type`, `digest_algorithms[].oid` and
+  `imprint_algorithm.oid` from it (`tst_info.policy` is read with `exact_oid`
+  since TSA-T011). The same reader takes SignedData's
   `digestAlgorithms` on the verify path. A valid OID const-oid refuses (`2a 03`,
   as in `bad-signer-digest-algorithm-oid-short.exe`) fails with `malformed_cms`
   "malformed OID" where a SignerInfo's is reported as `1.2.3`; a non-minimal arc
