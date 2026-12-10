@@ -124,6 +124,33 @@ impl Suite {
                 ));
             }
             let expect = &case.expect;
+            if let Some(pads) = &case.crl_response_pad_to {
+                let Some(responses) = &case.crl_responses else {
+                    return Err(format!(
+                        "crl_response_pad_to requires crl_responses: {}",
+                        case.id
+                    ));
+                };
+                if pads.is_empty()
+                    || pads.keys().any(|url| !responses.contains_key(url))
+                    || pads.values().any(|size| !(1..=MAX_PAD_TO).contains(size))
+                {
+                    return Err(format!(
+                        "crl_response_pad_to maps a URL of crl_responses to a size from 1 to {MAX_PAD_TO}: {}",
+                        case.id
+                    ));
+                }
+                if pads
+                    .values()
+                    .fold(0_usize, |sum, size| sum.saturating_add(*size))
+                    > MAX_PAD_TOTAL
+                {
+                    return Err(format!(
+                        "the pad_to values of a case add up to at most {MAX_PAD_TOTAL}: {}",
+                        case.id
+                    ));
+                }
+            }
             if case.crl_errors.is_some() && case.crl_responses.is_none() {
                 return Err(format!("crl_errors requires crl_responses: {}", case.id));
             }
@@ -187,7 +214,11 @@ impl Suite {
                         case.id
                     ));
                 }
-                let mut padded = 0_usize;
+                let mut padded = case
+                    .crl_response_pad_to
+                    .iter()
+                    .flat_map(BTreeMap::values)
+                    .fold(0_usize, |sum, size| sum.saturating_add(*size));
                 for answer in answers.values() {
                     if let spec_suite::CertificateAnswer::Scripted(script) = answer {
                         if let Some(problem) = scripted_answer_problem(script) {
@@ -1037,6 +1068,8 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
     let mut stderr = Vec::new();
     struct Source<'a> {
         responses: &'a BTreeMap<String, String>,
+        /// The size each URL's body is zero-padded to.
+        pad_to: Option<&'a BTreeMap<String, usize>>,
         by_certificate: Option<&'a BTreeMap<String, spec_suite::CertificateAnswer>>,
         errors: Option<&'a BTreeMap<String, rssig_engine::domain::CrlSourceErrorKind>>,
         /// Screen each URL with the built-in source's policy before requesting it.
@@ -1167,9 +1200,21 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
                 let name = self.responses.get(url).ok_or_else(|| {
                     CrlSourceError::new(CrlSourceErrorKind::Failed, "no injected CRL response")
                 })?;
-                let bytes = std::fs::read(fixture_path(self.fixtures, name)).unwrap();
-                self.problems
-                    .extend(unpadded_answer_over_allowance(name, bytes.len(), max_bytes));
+                let mut bytes = std::fs::read(fixture_path(self.fixtures, name)).unwrap();
+                match self.pad_to.and_then(|pads| pads.get(url)) {
+                    // Only padding: a size under the file's would cut it, and
+                    // one outside the bound is `validate`'s, never padded to.
+                    Some(&size) if (bytes.len()..=MAX_PAD_TO).contains(&size) => {
+                        bytes.resize(size, 0);
+                    }
+                    Some(&size) => self.problems.push(format!(
+                        "pad_to {size} for {url} is not from the size of {name} ({} bytes) to {MAX_PAD_TO}",
+                        bytes.len()
+                    )),
+                    None => self
+                        .problems
+                        .extend(unpadded_answer_over_allowance(name, bytes.len(), max_bytes)),
+                }
                 Ok(rssig_engine::retrieval::SourcedCrl::new(bytes))
             });
             Ok(response)
@@ -1185,6 +1230,7 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
             &mut stderr,
             &mut Source {
                 responses,
+                pad_to: case.crl_response_pad_to.as_ref(),
                 by_certificate: case.crl_certificate_responses.as_ref(),
                 errors: case.crl_errors.as_ref(),
                 public_http_only: case.crl_public_http_only == Some(true),
@@ -2383,6 +2429,12 @@ fn specification_a_point_named_by_a_withheld_spelling_fails_screening() {
 #[test]
 fn specification_the_schema_and_the_runner_agree_on_the_pad_to_limit() {
     let schema: Value = serde_json::from_str(include_str!("cases.schema.json")).unwrap();
+    // The same limit for a body fetched by URL.
+    assert_eq!(
+        schema["properties"]["cases"]["items"]["properties"]["crl_response_pad_to"]["additionalProperties"]
+            ["maximum"],
+        serde_json::json!(MAX_PAD_TO)
+    );
     let maximum = &schema["$defs"]["scriptedAnswer"]["properties"]["crls"]["items"]["properties"]["pad_to"]
         ["maximum"];
     assert_eq!(*maximum, serde_json::json!(MAX_PAD_TO));
@@ -2744,6 +2796,115 @@ fn specification_the_crl_045_cases_rest_on_the_engines_caps() {
     assert!(4 * size + last <= allowance && 5 * size > allowance);
 }
 
+/// The CRL-062 cases of a later over-cap body rest on the engine's caps: the
+/// first two points' bodies are padded over the per-body cap (the first is the
+/// one `fetch_each` keeps for the engine, the second the one it reads as it
+/// passes), whatever the request's allowance, and the third is a plain fixture.
+/// If the cap moved, the second would be a body within it, which the engine
+/// loads, and the case would pass without testing what it says.
+#[test]
+fn specification_the_crl_062_later_over_cap_cases_rest_on_the_engines_caps() {
+    use rssig_engine::retrieval::MAX_CRL_BYTES;
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let mut seen = 0;
+    for case in suite
+        .cases
+        .iter()
+        .filter(|c| c.id.starts_with("crl-062-a-later-over-cap-body-"))
+    {
+        let pads = case.crl_response_pad_to.as_ref().unwrap();
+        let responses = case.crl_responses.as_ref().unwrap();
+        // The points of crl-leaf-crl-dp-multi.exe in the order it lists them.
+        let urls = [
+            "http://crl.invalid/sec10-c.crl",
+            "http://crl.invalid/sec10-d.crl",
+            "http://crl.invalid/sec10-e.crl",
+        ];
+        assert_eq!(
+            responses
+                .keys()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>(),
+            urls.into_iter().collect::<BTreeSet<_>>(),
+            "{}",
+            case.id
+        );
+        assert_eq!(
+            case.expect.crl_requests.as_deref(),
+            Some(&urls.map(str::to_owned)[..]),
+            "{}",
+            case.id
+        );
+        assert_eq!(pads.len(), 2, "{}", case.id);
+        assert!(
+            pads[urls[0]] > MAX_CRL_BYTES && pads[urls[1]] > MAX_CRL_BYTES,
+            "{}",
+            case.id
+        );
+        assert!(!pads.contains_key(urls[2]), "{}", case.id);
+        seen += 1;
+    }
+    assert_eq!(seen, 3);
+}
+
+/// `crl_response_pad_to` pads the body a URL is fetched for, and the rules the
+/// schema states for it are the runner's: it needs `crl_responses` and names
+/// only URLs of it, each size is from 1 to the per-body limit, and the sizes
+/// add up to at most the case total.
+#[test]
+fn specification_a_padded_url_response_is_held_to_the_rules_of_the_schema() {
+    let suite = |case: Value| {
+        let mut case = case;
+        case["id"] = "one".into();
+        case["command"] = serde_json::json!(["--help"]);
+        case["expect"] = serde_json::json!({"exit_code": 0, "json": {"ok": true}});
+        serde_json::from_value::<Suite>(
+            serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[case]}),
+        )
+        .unwrap()
+        .validate()
+    };
+    let url = "http://crl.invalid/a.crl";
+    assert!(
+        suite(serde_json::json!({
+            "crl_responses": {url: "a.crl"}, "crl_response_pad_to": {url: MAX_PAD_TO}
+        }))
+        .is_ok()
+    );
+    assert_eq!(
+        suite(serde_json::json!({"crl_response_pad_to": {url: 10}})).unwrap_err(),
+        "crl_response_pad_to requires crl_responses: one"
+    );
+    let outside = format!(
+        "crl_response_pad_to maps a URL of crl_responses to a size from 1 to {MAX_PAD_TO}: one"
+    );
+    for pads in [
+        serde_json::json!({}),
+        serde_json::json!({"http://crl.invalid/b.crl": 10}),
+        serde_json::json!({url: 0}),
+        serde_json::json!({url: MAX_PAD_TO + 1}),
+    ] {
+        assert_eq!(
+            suite(
+                serde_json::json!({"crl_responses": {url: "a.crl"}, "crl_response_pad_to": pads})
+            )
+            .unwrap_err(),
+            outside,
+            "{pads}"
+        );
+    }
+    // Together with the pads of scripted answers the total is bounded.
+    let many: BTreeMap<String, usize> = (0..=MAX_PAD_TOTAL / MAX_PAD_TO)
+        .map(|i| (format!("http://crl.invalid/{i}.crl"), MAX_PAD_TO))
+        .collect();
+    let responses: BTreeMap<&String, &str> = many.keys().map(|url| (url, "a.crl")).collect();
+    assert_eq!(
+        suite(serde_json::json!({"crl_responses": responses, "crl_response_pad_to": many}))
+            .unwrap_err(),
+        format!("the pad_to values of a case add up to at most {MAX_PAD_TOTAL}: one")
+    );
+}
+
 /// The bodies of the one scripted answer case `id` holds.
 fn scripted_answer_bodies(suite: &Suite, id: &str) -> Vec<spec_suite::ScriptedCrl> {
     let case = suite.cases.iter().find(|c| c.id == id).unwrap();
@@ -2927,6 +3088,47 @@ fn specification_the_crl_062_entry_bound_cases_rest_on_the_engines_bound() {
         sizes.sort_unstable();
         assert!(sizes[0] <= MAX_RESPONSE_ENTRIES, "{}", case.id);
         assert_eq!(sizes[1], MAX_RESPONSE_ENTRIES + 1, "{}", case.id);
+    }
+}
+
+/// The same for a body fetched by URL (`crl_response_pad_to`): a size under the
+/// file's cuts it, one past the limit is not allocated, and either is named
+/// as a problem of the case, which then does not pass.
+#[test]
+fn specification_a_url_pad_to_never_shrinks_a_file() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let prefix = Path::new(&suite.fixtures);
+    let mut case = suite
+        .cases
+        .iter()
+        .find(|c| c.id == "crl-062-a-later-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown")
+        .unwrap()
+        .clone();
+    assert!(
+        execute(&case, &parent, &fixtures, prefix)
+            .failures
+            .is_empty()
+    );
+    let url = "http://crl.invalid/sec10-d.crl";
+    for (size, expected) in [
+        (
+            10,
+            "pad_to 10 for http://crl.invalid/sec10-d.crl is not from the size of",
+        ),
+        (usize::MAX, "is not from the size of"),
+    ] {
+        case.crl_response_pad_to
+            .as_mut()
+            .unwrap()
+            .insert(url.to_owned(), size);
+        let result = execute(&case, &parent, &fixtures, prefix);
+        assert!(
+            result.failures.iter().any(|f| f.contains(expected)),
+            "{:?}",
+            result.failures
+        );
     }
 }
 

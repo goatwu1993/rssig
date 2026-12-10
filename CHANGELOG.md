@@ -353,6 +353,17 @@ tracking"); a release renames that section to its version.
   the CRL-061 entry (CRL-T111) above: a file whose first accepted path main rejected as
   `ambiguous_issuer_keys` can verify by a second one; the owner approved this
   accept-more consequence for these bodies too (2026-12-10) (CRL-062, CRL-T112).
+- A custom `CrlSource` built on `fetch_each` that returns a second or later body
+  over 8 MiB (or past the request's allowance) in one response no longer leaves
+  it no evidence: `fetch_each` still reports it as a failure without its bytes,
+  but reads its CRL envelope as it passes, and one claiming the issuer of the
+  certificate asked about leaves that issuer's status unknown, as the first
+  such body does; before, another current CRL of the issuer that listed nothing
+  decided good, though the body was read. The engine charges the bytes read to
+  the work budget as for the first. A rejection, with the candidate-path
+  consequence of the entry above, which the owner approved for every marker,
+  whatever the kind of body (CRL-062, CRL-T116). `HttpCrlSource`, which never
+  returns such a body, is unchanged.
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as

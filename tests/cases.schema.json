@@ -150,6 +150,15 @@
             },
             "description": "Offline injected CRL source: map requested URL to a DER/PEM response file named directly in the fixtures directory. Unmapped requests fail; no live network is used."
           },
+          "crl_response_pad_to": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            },
+            "description": "Offline injected CRL source: map a URL of crl_responses to the size to zero-pad its body to, at least the file's own size, so that a source built on retrieval's `fetch_each` (which answers each listed point by its URL) returns a body over a size cap without a large fixture. The engine judges the size. Requires crl_responses; every key is one of its URLs. The runner, not the schema, fails a case whose pad_to is below the file's size or whose pad_to values, every one counted with those of scripted answers, add up to more than 67108864."
+          },
           "crl_errors": {
             "type": "object",
             "additionalProperties": {
@@ -197,6 +206,9 @@
         },
         "dependentRequired": {
           "crl_errors": [
+            "crl_responses"
+          ],
+          "crl_response_pad_to": [
             "crl_responses"
           ],
           "crl_certificate_responses": [

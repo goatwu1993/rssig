@@ -113,6 +113,11 @@ pub struct Case {
     pub id: String,
     pub input: Option<String>,
     pub crl_responses: Option<BTreeMap<String, String>>,
+    /// URLs of `crl_responses` whose body the injected source zero-pads to
+    /// this many bytes (at least the file's own size), to return a body over a
+    /// size cap by URL, as a source built on `fetch_each` does, without a large
+    /// fixture. Requires `crl_responses`.
+    pub crl_response_pad_to: Option<BTreeMap<String, usize>>,
     /// URLs the injected source answers with a fetch error of this kind
     /// instead of a response. Reads no file.
     pub crl_errors: Option<BTreeMap<String, rssig_engine::domain::CrlSourceErrorKind>>,
@@ -235,6 +240,7 @@ impl Case {
             id: _,
             input,
             crl_responses,
+            crl_response_pad_to: _,
             crl_errors: _,
             crl_certificate_responses,
             crl_public_http_only: _,

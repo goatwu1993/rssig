@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T118` | CRL-T117 feat: Add an option that refuses a CRL without nextUpdate |
+| `CRL` | `CRL-T121` | CRL-T120 feat: Let a source combine two `fetch_each` responses without losing what they read |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T052` | PATH-T051 fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -448,12 +448,27 @@ that.
   from it. OpenSSL's reader accepts such lengths (to be read at 3a3f1356 before deciding), so a verifier may read the CRL
   rssig refuses; a lenient length reader for this one purpose closes it. That rejects more. Found in the review of
   PR #244 (CRL-T111).
-- [ ] **CRL-T116** fix: Decide whether `fetch_each` leaves an issuer's status unknown for a later over-cap body it reports as a failure.
-  `fetch_each` passes on only the first over-cap body of a request and reports each later one as a `Failed` source error
-  without its bytes (CRL-046), so a custom source built on it that fetches a revoking CRL over the cap as its second
-  oversized body leaves it no evidence, though it read the body: another current CRL of the issuer decides good. Keeping
-  what the body claims (its issuer, thisUpdate) in the failure, or passing it on, rejects more. HttpCrlSource never
-  returns such a body. Found in the review of PR #248 (CRL-T112).
+- [ ] **CRL-T118** fix: Keep what a body claims when HttpCrlSource answers a replay of it with a failure.
+  `HttpCrlSource` keeps the bodies it fetched and answers a repeated URL from memory, but turns a kept body into a failure
+  with no bytes when it is over the new request's room (`crl_response_bytes`), past the replay allowance
+  (`crl_replay_bytes`) or past the 64-body response cap (`src/crl.rs`, `answer` and `fetch_keyed`). If the first request's
+  body (issuer X) failed to load and claimed issuer Y, X's request read it only for X's claims, so nothing was kept for
+  Y; the second request, for a certificate of Y that lists the same URL, never reads it, so another current CRL of Y
+  decides good: CRL-T116's gap, in the built-in
+  source, where it is a body the source did read. Fix without changing CRL-039's limits: pass such a body on to the engine
+  (it has the room to refuse and note it), or keep its claim by issuer. Found in the review of PR #254 (CRL-T116).
+- [ ] **CRL-T119** fix: Record the held failure of a response when the work budget ends the load of its bodies.
+  `Retrieval::request` holds a failure naming no URL (`whole_request`) and a refused body naming none (`loaded.refused`)
+  until the response is settled. When `load_all` ends the run on the work budget it records `loaded.refused` but drops
+  `whole_request`, where the new `settle_unread` error branch records both, so the report of a run the budget ends
+  differs by where it ended. Diagnostics only, no verdict. Found in the review of PR #254 (CRL-T116).
+- [ ] **CRL-T120** feat: Let a source combine two `fetch_each` responses without losing what they read.
+  `fetch_each` keeps what it read of the later over-cap bodies of a request in a `pub(crate)` field of the response it
+  returns (CRL-062), and `CrlResponse` has no public way to merge. A source that builds its response from the bodies and
+  failures of two (a primary and a fallback) leaves the claims behind, and a revoking CRL that was a later over-cap
+  body of either is no evidence again (CRL-T116's gap, for that source). A public merge, with a test that the claims
+  and the bytes read survive it, closes it; the `fetch_each` documentation says today to return or edit the response.
+  Found in the review of PR #254 (CRL-T116).
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
 - [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.

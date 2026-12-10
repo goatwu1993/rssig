@@ -2510,3 +2510,109 @@ fn crl_060_a_source_replaces_a_crl_that_repeats_an_extension_and_lists_the_signe
     assert_eq!(code, 0, "{report}");
     assert_eq!(source.1, ["http://crl.example.invalid/test.crl"]);
 }
+
+/// CRL-062: a source built on `fetch_each` fetches a CRL of the issuer as
+/// the second body over the cap (the fixture is the revoking CRL of another
+/// signer: what it lists does not matter, its envelope is what is read). `fetch_each` reports it as a failure without
+/// its bytes (CRL-046) and keeps what its envelope claims, so the issuer's good
+/// CRL, fetched for the third point, does not decide the status good. Both
+/// over-cap bodies are reported as before, each under its point, and neither is
+/// an artifact.
+#[test]
+fn crl_062_a_later_over_cap_body_of_a_fetch_each_source_leaves_the_status_unknown() {
+    struct Source(std::collections::BTreeMap<String, Vec<u8>>);
+    impl rssig_engine::retrieval::CrlSource for Source {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            Ok(rssig_engine::retrieval::fetch_each(request, |url, _| {
+                Ok(rssig_engine::retrieval::SourcedCrl::new(
+                    self.0[url].clone(),
+                ))
+            }))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let over = rssig_engine::retrieval::MAX_CRL_BYTES + 1;
+    let padded = |name: &str| {
+        let mut bytes = std::fs::read(base.join(name)).unwrap();
+        bytes.resize(over, 0);
+        bytes
+    };
+    let (c, d, e) = (
+        "http://crl.invalid/sec10-c.crl",
+        "http://crl.invalid/sec10-d.crl",
+        "http://crl.invalid/sec10-e.crl",
+    );
+    let args = [
+        "rssig".to_owned(),
+        "verify".to_owned(),
+        "--no-system-roots".to_owned(),
+        "--roots".to_owned(),
+        path("path-root.der"),
+        "--time".to_owned(),
+        "1800000000".to_owned(),
+        "--crl".to_owned(),
+        path("path-root.crl"),
+        "--fetch-crls".to_owned(),
+        path("crl-leaf-crl-dp-multi.exe"),
+    ];
+    let run = |revoking: &str| {
+        let mut source = Source(
+            [
+                (c, padded("root.der")),
+                (d, padded(revoking)),
+                (
+                    e,
+                    std::fs::read(base.join("crl-issuer-idp-second-point.crl")).unwrap(),
+                ),
+            ]
+            .into_iter()
+            .map(|(url, bytes)| (url.to_owned(), bytes))
+            .collect(),
+        );
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code =
+            rssig::cli::run_with_crl_source(args.clone(), &mut out, &mut err, &mut source).unwrap();
+        (
+            code,
+            serde_json::from_slice::<serde_json::Value>(&out).unwrap(),
+        )
+    };
+    let (code, report) = run("crl-issuer-extension-oid-padded-revoked.crl");
+    assert_eq!(code, 1, "{report}");
+    let error = &report["results"][0]["error"];
+    assert_eq!(error["code"], "revocation_unknown", "{error}");
+    let retrieval = &error["details"]["crl_retrieval"];
+    // The good CRL of the third point is the only artifact.
+    let artifacts = retrieval["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 1, "{retrieval}");
+    assert_eq!(artifacts[0]["url"], e);
+    // Each over-cap body is a failure under its point, as before: the second
+    // as `fetch_each` reports it, listed first as a source's failures are, and
+    // the first as the engine reports a body over the cap.
+    let failures: Vec<_> = retrieval["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["url"].as_str().unwrap(), f["code"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        failures,
+        [(d, "crl_fetch_failed"), (c, "resource_limit_exceeded")],
+        "{retrieval}"
+    );
+    // The same response with the later body older than the good CRL, or of
+    // another issuer, leaves the status good: it only holds against a CRL it
+    // could supersede.
+    for body in [
+        "crl-issuer-extension-oid-padded-older.crl",
+        "crl-issuer-extension-oid-padded-other-issuer.crl",
+    ] {
+        let (code, report) = run(body);
+        assert_eq!(code, 0, "{body}: {report}");
+    }
+}
