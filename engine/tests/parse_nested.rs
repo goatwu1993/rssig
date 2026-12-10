@@ -376,3 +376,143 @@ fn tst_info_policy_is_read_as_a_der_oid() {
         }
     }
 }
+
+/// CMS-016 (INSPECT-T004): an AlgorithmIdentifier's OID, a SignedData's
+/// contentType and an opaque certificate choice's OIDs are read as DER OIDs
+/// (`exact_oid`), as a TSTInfo policy is: valid ones const-oid refused are
+/// read, and a padded arc, an arc past 128 bits and an open arc are
+/// `MalformedCms`.
+#[test]
+fn envelope_oids_are_read_as_der_oids() {
+    use rssig_engine::parse::{AlgorithmIdentifier, SignedData};
+    let mut widest = vec![0x2a, 0x83];
+    widest.extend([0xff; 17]);
+    widest.push(0x7f);
+    let mut too_wide = vec![0x2a, 0x84];
+    too_wide.extend([0x80; 17]);
+    too_wide.push(0);
+    let mut huge = vec![42];
+    huge.extend([1; 4096]);
+    let huge_dotted = format!("1.2{}", ".1".repeat(4096));
+    let long: Vec<u8> = [&[42][..], &[1; 40]].concat();
+    let long_dotted = format!("1.2{}", ".1".repeat(40));
+    let table: [(&[u8], Option<&str>); 13] = [
+        (&[42, 3, 4], Some("1.2.3.4")),
+        // Valid DER OIDs const-oid refused.
+        (&[42, 3], Some("1.2.3")),
+        (&[42], Some("1.2")),
+        (&[0x88, 0x37, 1], Some("2.999.1")),
+        (
+            &[42, 0x90, 0x80, 0x80, 0x80, 0x10, 1],
+            Some("1.2.4294967312.1"),
+        ),
+        (&long, Some(&long_dotted)),
+        (&huge, Some(&huge_dotted)),
+        (&widest, Some("1.2.340282366920938463463374607431768211455")),
+        // Read as another OID by const-oid (a padded arc, an arc cut to 32 bits).
+        (&[42, 0x80, 1], None),
+        (
+            &[42, 0x90, 0x80, 0x80, 0x80, 0x0f, 1],
+            Some("1.2.4294967311.1"),
+        ),
+        // Open arc, no octets, past 128 bits.
+        (&[42, 0x81], None),
+        (&[], None),
+        (&too_wide, None),
+    ];
+    for (octets, dotted) in table {
+        let algorithm = der(0x30, &[der(6, octets), vec![5, 0]].concat());
+        let parsed = AlgorithmIdentifier::parse(&algorithm);
+        let bytes = {
+            let mut signed = vec![2, 1, 1];
+            signed.extend(der(0x31, &[]));
+            signed.extend(der(0x30, &der(6, octets)));
+            signed.extend(der(0x31, &[]));
+            let mut outer = vec![6, 9, 42, 134, 72, 134, 247, 13, 1, 7, 2];
+            outer.extend(der(0xa0, &der(0x30, &signed)));
+            der(0x30, &outer)
+        };
+        let envelope = SignedData::parse(&bytes);
+        match dotted {
+            Some(dotted) => {
+                assert_eq!(parsed.unwrap().oid(), dotted, "{octets:02x?}");
+                assert_eq!(envelope.unwrap().content_type(), dotted);
+            }
+            None => {
+                assert_eq!(
+                    parsed.unwrap_err().kind(),
+                    ErrorKind::MalformedCms,
+                    "{octets:02x?}"
+                );
+                assert_eq!(
+                    envelope.unwrap_err().kind(),
+                    ErrorKind::MalformedCms,
+                    "{octets:02x?}"
+                );
+            }
+        }
+    }
+}
+
+/// CMS-016 (INSPECT-T004): the OID inside an opaque CertificateChoice is read as
+/// a DER OID in each of the four choices (`[0]` to `[2]` carry a
+/// signatureAlgorithm, `[3]` an otherCertFormat): a valid one const-oid refused
+/// (two octets, 41 octets, an arc past `u32::MAX`, a first sub-identifier of
+/// two octets) parses, and a padded or open arc is `MalformedCms`.
+#[test]
+fn opaque_choice_oids_are_read_as_der_oids() {
+    use rssig_engine::parse::SignedData;
+    let long: Vec<u8> = [&[42][..], &[1; 40]].concat();
+    for (octets, valid) in [
+        (&[42, 3][..], true),
+        (&long[..], true),
+        (&[42, 0x90, 0x80, 0x80, 0x80, 0x10, 1][..], true),
+        (&[0x88, 0x37, 1][..], true),
+        (&[42, 0x80, 1][..], false),
+        (&[42, 0x81][..], false),
+    ] {
+        for tag in [0xa0, 0xa1, 0xa2, 0xa3] {
+            let choice = if tag == 0xa3 {
+                der(tag, &[der(6, octets), der(4, b"opaque")].concat())
+            } else {
+                der(
+                    tag,
+                    &[
+                        der(0x30, &[]),
+                        der(0x30, &[der(6, octets), vec![5, 0]].concat()),
+                        der(3, &[0]),
+                    ]
+                    .concat(),
+                )
+            };
+            let signed = [
+                vec![2, 1, 1],
+                der(0x31, &[]),
+                der(0x30, &der(6, &[43, 6, 1, 5, 5, 7, 99])),
+                der(0xa0, &choice),
+                der(0x31, &[]),
+            ]
+            .concat();
+            let outer = [
+                vec![6, 9, 42, 134, 72, 134, 247, 13, 1, 7, 2],
+                der(0xa0, &der(0x30, &signed)),
+            ]
+            .concat();
+            let bytes = der(0x30, &outer);
+            let parsed = SignedData::parse(&bytes);
+            if valid {
+                assert_eq!(
+                    parsed.unwrap().certificate_choices()[0].tag(),
+                    tag,
+                    "{tag:#x} {octets:02x?}"
+                );
+            } else {
+                assert_eq!(
+                    parsed.unwrap_err().kind(),
+                    ErrorKind::MalformedCms,
+                    "{tag:#x} {octets:02x?}"
+                );
+            }
+        }
+    }
+}

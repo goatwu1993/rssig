@@ -596,7 +596,10 @@
       "bytes": 2168,
       "description": "SignerInfo digestAlgorithm OID is the content octets 2a 80 01, an arc written with a leading 0x80 octet, so it does not re-encode to the same bytes; nothing else differs from the good file.",
       "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
-      "paired_good": "good-pe64.exe"
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "parse-cms-016-signer-digest-algorithm-oid-non-minimal"
+      ]
     },
     {
       "file": "bad-signer-digest-algorithm-oid-short.exe",
@@ -604,7 +607,10 @@
       "bytes": 2168,
       "description": "SignerInfo digestAlgorithm OID is the two content octets 2a 03 (1.2.3), valid but shorter than a fixed-size decoder takes; nothing else differs from the good file.",
       "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
-      "paired_good": "good-pe64.exe"
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "parse-cms-016-signer-digest-algorithm-oid-short"
+      ]
     },
     {
       "file": "bad-signer-digest-algorithm-oid-wide-arc.exe",
@@ -613,6 +619,107 @@
       "description": "SignerInfo digestAlgorithm OID is the content octets 2a ff ff ff ff 0f (1.2.34359738255), a valid arc past u32::MAX; nothing else differs from the good file.",
       "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
       "paired_good": "good-pe64.exe"
+    },
+    {
+      "file": "oid-content-type-non-minimal.exe",
+      "sha256": "56491900da84f5007c0eb0a678a18c9394d32240bd4b216375b934e5bc32fa4c",
+      "bytes": 2168,
+      "description": "INSPECT-T004: SignedData encapContentInfo contentType is the OID `2a 80 01`, an arc with a leading 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 1.2.1, while the signer's signed contentType and the content stay SpcIndirectDataContent; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-content-type-oid-non-minimal",
+        "parse-cms-016-content-type-oid-non-minimal"
+      ]
+    },
+    {
+      "file": "oid-content-type-short.exe",
+      "sha256": "e8c594b0817809ad1a6c5b58b5617e41c709794f0d9e67b47e7709e97defcb45",
+      "bytes": 2168,
+      "description": "INSPECT-T004: SignedData encapContentInfo contentType is the OID `2a 03`, the valid DER OID 1.2.3 that const-oid refuses for having fewer than three content octets, while the signer's signed contentType and the content stay SpcIndirectDataContent; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-content-type-oid-short",
+        "parse-cms-016-content-type-oid-short"
+      ]
+    },
+    {
+      "file": "oid-digest-set-non-minimal.exe",
+      "sha256": "c62e6c42a958cb9f0562934eaee251a5758ae5972b058c61873c764f1b5f1e77",
+      "bytes": 2184,
+      "description": "INSPECT-T004: SignedData digestAlgorithms holds one more AlgorithmIdentifier, first as DER sorts a SET OF, whose OID is `2a 80 01`, an arc with a leading 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 1.2.1, beside SHA-256; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-digest-set-oid-non-minimal",
+        "parse-cms-016-digest-set-oid-non-minimal"
+      ]
+    },
+    {
+      "file": "oid-digest-set-short.exe",
+      "sha256": "a2bf8ad7395ea404addd30684ec4c6b4ebf4ec1c93b4d80994c6d44cf7791b0b",
+      "bytes": 2184,
+      "description": "INSPECT-T004: SignedData digestAlgorithms holds one more AlgorithmIdentifier, first as DER sorts a SET OF, whose OID is `2a 03`, the valid DER OID 1.2.3 that const-oid refuses for having fewer than three content octets, beside SHA-256; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-digest-set-oid-short-is-unsupported",
+        "parse-cms-016-digest-set-oid-short"
+      ]
+    },
+    {
+      "file": "oid-digest-set-wide-arc.exe",
+      "sha256": "c00205a91d0d2db24a0224262df1f1f75cd82ca6b239afe51588221424210031",
+      "bytes": 2192,
+      "description": "INSPECT-T004: SignedData digestAlgorithms holds one more AlgorithmIdentifier, first as DER sorts a SET OF, whose OID is `2a ff ff ff ff 0f`, the valid arc 2^35 - 113 (1.2.34359738255), past `u32::MAX`, which const-oid reads as 1.2.4294967183, beside SHA-256; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-digest-set-oid-wide-arc-is-unsupported",
+        "parse-cms-016-digest-set-oid-wide-arc"
+      ]
+    },
+    {
+      "file": "oid-opaque-choice-non-minimal.exe",
+      "sha256": "7714c1f37acf2f695e0bbc9ff400e6d88040bfc695f3290122784b3c291f5599",
+      "bytes": 2192,
+      "description": "INSPECT-T004: A v2 attribute certificate CertificateChoice ([2], an opaque envelope) follows the certificates, its signatureAlgorithm the OID `2a 80 01`, an arc with a leading 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 1.2.1; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-opaque-choice-oid-non-minimal",
+        "parse-cms-016-opaque-choice-oid-non-minimal"
+      ]
+    },
+    {
+      "file": "oid-opaque-choice-short.exe",
+      "sha256": "7922eee6652d27a2a258b16c9c6a32c1948f1d0d677bddeae6860d7eda7bc0a7",
+      "bytes": 2192,
+      "description": "INSPECT-T004: A v2 attribute certificate CertificateChoice ([2], an opaque envelope) follows the certificates, its signatureAlgorithm the OID `2a 03`, the valid DER OID 1.2.3 that const-oid refuses for having fewer than three content octets; nothing else differs from good-pe64.exe.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-016-opaque-choice-oid-short-verifies",
+        "parse-cms-016-opaque-choice-oid-short"
+      ]
+    },
+    {
+      "file": "oid-other-choice-non-minimal.exe",
+      "sha256": "295d8f2f3efecb27edfb9c281a28ae1a1b87331d35a945af3ac7ea0009b95378",
+      "bytes": 2192,
+      "description": "INSPECT-T004: An OtherCertificateFormat CertificateChoice ([3]) follows the certificates, its otherCertFormat the OID `2a 80 01`, an arc with a leading 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 1.2.1 and its value opaque; nothing else differs from good-pe64.exe. It names no paired good artifact because the engine's CMS reader refuses its envelope or finds no image digest in it, which the paired-fixture image-hash test needs.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "cases": [
+        "cms-016-other-choice-oid-non-minimal",
+        "parse-cms-016-other-choice-oid-non-minimal"
+      ]
+    },
+    {
+      "file": "oid-other-choice-short.exe",
+      "sha256": "08c745747ee16583921b4dd09f5ba2956f42ad71d847e3e7aec86676aaae5556",
+      "bytes": 2192,
+      "description": "INSPECT-T004: An OtherCertificateFormat CertificateChoice ([3]) follows the certificates, its otherCertFormat the OID `2a 03`, the valid DER OID 1.2.3 that const-oid refuses for having fewer than three content octets and its value opaque; nothing else differs from good-pe64.exe.",
+      "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-016-other-choice-oid-short-verifies",
+        "parse-cms-016-other-choice-oid-short"
+      ]
     },
     {
       "file": "bad-signer-public-key.exe",
@@ -11008,6 +11115,32 @@
         "tsa-005-policy-arc-past-128-bits"
       ],
       "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-imprint-oid-non-minimal.exe",
+      "sha256": "0cc415f20f769acba0175cb48fa33bc9ac82a15c2a7cdc912b9ecac96e03880a",
+      "bytes": 3752,
+      "description": "INSPECT-T004: imprint-oid-non-minimal. The TSTInfo messageImprint hashAlgorithm OID is `2a 80 01`, an arc with a leading 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 1.2.1. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "paired_good": "tsa-good.exe",
+      "cases": [
+        "cms-016-imprint-oid-non-minimal",
+        "parse-cms-016-imprint-oid-non-minimal"
+      ]
+    },
+    {
+      "file": "tsa-imprint-oid-short.exe",
+      "sha256": "ffe1d34c733b76a5401032bf17eb0debffd8fbfb8cab11effec9765543b29570",
+      "bytes": 3752,
+      "description": "INSPECT-T004: imprint-oid-short. The TSTInfo messageImprint hashAlgorithm OID is `2a 03`, the valid DER OID 1.2.3 that const-oid refuses for having fewer than three content octets. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "paired_good": "tsa-good.exe",
+      "cases": [
+        "cms-016-imprint-oid-short-is-unsupported",
+        "parse-cms-016-imprint-oid-short"
+      ]
     },
     {
       "file": "tsa-good-policy-long.exe",

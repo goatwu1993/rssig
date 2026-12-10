@@ -6,6 +6,8 @@ use x509_cert::ext::pkix::{KeyUsage, KeyUsages};
 
 #[derive(Clone, Copy)]
 enum CmsFault {
+    /// No fault: the good CMS, for an edit of the envelope.
+    Good,
     ContentDigest,
     ContentType,
     SignerIssuer,
@@ -220,7 +222,73 @@ fn bad_nested_signature() -> Vec<u8> {
     attach(base, &signed_data(id, content, cms::INDIRECT, si), true)
 }
 
+/// The good CMS of `faulty_cms` with one OID of the envelope rewritten: the
+/// content octets of the OID are `oid_octets` (INSPECT-T004).
+fn oid_in_envelope(place: &str, oid_octets: &[u8]) -> Vec<u8> {
+    let cms = faulty_cms(CmsFault::Good);
+    let odd = oid(oid_octets);
+    let cms = edit_cms(&cms, |sd| match place {
+        // One more digestAlgorithms entry beside SHA-256, first as DER sorts
+        // a SET OF by encoding.
+        "digest-set" => {
+            sd[1] = tlv(0x31, &[seq(&[odd, vec![5, 0]]), sha256_alg()].concat());
+        }
+        // The encapsulated content type; the signer's signed contentType
+        // stays SpcIndirectDataContent.
+        "content-type" => {
+            let mut info = parts(&sd[2]);
+            info[0] = odd;
+            sd[2] = seq(&info);
+        }
+        // An OtherCertificateFormat choice after the certificates, its
+        // otherCertFormat the odd OID.
+        "other-choice" => {
+            let choice = tlv(0xa3, &[odd, tlv(4, b"opaque")].concat());
+            let certificates = der::one(&sd[3], 0xa0).unwrap().body;
+            sd[3] = tlv(0xa0, &[certificates, &choice].concat());
+        }
+        // A v2 attribute certificate choice (an opaque envelope of three
+        // fields), its signatureAlgorithm the odd OID.
+        "opaque-choice" => {
+            let choice = tlv(
+                0xa2,
+                &[seq(&[]), seq(&[odd, vec![5, 0]]), tlv(3, &[0])].concat(),
+            );
+            let certificates = der::one(&sd[3], 0xa0).unwrap().body;
+            sd[3] = tlv(0xa0, &[certificates, &choice].concat());
+        }
+        other => panic!("no place {other}"),
+    });
+    attach(base_pe(true), &cms, true)
+}
+
+/// INSPECT-T004: an OID of the envelope that is a valid DER OID const-oid
+/// refuses (`short`, `2a 03`; `wide-arc`, an arc past `u32::MAX`) or one that
+/// is not DER (`non-minimal`, `2a 80 01`, which const-oid read as 1.2.1).
+const ENVELOPE_OIDS: &[(&str, &[u8])] = &[
+    ("short", &[42, 3]),
+    ("non-minimal", &[42, 0x80, 1]),
+    ("wide-arc", &[42, 0xff, 0xff, 0xff, 0xff, 0x0f]),
+];
+
+/// The places of `oid_in_envelope` and the kinds of OID each has a fixture for.
+const ENVELOPE_PLACES: &[(&str, &[&str])] = &[
+    ("digest-set", &["short", "non-minimal", "wide-arc"]),
+    ("content-type", &["short", "non-minimal"]),
+    ("other-choice", &["short", "non-minimal"]),
+    ("opaque-choice", &["short", "non-minimal"]),
+];
+
 pub(super) fn write(out: &mut Generated) {
+    for (place, kinds) in ENVELOPE_PLACES {
+        for kind in *kinds {
+            let octets = ENVELOPE_OIDS.iter().find(|(k, _)| k == kind).unwrap().1;
+            out.put(
+                format!("oid-{place}-{kind}.exe"),
+                oid_in_envelope(place, octets),
+            );
+        }
+    }
     for (name, fault) in [
         ("bad-cms-content-digest.exe", CmsFault::ContentDigest),
         ("bad-cms-content-type.exe", CmsFault::ContentType),

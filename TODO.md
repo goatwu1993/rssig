@@ -1019,19 +1019,6 @@ that.
   inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md
   "Pre-1.0 flow" item 1). From CAT-T002.
 
-- [ ] **INSPECT-T004** fix: Read the OIDs of a `parse` report as they were written.
-  `engine/src/parse/cms.rs:36` reads an AlgorithmIdentifier's OID with
-  const-oid's `ObjectIdentifier::from_der`, and `engine/src/inspect.rs` prints
-  the `content_type`, `digest_algorithms[].oid` and
-  `imprint_algorithm.oid` from it (`tst_info.policy` is read with `exact_oid`
-  since TSA-T011). The same reader takes SignedData's
-  `digestAlgorithms` on the verify path. A valid OID const-oid refuses (`2a 03`,
-  as in `bad-signer-digest-algorithm-oid-short.exe`) fails with `malformed_cms`
-  "malformed OID" where a SignerInfo's is reported as `1.2.3`; a non-minimal arc
-  (`2a 80 01`) in a `digest_algorithms` entry may print as `1.2.1`. Read them
-  with `exact_oid`, with a fixture and case; `cms.rs:228` and `:237` check a
-  certificate choice's OID the same way. Found in the review of ALG-T007.
-
 ### ALG
 
 - [ ] **ALG-T008** fix: Report a certificate's or CRL's OIDs only as they were written.

@@ -56,6 +56,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-013](#cms-013-a-nested-signature-is-verified-like-the-primary-one) | A nested signature is verified like the primary one | Decided | acceptance |
 | [CMS-014](#cms-014-an-ambiguous-signer-reports-the-number-of-matching-certificates) | An ambiguous signer reports the number of matching certificates | Decided | diagnostics |
 | [CMS-015](#cms-015-envelope-defects-are-malformed_cms-signerinfo-defects-invalid_signature) | Envelope defects are malformed_cms, SignerInfo defects invalid_signature | Observed | diagnostics |
+| [CMS-016](#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written) | Every OID of the envelope is a DER OID, read as it was written | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -425,7 +426,8 @@ TSA-002.
 - **Decided by:** written choice, PR #37 (CMS-T001)
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5652 section 10.2.2 (CertificateChoices).
+  - RFC 5652 section 10.2.2 (CertificateChoices). The OIDs inside an opaque
+    choice are read as DER OIDs by CMS-016.
   - OpenSSL followed: `crypto/cms/cms_sd.c:923-927`
     (`CMS_set1_signers_certs`) skips every choice that is not an X.509
     certificate when it looks for the signer.
@@ -459,6 +461,97 @@ default `all` it does, even when the primary one verifies
   signature must verify has no RFC, OpenSSL or Bouncy Castle answer; it is the
   policy POLICY-001 ([POLICY-T001](tasks/policy-t001.md)), default `all`,
   opt-in `any`.
+
+### CMS-016: Every OID of the envelope is a DER OID, read as it was written
+
+The OIDs of the SignedData envelope that the parser reads (an
+AlgorithmIdentifier's, the encapsulated content type and those inside an opaque
+CertificateChoice) must be DER OIDs (X.690 8.19) and are read as written,
+whatever their length and however large their arcs, up to 128 bits
+(`exact_oid`, `engine/src/oid.rs`: PATH-T044, ALG-T007, TSA-005): the content
+octets are not empty, the last ends an arc and no arc starts with a padding
+0x80 octet. They are the `digestAlgorithms` entries, a TSTInfo's messageImprint
+hashAlgorithm (this entry's rule; TSA-005 points here), a SignerInfo's digest
+and signature algorithms (as `SignerInfo::parse` reads them, so as `parse`
+does, not verification, below), the encapsulated content type and the OIDs
+inside an opaque CertificateChoice (`otherCertFormat` of `[3]`, and the
+`signatureAlgorithm` of `[0]` to `[2]`). An attribute's OID is CMS-011's.
+
+One that is not a DER OID, a padded arc such as `2a 80 01` (or an arc past 128
+bits, which is a valid OID that no report could write exactly), is
+`malformed_cms` at `cms` (`invalid_timestamp` at `timestamp` in a token), and
+the file is not read further. A valid OID is judged on what it names: a
+digestAlgorithms entry no digest names (`2a 03`, 1.2.3) is
+`unsupported_algorithm` as ALG-T007 reports a SignerInfo's, and a content type
+that is not SpcIndirectDataContent is `malformed_cms` ("not an Authenticode
+signature", CMS-006), as before. The OID inside an opaque choice names nothing
+rssig uses, so a valid one does not fail the file (CMS-012).
+
+Verification reads a SignerInfo's digest and signature algorithm by their
+octets, not through `SignerInfo::parse` (ALG-T007): `2a 80 01` there is
+`unsupported_algorithm` with `details.oid_value_hex` and no `oid`, where `parse`
+fails the file as `malformed_cms`. Both reject; `parse` is the stricter reader
+(`cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc` pins the
+first, `parse-cms-016-signer-digest-algorithm-oid-non-minimal` the second).
+
+Inspection reads the rest the same way as verification, as `parse` and
+verification share the parser: `content_type`, `digest_algorithms[].oid` and
+`tst_info.imprint_algorithm.oid` are the dotted arcs as written, and a file
+with an OID that is not DER fails as `malformed_cms`. Before this entry the
+parser read them with const-oid's `ObjectIdentifier::from_der`, which refused a
+valid OID of fewer than three content octets (`2a 03`), of more than 39 or
+with a first sub-identifier of 120 or more (`88 37 01`, 2.999.1), cut
+an arc past `u32::MAX` to 32 bits or refused it (`2a ff ff ff ff 0f` was
+1.2.4294967183, `2a 90 80 80 80 0f 01` 1.2.15.1), and misread a padded arc as
+another OID (`2a 80 01` as 1.2.1). So a file with a valid OID of the refused
+classes failed `malformed_cms` (`invalid_timestamp` in a token) before anything
+judged what the OID names, and a padded one passed the parser: an opaque choice
+with one verified, and a digestAlgorithms entry or an imprint algorithm with
+one was an unsupported algorithm.
+
+- **Status:** Decided
+- **Decided by:** references agree on the encoding (OpenSSL and Bouncy Castle
+  below); the reading follows the owner's answer for a TSTInfo policy, owner,
+  PR #229 (TSA-T011, 2026-12-09, Claude conversation): read any valid DER OID,
+  reject a non-minimal one, no length limit. The OIDs inside an opaque
+  CertificateChoice: owner, 2026-12-10 (Claude conversation, INSPECT-T004,
+  relayed by the parent session): accept both, a valid DER OID const-oid
+  refuses in an opaque CertificateChoice (`[3]` otherCertFormat, `[2]`
+  attribute-certificate signatureAlgorithm) is read, so
+  `oid-other-choice-short.exe` and `oid-opaque-choice-short.exe` verify (they
+  failed `malformed_cms`), and a non-minimal one is `malformed_cms`. The code
+  is one branch for `[0]`, `[1]` and `[2]` (opaque envelopes with a
+  signatureAlgorithm) and one for `[3]`, and the answer is read as covering
+  the class: a valid OID of any length or arc size in any of the four (an
+  agent's reading, reported to the owner in the PR and pinned by
+  `opaque_choice_oids_are_read_as_der_oids`). The two committed `verify` cases are the verdicts this entry moves from
+  reject to accept; `parse` moves too (`parse-cms-016-*-short`).
+- **Pins:** acceptance
+- **Sources:**
+  - X.690 8.19.2 (the subidentifier encoding) and RFC 5652 sections 5.1 and
+    10.2.2 (where these OIDs sit).
+  - OpenSSL decodes an OBJECT IDENTIFIER with `ossl_c2i_ASN1_OBJECT`
+    (`crypto/asn1/a_object.c:246`), whether it is an `X509_ALGOR`'s, a
+    `ContentInfo`'s content type or an `OtherCertificateFormat`'s (`[3]`,
+    `crypto/cms/cms_asn1.c:23-26`); it keeps `[0]` to `[2]` opaque
+    (`cms_asn1.c:28-29`) and never reads the OID inside them, so rejecting a
+    padded one there is rssig rejecting more than OpenSSL, on the owner's
+    answer and CMS-012's structure check (it rejects an
+    OID with no content octets, a last octet with its continuation bit set
+    (`:259`) or a subidentifier starting with 0x80 (`:289`) and sets no limit
+    on length or arcs). Bouncy Castle reads each with
+    `ASN1ObjectIdentifier.getInstance` (`ASN1RelativeOID.isValidContents`,
+    `ASN1RelativeOID.java:364-383`: non-empty, no subidentifier starting with
+    0x80, the last octet ends an arc), with the 4096-octet limit rssig does not
+    take (TSA-005, which records both references and the arc past 128 bits
+    they accept and rssig rejects). They agree on what a DER OID is where they
+    read one, and one reader serves every site.
+  - CMS-011 asks the same of an attribute's OID; CMS-012 keeps the choices
+    opaque.
+- **Unit tests:** `envelope_oids_are_read_as_der_oids` and
+  `opaque_choice_oids_are_read_as_der_oids` in `engine/tests/parse_nested.rs`
+  (the table of OID octets for an AlgorithmIdentifier and a content type, and
+  for each opaque choice tag) and `exact_oid`'s in `engine/src/oid.rs`.
 
 ## Tier 3: result diagnostics
 

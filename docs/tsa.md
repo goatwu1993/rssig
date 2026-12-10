@@ -179,6 +179,12 @@ Inspection reads the policy the same way, as `parse` and
 the dotted form, and a policy that is not such an OID fails the file as
 `malformed_cms` at `cms`.
 
+The messageImprint's hashAlgorithm OID is read by
+[CMS-016](cms.md#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written),
+which owns the rule: a padded one (`06 03 2a 80 01`) is `invalid_timestamp` at
+`timestamp`, and a valid one that names no digest (`2a 03`) is
+`unsupported_algorithm` at `cms` with `details.oid` `1.2.3`.
+
 - **Status:** Decided
 - **Decided by:** written argument, PR #42 (TSA-T001); before it, such tokens
   were accepted. The policy rule: owner, PR #229 (TSA-T011), in the Claude

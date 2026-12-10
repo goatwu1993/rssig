@@ -2,11 +2,7 @@
 use super::{AlgorithmIdentifier, Error, ErrorKind, SignedData, SignerInfo, error::DecodeError};
 use crate::der::{self, Node};
 use ::der::{Decode, asn1::UintRef};
-use alloc::{
-    string::{String, ToString},
-    vec,
-    vec::Vec,
-};
+use alloc::{string::String, vec, vec::Vec};
 use anyhow::{Result, ensure};
 
 const NESTED: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 4, 1];
@@ -303,7 +299,7 @@ fn inspect_cms<'a>(
 ) -> Result<InspectedCms<'a>> {
     budget.charge(bytes, depth)?;
     let signed_data = SignedData::parse(bytes)?;
-    let tst_info = if signed_data.content_type().to_string() == TST_INFO {
+    let tst_info = if signed_data.content_type() == TST_INFO {
         let content = signed_data
             .content()
             .ok_or_else(|| anyhow::anyhow!("detached TSTInfo"))?;
