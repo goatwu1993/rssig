@@ -1,5 +1,12 @@
 CARGO ?= cargo
 
+# Bare `make` runs the tests, as it did before `help` became the first rule
+# (tests/repository/cycle.rs, `bare_make_runs_the_tests`).
+.DEFAULT_GOAL := test
+
+# This file, for `make help`: MAKEFILES, when set, comes first in MAKEFILE_LIST.
+HELP_FILE := $(lastword $(MAKEFILE_LIST))
+
 # Homebrew Rust needs Homebrew LLVM tools; rustup toolchains use their own.
 # Explicit environment/command-line overrides take precedence.
 ifneq (,$(findstring Homebrew,$(shell rustc --version 2>/dev/null)))
@@ -10,16 +17,39 @@ export LLVM_PROFDATA ?= $(RSSIG_LLVM_PREFIX)/bin/llvm-profdata
 endif
 endif
 
+# BUILD-T022: the commands a session types. Every target with a `##` text on
+# its rule line is listed by `make help`, `help` and `quick` first
+# (tests/repository/cycle.rs, `every_listed_target_has_a_help_line`).
+.PHONY: help
+help: ## List the targets, with what each does
+	@awk -F ':.*## ' '/^[a-z][a-z-]*:.*## / { printf "  %-16s %s\n", $$1, $$2 }' $(HELP_FILE)
+
+# The checks to run after each edit, cheapest first: formatting of all four
+# crates, lockfile drift, the repository tests and Clippy. `make lint` does
+# everything here but the repository tests, which `cargo test --locked` runs
+# (tests/repository/cycle.rs, `quick_runs_only_what_lint_runs_besides_the_repository_tests`).
+.PHONY: quick
+quick: ## Formatting, lockfile drift, repository tests and Clippy: after each edit
+	$(CARGO) fmt --check
+	$(CARGO) fmt --check --manifest-path fuzz/Cargo.toml
+	$(CARGO) fmt --check --manifest-path limbo/Cargo.toml
+	$(CARGO) fmt --check --manifest-path pkits/Cargo.toml
+	./fuzz/check.sh
+	scripts/lockfile-drift.sh limbo
+	scripts/lockfile-drift.sh pkits
+	$(CARGO) test --locked --test repository
+	$(CARGO) clippy --all-targets --locked -- -D warnings
+
 .PHONY: test
-test:
+test: ## Every test of both packages (`cargo test --locked`)
 	$(CARGO) test --locked
 
 .PHONY: format
-format:
+format: ## Format the root package (`cargo fmt`)
 	$(CARGO) fmt
 
 .PHONY: lint
-lint: fuzz-lint limbo-lint pkits-lint
+lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, feature sets), lockfile drift, unit tests of the detached crates (most of CI's lint job)
 	$(CARGO) fmt --check
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 	# The engine as the application's tests build it: its test-only features
@@ -51,7 +81,7 @@ LINT_HOST_SETS := $(shell sed -n 's/^host[[:space:]][[:space:]]*\([^[:space:]]*\
 LINT_ENGINE_SETS = $(LINT_HOST_SETS) verify
 LINT_APP_SETS = crl-fetch system-roots cli
 .PHONY: lint-features
-lint-features:
+lint-features: ## Clippy on each package under each reduced feature set (part of lint)
 	@if [ -z "$(LINT_HOST_SETS)" ]; then \
 		echo "lint-features: no host set read from $(LINT_SET_FILE)" >&2; exit 1; \
 	fi
@@ -98,7 +128,7 @@ LINT_RELEASE_SETS = \
 	retrieval,fuzzing,chain-harness,path-differential,crl-differential \
 	revocation-crosscheck,path-differential,crl-differential,chain-harness
 .PHONY: lint-release
-lint-release:
+lint-release: ## Clippy in the release profile, without debug assertions (part of lint)
 	@set -e; for set in $(LINT_RELEASE_SETS); do \
 		echo "lint-release: rssig-engine --release --features $$set"; \
 		$(CARGO) clippy --release $(LINT_RELEASE_CONFIG) -p rssig-engine --lib --locked --features $$set -- -D warnings; \
@@ -108,7 +138,7 @@ lint-release:
 
 # Both native tests and the JSON specification invoke the CLI library.
 .PHONY: coverage
-coverage: check-coverage-tools
+coverage: check-coverage-tools ## Coverage reports under target/coverage (CI)
 	$(CARGO) llvm-cov clean --workspace
 	RSSIG_SPEC_REPORT="$(CURDIR)/target/coverage/conformance.json" $(CARGO) llvm-cov --locked --workspace --all-targets --no-report
 	$(CARGO) llvm-cov report --ignore-filename-regex '(^|/)tests(/|\.rs$$)' --html --output-dir target/coverage
@@ -137,13 +167,13 @@ check-coverage-tools:
 # PACKAGE_FLAGS takes e.g. --allow-dirty for an uncommitted tree.
 PACKAGE_FLAGS ?=
 .PHONY: package-check
-package-check:
+package-check: ## Build each package from its packaged copy
 	CARGO="$(CARGO)" scripts/package-check.sh $(PACKAGE_FLAGS)
 
 # TEST-T031: every case whose verdict this tree moves against VERDICT_BASE.
 VERDICT_BASE ?= origin/main
 .PHONY: verdict-report
-verdict-report:
+verdict-report: ## Every case whose verdict this branch moves against origin/main (VERDICT_BASE)
 	scripts/verdict-report.sh $(VERDICT_BASE)
 
 # TEST-T028: the x509-limbo harness, here and in the x509-limbo CI workflow,
@@ -153,7 +183,7 @@ verdict-report:
 # (limbo/run.sh). The report goes to target/limbo. See docs/testing.md.
 LIMBO_CORPUS ?=
 .PHONY: limbo
-limbo:
+limbo: ## The x509-limbo harness (downloads its corpus)
 	$(CARGO) test --locked --manifest-path limbo/Cargo.toml
 	CARGO="$(CARGO)" limbo/run.sh $(if $(LIMBO_CORPUS),"$(LIMBO_CORPUS)")
 
@@ -161,7 +191,7 @@ limbo:
 # which compile it against the engine's test-only `chain-harness` API, and its
 # unit tests, which need no corpus.
 .PHONY: limbo-lint
-limbo-lint:
+limbo-lint: ## Lockfile drift, rustfmt, Clippy and unit tests of limbo/ (part of lint)
 	scripts/lockfile-drift.sh limbo
 	$(CARGO) fmt --check --manifest-path limbo/Cargo.toml
 	$(CARGO) clippy --manifest-path limbo/Cargo.toml --all-targets --locked -- -D warnings
@@ -176,7 +206,7 @@ limbo-lint:
 # goes to target/pkits. See docs/testing.md.
 PKITS_CORPUS ?=
 .PHONY: pkits
-pkits:
+pkits: ## The NIST PKITS harness (downloads its corpus)
 	$(CARGO) test --locked --manifest-path pkits/Cargo.toml
 	CARGO="$(CARGO)" pkits/run.sh $(if $(PKITS_CORPUS),"$(PKITS_CORPUS)")
 
@@ -184,14 +214,14 @@ pkits:
 # which compile it against the engine's test-only `chain-harness` API, and its
 # unit tests, which need no corpus and no network.
 .PHONY: pkits-lint
-pkits-lint:
+pkits-lint: ## Lockfile drift, rustfmt, Clippy and unit tests of pkits/ (part of lint)
 	scripts/lockfile-drift.sh pkits
 	$(CARGO) fmt --check --manifest-path pkits/Cargo.toml
 	$(CARGO) clippy --manifest-path pkits/Cargo.toml --all-targets --locked -- -D warnings
 	$(CARGO) test --locked --manifest-path pkits/Cargo.toml
 
 .PHONY: build
-build:
+build: ## Build the binary
 	@$(CARGO) build --locked
 
 # Fuzzing is optional and separate from `make test`: it needs rustup, a nightly
@@ -211,7 +241,7 @@ fuzz-check:
 	./fuzz/check.sh
 
 .PHONY: fuzz-lint
-fuzz-lint: fuzz-check
+fuzz-lint: fuzz-check ## Target list, lockfile drift, rustfmt and Clippy of fuzz/ (part of lint)
 	$(CARGO) fmt --check --manifest-path fuzz/Cargo.toml
 	$(CARGO) clippy --manifest-path fuzz/Cargo.toml --locked -- -D warnings
 
@@ -221,7 +251,7 @@ fuzz-seed:
 
 # Run every target even after a failure, then report all that failed.
 .PHONY: fuzz
-fuzz: check-fuzz-tools fuzz-seed
+fuzz: check-fuzz-tools fuzz-seed ## Fuzz every target for FUZZ_SECONDS (needs nightly; CI)
 	@failed=; for target in $(FUZZ_TARGETS); do \
 		echo "== $$target ($(FUZZ_SECONDS)s)"; \
 		$(FUZZ_CARGO) fuzz run --target $(FUZZ_HOST) $$target -- \
@@ -231,7 +261,7 @@ fuzz: check-fuzz-tools fuzz-seed
 
 # Shrink each local corpus to the inputs that still add coverage.
 .PHONY: fuzz-cmin
-fuzz-cmin: check-fuzz-tools
+fuzz-cmin: check-fuzz-tools ## Shrink each local fuzz corpus to the inputs that still add coverage
 	@set -e; for target in $(FUZZ_TARGETS); do \
 		$(FUZZ_CARGO) fuzz cmin --target $(FUZZ_HOST) $$target -- $(FUZZ_FLAGS); \
 	done

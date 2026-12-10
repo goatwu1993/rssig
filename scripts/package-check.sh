@@ -24,6 +24,17 @@
 # `build.rustc` in a Cargo config is not read. tests/repository/release.rs
 # runs this script with stand-ins for Cargo and rustc
 # (`the_package_check_script_builds_each_set_with_cargos_toolchain`).
+#
+# BUILD-T020: Cargo runs with a private CARGO_HOME, <target dir>/package-check-home
+# (CARGO_TARGET_DIR, else target/), so a package an earlier run extracted into
+# a registry (an old `rssig-engine-0.2.0` under `registry/src`, which `cargo
+# package` then built against instead of the one just packaged) cannot be
+# read: the extractions of rssig's own packages in that home are removed
+# before every run. It stays between runs, so the dependencies extracted into
+# it keep their source paths and are not rebuilt each time. It holds links to
+# the caller's registry index and downloaded crates, so a run needs no more
+# network than before, and to the caller's Cargo configuration; the caller's
+# own CARGO_HOME (default ~/.cargo) is never written through its `src`.
 set -eu
 # No pathname expansion: CARGO's words and the set names split, never glob.
 set -f
@@ -63,6 +74,23 @@ if [ -n "${CARGO_BUILD_RUSTC:-}" ]; then
     CARGO_BUILD_RUSTC=$(absolute "$CARGO_BUILD_RUSTC")
     export CARGO_BUILD_RUSTC
 fi
+# The caller's CARGO_HOME, and the private one's directory (CARGO_TARGET_DIR,
+# else the root's target/), made absolute before the move to the root.
+caller_home=${CARGO_HOME:-${HOME:-/nonexistent}/.cargo}
+case $caller_home in
+    /*) ;;
+    *) caller_home=$PWD/$caller_home ;;
+esac
+target_dir=${CARGO_TARGET_DIR:-$root/target}
+case $target_dir in
+    /*) ;;
+    *) target_dir=$PWD/$target_dir ;;
+esac
+# Cargo runs from the root: a relative CARGO_TARGET_DIR must name the same
+# directory to it as to the private home.
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+    CARGO_TARGET_DIR=$target_dir
+fi
 cd "$root"
 
 # One Cargo command, logged as run.
@@ -92,6 +120,40 @@ build() {
     fi
 }
 
+# The probe's error file lives in a temporary directory, removed however the
+# script ends.
+work=$(mktemp -d)
+probe_error=$work/probe-error
+trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work"; exit 129' HUP
+trap 'rm -rf "$work"; exit 130' INT
+trap 'rm -rf "$work"; exit 143' TERM
+CARGO_HOME=$target_dir/package-check-home
+mkdir -p "$CARGO_HOME/registry"
+# What an earlier run extracted of rssig's own packages is stale; every other
+# extraction is a published crate, which never changes.
+if [ -d "$CARGO_HOME/registry/src" ]; then
+    find "$CARGO_HOME/registry/src" -mindepth 2 -maxdepth 2 -name 'rssig-*' -exec rm -rf {} +
+fi
+# The links follow the caller's home as it is now. A real directory there is
+# what Cargo downloaded when the caller had no registry; it stays unless the
+# caller has one now. When the caller's CARGO_HOME is the private home itself
+# (exported to inspect a run by hand), there is nothing to link, and linking
+# would delete what it holds and link it to itself.
+caller_real=$(CDPATH='' cd -- "$caller_home" 2>/dev/null && pwd -P) || caller_real=
+if [ "$caller_real" != "$(CDPATH='' cd -- "$CARGO_HOME" && pwd -P)" ]; then
+    for entry in registry/index registry/cache config.toml config credentials.toml credentials; do
+        if [ -L "$CARGO_HOME/$entry" ]; then
+            rm -f "${CARGO_HOME:?}/$entry"
+        fi
+        if [ -e "$caller_home/$entry" ]; then
+            rm -rf "${CARGO_HOME:?}/$entry"
+            ln -s "$caller_home/$entry" "$CARGO_HOME/$entry"
+        fi
+    done
+fi
+export CARGO_HOME
+
 run package --workspace --locked "$@"
 run package -p rssig-engine --locked --all-features "$@"
 for set in $(sets_of host); do
@@ -115,11 +177,6 @@ else
         *) rustc=rustc ;;
     esac
 fi
-probe_error=$(mktemp)
-trap 'rm -f "$probe_error"' EXIT
-trap 'rm -f "$probe_error"; exit 129' HUP
-trap 'rm -f "$probe_error"; exit 130' INT
-trap 'rm -f "$probe_error"; exit 143' TERM
 if [ -n "$toolchain" ]; then
     probe() { RUSTUP_TOOLCHAIN=$toolchain "$rustc" --print target-libdir --target "$no_std_target"; }
 else

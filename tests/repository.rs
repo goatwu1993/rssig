@@ -2,7 +2,8 @@
 //! that a malformed one fails `cargo test --locked` instead of passing
 //! unnoticed, source conventions the compiler cannot check (`typed_text`,
 //! `compatibility`), the release claims Cargo can check (`release`: the
-//! MSRV and the packaged files), and the task-tracking files (`tasks`). See `docs/testing.md`, "Repository checks".
+//! MSRV and the packaged files), the task-tracking files (`tasks`) and the
+//! development commands (`cycle`: `make help`, `make quick`, bare `make`). See `docs/testing.md`, "Repository checks".
 //!
 //! YAML is parsed with `yaml-rust2`, a real YAML 1.2 parser, never matched
 //! with a pattern: a file that a pattern accepts can still be invalid YAML.
@@ -13,6 +14,8 @@ mod by_product;
 mod compatibility;
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "repository/cycle.rs"]
+mod cycle;
 #[path = "repository/release.rs"]
 mod release;
 #[path = "repository/tasks.rs"]

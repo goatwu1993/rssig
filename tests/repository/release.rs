@@ -5,7 +5,11 @@
 //! Both run Cargo itself (the `CARGO` that runs the tests), never the `rssig`
 //! binary: what Cargo resolves and packages is the claim being checked.
 
-use std::{collections::BTreeSet, path::Path, process::Command};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 /// The packages of the workspace, which the checks below cover.
 const PACKAGES: [&str; 2] = ["rssig", "rssig-engine"];
@@ -1163,6 +1167,12 @@ fn package_check_from(
         .env_remove("RUSTC")
         .env_remove("CARGO_BUILD_RUSTC")
         .env_remove("RUSTUP_TOOLCHAIN")
+        // Rustup sets these for what it runs; a run names its own.
+        .env_remove("CARGO_HOME")
+        .env_remove("RUSTUP_HOME")
+        // The script's private home is under the target directory: every run
+        // gets its own, never the developer's `target/package-check-home`.
+        .env("CARGO_TARGET_DIR", scratch.join("target"))
         .env_remove("STUB_FAIL")
         .env_remove("STUB_FAIL_CARGO")
         .env_remove("STUB_SIGNAL")
@@ -1493,4 +1503,368 @@ fn the_package_check_script_builds_each_set_with_cargos_toolchain() {
             beside.display()
         ));
     }
+}
+
+/// BUILD-T020: `scripts/package-check.sh` runs Cargo with a private
+/// `CARGO_HOME`, `<target dir>/package-check-home`, so a package an earlier
+/// run extracted (`registry/src/*/rssig-*`) cannot be built against: those
+/// extractions are removed before every run, and only those, so the
+/// dependencies' extractions keep their paths between runs and are not rebuilt
+/// each time. The private home links the caller's registry index and
+/// downloaded crates and Cargo configuration, whether the caller's home is
+/// named by `CARGO_HOME` (an absolute or a relative path), the default
+/// `$HOME/.cargo` or missing, and the caller's home is not changed.
+#[cfg(unix)]
+#[test]
+fn the_package_check_runs_cargo_with_a_private_cargo_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "repository-package-check-home-{}",
+        std::process::id()
+    ));
+    let _remove = crate::Scratch::new(&scratch);
+    // The script makes a relative path absolute with `$PWD`, which the `sh`
+    // started here gets as the physical directory (`getcwd`), so the expected
+    // paths are canonical (a temporary directory behind a link, as on macOS,
+    // would otherwise differ).
+    let scratch = scratch.canonicalize().unwrap();
+    // A stand-in Cargo that records what the private home holds at the time
+    // of each call: its own path, what each registry entry is and links to,
+    // and the extractions it can see.
+    let bin = scratch.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(
+        bin.join("cargo"),
+        "#!/bin/sh\n\
+         printf '%s\\n' \"$*\" >> \"$STUB_LOGS/cargo\"\n\
+         pwd -P >> \"$STUB_LOGS/cargo-directory\"\n\
+         {\n\
+           echo \"home=$CARGO_HOME\"\n\
+           for entry in registry/index registry/cache config.toml config credentials.toml credentials; do\n\
+             if [ -L \"$CARGO_HOME/$entry\" ]; then echo \"$entry -> $(readlink \"$CARGO_HOME/$entry\")\"\n\
+             elif [ -e \"$CARGO_HOME/$entry\" ]; then echo \"$entry is not a link\"\n\
+             else echo \"$entry missing\"; fi\n\
+           done\n\
+           echo \"rssig extractions visible: $(ls \"$CARGO_HOME\"/registry/src/*/ 2>/dev/null | grep -c '^rssig-' || true)\"\n\
+           echo \"other extractions kept: $(ls \"$CARGO_HOME\"/registry/src/*/ 2>/dev/null | grep -vc '^rssig-' || true)\"\n\
+           echo \"target=${CARGO_TARGET_DIR:-unset}\"\n\
+         } >> \"$STUB_LOGS/home\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(bin.join("cargo"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        bin.join("rustc"),
+        "#!/bin/sh\nprintf '%s\\n' \"$STUB_LIBDIR\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(bin.join("rustc"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let libdir = scratch.join("lib");
+    std::fs::create_dir_all(&libdir).unwrap();
+    let target = scratch.join("target");
+    let private = target.join("package-check-home");
+
+    // The caller's home: a registry holding an old extraction of the engine,
+    // a published crate, the index and downloaded crates, and Cargo
+    // configuration, current and legacy.
+    let home = scratch.join("home");
+    let stale = home.join("registry/src/index.crates.io-0/rssig-engine-0.2.0/STALE");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&stale, "old").unwrap();
+    std::fs::create_dir_all(home.join("registry/src/index.crates.io-0/serde-1.0.0")).unwrap();
+    std::fs::create_dir_all(home.join("registry/index")).unwrap();
+    std::fs::create_dir_all(home.join("registry/cache")).unwrap();
+    std::fs::write(home.join("config.toml"), "[net]\nretry = 1\n").unwrap();
+    std::fs::write(home.join("config"), "[net]\nretry = 2\n").unwrap();
+    std::fs::write(home.join("credentials.toml"), "[registry]\n").unwrap();
+    std::fs::write(home.join("credentials"), "x\n").unwrap();
+    let listing = |dir: &Path| {
+        let mut names = Vec::new();
+        let mut pending = vec![dir.to_owned()];
+        while let Some(path) = pending.pop() {
+            for entry in std::fs::read_dir(&path).unwrap() {
+                let entry = entry.unwrap().path();
+                names.push(entry.strip_prefix(dir).unwrap().to_owned());
+                if entry.is_dir() && !entry.is_symlink() {
+                    pending.push(entry);
+                }
+            }
+        }
+        names.sort();
+        names
+    };
+    let before = listing(&home);
+
+    // Ten lines a call, in the order the stand-in writes them.
+    let home_log = |scratch: &Path| -> Vec<String> {
+        let log: Vec<String> = std::fs::read_to_string(scratch.join("logs/home"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        // Every run called Cargo: an `.all` over an empty log is true.
+        assert!(
+            !log.is_empty() && log.len().is_multiple_of(10),
+            "the stand-in Cargo was not called, or logged a partial call: {log:?}"
+        );
+        log
+    };
+    // An earlier run's leftovers in the private home: a stale extraction of
+    // the engine and a published crate's, which must stay.
+    let leftover = private.join("registry/src/index.crates.io-0");
+    std::fs::create_dir_all(leftover.join("rssig-engine-0.2.0")).unwrap();
+    std::fs::create_dir_all(leftover.join("serde-1.0.0")).unwrap();
+    for (label, value) in [
+        ("an absolute CARGO_HOME", home.clone()),
+        ("a relative CARGO_HOME", Path::new("home").to_owned()),
+    ] {
+        let (calls, _, stderr) = run_package_check(
+            &scratch,
+            &bin,
+            "cargo",
+            &[
+                ("CARGO_HOME", value.as_path()),
+                ("CARGO_TARGET_DIR", target.as_path()),
+            ],
+            &libdir,
+        );
+        assert_eq!(calls, expected_package_calls("", true), "{label}: {stderr}");
+        let log = home_log(&scratch);
+        assert!(
+            log.len().is_multiple_of(10) && !log.is_empty(),
+            "{label}: {log:?}"
+        );
+        for call in log.chunks(10) {
+            // The same private home, under the target directory, every call
+            // and every run: its path does not change, so the dependencies
+            // built from it are not rebuilt.
+            assert_eq!(call[0], format!("home={}", private.display()), "{label}");
+            for (line, entry) in [
+                (1, "registry/index"),
+                (2, "registry/cache"),
+                (3, "config.toml"),
+                (4, "config"),
+                (5, "credentials.toml"),
+                (6, "credentials"),
+            ] {
+                assert_eq!(
+                    call[line],
+                    format!("{entry} -> {}", home.join(entry).display()),
+                    "{label}"
+                );
+            }
+            // The old extraction is not there to build against, and the
+            // published crate's is.
+            assert_eq!(call[7], "rssig extractions visible: 0", "{label}");
+            assert_eq!(call[8], "other extractions kept: 1", "{label}");
+            assert_eq!(call[9], format!("target={}", target.display()), "{label}");
+        }
+        // The caller's home is as it was, the stale extraction included.
+        assert_eq!(listing(&home), before, "{label}");
+        assert_eq!(std::fs::read_to_string(&stale).unwrap(), "old", "{label}");
+        // The next run finds a stale extraction again, as after a real run.
+        std::fs::create_dir_all(leftover.join("rssig-0.2.0")).unwrap();
+    }
+
+    // A home that does not exist: nothing is linked, and the run goes on.
+    let missing = scratch.join("no-such-home");
+    let (calls, _, stderr) = run_package_check(
+        &scratch,
+        &bin,
+        "cargo",
+        &[
+            ("CARGO_HOME", missing.as_path()),
+            ("CARGO_TARGET_DIR", target.as_path()),
+        ],
+        &libdir,
+    );
+    assert_eq!(calls, expected_package_calls("", true), "{stderr}");
+    let log = home_log(&scratch);
+    assert!(
+        log.chunks(10)
+            .all(|call| call[1] == "registry/index missing"
+                && call[2] == "registry/cache missing"
+                && call[3] == "config.toml missing"
+                && call[4] == "config missing"
+                && call[5] == "credentials.toml missing"
+                && call[6] == "credentials missing"),
+        "{log:?}"
+    );
+    assert!(!missing.exists());
+
+    // A real directory in the private home is what Cargo downloaded when the
+    // caller had no registry: it stays while the caller has none, and gives
+    // way to the link when the caller has one.
+    let real = private.join("registry/index");
+    let _ = std::fs::remove_file(&real);
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(real.join("DOWNLOADED"), "x").unwrap();
+    let (_, _, stderr) = run_package_check(
+        &scratch,
+        &bin,
+        "cargo",
+        &[("CARGO_HOME", missing.as_path())],
+        &libdir,
+    );
+    assert!(real.join("DOWNLOADED").exists(), "{stderr}");
+    assert!(
+        home_log(&scratch)
+            .chunks(10)
+            .all(|call| call[1] == "registry/index is not a link")
+    );
+    let (_, _, stderr) = run_package_check(
+        &scratch,
+        &bin,
+        "cargo",
+        &[("CARGO_HOME", home.as_path())],
+        &libdir,
+    );
+    assert!(!real.join("DOWNLOADED").exists(), "{stderr}");
+    assert!(home_log(&scratch).chunks(10).all(|call| call[1]
+        == format!(
+            "registry/index -> {}",
+            home.join("registry/index").display()
+        )));
+
+    // A caller whose CARGO_HOME is the private home itself (exported to look
+    // at a run by hand) has nothing to link: what it holds, a downloaded
+    // index here, is kept, and no link points at itself.
+    let _ = std::fs::remove_file(&real);
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(real.join("DOWNLOADED"), "x").unwrap();
+    let (_, _, stderr) = run_package_check(
+        &scratch,
+        &bin,
+        "cargo",
+        &[("CARGO_HOME", private.as_path())],
+        &libdir,
+    );
+    assert!(real.join("DOWNLOADED").exists(), "{stderr}");
+    assert!(!real.is_symlink(), "registry/index became a link: {stderr}");
+    assert!(
+        home_log(&scratch)
+            .chunks(10)
+            .all(|call| call[1] == "registry/index is not a link"),
+        "{stderr}"
+    );
+    // The same home reached another way is the same home: through a link to
+    // it, with a trailing slash, with a `..` in the path. A string comparison
+    // of the two paths would miss each of them.
+    let link = scratch.join("link-to-private");
+    std::os::unix::fs::symlink(&private, &link).unwrap();
+    let slash = PathBuf::from(format!("{}/", private.display()));
+    let dotdot = scratch.join("home/../target/package-check-home");
+    for (label, spelling) in [
+        ("a link to it", link.clone()),
+        ("a trailing slash", slash),
+        ("a .. in the path", dotdot),
+    ] {
+        let (_, _, stderr) = run_package_check(
+            &scratch,
+            &bin,
+            "cargo",
+            &[("CARGO_HOME", spelling.as_path())],
+            &libdir,
+        );
+        assert!(
+            real.join("DOWNLOADED").exists() && !real.is_symlink(),
+            "CARGO_HOME as {label} linked the private home to itself: {stderr}"
+        );
+    }
+    std::fs::remove_dir_all(&real).unwrap();
+
+    // A relative CARGO_TARGET_DIR names the same directory to the private
+    // home and to Cargo, which runs from the root.
+    let (_, _, stderr) = run_package_check(
+        &scratch,
+        &bin,
+        "cargo",
+        &[
+            ("CARGO_HOME", home.as_path()),
+            ("CARGO_TARGET_DIR", Path::new("target")),
+        ],
+        &libdir,
+    );
+    assert!(
+        home_log(&scratch)
+            .chunks(10)
+            .all(|call| call[0] == format!("home={}", private.display())
+                && call[9] == format!("target={}", target.display())),
+        "{stderr}"
+    );
+
+    // Without a CARGO_TARGET_DIR the private home is in the checkout's
+    // `target/`: a copy of the script in a scratch checkout, so no run here
+    // touches this repository's.
+    let checkout = scratch.join("checkout");
+    std::fs::create_dir_all(checkout.join("scripts")).unwrap();
+    for name in ["package-check.sh", "package-features.txt"] {
+        std::fs::copy(
+            root().join("scripts").join(name),
+            checkout.join("scripts").join(name),
+        )
+        .unwrap();
+    }
+    let logs = scratch.join("default-logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    let mut path = std::ffi::OsString::from(&bin);
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let output = Command::new("sh")
+        .arg(checkout.join("scripts/package-check.sh"))
+        .arg("--allow-dirty")
+        .current_dir(&scratch)
+        .env("PATH", path)
+        .env("CARGO", "cargo")
+        .env("STUB_LOGS", &logs)
+        .env("STUB_LIBDIR", &libdir)
+        .env_remove("CARGO_HOME")
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("RUSTC")
+        .env_remove("CARGO_BUILD_RUSTC")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let first = std::fs::read_to_string(logs.join("home")).unwrap();
+    assert_eq!(
+        first.lines().next().unwrap(),
+        format!(
+            "home={}",
+            checkout
+                .canonicalize()
+                .unwrap()
+                .join("target/package-check-home")
+                .display()
+        )
+    );
+    assert!(first.lines().any(|l| l == "target=unset"), "{first}");
+
+    // The default home is `$HOME/.cargo`. (Every run here is given a
+    // CARGO_TARGET_DIR; the default one is tested with the copied script
+    // above.)
+    let fake_home = scratch.join("fake-home");
+    std::fs::create_dir_all(fake_home.join(".cargo/registry/index")).unwrap();
+    let (calls, _, stderr) = run_package_check(
+        &scratch,
+        &bin,
+        "cargo",
+        &[
+            ("HOME", fake_home.as_path()),
+            ("CARGO_TARGET_DIR", target.as_path()),
+        ],
+        &libdir,
+    );
+    assert_eq!(calls, expected_package_calls("", true), "{stderr}");
+    let log = home_log(&scratch);
+    assert!(
+        log.chunks(10).all(|call| call[1]
+            == format!(
+                "registry/index -> {}",
+                fake_home.join(".cargo/registry/index").display()
+            )),
+        "{log:?}"
+    );
 }
