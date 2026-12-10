@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T121` | CRL-T120 feat: Let a source combine two `fetch_each` responses without losing what they read |
+| `CRL` | `CRL-T122` | CRL-T121 fix: Leave an issuer's status unknown when HttpCrlSource refuses a body over the per-body cap |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T052` | PATH-T051 fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -457,6 +457,15 @@ that.
   decides good: CRL-T116's gap, in the built-in
   source, where it is a body the source did read. Fix without changing CRL-039's limits: pass such a body on to the engine
   (it has the room to refuse and note it), or keep its claim by issuer. Found in the review of PR #254 (CRL-T116).
+- [ ] **CRL-T121** fix: Leave an issuer's status unknown when HttpCrlSource refuses a body over the per-body cap.
+  `HttpCrlSource` stops reading a body at 8 MiB (`MAX_CRL_BYTES`) or the request's room and returns a
+  `crl_response_bytes` failure with no bytes, so the engine reads no envelope and the body is no evidence (CRL-062
+  covers only bodies the engine was given). A custom source handing the same body over gets `revocation_unknown`: one
+  input, two verdicts by source. The URL is the certificate's own distribution point, so the body plausibly is its
+  issuer's CRL. Pass on a bounded prefix flagged as over the cap (the envelope's issuer is near the start), or mark the
+  issuer from the URL. Rejects more: CAs whose CRLs exceed 8 MiB become unknown where another current CRL of the issuer
+  would decide. Raised by the orchestrator on 2026-12-10; the owner has not ruled on it. After 0.3.0 unless it
+  falls out of CRL-T118.
 - [ ] **CRL-T119** fix: Record the held failure of a response when the work budget ends the load of its bodies.
   `Retrieval::request` holds a failure naming no URL (`whole_request`) and a refused body naming none (`loaded.refused`)
   until the response is settled. When `load_all` ends the run on the work budget it records `loaded.refused` but drops
