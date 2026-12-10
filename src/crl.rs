@@ -17,8 +17,13 @@ use std::{
 use url::{Host, Url};
 /// What a source closed by a DNS timeout reports, on every path.
 const CLOSED_AFTER_DNS_TIMEOUT: &str = "CRL source is closed after a DNS timeout";
+const DEADLINE_EXCEEDED: &str = "CRL retrieval deadline exceeded";
 const DEADLINE: Duration = Duration::from_secs(30);
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
+/// Lookups the source abandons in a run, cut short by a verification's
+/// deadline, before it closes (CRL-039). Each is a worker thread the OS
+/// resolver may keep for as long as it likes, so the count bounds them.
+const MAX_ABANDONED_RESOLVERS: usize = 4;
 const HEADER_LIMIT: usize = 16 * 1024;
 /// Requests to this source per verification: calls to [`CrlSource::crls`]
 /// (one per certificate) that fetch a point, counted at the first point
@@ -247,11 +252,31 @@ pub struct HttpCrlSource {
     requests: usize,
     bytes: usize,
     started: Option<Instant>,
+    /// Closed by a DNS timeout for the rest of the run; kept by `renew`.
     poisoned: bool,
+    /// Lookups this source abandoned to the deadline in the run, bounded by
+    /// [`MAX_ABANDONED_RESOLVERS`]; kept by `renew`. A count, not the
+    /// workers' state, so the source's behavior never depends on whether an
+    /// abandoned worker has finished.
+    abandoned_resolvers: usize,
+    /// This verification's deadline ran out in a lookup it cut short; not
+    /// kept by `renew`.
+    deadline_spent: bool,
     /// Tests only: the address every name resolves to, so a test can drive
     /// the whole fetch against a local server the address policy refuses.
     #[cfg(test)]
     resolve_to: Option<SocketAddr>,
+    /// Tests only: every DNS lookup is a resolver that never answers, so a
+    /// test reaches the timeout without a thread or a wait.
+    #[cfg(test)]
+    dns_hangs: bool,
+    /// Tests only: the worker thread cannot be spawned.
+    #[cfg(test)]
+    spawn_fails: bool,
+    /// Tests only: the instant the clock reads, so a test sets how much of
+    /// the deadline has passed without waiting for it.
+    #[cfg(test)]
+    now: Option<Instant>,
 }
 impl HttpCrlSource {
     pub fn new() -> Self {
@@ -261,15 +286,33 @@ impl HttpCrlSource {
     /// are bounded per verification, as in OpenSSL and Bouncy Castle, where
     /// nothing one validation fetched is charged to the next. The engine
     /// calls this through [`CrlSource::begin_verification`]. A DNS timeout
-    /// still closes the source for good, so that no more than one unfinished
-    /// resolver worker can exist.
+    /// the full wait ran out of still closes the source for good, and so
+    /// does the last of [`MAX_ABANDONED_RESOLVERS`] lookups the deadline
+    /// cut, so that only a bounded number of unfinished resolver workers can
+    /// exist.
     fn renew(&mut self) {
         *self = Self {
             poisoned: self.poisoned,
+            abandoned_resolvers: self.abandoned_resolvers,
             #[cfg(test)]
             resolve_to: self.resolve_to,
+            #[cfg(test)]
+            dns_hangs: self.dns_hangs,
+            #[cfg(test)]
+            spawn_fails: self.spawn_fails,
+            #[cfg(test)]
+            now: self.now,
             ..Self::default()
         };
+    }
+    /// The time since this verification's first fetch.
+    fn elapsed(&self) -> Duration {
+        let started = self.started.expect("fetch started");
+        #[cfg(test)]
+        if let Some(now) = self.now {
+            return now.saturating_duration_since(started);
+        }
+        started.elapsed()
     }
     fn remaining(&self) -> Result<Duration, VerificationError> {
         // Both mean this source can do no more work, and say so.
@@ -277,12 +320,16 @@ impl HttpCrlSource {
             return Err(error(ErrorCode::CrlFetchFailed, CLOSED_AFTER_DNS_TIMEOUT)
                 .detail("source_spent", true));
         }
+        if self.deadline_spent {
+            return Err(
+                error(ErrorCode::CrlFetchFailed, DEADLINE_EXCEEDED).detail("source_spent", true)
+            );
+        }
         DEADLINE
-            .checked_sub(self.started.expect("fetch started").elapsed())
+            .checked_sub(self.elapsed())
             .filter(|d| !d.is_zero())
             .ok_or_else(|| {
-                error(ErrorCode::CrlFetchFailed, "CRL retrieval deadline exceeded")
-                    .detail("source_spent", true)
+                error(ErrorCode::CrlFetchFailed, DEADLINE_EXCEEDED).detail("source_spent", true)
             })
     }
     fn resolve(&mut self, url: &Url) -> Result<SocketAddr, VerificationError> {
@@ -296,29 +343,15 @@ impl HttpCrlSource {
             .trim_matches(['[', ']'])
             .to_string();
         let remaining = self.remaining()?.min(IO_TIMEOUT);
-        let (tx, rx) = mpsc::sync_channel(1);
-        // OS DNS has no cancellable std API. At most one timed-out resolver can
-        // survive this source: a timeout permanently closes it to further work.
-        std::thread::Builder::new()
-            .name("rssig-crl-dns".into())
-            .spawn(move || {
-                let addresses = (host.as_str(), 80)
-                    .to_socket_addrs()
-                    .map(|v| v.take(17).collect::<Vec<_>>());
-                let _ = tx.send(addresses);
-            })
-            .map_err(|e| error(ErrorCode::CrlFetchFailed, e.to_string()))?;
-        let addresses = match rx.recv_timeout(remaining) {
-            Ok(value) => value.map_err(|e| {
+        let addresses = match self.lookup(host, remaining) {
+            Lookup::Done(value) => value.map_err(|e| {
                 error(
                     ErrorCode::CrlFetchFailed,
                     format!("CRL DNS lookup failed: {e}"),
                 )
             })?,
-            Err(_) => {
-                self.poisoned = true;
-                return Err(dns_timeout());
-            }
+            Lookup::NotStarted(e) => return Err(error(ErrorCode::CrlFetchFailed, e.to_string())),
+            Lookup::TimedOut => return Err(self.dns_timed_out(remaining)),
         };
         if addresses.is_empty()
             || addresses.len() > 16
@@ -330,6 +363,50 @@ impl HttpCrlSource {
             ));
         }
         Ok(addresses[0])
+    }
+    /// The failure of a lookup abandoned after `waited`, the wait it was
+    /// allowed (a worker that ends without an answer counts as abandoned too,
+    /// which fails closed). The request
+    /// is itself the abort either way. A wait of the whole [`IO_TIMEOUT`]
+    /// shows the host's resolver is slow in itself: the source closes for
+    /// the run. A shorter wait was cut by the verification's remaining
+    /// deadline, which that verification then has spent: the source goes on
+    /// in the next one, until [`MAX_ABANDONED_RESOLVERS`] workers are left
+    /// behind.
+    fn dns_timed_out(&mut self, waited: Duration) -> VerificationError {
+        self.abandoned_resolvers += 1;
+        if waited >= IO_TIMEOUT || self.abandoned_resolvers >= MAX_ABANDONED_RESOLVERS {
+            self.poisoned = true;
+        } else {
+            self.deadline_spent = true;
+        }
+        dns_timeout()
+    }
+    /// One OS lookup of `host`, waited for at most `wait`.
+    fn lookup(&self, host: String, wait: Duration) -> Lookup {
+        #[cfg(test)]
+        if self.spawn_fails {
+            return Lookup::NotStarted(std::io::Error::other("no thread"));
+        }
+        #[cfg(test)]
+        if self.dns_hangs {
+            return Lookup::TimedOut;
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        // OS DNS has no cancellable std API: a lookup that outlives its wait
+        // is abandoned, still running in its worker.
+        let spawned = std::thread::Builder::new()
+            .name("rssig-crl-dns".into())
+            .spawn(move || {
+                let addresses = (host.as_str(), 80)
+                    .to_socket_addrs()
+                    .map(|v| v.take(17).collect::<Vec<_>>());
+                let _ = tx.send(addresses);
+            });
+        match spawned {
+            Err(e) => Lookup::NotStarted(e),
+            Ok(_) => rx.recv_timeout(wait).map_or(Lookup::TimedOut, Lookup::Done),
+        }
     }
     fn read(
         &mut self,
@@ -359,6 +436,14 @@ impl HttpCrlSource {
         self.bytes += n;
         Ok(n)
     }
+}
+/// What waiting for an OS lookup came to.
+enum Lookup {
+    Done(std::io::Result<Vec<SocketAddr>>),
+    /// The worker could not be spawned: no lookup ran.
+    NotStarted(std::io::Error),
+    /// The wait ran out; the lookup is left running in its worker.
+    TimedOut,
 }
 fn io_error(e: std::io::Error) -> VerificationError {
     // The marker only classifies (a wait cut by the deadline) and is not
@@ -447,8 +532,9 @@ pub fn check_public_http_url(url: &str) -> Result<(), CrlSourceError> {
     })
 }
 
-/// The request whose DNS lookup timed out closes the source: it is itself
-/// the abort, not only the requests after it.
+/// The request whose DNS lookup timed out is itself the abort, not only the
+/// requests after it (the source closes for the run only in the cases of
+/// [`HttpCrlSource::dns_timed_out`]).
 fn dns_timeout() -> VerificationError {
     error(ErrorCode::CrlFetchFailed, "CRL DNS deadline exceeded").detail("source_spent", true)
 }
@@ -1929,7 +2015,7 @@ mod tests {
         assert_eq!(response.failures[0].kind, CrlSourceErrorKind::Denied);
     }
     #[test]
-    fn a_new_verification_restores_a_sources_allowances_but_a_dns_timeout_closes_it_for_good() {
+    fn a_new_verification_restores_a_sources_allowances_but_not_a_closed_source() {
         let mut source = HttpCrlSource {
             source_requests: MAX_SOURCE_REQUESTS,
             urls: Default::default(),
@@ -1941,17 +2027,133 @@ mod tests {
             bytes: MAX_NETWORK_BYTES,
             started: Some(Instant::now() - DEADLINE),
             poisoned: false,
+            abandoned_resolvers: 0,
+            deadline_spent: false,
             resolve_to: None,
+            dns_hangs: false,
+            spawn_fails: false,
+            now: None,
         };
         // The engine does this at the start of each verification.
         CrlSource::begin_verification(&mut source);
         assert_eq!((source.requests, source.bytes), (0, 0));
         assert_eq!(source.source_requests, 0);
         assert!(source.started.is_none());
-        // The unfinished resolver worker still exists: no second one.
+        // A source closed by a DNS timeout stays closed.
         source.poisoned = true;
         CrlSource::begin_verification(&mut source);
         assert!(source.poisoned);
+    }
+    /// A source whose DNS lookups never answer, with a clock set `elapsed`
+    /// into the verification, so no test waits for a thread or the time.
+    fn hanging_dns(elapsed: Duration) -> HttpCrlSource {
+        let start = Instant::now();
+        HttpCrlSource {
+            started: Some(start),
+            now: Some(start + elapsed),
+            dns_hangs: true,
+            ..HttpCrlSource::new()
+        }
+    }
+    /// What fetching one URL reports, on a source whose clock is `elapsed`
+    /// into a new verification.
+    fn fetch_in_new_verification(source: &mut HttpCrlSource, elapsed: Duration) -> CrlSourceError {
+        CrlSource::begin_verification(source);
+        let start = Instant::now();
+        source.started = Some(start);
+        source.now = Some(start + elapsed);
+        source
+            .fetch_one("http://example.com/x.crl", 10)
+            .expect_err("DNS never answers")
+    }
+    #[test]
+    fn a_dns_timeout_cut_by_the_deadline_spends_that_verification_not_the_source() {
+        // Two seconds are left of the 30: the wait is cut to them, not to
+        // the five a lookup is otherwise allowed.
+        let mut source = hanging_dns(DEADLINE - Duration::from_secs(2));
+        let e = source
+            .fetch_one("http://example.com/x.crl", 10)
+            .unwrap_err();
+        assert_eq!(e.kind, CrlSourceErrorKind::Abort);
+        assert_eq!(e.message, "CRL DNS deadline exceeded");
+        assert!(!source.poisoned);
+        // Its verification is spent: it does no more work.
+        assert!(source.remaining().is_err());
+        // The next verification is not: it reaches its lookup again.
+        let e = fetch_in_new_verification(&mut source, Duration::ZERO);
+        assert_eq!(e.message, "CRL DNS deadline exceeded");
+        assert_ne!(e.message, CLOSED_AFTER_DNS_TIMEOUT);
+    }
+    #[test]
+    fn a_dns_timeout_after_a_full_wait_closes_the_source_for_the_run() {
+        // The lookup was given the whole five seconds and used them: the
+        // host's resolver is slow in itself, and the source stops asking it.
+        let mut source = hanging_dns(Duration::from_secs(1));
+        let e = source
+            .fetch_one("http://example.com/x.crl", 10)
+            .unwrap_err();
+        assert_eq!(e.kind, CrlSourceErrorKind::Abort);
+        assert_eq!(e.message, "CRL DNS deadline exceeded");
+        assert!(source.poisoned);
+        let e = fetch_in_new_verification(&mut source, Duration::ZERO);
+        assert_eq!(e.kind, CrlSourceErrorKind::Abort);
+        assert_eq!(e.message, CLOSED_AFTER_DNS_TIMEOUT);
+    }
+    #[test]
+    fn a_wait_of_exactly_the_io_timeout_closes_the_source() {
+        // The deadline left exactly the five seconds a lookup is allowed:
+        // the lookup had its whole wait, so the deadline did not cut it.
+        let mut source = hanging_dns(DEADLINE - IO_TIMEOUT);
+        source
+            .fetch_one("http://example.com/x.crl", 10)
+            .unwrap_err();
+        assert!(source.poisoned);
+    }
+    #[test]
+    fn deadline_cut_dns_timeouts_are_counted_and_the_last_allowed_one_closes_the_source() {
+        let cut = DEADLINE - Duration::from_secs(2);
+        let mut source = HttpCrlSource {
+            dns_hangs: true,
+            ..HttpCrlSource::new()
+        };
+        for abandoned in 1..MAX_ABANDONED_RESOLVERS {
+            let e = fetch_in_new_verification(&mut source, cut);
+            assert_eq!(e.message, "CRL DNS deadline exceeded");
+            assert_eq!(source.abandoned_resolvers, abandoned);
+            assert!(!source.poisoned, "{abandoned} abandoned");
+        }
+        // The count is the run's: a verification does not renew it.
+        CrlSource::begin_verification(&mut source);
+        assert_eq!(source.abandoned_resolvers, MAX_ABANDONED_RESOLVERS - 1);
+        // The last abandoned lookup the source allows closes it.
+        let e = fetch_in_new_verification(&mut source, cut);
+        assert_eq!(e.message, "CRL DNS deadline exceeded");
+        assert!(source.poisoned);
+        let e = fetch_in_new_verification(&mut source, Duration::ZERO);
+        assert_eq!(e.message, CLOSED_AFTER_DNS_TIMEOUT);
+        assert_eq!(source.abandoned_resolvers, MAX_ABANDONED_RESOLVERS);
+    }
+    #[test]
+    fn a_lookup_that_could_not_start_is_an_ordinary_failure_not_an_abandoned_one() {
+        let mut source = HttpCrlSource {
+            spawn_fails: true,
+            ..HttpCrlSource::new()
+        };
+        let e = source
+            .fetch_one("http://example.com/x.crl", 10)
+            .unwrap_err();
+        // The bare spawn error: no lookup ran, so none "failed" or timed out.
+        assert_eq!(e.kind, CrlSourceErrorKind::Failed);
+        assert_eq!(e.message, "no thread");
+        assert_eq!(source.abandoned_resolvers, 0);
+        assert!(!source.poisoned && !source.deadline_spent);
+    }
+    #[test]
+    fn the_source_can_be_shared_between_threads() {
+        // A source that is not `Sync` cannot sit behind a shared reference
+        // or a lock-free handle; reopening it must not cost that.
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<HttpCrlSource>();
     }
     #[test]
     fn a_body_ending_exactly_at_the_byte_cap_still_reads_its_end() {

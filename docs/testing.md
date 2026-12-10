@@ -1311,7 +1311,10 @@ and issuer certificate list one point. The built-in source's deadline and
 byte cap are not expressible in a case, because they need real HTTP, which a
 case never makes. The built-in source's are
 unit-tested without a network in `src/crl.rs`, which stays their
-place.
+place. So is its DNS timeout (CRL-039, CRL-T015): the tests drive a lookup
+that never answers and a clock set to a chosen point of the 30 seconds, so
+they start no thread and wait for no time, and a test fails if the source stops
+being `Sync`.
 
 A case may carry a `decision` (not used to run it): the ID of the entry it
 pins in a decision index under `docs/`, such as `"decision": "CRL-001"` for
