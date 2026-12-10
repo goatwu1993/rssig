@@ -115,6 +115,23 @@ fails; the failures are listed at the end.
 git-ignored; fixtures remain the single committed source of seeds. Seeding only
 copies files: it never executes, opens, or installs a fixture.
 
+`fuzz/seed-exclude.txt` lists fixtures the script keeps out of every corpus: one
+fixture file name per line, then the reason. A fixture belongs there when one
+input exceeds the 10 second per-input timeout under the fuzz build's sanitizers
+though its work is bounded (BUILD-T025): `good-intermediate-behind-repeated-decoys.exe`
+(PATH-T049) drives the path search through about 98,000 of its 200,000
+path-build calls (LIMIT-001; `engine/src/tests/path_limit_certificates.rs` counts 98,241 for one copy of each decoy), a fraction of a second in a release build, and timed out
+`verify_trusted` in CI. The fixture stays in the spec suite. Before it seeds,
+the script also deletes from every existing `fuzz/corpus/<target>/` each file
+whose bytes equal a listed fixture, whatever its name, because CI restores a
+cached corpus (`.github/workflows/fuzz.yml`, "Restore the accumulated corpus")
+that can hold minimized inputs named by hash. `make fuzz` seeds before it
+fuzzes, and `make fuzz-cmin` runs `fuzz/seed-corpus.sh purge` (the deleting
+alone) first. The script fails when
+`seed-exclude.txt` is missing.
+`tests/repository/fuzz_seed_exclude.rs` fails when a listed fixture does not
+exist or has no reason.
+
 Default limits are a 128 KiB maximum input, a 10 second per-input timeout, and
 a 2 GiB memory limit. The largest committed seed is under 80 KiB.
 

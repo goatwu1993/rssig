@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
 | `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
 | `DOC` | `DOC-T022` | DOC-T021 docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill) |
-| `BUILD` | `BUILD-T025` | BUILD-T024 build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md) |
+| `BUILD` | `BUILD-T026` | BUILD-T025 build: Keep seed fixtures that exceed the fuzz per-input timeout out of the fuzz corpus |
 
 ## P0 — Verification correctness and bounded work
 
