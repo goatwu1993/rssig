@@ -13829,6 +13829,70 @@
       ]
     },
     {
+      "file": "crl-issuer-revoked-outer-length-padded.crl",
+      "sha256": "c62e87e519af32473ba70fc1ac299ed3f25981dd012fabb6e593c1ab34b86276",
+      "bytes": 210,
+      "description": "CRL-T113: the CRL of `crl-issuer-revoked-wrapped-76.pem` (one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer, serial 121, correctly signed and fresh) in DER with the length of its outer SEQUENCE padded with leading zeros (`30 84 00 00 hh ll`, no DER length). Its tbsCertList is untouched. OpenSSL 3.0.13 reads it and verifies its signature (`openssl crl -CAfile`). Expected outcome: refused when a source returns it, for the length alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-an-outer-length-padded-body-beside-a-good-crl-leaves-status-unknown"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-indefinite.crl",
+      "sha256": "0ef1de92afe423e2f1f29c9a799096e99f9f9248c42f2dfe102899d219847f16",
+      "bytes": 216,
+      "description": "CRL-T113: the same revoking CRL as BER writes it: its outer SEQUENCE, tbsCertList, revokedCertificates and extensions of indefinite length (`80`, each ended by `00 00`), signed over the tbsCertList as written. OpenSSL 3.0.13 reads it and verifies its signature. Expected outcome: refused when a source returns it, for its lengths alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-an-indefinite-length-body-beside-a-good-crl-leaves-status-unknown"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-indefinite-older.crl",
+      "sha256": "9a5012fb9f2b490d432226ced5815d373cab1a7e29ed6e70bd73bf283cd2f845",
+      "bytes": 215,
+      "description": "CRL-T113: `crl-issuer-revoked-indefinite.crl` with thisUpdate 100 seconds earlier (NOW - 200, a revocation of serial 121 dated NOW - 250). Expected outcome: refused when a source returns it, and superseded by the good CRL of the issuer that is newer, so the signer is good (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-an-indefinite-length-body-older-than-a-good-crl-is-superseded"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-issuer-indefinite.crl",
+      "sha256": "5325bc91032dd91d690ea39a878c6c8ddb0a3a1c67f7eb9424543e8e35eda54f",
+      "bytes": 211,
+      "description": "CRL-T113: the revoking CRL of `crl-issuer-revoked-wrapped-76.pem` in DER whose issuer Name is indefinite at every level (SEQUENCE, SET, SEQUENCE, each ended by `00 00`), the rest definite, signed over the tbsCertList as written. OpenSSL 3.0.13 reads it, reports the issuer `CN = SEC-06 issuer`, and verifies its signature. Expected outcome: refused when a source returns it, and its issuer read as the signer's issuer's own, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-an-indefinite-length-issuer-name-is-the-issuers-own"
+      ]
+    },
+    {
       "file": "crl-issuer-revoked-trailing-bits.pem",
       "sha256": "84faffe08b62578af17d0d2b759cc331a7fbbb3fcd1772c3b4cfbbb09f732e3a",
       "bytes": 329,
