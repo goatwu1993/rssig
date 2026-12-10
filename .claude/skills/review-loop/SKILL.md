@@ -20,6 +20,24 @@ were findings already judged and raised again, and most were labelled nit
 by the reviewer. The worst miss changed what rssig accepts and was read as
 sound for six rounds.
 
+## Who reviews
+
+Run each round with a reviewer that has not written the change (a subagent,
+given the diff, the task text, the ledger and the verdict report, not your
+own conclusions), at a strength chosen by what the PR touches:
+
+- **Opus, high effort** when the PR touches trust, certificate path, CRL,
+  revocation, timestamp, CMS or a format parser, or may move a verdict
+  (`make verdict-report` can list a move).
+- **Sonnet, high effort** otherwise: tests-only work, documentation, task
+  tracking, build scripts, and refactors that change no JSON and no verdict.
+
+When unsure, use Opus. Why (owner, 2026-12-10, in the Claude conversation):
+in two sessions of that day the Opus review rounds were 65% and 72% of the
+session's cost, while the defects that mattered (a changed Decided
+acceptance, a memory amplification, an issuer-matching break, a
+revoked-to-good path) were all in PRs of the first kind.
+
 ## Before round 1
 
 1. **Measure acceptance.** If the PR may change what rssig accepts or
