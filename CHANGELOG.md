@@ -321,6 +321,20 @@ tracking"); a release renames that section to its version.
   and read the CRL it holds. The loader still refuses the CRL (`invalid_crl`).
   A rejection: a file that verified beside such a body now ends
   `revocation_unknown` (CRL-061, CRL-T114).
+- The same holds for a body a source returns that rssig drops unread by its own
+  limits: one over 8 MiB or past the request's byte allowance (32 MiB less
+  what the store already holds), or any body of a response with more than 64
+  bodies, or with more bodies and failures than 64 plus one per point offered
+  (only a custom `CrlSource` returns either). One that is a CRL envelope claiming the issuer of the certificate
+  asked about now leaves that issuer's status unknown (`revocation_unknown`)
+  unless a usable CRL of the issuer with a later thisUpdate decides; before,
+  another current CRL that listed nothing decided good. Reading its envelope is
+  charged to the work budget, so a body the budget cannot afford to read ends
+  the run with `resource_limit_exceeded` (a response past the 64 bodies no
+  longer costs nothing). A rejection, with the candidate-path consequence of
+  the CRL-061 entry (CRL-T111) above: a file whose first accepted path main rejected as
+  `ambiguous_issuer_keys` can verify by a second one; the owner approved this
+  accept-more consequence for these bodies too (2026-12-10) (CRL-062, CRL-T112).
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as

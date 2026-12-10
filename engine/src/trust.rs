@@ -68,7 +68,7 @@ use error::RevocationFailure;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 pub(crate) use loading::RefusedCrl;
 #[cfg(feature = "retrieval")]
-pub(crate) use loading::{crl_issuers, refused_crls};
+pub(crate) use loading::crl_issuers;
 /// RFC 5280 name comparison: CRL-041 matches a CRL's issuer with it, and
 /// TSA-006 a timestamp's `tsa` name.
 pub(crate) use names::ComparableName;
@@ -130,6 +130,68 @@ pub(crate) const TIME_STAMPING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 8];
 /// Microsoft lifetime signing, 1.3.6.1.4.1.311.10.3.13.
 const LIFETIME_SIGNING: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 10, 3, 13];
 
+/// Keep what a body that did not load says of itself (CRL-061), once. At most
+/// `MAX_REFUSED_PER_ISSUER` are kept for one issuer: past that they become one
+/// that always counts (no thisUpdate, no nextUpdate), which is what none of
+/// them could read as, so the work and memory stay bounded and the status
+/// stays unknown. Answers whether more bodies of that issuer can still change
+/// anything: not once the issuer has the one that always counts.
+#[cfg(feature = "retrieval")]
+fn note_refused_in(markers: &mut Vec<RefusedCrl>, refused: RefusedCrl) -> bool {
+    let issuer = refused.issuer.clone();
+    let same = |held: &RefusedCrl| {
+        held.issuer == refused.issuer
+            && held.this_update == refused.this_update
+            && held.next_update == refused.next_update
+    };
+    let always = |held: &RefusedCrl| {
+        held.issuer == refused.issuer && held.this_update.is_none() && held.next_update.is_none()
+    };
+    // One that always counts holds every other of its issuer.
+    if markers
+        .iter()
+        .any(|held| always(held) && held.blocks.is_none())
+    {
+        return false;
+    }
+    // The same times: one marker, standing for each block.
+    if let Some(held) = markers.iter_mut().find(|held| same(held)) {
+        held.blocks = match (held.blocks.take(), refused.blocks) {
+            (Some(mut blocks), Some(more)) => {
+                for block in more {
+                    if !blocks.contains(&block) {
+                        blocks.push(block);
+                    }
+                }
+                (blocks.len() <= MAX_BLOCKS_PER_MARKER).then_some(blocks)
+            }
+            _ => None,
+        };
+    } else {
+        let held = markers
+            .iter()
+            .filter(|held| held.issuer == refused.issuer)
+            .count();
+        if held >= MAX_REFUSED_PER_ISSUER {
+            markers.retain(|held| held.issuer != refused.issuer);
+            markers.push(RefusedCrl {
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                ..refused
+            });
+        } else {
+            markers.push(refused);
+        }
+    }
+    !markers.iter().any(|held| {
+        held.issuer == issuer
+            && held.this_update.is_none()
+            && held.next_update.is_none()
+            && held.blocks.is_none()
+    })
+}
+
 #[derive(Clone, Default)]
 pub struct TrustStore {
     roots: Vec<CertificateDer<'static>>,
@@ -168,62 +230,35 @@ impl TrustStore {
     pub(crate) fn refused(&self) -> &[RefusedCrl] {
         &self.refused
     }
-    /// Keep what a body that did not load says of itself (CRL-061), once. At
-    /// most `MAX_REFUSED_PER_ISSUER` are kept for one issuer: past that they
-    /// become one that always counts (no thisUpdate, no nextUpdate), which is
-    /// what none of them could read as, so the work and memory stay bounded
-    /// and the status stays unknown.
+    /// Keep what each CRL envelope in a retrieved body that was not loaded
+    /// claims for `issuer` (CRL-061, CRL-062), unless that CRL is already
+    /// held: the claims are noted under the spelling `issuer` has, so every
+    /// spelling that matches it (CRL-041) is that issuer. Reading stops once
+    /// the issuer's markers have become the one that always counts, which
+    /// nothing more can change.
     #[cfg(feature = "retrieval")]
+    pub(crate) fn note_refused_body(&mut self, bytes: &[u8], issuer: &[u8]) {
+        let wanted = ComparableName::new(issuer.to_vec());
+        let Self { crls, refused, .. } = self;
+        loading::refused_crls_each(
+            bytes,
+            &|der| crls.iter().any(|crl| crl == der),
+            &|name| ComparableName::new(name.to_vec()).matches(&wanted),
+            &mut |read| {
+                note_refused_in(
+                    refused,
+                    RefusedCrl {
+                        issuer: issuer.to_vec(),
+                        ..read
+                    },
+                )
+            },
+        );
+    }
+    /// [`note_refused_in`] on this store's markers.
+    #[cfg(all(test, feature = "retrieval"))]
     pub(crate) fn note_refused(&mut self, refused: RefusedCrl) {
-        let same = |held: &RefusedCrl| {
-            held.issuer == refused.issuer
-                && held.this_update == refused.this_update
-                && held.next_update == refused.next_update
-        };
-        let always = |held: &RefusedCrl| {
-            held.issuer == refused.issuer
-                && held.this_update.is_none()
-                && held.next_update.is_none()
-        };
-        // One that always counts holds every other of its issuer.
-        if self
-            .refused
-            .iter()
-            .any(|held| always(held) && held.blocks.is_none())
-        {
-            return;
-        }
-        // The same times: one marker, standing for each block.
-        if let Some(held) = self.refused.iter_mut().find(|held| same(held)) {
-            held.blocks = match (held.blocks.take(), refused.blocks) {
-                (Some(mut blocks), Some(more)) => {
-                    for block in more {
-                        if !blocks.contains(&block) {
-                            blocks.push(block);
-                        }
-                    }
-                    (blocks.len() <= MAX_BLOCKS_PER_MARKER).then_some(blocks)
-                }
-                _ => None,
-            };
-            return;
-        }
-        let held = self
-            .refused
-            .iter()
-            .filter(|held| held.issuer == refused.issuer)
-            .count();
-        if held >= MAX_REFUSED_PER_ISSUER {
-            self.refused.retain(|held| held.issuer != refused.issuer);
-            self.refused.push(RefusedCrl {
-                this_update: None,
-                next_update: None,
-                blocks: None,
-                ..refused
-            });
-        } else {
-            self.refused.push(refused);
-        }
+        note_refused_in(&mut self.refused, refused);
     }
     /// Drop the CRLs loaded after the first `len`: undoes an `add_crl`
     /// that would exceed a cap, since it only appends.
@@ -4237,6 +4272,15 @@ mod revocation_reporting {
         );
         store.note_refused(body(b"a", 2_000));
         assert_eq!(store.refused().len(), 2);
+        // CRL-062: noting says whether more of that issuer's bodies can still
+        // change anything, which the reader of a body it did not load stops on.
+        let mut markers = Vec::new();
+        for t in 0..MAX_REFUSED_PER_ISSUER as u64 {
+            assert!(note_refused_in(&mut markers, body(b"a", t)), "{t}");
+        }
+        assert!(!note_refused_in(&mut markers, body(b"a", 1_000)));
+        assert!(!note_refused_in(&mut markers, body(b"a", 2_000)));
+        assert!(note_refused_in(&mut markers, body(b"b", 1)));
         // It counts against any deciding CRL while it is current.
         let counts = store.refused().iter().find(|r| r.issuer == b"a").unwrap();
         assert!(counts.could_count(u64::MAX - 1, 5));

@@ -1267,6 +1267,17 @@ by certificate, fail a point or deny it:
   requested for each certificate, fails or is denied each time, and each
   certificate's report records it)
 
+The `crl-062-` cases pin CRL-062 on `crl-leaf-crl-dp.exe`, as the `crl-061-`
+cases do for a body that does not load: the revoking CRL of the issuer is a
+body rssig drops unread, padded over 8 MiB or (within the cap) past the
+request's allowance, beside the issuer's good CRL, and the status is unknown
+(`crl-062-an-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown`,
+`crl-062-a-body-over-the-request-allowance-claiming-the-issuer-leaves-status-unknown`);
+the same body older than the good CRL, or claiming another issuer, leaves it
+good. `specification_the_crl_062_allowance_case_rests_on_the_engines_caps`
+fails if a cap moves so that the allowance case would load or over-cap its
+body. No case reaches a response past the entry bound yet (CRL-T115).
+
 The `crl-045-` cases pin CRL-045. The two `does-not-count-against-the-next`
 cases each fail if a rejected body counted against the bodies after it, which
 was checked by changing the engine; the single-body case pins only that an
@@ -1406,7 +1417,9 @@ them through the CLI, or, where noted, no case pins them yet:
   a decoded name always re-encodes, so no fixture reaches this branch.
 - At most 64 CRL bodies, and bodies and failures together at most 64 plus one per point offered, in one source response
   (`crl_response_entries`). A scripted answer can now reach it, and no case
-  pins it yet (LIMIT-T006);
+  pins it yet (LIMIT-T006); what its bodies claim for the issuer (CRL-062) is
+  pinned by `retrieval::tests::a_response_past_the_entry_bound_notes_its_bodies_for_the_issuer_they_claim`
+  until a case can (CRL-T115);
   `retrieval::tests::a_response_with_too_many_entries_is_not_used_and_the_run_goes_on` covers it,
   and `retrieval::tests::an_abort_in_a_response_past_the_entry_bound_still_stops_retrieval`
   an abort inside such a response.

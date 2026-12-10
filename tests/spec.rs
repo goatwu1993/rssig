@@ -2849,6 +2849,55 @@ fn specification_the_crl_046_allowance_cases_rest_on_the_engines_caps() {
     }
 }
 
+/// The CRL-062 case for a body over the request's allowance rests on the
+/// engine's caps: four bodies within `MAX_CRL_BYTES` and the issuer's good CRL
+/// fit the allowance (what `MAX_TOTAL_BYTES` leaves after the roots and CRLs
+/// the case supplies), and the revoking CRL after them, as large as one of
+/// them, does not. If a cap moves or a supplied file grows, the case would
+/// pass without testing what it says (the good CRL would itself be past the
+/// allowance, or the body would load or be over the per-body cap), so this
+/// fails instead.
+#[test]
+fn specification_the_crl_062_allowance_case_rests_on_the_engines_caps() {
+    use rssig_engine::retrieval::{MAX_CRL_BYTES, MAX_TOTAL_BYTES};
+    let id = "crl-062-a-body-over-the-request-allowance-claiming-the-issuer-leaves-status-unknown";
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let fixtures = suite_fixtures(&suite);
+    let case = suite.cases.iter().find(|c| c.id == id).unwrap();
+    // The roots and CRLs the case supplies, counted as the store holds them
+    // (DER; each is a file of its own size or less).
+    let prefix = format!("{}/", suite.fixtures);
+    let supplied: usize = case
+        .command
+        .windows(2)
+        .filter(|pair| pair[0] == "--roots" || pair[0] == "--crl")
+        .map(|pair| {
+            let name = pair[1]
+                .strip_prefix(&prefix)
+                .unwrap_or_else(|| panic!("{id}: {} is not under {prefix}", pair[1]));
+            std::fs::metadata(fixtures.join(name)).unwrap().len() as usize
+        })
+        .sum();
+    assert!(supplied > 0);
+    assert!(
+        case.command.iter().any(|arg| arg == "--no-system-roots"),
+        "{id} passes --no-system-roots"
+    );
+    let bodies = scripted_answer_bodies(&suite, id);
+    let [a, b, c, d, good, last] = &bodies[..] else {
+        panic!("four padded bodies, the good CRL, then the padded revoking CRL");
+    };
+    let size = a.pad_to.expect("padded");
+    assert!([b, c, d, last].iter().all(|body| body.pad_to == Some(size)));
+    assert!(good.pad_to.is_none());
+    assert!(size <= MAX_CRL_BYTES, "within the per-body cap");
+    let good_len = std::fs::metadata(fixtures.join(&good.file)).unwrap().len() as usize;
+    // The four bodies and the good CRL fit what the supplied files leave; the
+    // fifth body does not.
+    assert!(supplied + 4 * size + good_len <= MAX_TOTAL_BYTES);
+    assert!(supplied + 5 * size + good_len > MAX_TOTAL_BYTES);
+}
+
 /// `pad_to` only pads: a size under the file's own would cut it, and the case
 /// would then test a truncated CRL without saying so.
 #[test]

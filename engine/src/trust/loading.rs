@@ -171,23 +171,35 @@ impl RefusedCrl {
 }
 
 /// The CRL envelope of each block of `bytes` that `held` does not already
-/// have (its exact DER), whether or not the block would load: a SEQUENCE of
-/// tbsCertList, signatureAlgorithm and signature whose tbsCertList has, after
-/// an optional version and the signature AlgorithmIdentifier, an issuer Name.
-/// The loader is strict about framing (DER exact, PEM only blocks labelled
-/// `X509 CRL`), and a body it refused for that is still a body that may hold
-/// the CRL that revokes: so every `X509 CRL` PEM block is read wherever it
-/// stands (after other text, after a block that does not decode), a body that
-/// has none, or that starts with the DER SEQUENCE tag, is also read as one DER
-/// block with its surrounding white space and trailing octets ignored, and a
-/// block that is no envelope is left out. A block
-/// `held` already has was read, so it says nothing more (CRL-061).
+/// have (its exact DER) and whose issuer name `claims` accepts, whether or not
+/// the block would load: a SEQUENCE of tbsCertList, signatureAlgorithm and
+/// signature whose tbsCertList has, after an optional version and the
+/// signature AlgorithmIdentifier, an issuer Name. The loader is strict about
+/// framing (DER exact, PEM only blocks labelled `X509 CRL`), and a body it
+/// refused for that is still a body that may hold the CRL that revokes: so
+/// every `X509 CRL` PEM block is read wherever it stands (after other text,
+/// after a block that does not decode), a body that has none, or that starts
+/// with the DER SEQUENCE tag, is also read as one DER block with its
+/// surrounding white space and trailing octets ignored, and a block that is
+/// no envelope is left out. A block `held` already has was read, so it says
+/// nothing more (CRL-061).
+///
+/// Each envelope is handed to `sink` as it is read, and the read stops when
+/// `sink` answers `false`: nothing is collected, so what a body costs in
+/// memory is one block whatever its size, which matters for a body rssig
+/// reads without having loaded it (CRL-062). A block is hashed only when its
+/// issuer is claimed, and at most once.
 #[cfg(feature = "retrieval")]
-pub(crate) fn refused_crls(bytes: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Vec<RefusedCrl> {
+pub(crate) fn refused_crls_each(
+    bytes: &[u8],
+    held: &dyn Fn(&[u8]) -> bool,
+    claims: &dyn Fn(&[u8]) -> bool,
+    sink: &mut dyn FnMut(RefusedCrl) -> bool,
+) {
     const HEADER: &[u8] = b"-----BEGIN X509 CRL-----";
     const FOOTER: &[u8] = b"-----END X509 CRL-----";
     let find = |from: &[u8], needle: &[u8]| from.windows(needle.len()).position(|w| w == needle);
-    let mut blocks: Vec<Vec<u8>> = Vec::new();
+    let mut decoded_any = false;
     if find(bytes, HEADER).is_some() {
         let mut rest = bytes;
         while let Some(first) = find(rest, HEADER) {
@@ -202,20 +214,35 @@ pub(crate) fn refused_crls(bytes: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Vec<Re
                 .find(|at| rest[*at..].starts_with(HEADER))
                 .unwrap_or(first);
             if let Some(decoded) = lenient_pem(&rest[start..end]) {
-                blocks.push(decoded);
+                decoded_any = true;
+                if let Some(read) = envelope(&decoded, held, claims)
+                    && !sink(read)
+                {
+                    return;
+                }
             }
             rest = &rest[end..];
         }
     }
     // A body that starts like DER is read as one too, whatever text it holds:
     // the header's bytes can stand inside a name or an extension value.
-    if bytes.trim_ascii_start().first() == Some(&0x30) || blocks.is_empty() {
-        blocks.push(bytes.trim_ascii_start().to_vec());
+    let der = bytes.trim_ascii_start();
+    if (der.first() == Some(&0x30) || !decoded_any)
+        && let Some(read) = envelope(der, held, claims)
+    {
+        sink(read);
     }
-    blocks
-        .iter()
-        .filter_map(|der| envelope(der, held))
-        .collect()
+}
+
+/// [`refused_crls_each`] collected, for a test that reads one body whole.
+#[cfg(all(test, feature = "retrieval"))]
+pub(crate) fn refused_crls(bytes: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Vec<RefusedCrl> {
+    let mut read = Vec::new();
+    refused_crls_each(bytes, held, &|_| true, &mut |one| {
+        read.push(one);
+        true
+    });
+    read
 }
 
 /// The octets of one `X509 CRL` PEM block (header to footer) whatever the
@@ -265,9 +292,13 @@ fn clear_unused_bits(base64: String) -> Vec<u8> {
     bytes
 }
 
-/// [`refused_crls`] for one DER block.
+/// [`refused_crls_each`] for one DER block.
 #[cfg(feature = "retrieval")]
-fn envelope(der: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Option<RefusedCrl> {
+fn envelope(
+    der: &[u8],
+    held: &dyn Fn(&[u8]) -> bool,
+    claims: &dyn Fn(&[u8]) -> bool,
+) -> Option<RefusedCrl> {
     use crate::der::take;
     let mut input = der;
     let list = take(&mut input).ok()?;
@@ -286,7 +317,11 @@ fn envelope(der: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Option<RefusedCrl> {
     // The optional version, then the signature and the issuer.
     fields.next_if(|f| f.tag == 0x02);
     fields.next()?.expect(0x30).ok()?;
-    let issuer = fields.next()?.expect(0x30).ok()?.full.to_vec();
+    let issuer = fields.next()?.expect(0x30).ok()?.full;
+    if !claims(issuer) {
+        return None;
+    }
+    let issuer = issuer.to_vec();
     let time = |node: &crate::der::Node<'_>| {
         let time = <x509_cert::time::Time as ::der::Decode>::from_der(node.full).ok()?;
         Some(time.to_unix_duration().as_secs())
@@ -404,6 +439,36 @@ mod tests {
         fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
             assert!(body.len() < 128);
             [&[tag, body.len() as u8][..], body].concat()
+        }
+
+        #[test]
+        fn an_envelope_is_handed_over_as_it_is_read_and_only_if_its_issuer_is_claimed() {
+            // CRL-062: a body rssig reads without having loaded it costs one
+            // block of memory whatever its size, and is read no further than
+            // the sink wants; a block whose issuer is not claimed is not kept.
+            let block = |der: &[u8]| {
+                let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(der);
+                format!("-----BEGIN X509 CRL-----\n{base64}\n-----END X509 CRL-----\n")
+            };
+            let body = [block(PADDED), block(OLDER), block(PADDED)].concat();
+            let mut seen = 0;
+            refused_crls_each(body.as_bytes(), &|_| false, &|_| true, &mut |_| {
+                seen += 1;
+                seen < 2
+            });
+            assert_eq!(seen, 2, "stops when the sink says so");
+            let mut seen = 0;
+            refused_crls_each(body.as_bytes(), &|_| false, &|_| false, &mut |_| {
+                seen += 1;
+                true
+            });
+            assert_eq!(seen, 0, "an issuer not claimed is not read further");
+            let mut seen = 0;
+            refused_crls_each(body.as_bytes(), &|_| false, &|_| true, &mut |_| {
+                seen += 1;
+                true
+            });
+            assert_eq!(seen, 3);
         }
 
         #[test]
