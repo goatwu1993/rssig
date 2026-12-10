@@ -85,7 +85,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T045` | TEST-T044 test: Fail a case whose ID does not start with its decision's prefix and number |
 | `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
-| `DOC` | `DOC-T020` | DOC-T019 docs: Say in AGENTS.md that rssig's own builder builds paths (owner decision) |
+| `DOC` | `DOC-T021` | DOC-T020 docs: Record architecture and process decisions in an `ARCH-` index |
 | `BUILD` | `BUILD-T024` | BUILD-T023 build: Make `cargo doc` pass with `-D warnings` and check it in `make lint` |
 
 ## P0 — Verification correctness and bounded work
@@ -986,6 +986,8 @@ that.
   and to cite. Move it to its own document with one rule per line and its
   pinning cases, and link it from the README and from `AGENTS.md`'s current
   boundaries, which describe CRL handling only in general terms.
+- [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
+  The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
 
 ### BUILD
 
