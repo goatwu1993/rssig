@@ -1,0 +1,6 @@
+# Fixtures that fuzz/seed-corpus.sh keeps out of every fuzz corpus.
+# One fixture per line: its file name in tests/fixtures/, then the reason.
+# Blank lines and lines starting with # are ignored. A test
+# (tests/repository/fuzz_seed_exclude.rs) fails when a listed fixture does not
+# exist or has no reason.
+good-intermediate-behind-repeated-decoys.exe drives the path search through about 98,000 of its 200,000 path-build calls (PATH-T049, bounded by LIMIT-001; engine/src/tests/path_limit_certificates.rs counts them): fast in a release build, over the 10 s per-input timeout under the fuzz build's sanitizers (verify_trusted timed out on it in CI)

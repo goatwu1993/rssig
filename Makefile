@@ -262,6 +262,7 @@ fuzz: check-fuzz-tools fuzz-seed ## Fuzz every target for FUZZ_SECONDS (needs ni
 # Shrink each local corpus to the inputs that still add coverage.
 .PHONY: fuzz-cmin
 fuzz-cmin: check-fuzz-tools ## Shrink each local fuzz corpus to the inputs that still add coverage
+	./fuzz/seed-corpus.sh purge
 	@set -e; for target in $(FUZZ_TARGETS); do \
 		$(FUZZ_CARGO) fuzz cmin --target $(FUZZ_HOST) $$target -- $(FUZZ_FLAGS); \
 	done
