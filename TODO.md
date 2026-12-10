@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T124` | CRL-T123 fix: Check whether CRL-061's unknown status can send a certificate that was never asked about to a source |
+| `CRL` | `CRL-T125` | CRL-T124 fix: Decide whose issuer a marker a source notes may name |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T052` | PATH-T051 fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
@@ -441,24 +441,23 @@ that.
   No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
   sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
   PR #154.
-- [ ] **CRL-T118** fix: Keep what a body claims when HttpCrlSource answers a replay of it with a failure.
-  `HttpCrlSource` keeps the bodies it fetched and answers a repeated URL from memory, but turns a kept body into a failure
-  with no bytes when it is over the new request's room (`crl_response_bytes`), past the replay allowance
-  (`crl_replay_bytes`) or past the 64-body response cap (`src/crl.rs`, `answer` and `fetch_keyed`). If the first request's
-  body (issuer X) failed to load and claimed issuer Y, X's request read it only for X's claims, so nothing was kept for
-  Y; the second request, for a certificate of Y that lists the same URL, never reads it, so another current CRL of Y
-  decides good: CRL-T116's gap, in the built-in
-  source, where it is a body the source did read. Fix without changing CRL-039's limits: pass such a body on to the engine
-  (it has the room to refuse and note it), or keep its claim by issuer. Found in the review of PR #254 (CRL-T116).
 - [ ] **CRL-T121** fix: Leave an issuer's status unknown when HttpCrlSource refuses a body over the per-body cap.
   `HttpCrlSource` stops reading a body at 8 MiB (`MAX_CRL_BYTES`) or the request's room and returns a
   `crl_response_bytes` failure with no bytes, so the engine reads no envelope and the body is no evidence (CRL-062
-  covers only bodies the engine was given). A custom source handing the same body over gets `revocation_unknown`: one
+  covers only bodies the engine was given, or a source passed to `note_unread_body`). A custom source handing the same body over gets `revocation_unknown`: one
   input, two verdicts by source. The URL is the certificate's own distribution point, so the body plausibly is its
   issuer's CRL. Pass on a bounded prefix flagged as over the cap (the envelope's issuer is near the start), or mark the
   issuer from the URL. Rejects more: CAs whose CRLs exceed 8 MiB become unknown where another current CRL of the issuer
-  would decide. Raised by the orchestrator on 2026-12-10; the owner has not ruled on it. After 0.3.0 unless it
-  falls out of CRL-T118.
+  would decide. Raised by the orchestrator on 2026-12-10; the owner has not ruled on it. After 0.3.0. CRL-T118 added
+  `CrlResponse::note_unread_body`, but it reads a whole envelope: a prefix of a CRL has no complete outer SEQUENCE and
+  leaves no marker (it is still charged), so a prefix needs a reader of a truncated envelope first.
+- [ ] **CRL-T124** fix: Decide whose issuer a marker a source notes may name.
+  `fetch_each` and `CrlResponse::note_unread_body` read a body against the issuer of the `CrlRequest` the source passes,
+  and `settle_unread` keeps the markers whatever issuer they name (the engine compares nothing with the issuer it asked
+  about). A delegating source that passes another request marks another issuer, so a certificate of that issuer can
+  become unknown. That rejects more, but only because of the source's mistake; dropping markers not of the asked issuer
+  would accept more than today for such a source, so it is the owner's call (owner decision). Found in the review of
+  PR #256 (CRL-T118).
 - [ ] **CRL-T119** fix: Record the held failure of a response when the work budget ends the load of its bodies.
   `Retrieval::request` holds a failure naming no URL (`whole_request`) and a refused body naming none (`loaded.refused`)
   until the response is settled. When `load_all` ends the run on the work budget it records `loaded.refused` but drops

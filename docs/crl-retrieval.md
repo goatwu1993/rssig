@@ -235,7 +235,7 @@ beside another current CRL of the issuer that lists nothing, unless a usable
 CRL of the issuer that is newer decides ([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
 So is a body rssig drops unread, over the size caps or in a response past the
 entry bound ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)):
-the body is scanned for its CRL envelopes, charged to the work budget, and only what an envelope claims for that issuer is kept (a later over-cap body of a `fetch_each` source is scanned as it passes, and the engine charges the read).
+the body is scanned for its CRL envelopes, charged to the work budget, and only what an envelope claims for that issuer is kept (a later over-cap body of a `fetch_each` source is scanned as it passes, and a kept body `HttpCrlSource` refuses a later request is scanned from its memory, `CrlResponse::note_unread_body`; the engine charges the read).
 
 When evidence stays missing the result is the verifier's own
 `revocation_unknown` (with `details.unusable_crl` naming the most specific CRL
@@ -317,6 +317,13 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   each later one is reported as a failure without its bytes, after its CRL
   envelopes are read for what they claim for the request's issuer, which the
   engine keeps and charges ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)).
+- `CrlResponse::note_unread_body(&request, &body)` does the same for a body a
+  source holds and reports as a failure for a limit of its own, whatever the
+  limit: it reads the envelope of `body` for the request's issuer and keeps
+  what it claims, bounded as `fetch_each`'s is, and the engine charges the read.
+  `HttpCrlSource` uses it for a kept body it will not return to a later request
+  (over that request's room, past the replay allowance, or past the 64 bodies of
+  a response; CRL-T118).
 - `CrlRequest`, `CrlResponse`, `SourcedCrl`, `CrlSourceError` and
   `CrlSourceErrorKind` are `#[non_exhaustive]`, so fields and kinds can be
   added without breaking sources; build them with their constructors
