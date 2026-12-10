@@ -139,19 +139,22 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
 
 /// What a retrieved body that did not load says of itself, read from its
 /// CRL envelope without decoding anything inside it (CRL-061): the issuer
-/// name it claims, as written, and its thisUpdate and nextUpdate when they
+/// name it claims, and its thisUpdate and nextUpdate when they
 /// read. It is unauthenticated, so it is never evidence of a status; it only
 /// keeps a status from being called good while a newer CRL of the issuer might
 /// have said otherwise.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RefusedCrl {
-    /// The issuer Name as the body wrote it.
+    /// The issuer Name as the body wrote it, or with its lengths in DER's
+    /// minimal form (a block gives both when they differ).
     pub(crate) issuer: Vec<u8>,
     /// Seconds since the epoch; `None` when it does not read.
     pub(crate) this_update: Option<u64>,
     /// `None` when the body has none or it does not read.
     pub(crate) next_update: Option<u64>,
-    /// The SHA-256 of the exact DER of each block this marker stands for, so
+    /// The SHA-256 of each block this marker stands for (its exact bytes, or for a
+    /// block only the lenient reader reads its own length in minimal form with
+    /// the rest as written, `outer_canonical`), so
     /// that the marker goes when the store has loaded every one of them (what
     /// each said is then read, not guessed). `None` when it is never cleared:
     /// it stands for more than `MAX_BLOCKS_PER_MARKER`, or for the many a
@@ -171,7 +174,8 @@ impl RefusedCrl {
 }
 
 /// The CRL envelope of each block of `bytes` that `held` does not already
-/// have (its exact DER) and whose issuer name `claims` accepts, whether or not
+/// have (its exact DER, or for a block only the lenient reader reads with its
+/// own length in minimal form) and whose issuer name `claims` accepts, whether or not
 /// the block would load: a SEQUENCE of tbsCertList, signatureAlgorithm and
 /// signature whose tbsCertList has, after an optional version and the
 /// signature AlgorithmIdentifier, an issuer Name. The loader is strict about
@@ -215,10 +219,10 @@ pub(crate) fn refused_crls_each(
                 .unwrap_or(first);
             if let Some(decoded) = lenient_pem(&rest[start..end]) {
                 decoded_any = true;
-                if let Some(read) = envelope(&decoded, held, claims)
-                    && !sink(read)
-                {
-                    return;
+                for read in envelope(&decoded, held, claims) {
+                    if !sink(read) {
+                        return;
+                    }
                 }
             }
             rest = &rest[end..];
@@ -227,10 +231,12 @@ pub(crate) fn refused_crls_each(
     // A body that starts like DER is read as one too, whatever text it holds:
     // the header's bytes can stand inside a name or an extension value.
     let der = bytes.trim_ascii_start();
-    if (der.first() == Some(&0x30) || !decoded_any)
-        && let Some(read) = envelope(der, held, claims)
-    {
-        sink(read);
+    if der.first() == Some(&0x30) || !decoded_any {
+        for read in envelope(der, held, claims) {
+            if !sink(read) {
+                return;
+            }
+        }
     }
 }
 
@@ -292,18 +298,133 @@ fn clear_unused_bits(base64: String) -> Vec<u8> {
     bytes
 }
 
-/// [`refused_crls_each`] for one DER block.
+/// The framing reader of [`envelope`], and of nothing else (CRL-T113).
+#[cfg(feature = "retrieval")]
+mod lenient_framing;
+
+/// [`refused_crls_each`] for one block, with the markers it gives (at most
+/// two). A block the strict DER reader reads is read as it always was, the exact
+/// bytes as the key of `held` and of the marker, so that nothing it reads or
+/// holds changes; the issuer it claims is also given with its lengths in DER's
+/// minimal form when that differs, because a Name whose inner lengths are not
+/// DER does not compare as the certificate's does. A block it cannot read,
+/// which has lengths the loader refuses and OpenSSL and Bouncy Castle read (a
+/// non-minimal length or an indefinite one, read by [`lenient_framing`]), is
+/// read by the lenient reader and claims its issuer in both spellings; it is
+/// held and named with its own length in minimal form and the rest as written,
+/// so that a copy of a loaded CRL whose outer length alone is not DER's is that
+/// CRL, and any other is named by what it is. Only a claimed block is hashed or
+/// copied (a Name over 8 KiB or 256 elements is claimed as written, never
+/// re-written), and the work for any other is a few
+/// walks of its elements (CRL-062).
 #[cfg(feature = "retrieval")]
 fn envelope(
     der: &[u8],
     held: &dyn Fn(&[u8]) -> bool,
     claims: &dyn Fn(&[u8]) -> bool,
-) -> Option<RefusedCrl> {
+) -> Vec<RefusedCrl> {
+    // The markers of a block: one for each of the issuers it claims, all of
+    // them naming the block `name` (hashed once, and only when one is
+    // claimed).
+    let markers = |issuers: Vec<Vec<u8>>, this_update, next_update, name: &[u8]| {
+        let issuers: Vec<_> = issuers
+            .into_iter()
+            .filter(|issuer| claims(issuer))
+            .collect();
+        if issuers.is_empty() {
+            return Vec::new();
+        }
+        let blocks = Some(vec![crate::crypto::Hash::Sha256.digest(name)]);
+        issuers
+            .into_iter()
+            .map(|issuer| RefusedCrl {
+                issuer,
+                this_update,
+                next_update,
+                blocks: blocks.clone(),
+            })
+            .collect()
+    };
+    match read_strict(der, held) {
+        Some(Strict::Held) => Vec::new(),
+        Some(Strict::Read(read)) => {
+            let mut issuers = vec![read.issuer.to_vec()];
+            issuers.extend(rewritten_name(read.issuer));
+            markers(issuers, read.this_update, read.next_update, read.exact)
+        }
+        None => {
+            let Some(lenient) = lenient_envelope(der) else {
+                return Vec::new();
+            };
+            if held(lenient.outer.full) {
+                return Vec::new();
+            }
+            let mut issuers = vec![lenient.read.issuer.clone()];
+            issuers.extend(lenient.read.written_issuer());
+            if !issuers.iter().any(|issuer| claims(issuer)) {
+                return Vec::new();
+            }
+            // The block with its own length in DER's minimal form and the
+            // rest as written: the CRL the store holds when the block is a
+            // copy of one and only the outer length differs (a loaded CRL is
+            // DER), and a block no loaded CRL equals otherwise, which is then
+            // named by what it is. Only a claimed block is copied, once.
+            let Some(name) = lenient_framing::outer_canonical(&lenient.outer) else {
+                return Vec::new();
+            };
+            if held(&name) {
+                return Vec::new();
+            }
+            markers(
+                issuers,
+                lenient.read.this_update,
+                lenient.read.next_update,
+                &name,
+            )
+        }
+    }
+}
+
+/// The issuer Name with its lengths in DER's minimal form, when that is
+/// other bytes than it was written in (and it can be re-written): the Name
+/// alone is re-written, never the CRL around it.
+#[cfg(feature = "retrieval")]
+fn rewritten_name(issuer: &[u8]) -> Option<Vec<u8>> {
+    let mut input = issuer;
+    let name = lenient_framing::take(&mut input)?;
+    // A Name that is DER already is not re-written: one walk, no copy.
+    if name.is_minimal() {
+        return None;
+    }
+    lenient_framing::canonical(&name).filter(|rewritten| rewritten != issuer)
+}
+
+/// What the strict DER reader makes of one block.
+#[cfg(feature = "retrieval")]
+enum Strict<'a> {
+    /// The store holds this very CRL.
+    Held,
+    /// A CRL envelope, as written.
+    Read(StrictRead<'a>),
+}
+
+#[cfg(feature = "retrieval")]
+struct StrictRead<'a> {
+    issuer: &'a [u8],
+    this_update: Option<u64>,
+    next_update: Option<u64>,
+    /// The exact bytes of the CRL.
+    exact: &'a [u8],
+}
+
+/// `None` when the strict reader finds no envelope.
+#[cfg(feature = "retrieval")]
+fn read_strict<'a>(der: &'a [u8], held: &dyn Fn(&[u8]) -> bool) -> Option<Strict<'a>> {
     use crate::der::take;
     let mut input = der;
     let list = take(&mut input).ok()?;
     if held(list.full) {
-        return None;
+        return Some(Strict::Held);
     }
     let exact = list.full;
     let list = list.expect(0x30).ok()?.children().ok()?;
@@ -318,10 +439,6 @@ fn envelope(
     fields.next_if(|f| f.tag == 0x02);
     fields.next()?.expect(0x30).ok()?;
     let issuer = fields.next()?.expect(0x30).ok()?.full;
-    if !claims(issuer) {
-        return None;
-    }
-    let issuer = issuer.to_vec();
     let time = |node: &crate::der::Node<'_>| {
         let time = <x509_cert::time::Time as ::der::Decode>::from_der(node.full).ok()?;
         Some(time.to_unix_duration().as_secs())
@@ -334,11 +451,86 @@ fn envelope(
     let next_update = fields
         .next_if(|f| matches!(f.tag, 0x17 | 0x18))
         .and_then(time);
-    Some(RefusedCrl {
+    Some(Strict::Read(StrictRead {
         issuer,
         this_update,
         next_update,
-        blocks: Some(vec![crate::crypto::Hash::Sha256.digest(exact)]),
+        exact,
+    }))
+}
+
+/// What the lenient reader makes of one block.
+#[cfg(feature = "retrieval")]
+struct Lenient<'a> {
+    outer: lenient_framing::Frame<'a>,
+    read: LenientRead,
+}
+
+/// What a block claims, read through the lenient reader.
+#[cfg(feature = "retrieval")]
+struct LenientRead {
+    /// The issuer with its lengths in DER's minimal form (as written where
+    /// that cannot be done).
+    issuer: Vec<u8>,
+    /// The issuer as written.
+    written: Vec<u8>,
+    this_update: Option<u64>,
+    next_update: Option<u64>,
+}
+
+#[cfg(feature = "retrieval")]
+impl LenientRead {
+    /// The issuer as written, when it differs from the minimal one.
+    fn written_issuer(&self) -> Option<Vec<u8>> {
+        (self.issuer != self.written).then(|| self.written.clone())
+    }
+}
+
+/// The envelope of one block through the lenient reader.
+#[cfg(feature = "retrieval")]
+fn lenient_envelope(der: &[u8]) -> Option<Lenient<'_>> {
+    use lenient_framing::{MAX_CHILDREN, canonical, take};
+    let mut input = der;
+    let outer = take(&mut input)?;
+    let list = outer.expect(0x30)?.children(MAX_CHILDREN)?;
+    let [tbs, algorithm, signature] = list.as_slice() else {
+        return None;
+    };
+    algorithm.expect(0x30)?;
+    // A BIT STRING, or its constructed form, which both references read.
+    matches!(signature.tag, 0x03 | 0x23).then_some(())?;
+    let tbs = tbs.expect(0x30)?.children(MAX_CHILDREN)?;
+    let mut fields = tbs.iter().peekable();
+    // The optional version, then the signature and the issuer.
+    fields.next_if(|f| f.tag == 0x02);
+    fields.next()?.expect(0x30)?;
+    // A Name that cannot be re-written (nested past the bound, or a
+    // constructed value that is no run of elements) is kept as written.
+    let written = fields.next()?.expect(0x30)?;
+    let issuer = canonical(&written).unwrap_or_else(|| written.full.to_vec());
+    let time = |node: &lenient_framing::Frame<'_>| {
+        // A constructed time (0x37, 0x38) never reads as one here.
+        matches!(node.tag, 0x17 | 0x18).then_some(())?;
+        let time = <x509_cert::time::Time as ::der::Decode>::from_der(&canonical(node)?).ok()?;
+        Some(time.to_unix_duration().as_secs())
+    };
+    // A time, even one whose content does not read, is what follows the
+    // issuer in a CRL; anything else is no CRL (a v1 certificate's validity
+    // is a SEQUENCE there). OpenSSL also reads a constructed time, which does
+    // not read here and so counts as the newest.
+    let node = fields.next_if(|f| matches!(f.tag, 0x17 | 0x18 | 0x37 | 0x38))?;
+    let this_update = time(node);
+    let next_update = fields
+        .next_if(|f| matches!(f.tag, 0x17 | 0x18 | 0x37 | 0x38))
+        .and_then(time);
+    Some(Lenient {
+        outer,
+        read: LenientRead {
+            issuer,
+            written: written.full.to_vec(),
+            this_update,
+            next_update,
+        },
     })
 }
 
@@ -812,6 +1004,554 @@ mod tests {
                 assert_eq!((read.this_update, read.next_update), (None, next));
                 assert_eq!(read.issuer, name);
                 assert!(read.could_count(u64::MAX - 1, 5));
+            }
+        }
+
+        /// How a test writes the length of one element (CRL-T113).
+        #[derive(Clone, Copy)]
+        enum Style {
+            /// Definite, in the long form with four octets.
+            Padded,
+            /// Indefinite when the element is constructed, else padded.
+            Indefinite,
+        }
+
+        fn styled(tag: u8, body: &[u8], style: Option<Style>) -> Vec<u8> {
+            match style {
+                None if body.len() < 128 => [&[tag, body.len() as u8][..], body].concat(),
+                None if body.len() < 256 => [&[tag, 0x81, body.len() as u8][..], body].concat(),
+                None => {
+                    let len = (body.len() as u32).to_be_bytes();
+                    let first = len.iter().position(|b| *b != 0).unwrap();
+                    [&[tag, 0x80 | (4 - first) as u8][..], &len[first..], body].concat()
+                }
+                Some(Style::Indefinite) if tag & 0x20 != 0 => {
+                    [&[tag, 0x80][..], body, &[0, 0]].concat()
+                }
+                Some(_) => {
+                    let len = u32::try_from(body.len()).unwrap().to_be_bytes();
+                    [&[tag, 0x84][..], &len, body].concat()
+                }
+            }
+        }
+
+        /// `der` with the elements `style` names written in that style, the
+        /// others in DER. The names are those of the envelope.
+        fn rebuilt(der: &[u8], style: &dyn Fn(&str) -> Option<Style>) -> Vec<u8> {
+            use crate::der::one;
+            const FIELDS: [&str; 7] = [
+                "version",
+                "signature",
+                "issuer",
+                "this_update",
+                "next_update",
+                "revoked",
+                "extensions",
+            ];
+            let outer = one(der, 0x30).unwrap().children().unwrap();
+            let fields = outer[0].children().unwrap();
+            assert_eq!(fields.len(), FIELDS.len());
+            let tbs = fields
+                .iter()
+                .zip(FIELDS)
+                .flat_map(|(node, name)| styled(node.tag, node.body, style(name)))
+                .collect::<Vec<_>>();
+            styled(
+                0x30,
+                &[
+                    styled(0x30, &tbs, style("tbs")),
+                    outer[1].full.to_vec(),
+                    outer[2].full.to_vec(),
+                ]
+                .concat(),
+                style("outer"),
+            )
+        }
+
+        /// The content of `node` with every element in it written in `style`.
+        fn all_styled_body(node: &crate::der::Node<'_>, style: Style) -> Vec<u8> {
+            node.children()
+                .unwrap()
+                .iter()
+                .flat_map(|child| all_styled(child, style))
+                .collect()
+        }
+
+        /// Every element of `node` written in `style`, as far down as it goes.
+        fn all_styled(node: &crate::der::Node<'_>, style: Style) -> Vec<u8> {
+            let body = if node.tag & 0x20 == 0 {
+                node.body.to_vec()
+            } else {
+                node.children()
+                    .unwrap()
+                    .iter()
+                    .flat_map(|child| all_styled(child, style))
+                    .collect()
+            };
+            styled(node.tag, &body, Some(style))
+        }
+
+        /// CRL-T113: the loader refuses a length that is not DER's, and
+        /// OpenSSL and Bouncy Castle read it, so the envelope is read through
+        /// it, at each element it stands in, whichever the style.
+        #[test]
+        fn lengths_that_are_not_der_are_read_wherever_the_envelope_has_one() {
+            let expected = refused_crls(PADDED, &|_| false);
+            let [ref want] = expected[..] else {
+                panic!("one envelope");
+            };
+            assert_eq!(rebuilt(PADDED, &|_| None), PADDED);
+            // The loader refuses each, and each is the same envelope.
+            for style in [Style::Padded, Style::Indefinite] {
+                for named in [
+                    "outer",
+                    "tbs",
+                    "version",
+                    "signature",
+                    "issuer",
+                    "this_update",
+                    "next_update",
+                    "revoked",
+                    "extensions",
+                ] {
+                    let der = rebuilt(PADDED, &|name| (name == named).then_some(style));
+                    assert!(
+                        crate::trust::TrustStore::default().add_crl(&der).is_err(),
+                        "{named}"
+                    );
+                    let read = refused_crls(&der, &|_| false);
+                    // One envelope, and the issuer as written beside it when
+                    // it is the issuer that is not DER.
+                    assert_eq!(read.len(), if named == "issuer" { 2 } else { 1 }, "{named}");
+                    let got = &read[0];
+                    assert_eq!(
+                        (&got.issuer, got.this_update, got.next_update),
+                        (&want.issuer, want.this_update, want.next_update),
+                        "{named}"
+                    );
+                    // The block is named by its own length in minimal form and
+                    // the rest as written: the DER the store would hold if it
+                    // loaded it when only the outer length is not DER's.
+                    let name: &[u8] = if named == "outer" { PADDED } else { &der };
+                    assert_eq!(
+                        got.blocks,
+                        Some(vec![crate::crypto::Hash::Sha256.digest(name)]),
+                        "{named}"
+                    );
+                }
+                // All the envelope at once, then every element of the CRL.
+                let all = rebuilt(PADDED, &|_| Some(style));
+                assert_eq!(refused_crls(&all, &|_| false)[0].issuer, want.issuer);
+                let whole = all_styled(&crate::der::one(PADDED, 0x30).unwrap(), style);
+                let read = refused_crls(&whole, &|_| false);
+                assert_eq!(read.len(), 2);
+                assert_eq!(read[0].issuer, want.issuer);
+                assert_eq!(read[0].this_update, want.this_update);
+            }
+            // The framing of a block that does not read is no envelope: an
+            // indefinite SEQUENCE with no end, or one with an element cut
+            // short, and a length past the body.
+            let indefinite = rebuilt(PADDED, &|name| {
+                (name == "outer").then_some(Style::Indefinite)
+            });
+            assert_eq!(refused_crls(&indefinite, &|_| false).len(), 1);
+            assert!(refused_crls(&indefinite[..indefinite.len() - 2], &|_| false).is_empty());
+            assert!(refused_crls(&indefinite[..indefinite.len() - 3], &|_| false).is_empty());
+            // A time whose own length is padded still reads.
+            let padded_time = rebuilt(PADDED, &|name| {
+                (name == "this_update").then_some(Style::Padded)
+            });
+            assert_eq!(
+                refused_crls(&padded_time, &|_| false)[0].this_update,
+                want.this_update
+            );
+            assert!(want.this_update.is_some());
+            // A copy of a CRL the store holds (as DER) is not read again.
+            assert!(refused_crls(&indefinite, &|der| der == PADDED).is_empty());
+        }
+
+        /// CRL-T113: what the review of the first push found the reader to get
+        /// wrong, each pinned against a body main read.
+        #[test]
+        fn the_envelope_reader_keeps_what_the_strict_reader_read() {
+            let want = refused_crls(PADDED, &|_| false);
+            let fields = |extra: usize| {
+                let outer = crate::der::one(PADDED, 0x30).unwrap().children().unwrap();
+                let tbs = outer[0].children().unwrap();
+                let body = [
+                    tbs.iter().flat_map(|n| n.full.to_vec()).collect::<Vec<_>>(),
+                    [5, 0].repeat(extra),
+                ]
+                .concat();
+                (outer, body)
+            };
+            // A tbsCertList with more than 16 elements read before.
+            let (outer, body) = fields(12);
+            let many = styled(
+                0x30,
+                &[
+                    styled(0x30, &body, None),
+                    outer[1].full.to_vec(),
+                    outer[2].full.to_vec(),
+                ]
+                .concat(),
+                None,
+            );
+            assert_eq!(refused_crls(&many, &|_| false).len(), 1);
+            // An issuer that cannot be re-written is kept as written: an
+            // element nested past the bound, and a constructed value that is
+            // no run of elements.
+            let (outer, _) = fields(0);
+            let tbs = outer[0].children().unwrap();
+            for value in [
+                (0..20).fold(vec![5, 0], |inner, _| styled(0x30, &inner, None)),
+                vec![0xa0, 2, 0xff, 0xff],
+            ] {
+                let attribute = styled(0x30, &[vec![6, 3, 0x55, 4, 3], value].concat(), None);
+                let issuer = styled(0x30, &styled(0x31, &attribute, None), None);
+                let body = [
+                    tbs[..2]
+                        .iter()
+                        .flat_map(|n| n.full.to_vec())
+                        .collect::<Vec<_>>(),
+                    issuer.clone(),
+                    tbs[3..].iter().flat_map(|n| n.full.to_vec()).collect(),
+                ]
+                .concat();
+                let der = styled(
+                    0x30,
+                    &[
+                        styled(0x30, &body, None),
+                        outer[1].full.to_vec(),
+                        outer[2].full.to_vec(),
+                    ]
+                    .concat(),
+                    None,
+                );
+                let read = refused_crls(&der, &|_| false);
+                assert_eq!(read.len(), 1);
+                assert_eq!(read[0].issuer, issuer);
+            }
+            // A constructed signature BIT STRING, which both references read.
+            let signature = crate::der::one(PADDED, 0x30).unwrap().children().unwrap()[2];
+            let constructed = styled(0x23, signature.full, None);
+            let outer = crate::der::one(PADDED, 0x30).unwrap().children().unwrap();
+            let der = styled(
+                0x30,
+                &[outer[0].full, outer[1].full, &constructed].concat(),
+                None,
+            );
+            let read = refused_crls(&der, &|_| false);
+            assert_eq!(read.len(), 1);
+            assert_eq!(read[0].issuer, want[0].issuer);
+            assert_eq!(read[0].this_update, want[0].this_update);
+            // A constructed time is read as a time that does not read, which
+            // counts as the newest.
+            let (outer, _) = fields(0);
+            let tbs = outer[0].children().unwrap();
+            let body = [
+                tbs[..3]
+                    .iter()
+                    .flat_map(|n| n.full.to_vec())
+                    .collect::<Vec<_>>(),
+                styled(0x37, tbs[3].full, None),
+                tbs[4..].iter().flat_map(|n| n.full.to_vec()).collect(),
+            ]
+            .concat();
+            let der = styled(
+                0x30,
+                &[
+                    styled(0x30, &body, None),
+                    outer[1].full.to_vec(),
+                    outer[2].full.to_vec(),
+                ]
+                .concat(),
+                None,
+            );
+            let read = refused_crls(&der, &|_| false);
+            assert_eq!(
+                (read[0].this_update, read[0].next_update),
+                (None, want[0].next_update)
+            );
+        }
+
+        /// A CRL from `parts` (tbsCertList fields, signatureAlgorithm, signature)
+        /// in DER.
+        fn crl_of(fields: &[Vec<u8>], algorithm: &[u8], signature: &[u8]) -> Vec<u8> {
+            styled(
+                0x30,
+                &[
+                    styled(0x30, &fields.concat(), None),
+                    algorithm.to_vec(),
+                    signature.to_vec(),
+                ]
+                .concat(),
+                None,
+            )
+        }
+
+        /// CRL-T113: a block the strict reader reads is read as it was, and
+        /// held as it was, whatever the lenient reader makes of what is inside
+        /// it: the exact bytes are its key, and an issuer written with inner
+        /// lengths that are not DER's is claimed as written and, beside it,
+        /// re-written.
+        #[test]
+        fn what_the_strict_reader_read_is_read_as_it_was() {
+            let outer = crate::der::one(GOOD, 0x30).unwrap().children().unwrap();
+            let fields: Vec<Vec<u8>> = outer[0]
+                .children()
+                .unwrap()
+                .iter()
+                .map(|n| n.full.to_vec())
+                .collect();
+            let want = refused_crls(GOOD, &|_| false);
+            assert_eq!(want.len(), 1);
+            // An issuer whose attribute value has an inner length that is not
+            // DER's: an opaque SEQUENCE value the loader accepts in a Name.
+            let issuer = vec![
+                0x30, 0x10, 0x31, 0x0e, 0x30, 0x0c, 6, 3, 0x55, 4, 10, 0x30, 5, 4, 0x81, 2, 0x41,
+                0x42,
+            ];
+            let at = fields.iter().position(|f| f == &want[0].issuer).unwrap();
+            let mut with_issuer = fields.clone();
+            with_issuer[at] = issuer.clone();
+            let der = crl_of(&with_issuer, outer[1].full, outer[2].full);
+            let read = refused_crls(&der, &|_| false);
+            assert_eq!(read.len(), 2);
+            assert_eq!(read[0].issuer, issuer);
+            assert_eq!(
+                read[1].issuer,
+                [
+                    0x30, 0x0f, 0x31, 0x0d, 0x30, 0x0b, 6, 3, 0x55, 4, 10, 0x30, 4, 4, 2, 0x41,
+                    0x42
+                ]
+            );
+            assert_eq!(read[0].blocks, read[1].blocks);
+            assert_eq!(
+                read[0].blocks,
+                Some(vec![crate::crypto::Hash::Sha256.digest(&der)])
+            );
+            // A length that is not DER's below the first level of the
+            // tbsCertList is read as before, though the DER it re-writes to is
+            // a CRL the store holds: its marker stands, as it did.
+            let last = fields.len() - 1;
+            assert_eq!(crate::der::one(&fields[last], 0xa0).unwrap().tag, 0xa0);
+            let extensions = crate::der::one(&fields[last], 0xa0)
+                .unwrap()
+                .children()
+                .unwrap();
+            let mut padded = fields.clone();
+            padded[last] = styled(
+                0xa0,
+                &styled(0x30, extensions[0].body, Some(Style::Padded)),
+                None,
+            );
+            let der = crl_of(&padded, outer[1].full, outer[2].full);
+            assert!(crate::trust::TrustStore::default().add_crl(&der).is_err());
+            let read = refused_crls(&der, &|d| d == GOOD);
+            assert_eq!(read.len(), 1);
+            assert_eq!(read[0].issuer, want[0].issuer);
+            assert_eq!(read[0].this_update, want[0].this_update);
+            // A CRL the store holds whose opaque inner content has a length
+            // that is not DER's is held by its exact bytes.
+            let params = [outer[1].body, &[0x30, 5, 4, 0x81, 2, 0x41, 0x42]].concat();
+            let der = crl_of(&fields, &styled(0x30, &params, None), outer[2].full);
+            assert!(crate::trust::TrustStore::default().add_crl(&der).is_ok());
+            assert!(refused_crls(&der, &|d| d == der).is_empty());
+        }
+
+        /// CRL-T113: a copy of a CRL the store holds whose outer lengths alone
+        /// are not DER's is that CRL: it is not read again and no marker
+        /// stands for it (a loaded CRL is held as DER). One whose tbsCertList
+        /// is not DER as written is another signed CRL (OpenSSL verifies over
+        /// the bytes as written), named by what it is.
+        #[test]
+        fn a_copy_of_a_held_crl_with_other_lengths_is_held() {
+            let held = |der: &[u8]| der == GOOD;
+            assert!(refused_crls(GOOD, &held).is_empty());
+            let outer = crate::der::one(GOOD, 0x30).unwrap();
+            for style in [Style::Padded, Style::Indefinite] {
+                let copy = styled(0x30, outer.body, Some(style));
+                assert_ne!(copy, GOOD);
+                assert!(refused_crls(&copy, &held).is_empty(), "held copy");
+                // Another CRL written so is not held.
+                assert_eq!(refused_crls(&copy, &|_| false).len(), 1);
+                // Its tbsCertList written so too is not that CRL, and is named by
+                // what it is: its own length in minimal form, the rest as written.
+                let copy = all_styled(&outer, style);
+                let read = refused_crls(&copy, &held);
+                assert_eq!(read.len(), 2, "not held, its issuer written both ways");
+                let name = styled(0x30, &all_styled_body(&outer, style), None);
+                assert_ne!(name, copy);
+                assert_eq!(
+                    read[0].blocks,
+                    Some(vec![crate::crypto::Hash::Sha256.digest(&name)])
+                );
+            }
+        }
+
+        /// CRL-T113: a block only the lenient reader reads claims its issuer
+        /// as written beside the one with minimal lengths, as the strict
+        /// reader's blocks do.
+        #[test]
+        fn a_lenient_block_claims_its_issuer_as_written_too() {
+            let outer = crate::der::one(GOOD, 0x30).unwrap().children().unwrap();
+            let fields: Vec<Vec<u8>> = outer[0]
+                .children()
+                .unwrap()
+                .iter()
+                .map(|n| n.full.to_vec())
+                .collect();
+            let issuer = vec![
+                0x30, 0x10, 0x31, 0x0e, 0x30, 0x0c, 6, 3, 0x55, 4, 10, 0x30, 5, 4, 0x81, 2, 0x41,
+                0x42,
+            ];
+            let mut fields = fields;
+            let at = 2 - usize::from(fields[0][0] != 0x02);
+            fields[at] = issuer.clone();
+            let der = crl_of(&fields, outer[1].full, outer[2].full);
+            let der = styled(
+                0x30,
+                crate::der::one(&der, 0x30).unwrap().body,
+                Some(Style::Padded),
+            );
+            assert!(crate::trust::TrustStore::default().add_crl(&der).is_err());
+            let read = refused_crls(&der, &|_| false);
+            assert_eq!(read.len(), 2);
+            assert_eq!(
+                read[0].issuer,
+                [
+                    0x30, 0x0f, 0x31, 0x0d, 0x30, 0x0b, 6, 3, 0x55, 4, 10, 0x30, 4, 4, 2, 0x41,
+                    0x42
+                ]
+            );
+            assert_eq!(read[1].issuer, issuer);
+            assert_eq!(read[0].blocks, read[1].blocks);
+        }
+
+        /// CRL-T113: a body nobody claims costs no re-encoding of the CRL, and a
+        /// claimed one that only the lenient reader reads costs one copy of it.
+        #[test]
+        fn only_a_claimed_body_is_copied() {
+            use lenient_framing::{CANONICAL_BYTES, COPIED_BYTES};
+            let work = |der: &[u8], claimed: bool| {
+                let before = (
+                    CANONICAL_BYTES.with(core::cell::Cell::get),
+                    COPIED_BYTES.with(core::cell::Cell::get),
+                );
+                let mut read = Vec::new();
+                refused_crls_each(der, &|_| false, &|_| claimed, &mut |one| {
+                    read.push(one);
+                    true
+                });
+                (
+                    read.len(),
+                    CANONICAL_BYTES.with(core::cell::Cell::get) - before.0,
+                    COPIED_BYTES.with(core::cell::Cell::get) - before.1,
+                )
+            };
+            // A DER body, as the strict reader reads it: only its issuer is
+            // re-written, claimed or not, and nothing is copied.
+            let (_, canonical, copied) = work(PADDED, false);
+            // The issuer's elements, counted at each level they sit in.
+            assert!(canonical < 128 && canonical < PADDED.len(), "{canonical}");
+            assert_eq!(copied, 0);
+            // A body only the lenient reader reads, nobody's: its issuer and
+            // its two times are re-written, and nothing is copied.
+            let body = crate::der::one(PADDED, 0x30).unwrap().body;
+            let padded = styled(0x30, body, Some(Style::Padded));
+            let (markers, canonical, copied) = work(&padded, false);
+            assert!(canonical < 128 && canonical < PADDED.len(), "{canonical}");
+            assert_eq!((markers, copied), (0, 0));
+            // Claimed, it is copied once, its own length re-written.
+            let (markers, canonical, copied) = work(&padded, true);
+            assert!(canonical < 128, "{canonical}");
+            assert_eq!((markers, copied), (1, body.len()));
+            // A constructed time is not re-encoded, whatever it holds.
+            let outer = crate::der::one(PADDED, 0x30).unwrap().children().unwrap();
+            let mut fields: Vec<Vec<u8>> = outer[0]
+                .children()
+                .unwrap()
+                .iter()
+                .map(|n| n.full.to_vec())
+                .collect();
+            fields[3] = styled(0x37, &[5, 0].repeat(200), None);
+            let der = crl_of(&fields, outer[1].full, outer[2].full);
+            let (markers, canonical, _) = work(
+                &styled(
+                    0x30,
+                    crate::der::one(&der, 0x30).unwrap().body,
+                    Some(Style::Padded),
+                ),
+                true,
+            );
+            assert_eq!(markers, 1);
+            assert!(canonical < 128, "{canonical}");
+            // An issuer Name over the bound is claimed as written and never
+            // re-written, whatever it holds: no work at all but its walk.
+            let outer = crate::der::one(PADDED, 0x30).unwrap().children().unwrap();
+            let fields: Vec<Vec<u8>> = outer[0]
+                .children()
+                .unwrap()
+                .iter()
+                .map(|n| n.full.to_vec())
+                .collect();
+            let at = fields
+                .iter()
+                .position(|f| f[0] == 0x30 && f[2] == 0x31)
+                .unwrap();
+            let value = (0..10).fold([5, 0].repeat(50_000), |inner, _| styled(0x30, &inner, None));
+            let attribute = styled(0x30, &[vec![6, 3, 0x55, 4, 10], value].concat(), None);
+            let huge = styled(0x30, &styled(0x31, &attribute, None), None);
+            assert!(huge.len() > lenient_framing::MAX_CANONICAL);
+            let mut fields = fields;
+            fields[at] = huge.clone();
+            let der = crl_of(&fields, outer[1].full, outer[2].full);
+            let (markers, canonical, copied) = work(&der, true);
+            assert_eq!((markers, canonical, copied), (1, 0, 0));
+            let read = refused_crls(&der, &|_| false);
+            assert_eq!(read[0].issuer, huge);
+        }
+
+        /// CRL-T113: the fixtures a source can return, which the loader
+        /// refuses and OpenSSL 3.0.13 reads and verifies.
+        #[test]
+        fn the_fixture_crls_with_lengths_that_are_not_der_are_read() {
+            let want = refused_crls(
+                include_bytes!("../../../tests/fixtures/crl-issuer-revoked-wrapped-76.pem"),
+                &|_| false,
+            );
+            assert_eq!(want.len(), 1);
+            // Each with the markers it gives: the issuer Name that is
+            // indefinite is claimed as written, too.
+            for (fixture, markers) in [
+                (
+                    &include_bytes!(
+                        "../../../tests/fixtures/crl-issuer-revoked-outer-length-padded.crl"
+                    )[..],
+                    1,
+                ),
+                (
+                    include_bytes!("../../../tests/fixtures/crl-issuer-revoked-indefinite.crl"),
+                    1,
+                ),
+                (
+                    include_bytes!(
+                        "../../../tests/fixtures/crl-issuer-revoked-issuer-indefinite.crl"
+                    ),
+                    2,
+                ),
+            ] {
+                assert!(
+                    crate::trust::TrustStore::default()
+                        .add_crl(fixture)
+                        .is_err()
+                );
+                let read = refused_crls(fixture, &|_| false);
+                assert_eq!(read.len(), markers);
+                assert_eq!(read[0].issuer, want[0].issuer);
+                assert_eq!(read[0].this_update, want[0].this_update);
+                assert_eq!(read[0].next_update, want[0].next_update);
             }
         }
     }
