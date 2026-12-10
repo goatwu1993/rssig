@@ -2,8 +2,12 @@
 //! like a PE (`MZ`) is the signed artifact, and the source answers with the
 //! committed CRL; any other input is the source's answer to every request for
 //! a fixed artifact whose signer and issuer both list a distribution point.
-//! So `.exe` seeds fuzz the artifact and `.crl`/`.der`/`.pem` seeds the response. Reaches retrieval ordering, the DER issuer walker over
-//! certificates and fetched CRLs, the envelope reader of bodies that do not load (PEM too), failure recording and the engine's limits.
+//! So `.exe` seeds fuzz the artifact and `.crl`/`.der`/`.pem` seeds the
+//! response, once as a response of its own and once repeated past the response
+//! entry bound, whose bodies are never loaded but are read for the issuer they
+//! claim (CRL-062). Reaches retrieval ordering, the DER issuer walker over
+//! certificates and fetched CRLs, the envelope reader of bodies that do not
+//! load (PEM too), failure recording and the engine's limits.
 //! Property: no input panics, and the source is the only I/O.
 #![no_main]
 
@@ -12,8 +16,8 @@ use std::sync::LazyLock;
 use libfuzzer_sys::fuzz_target;
 use rssig_engine::TrustStore;
 use rssig_engine::retrieval::{
-    CrlRequest, CrlResponse, CrlSource, CrlSourceError, CrlSourceErrorKind, SourcedCrl, fetch_each,
-    verify_with_crl_source,
+    CrlRequest, CrlResponse, CrlSource, CrlSourceError, CrlSourceErrorKind, MAX_RESPONSE_ENTRIES,
+    SourcedCrl, fetch_each, verify_with_crl_source,
 };
 use rssig_engine::verify::VerifyOptions;
 
@@ -62,6 +66,20 @@ impl CrlSource for Answer<'_> {
     }
 }
 
+/// Answers every request with one more copy of the same bytes than a response
+/// may carry, so the response is not used and each body is read only for the
+/// issuer it claims.
+struct Flood<'a>(&'a [u8]);
+impl CrlSource for Flood<'_> {
+    fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+        Ok(
+            (0..=MAX_RESPONSE_ENTRIES).fold(CrlResponse::new(), |response, _| {
+                response.with_crl(SourcedCrl::new(self.0.to_vec()))
+            }),
+        )
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     if data.starts_with(b"MZ") {
         let options = VerifyOptions::trusted(&TEST_ROOT, NOW);
@@ -71,5 +89,6 @@ fuzz_target!(|data: &[u8]| {
         let options = VerifyOptions::trusted(&PATH_PKI, NOW);
         let input = include_bytes!("../../tests/fixtures/crl-chain-crl-dp.exe");
         let _ = verify_with_crl_source(input, None, &options, &mut Answer(data));
+        let _ = verify_with_crl_source(input, None, &options, &mut Flood(data));
     }
 });
