@@ -12551,6 +12551,54 @@
       ]
     },
     {
+      "file": "crl-root-not-yet-valid-revoked.crl",
+      "sha256": "1435951d5fecedcf93abeeac7c77d8b89e47473bbbeb18e201bc082b9b5cfdd1",
+      "bytes": 208,
+      "description": "CRL-T107: Correctly signed root CRL with thisUpdate NOW+1 that lists serial 2, the larger twin of bad-crl-not-yet-valid.crl: not yet valid at the pinned time, so CRL-059 names the smaller one. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-059-not-yet-valid-crls-name-the-smallest",
+        "crl-059-not-yet-valid-crls-name-the-smallest-reversed"
+      ]
+    },
+    {
+      "file": "crl-root-forged-revoked.crl",
+      "sha256": "ce0ad6d5998e18548ff226738487fdcf3b7ff414b25781f18f275bad5ad32c04",
+      "bytes": 208,
+      "description": "CRL-T107: Current root CRL listing serial 2 with the last byte of its signature changed, the larger twin of forged.crl: CRL-059 names the smaller one. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-059-forged-crls-name-the-smallest",
+        "crl-059-forged-crls-name-the-smallest-reversed"
+      ]
+    },
+    {
+      "file": "crl-root-unsupported-signature-algorithm.crl",
+      "sha256": "371356c07766a1ee0600070e5ccf24c227dadb2cd275a433897c7896217ef50b",
+      "bytes": 187,
+      "description": "CRL-T107: Current root CRL whose signature algorithm is the ECDSA OID with NULL parameters, inner and outer, an identifier the adapter rejects, so the signature is never checked: unsupported, not forged. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-059-unsupported-signature-crls-name-the-smallest",
+        "crl-059-unsupported-signature-crls-name-the-smallest-reversed"
+      ]
+    },
+    {
+      "file": "crl-root-unsupported-signature-algorithm-revoked.crl",
+      "sha256": "a2388e05829317ea17273631ed1f2d54324aa5da733e7b2788f8af86b3c3e15c",
+      "bytes": 212,
+      "description": "CRL-T107: The same, listing serial 2: the larger twin of crl-root-unsupported-signature-algorithm.crl. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-059-unsupported-signature-crls-name-the-smallest",
+        "crl-059-unsupported-signature-crls-name-the-smallest-reversed"
+      ]
+    },
+    {
       "file": "crl-root-no-next-update-aki.crl",
       "sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4",
       "bytes": 200,
