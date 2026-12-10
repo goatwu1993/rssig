@@ -684,3 +684,28 @@ fn tsa_strict_good_counter() {
     assert_eq!(ts["kind"], "pkcs9_countersignature");
     assert_eq!(ts["trust"]["revocation"]["status"], "good");
 }
+
+/// CMS-016 (INSPECT-T004): a messageImprint hashAlgorithm OID is read as a DER
+/// OID. `2a 80 01` is none (const-oid read it as 1.2.1): `invalid_timestamp`.
+#[test]
+fn tsa_imprint_algorithm_oid_non_minimal() {
+    let output = run_fixture("tsa-imprint-oid-non-minimal.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_timestamp");
+    assert_eq!(error["stage"], "timestamp");
+    // The token fails on its OID, not on another part of the TSTInfo.
+    assert_eq!(error["detail"], "malformed OID");
+}
+
+/// CMS-016 (INSPECT-T004): `2a 03` is the valid OID 1.2.3, which names no
+/// digest: the token is rejected for that (it was `invalid_timestamp` for a
+/// malformed OID), as `2a 80 01`, before, was.
+#[test]
+fn tsa_imprint_algorithm_oid_short() {
+    let output = run_fixture("tsa-imprint-oid-short.exe", TRUSTED);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "unsupported_algorithm");
+    assert_eq!(error["details"]["oid"], "1.2.3");
+}

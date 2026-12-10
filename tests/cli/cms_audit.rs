@@ -247,3 +247,67 @@ fn legacy_countersignature_signing_time() {
         assert!(error["details"].get("reason").is_none(), "{file} {flag}");
     }
 }
+
+/// CMS-016 (INSPECT-T004): an OID of the SignedData envelope is read as a DER
+/// OID, so a valid one const-oid refused or misread is judged on what it
+/// names, and one that is no DER OID is `malformed_cms`.
+#[test]
+fn envelope_oids_are_read_as_written() {
+    // A digestAlgorithms entry that is a valid OID no digest names: it was
+    // `malformed_cms` (`2a 03`) or read as another OID (`2a ff ff ff ff 0f`);
+    // now it is the unsupported algorithm it is.
+    for (file, oid) in [
+        ("oid-digest-set-short.exe", "1.2.3"),
+        ("oid-digest-set-wide-arc.exe", "1.2.34359738255"),
+    ] {
+        let output = run_fixture(file, INTEGRITY);
+        expect_failure(
+            &output,
+            1,
+            "unsupported_algorithm",
+            "Unsupported algorithm",
+            Some("cms"),
+            Some("unsupported"),
+        );
+        let details = &output.json["results"][0]["error"]["details"];
+        assert_eq!(details["oid"], oid, "{file}");
+    }
+    // Not DER (`2a 80 01`): the envelope is malformed, wherever the OID sits.
+    for file in [
+        "oid-digest-set-non-minimal.exe",
+        "oid-content-type-non-minimal.exe",
+        "oid-other-choice-non-minimal.exe",
+        "oid-opaque-choice-non-minimal.exe",
+    ] {
+        let output = run_fixture(file, INTEGRITY);
+        expect_failure(
+            &output,
+            1,
+            "malformed_cms",
+            "Malformed CMS data",
+            Some("cms"),
+            Some("malformed"),
+        );
+    }
+    // A content type that is a valid OID but not SpcIndirectDataContent is no
+    // Authenticode signature, not a malformed OID.
+    let output = run_fixture("oid-content-type-short.exe", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "malformed_cms",
+        "Malformed CMS data",
+        Some("cms"),
+        Some("not an Authenticode signature"),
+    );
+}
+
+/// CMS-016 (INSPECT-T004): a valid OID in an opaque CertificateChoice, which
+/// is never a signer or a chain candidate, does not fail the file (CMS-012).
+#[test]
+fn a_valid_oid_in_an_opaque_certificate_choice_does_not_fail_the_file() {
+    for file in ["oid-other-choice-short.exe", "oid-opaque-choice-short.exe"] {
+        let output = run_fixture(file, INTEGRITY);
+        assert_eq!(output.exit_code, 0, "{file}: {}", output.json);
+    }
+}

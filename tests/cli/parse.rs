@@ -578,3 +578,116 @@ fn parse_reports_the_policy_oids_const_oid_refused() {
         );
     }
 }
+
+/// The first signature of a parsed file's report, for the OID reads of CMS-016.
+fn first_signature(json: &Value) -> &Value {
+    &json["results"][0]["signatures"][0]
+}
+
+/// CMS-016 (INSPECT-T004): `parse` reports a digestAlgorithms OID that is a
+/// valid DER OID const-oid refused or misread as it was written: `2a 03` is
+/// 1.2.3 (it failed the file `malformed_cms`) and `2a ff ff ff ff 0f` is
+/// 1.2.34359738255 (const-oid read it as 1.2.4294967183).
+#[test]
+fn parse_reports_the_digest_algorithm_oids_const_oid_refused() {
+    for (file, oid) in [
+        ("oid-digest-set-short.exe", "1.2.3"),
+        ("oid-digest-set-wide-arc.exe", "1.2.34359738255"),
+    ] {
+        let (exit, json) = invoke(&[file], &[]);
+        assert_eq!(exit, 0, "{file}: {json}");
+        let algorithms = first_signature(&json)["digest_algorithms"]
+            .as_array()
+            .unwrap();
+        assert_eq!(algorithms.len(), 2, "{file}");
+        assert_eq!(algorithms[0]["oid"], oid, "{file}");
+        // The SHA-256 entry beside it is unchanged.
+        assert_eq!(algorithms[1]["oid"], "2.16.840.1.101.3.4.2.1", "{file}");
+    }
+}
+
+/// CMS-016 (INSPECT-T004): the SignerInfo's algorithm OIDs are read the same
+/// way, so `bad-signer-digest-algorithm-oid-short.exe` (`2a 03`) parses, and
+/// the non-minimal one (`2a 80 01`, which const-oid read as 1.2.1) does not.
+#[test]
+fn parse_reads_a_signer_infos_algorithm_oids_as_written() {
+    for file in [
+        "bad-signer-digest-algorithm-oid-short.exe",
+        "bad-signer-digest-algorithm-oid-wide-arc.exe",
+    ] {
+        let (exit, json) = invoke(&[file], &[]);
+        assert_eq!(exit, 0, "{file}: {json}");
+        assert_eq!(json["results"][0]["ok"], true, "{file}");
+    }
+    let (exit, json) = invoke(&["bad-signer-digest-algorithm-oid-non-minimal.exe"], &[]);
+    assert_eq!(exit, 1);
+    let error = &json["results"][0]["error"];
+    assert_eq!(error["code"], "malformed_cms");
+    assert_eq!(error["stage"], "cms");
+}
+
+/// CMS-016 (INSPECT-T004): a non-minimal digestAlgorithms OID is no DER OID,
+/// though const-oid read it as 1.2.1: the file's result is `malformed_cms`.
+#[test]
+fn parse_rejects_a_non_minimal_digest_algorithm_oid() {
+    let (exit, json) = invoke(&["oid-digest-set-non-minimal.exe"], &[]);
+    assert_eq!(exit, 1);
+    let error = &json["results"][0]["error"];
+    assert_eq!(error["code"], "malformed_cms");
+    assert_eq!(error["stage"], "cms");
+}
+
+/// CMS-016 (INSPECT-T004): the encapsulated content type is read as written:
+/// `2a 03` is `content_type` 1.2.3, and `2a 80 01` (read as 1.2.1) fails.
+#[test]
+fn parse_reads_the_content_type_oid_as_written() {
+    let (exit, json) = invoke(&["oid-content-type-short.exe"], &[]);
+    assert_eq!(exit, 0, "{json}");
+    assert_eq!(first_signature(&json)["content_type"], "1.2.3");
+    let (exit, json) = invoke(&["oid-content-type-non-minimal.exe"], &[]);
+    assert_eq!(exit, 1);
+    assert_eq!(json["results"][0]["error"]["code"], "malformed_cms");
+}
+
+/// CMS-016 (INSPECT-T004): the OIDs inside an opaque CertificateChoice are
+/// read as DER OIDs too: a valid `2a 03` parses, and a non-minimal `2a 80 01`
+/// (which const-oid read as 1.2.1) is `malformed_cms`.
+#[test]
+fn parse_reads_the_oids_of_opaque_certificate_choices_as_written() {
+    for file in ["oid-other-choice-short.exe", "oid-opaque-choice-short.exe"] {
+        let (exit, json) = invoke(&[file], &[]);
+        assert_eq!(exit, 0, "{file}: {json}");
+        // The certificate is reported, and the choice with its own envelope.
+        let choices = first_signature(&json)["certificate_choices"]
+            .as_array()
+            .unwrap();
+        assert_eq!(choices.len(), 3, "{file}");
+        assert!(choices[2].get("certificate").is_none(), "{file}");
+    }
+    for file in [
+        "oid-other-choice-non-minimal.exe",
+        "oid-opaque-choice-non-minimal.exe",
+    ] {
+        let (exit, json) = invoke(&[file], &[]);
+        assert_eq!(exit, 1, "{file}");
+        assert_eq!(json["results"][0]["error"]["code"], "malformed_cms");
+    }
+}
+
+/// CMS-016 (INSPECT-T004): a timestamp token's messageImprint hashAlgorithm
+/// is read as written: `2a 03` is `imprint_algorithm.oid` 1.2.3, and the
+/// non-minimal `2a 80 01` fails the file.
+#[test]
+fn parse_reads_the_imprint_algorithm_oid_of_a_timestamp_token_as_written() {
+    let (exit, json) = invoke(&["tsa-imprint-oid-short.exe"], &[]);
+    assert_eq!(exit, 0, "{json}");
+    let child = &first_signature(&json)["inspection"]["signers"][0]["children"][0];
+    assert_eq!(child["kind"], "rfc3161");
+    assert_eq!(
+        child["cms"]["inspection"]["tst_info"]["imprint_algorithm"]["oid"],
+        "1.2.3"
+    );
+    let (exit, json) = invoke(&["tsa-imprint-oid-non-minimal.exe"], &[]);
+    assert_eq!(exit, 1);
+    assert_eq!(json["results"][0]["error"]["code"], "malformed_cms");
+}

@@ -1,11 +1,22 @@
 use super::{Error, ErrorKind, error::DecodeError};
 use crate::der::{self, Node};
-use ::der::{Decode, asn1::ObjectIdentifier};
-use alloc::vec::Vec;
-use anyhow::{Context, Result, ensure};
+use ::der::Decode;
+use alloc::{string::String, vec::Vec};
+use anyhow::{Context, Result, anyhow, ensure};
 use x509_cert::Certificate;
 
 pub(crate) const SIGNED_DATA: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 7, 2];
+
+/// An OBJECT IDENTIFIER node of the envelope as the dotted string of the arcs
+/// it was written with (CMS-016): its content octets must be a DER OID
+/// (X.690 8.19) that [`crate::oid::exact_oid`] can write, whatever their count
+/// and the size of an arc up to 128 bits. const-oid's reading, which this
+/// replaces, refused a valid OID of fewer than three octets (`2a 03`), of more
+/// than 39, with a first sub-identifier of 120 or more or with an arc past
+/// `u32::MAX`, and read a padded arc (`2a 80 01`) as 1.2.1.
+pub(crate) fn read_oid(node: Node<'_>) -> Result<String> {
+    crate::oid::exact_oid(node.expect(6)?.body).ok_or_else(|| anyhow!("malformed OID"))
+}
 
 pub(crate) fn algorithm_fields<'a>(node: Node<'a>, diagnostic: &str) -> Result<Vec<Node<'a>>> {
     let fields = node.expect(0x30)?.children()?;
@@ -18,7 +29,7 @@ pub(crate) fn algorithm_fields<'a>(node: Node<'a>, diagnostic: &str) -> Result<V
 #[derive(Debug)]
 pub struct AlgorithmIdentifier<'a> {
     pub(crate) node: Node<'a>,
-    oid: ObjectIdentifier,
+    oid: String,
     parameters: Option<&'a [u8]>,
 }
 impl<'a> AlgorithmIdentifier<'a> {
@@ -33,12 +44,14 @@ impl<'a> AlgorithmIdentifier<'a> {
         let fields = algorithm_fields(node, "invalid AlgorithmIdentifier")?;
         Ok(Self {
             node,
-            oid: ObjectIdentifier::from_der(fields[0].full).map_err(DecodeError)?,
+            oid: read_oid(fields[0])?,
             parameters: fields.get(1).map(|n| n.full),
         })
     }
-    pub fn oid(&self) -> ObjectIdentifier {
-        self.oid
+    /// The OID as dotted arcs, read from its content octets as a DER OID
+    /// (CMS-016): an OID that is not one, such as a padded arc, fails the parse.
+    pub fn oid(&self) -> &str {
+        &self.oid
     }
     pub fn as_der(&self) -> &'a [u8] {
         self.node.full
@@ -90,7 +103,7 @@ impl<'a> CertificateChoice<'a> {
 pub struct SignedData<'a> {
     der: &'a [u8],
     pub(crate) version: Node<'a>,
-    content_type: ObjectIdentifier,
+    content_type: String,
     #[cfg(feature = "verify-core")]
     pub(crate) content_type_bytes: &'a [u8],
     pub(crate) content: Option<Node<'a>>,
@@ -126,7 +139,7 @@ impl<'a> SignedData<'a> {
             (1..=2).contains(&ci.len()),
             "invalid encapsulated content fields"
         );
-        let content_type = ObjectIdentifier::from_der(ci[0].full).map_err(DecodeError)?;
+        let content_type = read_oid(ci[0])?;
         let content = if ci.len() == 2 {
             let mut remaining = ci[1].expect(0xa0)?.body;
             let content = der::take(&mut remaining)?;
@@ -180,8 +193,10 @@ impl<'a> SignedData<'a> {
     pub fn version_der(&self) -> &'a [u8] {
         self.version.full
     }
-    pub fn content_type(&self) -> ObjectIdentifier {
-        self.content_type
+    /// The encapsulated content type as dotted arcs, read as a DER OID
+    /// (CMS-016).
+    pub fn content_type(&self) -> &str {
+        &self.content_type
     }
     /// Complete encoded inner value, retaining the CMS OCTET STRING or legacy ANY wrapper.
     pub fn content_der(&self) -> Option<&'a [u8]> {
@@ -225,7 +240,7 @@ fn certificate_choice(node: Node<'_>) -> Result<CertificateChoice<'_>> {
         let fields = node.children()?;
         if node.tag == 0xa3 {
             ensure!(fields.len() == 2, "invalid other certificate format");
-            ::der::asn1::ObjectIdentifier::from_der(fields[0].full).map_err(DecodeError)?;
+            read_oid(fields[0])?;
         } else {
             ensure!(fields.len() == 3, "invalid opaque certificate envelope");
             fields[0].expect(0x30)?;
@@ -234,7 +249,7 @@ fn certificate_choice(node: Node<'_>) -> Result<CertificateChoice<'_>> {
                 (1..=2).contains(&alg.len()),
                 "invalid certificate algorithm"
             );
-            ::der::asn1::ObjectIdentifier::from_der(alg[0].full).map_err(DecodeError)?;
+            read_oid(alg[0])?;
             ::der::asn1::BitStringRef::from_der(fields[2].full).map_err(DecodeError)?;
         }
         validate_opaque(node, 0, &mut 16384)?;

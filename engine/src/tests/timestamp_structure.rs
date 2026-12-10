@@ -9,6 +9,10 @@ pub(super) const FAULTS: &[&str] = &[
     // TSA-005 (TSA-T011): a valid DER OID with an arc of 2^128, which no
     // report can write exactly and rssig rejects (const-oid did too).
     "policy-arc-too-wide",
+    // INSPECT-T004: a messageImprint hashAlgorithm OID that is a valid DER
+    // OID const-oid refused (`2a 03`) and one that is not DER (`2a 80 01`).
+    "imprint-oid-short",
+    "imprint-oid-non-minimal",
     "serial-negative",
     "serial-nonminimal",
     "time-tag",
@@ -105,6 +109,8 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "policy",
     "policy-nonminimal",
     "policy-arc-too-wide",
+    "imprint-oid-short",
+    "imprint-oid-non-minimal",
     "serial-negative",
     "serial-nonminimal",
     "time-tag",
@@ -280,6 +286,18 @@ fn artifact(fault: &str) -> Vec<u8> {
         // 1.2 and an arc of exactly 2^128 (`84`, seventeen `80`, `00`).
         "policy-arc-too-wide" => {
             info[1] = tlv(6, &[&[42, 0x84][..], &[0x80; 17], &[0]].concat());
+        }
+        // The messageImprint's hashAlgorithm OID, the digest unchanged.
+        "imprint-oid-short" | "imprint-oid-non-minimal" => {
+            let octets: &[u8] = if fault == "imprint-oid-short" {
+                &[42, 3]
+            } else {
+                &[42, 0x80, 1]
+            };
+            info[2] = seq(&[
+                seq(&[oid(octets), vec![5, 0]]),
+                tlv(4, &crypto::Hash::Sha256.digest(bound)),
+            ]);
         }
         "serial-negative" => info[3] = tlv(2, &[255]),
         "serial-nonminimal" => info[3] = tlv(2, &[0, 1]),

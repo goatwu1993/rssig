@@ -138,11 +138,15 @@ Identity/version compatibility and certificate matching remain verification chec
 `AlgorithmIdentifier::parse` also decodes standalone identifiers. Unknown valid
 OIDs, absent parameters, NULL parameters, and unfamiliar parameter DER are
 preserved. Each `Attribute` exposes `oid_bytes()`, original DER and borrowed `Content`
-values. `oid()` optionally decodes the OID through the fixed-size adapter; valid
+values. `Attribute::oid()` optionally decodes the OID through the fixed-size adapter; valid
 encodings outside its limits (including OIDs longer than 39 bytes) return `None`
 while their original octets remain available. Canonical base-128 OID framing is
-validated independently of those adapter limits. Algorithm/content-type OIDs
-retain their existing fixed-size adapter limits. `Attributes::parse` accepts implicit signed `[0]` and unsigned `[1]` sets,
+validated independently of those adapter limits. An `AlgorithmIdentifier`'s OID
+(`oid()`, a `&str`) and `SignedData::content_type()` (a `&str`) are the dotted
+arcs of a DER OID of any length, with arcs up to 128 bits; one that is not a DER
+OID, such as a padded arc, fails the parse with `MalformedCms`, as does the OID
+of an opaque certificate choice (CMS-016; they were `ObjectIdentifier`s read
+with const-oid before, which refused a valid OID such as `2a 03`). `Attributes::parse` accepts implicit signed `[0]` and unsigned `[1]` sets,
 preserving their original tags and bytes. Signed attribute order must be canonical;
 both sets reject attributes with empty value sets and malformed OIDs, and keep
 a repeated OID (verification limits which attributes may repeat, CMS-009). Empty

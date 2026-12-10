@@ -293,6 +293,27 @@ tracking"); a release renames that section to its version.
   a non-DER policy is now `malformed_cms` for the file, and a report's
   `inspection.tst_info.policy` is the exact dotted form (const-oid had cut some
   five-octet arcs to 32 bits).
+- Every OID of a SignedData envelope is read as the DER OID it is (CMS-016,
+  INSPECT-T004), with `exact_oid` instead of const-oid: a digestAlgorithms
+  entry, a TSTInfo's messageImprint algorithm, the encapsulated content type
+  and the OIDs inside an opaque CertificateChoice, and (`parse` only) a
+  SignerInfo's algorithms; `verify` still reads those by their octets
+  (ALG-T007).
+  `parse` now reports a valid OID const-oid refused (`2a 03` as 1.2.3, one of
+  more than 39 octets, a first sub-identifier of 120 or more such as 2.999.1,
+  an arc past `u32::MAX` as written, not cut to 32 bits)
+  in `content_type`, `digest_algorithms[].oid` and
+  `tst_info.imprint_algorithm.oid` where the file failed `malformed_cms`, and a
+  padded arc (`2a 80 01`, which printed as 1.2.1) is now `malformed_cms`.
+  `verify`: a digestAlgorithms entry that is a valid OID no digest names is
+  `unsupported_algorithm` with its `details.oid` (it was `malformed_cms` for
+  `2a 03`), a TSTInfo imprint algorithm `2a 03` is `unsupported_algorithm` and
+  `2a 80 01` is `invalid_timestamp` (the reverse before), a padded OID in a
+  digestAlgorithms entry or an opaque CertificateChoice is `malformed_cms`
+  (the choice verified), and a valid OID inside an opaque CertificateChoice no
+  longer fails the file. In the library `AlgorithmIdentifier::oid()` and
+  `SignedData::content_type()` return `&str`, the dotted arcs (an
+  `ObjectIdentifier` before).
 - A purpose in a `required_eku_not_found` failure whose octets are no OID (an
   arc left open at the end, a leading 0x80 octet) is no longer shown as a
   different, valid-looking OID, possibly the very purpose the message says is

@@ -7433,6 +7433,560 @@
       }
     },
     {
+      "id": "cms-016-digest-set-oid-short-is-unsupported",
+      "input": "oid-digest-set-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid": "1.2.3",
+                  "oid_value_hex": "2a03"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-digest-set-oid-wide-arc-is-unsupported",
+      "input": "oid-digest-set-wide-arc.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid": "1.2.34359738255",
+                  "oid_value_hex": "2affffffff0f"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-digest-set-oid-non-minimal",
+      "input": "oid-digest-set-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-content-type-oid-short",
+      "input": "oid-content-type-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "not an Authenticode signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-content-type-oid-non-minimal",
+      "input": "oid-content-type-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-other-choice-oid-short-verifies",
+      "input": "oid-other-choice-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-other-choice-oid-non-minimal",
+      "input": "oid-other-choice-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-opaque-choice-oid-short-verifies",
+      "input": "oid-opaque-choice-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-opaque-choice-oid-non-minimal",
+      "input": "oid-opaque-choice-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-digest-set-oid-short",
+      "input": "oid-digest-set-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "digest_algorithms": [
+                    {
+                      "oid": "1.2.3"
+                    },
+                    {
+                      "oid": "2.16.840.1.101.3.4.2.1"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-digest-set-oid-wide-arc",
+      "input": "oid-digest-set-wide-arc.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "digest_algorithms": [
+                    {
+                      "oid": "1.2.34359738255"
+                    },
+                    {
+                      "oid": "2.16.840.1.101.3.4.2.1"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-digest-set-oid-non-minimal",
+      "input": "oid-digest-set-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-content-type-oid-short",
+      "input": "oid-content-type-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "content_type": "1.2.3"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-content-type-oid-non-minimal",
+      "input": "oid-content-type-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-other-choice-oid-short",
+      "input": "oid-other-choice-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "tag": 48
+                    },
+                    {
+                      "tag": 48
+                    },
+                    {
+                      "tag": 163
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-other-choice-oid-non-minimal",
+      "input": "oid-other-choice-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-opaque-choice-oid-short",
+      "input": "oid-opaque-choice-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "tag": 48
+                    },
+                    {
+                      "tag": 48
+                    },
+                    {
+                      "tag": 162
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-opaque-choice-oid-non-minimal",
+      "input": "oid-opaque-choice-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-signer-digest-algorithm-oid-short",
+      "input": "bad-signer-digest-algorithm-oid-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "content_type": "1.3.6.1.4.1.311.2.1.4"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-signer-digest-algorithm-oid-non-minimal",
+      "input": "bad-signer-digest-algorithm-oid-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cli-absent-values-crl-retrieval-failure-without-url",
       "input": "good-crl-discovery.exe",
       "crl_responses": {},
@@ -36501,6 +37055,141 @@
               "error": {
                 "code": "malformed_cms",
                 "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-imprint-oid-non-minimal",
+      "input": "tsa-imprint-oid-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "detail": "malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-016-imprint-oid-short-is-unsupported",
+      "input": "tsa-imprint-oid-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid": "1.2.3",
+                  "oid_value_hex": "2a03"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-imprint-oid-short",
+      "input": "tsa-imprint-oid-short.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "rfc3161",
+                            "cms": {
+                              "inspection": {
+                                "tst_info": {
+                                  "imprint_algorithm": {
+                                    "oid": "1.2.3"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-cms-016-imprint-oid-non-minimal",
+      "input": "tsa-imprint-oid-non-minimal.exe",
+      "decision": "CMS-016",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "malformed OID"
               }
             }
           ]
