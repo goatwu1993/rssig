@@ -143,7 +143,12 @@ reported.
 A path's issuer is found by its subject name octet for octet, not by RFC 5280
 section 7.1 comparison (PATH-T040). A certificate is not read when its
 validity begins before 1970 (PATH-T041) or it carries an issuerUniqueID or
-subjectUniqueID (PATH-T034). A name is rejected under any directoryName,
+subjectUniqueID (PATH-T034). A certificate or CRL is not read when an OID in its
+algorithms, names or extension ids is no DER OID (a padded arc:
+[PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
+nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or
+more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
+octets whose last is 0x10 or more or of six or more). A name is rejected under any directoryName,
 rfc822Name or URI name constraint, inside the subtree or not, and a
 self-issued intermediate counts against pathLenConstraint (PATH-T036). A CRL
 signed by another certified key of the certificate's issuer, such as a

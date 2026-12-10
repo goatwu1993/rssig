@@ -9356,6 +9356,159 @@
       ]
     },
     {
+      "file": "bad-path-leaf-name-oid-padded.exe",
+      "sha256": "42c7cdff619366860039ed3991fea7e3865001b0d1ae13390f013975f1490b49",
+      "bytes": 2216,
+      "description": "ALG-T008 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuer: the signer's subject carries one more attribute, `CN=padded`, whose type is the octets `55 04 80 03`: commonName's arc 3 written with a padding 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 2.5.4.3, so a report names it commonName. Image, CMS and certificate signatures are valid. Expected outcome: malformed_cms at cms (PATH-033).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-leaf-name-oid-padded",
+        "parse-path-033-leaf-name-oid-padded"
+      ]
+    },
+    {
+      "file": "bad-path-ca-extension-oid-padded.exe",
+      "sha256": "a48c23535fbd1693d55569f73b6a911756cba475130de1e84176123a1652514e",
+      "bytes": 2216,
+      "description": "ALG-T008 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuer: the issuing CA carries one more non-critical extension whose id is the octets `55 1d 80 0f`: keyUsage's arc 15 with a padding 0x80 octet, which is not DER though const-oid reads it as 2.5.29.15, so a report lists keyUsage twice. Image, CMS and certificate signatures are valid. Expected outcome: malformed_cms at cms (PATH-033).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-ca-extension-oid-padded"
+      ]
+    },
+    {
+      "file": "good-path-ca-extension-oid-wide-arc.exe",
+      "sha256": "daaabf7045870aff3892a421335a10f29352256c1d9f9f5cfaf604249926eb41",
+      "bytes": 2216,
+      "description": "ALG-T008 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuer: the issuing CA carries one more non-critical extension whose id is the octets `55 1d 90 80 80 80 0e`, the valid DER OID 2.5.29.4294967310, whose arc const-oid cuts to 32 bits and prints as 2.5.29.14 (subjectKeyIdentifier). Image, CMS and certificate signatures are valid. Expected outcome: verified, as before PATH-033; the report names the extension 2.5.29.4294967310 (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-ca-extension-oid-wide-arc"
+      ]
+    },
+    {
+      "file": "good-path-leaf-name-oid-wide-arc.exe",
+      "sha256": "82e482fdb772ba39adb41c33d75dc0c9329ddf4c2aa4560f03eef37c8121c705",
+      "bytes": 2216,
+      "description": "ALG-T008 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuer: the signer's subject carries one more attribute, `CN=wide`, whose type is the octets `55 04 90 80 80 80 03`, the valid DER OID 2.5.4.4294967299, whose arc const-oid cuts to 32 bits and prints as 2.5.4.3 (commonName). Image, CMS and certificate signatures are valid. Expected outcome: verified; the report names the attribute 2.5.4.4294967299 with no short name, and the signer's common_names holds only its own (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-leaf-name-oid-wide-arc"
+      ]
+    },
+    {
+      "file": "bad-root-extension-oid-padded.der",
+      "sha256": "90c2de778ed63ba38612e5d5c553fd74dbbc90da853a691959cedd336cc2b50a",
+      "bytes": 398,
+      "description": "ALG-T008 the PATH-T001 test root re-signed by its own key with one more non-critical extension whose id is the octets `55 1d 80 0f` (keyUsage's arc 15 with a padding 0x80 octet, not DER though const-oid reads it as 2.5.29.15). Same name and key as path-root.der. Expected outcome as a configured root: refused when loaded, exit 2 (PATH-033).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-root-extension-oid-padded"
+      ]
+    },
+    {
+      "file": "path-root-extension-oid-wide-arc.der",
+      "sha256": "822fff39eedff81af99218a9b69c0d2e2d9bfa13ffad8680e2af5cbee2ed0f20",
+      "bytes": 401,
+      "description": "ALG-T008 the PATH-T001 test root re-signed by its own key with one more non-critical extension whose id is the octets `55 1d 90 80 80 80 0e` (the valid DER OID 2.5.29.4294967310, whose arc const-oid cuts to 32 bits and prints as 2.5.29.14). Same name and key as path-root.der. Expected outcome as a configured root: loads and anchors good-path-basic.exe as path-root.der does (PATH-033).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-root-extension-oid-wide-arc"
+      ]
+    },
+    {
+      "file": "good-path-ca-eku-padded-purpose.exe",
+      "sha256": "d7ff542d7c01c3915c58a85f0d8841582cab2d183e136b81495b119ca5df9b85",
+      "bytes": 2232,
+      "description": "ALG-T008 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuer: the issuing CA carries an extKeyUsage of codeSigning and a second purpose, the octets `2b 06 01 05 05 07 03 80 08` (timeStamping with its arc 8 written with a padding 0x80 octet, not DER, X.690 8.19.2), which const-oid reads as 1.3.6.1.5.5.7.3.8. The purposes are read by their octets, so the path verifies as good-path-basic does. Image, CMS and certificate signatures are valid. Expected outcome: verified; the CA's report has no extended_key_usage and lists it in undecoded_extensions as malformed_extension, rather than naming another OID (PATH-033).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid"
+      ]
+    },
+    {
+      "file": "bad-cert-oid-short.exe",
+      "sha256": "9b7d74f629f3ef8927d2edff512163ee82728853652297636391e8892e81d596",
+      "bytes": 2200,
+      "description": "ALG-T008 good-path-basic.exe (its pair; the envelope is unreadable, so no `paired_good`) with the commonName type of each embedded certificate (`55 04 03`) rewritten as a valid DER OID of the two content octets `2a 03` (1.2.3), fewer than three, which const-oid refuses, so x509-cert refuses each certificate. Not re-signed: the certificate is refused before its signature is read. Expected outcome: malformed_cms at cms, as before PATH-033, which leaves this verdict as it was (ALG-T009 asks whether to read such an OID).",
+      "generator": "engine/src/tests/certificate_oids.rs::regenerate_certificate_oid_fixtures",
+      "cases": [
+        "path-033-name-oid-short-const-oid-refuses"
+      ]
+    },
+    {
+      "file": "bad-cert-oid-long.exe",
+      "sha256": "bd020b03120a8df9db9959cdc61a3cfae9a14adceacf44300ceee18c45a79c9d",
+      "bytes": 2352,
+      "description": "ALG-T008 good-path-basic.exe (its pair; the envelope is unreadable, so no `paired_good`) with the commonName type of each embedded certificate (`55 04 03`) rewritten as a valid DER OID of 41 content octets (1.2 and 40 arcs of 1), more than 39, which const-oid refuses, so x509-cert refuses each certificate. Not re-signed: the certificate is refused before its signature is read. Expected outcome: malformed_cms at cms, as before PATH-033, which leaves this verdict as it was (ALG-T009 asks whether to read such an OID).",
+      "generator": "engine/src/tests/certificate_oids.rs::regenerate_certificate_oid_fixtures",
+      "cases": [
+        "path-033-name-oid-long-const-oid-refuses"
+      ]
+    },
+    {
+      "file": "bad-cert-oid-root-2.exe",
+      "sha256": "8b4509ed5761a29625665724bed5d4a14e05361a5214289ad4ad750dba96ad81",
+      "bytes": 2200,
+      "description": "ALG-T008 good-path-basic.exe (its pair; the envelope is unreadable, so no `paired_good`) with the commonName type of each embedded certificate (`55 04 03`) rewritten as a valid DER OID of the content octets `88 37 01` (2.999.1), a first sub-identifier of 120 or more, which const-oid refuses, so x509-cert refuses each certificate. Not re-signed: the certificate is refused before its signature is read. Expected outcome: malformed_cms at cms, as before PATH-033, which leaves this verdict as it was (ALG-T009 asks whether to read such an OID).",
+      "generator": "engine/src/tests/certificate_oids.rs::regenerate_certificate_oid_fixtures",
+      "cases": [
+        "path-033-name-oid-root-2-const-oid-refuses"
+      ]
+    },
+    {
+      "file": "bad-cert-oid-six-octet-arc.exe",
+      "sha256": "21bceb574a33d26e08987da07cdc4a5707cc8ae4975f13b8d1db4345445f8c9b",
+      "bytes": 2216,
+      "description": "ALG-T008 good-path-basic.exe (its pair; the envelope is unreadable, so no `paired_good`) with the commonName type of each embedded certificate (`55 04 03`) rewritten as a valid DER OID of the content octets `2a 81 80 80 80 80 01`, an arc of six octets, which const-oid refuses, so x509-cert refuses each certificate. Not re-signed: the certificate is refused before its signature is read. Expected outcome: malformed_cms at cms, as before PATH-033, which leaves this verdict as it was (ALG-T009 asks whether to read such an OID).",
+      "generator": "engine/src/tests/certificate_oids.rs::regenerate_certificate_oid_fixtures",
+      "cases": [
+        "path-033-name-oid-six-octet-arc-const-oid-refuses"
+      ]
+    },
+    {
       "file": "bad-path-ca-false.exe",
       "sha256": "fffc6405825ff09996e2d8ba35ad7f2eb21cbc54ef9a1277ace09c168a5ce864",
       "bytes": 2192,
@@ -13256,6 +13409,28 @@
       ]
     },
     {
+      "file": "crl-root-extension-oid-padded.crl",
+      "sha256": "bc94a3c445442296b9f1ef954be84a40b6117579fc1a47d9df7f25aab3408445",
+      "bytes": 202,
+      "description": "ALG-T008: Correctly signed, fresh CRL from the test root carrying a critical extension whose id is the octets `55 1d 80 1c`, issuingDistributionPoint's arc 28 with a padding 0x80 octet (not DER, X.690 8.19.2) and the value of crl-root-idp-user-certs.crl; const-oid reads the id as 2.5.29.28. Expected outcome as a supplied CRL: refused when loaded, exit 2 (PATH-033). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-033-crl-extension-oid-padded"
+      ]
+    },
+    {
+      "file": "crl-root-extension-oid-wide-arc.crl",
+      "sha256": "1bcc3b3b74a9a2be25d138e526fdcc319d68ff806c3eecd30085212f29ac9f38",
+      "bytes": 200,
+      "description": "ALG-T008: Correctly signed, fresh CRL from the test root carrying one non-critical extension whose id is the octets `55 1d 90 80 80 80 0e`, the valid DER OID 2.5.29.4294967310, whose arc const-oid cuts to 32 bits and prints as 2.5.29.14. Otherwise as good.crl. Expected outcome as a supplied CRL: loads and is usable as good.crl is (PATH-033). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-033-crl-extension-oid-wide-arc"
+      ]
+    },
+    {
       "file": "crl-root-aki-issuer-serial-expired.crl",
       "sha256": "9308da68ce875a3d193c43edec123bd86f968855a521275cd94651ced7b8a188",
       "bytes": 230,
@@ -13455,6 +13630,39 @@
       "cases": [
         "crl-dp-matching-idp-revoked",
         "crl-fetch-other-idp-fetched-revoked"
+      ]
+    },
+    {
+      "file": "crl-issuer-extension-oid-wide-arc-revoked.crl",
+      "sha256": "3649934a333fda51d42a686b9d60910cd49b90a3f17d9802fe985e853febe022",
+      "bytes": 222,
+      "description": "ALG-T008: Correctly signed, fresh full CRL from the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121) and carries one non-critical extension whose id is the octets `55 1d 90 80 80 80 0e`, the valid DER OID 2.5.29.4294967310, whose arc const-oid cuts to 32 bits and prints as 2.5.29.14. Expected outcome: read as written, so it loads and revokes, fetched or supplied, even beside a good CRL of the issuer (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-fetched-crl-with-a-wide-arc-extension-id-revokes",
+        "path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl"
+      ]
+    },
+    {
+      "file": "crl-issuer-extension-oid-padded-revoked.crl",
+      "sha256": "b0b06cb79aae04fea545d36329b74a696412c7356328d85e6065577bea96a794",
+      "bytes": 218,
+      "description": "ALG-T008: Correctly signed, fresh full CRL from the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121) and carries one non-critical extension whose id is the octets `55 1d 80 0f`, keyUsage's arc 15 written with a padding 0x80 octet, which is no DER OID. Expected outcome: refused when a source returns it (invalid_crl in the retrieval failures), so it adds nothing and the signer's revocation status is unknown here; CRL-T111 asks that a refused body leave the issuer's status unknown always (PATH-033).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-fetched-crl-with-a-padded-extension-id-is-refused"
       ]
     },
     {

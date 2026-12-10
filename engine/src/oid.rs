@@ -2,9 +2,15 @@
 //! are a DER OID (X.690 8.19). Pure and `alloc`-only, so the parser and the
 //! verifier read an OID one way: a TSTInfo policy (TSA-005, TSA-T011), an
 //! `unsupported_algorithm` OID (ALG-T007) and an extKeyUsage purpose
-//! (PATH-T044).
-use alloc::string::String;
+//! (PATH-T044). It also decodes a certificate or CRL only when every OID in it is
+//! a DER OID (PATH-033, ALG-T008).
+use alloc::{string::String, vec::Vec};
 use core::fmt::Write as _;
+
+use ::der::{Decode, asn1::ObjectIdentifier};
+#[cfg(feature = "verify-core")]
+use x509_cert::crl::CertificateList;
+use x509_cert::{Certificate, ext::Extension, name::Name};
 
 /// An OID's content octets as a dotted string, read as webpki's decoder reads
 /// them (`verify_cert.rs`, `OidDecoder`), but for the value of an arc: the
@@ -75,6 +81,91 @@ pub(crate) fn exact_oid(content: &[u8]) -> Option<String> {
         return None;
     }
     dotted_oid(content)
+}
+
+/// Whether the octets x509-cert holds for `oid` are a DER OID ([`exact_oid`]):
+/// not a padded arc (`2a 80 01`, which const-oid prints as 1.2.1; X.690 8.19.2
+/// forbids the leading 0x80 octet). const-oid holds the octets it is given
+/// verbatim, so a valid OID it prints wrongly (an arc of 33 to 35 bits, cut to
+/// 32: `2a ff ff ff ff 0f` is 1.2.34359738255, not 1.2.4294967183) is held
+/// exactly all the same, and [`dotted`] writes it.
+pub(crate) fn is_der_oid(oid: &ObjectIdentifier) -> bool {
+    exact_oid(oid.as_bytes()).is_some()
+}
+
+/// The dotted form of `oid`, written from its octets, never from const-oid's
+/// reading of them (which cuts an arc of 2^32 or more to 32 bits). Every OID of
+/// a certificate or CRL that [`certificate_from_der`] or [`crl_from_der`]
+/// decoded is a DER OID, so this is its exact dotted form.
+#[cfg(feature = "verify-core")]
+pub(crate) fn dotted(oid: &ObjectIdentifier) -> String {
+    exact_oid(oid.as_bytes()).unwrap_or_default()
+}
+
+/// Whether any OID of `algorithms`, of the attributes of `names` or of the ids of
+/// `extensions` is not a DER OID ([`is_der_oid`]).
+fn not_der(algorithms: &[&ObjectIdentifier], names: &[&Name], extensions: &[&Extension]) -> bool {
+    algorithms.iter().any(|oid| !is_der_oid(oid))
+        || names.iter().any(|name| {
+            name.0
+                .iter()
+                .flat_map(|rdn| rdn.0.iter())
+                .any(|attribute| !is_der_oid(&attribute.oid))
+        })
+        || extensions
+            .iter()
+            .any(|extension| !is_der_oid(&extension.extn_id))
+}
+
+/// A certificate decoded from `der` (x509-cert), refused as `malformed OID`
+/// when an OID of an AlgorithmIdentifier, a name attribute or an extension id
+/// is not a DER OID ([`is_der_oid`]): every OID a report prints and a decision
+/// reads is then the one its octets write (PATH-033, ALG-T008). The only way
+/// to decode a certificate in the engine; a source scan pins it.
+pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, ::der::Error> {
+    let certificate = Certificate::from_der(der)?;
+    let tbs = &certificate.tbs_certificate;
+    let extensions: Vec<&Extension> = tbs.extensions.iter().flatten().collect();
+    if not_der(
+        &[
+            &tbs.signature.oid,
+            &tbs.subject_public_key_info.algorithm.oid,
+            &certificate.signature_algorithm.oid,
+        ],
+        &[&tbs.issuer, &tbs.subject],
+        &extensions,
+    ) {
+        return Err(::der::ErrorKind::OidMalformed.into());
+    }
+    Ok(certificate)
+}
+
+/// A CRL decoded from `der`, as [`certificate_from_der`] decodes a
+/// certificate: the OIDs of its AlgorithmIdentifiers, its issuer, its
+/// extension ids and those of each entry's.
+#[cfg(feature = "verify-core")]
+pub(crate) fn crl_from_der(der: &[u8]) -> Result<CertificateList, ::der::Error> {
+    let crl = CertificateList::from_der(der)?;
+    let tbs = &crl.tbs_cert_list;
+    let extensions: Vec<&Extension> = tbs
+        .crl_extensions
+        .iter()
+        .flatten()
+        .chain(
+            tbs.revoked_certificates
+                .iter()
+                .flatten()
+                .flat_map(|entry| entry.crl_entry_extensions.iter().flatten()),
+        )
+        .collect();
+    if not_der(
+        &[&tbs.signature.oid, &crl.signature_algorithm.oid],
+        &[&tbs.issuer],
+        &extensions,
+    ) {
+        return Err(::der::ErrorKind::OidMalformed.into());
+    }
+    Ok(crl)
 }
 
 #[cfg(test)]

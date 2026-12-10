@@ -1176,6 +1176,140 @@ fn bad_path_ca_eku_open_arc() {
     );
 }
 
+/// PATH-033 (ALG-T008): an embedded certificate with an OID that is no DER OID
+/// is no certificate rssig reads, though x509-cert decoded it and a report
+/// named the OID by what const-oid read (a subject's `55 04 80 03`, a padded
+/// arc, as commonName, or a second keyUsage): the file is `malformed_cms` at
+/// `cms`.
+fn refused_oid(input: &str) -> serde_json::Value {
+    let output = run(input, "fixtures/path-root.der");
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "malformed_cms", "{error}");
+    assert_eq!(error["stage"], "cms", "{error}");
+    // x509-cert's own refusal follows, and names the byte it read.
+    assert!(
+        error["detail"]
+            .as_str()
+            .unwrap()
+            .starts_with("invalid embedded certificate: "),
+        "{error}"
+    );
+    assert!(output.json["results"][0].get("signatures").is_none());
+    error.clone()
+}
+
+/// PATH-033 (ALG-T008): an OID that x509-cert decodes and is no DER OID is
+/// refused by rssig's own check, `malformed OID`.
+fn refused_misread_oid(input: &str) {
+    let error = refused_oid(input);
+    assert_eq!(
+        error["detail"], "invalid embedded certificate: malformed OID",
+        "{error}"
+    );
+}
+
+/// PATH-033 (ALG-T008): a valid DER OID const-oid refuses stays a refused
+/// certificate: the verdict is as it was before PATH-033, `malformed_cms`.
+#[test]
+fn a_valid_oid_const_oid_refuses_refuses_the_embedded_certificate() {
+    for class in ["short", "long", "root-2", "six-octet-arc"] {
+        refused_oid(&format!("bad-cert-oid-{class}.exe"));
+    }
+}
+
+#[test]
+fn bad_path_leaf_name_oid_padded() {
+    refused_misread_oid("bad-path-leaf-name-oid-padded.exe");
+}
+
+#[test]
+fn bad_path_ca_extension_oid_padded() {
+    refused_misread_oid("bad-path-ca-extension-oid-padded.exe");
+}
+
+/// PATH-033 (ALG-T008): a valid DER OID whose arc is 2^32 or more, which
+/// const-oid cuts to 32 bits and prints as another OID, is read as written: the
+/// file verifies, as it did, and the report names the OID that is in it, not
+/// the one const-oid prints (2.5.29.14 here), nor classifies it by that.
+#[test]
+fn good_path_ca_extension_oid_wide_arc() {
+    let output = run(
+        "good-path-ca-extension-oid-wide-arc.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let ca = &output.json["results"][0]["signatures"][0]["embedded_certificates"][1];
+    let ids: Vec<&str> = ca["extensions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["oid"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "2.5.29.14",
+            "2.5.29.35",
+            "2.5.29.15",
+            "2.5.29.19",
+            "2.5.29.4294967310"
+        ],
+        "{ca}"
+    );
+}
+
+/// PATH-033: the same for a name attribute's type, `55 04 90 80 80 80 03`
+/// (2.5.4.4294967299, which const-oid prints as commonName): the signer's
+/// `common_names` and the attribute's short name are not taken from it.
+#[test]
+fn good_path_leaf_name_oid_wide_arc() {
+    let output = run(
+        "good-path-leaf-name-oid-wide-arc.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let subject = &output.json["results"][0]["signatures"][0]["certificate"]["subject"];
+    assert_eq!(
+        subject["common_names"],
+        serde_json::json!(["SEC-06 publisher"]),
+        "{subject}"
+    );
+    // The name as a string writes the type from its octets too, in the
+    // certificate's report and the signature's.
+    let display = "2.5.4.4294967299=#0c0477696465,CN=SEC-06 publisher";
+    assert_eq!(subject["display"], display, "{subject}");
+    assert_eq!(
+        output.json["results"][0]["signatures"][0]["subject"], display,
+        "{}",
+        output.json
+    );
+    let attribute = &subject["rdns"][1][0];
+    assert_eq!(attribute["oid"], "2.5.4.4294967299", "{attribute}");
+    assert!(attribute.get("name").is_none(), "{attribute}");
+}
+
+/// PATH-033 (ALG-T008): a purpose of the CA's extKeyUsage written with a padded
+/// arc (`2b 06 01 05 05 07 03 80 08`, which const-oid read as timeStamping) is
+/// no OID: the path is judged by the purposes' octets and verifies, and the
+/// report lists the extension as one it cannot decode instead of naming a
+/// purpose that is not in the file or writing an empty `oid`.
+#[test]
+fn good_path_ca_eku_padded_purpose() {
+    let output = run(
+        "good-path-ca-eku-padded-purpose.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let ca = &output.json["results"][0]["signatures"][0]["embedded_certificates"][1];
+    assert!(ca.get("extended_key_usage").is_none(), "{ca}");
+    assert_eq!(
+        ca["undecoded_extensions"],
+        serde_json::json!([{"oid": "2.5.29.37", "reason": "malformed_extension"}]),
+        "{ca}"
+    );
+}
+
 #[test]
 fn bad_path_leaf_no_eku() {
     rejected(

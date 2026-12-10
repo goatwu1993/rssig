@@ -62,12 +62,12 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T111` | CRL-T110 fix: Ask a source once about a certificate the file holds written two ways |
+| `CRL` | `CRL-T112` | CRL-T111 fix: Leave an issuer's revocation status unknown when a retrieved CRL body does not load |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T050` | PATH-T049 test: Pin that repeated copies of an embedded certificate do not spend the path-build call limit |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
-| `ALG` | `ALG-T009` | ALG-T008 fix: Report a certificate's or CRL's OIDs only as they were written |
+| `ALG` | `ALG-T010` | ALG-T009 fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
@@ -116,11 +116,6 @@ that.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
   the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
-- [ ] **PATH-T015** fix: Decide whether an extension OID with a padded arc is rejected.
-  `const-oid` 0.9 is reported to accept a base-128 arc with a leading 0x80
-  octet, so `55 1D 80 0E` would read as an extension other than 2.5.29.14 and
-  PATH-014 would not see it as a repeat; OpenSSL is believed to refuse such an
-  encoding. Check both first (from the PR #102 review).
 - [ ] **PATH-T016** fix: Decide whether a path may end at a configured root whose basicConstraints, keyUsage or extKeyUsage does not decode.
   Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143): a configured root
   whose basicConstraints or keyUsage does not decode keeps failing the path (OpenSSL 3a3f1356 `v3_purp.c:662-663`,
@@ -462,6 +457,16 @@ that.
   No fuzz target feeds response bytes to `receive` and `headers` in `src/crl.rs` (`verify_retrieval` uses scripted
   sources), though they read a remote server's bytes; the fuzz crate needs a way to reach them. Found in the review of
   PR #154.
+- [ ] **CRL-T111** fix: Leave an issuer's revocation status unknown when a retrieved CRL body does not load.
+  A body a source returns that fails `add_crl` (a padded OID: PATH-033, a certificate or CRL OID const-oid refuses, any
+  other decoding failure) is recorded as `invalid_crl` and skipped, adding nothing (retrieval.rs, `docs/crl-retrieval.md`
+  "Combined trust evidence"). Another current CRL of the same issuer that lists nothing then decides the certificate good, where
+  the refused body might have revoked it. OpenSSL and Bouncy Castle read what rssig refuses only for the const-oid-refused OIDs
+  (ALG-T009), so the gap is rssig's own; the status should be unknown (fail closed) while the issuer has a CRL
+  that was refused. Pinned today by `path-033-fetched-crl-with-a-padded-extension-id-is-refused`. Reproduction: the issuer's revoking CRL carries an extension whose id is a valid DER OID const-oid
+  refuses (`2a 03`, 1.2.3; `an_oid_const_oid_refuses_refuses_the_certificate_and_the_crl` builds one), fetched beside a
+  second current CRL of the issuer that lists nothing: it is skipped and the second decides good. Asked by the owner
+  (2026-12-10); from PR #238 (ALG-T008).
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
 - [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.
@@ -1024,13 +1029,23 @@ that.
 
 ### ALG
 
-- [ ] **ALG-T008** fix: Report a certificate's or CRL's OIDs only as they were written.
-  Every OID the reports print (`details.public_key_algorithm.oid`, an extended
-  key usage, a name attribute's `oid`, a signature algorithm) is const-oid 0.9.6's reading of the DER, which ALG-T007 found misreads
-  a non-minimal arc (`2a 80 01` as `1.2.1`) and an arc above `u32::MAX`. Check
-  whether x509-cert's decode of a certificate or CRL reaches either and, if it
-  does, reject it or report it from its bytes (`exact_oid`) with a fixture and
-  case (the extKeyUsage purpose is PATH-T044's, an extension's padded arc PATH-T015's). Found in ALG-T007.
+- [ ] **ALG-T009** fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold.
+  Owner decision (2026-12-10, Claude conversation, ALG-T008; recorded in PATH-033): read any valid
+  DER OID in a certificate or CRL exactly, as OpenSSL and Bouncy Castle do; a reject-to-accept move, approved.
+  x509-cert refuses the whole certificate or CRL for a valid DER OID (X.690 8.19) of
+  fewer than three or more than 39 content octets, with a first sub-identifier of
+  120 or more, or with an arc of five octets whose last is 0x10 or more or of six
+  or more, in an AlgorithmIdentifier, a name attribute's type or an extension id,
+  because its `ObjectIdentifier` holds at most 39 octets. Reading them needs a
+  decoder that holds an OID as its octets in place of x509-cert's (an own
+  certificate and CRL model, or one of x509-cert's types with a wider OID; the
+  engine reads x509-cert's types in `trust.rs`, `report.rs` and the CRL code), and the
+  `oid::certificate_from_der` and `oid::crl_from_der` boundary is where it goes.
+  The fixtures `bad-cert-oid-{short,long,root-2,six-octet-arc}.exe` and their
+  `path-033-name-oid-*-const-oid-refuses` cases pin today's refusal only: their certificates are rewritten and
+  not re-signed, so they would fail on signature once read. This task builds re-signed fixtures with a matching
+  root, one per class and position (an algorithm, a name attribute, an extension id) and for a CRL, and flips the cases to accepted.
+  From PR #238 (ALG-T008).
 
 ## P2 — Interoperability and existing-format coverage
 

@@ -98,7 +98,6 @@ pub(crate) use rssig_path::tests::usage_is_read_once;
 use rustls_pki_types::CertificateDer;
 use x509_cert::{
     Certificate,
-    crl::CertificateList,
     ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier, name::GeneralName},
 };
 
@@ -358,7 +357,7 @@ impl TrustStore {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
             chain: self.chain_report(leaf_report, &path, certificates)?,
-            required_eku: OidReport::new(requirements.eku_oid),
+            required_eku: OidReport::new(&requirements.eku_oid),
             revocation: self
                 .revocation_report(revocation, state.decided_without_next_update(&crls))?,
         })
@@ -952,13 +951,18 @@ impl PathEvaluator<'_, '_> {
                 Stage::CertificateChain,
                 format_args!(
                     "candidate path rejected: intermediate {:?} {}",
-                    cert.tbs_certificate.subject.to_string(),
+                    crate::report::name_display(&cert.tbs_certificate.subject),
                     match defect {
-                        ExtensionDefect::Repeated(oid) => format!("repeats extension {oid}"),
-                        ExtensionDefect::Malformed(oid) =>
-                            format!("has extension {oid} that does not decode"),
-                        ExtensionDefect::UnknownCritical(oid) =>
-                            format!("has critical extension {oid} that rssig does not process"),
+                        ExtensionDefect::Repeated(oid) =>
+                            format!("repeats extension {}", crate::oid::dotted(&oid)),
+                        ExtensionDefect::Malformed(oid) => format!(
+                            "has extension {} that does not decode",
+                            crate::oid::dotted(&oid)
+                        ),
+                        ExtensionDefect::UnknownCritical(oid) => format!(
+                            "has critical extension {} that rssig does not process",
+                            crate::oid::dotted(&oid)
+                        ),
                     }
                 ),
             );
@@ -996,7 +1000,7 @@ impl PathEvaluator<'_, '_> {
                     format_args!(
                         "candidate path rejected: {:?} expires at {}, within the second \
                          of the fractional signing time",
-                        cert.tbs_certificate.subject.to_string(),
+                        crate::report::name_display(&cert.tbs_certificate.subject),
                         not_after(cert).as_secs()
                     ),
                 );
@@ -1444,7 +1448,7 @@ impl LoadedCrl {
     }
 
     fn load(bytes: &[u8]) -> Result<Self> {
-        let crl = CertificateList::from_der(bytes).map_err(crate::compat_error)?;
+        let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
         let reading = rssig_crl::read(&crl, bytes);
         let signed = crate::der::one(bytes, 0x30)
             .and_then(|outer| outer.children())
@@ -1822,19 +1826,28 @@ fn charge_extensions(cert: &Certificate, budget: &Budget) -> Result<()> {
 fn extension_defect_error(cert: &DecodedCertificate, defect: ExtensionDefect) -> VerificationError {
     let (oid, reason, message) = match defect {
         ExtensionDefect::Repeated(oid) => (
-            oid,
+            crate::oid::dotted(&oid),
             "repeated_extension",
-            format!("certificate extension {oid} occurs more than once"),
+            format!(
+                "certificate extension {} occurs more than once",
+                crate::oid::dotted(&oid)
+            ),
         ),
         ExtensionDefect::Malformed(oid) => (
-            oid,
+            crate::oid::dotted(&oid),
             "malformed_extension",
-            format!("certificate extension {oid} does not decode"),
+            format!(
+                "certificate extension {} does not decode",
+                crate::oid::dotted(&oid)
+            ),
         ),
         ExtensionDefect::UnknownCritical(oid) => (
-            oid,
+            crate::oid::dotted(&oid),
             "unknown_critical_extension",
-            format!("certificate extension {oid} is critical and rssig does not process it"),
+            format!(
+                "certificate extension {} is critical and rssig does not process it",
+                crate::oid::dotted(&oid)
+            ),
         ),
     };
     let error = VerificationError::new(
@@ -1842,7 +1855,7 @@ fn extension_defect_error(cert: &DecodedCertificate, defect: ExtensionDefect) ->
         Stage::CertificateChain,
         message,
     );
-    with_extension_defect(error, cert, reason, &oid.to_string())
+    with_extension_defect(error, cert, reason, &oid)
 }
 
 /// PATH-013's names for a certificate's extension defect: `reason`,
@@ -3012,7 +3025,7 @@ fn listing_in_scope(
         .crl_extensions
         .iter()
         .flatten()
-        .find(|e| e.extn_id.to_string() == "2.5.29.28")
+        .find(|e| crate::oid::dotted(&e.extn_id) == "2.5.29.28")
     else {
         return true;
     };
@@ -3072,7 +3085,7 @@ fn authority_for(
         .crl_extensions
         .iter()
         .flatten()
-        .find(|e| e.extn_id.to_string() == "2.5.29.28")
+        .find(|e| crate::oid::dotted(&e.extn_id) == "2.5.29.28")
     else {
         return Some(true);
     };
@@ -3227,7 +3240,7 @@ fn has_extension(cert: &Certificate, oid: &str) -> bool {
         .extensions
         .iter()
         .flatten()
-        .any(|e| e.extn_id.to_string() == oid)
+        .any(|e| crate::oid::dotted(&e.extn_id) == oid)
 }
 
 /// Whether the CRL's issuingDistributionPoint carries a [0] distributionPoint.
@@ -3235,7 +3248,7 @@ fn names_distribution_point(tbs: &x509_cert::crl::TbsCertList) -> bool {
     tbs.crl_extensions
         .iter()
         .flatten()
-        .filter(|e| e.extn_id.to_string() == "2.5.29.28")
+        .filter(|e| crate::oid::dotted(&e.extn_id) == "2.5.29.28")
         .any(|e| {
             crate::der::one(e.extn_value.as_bytes(), 0x30)
                 .and_then(|idp| idp.children())
@@ -3255,6 +3268,7 @@ fn no_trust_anchors() -> VerificationError {
 #[cfg(test)]
 mod revocation_reporting {
     use super::*;
+    use x509_cert::crl::CertificateList;
 
     fn evidence(sha: &str, outcome: Outcome) -> CertificateEvidence {
         on_path(0, sha, outcome)

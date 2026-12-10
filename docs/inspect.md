@@ -9,7 +9,7 @@ Inspection output: views of PE and CMS structures, preserved DER for unfamiliar 
 ## Boundaries
 
 - Verification results are other indexes; inspection never claims trust.
-- A report writes an OID as it was written: the dotted arcs of a DER OID of any length, and a file with an OID that is not DER fails as `malformed_cms` ([CMS-016](cms.md#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written), TSA-005, INSPECT-T004). A certificate's or CRL's OIDs are ALG-T008's.
+- A report writes an OID as it was written: the dotted arcs of a DER OID of any length, and a file with an OID that is not DER fails as `malformed_cms` ([CMS-016](cms.md#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written), TSA-005, INSPECT-T004). A certificate's or CRL's OIDs are written from their octets, and a certificate or CRL with a padded one is refused ([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)); reading the valid ones const-oid refuses is ALG-T009.
 - The nesting depth limit is `LIMIT-`, shared with verification.
 - A report leaves out a value it does not have (a detached CMS's `content_der`, an algorithm's `parameters_der`, an opaque certificate choice's `certificate`, a child's `cms`, `countersigner` and `parsed_time`, `tst_info`, a time's `fractional_seconds`) and never writes `null`: [CLI candidate rule `absent-values`](cli.md#candidate-rules), INSPECT-T002.
 

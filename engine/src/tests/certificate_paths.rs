@@ -263,6 +263,21 @@ fn extension(cert: &mut Certificate, oid: &str, critical: bool, value: Option<Ve
         });
     }
 }
+/// Whether `name` is a fixture of PATH-033 that rssig does not read: a
+/// certificate with a padded OID, which is no DER OID.
+fn is_refused_oid_fixture(name: &str) -> bool {
+    name.ends_with(".exe") && name.contains("-oid-padded")
+}
+/// An extension whose id is exactly the octets `id`, whatever they read as
+/// (ALG-T008): const-oid keeps the octets it is given and writes them back
+/// unchanged, so this builds an id that is no DER OID.
+pub(super) fn octets_extension(id: &[u8], critical: bool, value: Vec<u8>) -> Extension {
+    Extension {
+        extn_id: ObjectIdentifier::from_bytes(id).unwrap(),
+        critical,
+        extn_value: OctetString::new(value).unwrap(),
+    }
+}
 /// Append a second instance of `cert`'s extension `oid`; when it has none,
 /// add a noncritical one holding NULL and a second holding an empty OCTET
 /// STRING, so that the two values differ.
@@ -648,6 +663,106 @@ fn generate(out: &mut Files) {
             &[changed],
         );
     }
+    // ALG-T008: a certificate with an OID x509-cert holds but const-oid prints
+    // wrongly. Each is the narrow change of `good-path-basic.exe`, re-signed.
+    // `55 04 80 03` is commonName with an arc written with a padding 0x80
+    // octet (not DER, X.690 8.19.2: refused); `55 1d 80 0f` keyUsage the same
+    // way; `55 04 90 80 80 80 03` and `55 1d 90 80 80 80 0e` are valid DER
+    // OIDs (2.5.4.4294967299 and 2.5.29.4294967310) whose arc const-oid cuts
+    // to 32 bits and prints as commonName and subjectKeyIdentifier: read as
+    // written (PATH-033).
+    let attribute = |id: &[u8], text: &str| {
+        x509_cert::name::RelativeDistinguishedName::try_from(vec![
+            x509_cert::attr::AttributeTypeAndValue {
+                oid: ObjectIdentifier::from_bytes(id).unwrap(),
+                value: ::der::Any::new(::der::Tag::Utf8String, text.as_bytes()).unwrap(),
+            },
+        ])
+        .unwrap()
+    };
+    for (file, id, text) in [
+        (
+            "bad-path-leaf-name-oid-padded",
+            &[0x55, 0x04, 0x80, 0x03][..],
+            "padded",
+        ),
+        (
+            "good-path-leaf-name-oid-wide-arc",
+            &[0x55, 0x04, 0x90, 0x80, 0x80, 0x80, 0x03][..],
+            "wide",
+        ),
+    ] {
+        let mut changed = leaf.clone();
+        changed.tbs_certificate.subject.0.push(attribute(id, text));
+        sign(&mut changed, &ca_key);
+        write_pe(out, file, &changed, core::slice::from_ref(&ca));
+    }
+    // The same for an OID inside an extension's value, which no decoder here
+    // checks: the CA's extKeyUsage lists codeSigning and a purpose written
+    // `2b 06 01 05 05 07 03 80 08` (timeStamping with a padded arc), which
+    // const-oid reads as 1.3.6.1.5.5.7.3.8. The path is the one of
+    // good-path-basic (the purposes are read by their octets, PATH-T044); the
+    // report must not name the second purpose as another OID.
+    let mut padded_purpose = ca.clone();
+    extension(
+        &mut padded_purpose,
+        "2.5.29.37",
+        false,
+        Some(tlv(
+            0x30,
+            &[
+                tlv(
+                    6,
+                    ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3").as_bytes(),
+                ),
+                tlv(6, &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x80, 0x08]),
+            ]
+            .concat(),
+        )),
+    );
+    sign(&mut padded_purpose, &root_key);
+    write_pe(
+        out,
+        "good-path-ca-eku-padded-purpose",
+        &leaf,
+        &[padded_purpose],
+    );
+    for (label, id) in [
+        ("padded", &[0x55, 0x1d, 0x80, 0x0f][..]),
+        ("wide-arc", &[0x55, 0x1d, 0x90, 0x80, 0x80, 0x80, 0x0e][..]),
+    ] {
+        let (pe, root_file) = if label == "padded" {
+            (
+                format!("bad-path-ca-extension-oid-{label}"),
+                format!("bad-root-extension-oid-{label}.der"),
+            )
+        } else {
+            (
+                format!("good-path-ca-extension-oid-{label}"),
+                format!("path-root-extension-oid-{label}.der"),
+            )
+        };
+        let mut changed = ca.clone();
+        changed
+            .tbs_certificate
+            .extensions
+            .as_mut()
+            .unwrap()
+            .push(octets_extension(id, false, tlv(5, &[])));
+        sign(&mut changed, &root_key);
+        write_pe(out, &pe, &leaf, &[changed]);
+        // The same extension on the configured root: a padded one is refused when
+        // the root is loaded.
+        let mut anchor = root.clone();
+        anchor
+            .tbs_certificate
+            .extensions
+            .as_mut()
+            .unwrap()
+            .push(octets_extension(id, false, tlv(5, &[])));
+        sign(&mut anchor, &root_key);
+        put(out, root_file, anchor.to_der().unwrap());
+    }
     // CRL-T001: the issuer signs certificates and the CRL with the same key; only
     // its KeyUsage decides whether that CRL may be used.
     let mut usages = Vec::new();
@@ -726,6 +841,58 @@ fn generate(out: &mut Files) {
             revoked.then_some(&scoped),
         );
     }
+    // ALG-T008 (PATH-033): the issuer's CRL that revokes the same signer, a
+    // full CRL (no issuingDistributionPoint) with a non-critical extension whose
+    // id is the valid DER OID 2.5.29.4294967310 (`55 1d 90 80 80 80 0e`, which
+    // const-oid prints as 2.5.29.14). It is read as written and revokes; a
+    // verifier that refused its extension would not load it, and a second
+    // current CRL of the issuer that lists nothing would decide the signer good.
+    put(
+        out,
+        "crl-issuer-extension-oid-wide-arc-revoked.crl",
+        crl_applicability::crl_full(
+            &ca.tbs_certificate.subject.to_string(),
+            &ca_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            vec![octets_extension(
+                &[0x55, 0x1d, 0x90, 0x80, 0x80, 0x80, 0x0e],
+                false,
+                tlv(5, &[]),
+            )],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 50),
+                crl_entry_extensions: None,
+            }]),
+        ),
+    );
+    // ALG-T008 (PATH-033): the same CRL with its extension id padded, `55 1d 80
+    // 0e` (keyUsage's arc 15 with a padding 0x80 octet, no DER OID): refused
+    // when a source returns it, so it adds nothing (CRL-T111 asks that it leave
+    // the issuer's status unknown).
+    put(
+        out,
+        "crl-issuer-extension-oid-padded-revoked.crl",
+        crl_applicability::crl_full(
+            &ca.tbs_certificate.subject.to_string(),
+            &ca_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            vec![octets_extension(
+                &[0x55, 0x1d, 0x80, 0x0f],
+                false,
+                tlv(5, &[]),
+            )],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 50),
+                crl_entry_extensions: None,
+            }]),
+        ),
+    );
     // CRL-T001: an expired partition for another point. It cannot decide the
     // signer, so its age must not either.
     let other_scope = Extension {
@@ -1672,15 +1839,28 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
     for (filename, bytes) in pes {
         // Reduced-policy verification is evidence only of container/CMS integrity.
         let integrity = verify::verify_pe(bytes, &verify::VerifyOptions::integrity_only(NOW));
-        // PATH-013 and PATH-014 judge path certificates only, and the report
-        // marks an extension it cannot decode, so every fixture verifies.
-        if let Err(error) = integrity {
-            panic!("{filename}: {error:?}");
-        }
         let pe = pe::Pe::parse(bytes).unwrap();
         let envelopes = pe.certificates().unwrap();
-        let sd = cms::SignedData::parse(envelopes[0]).unwrap();
-        let certs = plain(&sd.certs);
+        let certs = if is_refused_oid_fixture(filename) {
+            // PATH-033: an OID x509-cert reads otherwise than as written fails
+            // the file at its certificate, so the file is read here with
+            // x509-cert alone: its certificates are signed all the same.
+            let error = integrity.expect_err(filename);
+            assert_eq!(
+                error.code,
+                crate::domain::ErrorCode::MalformedCms,
+                "{filename}"
+            );
+            certificate_oids::raw_certificates(envelopes[0])
+        } else {
+            // PATH-013 and PATH-014 judge path certificates only, and the report
+            // marks an extension it cannot decode, so every fixture verifies.
+            if let Err(error) = integrity {
+                panic!("{filename}: {error:?}");
+            }
+            let sd = cms::SignedData::parse(envelopes[0]).unwrap();
+            plain(&sd.certs)
+        };
         for cert in &certs {
             let valid = certs.iter().chain(&witnesses).any(|issuer| {
                 cert.tbs_certificate.issuer == issuer.tbs_certificate.subject
@@ -1853,6 +2033,13 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                 run
             }
             Some("pem") => Certificate::load_pem_chain(bytes).unwrap(),
+            Some("exe") if is_refused_oid_fixture(name) => {
+                // PATH-033: read with x509-cert alone, as the signature test does.
+                let pe = pe::Pe::parse(bytes).unwrap();
+                let envelopes = pe.certificates().unwrap();
+                assert_eq!(envelopes.len(), 1, "{name}: one signature");
+                certificate_oids::raw_certificates(envelopes[0])
+            }
             Some("exe") => {
                 let pe = pe::Pe::parse(bytes).unwrap();
                 let envelopes = pe.certificates().unwrap();

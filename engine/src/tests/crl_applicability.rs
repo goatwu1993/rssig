@@ -23,11 +23,17 @@ fn crl_with_aki(
 
 /// A fresh root CRL carrying one extra extension.
 fn crl_with_extension(oid: &str, critical: bool, value: &[u8]) -> Vec<u8> {
-    let extension = x509_cert::ext::Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+    crl_with_extension_octets(
+        ::der::asn1::ObjectIdentifier::new_unwrap(oid).as_bytes(),
         critical,
-        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
-    };
+        value,
+    )
+}
+
+/// A fresh root CRL carrying one extra extension whose id is exactly the octets
+/// `id`, whatever they read as (ALG-T008).
+fn crl_with_extension_octets(id: &[u8], critical: bool, value: &[u8]) -> Vec<u8> {
+    let extension = certificate_paths::octets_extension(id, critical, value.to_vec());
     crl_full(
         "CN=rssig test root",
         &identity().root_key,
@@ -732,6 +738,21 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 }],
                 None,
             ),
+        ),
+        // ALG-T008: an extension id const-oid holds but prints wrongly. `55 1d
+        // 80 1c` writes the issuingDistributionPoint's arc 28 with a padding
+        // 0x80 octet (not DER, X.690 8.19.2), which const-oid prints as
+        // 2.5.29.28, the scope of crl-root-idp-user-certs.crl here: refused.
+        // `55 1d 90 80 80 80 0e` is a valid DER OID, 2.5.29.4294967310, whose
+        // arc const-oid cuts to 32 bits and prints as 2.5.29.14: read as
+        // written, so this CRL, otherwise good, is the one of good.crl.
+        (
+            "crl-root-extension-oid-padded.crl",
+            crl_with_extension_octets(&[0x55, 0x1d, 0x80, 0x1c], true, &[0x30, 3, 0x81, 1, 0xff]),
+        ),
+        (
+            "crl-root-extension-oid-wide-arc.crl",
+            crl_with_extension_octets(&[0x55, 0x1d, 0x90, 0x80, 0x80, 0x80, 0x0e], false, &[5, 0]),
         ),
         // issuingDistributionPoint with indirectCRL TRUE.
         (

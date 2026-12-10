@@ -2,6 +2,7 @@ mod appx_fixtures;
 mod cab_fixtures;
 mod catalog_fixtures;
 mod certificate_choices;
+mod certificate_oids;
 mod certificate_paths;
 mod cms_audit;
 mod crl_applicability;
@@ -724,6 +725,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         "path_limit_certificates::write",
         path_limit_certificates::write,
     ),
+    ("certificate_oids::write", certificate_oids::write),
     ("msi_fixtures::write", msi_fixtures::write),
     ("cab_fixtures::write", cab_fixtures::write),
     ("signer_views::write", signer_views::write),

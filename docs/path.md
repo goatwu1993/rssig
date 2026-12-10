@@ -57,6 +57,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-030](#path-030-a-path-rejected-for-its-policies-names-the-rule) | A path rejected for its policies names the rule | Observed | diagnostics |
 | [PATH-031](#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from) | A certificate report holds the bytes the certificate was decoded from | Observed | diagnostics |
 | [PATH-032](#path-032-a-certificates-signature-is-verified-over-the-tbscertificate-bytes-the-file-holds) | A certificate's signature is verified over the tbsCertificate bytes the file holds | Decided | acceptance |
+| [PATH-033](#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets) | A certificate or CRL is read only when every OID in it is a DER OID, and each is written from its octets | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -844,7 +845,8 @@ it (PATH-009), and a configured root is refused when it is loaded
   `a_value_of_the_size_limit_or_more_is_refused`,
   `octets_after_the_certificate_are_refused`
   (`engine/src/trust/rssig_path/tests.rs`).
-- **Note:** x509-cert refuses most of what is not DER first, and the builder
+- **Note:** x509-cert refuses most of what is not DER first (and, by PATH-033, a
+  padded OID), and the builder
   reads a certificate as the file holds it, an embedded one and a configured
   root alike (PATH-032): an extension's `critical FALSE`, which x509-cert
   accepts, is read as not critical (PATH-018), and the bytes verified are
@@ -1525,6 +1527,109 @@ every certificate that round-trips:
   (`tests/cli/certificate_paths.rs`) and, for CRL-054,
   `a_root_whose_key_usage_does_not_decode_is_named_by_the_bytes_it_was_given_in`
   (`tests/cli/crl_applicability.rs`).
+
+### PATH-033: A certificate or CRL is read only when every OID in it is a DER OID, and each is written from its octets
+
+A certificate or CRL that rssig decodes (an embedded certificate, a
+configured root, a supplied or fetched CRL, the certificate of a `parse` choice
+or of a report given back to the library) is read only when each OID that
+x509-cert decodes in it is a DER OID (X.690 8.19): the octets are not empty, the
+last ends an arc and no arc starts with a padding 0x80 octet (`exact_oid`,
+`engine/src/oid.rs`). Those are the OIDs of its AlgorithmIdentifiers (the
+tbsCertificate's or tbsCertList's `signature`, a subjectPublicKeyInfo's
+algorithm and the outer `signatureAlgorithm`), of the attribute types of its
+issuer and subject names, and of its extension ids, a CRL entry's too. The
+OIDs inside a parameter, a name value or an extension's value are not read
+here: each is judged where it is used (ALG-T007, PATH-T044, PATH-013,
+PATH-028). The one a report prints is an extKeyUsage purpose, which the report
+checks itself: a purpose that is no DER OID (`2b 06 01 05 05 07 03 80 08`,
+timeStamping with a padded arc) makes the extension one the report cannot
+decode (PATH-015, `malformed_extension`, no `extended_key_usage`), as a purpose
+const-oid refuses does, and the path is judged by the purposes' octets as
+before.
+
+x509-cert holds an OID as const-oid 0.9.6 does, which has three outcomes:
+
+- It keeps the octets of most OIDs and prints their dotted form correctly.
+- It keeps the octets of a padded arc (`2a 80 01`, printed 1.2.1) and of a
+  valid arc of 2^32 or more, which it prints cut to 32 bits (`2a 90 80 80 80
+  00`, 1.2.4294967296, is printed 1.2.0; `2a ff ff ff ff 0f`, 1.2.34359738255,
+  is printed 1.2.4294967183). A report named such an OID by what const-oid
+  printed (a second `55 04 80 03` attribute as commonName, a second keyUsage),
+  and a comparison of the dotted form took one OID for another.
+- It refuses the whole certificate or CRL for a valid DER OID of fewer than
+  three or more than 39 content octets, a first sub-identifier of 120 or more
+  (`88 37 01`, 2.999.1), an arc of six or more octets and an arc of five octets
+  whose last is 0x10 or more (4294967295, `8f ff ff ff 7f`).
+
+PATH-033 does this. A padded OID is refused as const-oid refuses the third
+kind: an embedded certificate is `malformed_cms` at `cms` (`invalid embedded
+certificate: malformed OID`; `parse` the same), a configured root or CRL is a
+configuration error, exit 2 (`invalid root encoding` or `invalid CRL encoding
+in trust input entry N: malformed OID`). Every other OID x509-cert keeps is
+read exactly: a valid arc of 2^32 or more is accepted, as it was, and every
+`oid` a report prints for a certificate or CRL (a name attribute's, an
+extension's, `public_key_algorithm`, `signature_algorithm`, a purpose of an
+`extended_key_usage`), every name's short name and every comparison of an
+extension id (the CRL's issuingDistributionPoint and delta indicator, a lookup of an
+extension by OID) is made from
+the octets (`oid::dotted`, the reading of `exact_oid`), never from const-oid's
+printing. So a wide arc that const-oid prints as another OID is not that OID.
+A name's `display` and the signature's `subject` write an attribute type from its
+octets too (`2.5.4.4294967299=#0c04...`, never `CN=`), and an AppX Publisher is
+compared with the signing certificate's subject by the exact OIDs, so a subject
+whose type is a wide arc that const-oid printed as commonName no longer matches
+`CN=...` (accepted before, `appx_publisher_mismatch` now). An extension id with a padded arc is rejected here, which answers PATH-T015: it
+is no longer read as another extension, so PATH-014 need not see it as a
+repeat. The valid OIDs of the third kind stay refused with the certificate or
+CRL, as before, until x509-cert's model of an OID (a fixed 39 octets) is
+replaced: the owner has decided that they are read (ALG-T009).
+
+- **Status:** Decided
+- **Decided by:** references agree on the padded arc (OpenSSL and Bouncy Castle
+  below); owner, 2026-12-10 (Claude conversation, relayed by the parent session,
+  ALG-T008): read any valid DER OID in a certificate or CRL exactly (any length,
+  arcs of 2^32 and more up to the 128-bit reader limit, a first sub-identifier of
+  120 or more), as OpenSSL and Bouncy Castle do and as for the TSTInfo policy
+  (TSA-005) and the CMS envelope (CMS-016); refuse only a non-minimal encoding. The
+  arcs of 2^32 and more x509-cert keeps, and the CRL that carries one stays
+  usable, so a revoking CRL with such an extension still revokes. The OIDs
+  x509-cert refuses (the third kind) are not yet read: ALG-T009, a reject-to-accept
+  move the owner approved, waits on a decoder that holds an OID as its octets.
+- **Pins:** acceptance
+- **Sources:**
+  - X.690 8.19.2: the first octet of a subidentifier is never 0x80;
+    RFC 5280 section 4.1: a certificate is DER.
+  - Both references refuse a padded arc in any OID of a certificate or CRL, as
+    they do everywhere (TSA-005 records the checks): OpenSSL
+    `ossl_c2i_ASN1_OBJECT` (`crypto/asn1/a_object.c:246`, a subidentifier that
+    starts with 0x80 at `:289`) and Bouncy Castle
+    `ASN1RelativeOID.isValidContents` (`ASN1RelativeOID.java:364-383`). Both
+    read an arc of 2^32 or more exactly, as rssig does here.
+  - Written argument: one boundary, `oid::certificate_from_der` and
+    `oid::crl_from_der`, so that no certificate or CRL is decoded without the
+    check; a source scan pins that nothing else decodes one.
+- **Note:** A CRL's reader (CRL-056) and the path builder read OIDs from the
+  octets and never misread; the boundary is x509-cert's, which the engine
+  still uses for the reports, the CRL's issuer, the chain's names and the
+  decoded extensions. The path differential and the CRL differential see only
+  what the boundary admits (a root is checked by it before webpki reads it). A
+  retrieved CRL body that is refused (a padded OID, or a third-kind OID) is
+  skipped, which can leave another CRL of its issuer to decide (CRL-T111): a
+  fetched CRL whose only fault is a padded OID revoked before and no longer
+  does beside another current CRL of its issuer. The owner's answer refuses
+  the padded OID and asks CRL-T111 for the rest.
+- **Unit tests:**
+  `a_certificate_oid_that_is_no_der_oid_is_refused_and_a_wide_arc_read_exactly_at_every_position`,
+  `a_crl_oid_that_is_no_der_oid_is_refused_and_a_wide_arc_read_exactly_at_every_position`,
+  `an_oid_const_oid_refuses_refuses_the_certificate_and_the_crl`,
+  `every_fixture_certificate_and_crl_that_decodes_is_read_except_the_padded_ones`,
+  `a_certificate_or_crl_is_decoded_only_through_the_oid_check`
+  (`engine/src/tests/certificate_oids.rs`), `good_path_ca_eku_padded_purpose`,
+  `good_path_ca_extension_oid_wide_arc` and `good_path_leaf_name_oid_wide_arc`
+  (`tests/cli/certificate_paths.rs`), and
+  `a_wide_arc_attribute_type_is_not_the_common_name_const_oid_prints`
+  (`engine/src/appx.rs`).
 
 ## Candidate rules
 

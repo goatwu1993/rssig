@@ -20,7 +20,7 @@ use alloc::{
     vec::Vec,
 };
 use core::ops::Deref;
-use x509_cert::{Certificate, crl::CertificateList, name::Name};
+use x509_cert::{Certificate, name::Name};
 
 /// A certificate with the bytes it was decoded from (PATH-031, LIB-T018).
 ///
@@ -40,7 +40,7 @@ impl DecodedCertificate {
     /// The certificate `der` encodes.
     pub(crate) fn decode(der: &[u8]) -> Result<Self, ::der::Error> {
         Ok(Self {
-            certificate: Certificate::from_der(der)?,
+            certificate: crate::oid::certificate_from_der(der)?,
             der: der.to_vec(),
         })
     }
@@ -87,10 +87,34 @@ impl Deref for DecodedCertificate {
     }
 }
 
+/// `name` as RFC 4514 writes it, as x509-cert's `Display` does, but with each
+/// attribute type written from its octets: x509-cert prints an OID as const-oid
+/// does, which cuts an arc of 2^32 or more to 32 bits, so `55 04 90 80 80 80
+/// 03` would show as `2.5.4.3`. Such a type has no short name, so it is
+/// written `<oid>=#<value DER>` as x509-cert writes an unnamed one (PATH-033).
+pub(crate) fn name_display(name: &Name) -> String {
+    use ::der::Encode;
+    let attribute = |atv: &x509_cert::attr::AttributeTypeAndValue| {
+        let exact = crate::oid::dotted(&atv.oid);
+        if exact == ::alloc::string::ToString::to_string(&atv.oid) {
+            atv.to_string()
+        } else {
+            let value = atv.value.to_der().unwrap_or_default();
+            format!("{exact}=#{}", hex(&value))
+        }
+    };
+    name.0
+        .iter()
+        .rev()
+        .map(|rdn| rdn.0.iter().map(&attribute).collect::<Vec<_>>().join("+"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 impl DistinguishedName {
     pub(crate) fn parse(name: &Name) -> Self {
         let mut result = Self {
-            display: name.to_string(),
+            display: name_display(name),
             common_names: vec![],
             organizations: vec![],
             organizational_units: vec![],
@@ -100,7 +124,7 @@ impl DistinguishedName {
         for rdn in &name.0 {
             let mut attributes = Vec::new();
             for atv in rdn.0.iter() {
-                let oid = atv.oid.to_string();
+                let oid = crate::oid::dotted(&atv.oid);
                 let raw = atv.value.value();
                 let tag = atv.value.tag();
                 let value = attribute_text(tag, raw);
@@ -254,8 +278,12 @@ fn octet_name(octet: u8) -> String {
 }
 
 impl OidReport {
-    pub(crate) fn new(oid: impl ToString) -> Self {
-        let oid = oid.to_string();
+    pub(crate) fn new(oid: &::der::asn1::ObjectIdentifier) -> Self {
+        Self::from_dotted(crate::oid::dotted(oid))
+    }
+
+    /// The report of the dotted OID `oid`.
+    pub(crate) fn from_dotted(oid: String) -> Self {
         let name = match oid.as_str() {
             "1.3.6.1.5.5.7.3.1" => Some(OidName::ServerAuth),
             "1.3.6.1.5.5.7.3.2" => Some(OidName::ClientAuth),
@@ -300,7 +328,7 @@ where
         }
     };
     undecoded.push(UndecodedExtension {
-        oid: T::OID.to_string(),
+        oid: crate::oid::dotted(&T::OID),
         reason,
     });
     None
@@ -336,11 +364,26 @@ impl CertificateReport {
                     usages: key_usage_names(&ku),
                 }
             });
-        let extended_key_usage =
-            decoded::<ExtendedKeyUsage>(tbs, &mut undecoded_extensions).map(|(critical, eku)| {
-                EkuReport {
-                    critical,
-                    usages: eku.0.iter().map(OidReport::new).collect(),
+        // A purpose is an OID inside the extension's value, which the boundary
+        // that decoded the certificate does not read (PATH-033): one that is no
+        // DER OID, a padded arc, makes the extension one the report cannot
+        // decode, as a purpose const-oid refuses does, rather than name another
+        // OID.
+        let extended_key_usage = decoded::<ExtendedKeyUsage>(tbs, &mut undecoded_extensions)
+            .and_then(|(critical, eku)| {
+                if eku.0.iter().all(crate::oid::is_der_oid) {
+                    Some(EkuReport {
+                        critical,
+                        usages: eku.0.iter().map(OidReport::new).collect(),
+                    })
+                } else {
+                    undecoded_extensions.push(UndecodedExtension {
+                        oid: crate::oid::dotted(
+                            &<ExtendedKeyUsage as ::der::oid::AssociatedOid>::OID,
+                        ),
+                        reason: UndecodedReason::MalformedExtension,
+                    });
+                    None
                 }
             });
         Ok(Self {
@@ -352,8 +395,8 @@ impl CertificateReport {
             issuer: DistinguishedName::parse(&tbs.issuer),
             not_before: tbs.validity.not_before.to_unix_duration().as_secs(),
             not_after: tbs.validity.not_after.to_unix_duration().as_secs(),
-            public_key_algorithm: OidReport::new(tbs.subject_public_key_info.algorithm.oid),
-            signature_algorithm: OidReport::new(cert.signature_algorithm.oid),
+            public_key_algorithm: OidReport::new(&tbs.subject_public_key_info.algorithm.oid),
+            signature_algorithm: OidReport::new(&cert.signature_algorithm.oid),
             extended_key_usage,
             key_usage,
             basic_constraints,
@@ -365,7 +408,7 @@ impl CertificateReport {
 fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
     ext.iter()
         .map(|e| ExtensionReport {
-            oid: e.extn_id.to_string(),
+            oid: crate::oid::dotted(&e.extn_id),
             critical: e.critical,
             value_der_hex: hex(e.extn_value.as_bytes()),
         })
@@ -374,7 +417,7 @@ fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
 
 impl CrlReport {
     pub(crate) fn parse(bytes: &[u8]) -> anyhow::Result<Self> {
-        let crl = CertificateList::from_der(bytes).map_err(crate::compat_error)?;
+        let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
         let tbs = crl.tbs_cert_list;
         Ok(Self {
             sha256: hex(&Hash::Sha256.digest(bytes)),
@@ -382,7 +425,7 @@ impl CrlReport {
             issuer: DistinguishedName::parse(&tbs.issuer),
             this_update: tbs.this_update.to_unix_duration().as_secs(),
             next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
-            signature_algorithm: OidReport::new(crl.signature_algorithm.oid),
+            signature_algorithm: OidReport::new(&crl.signature_algorithm.oid),
             role: CrlRole::Supplied,
             revoked_certificates: tbs
                 .revoked_certificates
@@ -424,10 +467,10 @@ mod tests {
             ("1.2.840.10045.4.3.3", "ecdsa_sha384"),
         ];
         for (oid, name) in named {
-            let json = serde_json::to_value(OidReport::new(oid)).unwrap();
+            let json = serde_json::to_value(OidReport::from_dotted(oid.to_owned())).unwrap();
             assert_eq!(json["name"], name, "{oid}");
         }
-        let json = serde_json::to_value(OidReport::new("1.2.3")).unwrap();
+        let json = serde_json::to_value(OidReport::from_dotted("1.2.3".to_owned())).unwrap();
         assert!(json.get("name").is_none(), "{json}");
     }
 
