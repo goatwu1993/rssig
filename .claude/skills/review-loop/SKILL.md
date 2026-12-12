@@ -1,7 +1,7 @@
 ---
 name: review-loop
 description: >-
-  Run /code-review on the current PR or diff in rounds, fix every valid
+  Review the current PR or diff independently in rounds, fix every valid
   finding, track valid findings that don't belong in this PR, and stop when a
   round brings no new valid finding in code or tests. Use on your own, without
   being asked, once a PR's commit is pushed and before it merges; also when
@@ -22,9 +22,16 @@ sound for six rounds.
 
 ## Who reviews
 
-Run each round with a reviewer that has not written the change (a subagent,
-given the diff, the task text, the ledger and the verdict report, not your
-own conclusions), at a strength chosen by what the PR touches:
+Choose the command by client for every round:
+
+- **Claude Code** — run `/code-review`.
+- **Codex** — run `/review`.
+
+Use a fresh independent reviewer each round. Give the reviewer the diff,
+task text, ledger and verdict report. Keep your own conclusions separate.
+If the command is unavailable, report the blocker and leave the PR open.
+
+### Claude Code model selection
 
 - **Opus, high effort** when the PR touches trust, certificate path, CRL,
   revocation, timestamp, CMS or a format parser, or may move a verdict
@@ -32,7 +39,7 @@ own conclusions), at a strength chosen by what the PR touches:
 - **Sonnet, high effort** otherwise: tests-only work, documentation, task
   tracking, build scripts, and refactors that change no JSON and no verdict.
 
-When unsure, use Opus. Why (owner, 2026-12-10, in the Claude conversation):
+In Claude Code, when unsure, use Opus. Why (owner, 2026-12-10, in the Claude conversation):
 in two sessions of that day the Opus review rounds were 65% and 72% of the
 session's cost, while the defects that mattered (a changed Decided
 acceptance, a memory amplification, an issuer-matching break, a
@@ -51,7 +58,7 @@ revoked-to-good path) were all in PRs of the first kind.
 
 ## Each round
 
-1. Run /code-review on the PR. Round 1 covers the whole PR. From round 2 on,
+1. Run the command for your client from "Who reviews". Round 1 covers the whole PR. From round 2 on,
    review the whole PR and, separately, the fixes since the last round; a fix
    is new code and is where most late defects were. The PR is one amended,
    rebased commit, so take the fixes from the ledger's last reviewed head:
