@@ -123,6 +123,17 @@ impl Suite {
                     case.id
                 ));
             }
+            if let Some(id) = &case.decision
+                && !case
+                    .id
+                    .starts_with(&format!("{}-", id.to_ascii_lowercase()))
+            {
+                return Err(format!(
+                    "case {} names decision {id}, so its ID must start with {}- (docs/decisions.md, \"Cases\")",
+                    case.id,
+                    id.to_ascii_lowercase()
+                ));
+            }
             let expect = &case.expect;
             if let Some(pads) = &case.crl_response_pad_to {
                 let Some(responses) = &case.crl_responses else {
@@ -3394,7 +3405,7 @@ fn specification_stderr_once_requires_text_stderr_and_counts_repeats() {
 #[test]
 fn specification_checks_case_decisions() {
     let case = serde_json::json!({
-        "id": "crl-005-root-crl-no-next-update",
+        "id": "crl-001-root-crl-no-next-update",
         "command": ["verify"],
         "expect": {"exit_code": 1, "json": {}},
         "decision": "CRL-001"
@@ -3408,6 +3419,38 @@ fn specification_checks_case_decisions() {
     validate(&suite).unwrap();
     suite["cases"][0]["decision"] = "CRL-999".into();
     assert!(validate(&suite).unwrap_err().contains("no index"));
+}
+
+/// A case's ID starts with its decision's lowercase prefix, its number and a
+/// hyphen (docs/decisions.md, "Cases"): a planted bad ID fails, whatever way
+/// it differs from the rule.
+#[test]
+fn specification_checks_case_ids_start_with_their_decision() {
+    let validate = |id: &str, decision: &str| {
+        let suite = serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[{
+            "id": id,
+            "command": ["verify"],
+            "expect": {"exit_code": 1, "json": {}},
+            "decision": decision
+        }]});
+        serde_json::from_value::<Suite>(suite).unwrap().validate()
+    };
+    validate("crl-001-a", "CRL-001").unwrap();
+    for bad in [
+        "crl-005-a",       // another number
+        "path-001-a",      // another prefix
+        "parse-crl-001-a", // a command before the decision
+        "crl-0010-a",      // the number continues past its three digits
+        "crl-001",         // no hyphen after the number
+        "CRL-001-a",       // uppercase
+        "a-crl-001",       // the decision is not first
+    ] {
+        let message = validate(bad, "CRL-001").unwrap_err();
+        assert!(
+            message.contains("its ID must start with crl-001-"),
+            "{bad}: {message}"
+        );
+    }
 }
 
 #[test]
