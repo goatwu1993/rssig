@@ -69,6 +69,151 @@ fn cms_attribute_multiplicity() {
 }
 
 #[test]
+fn an_attribute_sits_only_where_rfc_5652_allows_it() {
+    // CMS-019: contentType, messageDigest and signingTime only among the
+    // signed attributes, a countersignature only among the unsigned ones, in
+    // every SignerInfo rssig verifies: primary, nested and RDP signers (with
+    // or without signed attributes), and timestamp signers, which fail as
+    // their timestamp does.
+    let args = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    for (file, code, stage, detail) in [
+        (
+            "bad-cms-unsigned-content-type.exe",
+            "invalid_signature",
+            "cms",
+            "contentType must be a signed attribute",
+        ),
+        (
+            "bad-cms-unsigned-message-digest.exe",
+            "invalid_signature",
+            "cms",
+            "messageDigest must be a signed attribute",
+        ),
+        (
+            "bad-cms-unsigned-signing-time.exe",
+            "invalid_signature",
+            "cms",
+            "signingTime must be a signed attribute",
+        ),
+        (
+            "bad-cms-signed-countersignature.exe",
+            "invalid_signature",
+            "cms",
+            "countersignature must be an unsigned attribute",
+        ),
+        (
+            "bad-rdp-attributes-unsigned-signing-time.rdp",
+            "invalid_signature",
+            "cms",
+            "signingTime must be a signed attribute",
+        ),
+        (
+            "bad-rdp-bare-unsigned-signing-time.rdp",
+            "invalid_signature",
+            "cms",
+            "signingTime must be a signed attribute",
+        ),
+        (
+            "bad-countersignature-unsigned-signing-time.exe",
+            "invalid_timestamp",
+            "timestamp",
+            "signingTime must be a signed attribute",
+        ),
+        (
+            "bad-rfc3161-token-signed-countersignature.exe",
+            "invalid_timestamp",
+            "timestamp",
+            "countersignature must be an unsigned attribute",
+        ),
+        (
+            "bad-rfc3161-token-unsigned-signing-time.exe",
+            "invalid_timestamp",
+            "timestamp",
+            "signingTime must be a signed attribute",
+        ),
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 1, "{file}: {}", out.json);
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(error["code"], code, "{file}: {error}");
+        assert_eq!(error["stage"], stage, "{file}: {error}");
+        assert!(
+            error["detail"].as_str().unwrap().contains(detail),
+            "{file}: {error}"
+        );
+    }
+    // The misplaced attribute fails its own signature only: under `any` the
+    // nested signature beside it still verifies (POLICY-001).
+    let file = "bad-cms-unsigned-content-type-beside-nested.exe";
+    let mut any = args.to_vec();
+    any.extend(["--signatures", "any"]);
+    let out = run_fixture(file, &any);
+    assert_eq!(out.exit_code, 0, "{}", out.json);
+    let outcomes = &out.json["results"][0]["signature_outcomes"];
+    assert_eq!(outcomes[0]["verified"], false, "{outcomes}");
+    assert_eq!(outcomes[0]["error"]["code"], "invalid_signature");
+    assert!(
+        outcomes[0]["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("contentType must be a signed attribute"),
+        "{outcomes}"
+    );
+    assert_eq!(outcomes[1]["nested_depth"], 1, "{outcomes}");
+    assert_eq!(outcomes[1]["verified"], true, "{outcomes}");
+    let mut all = args.to_vec();
+    all.extend(["--signatures", "all"]);
+    let out = run_fixture(file, &all);
+    assert_eq!(out.exit_code, 1, "{}", out.json);
+    let error = &out.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_signature", "{error}");
+    assert!(
+        error["detail"]
+            .as_str()
+            .unwrap()
+            .contains("contentType must be a signed attribute"),
+        "{error}"
+    );
+    // The same in a nested signature: `all` fails the file, and under `any`
+    // the primary beside it passes it.
+    let file = "bad-cms-nested-unsigned-signing-time.exe";
+    let out = run_fixture(file, &all);
+    assert_eq!(out.exit_code, 1, "{}", out.json);
+    let error = &out.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_signature", "{error}");
+    assert_eq!(error["stage"], "cms", "{error}");
+    assert!(
+        error["detail"]
+            .as_str()
+            .unwrap()
+            .contains("signingTime must be a signed attribute"),
+        "{error}"
+    );
+    let out = run_fixture(file, &any);
+    assert_eq!(out.exit_code, 0, "{}", out.json);
+    let outcomes = &out.json["results"][0]["signature_outcomes"];
+    assert_eq!(outcomes[0]["verified"], true, "{outcomes}");
+    assert_eq!(outcomes[1]["nested_depth"], 1, "{outcomes}");
+    assert_eq!(outcomes[1]["error"]["code"], "invalid_signature");
+    assert!(
+        outcomes[1]["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("signingTime must be a signed attribute"),
+        "{outcomes}"
+    );
+}
+
+#[test]
 fn legacy_countersignature_content_type() {
     // CMS-006 and POLICY-006: a countersignature must omit contentType unless
     // `--allow-countersignature-content-type` lets a legacy Authenticode one

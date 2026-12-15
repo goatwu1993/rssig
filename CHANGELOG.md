@@ -114,6 +114,20 @@ tracking"); a release renames that section to its version.
   `timestamp_verification.trust.revocation.revoked_after_signing`, whose
   `reason` may now be `unspecified` (TIME-017, TSA-T013;
   [migration note](docs/library.md#a-timestamp-whose-tsa-is-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-verifies)).
+- A contentType, messageDigest or signingTime attribute among a SignerInfo's
+  unsigned attributes, or a countersignature attribute among its signed
+  ones, is now rejected, as RFC 5652 sections 11.1 to 11.4 require; such a
+  misplaced attribute was ignored and the signature verified
+  ([CMS-019](docs/cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it);
+  CMS-T011). It is `invalid_signature` at `cms` in a primary, nested or RDP
+  signature and `invalid_timestamp` at `timestamp` in an RFC 3161 token's
+  signer or a legacy countersignature. Under `--signatures any` a nested
+  signature that verifies beside such a primary, or the primary beside
+  such a nested signature, can still pass the file (POLICY-001); each RDP
+  signer must still verify (POLICY-002). Such a signature is set aside
+  before its remaining timestamp and certificate-chain work, so under `any`
+  a verification budget only that work would exhaust no longer fails a
+  file that another signature passes, which it did (owner, PR #302).
 - An Authenticode SignedData has version 1, in every format but RDP, primary
   or nested: one of version 3, 4 or 5, the versions RFC 5652 derives for
   SpcIndirectDataContent and the certificate and revocation choices beside

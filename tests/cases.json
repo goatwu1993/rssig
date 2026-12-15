@@ -6903,6 +6903,575 @@
       }
     },
     {
+      "id": "cms-019-bad-unsigned-content-type",
+      "input": "bad-cms-unsigned-content-type.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "contentType must be a signed attribute",
+          "/results/0/error/detail": "contentType must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-integrity-only-rejects-an-unsigned-content-type",
+      "decision": "CMS-019",
+      "input": "bad-cms-unsigned-content-type.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "contentType must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-unsigned-message-digest",
+      "input": "bad-cms-unsigned-message-digest.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "messageDigest must be a signed attribute",
+          "/results/0/error/detail": "messageDigest must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-unsigned-signing-time",
+      "input": "bad-cms-unsigned-signing-time.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingTime must be a signed attribute",
+          "/results/0/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-signed-countersignature",
+      "input": "bad-cms-signed-countersignature.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature must be an unsigned attribute",
+          "/results/0/error/detail": "countersignature must be an unsigned attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-all-rejects-a-nested-signature-with-a-misplaced-attribute",
+      "input": "bad-cms-nested-unsigned-signing-time.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingTime must be a signed attribute",
+          "/results/0/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-any-accepts-the-primary-beside-a-nested-signature-with-a-misplaced-attribute",
+      "input": "bad-cms-nested-unsigned-signing-time.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signature_outcomes/1/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-rdp-unsigned-signing-time",
+      "input": "bad-rdp-attributes-unsigned-signing-time.rdp",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingTime must be a signed attribute",
+          "/results/0/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-rdp-bare-signer-unsigned-signing-time",
+      "input": "bad-rdp-bare-unsigned-signing-time.rdp",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingTime must be a signed attribute",
+          "/results/0/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-countersignature-unsigned-signing-time",
+      "input": "bad-countersignature-unsigned-signing-time.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingTime must be a signed attribute",
+          "/results/0/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-rfc3161-token-signed-countersignature",
+      "input": "bad-rfc3161-token-signed-countersignature.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "countersignature must be an unsigned attribute",
+          "/results/0/error/detail": "countersignature must be an unsigned attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-bad-rfc3161-token-unsigned-signing-time",
+      "input": "bad-rfc3161-token-unsigned-signing-time.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingTime must be a signed attribute",
+          "/results/0/error/detail": "signingTime must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-all-rejects-a-misplaced-attribute-beside-a-valid-nested-signature",
+      "input": "bad-cms-unsigned-content-type-beside-nested.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "contentType must be a signed attribute",
+          "/results/0/error/detail": "contentType must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-019-any-accepts-the-valid-nested-signature-beside-a-misplaced-attribute",
+      "input": "bad-cms-unsigned-content-type-beside-nested.exe",
+      "decision": "CMS-019",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": true
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signature_outcomes/0/error/detail": "contentType must be a signed attribute"
+        }
+      }
+    },
+    {
       "id": "cms-010-msi-bad-malformed-cms",
       "input": "msi-bad-malformed-cms.msi",
       "decision": "CMS-010",

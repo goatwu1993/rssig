@@ -941,6 +941,10 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         "cms_audit::write_countersignature_signing_time",
         cms_audit::write_countersignature_signing_time,
     ),
+    (
+        "cms_audit::write_attribute_placement",
+        cms_audit::write_attribute_placement,
+    ),
     ("signer_selection::write", signer_selection::write),
     ("crl_applicability::write", crl_applicability::write),
     ("signature_policy::write", signature_policy::write),

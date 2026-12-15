@@ -45,6 +45,11 @@ It also has version 1, as Microsoft's Authenticode profile sets, not the 3,
 choices; another version is `malformed_cms`
 at `cms`, and only an RFC 3161 token's SignedData keeps the derived version
 ([CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions)).
+In every SignerInfo rssig verifies, a contentType, messageDigest or
+signingTime attribute among the unsigned attributes, or a countersignature
+among the signed ones, is rejected, as RFC 5652 section 11 requires
+([CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it),
+which rejects more than OpenSSL).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each bundle member, of an RDP

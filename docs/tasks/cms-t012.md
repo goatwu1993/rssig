@@ -33,7 +33,8 @@ verdict and no rule. Four findings are behaviour changes tracked on their own
 and only cross-referenced here: F1 was carried out by CMS-T010 (CMS-010,
 PR #292), F2 was carried out by CMS-T009 (CMS-018, PR #291), F3 was carried
 out by PE-T005 (PE-008, PR #294, which also corrected POLICY-002's and
-PE-004's Sources) and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
+PE-004's Sources) and F4 was carried out by CMS-T011 (CMS-019, PR #302).
+Record F16's two departures (SpcSpOpusInfo
 not required; more than one unsigned attribute accepted) in an entry, or
 open a task to change them.
 
@@ -136,6 +137,14 @@ audit wrote it.
 
 ### F4. CMS-009 lets contentType, messageDigest and signingTime be unsigned, and countersignature be signed; RFC 5652, OpenSSL and Bouncy Castle reject both
 
+- **Finished:** by CMS-T011 in PR #302, as the new entry CMS-019 beside
+  CMS-009, decided without asking (it only rejects more, and CMS-009's rule
+  is unchanged). The finding's "OpenSSL ... reject" holds
+  for OpenSSL's CMS verifier only where it runs: it cannot decode an
+  Authenticode SignedData (its PKCS#7 API, which can, checks no placement),
+  its RFC 3161 verifier uses PKCS#7, and `CMS_verify` skips the check for a
+  SignerInfo without signed attributes. Bouncy Castle rejects in every
+  case. So the entry is Observed.
 - **Entry:** CMS-009 (Decided, acceptance); the attribute rules have no other entry.
 - **Checks:** 1 and 5.
 - **What is wrong:** rssig checks only repeats (`engine/src/cms.rs:399-428`):

@@ -55,6 +55,7 @@ pub(super) fn write(out: &mut Generated) {
     }
 }
 const SIGNING_TIME: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 5];
+const MESSAGE_DIGEST: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 4];
 const UNKNOWN: &[u8] = &[42, 3, 4];
 
 /// A signed PE whose SignerInfo carries the given extra signed and unsigned
@@ -75,8 +76,8 @@ fn signed_pe(extra: Vec<Vec<u8>>, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
 }
 
 /// CMS-009 attribute multiplicity: RFC 5652 limits contentType, messageDigest
-/// and signingTime to one instance; repeats of other attributes pass the CMS
-/// layer, except the nested-signature attribute, which stays rejected.
+/// and signingTime to one instance; repeats of other attributes pass that
+/// rule, except the nested-signature attribute, which stays rejected.
 pub(super) fn write_attribute_multiplicity(out: &mut Generated) {
     let id = identity();
     let time = |text: &[u8]| attr(SIGNING_TIME, tlv(0x17, text));
@@ -136,6 +137,160 @@ pub(super) fn write_attribute_multiplicity(out: &mut Generated) {
     );
 }
 
+/// CMS-019 attribute placement: RFC 5652 sections 11.1 to 11.4 allow
+/// contentType, messageDigest and signingTime only among the signed attributes
+/// and a countersignature only among the unsigned ones. Each fixture is
+/// correctly signed and differs from its good fixture only by the one
+/// misplaced attribute: the primary signer's from `good-pe64.exe`, the
+/// nested signer's from `good-nested.exe`, the RDP signers' from `good.rdp`
+/// (no signed attributes) and `good-rdp-attributes.rdp`,
+/// the legacy countersigner's from `good-countersignature.exe` and the RFC
+/// 3161 token signer's from `good-rfc3161.exe`.
+/// `bad-cms-unsigned-content-type-beside-nested.exe` carries a valid nested
+/// signature beside the misplaced attribute, so `--signatures any` still has
+/// one signature that verifies.
+fn attribute_placement_fixtures() -> Vec<(&'static str, Vec<u8>)> {
+    let id = identity();
+    let tsa = tsa_identity();
+    let time = || attr(SIGNING_TIME, tm(NOW).to_der().unwrap());
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    // A well-formed countersignature value; misplaced, it is never verified.
+    let countersignature = || {
+        attr(
+            cms::COUNTERSIGN,
+            signer_info(&tsa, b"countersigned", None, vec![time()], vec![]),
+        )
+    };
+    let inner = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let nested = signed_data(id, content.clone(), cms::INDIRECT, inner);
+    let misplaced = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![time()]);
+    let misplaced_nested = signed_data(id, content.clone(), cms::INDIRECT, misplaced);
+    vec![
+        (
+            "bad-cms-nested-unsigned-signing-time.exe",
+            signed_pe(vec![], vec![attr(cms::NESTED, misplaced_nested)]),
+        ),
+        (
+            "bad-rdp-bare-unsigned-signing-time.rdp",
+            rdp_unsigned(false, vec![time()]),
+        ),
+        (
+            "bad-rdp-attributes-unsigned-signing-time.rdp",
+            rdp_unsigned(true, vec![time()]),
+        ),
+        (
+            "bad-cms-unsigned-content-type.exe",
+            signed_pe(vec![], vec![attr(CONTENT_TYPE, oid(cms::INDIRECT))]),
+        ),
+        (
+            "bad-cms-unsigned-message-digest.exe",
+            signed_pe(
+                vec![],
+                vec![attr(
+                    MESSAGE_DIGEST,
+                    tlv(4, &crypto::Hash::Sha256.digest(body)),
+                )],
+            ),
+        ),
+        (
+            "bad-cms-unsigned-signing-time.exe",
+            signed_pe(vec![], vec![time()]),
+        ),
+        (
+            "bad-cms-signed-countersignature.exe",
+            signed_pe(vec![countersignature()], vec![]),
+        ),
+        (
+            "bad-countersignature-unsigned-signing-time.exe",
+            countersigned_pe_attributes(vec![time()], vec![time()]),
+        ),
+        (
+            "bad-rfc3161-token-signed-countersignature.exe",
+            rfc3161_pe_signed(cms::TST_INFO, vec![countersignature()]),
+        ),
+        (
+            "bad-rfc3161-token-unsigned-signing-time.exe",
+            rfc3161_pe_attributes(cms::TST_INFO, vec![], vec![time()]),
+        ),
+        (
+            "bad-cms-unsigned-content-type-beside-nested.exe",
+            signed_pe(
+                vec![],
+                vec![
+                    attr(CONTENT_TYPE, oid(cms::INDIRECT)),
+                    attr(cms::NESTED, nested),
+                ],
+            ),
+        ),
+    ]
+}
+
+/// `good.rdp` (a bare signer) or, with `attributes`,
+/// `good-rdp-attributes.rdp`, whose signer carries the given unsigned
+/// attributes.
+fn rdp_unsigned(attributes: bool, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    use super::rdp_fixtures::{ec_signer, envelope, fields, frame};
+    let id = identity();
+    let mut parts = fields(&ec_signer(&id.cert, attributes));
+    if !unsigned.is_empty() {
+        parts.push(tlv(0xa1, &unsigned.concat()));
+    }
+    frame(&envelope(&id.cert, crypto::Hash::Sha256, &seq(&parts), &[])).into_bytes()
+}
+
+pub(super) fn write_attribute_placement(out: &mut Generated) {
+    for (name, bytes) in attribute_placement_fixtures() {
+        out.put(name, bytes);
+    }
+}
+
+#[test]
+fn attribute_placement_fixtures_differ_only_by_the_attribute() {
+    // The pairing the CMS-019 cases rest on: without the misplaced attribute
+    // the builders make exactly the committed good fixtures, and every
+    // committed fixture of this generator is what its builder makes.
+    let committed =
+        |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    assert_eq!(signed_pe(vec![], vec![]), committed("good-pe64.exe"));
+    assert_eq!(
+        countersigned_pe_attributes(vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())], vec![]),
+        committed("good-countersignature.exe")
+    );
+    assert_eq!(
+        rfc3161_pe_signed(cms::TST_INFO, vec![]),
+        committed("good-rfc3161.exe")
+    );
+    let id = identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let inner = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let nested = signed_data(id, content.clone(), cms::INDIRECT, inner);
+    assert_eq!(
+        signed_pe(vec![], vec![attr(cms::NESTED, nested)]),
+        committed("good-nested.exe")
+    );
+    assert_eq!(rdp_unsigned(false, vec![]), committed("good.rdp"));
+    assert_eq!(
+        rdp_unsigned(true, vec![]),
+        committed("good-rdp-attributes.rdp")
+    );
+    for (name, bytes) in attribute_placement_fixtures() {
+        assert!(
+            bytes == committed(name),
+            "{name} is not what its builder makes"
+        );
+    }
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_attribute_placement_fixtures() {
+    regenerate("cms_audit::write_attribute_placement");
+}
+
 /// A PE whose publisher signature carries a legacy (PKCS#9) countersignature
 /// with the given extra signed attributes beside signingTime and
 /// messageDigest. It is `good-countersignature.exe` but for those attributes,
@@ -149,6 +304,12 @@ fn countersigned_pe(extra: Vec<Vec<u8>>) -> Vec<u8> {
 /// `countersigned_pe` with exactly the given signed attributes, signingTime
 /// included or not, and messageDigest added.
 fn countersigned_pe_signed(signed: Vec<Vec<u8>>) -> Vec<u8> {
+    countersigned_pe_attributes(signed, vec![])
+}
+
+/// `countersigned_pe_signed` whose countersignature also carries the given
+/// unsigned attributes.
+fn countersigned_pe_attributes(signed: Vec<Vec<u8>>, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -158,7 +319,7 @@ fn countersigned_pe_signed(signed: Vec<Vec<u8>>) -> Vec<u8> {
     let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
     let counter = attr(
         cms::COUNTERSIGN,
-        signer_info(&tsa, parent, None, signed, vec![]),
+        signer_info(&tsa, parent, None, signed, unsigned),
     );
     let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![counter]);
     attach(
@@ -177,6 +338,21 @@ fn countersigned_pe_signed(signed: Vec<Vec<u8>>) -> Vec<u8> {
 /// A PE whose publisher signature carries an RFC 3161 token whose signer
 /// names the given contentType; it is `good-rfc3161.exe` when that is TSTInfo.
 fn rfc3161_pe(content_type: &[u8]) -> Vec<u8> {
+    rfc3161_pe_signed(content_type, vec![])
+}
+
+/// `rfc3161_pe` whose token signer also carries the given signed attributes.
+fn rfc3161_pe_signed(content_type: &[u8], extra: Vec<Vec<u8>>) -> Vec<u8> {
+    rfc3161_pe_attributes(content_type, extra, vec![])
+}
+
+/// `rfc3161_pe_signed` whose token signer also carries the given unsigned
+/// attributes.
+fn rfc3161_pe_attributes(
+    content_type: &[u8],
+    extra: Vec<Vec<u8>>,
+    unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -191,7 +367,7 @@ fn rfc3161_pe(content_type: &[u8]) -> Vec<u8> {
         vec![2, 1, 1],
         tm(NOW).to_der().unwrap(),
     ]);
-    let ts = signer_info(&tsa, &info, Some(content_type), vec![], vec![]);
+    let ts = signer_info(&tsa, &info, Some(content_type), extra, unsigned);
     let token = attr(
         cms::RFC3161,
         signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts),
@@ -551,6 +727,66 @@ fn cms_structure_fixtures_preserve_signature_math() {
     }
 }
 
+/// Checks that `signer`, a SignerInfo of `sd`, is correctly signed by `id`
+/// over its signed attributes, and that its messageDigest is the digest of
+/// `sd`'s content, so only a rule other than CMS-001 and CMS-005 can reject it.
+fn assert_signer_math(sd: &crate::parse::SignedData<'_>, signer: &[u8], id: &Identity) {
+    let si = der::one(signer, 0x30).unwrap().children().unwrap();
+    let mut attrs = si[3].full.to_vec();
+    attrs[0] = 0x31;
+    crypto::verify_spki(
+        &id.cert
+            .tbs_certificate
+            .subject_public_key_info
+            .to_der()
+            .unwrap(),
+        cms::algorithm(si[2]).unwrap(),
+        si[4].children().unwrap()[0].body,
+        &attrs,
+        si[5].body,
+    )
+    .unwrap();
+    let content = der::take(&mut sd.content_der().unwrap()).unwrap().body;
+    let digest = crypto::Hash::Sha256.digest(content);
+    let set = si[3].children().unwrap();
+    let md = set
+        .iter()
+        .map(|a| a.children().unwrap())
+        .find(|a| der::oid(a[0], MESSAGE_DIGEST))
+        .unwrap();
+    assert_eq!(md[1].children().unwrap()[0].body, digest.as_slice());
+}
+
+#[test]
+fn signed_attribute_placement_fixtures_preserve_signature_math() {
+    // CMS-019 checks the signed set before messageDigest (CMS-005)
+    // and the signature (CMS-001), so a fixture whose misplaced attribute is
+    // signed would still fail for it if its signing were broken. Each such
+    // signer must verify and digest its content correctly.
+    let read = |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    let bytes = read("bad-cms-signed-countersignature.exe");
+    let pe = pe::Pe::parse(&bytes).unwrap();
+    let sd = crate::parse::SignedData::parse(pe.certificate().unwrap()).unwrap();
+    assert_signer_math(&sd, sd.signer_infos()[0], identity());
+
+    let bytes = read("bad-rfc3161-token-signed-countersignature.exe");
+    let pe = pe::Pe::parse(&bytes).unwrap();
+    let sd = crate::parse::SignedData::parse(pe.certificate().unwrap()).unwrap();
+    let si = der::one(sd.signer_infos()[0], 0x30)
+        .unwrap()
+        .children()
+        .unwrap();
+    let unsigned = si.last().unwrap().children().unwrap();
+    let token = unsigned
+        .iter()
+        .map(|a| a.children().unwrap())
+        .find(|a| der::oid(a[0], cms::RFC3161))
+        .unwrap();
+    let token = token[1].children().unwrap()[0].full;
+    let token = crate::parse::SignedData::parse(token).unwrap();
+    assert_signer_math(&token, token.signer_infos()[0], &tsa_identity());
+}
+
 #[test]
 fn inspection_rejects_a_countersigner_with_two_signing_times() {
     // The parser keeps repeated attributes (CMS-009), so inspection must not pick
@@ -620,5 +856,146 @@ fn cms_attribute_and_integer_boundaries() {
             true,
         )
         .is_err()
+    );
+}
+
+/// Where `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work`
+/// puts the misplaced attribute: none (main's verdict, as main ignored it),
+/// among the primary's unsigned attributes, or among those of its RFC 3161
+/// token's signer.
+#[derive(Clone, Copy, PartialEq)]
+enum Misplaced {
+    Nowhere,
+    Primary,
+    TokenSigner,
+}
+
+/// A PE whose primary carries an RFC 3161 token and a valid nested
+/// signature, with an unsigned contentType or signingTime where `misplaced`
+/// says.
+fn timestamped_primary_beside_a_nested_signature(misplaced: Misplaced) -> Vec<u8> {
+    let id = identity();
+    let tsa = tsa_identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let parent_signer = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let parent = der::one(&parent_signer, 0x30).unwrap().children().unwrap()[5].body;
+    let info = seq(&[
+        vec![2, 1, 1],
+        oid(&[42, 3, 4]),
+        seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(parent))]),
+        vec![2, 1, 1],
+        tm(NOW).to_der().unwrap(),
+    ]);
+    let token_unsigned = if misplaced == Misplaced::TokenSigner {
+        vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())]
+    } else {
+        vec![]
+    };
+    let ts = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], token_unsigned);
+    let token = attr(
+        cms::RFC3161,
+        signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts),
+    );
+    let inner = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let nested = attr(
+        cms::NESTED,
+        signed_data(id, content.clone(), cms::INDIRECT, inner),
+    );
+    let mut unsigned = vec![token, nested];
+    if misplaced == Misplaced::Primary {
+        unsigned.insert(0, attr(CONTENT_TYPE, oid(cms::INDIRECT)));
+    }
+    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
+    attach(
+        base,
+        &signed_data_extra(
+            id,
+            content,
+            cms::INDIRECT,
+            si,
+            vec![tsa.cert.to_der().unwrap()],
+        ),
+        true,
+    )
+}
+
+#[test]
+fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
+    // CMS-019, the owner's answer in PR #302 (2026-12-16, option A): under
+    // `any` a signature rejected for a misplaced attribute is set aside
+    // before the work that follows the check, as any signature that fails on
+    // its own is, so a budget only that work would have exhausted does not
+    // fail the file. The same file without the misplaced attribute, which
+    // main verified as it ignored the attribute, exhausts that budget and
+    // fails the file.
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    use crate::verify::budget::{Budget, Counter};
+    let mut store = TrustStore::default();
+    store.add_roots(&identity().root.to_der().unwrap()).unwrap();
+    let integrity = VerifyOptions {
+        signatures: crate::verify::SignaturePolicy::Any,
+        ..VerifyOptions::integrity_only(NOW)
+    };
+    let trusted = VerifyOptions {
+        signatures: crate::verify::SignaturePolicy::Any,
+        ..VerifyOptions::trusted_with_revocation(
+            &store,
+            NOW,
+            crate::verify::RevocationPolicy::Disabled,
+        )
+    };
+    let run = |misplaced, options: &VerifyOptions, budget: &Budget| {
+        let file = timestamped_primary_beside_a_nested_signature(misplaced);
+        crate::verify::verify_inner_budget(&file, options, crate::format::Format::Pe, budget)
+    };
+    let exhausted = |result: Result<_, _>| {
+        let error = VerificationError::from_internal(
+            result.unwrap_err(),
+            ErrorCode::InvalidCertificate,
+            Stage::Certificate,
+        );
+        error.code == ErrorCode::ResourceLimitExceeded
+    };
+    let set_aside =
+        |result: anyhow::Result<crate::domain::VerificationBundle>, code, detail: &str| {
+            let report = result.unwrap();
+            let outcomes = &report.signature_outcomes;
+            assert_eq!(outcomes.len(), 2);
+            let error = outcomes[0].error.as_ref().unwrap();
+            assert!(!outcomes[0].verified);
+            assert_eq!(error.code, code);
+            assert!(error.message.contains(detail), "{}", error.message);
+            assert!(outcomes[1].verified);
+            assert_eq!(outcomes[1].nested_depth, 1);
+        };
+    // In the primary's own SignerInfo: set aside before its timestamp, so a
+    // budget of two signers (primary, token, nested) is not exhausted.
+    let signers = || Budget {
+        signers: Counter::new("signers", 2),
+        ..Budget::default()
+    };
+    assert!(exhausted(run(Misplaced::Nowhere, &integrity, &signers())));
+    set_aside(
+        run(Misplaced::Primary, &integrity, &signers()),
+        ErrorCode::InvalidSignature,
+        "contentType must be a signed attribute",
+    );
+    // In its timestamp's signer: set aside once the token's signer is read,
+    // before the TSA's and its own certificate paths, so the smallest crypto
+    // budget that passes the file this way fails it without the attribute.
+    let crypto = |limit| Budget {
+        crypto: Counter::new("crypto_operations", limit),
+        ..Budget::default()
+    };
+    let limit = (1..=32)
+        .find(|limit| run(Misplaced::TokenSigner, &trusted, &crypto(*limit)).is_ok())
+        .expect("the nested signature verifies within some crypto budget");
+    assert!(exhausted(run(Misplaced::Nowhere, &trusted, &crypto(limit))));
+    set_aside(
+        run(Misplaced::TokenSigner, &trusted, &crypto(limit)),
+        ErrorCode::InvalidTimestamp,
+        "signingTime must be a signed attribute",
     );
 }
