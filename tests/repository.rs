@@ -1,7 +1,7 @@
 //! Repository checks: committed files that no product code reads, checked so
 //! that a malformed one fails `cargo test --locked` instead of passing
 //! unnoticed, source conventions the compiler cannot check (`typed_text`,
-//! `compatibility`), the release claims Cargo can check (`release`: the
+//! `compatibility`), the Markdown links (`links`), the release claims Cargo can check (`release`: the
 //! MSRV and the packaged files), the task-tracking files (`tasks`) and the
 //! development commands (`cycle`: `make help`, `make quick`, bare `make`). See `docs/testing.md`, "Repository checks".
 //!
@@ -18,6 +18,8 @@ mod crosscheck;
 mod cycle;
 #[path = "repository/fuzz_seed_exclude.rs"]
 mod fuzz_seed_exclude;
+#[path = "repository/links.rs"]
+mod links;
 #[path = "repository/release.rs"]
 mod release;
 #[path = "repository/tasks.rs"]
@@ -982,8 +984,13 @@ const SECURITY_LINKS: [(&str, &[&str]); 3] = [
 /// fragment-only link, an empty path segment (`a//b`, a trailing `/`), a
 /// last segment of `.` or `..`, and a
 /// target that climbs above the repository root are skipped, so a link that
-/// opens something else does not count. Percent-encoded targets, raw HTML
-/// links and whether the fragment names a heading are not handled (DOC-T018).
+/// opens something else does not count. CommonMark backslash escapes
+/// (`SECURITY\.md`) and entities (`security&#45;review.md`) are decoded by
+/// the parser and count. A percent-encoded target, a backslash that is no
+/// escape (`docs\security-review.md`, which this check does not read as `/`)
+/// and a raw HTML link are not read, so a required link written so is
+/// reported missing. Whether a fragment names a heading, and every other
+/// link, is `links.rs`'s check (DOC-T018).
 fn linked_paths(from: &str, text: &str) -> BTreeSet<String> {
     use pulldown_cmark::{Event, LinkType, Parser, Tag, TagEnd};
     let mut paths = BTreeSet::new();
@@ -1307,6 +1314,15 @@ fn a_security_link_counts_only_when_it_resolves_to_the_file() {
             "{nested}"
         );
     }
+    // CommonMark escapes and entities are decoded before the target is read.
+    assert_eq!(
+        missing_links(
+            "README.md",
+            "[policy](SECURITY\\.md) [review](docs/security&#45;review.md)",
+            &wanted
+        ),
+        Vec::<String>::new()
+    );
     // The same targets from the wrong directory, from the root where the
     // file is not, above the root, as an external URL or autolink, as plain
     // text, only as link text, as an image, where a reader sees no link (a
@@ -1337,7 +1353,9 @@ fn a_security_link_counts_only_when_it_resolves_to_the_file() {
         "![see [policy](SECURITY.md)](a.png) ![![x](b.png) [review](docs/security-review.md)](c.png)",
         "[\u{200B}\u{AD}\u{3164}](SECURITY.md) [\u{FEFF}\u{2060} \u{202E}\u{2800}\u{E0041}](docs/security-review.md)",
         "[policy](file:SECURITY.md) [review](a+b.c-d:docs/security-review.md)",
-        // Not decoded or parsed: these fail loudly (docs/testing.md).
+        // Not decoded or parsed: a required link written so is reported
+        // missing (docs/testing.md).
+        "[policy](.\\SECURITY.md) [review](docs\\security-review.md)",
         "[policy](SECURITY%2Emd) [review](docs%2Fsecurity-review.md)",
         "<a href=\"SECURITY.md\">policy</a> <a href=\"docs/security-review.md\">review</a>",
     ] {

@@ -85,7 +85,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T048` | TEST-T047 test: Remove the five remaining repeated cases |
 | `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
-| `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
+| `DOC` | `DOC-T024` | DOC-T023 test: Confirm against GitHub's rendering the link check's assumptions that no offline source settles |
 | `BUILD` | `BUILD-T029` | BUILD-T028 build: Check the documentation of `cfg(test)` modules with `-D warnings` |
 
 ## P0 — Verification correctness and bounded work
@@ -963,15 +963,7 @@ that.
   as the reporting channel, but it is disabled (`private-vulnerability-reporting`
   answered `enabled: false` on 2026-12-01). Only the owner can turn it on, in the
   repository settings' security section ("Private vulnerability reporting"); then drop SECURITY.md's fallback. From DOC-T008.
-- [ ] **DOC-T018** test: Check the repository's Markdown links and their fragments.
-  The DOC-T008 check reads only the links that README.md, SECURITY.md and
-  docs/boundaries.md must have, decodes no percent-encoding or raw HTML link,
-  and drops each `#fragment`. A renamed heading or a moved document breaks
-  other links silently; check every relative link and its heading anchor as
-  GitHub renders them. Then correct a description that claims more than the
-  check does: docs/testing.md's "Security documents" row (and `linked_paths`)
-  says backslashes fail loudly, but CommonMark escapes (`SECURITY\.md`) and
-  entities are decoded and count. Found in the review of PR #145.
+- [ ] **DOC-T023** test: Confirm against GitHub's rendering the link check's assumptions that no offline source settles. Detail in [doc-t023.md](docs/tasks/doc-t023.md).
 
 ### ALG
 

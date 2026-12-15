@@ -72,7 +72,8 @@ CRLs only.
 Ranked by what a mistake would cost: an acceptance bug before a denial of
 service, and the code that decides trust before the code that feeds it.
 A repository check fails when a path or name cited here in code type no
-longer exists; links are not checked yet (DOC-T018).
+longer exists, and another fails when a Markdown link or heading anchor of
+the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
 
 1. **Certificate path building.**
    `engine/src/trust.rs` (rssig's path check, `PathEvaluator`, and

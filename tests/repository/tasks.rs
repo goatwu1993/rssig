@@ -374,7 +374,7 @@ fn tree_texts() -> Tree {
 
 /// The files git tracks, so a developer's untracked notes are not read; a
 /// new file counts once it is added.
-fn tracked_files() -> Option<BTreeSet<PathBuf>> {
+pub(super) fn tracked_files() -> Option<BTreeSet<PathBuf>> {
     tracked_by("git", root())
 }
 
