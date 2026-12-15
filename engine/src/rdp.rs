@@ -1440,7 +1440,7 @@ mod tests {
     fn direct_signatures_do_not_relax_authenticode_or_countersignature_policy() {
         let pe_bytes = fixture("bad-rdp-pe-no-attributes.exe");
         let pe = crate::pe::Pe::parse(&pe_bytes).unwrap();
-        let cms = pe.certificates().unwrap()[0];
+        let cms = pe.certificate().unwrap();
         let sd = cms::SignedData::parse(cms).unwrap();
         let (hash, expected) = sd.image_digest().unwrap();
         assert_eq!(pe.digest(hash).unwrap(), expected);

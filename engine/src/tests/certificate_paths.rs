@@ -2869,7 +2869,7 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
         // Reduced-policy verification is evidence only of container/CMS integrity.
         let integrity = verify::verify_pe(bytes, &verify::VerifyOptions::integrity_only(NOW));
         let pe = pe::Pe::parse(bytes).unwrap();
-        let envelopes = pe.certificates().unwrap();
+        let envelope = pe.certificate().unwrap();
         let certs = if is_refused_oid_fixture(filename) {
             // PATH-033: an OID x509-cert reads otherwise than as written fails
             // the file at its certificate, so the file is read here with
@@ -2880,14 +2880,14 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
                 crate::domain::ErrorCode::MalformedCms,
                 "{filename}"
             );
-            certificate_oids::raw_certificates(envelopes[0])
+            certificate_oids::raw_certificates(envelope)
         } else {
             // PATH-013 and PATH-014 judge path certificates only, and the report
             // marks an extension it cannot decode, so every fixture verifies.
             if let Err(error) = integrity {
                 panic!("{filename}: {error:?}");
             }
-            let sd = cms::SignedData::parse(envelopes[0]).unwrap();
+            let sd = cms::SignedData::parse(envelope).unwrap();
             plain(&sd.certs)
         };
         for cert in &certs {
@@ -3101,18 +3101,14 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
             }
             Some("exe") if is_refused_oid_fixture(name) => {
                 // PATH-033: read with x509-cert alone, as the signature test does.
-                let pe = pe::Pe::parse(bytes).unwrap();
-                let envelopes = pe.certificates().unwrap();
-                assert_eq!(envelopes.len(), 1, "{name}: one signature");
-                certificate_oids::raw_certificates(envelopes[0])
+                certificate_oids::raw_certificates(
+                    pe::Pe::parse(bytes).unwrap().certificate().unwrap(),
+                )
             }
             Some(extension @ ("exe" | "msi")) => {
                 let msi_signature;
                 let envelope = if extension == "exe" {
-                    let pe = pe::Pe::parse(bytes).unwrap();
-                    let envelopes = pe.certificates().unwrap();
-                    assert_eq!(envelopes.len(), 1, "{name}: one signature");
-                    envelopes[0]
+                    pe::Pe::parse(bytes).unwrap().certificate().unwrap()
                 } else {
                     // PATH-T054's MSI twins: the DigitalSignature stream.
                     use std::io::Read;
@@ -3276,7 +3272,7 @@ fn committed_certificate(name: &str) -> Certificate {
 fn embedded(name: &str, issuer: &Certificate) -> Certificate {
     let signed = committed(name);
     let pe = pe::Pe::parse(&signed).unwrap();
-    let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+    let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
     plain(&sd.certs)
         .into_iter()
         .find(|c| c.tbs_certificate.issuer == issuer.tbs_certificate.subject)
@@ -3356,14 +3352,14 @@ fn the_repeated_extension_cases_rest_on_one_repeat_in_one_certificate() {
     assert_eq!(unchanged, issuer.tbs_certificate);
     let signed = committed("good-path-ca-repeated-san-first.exe");
     let pe = pe::Pe::parse(&signed).unwrap();
-    let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+    let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
     assert_eq!(plain(&sd.certs)[1..], [first.clone(), issuer.clone()]);
     // The CA on no path repeats its subjectAltName, and the signer's issuer
     // is neither it nor any other embedded certificate.
     let leaf = committed_certificate("path-leaf.der");
     let signed = committed("bad-path-unrelated-repeated-issuer.exe");
     let pe = pe::Pe::parse(&signed).unwrap();
-    let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+    let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
     assert!(
         sd.certs
             .iter()

@@ -9,8 +9,9 @@ and re-exports the engine as `rssig::engine`. See [code
 responsibilities](architecture.md).
 
 `rssig_engine::parse::Pe` parses supported signed PE headers and ranges. Its
-`signatures()` method extracts CMS bytes and checks certificate-table framing
-and padding. It neither hashes the image nor authenticates its signatures.
+`signature()` method extracts the one CMS object of the certificate table's
+one entry (PE-008) and checks certificate-table framing and padding. It
+neither hashes the image nor authenticates its signature.
 The existing signed-PE layout restrictions still apply: this is not a general
 PE loader or unsigned-image inspection API.
 
@@ -353,11 +354,12 @@ time without a fraction), never `signing_time`.
 TSTInfo reports contain `der`, `policy`, `imprint_algorithm`, `imprint`,
 `serial_number_der`, `parsed_time`, and `optional_fields_der`. All DER and
 imprint bytes use lowercase hex. `verification_performed` remains false.
-The CLI shares one default budget across a PE file's top-level signatures;
-each input file has its own budget. Limit failures serialize as `malformed_cms`
-at `cms` stage. Malformed signer bodies or recognized children fail the whole
-file. Library callers can still use `SignedData::parse` to inspect their opaque enclosing
-envelopes. There is no shallow CLI mode or recursion flag.
+The CLI gives each input file one default budget for its one top-level
+signature (a PE certificate table holds one entry, PE-008). Limit failures
+serialize as `malformed_cms` at `cms` stage. Malformed signer bodies or
+recognized children fail the whole file. Library callers can still use
+`SignedData::parse` to inspect their opaque enclosing envelopes.
+There is no shallow CLI mode or recursion flag.
 
 Certificate metadata uses the existing `CertificateReport` fields, including
 names/RDNs, EKUs, key usage, validity, extensions, DER, and a SHA-256 certificate
@@ -775,6 +777,20 @@ a path the path builder completed, before every check rssig itself makes of
 that path, revocation included (a revoked intermediate with such a point is
 reported for the point, not `CertificateRevoked`).
 
+#### `Pe::signatures()` is `Pe::signature()`, returning the one signature
+
+A PE certificate table holds one entry
+([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry)), so
+`parse::Pe::signatures()`, which returned
+`Result<Vec<&[u8]>, parse::Error>` with one element, is replaced by
+`parse::Pe::signature()`, returning `Result<&[u8], parse::Error>`: the CMS
+object of that entry, as `Cab::signature()`, `Navx::signature()` and the
+other formats' `signature()` return theirs. It still fails as before (the same
+`parse::ErrorKind`, `duplicate_certificate_entry()` index and message), since
+the certificate table is still framed when it is called, not by `Pe::parse`.
+Replace `pe.signatures()?[0]` or a loop over `pe.signatures()?` with
+`pe.signature()?` (PE-T006). No verdict, error code or JSON field changes.
+
 #### A certificatePolicies that names a policy twice fails the path
 
 A signer, timestamp signer, RDP signer or intermediate whose
@@ -806,10 +822,12 @@ at a fraction of a second, policies and revocation.
 
 A PE whose certificate table held several revision 2.0 PKCS#7 entries was
 verified entry by entry, each a primary signature, and `Pe::signatures()`
-returned each entry's payload. A table now holds one entry: a second that
-repeats the first's revision and type is `ErrorCode::DuplicateCertificateEntry`
+returned each entry's payload; it is now `Pe::signature()` (see
+[the note](#pesignatures-is-pesignature-returning-the-one-signature)). A
+table now holds one entry: a second that repeats the first's revision and
+type is `ErrorCode::DuplicateCertificateEntry`
 at `Stage::CertificateTable`, with `details.entry` its zero-based index, under
-`All` and `Any` with no outcomes, and `Pe::signatures()` fails with
+`All` and `Any` with no outcomes, and `Pe::signature()` fails with
 `parse::ErrorKind::DuplicateCertificateEntry`, whose
 `parse::Error::duplicate_certificate_entry()` gives the same index
 ([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry),

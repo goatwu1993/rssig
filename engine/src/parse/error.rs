@@ -376,7 +376,7 @@ mod tests {
 
     /// A duplicate WIN_CERTIFICATE (PE-008) is found as an unsupported scope
     /// entry is: at the root, below contexts, as another error's source, and
-    /// inside a nested parser error that `Pe::signatures()`'s
+    /// inside a nested parser error that `Pe::signature()`'s
     /// `InvalidCertificateTable` wraps, whose kind then decides.
     #[test]
     fn a_duplicate_entry_that_is_another_errors_source_keeps_its_index() {

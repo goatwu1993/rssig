@@ -84,12 +84,10 @@ fn inspect_and_verify(
     options: &VerifyOptions<'_>,
 ) -> Result<VerificationBundle, VerificationError> {
     let pe = Pe::parse(bytes)?;
-    for signature in pe.signatures()? {
-        let cms = SignedData::parse(signature)?;
-        // These are unverified metadata, including unfamiliar algorithm OIDs.
-        let _content_type = cms.content_type();
-        let _certificates = cms.certificate_choices();
-    }
+    let cms = SignedData::parse(pe.signature()?)?;
+    // These are unverified metadata, including unfamiliar algorithm OIDs.
+    let _content_type = cms.content_type();
+    let _certificates = cms.certificate_choices();
     verify_parsed_pe(pe, options)
 }
 ```

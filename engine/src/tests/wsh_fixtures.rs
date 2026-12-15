@@ -138,7 +138,7 @@ fn signature(
     let mut cms = if let Some(source) = source {
         let bytes = out.read(source);
         let pe = pe::Pe::parse(&bytes).unwrap();
-        msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
+        msi_fixtures::convert_cms(pe.certificate().unwrap(), &content)
     } else {
         // CMS-018: the signer digests with the content's algorithm.
         signed_with(hash, content)

@@ -154,7 +154,7 @@ pub(super) fn rewrite_certificates(
     rewrite: impl Fn(&[u8]) -> Vec<u8>,
 ) -> Vec<u8> {
     let parsed = pe::Pe::parse(pe).unwrap();
-    let cms = parsed.certificates().unwrap()[0];
+    let cms = parsed.certificate().unwrap();
     // The certificate table follows the image and is left out of the
     // Authenticode digest, so only the table is rebuilt.
     let start = cms.as_ptr() as usize - pe.as_ptr() as usize - 8;
@@ -278,7 +278,7 @@ fn the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one() {
     // out.
     let plain = {
         let parsed = pe::Pe::parse(&pe).unwrap();
-        let sd = cms::SignedData::parse(parsed.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
         sd.certs[0].der().to_vec()
     };
     let written = with_explicit_false(&plain);

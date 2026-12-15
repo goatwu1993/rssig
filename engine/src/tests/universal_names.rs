@@ -82,7 +82,7 @@ fn rewritten(
     signer_issuer: &[u8],
 ) -> Vec<u8> {
     let parsed = pe::Pe::parse(pe).unwrap();
-    let cms = parsed.certificates().unwrap()[0];
+    let cms = parsed.certificate().unwrap();
     // The certificate table follows the image and is outside the Authenticode
     // digest, so only the table is rebuilt.
     let start = cms.as_ptr() as usize - pe.as_ptr() as usize - 8;
@@ -157,7 +157,7 @@ pub(super) fn write(out: &mut Generated) {
     let embedded = {
         let pe = out.read("good-intermediate.exe");
         let parsed = pe::Pe::parse(&pe).unwrap();
-        let sd = cms::SignedData::parse(parsed.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
         sd.certs
             .iter()
             .map(|certificate| certificate.der().to_vec())
@@ -232,7 +232,7 @@ fn a_certificate_or_crl_with_a_universal_string_is_written_back_as_it_was_read()
     let mut certificates = vec![std::fs::read(dir.join("universal-names-root.der")).unwrap()];
     let pe = std::fs::read(dir.join("good-universal-names.exe")).unwrap();
     let parsed = pe::Pe::parse(&pe).unwrap();
-    let signed = cms::SignedData::parse(parsed.certificates().unwrap()[0]).unwrap();
+    let signed = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
     certificates.extend(signed.certs.iter().map(|c| c.der().to_vec()));
     for der in certificates {
         let certificate = crate::oid::certificate_from_der(&der).unwrap();

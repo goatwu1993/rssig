@@ -248,7 +248,7 @@ fn signature_beside(content: &[u8], version: u8, choice: &[u8]) -> Vec<u8> {
 fn timestamp_token_at(out: &Generated, version: u8) -> Vec<u8> {
     let pe = out.read("good-rfc3161.exe");
     let parsed = pe::Pe::parse(&pe).unwrap();
-    let cms = change_signed_data(parsed.certificates().unwrap()[0], |sd| {
+    let cms = change_signed_data(parsed.certificate().unwrap(), |sd| {
         let mut signer = fields(der::one(&sd[4], 0x31).unwrap().body);
         let unsigned = signer.len() - 1;
         let mut attribute = fields(der::one(&signer[unsigned], 0xa1).unwrap().body);
@@ -545,7 +545,7 @@ fn a_timestamp_token_takes_only_1_or_the_version_rfc_5652_derives() {
     let signer = fields(
         der::one(
             &fields(
-                der::one(&fields(parsed.certificates().unwrap()[0])[1], 0xa0)
+                der::one(&fields(parsed.certificate().unwrap())[1], 0xa0)
                     .unwrap()
                     .body,
             )[4],

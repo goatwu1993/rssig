@@ -1283,7 +1283,7 @@ fn time_committed_fixtures_preserve_image_signatures_and_times() {
             continue;
         }
         let pe = pe::Pe::parse(&bytes).unwrap();
-        let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let (hash, expected) = sd.image_digest().unwrap();
         assert_eq!(pe.digest(hash).unwrap(), expected, "{label}");
         if spec.container == Container::Pe {

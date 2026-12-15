@@ -7,18 +7,16 @@ use crate::{
 };
 use alloc::{boxed::Box, string::ToString, vec};
 
-/// The CMS signatures embedded in a signed PE image, unverified.
+/// The CMS signature embedded in a signed PE image, unverified.
 pub fn pe(bytes: &[u8]) -> Result<ParseReport, VerificationError> {
     let pe = Pe::parse(bytes)?;
-    let mut budget = InspectionBudget::default();
     Ok(ParseReport {
         format: InspectedFormat::Pe,
         verification_performed: false,
-        signatures: pe
-            .signatures()?
-            .into_iter()
-            .map(|bytes| signed_data(bytes, &mut budget))
-            .collect::<Result<_, _>>()?,
+        signatures: vec![signed_data(
+            pe.signature()?,
+            &mut InspectionBudget::default(),
+        )?],
     })
 }
 

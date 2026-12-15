@@ -2219,8 +2219,7 @@ mod tests {
             "../../tests/fixtures/good-crl-discovery.exe"
         ))
         .unwrap();
-        let cms = pe.signatures().unwrap();
-        let sd = crate::parse::SignedData::parse(cms[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let mut cert = sd.certificate_choices()[0].x509().unwrap().clone();
         let mut points = Vec::new();
         for uri in uris {
@@ -6203,8 +6202,7 @@ mod tests {
             "../../tests/fixtures/good-crl-discovery.exe"
         ))
         .unwrap();
-        let cms = pe.signatures().unwrap();
-        let sd = crate::parse::SignedData::parse(cms[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let mut cert = sd.certificate_choices()[0].x509().unwrap().clone();
         assert_eq!(
             crl_distribution_points(&cert).unwrap(),
@@ -6224,8 +6222,7 @@ mod tests {
             "../../tests/fixtures/crl-leaf-crl-dp-mixed.exe"
         ))
         .unwrap();
-        let cms = pe.signatures().unwrap();
-        let sd = crate::parse::SignedData::parse(cms[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let mixed = sd
             .certificate_choices()
             .iter()

@@ -74,7 +74,7 @@ pub(super) fn write(out: &mut Generated) {
     ] {
         let pe = out.read("good-rfc3161.exe");
         let parsed = pe::Pe::parse(&pe).unwrap();
-        let cms = change_signed_data(parsed.certificates().unwrap()[0], |sd| {
+        let cms = change_signed_data(parsed.certificate().unwrap(), |sd| {
             if fault == "no-signer" {
                 add_choice(sd, &[], true);
             }
@@ -139,7 +139,7 @@ pub(super) fn write(out: &mut Generated) {
     }
     let pe = out.read("good-pe64.exe");
     let parsed = pe::Pe::parse(&pe).unwrap();
-    let cms = change_signed_data(parsed.certificates().unwrap()[0], |sd| {
+    let cms = change_signed_data(parsed.certificate().unwrap(), |sd| {
         add_choice(sd, &choice, false)
     });
     out.put(

@@ -167,7 +167,7 @@ pub(super) fn write(out: &mut Generated) {
         let pe = out.read(source);
         let pe = pe::Pe::parse(&pe).unwrap();
         let cms = msi_fixtures::convert_cms(
-            pe.certificates().unwrap()[0],
+            pe.certificate().unwrap(),
             &powershell_fixtures::content(BODY, hash, None),
         );
         out.put(name, format!("{BODY}{}", block(&cms)).as_bytes());

@@ -436,12 +436,7 @@ fn an_authenticode_signed_data_holds_one_signer_info() {
     };
     let signer_infos = |input: &str, bytes: &[u8]| -> usize {
         match input.rsplit('.').next().unwrap() {
-            "exe" => {
-                let pe = parse::Pe::parse(bytes).unwrap();
-                let signatures = pe.signatures().unwrap();
-                assert_eq!(signatures.len(), 1, "{input}");
-                count(signatures[0])
-            }
+            "exe" => count(parse::Pe::parse(bytes).unwrap().signature().unwrap()),
             "msi" | "msp" => count(parse::Msi::parse(bytes).unwrap().signature()),
             "cab" => count(parse::Cab::parse(bytes).unwrap().signature()),
             "ps1" => count(parse::Powershell::parse(bytes).unwrap().signature()),

@@ -77,8 +77,7 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
         assert!(result.get("validation_time").is_none());
         let bytes = std::fs::read(fixture(name)).unwrap();
         let pe = Pe::parse(&bytes).unwrap();
-        let signatures = pe.signatures().unwrap();
-        let parsed = SignedData::parse(signatures[0]).unwrap();
+        let parsed = SignedData::parse(pe.signature().unwrap()).unwrap();
         assert_eq!(cms["content_der"], hex(parsed.content_der().unwrap()));
         assert_eq!(
             cms["signer_infos_der"],
@@ -199,7 +198,7 @@ fn parse_standalone_cms_matches_the_embedded_envelope_and_rejects_truncation() {
     );
     let bytes = std::fs::read(fixture("good-pe64.exe")).unwrap();
     assert_eq!(
-        Pe::parse(&bytes).unwrap().signatures().unwrap()[0],
+        Pe::parse(&bytes).unwrap().signature().unwrap(),
         include_bytes!("../fixtures/parse-attached-cms.der")
     );
     let good = include_bytes!("../fixtures/parse-attached-cms.der");

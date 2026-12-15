@@ -640,8 +640,7 @@ mod tests {
     /// The signer and embedded certificates of a committed PE fixture.
     fn signed(pe: &[u8]) -> (CertificateDer<'static>, Vec<CertificateDer<'static>>) {
         let pe = crate::parse::Pe::parse(pe).unwrap();
-        let cms = pe.signatures().unwrap();
-        let sd = crate::parse::SignedData::parse(cms[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let certificates: Vec<_> = sd
             .certificate_choices()
             .iter()

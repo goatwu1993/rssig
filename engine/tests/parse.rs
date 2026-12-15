@@ -26,8 +26,7 @@ fn options() -> VerifyOptions<'static> {
 fn parsing_does_not_claim_integrity_and_verification_reuses_the_parsed_pe() {
     let good = Pe::parse(GOOD).unwrap();
     assert_eq!(good.as_bytes(), GOOD);
-    let signatures = good.signatures().unwrap();
-    let cms = SignedData::parse(signatures[0]).unwrap();
+    let cms = SignedData::parse(good.signature().unwrap()).unwrap();
     assert_eq!(cms.content_type().to_string(), "1.3.6.1.4.1.311.2.1.4");
     assert_eq!(
         cms.digest_algorithms()[0].oid().to_string(),
@@ -53,7 +52,7 @@ fn parsing_does_not_claim_integrity_and_verification_reuses_the_parsed_pe() {
         ),
     ] {
         let pe = Pe::parse(bytes).unwrap();
-        SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        SignedData::parse(pe.signature().unwrap()).unwrap();
         assert_eq!(verify_parsed_pe(pe, &options()).unwrap_err().code, code);
     }
 }
@@ -62,8 +61,8 @@ fn parsing_does_not_claim_integrity_and_verification_reuses_the_parsed_pe() {
 fn parser_preserves_unknown_algorithms_but_verifier_rejects_them() {
     let bytes = include_bytes!("../../tests/fixtures/unsupported-digest-algorithm.exe");
     let pe = Pe::parse(bytes).unwrap();
-    let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
-    assert_eq!(cms.as_der(), pe.signatures().unwrap()[0]);
+    let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
+    assert_eq!(cms.as_der(), pe.signature().unwrap());
     assert!(
         cms.as_der()
             .windows(11)
@@ -81,7 +80,7 @@ fn parser_preserves_certificate_choices_separately_from_x509() {
         "../../tests/fixtures/good-pe-certificate-choice.exe"
     ))
     .unwrap();
-    let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
     let choices = cms.certificate_choices();
     assert_eq!(choices.len(), 3);
     assert_eq!(choices.iter().filter(|c| c.x509().is_some()).count(), 2);
@@ -98,7 +97,7 @@ fn parser_preserves_certificate_choices_separately_from_x509() {
 fn parser_enforces_container_and_der_bounds() {
     assert!(Pe::parse(include_bytes!("../../tests/fixtures/bad-truncated.exe")).is_err());
     let pe = Pe::parse(GOOD).unwrap();
-    let bytes = pe.signatures().unwrap()[0];
+    let bytes = pe.signature().unwrap();
     for end in 0..bytes.len() {
         assert!(
             SignedData::parse(&bytes[..end]).is_err(),
@@ -278,7 +277,7 @@ fn parsing_a_universal_string_name_holds_it_under_the_private_28_tag() {
     use der::{Encode, Tagged};
     const UNIVERSAL: &[u8] = include_bytes!("../../tests/fixtures/good-universal-names.exe");
     let pe = Pe::parse(UNIVERSAL).unwrap();
-    let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
     let choices = cms.certificate_choices();
     assert_eq!(choices.len(), 2);
     for choice in choices {

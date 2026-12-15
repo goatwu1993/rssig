@@ -51,7 +51,7 @@ are the default.
 | Target | Entry points | Seeds (by fixture extension) |
 | --- | --- | --- |
 | `parse_cms` | `SignedData::parse`/`inspect`, `SignerInfo`, `Attributes`, `AlgorithmIdentifier`, `TstInfo`, `ParsedTime` | `der`, `crl` |
-| `parse_pe` | `Pe::parse`, `signatures`, `authenticode_digest`, then CMS on each blob | `exe` |
+| `parse_pe` | `Pe::parse`, `signature`, `authenticode_digest`, then CMS on the one blob | `exe` |
 | `parse_cab_navx` | `Cab::parse`, `Navx::parse` and their digest ranges | `cab`, `navx` |
 | `inspect` | The engine's `inspect::pe`, `cms`, `cab` and `navx` reports | `exe`, `der`, `cab`, `navx` |
 | `parse_msi` | `Msi::parse`, metadata and content digest streaming | `msi`, `msp` |
