@@ -1715,6 +1715,29 @@ fn generate(out: &mut Files) {
         core::slice::from_ref(&rollover),
     );
     write_crl(out, &rollover, &rollover_key, "rollover");
+    // PATH-037, CRL-T035: the same rollover with a name spelled in another
+    // ASCII case, which the builder still links (OpenSSL's name comparison),
+    // so CRL-008 must still see two issuers of one name. First the signer's
+    // issuer, "ROOT" against the rollover certificate's subject "root"; then
+    // the rollover certificate's own subject "ROOT", the signer's issuer
+    // written to match, against the root's subject "root".
+    write_pe(
+        out,
+        "good-path-self-issued-rollover-signer-issuer-case",
+        &certificate("publisher", 142, &leaf_key, "ROOT", &rollover_key, false),
+        core::slice::from_ref(&rollover),
+    );
+    let rollover_upper = certificate("ROOT", 144, &rollover_key, "root", &root_key, true);
+    write_pe(
+        out,
+        "good-path-self-issued-rollover-subject-case",
+        &certificate("publisher", 143, &leaf_key, "ROOT", &rollover_key, false),
+        core::slice::from_ref(&rollover_upper),
+    );
+    // Its rollover key's CRL naming no key, spelled as that key's certificate
+    // names itself ("ROOT"), as such a CA writes it: CRL-008 still rejects,
+    // and webpki, which pairs CRLs by exact bytes, has no failure to show.
+    write_crl(out, &rollover_upper, &rollover_key, "rollover-upper");
     // CRL-T004: the same CRL with its issuer as a PrintableString. Its bytes
     // differ from the root CRL's issuer, but the two issuers on the path are
     // still one name, so CRL-008 still rejects the path.
@@ -2305,8 +2328,15 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
             plain(&sd.certs)
         };
         for cert in &certs {
+            // An issuer as the path builder finds one (PATH-037).
+            let named = |issuer: &Certificate| {
+                crate::trust::CanonicalName::new(cert.tbs_certificate.issuer.to_der().unwrap())
+                    .matches(&crate::trust::CanonicalName::new(
+                        issuer.tbs_certificate.subject.to_der().unwrap(),
+                    ))
+            };
             let valid = certs.iter().chain(&witnesses).any(|issuer| {
-                cert.tbs_certificate.issuer == issuer.tbs_certificate.subject
+                named(issuer)
                     && crypto::verify_spki(
                         &issuer
                             .tbs_certificate

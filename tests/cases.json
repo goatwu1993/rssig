@@ -35526,35 +35526,6 @@
       }
     },
     {
-      "id": "path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise",
-      "input": "good-universal-names.exe",
-      "decision": "PATH-034",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--no-revocation",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "untrusted_root",
-                "stage": "certificate_chain"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "path-034-embedded-universal-string-of-a-partial-character-is-refused",
       "input": "bad-universal-names-length.exe",
       "decision": "PATH-034",
@@ -49589,8 +49560,178 @@
       }
     },
     {
+      "id": "crl-008-self-issued-rollover-with-the-signers-issuer-in-another-case-is-rejected",
+      "input": "good-path-self-issued-rollover-signer-issuer-case.exe",
+      "decision": "CRL-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-008-self-issued-rollover-whose-issuers-differ-in-case-is-rejected",
+      "input": "good-path-self-issued-rollover-subject-case.exe",
+      "decision": "CRL-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-008-self-issued-rollover-whose-issuers-differ-in-case-with-crls-spelled-as-their-issuers-is-rejected",
+      "input": "good-path-self-issued-rollover-subject-case.exe",
+      "decision": "CRL-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover-upper.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
       "input": "good-path-self-issued-rollover.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-rollover-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-self-issued-rollover-with-the-signers-issuer-in-another-case-and-key-identified-crls-verifies",
+      "input": "good-path-self-issued-rollover-signer-issuer-case.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-rollover-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-self-issued-rollover-whose-issuers-differ-in-case-with-key-identified-crls-verifies",
+      "input": "good-path-self-issued-rollover-subject-case.exe",
       "decision": "CRL-007",
       "command": [
         "verify",
@@ -56637,6 +56778,212 @@
       }
     },
     {
+      "id": "path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise",
+      "input": "good-universal-names.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-in-another-case-verifies",
+      "input": "good-issuer-name-case.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-with-other-white-space-verifies",
+      "input": "good-issuer-name-spaces.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-as-printable-string-verifies",
+      "input": "good-issuer-name-printable.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-037-root-name-in-another-case-verifies",
+      "input": "good-root-name-case.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-with-set-out-of-der-order-verifies",
+      "input": "good-issuer-name-set-order.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-with-other-text-is-untrusted",
+      "input": "bad-issuer-name-other-text.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-in-another-non-ascii-case-is-untrusted",
+      "input": "bad-issuer-name-unicode-case.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-042-issuer-without-ski-cannot-disprove-another-keys-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-042",
@@ -56930,6 +57277,74 @@
                 "code": "invalid_crl_signature",
                 "stage": "revocation"
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject",
+      "input": "good-issuer-name-universal-subject.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-case-revoking.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-case-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-chain-whose-issuers-subject-is-a-universal-string-verifies-with-its-clean-crl",
+      "input": "good-issuer-name-universal-subject.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-case-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
             }
           ]
         }

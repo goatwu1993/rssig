@@ -32,6 +32,7 @@ pub(super) mod reader;
 #[cfg(test)]
 pub(super) mod tests;
 
+use super::names::CanonicalName;
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
@@ -232,6 +233,43 @@ pub(crate) fn constraint_rules<'a>(
     found
 }
 
+/// Whether a search of `signer` over `candidates` and `roots` holds two
+/// names the builder takes as one, as OpenSSL compares names (PATH-037), that
+/// are not the same bytes: an issuer, a subject or a root's subject, written
+/// otherwise in another place. webpki 0.103.16 compares names by their bytes
+/// (the path differential's `PredictedDifference::IssuerNameSpelling`), so
+/// there its search is predicted (`Prediction`, reading names as
+/// `Reading::Webpki`). A certificate that does not read gives no name.
+#[cfg(feature = "path-differential")]
+pub(crate) fn spells_a_name_otherwise(
+    signer: &[u8],
+    candidates: &[CertificateDer<'_>],
+    roots: &[CertificateDer<'_>],
+) -> bool {
+    use alloc::collections::BTreeSet;
+    let mut names: BTreeSet<&[u8]> = BTreeSet::new();
+    for der in core::iter::once(signer).chain(candidates.iter().map(|c| c.as_ref())) {
+        if let Ok(cert) = Cert::read(der) {
+            names.insert(cert.issuer);
+            names.insert(cert.subject);
+        }
+    }
+    for root in roots {
+        if let Ok(anchor) = Anchor::read(root.as_ref()) {
+            names.insert(anchor.subject);
+        }
+    }
+    // Distinct bytes, each prepared once.
+    let names: Vec<CanonicalName> = names
+        .into_iter()
+        .map(|name| CanonicalName::new(name_der(name)))
+        .collect();
+    names
+        .iter()
+        .enumerate()
+        .any(|(at, name)| names[at + 1..].iter().any(|other| name.matches(other)))
+}
+
 /// One search, reading candidates as `reading` does.
 fn search(
     reading: Reading,
@@ -263,6 +301,7 @@ fn search(
         rejections: Vec::new(),
         limits: Limits::new(request.budget),
         groups: BTreeMap::new(),
+        names: BTreeMap::new(),
     };
     let mut path = Path {
         signer,
@@ -416,6 +455,31 @@ struct Search<'s, 'p> {
     /// The configured roots each anchor stands for, worked out once per
     /// anchor a path ends at.
     groups: BTreeMap<usize, Vec<usize>>,
+    /// Every name the search compares as OpenSSL compares names (PATH-037),
+    /// by its bytes (content octets), each prepared (decoded) when first
+    /// compared with a name of other bytes and kept, so a search prepares
+    /// each distinct name of its signer, candidates and anchors once however
+    /// many path-build calls compare it
+    /// (`a_search_prepares_each_distinct_name_once`).
+    names: BTreeMap<&'p [u8], CanonicalName>,
+}
+
+/// A Name's DER from its content octets, as the builder reads names: the
+/// SEQUENCE header written before them.
+fn name_der(contents: &[u8]) -> Vec<u8> {
+    let length = contents.len();
+    let mut der = Vec::with_capacity(length + 6);
+    der.push(SEQUENCE);
+    if length < 0x80 {
+        der.push(length as u8);
+    } else {
+        let octets = length.to_be_bytes();
+        let skip = octets.iter().take_while(|octet| **octet == 0).count();
+        der.push(0x80 | (octets.len() - skip) as u8);
+        der.extend_from_slice(&octets[skip..]);
+    }
+    der.extend_from_slice(contents);
+    der
 }
 
 impl<'p> Search<'_, 'p> {
@@ -459,13 +523,14 @@ impl<'p> Search<'_, 'p> {
         Err(Flow::Next(error))
     }
 
-    /// The anchor at `index` as the issuer of the path's head: the path's
-    /// signatures, then its name constraints, then rssig's check.
+    /// The anchor at `index` as the issuer of the path's head, when its
+    /// subject names the head's issuer (PATH-037): the path's signatures,
+    /// then its name constraints, then rssig's check.
     fn try_anchor(&mut self, path: &Path<'p, 'p>, index: usize) -> Result<(), Flow> {
-        let anchor = &self.anchors[index];
-        if path.head().issuer != anchor.subject {
+        if !self.same_name(path.head().issuer, self.anchors[index].subject) {
             return Err(Flow::Next(PathError::UnknownIssuer));
         }
+        let anchor = &self.anchors[index];
         if distrusted::DISTRUSTED.contains(&anchor.spki) {
             return Err(Flow::Next(PathError::CertDistrusted));
         }
@@ -507,8 +572,8 @@ impl<'p> Search<'_, 'p> {
         })
     }
 
-    /// `der` as the issuer of the path's head, and the rest of the path
-    /// above it.
+    /// `der` as the issuer of the path's head when its subject names the
+    /// head's issuer (PATH-037), and the rest of the path above it.
     fn try_issuer(
         &mut self,
         path: &mut Path<'p, 'p>,
@@ -516,14 +581,15 @@ impl<'p> Search<'_, 'p> {
         sub_cas: usize,
     ) -> Result<usize, Flow> {
         let issuer = Cert::read_as(der, self.reading)?;
-        if issuer.subject != path.head().issuer {
+        if !self.same_name(path.head().issuer, issuer.subject) {
             return Err(Flow::Next(PathError::UnknownIssuer));
         }
-        // A loop: the same name and key already on the path.
+        // A loop: the same name, compared as an issuer is found (PATH-037),
+        // and key already on the path.
         if path
             .top_down()
             .iter()
-            .any(|cert| cert.spki == issuer.spki && cert.subject == issuer.subject)
+            .any(|cert| cert.spki == issuer.spki && self.same_name(cert.subject, issuer.subject))
         {
             return Err(Flow::Next(PathError::UnknownIssuer));
         }
@@ -537,6 +603,27 @@ impl<'p> Search<'_, 'p> {
             path.issuers.pop();
         }
         result
+    }
+
+    /// Whether two names, given by their content octets, are the same as the
+    /// builder compares names: the same bytes, or, reading as rssig does, the
+    /// same name as OpenSSL compares names (PATH-037), each name prepared
+    /// once per search (`names`). Read as webpki 0.103.16 reads names
+    /// (`Reading::Webpki`), only the same bytes: the path differential's
+    /// predicted difference (`PredictedDifference::IssuerNameSpelling`).
+    fn same_name(&mut self, first: &'p [u8], second: &'p [u8]) -> bool {
+        if first == second {
+            return true;
+        }
+        if self.reading != Reading::Rssig {
+            return false;
+        }
+        for name in [first, second] {
+            self.names
+                .entry(name)
+                .or_insert_with(|| CanonicalName::new(name_der(name)));
+        }
+        self.names[first].matches(&self.names[second])
     }
 
     /// The configured roots the anchor at `index` stands for: every one with

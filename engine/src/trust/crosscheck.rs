@@ -68,6 +68,14 @@ pub(super) enum PredictedDifference {
     /// removeFromCRL, which releases it; webpki revokes on any entry.
     /// Predicted: handed that CRL alone, webpki returns `CertRevoked`.
     RemoveFromCrl,
+    /// PATH-037: the certificate, or one below it on the path, has an issuer
+    /// written otherwise than the subject of the certificate above it (or of
+    /// the root the path ends at), which rssig's builder matched as OpenSSL
+    /// compares names ([`spelled_from`]). webpki finds an issuer by its exact
+    /// bytes and builds the run's chain from the signer up before it judges
+    /// any status, so it cannot build it. Predicted: handed the
+    /// certificate's CRL alone, webpki returns `UnknownIssuer`.
+    IssuerNameSpelling,
 }
 
 impl PredictedDifference {
@@ -100,8 +108,25 @@ impl PredictedDifference {
             Self::WithoutNextUpdate => unreachable!("webpki is handed no CRL for it"),
             Self::IssuerEncoding => webpki::Error::UnknownRevocationStatus,
             Self::RemoveFromCrl => webpki::Error::CertRevoked,
+            Self::IssuerNameSpelling => webpki::Error::UnknownIssuer,
         }
     }
+}
+
+/// The lowest position on the path whose certificate's issuer is not, in
+/// the same bytes, the subject of the certificate above it, or of the root
+/// the path ends at (PATH-037): from there up webpki cannot build a run's
+/// chain ([`PredictedDifference::IssuerNameSpelling`]).
+fn spelled_from(certificates: &[PathCertificate<'_>], top: &[u8]) -> Option<usize> {
+    certificates
+        .iter()
+        .enumerate()
+        .position(|(at, certificate)| {
+            let above = certificates
+                .get(at + 1)
+                .map_or(top, |above| above.subject.as_slice());
+            certificate.issuer != above
+        })
 }
 
 /// A certificate on the accepted path, as the cross-check needs it.
@@ -110,6 +135,9 @@ struct PathCertificate<'a> {
     /// The issuer, in the exact bytes webpki compares with a CRL's issuer
     /// (the Name's contents, without its SEQUENCE header).
     issuer: Vec<u8>,
+    /// The subject, in the same form, which webpki compares with the issuer
+    /// of the certificate below (PATH-037).
+    subject: Vec<u8>,
     /// The issuer as a DER Name, for RFC 5280 comparison (CRL-041).
     issuer_name: Vec<u8>,
     serial: Vec<u8>,
@@ -133,6 +161,7 @@ impl<'a> PathCertificate<'a> {
         Self {
             der,
             issuer: webpki.issuer().to_vec(),
+            subject: webpki.subject().to_vec(),
             issuer_name: crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
                 .expect("a path certificate's issuer re-encodes"),
             serial: certificate
@@ -218,12 +247,36 @@ pub(super) fn confirm(
             }))
         })
         .collect();
+    // The root the path ends at, whose subject the top certificate's issuer
+    // is compared with (PATH-037).
+    let top = path
+        .anchor_roots
+        .first()
+        .and_then(|index| roots.get(*index))
+        .map(|root| {
+            webpki::anchor_from_trusted_cert(root)
+                .expect("a configured root loads as an anchor")
+                .subject
+                .as_ref()
+                .to_vec()
+        })
+        .expect("the accepted path's anchor stands for a configured root");
+    let spelled = spelled_from(&certificates, &top);
     let differences: Vec<Option<PredictedDifference>> = certificates
         .iter()
         .zip(chosen)
         .zip(&parsed)
-        .map(|((at, choice), parsed)| {
-            PredictedDifference::of(at, &crls[choice.index], parsed.as_ref())
+        .enumerate()
+        .map(|(position, ((at, choice), parsed))| {
+            let of = PredictedDifference::of(at, &crls[choice.index], parsed.as_ref());
+            match of {
+                // No CRL is handed to webpki for it at all.
+                Some(PredictedDifference::WithoutNextUpdate) => of,
+                _ if spelled.is_some_and(|from| position >= from) => {
+                    Some(PredictedDifference::IssuerNameSpelling)
+                }
+                _ => of,
+            }
         })
         .collect();
     // webpki says nothing of the status of a certificate whose CRL it is not
@@ -234,7 +287,11 @@ pub(super) fn confirm(
     for ((at, choice), difference) in certificates.iter().zip(chosen).zip(&differences) {
         if matches!(
             difference,
-            Some(PredictedDifference::WithoutNextUpdate | PredictedDifference::IssuerEncoding)
+            Some(
+                PredictedDifference::WithoutNextUpdate
+                    | PredictedDifference::IssuerEncoding
+                    | PredictedDifference::IssuerNameSpelling
+            )
         ) {
             let tbs = &crls[choice.index].tbs;
             assert!(
@@ -303,11 +360,20 @@ pub(super) fn confirm(
     // with the other's CRL, whose signature fails under that issuer's key.
     // That needs every chosen CRL read by webpki, matched by its issuer's
     // exact bytes and unscoped (an issuingDistributionPoint can leave a
-    // certificate out of its scope), so a path with a predicted difference or
-    // a scoped CRL is counted as unconfirmed instead: rssig rejects it by
-    // rule, and webpki has no failure to show.
-    let ambiguous = super::same_name_different_keys(chosen)
-        .any(|(first, second)| !(first.names_issuer && second.names_issuer));
+    // certificate out of its scope), and two of those issuers whose names are
+    // the same bytes, since CRL-008 compares them as CRL-041 matches names
+    // (CRL-T035) and webpki gives issuers spelled otherwise a CRL each. A
+    // path with a predicted difference, a scoped CRL or no such pair is
+    // counted as unconfirmed instead: rssig rejects it by rule, and webpki
+    // has no failure to show
+    // (`crl-008-self-issued-rollover-whose-issuers-differ-in-case-with-crls-spelled-as-their-issuers-is-rejected`).
+    let pairs = || {
+        super::same_name_different_keys(chosen)
+            .filter(|(first, second)| !(first.names_issuer && second.names_issuer))
+    };
+    let ambiguous = pairs().next().is_some();
+    let in_bytes =
+        pairs().any(|(first, second)| first.issuer_name.der() == second.issuer_name.der());
     assert!(
         ambiguous == rejects,
         "{DISAGREES}: the chosen CRLs of the path {} issuers of one name with keys they do not \
@@ -324,7 +390,7 @@ pub(super) fn confirm(
                 .flatten()
                 .any(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
         });
-        if scoped || differences.iter().any(Option::is_some) {
+        if scoped || differences.iter().any(Option::is_some) || !in_bytes {
             tally.unconfirmed_rejections += 1;
         } else {
             let handed: Vec<usize> = distinct(chosen, 0..=chosen.len() - 1).collect();
@@ -642,7 +708,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 7;
+    const FIELDS: usize = 8;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -653,6 +719,7 @@ impl Counts {
             without_next_update,
             issuer_encoding,
             remove_from_crl,
+            issuer_name_spelling,
             unreadable_paths,
             unconfirmed_rejections,
         ]: [usize; Self::FIELDS],
@@ -663,6 +730,7 @@ impl Counts {
             without_next_update,
             issuer_encoding,
             remove_from_crl,
+            issuer_name_spelling,
             unreadable_paths,
             unconfirmed_rejections,
         }
@@ -675,6 +743,7 @@ impl Counts {
             without_next_update,
             issuer_encoding,
             remove_from_crl,
+            issuer_name_spelling,
             unreadable_paths,
             unconfirmed_rejections,
         } = self;
@@ -684,6 +753,7 @@ impl Counts {
             without_next_update,
             issuer_encoding,
             remove_from_crl,
+            issuer_name_spelling,
             unreadable_paths,
             unconfirmed_rejections,
         ]
@@ -696,6 +766,7 @@ impl Counts {
             Some(PredictedDifference::WithoutNextUpdate) => &mut self.without_next_update,
             Some(PredictedDifference::IssuerEncoding) => &mut self.issuer_encoding,
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
+            Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,
         }
     }
 }

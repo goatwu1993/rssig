@@ -1013,7 +1013,7 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
             &Budget::default(),
         ),
         "it charges 3 signature check(s) and 423 hashed octet(s), rssig's builder with its \
-         predicted differences undone (PATH-027) 2 and 423",
+         predicted differences undone (PATH-027, PATH-037) 2 and 423",
     );
 }
 

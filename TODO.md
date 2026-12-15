@@ -62,9 +62,9 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T129` | CRL-T128 docs: Correct the CRL- entries' sources and departures the decision audit found |
+| `CRL` | `CRL-T130` | CRL-T129 test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check |
 | `TIME` | `TIME-T015` | TIME-T014 fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time` |
-| `PATH` | `PATH-T057` | PATH-T056 test: Compare rssig's own result in a search the path differential predicts |
+| `PATH` | `PATH-T058` | PATH-T057 fix: Refuse a name whose BMPString or UTF8String value is no Unicode text, as OpenSSL does (owner decision) |
 | `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
@@ -195,15 +195,6 @@ that.
   rule that a root has no EKU at all).
   PATH-T054's question says whether a configured root counts in its
   chain-wide EKU rule, which may settle this one.
-- [ ] **PATH-T040** fix: Decide whether an issuer is found by RFC 5280 name comparison (owner decision).
-  Both builders take a candidate as an issuer only when its subject equals the
-  certificate's issuer octet for octet (PATH-002's search). NIST PKITS 4.3.3,
-  4.3.4, 4.3.5, 4.3.10 and 4.3.11, valid paths whose names differ in white
-  space, in case, or as PrintableString against UTF8String (RFC 5280 section
-  7.1), fail as `untrusted_root` ([PKITS triage](docs/pkits.md#fail-closed)).
-  A CRL's issuer is already compared that way (CRL-041). Matching more names
-  accepts more: ask first.
-  Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend`.
 - [ ] **PATH-T041** fix: Decide whether a certificate whose validity begins before 1970 is read (owner decision).
   NIST PKITS 4.2.3, a valid path whose end entity has notBefore 1950-01-01 as a
   UTCTime, fails: x509-cert does not decode the time (`invalid_certificate` from
@@ -221,14 +212,14 @@ that.
 
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
-- [ ] **PATH-T048** fix: Decide whether the builder matches a name whose SET OF is not in DER order to the same name sorted.
-  x509-cert decodes a multi-valued RDN written out of DER order and encodes it sorted (`a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted`). Since PATH-032 the builder compares names octet for octet on the bytes the file holds, so an intermediate whose subject is written out of order, signed by the root over those bytes, is not found under a signer whose issuer is written in DER order; OpenSSL accepts it (`X509_NAME_cmp` compares the canonical encoding, which sorts the SET OF: `x_name.c`, `tasn_enc.c` `asn1_set_seq_out`). No verdict moves against main (it rejected the file for its signature). Accepting it accepts more: ask first. It is the part of PATH-T040 (RFC 5280 name comparison) that PATH-032 makes reachable, so the owner's answer to PATH-T040 decides it too; the places that compare re-encoded names (`policy_cert`, CRL-008's issuer names) agree with the builder except for such a name. Found in PATH-032's review.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
 - [ ] **PATH-T051** fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision).
   PATH-034 compares an RDN that holds a UniversalString with the other name's RDN as OpenSSL's `asn1_string_canon` does, as the owner's answer said: both sides' text folded for ASCII case and ASCII white space only. CRL-041 folds Unicode case and Unicode white space for every other pair (RFC 5280 section 7.1, departing from OpenSSL), so a UTF8String "ZOË CA" matches "Zoë CA" but a UniversalString "ZOË CA" matches only the UTF8String "ZOË CA" (and the comparison of names is not transitive across such RDNs). Folding as CRL-041 does accepts more than OpenSSL: ask first. Pinned by `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`. Found in PATH-T006's review.
   CRL-T127 may narrow CRL-041's fold to US-ASCII; its answer decides
   whether this task's premise stands.
+- [ ] **PATH-T057** fix: Refuse a name whose BMPString or UTF8String value is no Unicode text, as OpenSSL does (owner decision).
+  OpenSSL 3a3f1356 refuses a name, and with it the certificate or CRL, whose BMPString has an odd length or a surrogate unit or whose UTF8String is not UTF-8 (`crypto/asn1/a_mbstr.c:81-84`, `:99-103`, `:128-131`, `:363-366`; `crypto/x509/x_name.c:195-197`), as PATH-034 refuses a malformed UniversalString. rssig reads such a value as malformed and compares it by its exact bytes (`engine/src/trust/names.rs`, `prepared`), so two names of the same such bytes match and a path through them verifies where OpenSSL refuses to read it. It predates PR #277 (the builder matched names by their bytes), and PATH-037 keeps it so: such a name matches only its own bytes. Refusing it rejects more, but CRL-041 and PATH-037 (Decided, acceptance) both say such a value compares by its exact bytes, so changing that rule is ask-first (AGENTS.md "Pre-1.0 flow" item 1); pin it with a path fixture and a CRL fixture of each kind. CRL-041's list of malformed values omits a non-ASCII IA5String and a UTF8String that is not UTF-8, which the code also compares by bytes: correct it in the same change. Found in PR #277's review (round 6).
 - [ ] **PATH-T052** fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision).
   RFC 5280 section 4.1.2.8 permits both in a version 2 or 3 certificate; both
   builders refuse to read one (`trailing_data` after the extensions, as
@@ -335,11 +326,6 @@ that.
   A fetched CRL counts as an answer by certificate only by exact issuer bytes.
   Retrieval keeps no asked issuers since CRL-T041, so the asking side is gone.
   Detail in [crl-t034.md](docs/tasks/crl-t034.md).
-- [ ] **CRL-T035** fix: Decide whether CRL-008 compares issuer names canonically.
-  It compares the path's issuers by exact bytes, as webpki does; OpenSSL
-  compares canonically. Detail in [crl-t035.md](docs/tasks/crl-t035.md).
-  References disagree (2026-12-01, PR #143): OpenSSL rejects (canonical names, `x509_vfy.c:1829`, `x509_cmp.c:293-326`); Bouncy Castle has no CRL-008 rule and tries the next CRL; stays the owner's.
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation): compare canonically, as OpenSSL and BoringSSL do and CRL-041 already does (rejects more).
 - [ ] **CRL-T053** refactor: Give the spent-allowance rule an entry that asks its question. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
   A reindex. CRL-046's title asks how an over-cap body
   is reported, but it also decides that points left once accepted bodies spend
@@ -559,7 +545,7 @@ that.
   rules, so it is ask-first; the question may take the two halves apart.
   Found by the decision audit; detail in
   [crl-t128.md](docs/tasks/crl-t128.md), F1 and F5.
-- [ ] **CRL-T127** fix: Fold only US-ASCII letter case when comparing CRL issuer names (owner decision).
+- [ ] **CRL-T127** fix: Fold only US-ASCII letter case in CRL issuer and TSA names (owner decision).
   CRL-041 (Decided, acceptance) folds Unicode case and credits Bouncy Castle,
   but Bouncy Castle's `Strings.toLowerCase` folds US-ASCII only, as OpenSSL
   does, so rssig matches names both references keep apart. RFC 5280 section
@@ -572,6 +558,12 @@ that.
   question says so, and a narrowing answer updates PATH-T051's entry in the
   same PR. Found by the
   decision audit; detail in [crl-t128.md](docs/tasks/crl-t128.md), F10.
+  The owner answered PATH-T040 B (2026-12-15, PR #277): a path's issuer is
+  found by OpenSSL's name comparison (PATH-037, `CanonicalName` in
+  `engine/src/trust/names.rs`), with this follow-up asking whether CRL-041
+  and TSA-006 fold the same way. TSA-006 folds Unicode too, so the question
+  covers it, to be narrowed in the same change if the answer is yes. Its answer
+  also decides PATH-T051; CRL-008 follows CRL-041's comparison (CRL-T035, PR #277).
 
 ### POLICY
 
@@ -887,6 +879,8 @@ that.
 
 ### CRL
 
+- [ ] **CRL-T129** test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check.
+  The test-only cross-check (`engine/src/trust/crosscheck.rs`, `confirm`) asks webpki to show a CRL-008 rejection when an ambiguous pair's issuer names are equal in `ChosenCrl.issuer_name.der()`, the re-encoded Name, but webpki pairs a CRL with a certificate by the raw issuer bytes (`PathCertificate.issuer`). Two issuers whose names differ only in a SET OF's order as written, each with a CRL spelled as its certificate writes its issuer, would make webpki accept and the cross-check panic: a false alarm in test builds, never a verdict. It predates PR #277 (the old rule compared re-encoded bytes too). Fix: compare the pair's raw issuer fields, with a rollover fixture of out-of-order names that fails without it. Found in PR #277's review (round 3).
 - [ ] **CRL-T025** test: Consolidate CRL fixture builders and CRL-T001 fixture provenance. Recorded from PR #44 to #53 reviews; none affects verifier behavior. Detail in [crl-t025.md](docs/tasks/crl-t025.md).
 - [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
   entries for the cases claimed under `attach` (remaining CRL-T001 audit

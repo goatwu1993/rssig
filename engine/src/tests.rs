@@ -9,6 +9,7 @@ mod crl_applicability;
 mod crl_fetch_fixtures;
 mod fixture_faults;
 mod generated_fixtures;
+mod issuer_names;
 mod msi_fixtures;
 mod msp_fixtures;
 mod navx_fixtures;
@@ -723,6 +724,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         noncanonical_certificates::write,
     ),
     ("universal_names::write", universal_names::write),
+    ("issuer_names::write", issuer_names::write),
     (
         "path_limit_certificates::write",
         path_limit_certificates::write,

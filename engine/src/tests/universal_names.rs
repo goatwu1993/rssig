@@ -28,7 +28,7 @@ pub(super) fn common_name(tag: u8, content: &[u8]) -> Vec<u8> {
 }
 
 /// The text of a one-attribute commonName `name`.
-fn text_of(name: &[u8]) -> String {
+pub(super) fn text_of(name: &[u8]) -> String {
     let rdn = der::one(name, 0x30).unwrap().children().unwrap();
     let attribute = der::one(rdn[0].body, 0x30).unwrap().children().unwrap();
     assert_eq!(attribute[0].body, COMMON_NAME);
@@ -37,7 +37,7 @@ fn text_of(name: &[u8]) -> String {
 
 /// `certificate` with its issuer, subject or both replaced, signed again by
 /// `key` over the bytes written.
-fn renamed(
+pub(super) fn renamed(
     certificate: &[u8],
     issuer: Option<&[u8]>,
     subject: Option<&[u8]>,
@@ -67,7 +67,7 @@ fn renamed(
 }
 
 /// The issuer and subject of `certificate`, as written.
-fn names_of(certificate: &[u8]) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn names_of(certificate: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let outer = der::one(certificate, 0x30).unwrap().children().unwrap();
     let tbs = der::one(outer[0].full, 0x30).unwrap().children().unwrap();
     let first = usize::from(tbs[0].tag == 0xa0);
@@ -128,7 +128,12 @@ fn rewritten(
 /// `good-intermediate.exe`'s chain with the issuer of the signer written as
 /// `signer_issuer` (a DER Name), the intermediate's subject as `subject`
 /// (written the same) and its issuer as `root`.
-fn chain(out: &Generated, root: &[u8], intermediate: &[u8], signer_issuer: &[u8]) -> Vec<u8> {
+pub(super) fn chain(
+    out: &Generated,
+    root: &[u8],
+    intermediate: &[u8],
+    signer_issuer: &[u8],
+) -> Vec<u8> {
     let intermediate_key = SigningKey::from_bytes((&[15u8; 32]).into()).unwrap();
     rewritten(
         &out.read("good-intermediate.exe"),

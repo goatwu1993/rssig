@@ -71,7 +71,7 @@ pub(crate) use loading::RefusedCrl;
 pub(crate) use loading::crl_issuers;
 /// RFC 5280 name comparison: CRL-041 matches a CRL's issuer with it, and
 /// TSA-006 a timestamp's `tsa` name.
-pub(crate) use names::ComparableName;
+pub(crate) use names::{CanonicalName, ComparableName, NameKey};
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
 pub(crate) use policy::PolicyInputs;
 use policy::{PolicyCert, PolicyFailure};
@@ -434,7 +434,7 @@ impl TrustStore {
             Vec::new()
         };
         let crls = if revocation {
-            self.applicable_crls(&roots, certificates)?
+            self.applicable_crls(&roots, leaf, certificates)?
         } else {
             Vec::new()
         };
@@ -555,19 +555,27 @@ impl TrustStore {
         Ok(())
     }
 
-    /// The loaded CRLs whose issuer could be on a chain through `certificates`.
+    /// The loaded CRLs whose issuer could be on a chain from `leaf` through
+    /// `certificates`.
     ///
     /// Only a CRL whose issuer could be on the chain is decoded in full; the
     /// issuer is read from the top-level fields first and compared
     /// re-encoded, as the chain's names are (der sorts a SET OF while
     /// decoding, so raw and re-encoded bytes can differ). One whose issuer
-    /// cannot be read that way is decoded and judged.
+    /// cannot be read that way is decoded and judged. A CRL is chosen by its
+    /// issuer against a certificate's issuer field (CRL-041), which since
+    /// PATH-037 need not be its issuer's subject in bytes, and CRL-041's
+    /// comparison is not transitive across a UniversalString (PATH-034), so
+    /// the names a CRL may match are each root's and certificate's subject
+    /// and each certificate's issuer, the signer's included
+    /// (`crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject`).
     ///
     /// Within the prefilter each name is prepared at most once; a CRL that
     /// passes it has its issuer prepared again when it is loaded (CRL-T033).
     fn applicable_crls(
         &self,
         roots: &[DecodedCertificate],
+        leaf: &DecodedCertificate,
         certificates: &[DecodedCertificate],
     ) -> Result<Vec<LoadedCrl>> {
         let mut issuer_names = Vec::new();
@@ -580,6 +588,12 @@ impl TrustStore {
         for certificate in certificates {
             issuer_names.push(ComparableName::new(
                 crate::universal_string::name_der(&certificate.tbs_certificate.subject)
+                    .map_err(crate::compat_error)?,
+            ));
+        }
+        for certificate in core::iter::once(leaf).chain(certificates) {
+            issuer_names.push(ComparableName::new(
+                crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
                     .map_err(crate::compat_error)?,
             ));
         }
@@ -1307,10 +1321,10 @@ impl PathEvaluator<'_, '_> {
                         index: *index,
                         names_issuer,
                         issuer_spki: issuer.spki.clone(),
-                        issuer_name: crate::universal_string::name_der(
-                            &cert.tbs_certificate.issuer,
-                        )
-                        .map_err(|_| PathRejection::Unreadable)?,
+                        issuer_name: ComparableName::new(
+                            crate::universal_string::name_der(&cert.tbs_certificate.issuer)
+                                .map_err(|_| PathRejection::Unreadable)?,
+                        ),
                     });
                 }
                 Outcome::Revoked(_) => rejected = Some(PathRejection::Revoked),
@@ -2142,9 +2156,9 @@ fn path_policy_failure(
 }
 
 /// `cert` as policy processing reads it: whether it is self-issued (its
-/// subject and issuer the same name, compared octet for octet re-encoded,
-/// which is the path builder's comparison but for a SET OF out of DER order:
-/// PATH-T040, PATH-T048), and its policy extensions' values.
+/// subject and issuer the same name as the path builder compares names, as
+/// OpenSSL's `X509_NAME_cmp` does: PATH-037, as OpenSSL sets `EXFLAG_SI`,
+/// `crypto/x509/v3_purp.c:780`), and its policy extensions' values.
 /// The first of each is taken; a repeat fails the path before this is asked
 /// (PATH-014).
 fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
@@ -2157,7 +2171,7 @@ fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
             .map(|e| e.extn_value.as_bytes())
     };
     PolicyCert {
-        self_issued: same_encoding(
+        self_issued: same_name(
             crate::universal_string::name_der(&cert.tbs_certificate.subject),
             crate::universal_string::name_der(&cert.tbs_certificate.issuer),
         ),
@@ -2168,14 +2182,20 @@ fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
     }
 }
 
-/// Whether two names encode alike: never when either does not encode, so a
-/// certificate whose names cannot be compared is not taken as self-issued,
-/// which would spare it a count (RFC 5280 section 6.1.4 (h)).
-fn same_encoding<E>(
+/// Whether two names are the same as OpenSSL compares them (PATH-037):
+/// never when either does not encode, so a certificate whose names cannot be
+/// compared is not taken as self-issued, which would spare it a count (RFC
+/// 5280 section 6.1.4 (h)).
+fn same_name<E>(
     subject: core::result::Result<Vec<u8>, E>,
     issuer: core::result::Result<Vec<u8>, E>,
 ) -> bool {
-    matches!((subject, issuer), (Ok(subject), Ok(issuer)) if subject == issuer)
+    match (subject, issuer) {
+        (Ok(subject), Ok(issuer)) => {
+            CanonicalName::new(subject).matches(&CanonicalName::new(issuer))
+        }
+        _ => false,
+    }
 }
 
 /// The rejection of a path whose policies fail with `failure`, naming the
@@ -2261,9 +2281,13 @@ struct ChosenCrl {
     names_issuer: bool,
     /// That issuer's subjectPublicKeyInfo.
     issuer_spki: Vec<u8>,
-    /// The certificate's issuer name, as the path builder matched it to that
-    /// issuer (exact bytes, re-encoded: PATH-T040, PATH-T048).
-    issuer_name: Vec<u8>,
+    /// The certificate's issuer name, re-encoded, compared as a CRL is
+    /// matched to an issuer by name (CRL-041): the ambiguity CRL-008 guards
+    /// against is a CRL matched by name to the other issuer, so two
+    /// certificates have issuers of one name to it whenever CRL-041 cannot
+    /// tell the names apart, which includes every pair the path builder takes
+    /// as one name (PATH-037; CRL-T035).
+    issuer_name: ComparableName,
 }
 
 /// Whether the accepted path has two issuers of one name with different
@@ -2299,13 +2323,12 @@ fn same_name_different_keys(
                     // One CRL cannot verify under two keys; skipped as the
                     // former rule did.
                     first.index != second.index
-                        // The issuers' names on the path, compared as the
-                        // builder linked them (exact bytes, re-encoded:
-                        // PATH-T048), not the
-                        // CRLs' issuer fields,
-                        // which CRL-041 lets differ in encoding: a CRL cannot
-                        // escape this rule by spelling its issuer differently.
-                        && first.issuer_name == second.issuer_name
+                        // The issuers' names on the path, compared as CRL-041
+                        // matches a CRL's issuer (CRL-T035), not the CRLs'
+                        // issuer fields, which CRL-041 lets differ in
+                        // encoding: neither a CRL nor a certificate can escape
+                        // this rule by spelling an issuer differently.
+                        && first.issuer_name.matches(&second.issuer_name)
                         && first.issuer_spki != second.issuer_spki
                 })
                 .map(move |second| (first, second))
@@ -5661,14 +5684,86 @@ mod revocation_reporting {
 mod path_policies {
     use super::*;
 
-    /// A certificate is self-issued only when both names encode, alike.
+    /// A certificate is self-issued only when both names encode and are the
+    /// same name as OpenSSL compares names (PATH-037): ASCII case, white
+    /// space and the string type do not tell two names apart, a non-ASCII
+    /// letter's case does.
     #[test]
     fn names_that_do_not_encode_are_not_the_same() {
         let ok = |v: &[u8]| Ok::<_, ()>(v.to_vec());
-        assert!(super::same_encoding(ok(&[1]), ok(&[1])));
-        assert!(!super::same_encoding(ok(&[1]), ok(&[2])));
-        assert!(!super::same_encoding(Err(()), Err(())));
-        assert!(!super::same_encoding(ok(&[1]), Err(())));
+        let cn = |tag: u8, text: &str| {
+            let value = [&[tag, text.len() as u8][..], text.as_bytes()].concat();
+            let attribute = [&[0x06, 0x03, 0x55, 0x04, 0x03][..], &value].concat();
+            let attribute = [&[0x30, attribute.len() as u8][..], &attribute].concat();
+            let rdn = [&[0x31, attribute.len() as u8][..], &attribute].concat();
+            [&[0x30, rdn.len() as u8][..], &rdn].concat()
+        };
+        assert!(super::same_name(ok(&[1]), ok(&[1])));
+        assert!(!super::same_name(ok(&[1]), ok(&[2])));
+        assert!(!super::same_name(Err(()), Err(())));
+        assert!(!super::same_name(ok(&[1]), Err(())));
+        let utf8 = cn(0x0c, "rssig CA");
+        assert!(super::same_name(ok(&utf8), ok(&cn(0x13, "RSSIG  ca "))));
+        assert!(!super::same_name(ok(&utf8), ok(&cn(0x0c, "rssig CB"))));
+        assert!(!super::same_name(
+            ok(&cn(0x0c, "zoë")),
+            ok(&cn(0x0c, "ZOË"))
+        ));
+    }
+
+    /// CRL-T035: CRL-008 takes two certificates' issuers as one name
+    /// whenever CRL-041 could match one CRL to both, which includes every
+    /// pair the path builder links (PATH-037): ASCII case, and non-ASCII
+    /// case too, since CRL-041 folds it; another text is another name.
+    #[test]
+    fn crl_008_compares_issuer_names_as_crl_041_matches_them() {
+        let cn = |text: &str| {
+            let value = [&[0x0c, text.len() as u8][..], text.as_bytes()].concat();
+            let attribute = [&[0x06, 0x03, 0x55, 0x04, 0x03][..], &value].concat();
+            let attribute = [&[0x30, attribute.len() as u8][..], &attribute].concat();
+            let rdn = [&[0x31, attribute.len() as u8][..], &attribute].concat();
+            [&[0x30, rdn.len() as u8][..], &rdn].concat()
+        };
+        let chosen = |index: usize, key: u8, issuer: &str| ChosenCrl {
+            index,
+            names_issuer: false,
+            issuer_spki: alloc::vec![key],
+            issuer_name: ComparableName::new(cn(issuer)),
+        };
+        for (first, second, one_name) in [
+            ("Zoë CA", "Zoë CA", true),
+            ("rssig CA", "RSSIG  ca", true),
+            ("Zoë CA", "ZOË CA", true),
+            ("rssig CA", "rssig CB", false),
+        ] {
+            let path = [chosen(0, 1, first), chosen(1, 2, second)];
+            assert_eq!(ambiguous_issuer_keys(&path), one_name, "{first} {second}");
+        }
+    }
+
+    /// PATH-037: `policy_cert` takes a certificate whose subject and issuer
+    /// differ only in ASCII case as self-issued (as OpenSSL sets
+    /// `EXFLAG_SI`), and one that differs in its text as not, so a self-issued
+    /// CA spelled so keeps RFC 5280 section 6.1.4 (h)'s exemption.
+    #[test]
+    fn a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued() {
+        use core::str::FromStr;
+        let der = std::fs::read(alloc::format!(
+            "{}/../tests/fixtures/root.der",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let mut cert = crate::oid::certificate_from_der(&der).unwrap();
+        assert!(policy_cert(&cert).self_issued);
+        let subject = cert.tbs_certificate.subject.to_string();
+        for (issuer, self_issued) in [
+            (subject.to_uppercase(), true),
+            (alloc::format!("{subject}x"), false),
+        ] {
+            cert.tbs_certificate.issuer = x509_cert::name::Name::from_str(&issuer).unwrap();
+            assert_ne!(cert.tbs_certificate.issuer, cert.tbs_certificate.subject);
+            assert_eq!(policy_cert(&cert).self_issued, self_issued, "{issuer}");
+        }
     }
 
     /// PATH-029: the policy steps of every candidate path one search checks
@@ -7980,7 +8075,9 @@ mod boundary_tests {
                 // A path error names an OID from its octets.
                 "oid::exact_oid",
             ],
-            trust_names: &["not_after", "not_before", "path"],
+            // An issuer is found by OpenSSL's name comparison, `names`
+            // (PATH-037).
+            trust_names: &["names", "not_after", "not_before", "path"],
             externals: &["alloc", "anyhow", "core", "rustls_pki_types", "serde_json"],
         },
         Unit {
@@ -8239,6 +8336,7 @@ mod boundary_tests {
                 "rssig_path::constraint_rules",
                 "rssig_path::purpose_text",
                 "rssig_path::readings",
+                "rssig_path::spells_a_name_otherwise",
             ],
         ),
         ("webpki_crl.rs", &[]),
@@ -8257,7 +8355,7 @@ mod boundary_tests {
     /// test-only module needs is declared behind a cfg that only tests and
     /// the test-only features meet, so a product build cannot name it.
     #[cfg(feature = "std")]
-    const REACHED: [(&str, &str, bool); 13] = [
+    const REACHED: [(&str, &str, bool); 14] = [
         // The builder and the reader themselves.
         ("rssig_path::PathError", "rssig_path/mod.rs", true),
         ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -8276,6 +8374,11 @@ mod boundary_tests {
         ),
         ("rssig_path::purpose_text", "rssig_path/mod.rs", false),
         ("rssig_path::readings", "rssig_path/mod.rs", false),
+        (
+            "rssig_path::spells_a_name_otherwise",
+            "rssig_path/mod.rs",
+            false,
+        ),
         (
             "rssig_path::required_eku_message",
             "rssig_path/mod.rs",

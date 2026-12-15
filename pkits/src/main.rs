@@ -1627,7 +1627,7 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Searches compared with the prediction where a certificate or root has a predicted difference (PATH-027, PATH-023, PATH-036) | {} |\n\
+         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-027, PATH-023, PATH-036, PATH-037) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
@@ -1954,13 +1954,14 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} paths with a certificate webpki cannot \
          read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
         delta(|c| c.without_next_update),
         delta(|c| c.issuer_encoding),
         delta(|c| c.remove_from_crl),
+        delta(|c| c.issuer_name_spelling),
         delta(|c| c.unreadable_paths),
         delta(|c| c.unconfirmed_rejections),
     );

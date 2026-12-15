@@ -208,7 +208,9 @@ impl Case {
                             .to_der()
                             .unwrap(),
                     },
-                    issuer_name: certificate.tbs_certificate.issuer.to_der().unwrap(),
+                    issuer_name: super::super::ComparableName::new(
+                        certificate.tbs_certificate.issuer.to_der().unwrap(),
+                    ),
                 }
             })
             .collect();
@@ -470,7 +472,7 @@ fn runs_split_at_a_predicted_difference_and_at_two_crls_of_one_issuer_name() {
                 index,
                 names_issuer: true,
                 issuer_spki: Vec::new(),
-                issuer_name: Vec::new(),
+                issuer_name: super::super::ComparableName::new(Vec::new()),
             })
             .collect()
     };

@@ -14,6 +14,25 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A certificate path's issuer is found by its name as OpenSSL's
+  `X509_NAME_cmp` compares names, not only by the same bytes: names that
+  differ in ASCII case, ASCII white space, string type (PrintableString,
+  UTF8String and the other text types) or the order of a multi-valued RDN now
+  chain, so such paths verify where they were `untrusted_root`; a non-ASCII
+  letter in another case is still another name. The same comparison decides
+  whether a certificate is self-issued for policy processing
+  ([PATH-037](docs/path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names);
+  PATH-T040, PATH-T048). The case
+  `path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise`
+  is now `path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise`
+  and verifies. The test-only `RevocationCrosscheckCounts` gains
+  `issuer_name_spelling`.
+- CRL-008 (a self-issued rollover whose CRLs name no key) takes two issuers'
+  names as one whenever CRL-041 matches them, not only when their bytes are
+  equal, so such a path is `certificate_chain_invalid`
+  (`ambiguous_issuer_keys`) however its issuers' names are spelled
+  ([CRL-008](docs/crl.md#crl-008-a-rollover-path-with-crls-that-name-no-key-is-rejected);
+  CRL-T035).
 - The `rssig` binary says why it exits 2 when its output cannot be written or
   flushed (`rssig verify FILE > /dev/full`, or into a pipe whose reader closed):
   `error: cannot write stdout: <error>` on stderr, where it printed nothing. The exit code is unchanged. The new

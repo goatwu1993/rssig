@@ -9962,6 +9962,41 @@
       ]
     },
     {
+      "file": "good-path-self-issued-rollover-signer-issuer-case.exe",
+      "sha256": "f9c9e99e900f5644ac128e2cd4e93cc67826d43cd83b45932bda46c141de8379",
+      "bytes": 2192,
+      "description": "PATH-037, CRL-T035 signed inert PE: good-path-self-issued-rollover.exe with the signer's issuer written \"CN=SEC-06 ROOT\" (signed by the rollover key), against the rollover certificate's subject \"CN=SEC-06 root\". The builder links them by OpenSSL's name comparison, so the two issuers on the path are one name to CRL-008: rejected with CRLs that name no key, verified with key-identified CRLs (CRL-007). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-008-self-issued-rollover-with-the-signers-issuer-in-another-case-is-rejected",
+        "crl-007-self-issued-rollover-with-the-signers-issuer-in-another-case-and-key-identified-crls-verifies"
+      ]
+    },
+    {
+      "file": "good-path-self-issued-rollover-subject-case.exe",
+      "sha256": "d169ffb9a7e35292530c7eb26b9dfbc42bb8ea84ceb051627f22f8c7d9414bc5",
+      "bytes": 2192,
+      "description": "PATH-037, CRL-T035 signed inert PE: a self-issued key rollover whose rollover certificate's subject is \"CN=SEC-06 ROOT\" (issued by the root key under \"CN=SEC-06 root\") and whose signer's issuer is written to match, so the two issuers' names differ only in case; CRL-008 compares them as OpenSSL does: rejected with CRLs that name no key, verified with key-identified CRLs (CRL-007). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-case-is-rejected",
+        "crl-007-self-issued-rollover-whose-issuers-differ-in-case-with-key-identified-crls-verifies",
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-case-with-crls-spelled-as-their-issuers-is-rejected"
+      ]
+    },
+    {
       "file": "good-path-cross-last.exe",
       "sha256": "fba166ffdf7bfe6c97faa79694d5df438c1feb98447c7c673524596bf1c0b1a1",
       "bytes": 2968,
@@ -11047,6 +11082,22 @@
         "crl-008-self-issued-rollover-with-both-crls-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
+      ]
+    },
+    {
+      "file": "path-rollover-upper.crl",
+      "sha256": "0be93a9de7594189491aba84e2744a100f73681fb0b4cf278ba14c8da9c3c7ae",
+      "bytes": 180,
+      "description": "PATH-037, CRL-T035: a CRL of the rollover key (key 45) naming no key, its issuer \"CN=SEC-06 ROOT\" as the rollover certificate of good-path-self-issued-rollover-subject-case.exe names itself. With path-root.crl, CRL-008 still rejects the path; webpki pairs CRLs by exact bytes and shows no failure, so the revocation cross-check counts the rejection unconfirmed. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-case-with-crls-spelled-as-their-issuers-is-rejected"
       ]
     },
     {
@@ -15870,8 +15921,120 @@
       "license": "Apache-2.0",
       "cases": [
         "path-034-chain-with-universal-string-names-verifies",
-        "path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise",
+        "path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise",
         "path-034-parse-reports-a-universal-string-name"
+      ]
+    },
+    {
+      "file": "good-issuer-name-case.exe",
+      "sha256": "252a8d8e4e4267bb9fffe33fd8ff7f0788a832cdbf4d9211e71cc948f7459906",
+      "bytes": 2224,
+      "description": "PATH-037: good-intermediate.exe with the signer's issuer written as \"RSSIG Intermediate\" (UTF8String), the intermediate's subject left \"rssig intermediate\"; the signer and SignerInfo's issuerAndSerialNumber are written to match and the signer is signed again by the intermediate key. The builder finds the intermediate by OpenSSL's name comparison (ASCII case folded); the CRLs good.crl and good-intermediate.crl apply by CRL-041. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-in-another-case-verifies"
+      ]
+    },
+    {
+      "file": "good-issuer-name-spaces.exe",
+      "sha256": "53339684d3b81b672700fe09a4ae6e9c8581978ec51e3421f5f45da77b371b34",
+      "bytes": 2232,
+      "description": "PATH-037: good-intermediate.exe with the signer's issuer written as \"  rssig   intermediate \" (leading, repeated and trailing spaces), signed again by the intermediate key; found by OpenSSL's name comparison (ASCII white space collapsed). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-with-other-white-space-verifies"
+      ]
+    },
+    {
+      "file": "good-issuer-name-printable.exe",
+      "sha256": "2ab017f6a50d71be79d6c5f7caa1d7f1dd834da8e296fa18ece8ea1c21c182ee",
+      "bytes": 2224,
+      "description": "PATH-037: good-intermediate.exe with the signer's issuer written as a PrintableString of the intermediate's UTF8String subject text, signed again by the intermediate key; found by OpenSSL's name comparison (string types compared as text). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-as-printable-string-verifies"
+      ]
+    },
+    {
+      "file": "good-root-name-case.exe",
+      "sha256": "74a0aec29762441befcc999bd347744f5da79c543a55cb6e41aed47ba91e6dda",
+      "bytes": 2224,
+      "description": "PATH-037: good-intermediate.exe with the intermediate's issuer written as \"RSSIG TEST ROOT\", signed again by the root key; the configured root root.der (\"rssig test root\") is found as its issuer by OpenSSL's name comparison. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-root-name-in-another-case-verifies"
+      ]
+    },
+    {
+      "file": "good-issuer-name-set-order.exe",
+      "sha256": "249d7b4a5d337177a31b550716fee4e59e6f4929afef05c2ae0c0909efcfb2e2",
+      "bytes": 2264,
+      "description": "PATH-037, PATH-T048: good-intermediate.exe with the intermediate's subject one RDN of organizationName and commonName written out of DER order (signed by the root key over those bytes) and the signer's issuer the same name in DER order (signed by the intermediate key); found by OpenSSL's name comparison, which sorts a SET OF. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-with-set-out-of-der-order-verifies"
+      ]
+    },
+    {
+      "file": "good-issuer-name-universal-subject.exe",
+      "sha256": "7066f740dd486c8c416131806464555c1465fd4ef1dd39ea4754f10c6bd98e37",
+      "bytes": 2264,
+      "description": "PATH-037, CRL-041: good-intermediate.exe with the intermediate's subject the UniversalString \"Zoë intermediate\" (signed by the root key) and the signer's issuer the UTF8String of the same text (signed by the intermediate key), one name to the path. Revoked by crl-issuer-name-case-revoking.crl, which CRL-041 matches by Unicode case; verifies with crl-issuer-name-case-clean.crl alone. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject",
+        "crl-041-a-chain-whose-issuers-subject-is-a-universal-string-verifies-with-its-clean-crl"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-case-revoking.crl",
+      "sha256": "af80a69f2d86a09ccb7bc41a3d797ded93c32d1d8e74a7207727135e69fab155",
+      "bytes": 209,
+      "description": "PATH-037, CRL-041: a CRL of the intermediate key (the PATH-037 Zoë chain) naming its issuer \"ZOË INTERMEDIATE\" (UTF8String), thisUpdate 1800000000-100, listing the signer of good-issuer-name-universal-subject.exe. It matches the signer's issuer under CRL-041 (Unicode case) though not the intermediate's UniversalString subject under the path's ASCII fold, so it must not be dropped before CRL-041 chooses. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-case-clean.crl",
+      "sha256": "3e3d7eb6c7b416a3c38c9ad449ac9e65a7dfe01fc2fcf9593668aff29f4deb9c",
+      "bytes": 187,
+      "description": "PATH-037, CRL-041: an older (thisUpdate 1800000000-1000), empty CRL of the same intermediate key naming its issuer \"Zoë intermediate\" (UTF8String). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject",
+        "crl-041-a-chain-whose-issuers-subject-is-a-universal-string-verifies-with-its-clean-crl"
+      ]
+    },
+    {
+      "file": "bad-issuer-name-other-text.exe",
+      "sha256": "724e93ee8f664ecb3ecb30fada782445731ae71985ba32e2432d1e787a61b15f",
+      "bytes": 2224,
+      "description": "PATH-037: good-intermediate.exe with the signer's issuer written as \"rssig intermediatf\", signed again by the intermediate key; no name comparison finds the intermediate, so the path has no issuer. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-with-other-text-is-untrusted"
+      ]
+    },
+    {
+      "file": "bad-issuer-name-unicode-case.exe",
+      "sha256": "ce7e5d5b29d4a4f4a59a0d927fcec390a098b3dc8846c7e2a809a703a13fc221",
+      "bytes": 2216,
+      "description": "PATH-037: good-intermediate.exe with the intermediate's subject \"Zoë intermediate\" (signed by the root key) and the signer's issuer \"ZOË INTERMEDIATE\" (signed by the intermediate key); OpenSSL's name comparison folds ASCII case only, so the path has no issuer. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-in-another-non-ascii-case-is-untrusted"
       ]
     },
     {
