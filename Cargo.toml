@@ -97,8 +97,22 @@ required-features = ["cli"]
 name = "spec"
 required-features = ["cli"]
 
-[lints]
-workspace = true
+# The workspace's lints, but `unsafe_code` is `deny` here, not `forbid`, so
+# the binary's startup probe (src/startup.rs, CLI-T019) can allow it on its
+# two items: a constructor that runs before Rust's runtime replaces a closed
+# stdout, and one `fcntl` call. `src/lib.rs` forbids it in the library, and
+# tests/repository/unsafe_scope.rs keeps these tables equal to the workspace's
+# otherwise and the allowance in src/startup.rs alone.
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = 0 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 [dependencies]
 rssig-engine = { path = "engine", version = "0.3.0", default-features = false, features = ["verify"] }

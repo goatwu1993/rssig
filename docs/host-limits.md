@@ -40,7 +40,9 @@ FIFOs without waiting for FIFO writers. Symlinks resolving to regular files are
 accepted. Checking the opened descriptor prevents a path replacement between
 an earlier metadata check and open from bypassing the type check. The optional
 CLI-only `libc` dependency supplies the platform flag constant; no libc function
-or native cryptographic operation is called.
+or native cryptographic operation is called here. The one libc function rssig
+calls is `fcntl`, in the binary's startup probe of stdout (`src/startup.rs`,
+CLI-T019).
 
 Reads use an 8 KiB scratch buffer and stop at the remaining allowance. A one-byte
 probe distinguishes exact EOF from excess data. File length metadata never

@@ -229,7 +229,7 @@ JSON across versions, and what 1.0 freezes; before 1.0 nothing is frozen.
 Argument and configuration errors are plain text on stderr; help and version
 are plain text on stdout. Exit codes are 0 for success, 1 for failed verification,
 and 2 for invalid configuration or arguments, or when the output cannot be
-written or flushed (one line on stderr, best effort, says which stream failed and why). `verify` accepts multiple files.
+written or flushed, or when stdout is closed or not open for writing at start on Linux and macOS (one line on stderr, best effort, says which stream failed and why). `verify` accepts multiple files.
 `--time UNIX_SECONDS` fixes the
 validation time for reproducible tests; otherwise the current time is used.
 

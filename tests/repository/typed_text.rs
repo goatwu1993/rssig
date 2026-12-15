@@ -18,7 +18,7 @@ use std::path::Path;
 const SOURCES: [&str; 2] = ["engine/src", "src"];
 
 #[derive(Clone, Debug, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Ident(String),
     Punct(char),
     /// A string literal of any form: plain, raw, byte or C.
@@ -28,17 +28,17 @@ enum Kind {
 }
 
 #[derive(Clone, Debug)]
-struct Token {
-    kind: Kind,
-    start: usize,
-    end: usize,
-    line: usize,
+pub(crate) struct Token {
+    pub(crate) kind: Kind,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) line: usize,
 }
 
 /// The tokens of `source`, without whitespace and comments. Literal contents
 /// are not tokens, so a call named in a string or a comment is not seen.
 /// Panics on an unterminated comment or literal: the scan would be wrong.
-fn tokens(source: &str) -> Vec<Token> {
+pub(crate) fn tokens(source: &str) -> Vec<Token> {
     let bytes = source.as_bytes();
     let mut out = Vec::new();
     let mut at = 0;
@@ -363,6 +363,11 @@ fn rust_files(root: &Path, dir: &str, out: &mut Vec<(String, String)>) {
             .into_string()
             .expect("a UTF-8 source name");
         let path = format!("{dir}/{name}");
+        // Fixtures are data, even one named `*.rs` (as `tests/manifest.rs`
+        // reads them): nothing compiles them, so they are not walked.
+        if path == "tests/fixtures" {
+            continue;
+        }
         let kind = entry.file_type().unwrap();
         // A file whose name starts with `.` is no module `mod name;` loads
         // (an identifier has no dot), so by-products such as an editor's
@@ -376,7 +381,10 @@ fn rust_files(root: &Path, dir: &str, out: &mut Vec<(String, String)>) {
         assert!(!kind.is_symlink(), "{path} is a symbolic link");
         if kind.is_dir() {
             rust_files(root, &path, out);
-        } else if name.ends_with(".rs") {
+        } else if Path::new(&name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
+        {
             let source = std::fs::read_to_string(root.join(&path)).unwrap();
             out.push((path, source));
         }
@@ -474,7 +482,7 @@ fn included(source: &str) -> (Vec<String>, Vec<String>) {
 
 /// `path` with its `.` and `..` components applied, without reading the file
 /// system.
-fn normalized(path: &Path) -> std::path::PathBuf {
+pub(crate) fn normalized(path: &Path) -> std::path::PathBuf {
     let mut out = std::path::PathBuf::new();
     for component in path.components() {
         match component {
@@ -492,8 +500,13 @@ fn normalized(path: &Path) -> std::path::PathBuf {
 /// from elsewhere (`#[path]`, `include!`), resolved from the including file's
 /// directory, as `(path relative to root, contents)`.
 fn scanned_files(root: &Path) -> Vec<(String, String)> {
+    scanned_files_in(root, &SOURCES)
+}
+
+/// [`scanned_files`] over the directories `sources`, relative to `root`.
+pub(crate) fn scanned_files_in(root: &Path, sources: &[&str]) -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for dir in SOURCES {
+    for &dir in sources {
         let kind = std::fs::symlink_metadata(root.join(dir))
             .unwrap()
             .file_type();
@@ -507,14 +520,14 @@ fn scanned_files(root: &Path) -> Vec<(String, String)> {
         next += 1;
         let dir = root.join(&path).parent().unwrap().to_path_buf();
         let (targets, modules) = included(&source);
-        // A file under SOURCES finds its `mod name;` files there; one compiled
+        // A file under `sources` finds its `mod name;` files there; one compiled
         // in from elsewhere would find them where the walk does not look.
-        let outside = !SOURCES
+        let outside = !sources
             .iter()
             .any(|dir| path.starts_with(&format!("{dir}/")));
         if let Some(module) = modules.first().filter(|_| outside) {
             panic!(
-                "{path}, compiled in from outside {SOURCES:?}, declares `mod {module};`, which the scan does not follow"
+                "{path}, compiled in from outside {sources:?}, declares `mod {module};`, which the scan does not follow"
             );
         }
         for target in targets {
@@ -745,15 +758,26 @@ fn the_walk_skips_dot_files_and_reports_a_linked_source() {
     let _remove = super::Scratch::new(&scratch);
     std::fs::create_dir_all(scratch.join("src/.hidden")).unwrap();
     std::fs::write(scratch.join("src/a.rs"), "x.context(\"a\");").unwrap();
+    // A case-insensitive file system opens `b.RS` for `mod b;`.
+    std::fs::write(scratch.join("src/b.RS"), "x.context(\"b\");").unwrap();
     std::fs::write(scratch.join("src/._a.rs"), [0xff, 0xfe]).unwrap();
     std::fs::write(scratch.join("src/.hidden/b.rs"), "x.context(\"b\");").unwrap();
+    // Fixtures are data and not read: this one is not UTF-8, so reading it
+    // would fail.
+    std::fs::create_dir_all(scratch.join("tests/fixtures")).unwrap();
+    std::fs::write(scratch.join("tests/fixtures/f.rs"), [0xff, 0xfe]).unwrap();
+    std::fs::write(scratch.join("tests/t.rs"), "x.context(\"t\");").unwrap();
+    let mut tests = Vec::new();
+    rust_files(&scratch, "tests", &mut tests);
+    let paths: Vec<_> = tests.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["tests/t.rs"]);
     #[cfg(unix)]
     std::os::unix::fs::symlink("user@host.1234", scratch.join("src/.#a.rs")).unwrap();
     let mut files = Vec::new();
     rust_files(&scratch, "src", &mut files);
     let paths: Vec<_> = files.iter().map(|(path, _)| path.as_str()).collect();
     // A dot file is skipped; a dot directory is still walked.
-    assert_eq!(paths, ["src/.hidden/b.rs", "src/a.rs"]);
+    assert_eq!(paths, ["src/.hidden/b.rs", "src/a.rs", "src/b.RS"]);
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(scratch.join("src/a.rs"), scratch.join("src/c.rs")).unwrap();

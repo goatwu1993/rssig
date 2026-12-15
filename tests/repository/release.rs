@@ -37,7 +37,7 @@ fn root() -> &'static Path {
 /// failure reports both runs' errors, so a network error online does not hide
 /// the real one offline. Without `CARGO` (the test binary run by hand), the
 /// `cargo` on `PATH` runs.
-fn cargo(args: &[&str]) -> String {
+pub(crate) fn cargo(args: &[&str]) -> String {
     let run = |offline: bool| {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let mut command = Command::new(cargo);

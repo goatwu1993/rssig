@@ -126,22 +126,48 @@ where
 /// one line on `stderr` that says which stream failed and why, such as
 /// `error: cannot write stdout: No space left on device (os error 28)`.
 ///
+/// `stdout` is the writer, or why the process's standard output could not
+/// take a byte when it started ([`UnwritableStdout`]). Then nothing is run,
+/// not even `--help`: the result is exit code 2 and the line
+/// `error: cannot write stdout: <reason>`, where the run's output would
+/// otherwise be dropped with an exit code that reads as written (CLI-T019).
+///
 /// Every other result is [`run_with_writers`]'s, unchanged. The line is
-/// best effort: when `stderr` is the writer that failed and fails again, it
-/// is dropped and the exit code stays 2. It adds no panic of its own and never exits the process.
+/// best effort, written and then flushed: when `stderr` is the writer that
+/// failed and fails again, it is dropped and the exit code stays 2. It adds no panic of its own and never exits the process.
 ///
 /// ```
+/// use rssig::cli::{run_process, UnwritableStdout};
 /// let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-/// assert_eq!(rssig::cli::run_process(["rssig", "--version"], &mut stdout, &mut stderr), 0);
+/// assert_eq!(run_process(["rssig", "--version"], Ok(&mut stdout), &mut stderr), 0);
 /// assert!(stderr.is_empty());
+/// let closed = Err::<Vec<u8>, _>(UnwritableStdout::Closed);
+/// assert_eq!(run_process(["rssig", "--version"], closed, &mut stderr), 2);
+/// assert_eq!(
+///     String::from_utf8(stderr)?,
+///     "error: cannot write stdout: it was closed when the process started\n"
+/// );
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub fn run_process<I, T, O, E>(arguments: I, stdout: O, mut stderr: E) -> u8
+pub fn run_process<I, T, O, E>(
+    arguments: I,
+    stdout: Result<O, UnwritableStdout>,
+    mut stderr: E,
+) -> u8
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
     O: Write,
     E: Write,
 {
+    let stdout = match stdout {
+        Ok(stdout) => stdout,
+        Err(reason) => {
+            // Nothing is read or verified, not even the arguments, since no
+            // verdict could be reported.
+            return explain(stderr, "stdout", &reason);
+        }
+    };
     let failed = std::cell::Cell::new(None);
     let outcome = run_with_writers(
         arguments,
@@ -164,15 +190,49 @@ where
             // comes from a write or flush (the one other source, a
             // serialization error, cannot come from a `Value`), so a stream
             // is named; "output" only keeps the line well formed.
-            let _ = writeln!(
-                stderr,
-                "error: cannot write {}: {error}",
-                failed.get().unwrap_or("output")
-            );
-            2
+            explain(stderr, failed.get().unwrap_or("output"), &error)
         }
     }
 }
+
+/// Exit code 2, with the line `error: cannot write <stream>: <cause>` on
+/// `stderr`, written and flushed best effort: a buffered `stderr` an
+/// embedder passes gets the line even if dropping it would not flush.
+fn explain(mut stderr: impl Write, stream: &str, cause: &dyn std::fmt::Display) -> u8 {
+    let _ = writeln!(stderr, "error: cannot write {stream}: {cause}");
+    let _ = stderr.flush();
+    2
+}
+
+/// Why the process's standard output cannot take a byte, as the binary finds
+/// it before Rust's runtime starts; [`run_process`] takes it in place of a
+/// writer and exits 2 (CLI-T019).
+///
+/// Neither case reaches a writer as an error: Rust's runtime opens
+/// `/dev/null` in place of a closed standard descriptor before `main`, and
+/// its `Stdout` counts a write that fails with `EBADF` (a descriptor not
+/// open for writing) as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnwritableStdout {
+    /// The descriptor was closed when the process started (`rssig ... >&-`).
+    Closed,
+    /// The descriptor was open, but not for writing: for reading only
+    /// (`rssig ... 1</dev/null`), or, on Linux, as an `O_PATH` descriptor or
+    /// in access mode 3.
+    NotOpenForWriting,
+}
+
+impl std::fmt::Display for UnwritableStdout {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Closed => "it was closed when the process started",
+            Self::NotOpenForWriting => "it was not open for writing when the process started",
+        })
+    }
+}
+
+impl std::error::Error for UnwritableStdout {}
 
 /// A writer that records its name in `failed` when a write or flush fails, so
 /// [`run_process`] can say which stream the returned `io::Error` came from.

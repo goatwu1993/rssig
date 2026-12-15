@@ -368,7 +368,9 @@ verdict, revocation verdict, or validation time. Verification policy flags such
 as `--roots`, `--crl`, `--time`, and `--integrity-only` are rejected by `parse`.
 
 Exit codes are 0 when every file parses, 1 for any per-file read/parse/report
-failure, and 2 for invalid arguments. Per-file failures use the existing typed
+failure, and 2 for invalid arguments, for output that cannot be written, or,
+on Linux and macOS, when stdout is closed or not open for writing at start (the
+[CLI candidate rule `output-stream`](cli.md#candidate-rules)). Per-file failures use the existing typed
 Problem Details contract; all inputs are retained, and the first failure also
 supplies the root problem. Usage errors are plain text on stderr; help/version
 are plain text on stdout. The public report types are `ParseReport`,
@@ -742,6 +744,20 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### `rssig::cli::run_process` takes stdout as a `Result`, and the binary exits 2 when stdout is closed at start
+
+`run_process(argv, stdout, stderr)` took the stdout writer; it now takes
+`Result<O, UnwritableStdout>`: `Ok(writer)` behaves as before, and
+`Err(reason)` runs nothing and returns 2 with `error: cannot write stdout:
+<reason>` on stderr (best effort). Pass `Ok(writer)` where you passed the
+writer; an `Err` names the writer type it stands in for, as in
+`Err::<std::io::Stdout, _>(UnwritableStdout::Closed)`. The binary passes `Err` when, on Linux or macOS, its stdout was closed
+(`rssig verify FILE >&-`) or not open for writing (`1</dev/null`) when the
+process started; it exited 0 or 1 with the output lost, since Rust's runtime
+hides both from a writer (CLI-T019). `UnwritableStdout` is `#[non_exhaustive]`
+and implements `Display` and `Error`. Match the exit code, never the stderr
+line.
 
 #### An Authenticode signature names one digest algorithm, its signer's
 

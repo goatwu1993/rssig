@@ -1,9 +1,11 @@
+mod startup;
+
 use std::{io, process::ExitCode};
 
 fn main() -> ExitCode {
     ExitCode::from(rssig::cli::run_process(
         std::env::args_os(),
-        io::stdout().lock(),
+        startup::stdout(),
         io::stderr().lock(),
     ))
 }

@@ -71,7 +71,7 @@ that.
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T022` | LIMIT-T021 test: Pin the budget counters a small file reaches |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
-| `CLI` | `CLI-T020` | CLI-T019 fix: Do not exit as written when stdout is closed |
+| `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
 | `PE` | `PE-T006` | PE-T005 fix: Reject a certificate table with two entries of the same revision and type (owner decision) |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
@@ -83,10 +83,10 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T048` | TEST-T047 test: Remove the five remaining repeated cases |
+| `TEST` | `TEST-T050` | TEST-T049 test: Read doc tests as rustdoc does in the unsafe-scope check |
 | `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
 | `DOC` | `DOC-T025` | DOC-T024 docs: Give a change pushed after the tenth review round one whole-PR round before merging |
-| `BUILD` | `BUILD-T029` | BUILD-T028 build: Check the documentation of `cfg(test)` modules with `-D warnings` |
+| `BUILD` | `BUILD-T030` | BUILD-T029 build: Run the `rssig` binary's unit tests under the release profile in CI |
 
 ## P0 — Verification correctness and bounded work
 
@@ -836,6 +836,19 @@ that.
   expectations" rule 1, docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
+- [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
+  `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
+  report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
+  source reader and `engine/tests/chain_harness.rs` match only a lowercase `.rs`, so
+  on a case-insensitive file system a `mod foo;` that opens `foo.RS` escapes them.
+  CLI-T019 made `rust_files` and the unsafe-scope check case-insensitive; share one
+  predicate. From the CLI-T019 review (PR #287).
+- [ ] **TEST-T049** test: Read doc tests as rustdoc does in the unsafe-scope check.
+  `doc_test_findings` (`tests/repository/unsafe_scope.rs`, CLI-T019) takes an
+  indented block as code only at five spaces after `///`, and ends a fenced block
+  at any line that is not a doc comment; rustdoc strips the common indentation
+  and joins an item's doc lines across attributes, so an `unsafe` doc test in
+  either layout passes the check. From the CLI-T019 review (PR #287).
 
 ### BUILD
 
@@ -895,6 +908,12 @@ that.
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
 - [ ] **BUILD-T028** build: Check the documentation of `cfg(test)` modules with `-D warnings`.
   `make lint-doc` (BUILD-T023) never compiles `#[cfg(test)]` items (`engine/src/tests*`, `*/tests.rs`, test modules), so a broken link in their docs passes it. Find a way to run rustdoc over them (`cargo rustdoc` with `--cfg test`, or `cargo doc` on nightly), fix what it reports and add it to `lint-doc` (found in the review of BUILD-T023, PR #266; belongs in 0.4.0 if cheap).
+- [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI.
+  No CI job builds or tests the release profile (`lto = true`, `strip = true`), so
+  `the_constructor_ran_before_main_and_recorded_stdout` (`src/startup.rs`, CLI-T019)
+  guards the startup probe's link section in debug builds only; a release-only loss
+  of the entry would bring back the silent exit 0 or 1 for a closed stdout. From the
+  CLI-T019 review (PR #287).
 
 ### CRL
 
@@ -1210,13 +1229,16 @@ that.
 
 - [ ] **CLI-T018** test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr.
   Cases `rfc9457-invalid-arguments` and `msi-rfc9457-invalid-arguments` (with `pe::rfc9457_invalid_arguments`, `msi::rfc9457_invalid_arguments` and the manifest's `msi::rfc9457_invalid_arguments`) assert a plain usage error, not an RFC 9457 `invalid_arguments` problem, which LIB-T017 removed. From the review of PR #219.
-- [ ] **CLI-T019** fix: Do not exit as written when stdout is closed.
-  With stdout closed (`rssig verify FILE >&-`) the binary exits 1 or 0 with no
-  output and no message: Rust's standard library treats `EBADF` on stdout as a
-  successful write, so no writer error is returned and `run_process` (CLI-T015)
-  has nothing to report, against the `output-stream` rule that no exit code
-  reads as written. Decide whether to detect a closed stdout at startup and
-  exit 2 with a line on stderr. From the CLI-T015 review (PR #279).
+- [ ] **CLI-T020** fix: Find an unwritable stdout at start where the startup probe cannot.
+  The binary's startup probe (`src/startup.rs`, CLI-T019) runs on Linux and
+  macOS only; elsewhere a closed stdout, or one not open for writing, still
+  exits 0 or 1 with the output lost. Windows needs another mechanism (a missing
+  standard handle, which Rust's `Stdout` also counts as written); other Unix ELF
+  targets could take the `.init_array` entry, untested. A set-user-ID or
+  file-capability run with musl or on macOS gets a writable `/dev/null` for a
+  closed stdout before any constructor (musl's start code, the macOS kernel),
+  which no in-process probe sees: decide whether that is a documented boundary
+  or needs a launcher check. From CLI-T019.
 - [ ] **CLI-T002** fix: Make remaining failure classifications precise. Audit
   generic anyhow conversions for unsupported structures, invalid certificates,
   root/CRL loading, timestamps, and exhausted limits. Preserve stable code/stage,

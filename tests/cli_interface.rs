@@ -298,7 +298,7 @@ fn unsigned_arguments() -> [std::ffi::OsString; 6] {
 fn the_process_entry_says_on_stderr_why_it_exits_2_after_a_stdout_write_failure() {
     let mut stderr = Vec::new();
     let failing = Failing(std::io::ErrorKind::StorageFull, "No space left on device");
-    let exit = cli::run_process(unsigned_arguments(), failing, &mut stderr);
+    let exit = cli::run_process(unsigned_arguments(), Ok(failing), &mut stderr);
     assert_eq!(exit, 2);
     assert_eq!(
         String::from_utf8(stderr).unwrap(),
@@ -326,7 +326,7 @@ fn the_process_entry_exits_2_without_panicking_when_stderr_keeps_failing() {
     }
     let mut stderr = Counting(0);
     assert_eq!(
-        cli::run_process(["rssig", "verify"], Vec::new(), &mut stderr),
+        cli::run_process(["rssig", "verify"], Ok(Vec::new()), &mut stderr),
         2
     );
     assert_eq!(stderr.0, 2);
@@ -337,7 +337,7 @@ fn the_process_entry_reports_a_stdout_failure_of_help_and_version() {
     for arguments in [vec!["rssig", "--help"], vec!["rssig", "--version"]] {
         let mut stderr = Vec::new();
         let failing = Failing(std::io::ErrorKind::BrokenPipe, "sink closed");
-        assert_eq!(cli::run_process(arguments, failing, &mut stderr), 2);
+        assert_eq!(cli::run_process(arguments, Ok(failing), &mut stderr), 2);
         assert_eq!(
             String::from_utf8(stderr).unwrap(),
             "error: cannot write stdout: sink closed\n"
@@ -350,7 +350,7 @@ fn the_process_entry_adds_nothing_when_the_output_is_written() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     assert_eq!(
-        cli::run_process(unsigned_arguments(), &mut stdout, &mut stderr),
+        cli::run_process(unsigned_arguments(), Ok(&mut stdout), &mut stderr),
         1
     );
     assert!(stderr.is_empty());
@@ -358,13 +358,13 @@ fn the_process_entry_adds_nothing_when_the_output_is_written() {
     assert_eq!(json["results"][0]["error"]["code"], "unsigned");
     let mut stdout = Vec::new();
     assert_eq!(
-        cli::run_process(["rssig", "--help"], &mut stdout, &mut stderr),
+        cli::run_process(["rssig", "--help"], Ok(&mut stdout), &mut stderr),
         0
     );
     assert!(stderr.is_empty());
     assert!(String::from_utf8(stdout).unwrap().contains("Usage:"));
     assert_eq!(
-        cli::run_process(["rssig", "verify"], Vec::new(), &mut stderr),
+        cli::run_process(["rssig", "verify"], Ok(Vec::new()), &mut stderr),
         2
     );
     assert!(String::from_utf8(stderr).unwrap().starts_with("error:"));
@@ -375,8 +375,7 @@ fn the_binary_calls_nothing_but_the_process_entry() {
     // `main` is not called by tests, so this guard keeps it one call to
     // `run_process` and no decision of its own: another entry point or a
     // second path from an `io::Error` to an exit code would be untested.
-    let main =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).unwrap();
+    let main = package_file("src/main.rs");
     assert_eq!(main.matches("cli::").count(), 1, "{main}");
     assert!(main.contains("rssig::cli::run_process("), "{main}");
     for decision in [
@@ -384,6 +383,31 @@ fn the_binary_calls_nothing_but_the_process_entry() {
     ] {
         assert!(!main.contains(decision), "`{decision}` in main:\n{main}");
     }
+    // The stdout it passes is the startup probe's (CLI-T019), which only
+    // says whether stdout could take a byte: it names no `cli` item but the
+    // reason, writes nothing and decides no exit code; `run_process` does.
+    assert!(main.contains("startup::stdout(),"), "{main}");
+    let startup = package_file("src/startup.rs");
+    assert_eq!(startup.matches("cli::").count(), 1, "{startup}");
+    assert!(startup.contains("use rssig::cli::UnwritableStdout;"));
+    for decision in [
+        "exit",
+        "ExitCode",
+        "run_process(",
+        "write!",
+        "writeln!",
+        "print",
+        "Write",
+    ] {
+        assert!(
+            !startup.contains(decision),
+            "`{decision}` in src/startup.rs:\n{startup}"
+        );
+    }
+}
+
+fn package_file(path: &str) -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
 }
 
 #[test]
@@ -401,7 +425,11 @@ fn the_process_entry_names_stdout_when_only_its_flush_fails() {
     }
     let mut stderr = Vec::new();
     assert_eq!(
-        cli::run_process(["rssig", "--version"], FlushFails(Vec::new()), &mut stderr),
+        cli::run_process(
+            ["rssig", "--version"],
+            Ok(FlushFails(Vec::new())),
+            &mut stderr
+        ),
         2
     );
     assert_eq!(
@@ -428,7 +456,7 @@ fn the_process_entry_names_stderr_when_its_first_write_fails_and_the_line_still_
     }
     let mut stderr = FailsOnce(Vec::new(), false);
     assert_eq!(
-        cli::run_process(["rssig", "verify"], Vec::new(), &mut stderr),
+        cli::run_process(["rssig", "verify"], Ok(Vec::new()), &mut stderr),
         2
     );
     assert_eq!(
@@ -451,11 +479,121 @@ fn the_process_entry_names_the_stream_for_a_zero_length_write() {
     }
     let mut stderr = Vec::new();
     assert_eq!(
-        cli::run_process(["rssig", "--version"], Zero, &mut stderr),
+        cli::run_process(["rssig", "--version"], Ok(Zero), &mut stderr),
         2
     );
     assert_eq!(
         String::from_utf8(stderr).unwrap(),
         "error: cannot write stdout: failed to write whole buffer\n"
+    );
+}
+
+#[test]
+fn the_process_entry_exits_2_and_runs_nothing_when_stdout_could_not_be_written_at_start() {
+    // CLI-T019: the binary finds a closed stdout, or one not open for
+    // writing, before Rust's runtime hides it, and hands the reason over in
+    // place of the writer. Nothing is run: not the verification, whose
+    // verdict would read as written, nor an argument error, nor help. The
+    // arguments are never iterated; a run that goes ahead always iterates
+    // them (checked below).
+    for (reason, text) in [
+        (
+            cli::UnwritableStdout::Closed,
+            "it was closed when the process started",
+        ),
+        (
+            cli::UnwritableStdout::NotOpenForWriting,
+            "it was not open for writing when the process started",
+        ),
+    ] {
+        let mut arguments = unsigned_arguments().to_vec();
+        arguments.push("does-not-exist.exe".into());
+        for arguments in [
+            unsigned_arguments().to_vec(),
+            arguments,
+            vec!["rssig".into(), "--help".into()],
+            vec!["rssig".into(), "verify".into()],
+        ] {
+            let read = std::cell::Cell::new(false);
+            let arguments = arguments.into_iter().inspect(|_| read.set(true));
+            let mut stderr = Vec::new();
+            let exit = cli::run_process(arguments, Err::<Vec<u8>, _>(reason), &mut stderr);
+            assert_eq!(exit, 2, "{reason:?}");
+            assert!(!read.get(), "{reason:?}: the arguments were read");
+            assert_eq!(
+                String::from_utf8(stderr).unwrap(),
+                format!("error: cannot write stdout: {text}\n")
+            );
+        }
+    }
+    // The same probe of a run that does go ahead reads them.
+    let read = std::cell::Cell::new(false);
+    let arguments = ["rssig", "--version"]
+        .into_iter()
+        .inspect(|_| read.set(true));
+    assert_eq!(cli::run_process(arguments, Ok(Vec::new()), Vec::new()), 0);
+    assert!(read.get());
+}
+
+#[test]
+fn the_process_entry_flushes_the_line_it_writes_to_stderr() {
+    // An embedder's buffered stderr that does not flush on drop still gets
+    // the line, after either kind of failure.
+    struct Buffered {
+        pending: Vec<u8>,
+        flushed: Vec<u8>,
+    }
+    impl std::io::Write for Buffered {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.pending.write(buffer)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.flushed.append(&mut self.pending);
+            Ok(())
+        }
+    }
+    let unwritable = Err::<Vec<u8>, _>(cli::UnwritableStdout::Closed);
+    let failing = Ok(Failing(std::io::ErrorKind::StorageFull, "disk full"));
+    for (exit, expected) in [
+        {
+            let mut stderr = Buffered {
+                pending: Vec::new(),
+                flushed: Vec::new(),
+            };
+            let exit = cli::run_process(["rssig", "--version"], unwritable, &mut stderr);
+            assert!(stderr.pending.is_empty());
+            (
+                exit,
+                (stderr.flushed, "it was closed when the process started"),
+            )
+        },
+        {
+            let mut stderr = Buffered {
+                pending: Vec::new(),
+                flushed: Vec::new(),
+            };
+            let exit = cli::run_process(["rssig", "--version"], failing, &mut stderr);
+            assert!(stderr.pending.is_empty());
+            (exit, (stderr.flushed, "disk full"))
+        },
+    ] {
+        assert_eq!(exit, 2);
+        assert_eq!(
+            String::from_utf8(expected.0).unwrap(),
+            format!("error: cannot write stdout: {}\n", expected.1)
+        );
+    }
+}
+
+#[test]
+fn the_process_entry_exits_2_when_stdout_was_unwritable_and_stderr_fails_too() {
+    let failing = Failing(std::io::ErrorKind::BrokenPipe, "stderr closed");
+    assert_eq!(
+        cli::run_process(
+            ["rssig", "--version"],
+            Err::<Vec<u8>, _>(cli::UnwritableStdout::Closed),
+            failing
+        ),
+        2
     );
 }
