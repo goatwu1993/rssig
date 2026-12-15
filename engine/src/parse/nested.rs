@@ -377,3 +377,54 @@ fn inspect_signer<'a>(
     }
     Ok(InspectedSigner { signer, children })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `levels` SEQUENCEs, each holding the next, the innermost empty.
+    fn nested(levels: usize) -> Vec<u8> {
+        let mut bytes = vec![0x30, 0x00];
+        for _ in 1..levels {
+            let mut outer = vec![0x30];
+            match bytes.len() {
+                n if n < 128 => outer.push(n as u8),
+                n if n < 256 => outer.extend([0x81, n as u8]),
+                n => outer.extend([0x82, (n >> 8) as u8, n as u8]),
+            }
+            outer.extend(bytes);
+            bytes = outer;
+        }
+        bytes
+    }
+
+    /// LIMIT-008: the inspection budget's defaults, which its entry states.
+    #[test]
+    fn the_inspection_defaults_are_those_of_limit_008() {
+        let limits = InspectionLimits::default();
+        assert_eq!(
+            (
+                limits.max_depth,
+                limits.max_objects,
+                limits.max_bytes,
+                limits.max_der_nodes
+            ),
+            (8, 64, 16 * 1024 * 1024, 65536)
+        );
+    }
+
+    /// LIMIT-008: one object holds the root and at most 96 levels of DER
+    /// below it, 97 in all.
+    #[test]
+    fn one_object_holds_the_root_and_96_levels_of_der() {
+        let mut budget = InspectionBudget::default();
+        budget.charge(&nested(97), 0).unwrap();
+        let error = budget.charge(&nested(98), 0).unwrap_err();
+        assert!(
+            error
+                .downcast_ref::<Error>()
+                .is_some_and(|e| e.kind() == ErrorKind::InspectionLimit),
+            "{error:?}"
+        );
+    }
+}

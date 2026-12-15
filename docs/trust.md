@@ -10,7 +10,7 @@ Loading roots and CRLs from files and the system store: accepted encodings, dupl
 
 - How a loaded root is used is `PATH-` (a configured root is a key: PATH-001, PATH-011); how a loaded CRL is used, authenticated and kept fresh is `CRL-`. Loading checks a CRL's syntax only.
 - Which OIDs and which encodings the path builder reads in a root (PATH-016, PATH-017, PATH-033) are `PATH-` rules; this index states that a root the builder cannot read is refused when it is loaded (TRUST-003), not what makes it unreadable.
-- Counts of loaded roots and CRLs, and the bytes read for them, are `LIMIT-` ([host limits](host-limits.md)); a duplicate adds to the bytes read but not to the loaded counts or retained bytes (TRUST-007).
+- Counts of loaded roots and CRLs, and the bytes read for them, are `LIMIT-` (LIMIT-006, [host limits](host-limits.md)); a duplicate adds to the bytes read but not to the loaded counts or retained bytes (TRUST-007).
 - An input file to verify that cannot be read is `CLI-` (`read_failed`); a root or CRL file that cannot be read is here (TRUST-008).
 - What the operating system's roots are trusted for, and whether `--system-roots` should trust fewer of them, is TRUST-T003; this index decides only that an enumeration is taken whole or refused whole (TRUST-005).
 

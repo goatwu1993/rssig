@@ -353,6 +353,47 @@ mod tests {
     };
     use alloc::string::ToString;
 
+    /// LIMIT-003: the allowances the entry states, and the budget's whole
+    /// destructuring, so a counter added later is stated there too. The path
+    /// counters' are LIMIT-001's
+    /// (`the_allowances_are_the_searches_worth_of_each_own_limit`).
+    #[test]
+    fn the_allowances_are_those_of_limit_003() {
+        let Budget {
+            log: _,
+            cms_objects,
+            certificate_entries,
+            cms_bytes,
+            certificates,
+            signers,
+            reports,
+            report_certificates,
+            decoded_bytes,
+            hash_bytes,
+            containers,
+            path_searches: _,
+            path_work: _,
+            name_constraint_comparisons: _,
+            policy_steps: _,
+            crypto,
+        } = Budget::default();
+        for (counter, limit) in [
+            (certificate_entries, 64),
+            (cms_objects, 64),
+            (cms_bytes, 64 << 20),
+            (certificates, 256),
+            (signers, 128),
+            (reports, 64),
+            (report_certificates, 4096),
+            (decoded_bytes, 512 << 20),
+            (hash_bytes, 1 << 30),
+            (containers, 64),
+            (crypto, 1024),
+        ] {
+            assert_eq!(counter.limit(), limit, "{}", counter.name);
+        }
+    }
+
     #[test]
     fn callback_preserves_first_failed_charge_details() {
         use rustls_pki_types::SignatureVerificationAlgorithm;

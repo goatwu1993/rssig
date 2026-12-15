@@ -1655,7 +1655,7 @@ Since LIMIT-T004 the engine's retrieval limits are no longer results either:
 (supplied roots and CRLs over the 32 MiB the store retains),
 `crl_response_entries` or `retrieval_crl_artifacts` appears only as an entry
 in `crl_retrieval.failures`, and the result is the verifier's with the
-evidence held (`revocation_unknown` in `limit-fetch-65-crls`). Only the
+evidence held (`revocation_unknown` in `limit-002-65-fetched-crls-are-not-loaded`). Only the
 LIMIT-T002 work budget still ends a run with `resource_limit_exceeded`.
 
 Report types (`rssig_engine::domain`), Rust and JSON:

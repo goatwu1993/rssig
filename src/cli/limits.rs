@@ -221,6 +221,42 @@ mod tests {
         }
         assert_eq!((MAX_ROOTS, MAX_CRLS, TRUST_TOTAL), (4096, 64, 32 << 20));
     }
+    /// LIMIT-005, LIMIT-007: the defaults of the four byte limits and their
+    /// ceilings, which are the same numbers (a case cannot reach 128 MiB).
+    #[test]
+    fn the_byte_limits_default_to_their_ceilings() {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Probe {
+            #[command(flatten)]
+            limits: Limits,
+        }
+        let limits = Probe::parse_from(["probe"]).limits;
+        let figures = [
+            (limits.max_input_bytes, 128 << 20),
+            (limits.max_total_input_bytes, 512 << 20),
+            (limits.max_report_bytes, 8 << 20),
+            (limits.max_total_report_bytes, 32 << 20),
+        ];
+        for (value, ceiling) in figures {
+            assert_eq!(value, ceiling);
+        }
+        let with = |i: usize, value: usize| {
+            let mut changed = Probe::parse_from(["probe"]).limits;
+            *[
+                &mut changed.max_input_bytes,
+                &mut changed.max_total_input_bytes,
+                &mut changed.max_report_bytes,
+                &mut changed.max_total_report_bytes,
+            ][i] = value;
+            changed.validate(&[])
+        };
+        for (i, (_, ceiling)) in figures.into_iter().enumerate() {
+            assert!(with(i, ceiling).is_ok());
+            assert!(with(i, ceiling + 1).is_err());
+            assert!(with(i, 0).is_err());
+        }
+    }
     #[test]
     fn the_cli_never_supplies_more_than_the_engine_retains() {
         // Supplied evidence over the engine's retained-byte cap (LIMIT-T004:

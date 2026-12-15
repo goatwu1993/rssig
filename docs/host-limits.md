@@ -1,5 +1,7 @@
 # CLI host limits (LIMIT-T003)
 
+The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-005, LIMIT-006, LIMIT-007); this page describes the host limits.
+
 `verify` and `parse` bound host reads before handing bytes to format parsers.
 The verification core keeps its separate [aggregate work budgets](verification-budgets.md).
 

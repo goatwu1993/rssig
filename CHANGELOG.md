@@ -85,6 +85,12 @@ tracking"); a release renames that section to its version.
   deserializes, and `AppxKind` no longer implements `Default` (APPX-T003;
   [migration note](docs/library.md#required-appxreportkind)). Output is
   unchanged.
+- The `LIMIT-` index is numbered: LIMIT-002 to LIMIT-010 state the 64-CRL store, the verification
+  budget and its refusal, the depth of eight for nested signatures, the host's input,
+  file-count, store and report limits, `parse`'s inspection budget, the uncharged format
+  detection and the RDP usage retry's stop. The 20 cases it claimed are renamed `limit-<nnn>-…`
+  and name their entry (`msi-bad-nested-depth` becomes `limit-004-msi-nested-depth-is-malformed`
+  and `parse-recursive-depth8` and `-9` become `limit-008-…`); no verdict moves (LIMIT-T005).
 - The `TRUST-` index is numbered: TRUST-001 to TRUST-008 state the whole-or-nothing load of a
   roots or CRL input, the PEM and DER encodings it reads, the anchor check on a root, the
   refusal of an empty input and of a partial system-root enumeration, the multi-block PEM

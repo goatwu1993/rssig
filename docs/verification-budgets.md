@@ -1,5 +1,7 @@
 # Aggregate verification budgets (LIMIT-T002)
 
+The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001 for the path search); this page describes the budget.
+
 Every public verification call creates one consumable budget. All PE certificate
 entries, CMS signers, nested signatures, RFC 3161 tokens, PKCS#9 countersigners,
 RDP signers, and embedded AppX bundle children share it. Parsed-container entry
