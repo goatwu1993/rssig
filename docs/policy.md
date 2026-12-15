@@ -429,7 +429,20 @@ it (`CLI-`).
   path that still fails, `integrity_only_judges_no_certificate_time` in
   `tests/cli/policy.rs`;
   `constructors_require_explicit_time_and_keep_trust_and_revocation_enabled`
-  in `engine/tests/verification_policy.rs`.
+  in `engine/tests/verification_policy.rs`;
+  `every_kind_trusted_verification_accepts_is_accepted_without_revocation`,
+  `a_kind_is_pinned_without_revocation_only_by_an_acceptance_reporting_the_mode`
+  and `only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned`
+  in `tests/spec.rs`.
+- **Note:** that the mode verifies in every format is pinned: each kind of
+  input that a `verify` case accepts in trusted verification with
+  revocation (a format as detection gives it, with an MSP patch, an encoded
+  WSH script and an MSIX/AppX bundle counted apart from the MSI, plain
+  script and package of the same format) is accepted under
+  `--no-revocation` by at least one case whose result reports every
+  signature it lists, a bundle member's included, with `chain_trusted`
+  true and `revocation_checked` false, and, for a bundle, lists its
+  members' signatures.
 
 ### POLICY-009: Integrity-only verification checks what needs no path, and builds none
 

@@ -2326,6 +2326,405 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
     );
 }
 
+/// The suffix [`input_kind`] gives an MSIX/AppX bundle's kind, whose pinning
+/// case must also report its members' signatures
+/// ([`pins_an_acceptance_without_revocation`]).
+const BUNDLE_KIND: &str = " (bundle)";
+
+/// The kind of input a fixture is, as POLICY-008's Note counts formats: the
+/// format detection gives it (`rssig_engine::format::detect`), with an MSP
+/// patch, an encoded WSH script (`.vbe`, `.jse`) and an MSIX/AppX bundle
+/// told apart from the MSI, plain script and package of the same format by
+/// their extension, as `docs/boundaries.md` lists them.
+fn input_kind(fixtures: &Path, input: &str) -> String {
+    let bytes = std::fs::read(fixtures.join(input)).unwrap();
+    let name = Path::new(input).file_name().unwrap().to_str().unwrap();
+    let format = rssig_engine::format::detect(&bytes, Some(name))
+        .unwrap_or_else(|e| panic!("{input} has no supported format: {e:?}"));
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    let variant = match extension.as_str() {
+        "msp" => " (MSP)",
+        "vbe" | "jse" => " (encoded)",
+        "appxbundle" | "msixbundle" => BUNDLE_KIND,
+        _ => "",
+    };
+    format!("{format:?}{variant}")
+}
+
+/// Whether a case pins that its file verifies under `--no-revocation` with
+/// the mode reported (POLICY-008, POLICY-011): a `verify` command with
+/// `--no-revocation` and exit code 0 whose expected JSON gives every result
+/// `ok: true` and every signature it lists, a bundle member's included,
+/// `chain_trusted: true` and `revocation_checked: false`, with at least one
+/// signature per result. For a bundle (`bundle`), every result also lists
+/// at least one member (`appx.bundle_packages`), each with at least one
+/// signature.
+fn pins_an_acceptance_without_revocation(case: &Case, bundle: bool) -> bool {
+    fn signatures_report_the_mode(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.iter().all(|(key, value)| match key.as_str() {
+                "signatures" => value.as_array().is_some_and(|signatures| {
+                    signatures.iter().all(|s| {
+                        s["chain_trusted"] == true
+                            && s["revocation_checked"] == false
+                            && signatures_report_the_mode(s)
+                    })
+                }),
+                _ => signatures_report_the_mode(value),
+            }),
+            Value::Array(values) => values.iter().all(signatures_report_the_mode),
+            _ => true,
+        }
+    }
+    let lists_signatures = |value: &Value| {
+        value["signatures"]
+            .as_array()
+            .is_some_and(|s| !s.is_empty())
+    };
+    let lists_members = |result: &Value| {
+        result["appx"]["bundle_packages"]
+            .as_array()
+            .is_some_and(|members| {
+                !members.is_empty()
+                    && members
+                        .iter()
+                        .all(|member| lists_signatures(&member["verification"]))
+            })
+    };
+    case.command.first().map(String::as_str) == Some("verify")
+        && case.command.iter().any(|a| a == "--no-revocation")
+        && case.expect.exit_code == 0
+        && case
+            .expect
+            .json
+            .as_ref()
+            .and_then(|json| json["results"].as_array())
+            .is_some_and(|results| {
+                !results.is_empty()
+                    && results.iter().all(|result| {
+                        result["ok"] == true
+                            && lists_signatures(result)
+                            && (!bundle || lists_members(result))
+                            && signatures_report_the_mode(result)
+                    })
+            })
+}
+
+/// The kinds of input (by `kind`) that some case accepts in trusted
+/// verification with revocation, a `verify` command with neither
+/// `--no-revocation` nor `--integrity-only` and exit code 0, but no case
+/// accepts as [`pins_an_acceptance_without_revocation`] says, a kind that
+/// ends in [`BUNDLE_KIND`] with its members' signatures.
+fn kinds_unpinned_without_revocation(
+    cases: &[Case],
+    kind: impl Fn(&str) -> String,
+) -> BTreeSet<String> {
+    let inputs = |case: &Case| -> Vec<String> {
+        case.input
+            .iter()
+            .chain(case.inputs.iter().flatten())
+            .cloned()
+            .collect()
+    };
+    let trusted: BTreeSet<String> = cases
+        .iter()
+        .filter(|case| {
+            case.command.first().map(String::as_str) == Some("verify")
+                && case.expect.exit_code == 0
+                && !case
+                    .command
+                    .iter()
+                    .any(|a| a == "--no-revocation" || a == "--integrity-only")
+        })
+        .flat_map(&inputs)
+        .map(|input| kind(&input))
+        .collect();
+    // A bundle's pin asks for more than any other kind's, so only a case
+    // that pins some kind can pin a bundle.
+    let pinned: BTreeSet<String> = cases
+        .iter()
+        .filter(|case| pins_an_acceptance_without_revocation(case, false))
+        .flat_map(|case| inputs(case).into_iter().map(move |input| (case, input)))
+        .map(|(case, input)| (case, kind(&input)))
+        .filter(|(case, kind)| {
+            pins_an_acceptance_without_revocation(case, kind.ends_with(BUNDLE_KIND))
+        })
+        .map(|(_, kind)| kind)
+        .collect();
+    trusted.difference(&pinned).cloned().collect()
+}
+
+/// POLICY-008 holds in every format: every kind of input trusted
+/// verification accepts in some case, as [`input_kind`] tells kinds apart,
+/// is also accepted under `--no-revocation` by a case that pins the mode in
+/// its result (POLICY-008's Note). A new format, or a new kind of an existing
+/// one, that a case verifies with revocation fails here until a case
+/// verifies it without.
+#[test]
+fn every_kind_trusted_verification_accepts_is_accepted_without_revocation() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let suite: Suite =
+        serde_json::from_slice(&std::fs::read(parent.join("cases.json")).unwrap()).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let kinds: BTreeSet<String> = suite
+        .cases
+        .iter()
+        .filter(|case| case.command.first().map(String::as_str) == Some("verify"))
+        .filter(|case| case.expect.exit_code == 0)
+        .flat_map(|case| case.input.iter().chain(case.inputs.iter().flatten()))
+        .map(|input| input_kind(&fixtures, input))
+        .collect();
+    // A hand-kept copy of the formats `docs/boundaries.md` lists, each one a
+    // case verifies: a kind dropped from the suite, or one `input_kind`
+    // stops telling apart, fails here; a format added there needs adding
+    // here by hand.
+    let listed = [
+        "Pe",
+        "Msi",
+        "Msi (MSP)",
+        "Cab",
+        "Navx",
+        "Powershell",
+        "PowershellXml",
+        "Wsh(VbScript)",
+        "Wsh(VbScript) (encoded)",
+        "Wsh(JScript)",
+        "Wsh(JScript) (encoded)",
+        "Wsh(Wsf)",
+        "Rdp",
+        "Appx",
+        "Appx (bundle)",
+    ];
+    assert_eq!(
+        kinds,
+        listed.iter().map(|k| (*k).to_owned()).collect(),
+        "the kinds of input the cases verify"
+    );
+    let unpinned =
+        kinds_unpinned_without_revocation(&suite.cases, |input| input_kind(&fixtures, input));
+    assert!(
+        unpinned.is_empty(),
+        "no case accepts these kinds under --no-revocation with the mode reported \
+         (POLICY-008): {unpinned:?}"
+    );
+}
+
+/// A case for the self-tests of [`kinds_unpinned_without_revocation`]: its
+/// input is its ID.
+fn mode_case(id: &str, command: &[&str], exit: u8, json: Value) -> Case {
+    serde_json::from_value::<Case>(serde_json::json!({
+        "id": id,
+        "input": id,
+        "command": command,
+        "expect": { "exit_code": exit, "json": json },
+    }))
+    .unwrap()
+}
+
+/// The expected JSON of one result with these signatures.
+fn mode_result(signatures: &[(bool, bool)]) -> Value {
+    let signatures: Vec<Value> = signatures
+        .iter()
+        .map(|(trusted, checked)| {
+            serde_json::json!({ "chain_trusted": trusted, "revocation_checked": checked })
+        })
+        .collect();
+    serde_json::json!({ "results": [{ "ok": true, "signatures": signatures }] })
+}
+
+/// [`kinds_unpinned_without_revocation`] counts a kind pinned only by an
+/// accepting `--no-revocation` case whose result reports the mode, a
+/// bundle member's signatures included, and for a bundle kind one that
+/// lists its members; a refused or failing command, an integrity-only run,
+/// or a result that leaves the mode or a bundle's members out pins nothing.
+#[test]
+fn a_kind_is_pinned_without_revocation_only_by_an_acceptance_reporting_the_mode() {
+    let no_revocation = ["verify", "--no-revocation"];
+    let member = |members: Value| {
+        let mut json = mode_result(&[(true, false)]);
+        json["results"][0]["appx"] = serde_json::json!({ "bundle_packages": members });
+        json
+    };
+    let listed = |trusted: bool, checked: bool| {
+        member(serde_json::json!([{ "verification": { "signatures": [
+            { "chain_trusted": trusted, "revocation_checked": checked }
+        ] } }]))
+    };
+    for kind in ["kind", "kind (bundle)"] {
+        let full = mode_case(
+            "full",
+            &["verify", "--time"],
+            0,
+            mode_result(&[(true, true)]),
+        );
+        let unpinned = |pin: Case| {
+            kinds_unpinned_without_revocation(&[full.clone(), pin], |_| kind.to_owned())
+        };
+        let bundle = kind.ends_with(BUNDLE_KIND);
+        let all = BTreeSet::from([kind.to_owned()]);
+        let good = mode_result(&[(true, false)]);
+        let expect = |pins: bool| if pins { BTreeSet::new() } else { all.clone() };
+        for (pin, pins) in [
+            (mode_case("pin", &no_revocation, 0, good.clone()), !bundle),
+            (
+                mode_case("member", &no_revocation, 0, listed(true, false)),
+                true,
+            ),
+            (
+                mode_case("refused", &no_revocation, 2, listed(true, false)),
+                false,
+            ),
+            (
+                mode_case("failed", &no_revocation, 1, listed(true, false)),
+                false,
+            ),
+            (
+                mode_case(
+                    "integrity",
+                    &["verify", "--integrity-only"],
+                    0,
+                    listed(true, false),
+                ),
+                false,
+            ),
+            (
+                mode_case(
+                    "silent",
+                    &no_revocation,
+                    0,
+                    serde_json::json!({ "ok": true }),
+                ),
+                false,
+            ),
+            (
+                mode_case("empty", &no_revocation, 0, mode_result(&[])),
+                false,
+            ),
+            (
+                mode_case("checked", &no_revocation, 0, mode_result(&[(true, true)])),
+                false,
+            ),
+            (
+                mode_case(
+                    "untrusted",
+                    &no_revocation,
+                    0,
+                    mode_result(&[(false, false)]),
+                ),
+                false,
+            ),
+            (
+                mode_case(
+                    "unpinned",
+                    &no_revocation,
+                    0,
+                    serde_json::json!({ "results": [{ "ok": true, "signatures": [{}] }] }),
+                ),
+                false,
+            ),
+            (
+                mode_case("member-checked", &no_revocation, 0, listed(true, true)),
+                false,
+            ),
+            (
+                mode_case(
+                    "parse",
+                    &["parse", "--no-revocation"],
+                    0,
+                    listed(true, false),
+                ),
+                false,
+            ),
+            (
+                mode_case(
+                    "no-results",
+                    &no_revocation,
+                    0,
+                    serde_json::json!({ "results": [] }),
+                ),
+                false,
+            ),
+            (
+                mode_case("not-ok", &no_revocation, 0, {
+                    let mut json = listed(true, false);
+                    json["results"][0]["ok"] = Value::Bool(false);
+                    json
+                }),
+                false,
+            ),
+            (
+                mode_case(
+                    "no-members",
+                    &no_revocation,
+                    0,
+                    member(serde_json::json!([])),
+                ),
+                !bundle,
+            ),
+            (
+                mode_case(
+                    "member-unlisted",
+                    &no_revocation,
+                    0,
+                    member(serde_json::json!([{ "verification": {} }])),
+                ),
+                !bundle,
+            ),
+        ] {
+            let id = pin.id.clone();
+            assert_eq!(unpinned(pin), expect(pins), "{kind}: {id}");
+        }
+    }
+}
+
+/// [`kinds_unpinned_without_revocation`] takes the kinds to pin only from
+/// accepting `verify` cases that run with revocation, each input of a
+/// several-input case included, and pins each input of a pinning case.
+#[test]
+fn only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned() {
+    let several = |id: &str, inputs: &[&str], mode: &str, json: Value| {
+        serde_json::from_value::<Case>(serde_json::json!({
+            "id": id,
+            "inputs": inputs,
+            "command": ["verify", mode],
+            "expect": { "exit_code": 0, "json": json },
+        }))
+        .unwrap()
+    };
+    let checked = mode_result(&[(true, true)]);
+    let cases = [
+        mode_case("full", &["verify", "--time"], 0, checked.clone()),
+        mode_case(
+            "no-revocation",
+            &["verify", "--no-revocation"],
+            0,
+            checked.clone(),
+        ),
+        mode_case(
+            "integrity",
+            &["verify", "--integrity-only"],
+            0,
+            checked.clone(),
+        ),
+        mode_case("failed", &["verify", "--time"], 1, checked.clone()),
+        mode_case("parse", &["parse"], 0, checked.clone()),
+        several("several", &["first", "second"], "--time", checked),
+        several(
+            "pin-several",
+            &["first", "other"],
+            "--no-revocation",
+            mode_result(&[(true, false)]),
+        ),
+    ];
+    assert_eq!(
+        kinds_unpinned_without_revocation(&cases, str::to_owned),
+        BTreeSet::from(["full".to_owned(), "second".to_owned()])
+    );
+}
+
 #[test]
 fn cli_conforms_to_committed_json_specification() {
     let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");

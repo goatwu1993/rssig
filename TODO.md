@@ -70,7 +70,7 @@ that.
 | `ALG` | `ALG-T015` | ALG-T014 test: Pin that an RSA signature whose integer is not below the modulus fails |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T026` | LIMIT-T025 fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision) |
-| `POLICY` | `POLICY-T014` | POLICY-T013 test: Make POLICY-009's Note true: pin each index's check through `--integrity-only`, or narrow the Note to what is pinned |
+| `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
 | `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |
@@ -1205,12 +1205,11 @@ that.
 
 - [ ] **POLICY-T006** test: Pin every cell of the verification-state table in cases.
   The cells [states](docs/compatibility.md#verification-states) names as pinned by no case yet. From DOC-T006.
-- [ ] **POLICY-T012** test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation`.
-  POLICY-008 holds in every format, but no case accepts a CAB, NAVX, MSP,
-  JScript, WSF, encoded WSH (`.jse`, `.vbe`) or MSIX/AppX bundle file under
-  `--no-revocation` (`cab-untrusted` rejects one; a bundle verifies only in
-  `a_bundle_members_signatures_report_the_mode`).
-  From POLICY-T002.
+- [ ] **POLICY-T014** docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases.
+  POLICY-009's Note in [docs/policy.md](docs/policy.md) names its cases by
+  ID, against the entry format ("An entry does not list its cases",
+  [docs/decisions.md](docs/decisions.md#entry-format)); say what the
+  guards hold instead. From POLICY-T012.
 
 ### CLI
 

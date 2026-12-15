@@ -9781,6 +9781,47 @@
       }
     },
     {
+      "id": "policy-008-cab-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "package_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cab-sha384",
       "input": "good-cab-sha384.cab",
       "command": [
@@ -19812,6 +19853,75 @@
       }
     },
     {
+      "id": "policy-008-appxbundle-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good.appxbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "package_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
+                }
+              ],
+              "appx": {
+                "kind": "bundle",
+                "bundle_packages": [
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      },
+                      "signatures": [
+                        {
+                          "chain_trusted": true,
+                          "revocation_checked": false,
+                          "digest_algorithm": "sha256",
+                          "package_digest": {
+                            "algorithm": "sha256"
+                          },
+                          "trust": {
+                            "revocation": {
+                              "status": "not_checked"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "appxbundle-offset",
       "input": "bad-appxbundle-offset.msixbundle",
       "command": [
@@ -25785,6 +25895,170 @@
       }
     },
     {
+      "id": "policy-008-vbe-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good-wsh.vbe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "vbscript_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "script_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-jscript-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good-wsh.js",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "jscript_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "script_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-jse-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good-wsh.jse",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "jscript_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "script_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-wsf-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good-wsh.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "script_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "wsh-revoked",
       "input": "good-wsh.vbs",
       "command": [
@@ -26135,6 +26409,47 @@
                     "algorithm": "sha256",
                     "expected": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
                     "computed": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-navx-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "navx_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "package_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
                   }
                 }
               ]
@@ -26951,6 +27266,47 @@
                   },
                   "extended_digest": {
                     "algorithm": "sha256"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-msp-without-revocation",
+      "decision": "POLICY-008",
+      "input": "msp-good.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "msi_authenticode",
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "package_digest": {
+                    "algorithm": "sha256"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
                   }
                 }
               ]
