@@ -333,7 +333,8 @@
         "rdp-revoked",
         "revoked",
         "crl-bundle-forged",
-        "wsh-revoked"
+        "wsh-revoked",
+        "crl-revoked-issuer-of-a-signer-without-eku"
       ]
     },
     "INSPECT": {

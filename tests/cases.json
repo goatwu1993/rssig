@@ -37709,8 +37709,67 @@
       }
     },
     {
-      "id": "path-007-bad-leaf-no-eku",
-      "input": "bad-path-leaf-no-eku.exe",
+      "id": "path-007-good-leaf-no-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-ca-eku",
+      "input": "bad-path-leaf-no-eku-ca-eku.exe",
       "decision": "PATH-007",
       "command": [
         "verify",
@@ -37737,7 +37796,11 @@
               "ok": false,
               "error": {
                 "code": "invalid_eku",
-                "stage": "certificate"
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8"
+                }
               }
             }
           ]
@@ -37745,6 +37808,1393 @@
         "contains": {
           "/results/0/error/message": "lacks required EKU"
         }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+      "input": "path-leaf-no-eku-cross-root.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+      "input": "path-leaf-no-eku-cross-root.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-no-eku-cross-root-under-other-root",
+      "input": "path-leaf-no-eku-cross-root.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "00b58b449214cae84b49a98b8db0b94bf7b64dfad55367f6141fc9896f195f5a"
+                      },
+                      {
+                        "sha256": "30b29d397a5b706309be9fbcc6df9c39667d358df19603be24554116c518ad05"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
+      "input": "path-leaf-no-eku-cross-root.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-eku-without-revocation",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--no-revocation"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-constrained.der",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--no-revocation"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-no-eku-eku-issuer-first",
+      "input": "good-path-leaf-no-eku-eku-issuer-first.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-msi-good-leaf-no-eku",
+      "input": "msi-good-path-leaf-no-eku.msi",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+      "input": "msi-bad-path-leaf-no-eku-ca-eku.msi",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--roots",
+        "fixtures/path-root-constrained.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-other-name-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "ccd1306b19af8fbef61cd75c95b2309208bac7586c2892d67944965a2cbc997d"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-other-name-eku.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "ccd1306b19af8fbef61cd75c95b2309208bac7586c2892d67944965a2cbc997d"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-constrained.der",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-no-eku-under-constrained-root",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-constrained.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-path-root-revoked-issuer.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-ca-server-eku",
+      "input": "bad-path-leaf-no-eku-ca-server-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "required_eku_not_found"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
+      "input": "bad-path-leaf-no-eku-ca-server-eku-first.exe",
+      "decision": "PATH-025",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "required_eku_not_found"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
+      "input": "bad-path-leaf-no-eku-ca-eku-first.exe",
+      "decision": "PATH-025",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
+      "input": "bad-path-leaf-no-eku-ca-eku-no-cert-sign.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "489d0dc505df3ffc89994708dec640d08e3d06b3ba8671a0d026674b757c5d50"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "crl-revoked-issuer-of-a-signer-without-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-path-root-revoked-issuer.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-no-eku-under-ca-app-policies",
+      "input": "good-path-leaf-no-eku-ca-app-policies.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "a247a5ff456f81b1800084cc1586e24da9ae2cb073d5981720b3f340ee9b839e"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
+      "input": "bad-path-leaf-no-eku-ca-eku-then-ca-empty-eku.exe",
+      "decision": "PATH-025",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "empty_eku_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-server-eku",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-server-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "6e914c3ad55cbf82b6136e8f96ffc0890b59aad027787fabce7b4b2ab374d869"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-no-eku-under-root-app-policies",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-app-policies.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "4f3f8373cc91afa9b4fe144f1ef39e1e56a2aae95d035587949730d17fdd9d0b"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-eku-not-oids.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "reason": "chain_carries_eku",
+                  "certificate_sha256": "fe16359339e3f5f2685e4d71b65df9ad27b40cd8c94f140b769f1708107c13f3"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-good-leaf-app-policies-no-eku",
+      "input": "good-path-leaf-app-policies-no-eku.exe",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "f390f60c2ef8bb3f090fdbf9a143638d8b76b09da5dee6080659dd51cd464b74"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
+      "input": "good-path-leaf-no-eku.exe",
+      "decision": "TRUST-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-malformed-eku.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "unsupported trust anchor"
+        ],
+        "stderr_once": [
+          "unsupported trust anchor"
+        ]
       }
     },
     {

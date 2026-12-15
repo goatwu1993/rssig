@@ -2207,6 +2207,10 @@ fn failures_and_webpki_errors() -> Vec<(PathError, webpki::Error)> {
             PathError::IntermediateExtensions,
             W::TrailingData(webpki::DerTypeId::RevokedCertEntry),
         ),
+        // PATH-007's EKU-free rejection, as `CHAIN_CARRIES_EKU`, the error
+        // webpki declares and never raises.
+        #[allow(deprecated)]
+        (PathError::ChainCarriesEku, W::RequiredEkuNotFound),
     ]
 }
 
@@ -2244,7 +2248,10 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
     let json = |e: &crate::domain::VerificationError| serde_json::to_value(e).unwrap();
     for (ours, theirs) in &pairs {
         // The sentinel's report is webpki_path's `report`, never a CRL one.
-        let webpki_report = if *ours == PathError::IntermediateExtensions {
+        let webpki_report = if matches!(
+            ours,
+            PathError::IntermediateExtensions | PathError::ChainCarriesEku
+        ) {
             crate::trust::webpki_error(W::UnknownIssuer)
         } else {
             crate::trust::webpki_error(theirs.clone())
@@ -2254,7 +2261,10 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
         let report = json(&ours.report());
         let (_, report) = differential::PredictedDifference::predicted_report(&report);
         assert_eq!(report, json(&webpki_report), "{ours:?}");
-        if *ours != PathError::IntermediateExtensions {
+        if !matches!(
+            ours,
+            PathError::IntermediateExtensions | PathError::ChainCarriesEku
+        ) {
             // The EKU contexts hold octets and arcs, which print differently.
             if !matches!(ours, PathError::RequiredEkuNotFoundContext(_)) {
                 assert_eq!(alloc::format!("{ours:?}"), alloc::format!("{theirs:?}"));
@@ -2269,7 +2279,7 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
         ranks,
         [
             10, 20, 210, 270, 290, 290, 270, 245, 210, 30, 190, 180, 260, 60, 50, 0, 0, 61, 0, 230,
-            220, 250, 0, 270, 130, 130, 240, 140, 150, 40
+            220, 250, 0, 270, 130, 130, 240, 140, 150, 40, 240
         ]
     );
 }
@@ -2436,7 +2446,7 @@ fn an_arc_past_eight_octets_reads_as_webpki_holds_it() {
 /// message in words and the details with their `reason`.
 #[test]
 fn each_report_says_the_failure_in_words() {
-    let expected: [(&str, &str, &str, &str); 30] = [
+    let expected: [(&str, &str, &str, &str); 31] = [
         (
             "certificate_chain_invalid",
             "certificate_chain",
@@ -2617,6 +2627,12 @@ fn each_report_says_the_failure_in_words() {
             "no issuer chains the signer certificate to a configured trust anchor",
             r#"{}"#,
         ), // IntermediateExtensions
+        (
+            "untrusted_root",
+            "certificate_chain",
+            "no issuer chains the signer certificate to a configured trust anchor",
+            r#"{}"#,
+        ), // ChainCarriesEku
     ];
     let failures = failures_and_webpki_errors();
     assert_eq!(failures.len(), expected.len());

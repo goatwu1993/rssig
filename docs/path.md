@@ -31,7 +31,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-004](#path-004-path-length-constraints-are-enforced) | Path length constraints are enforced | Decided | acceptance |
 | [PATH-005](#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | DNS name constraints apply at intermediates and anchors | Decided | acceptance |
 | [PATH-006](#path-006-unknown-critical-extensions-are-rejected) | Unknown critical extensions are rejected | Decided | acceptance |
-| [PATH-007](#path-007-an-authenticode-signer-needs-the-code-signing-eku-explicitly) | An Authenticode signer needs the code-signing EKU explicitly | Decided | acceptance |
+| [PATH-007](#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) | An Authenticode signer needs the code-signing EKU, or a chain free of EKUs | Decided | acceptance |
 | [PATH-008](#path-008-a-present-keyusage-must-allow-the-certificates-role) | A present KeyUsage must allow the certificate's role | Decided | acceptance |
 | [PATH-009](#path-009-a-rejected-candidate-issuer-does-not-stop-path-building) | A rejected candidate issuer does not stop path building | Decided | acceptance |
 | [PATH-010](#path-010-cross-signed-paths-lead-to-the-configured-root) | Cross-signed paths lead to the configured root | Decided | acceptance |
@@ -229,7 +229,9 @@ to keep another extension does not loosen it:
   list verifies (`path-006-good-integrity-only-leaf-critical-sct`,
   `path-006-good-integrity-only-tsa-critical-sct`,
   `path-006-good-integrity-only-tsa-counter-critical-sct`).
-- A configured root is a key (PATH-011): its extensions are not judged.
+- A configured root is a key (PATH-011): its extensions are not judged,
+  but for PATH-007's rule for a signer without an extKeyUsage, which reads
+  whether a root carries one.
 
 - **Status:** Decided
 - **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig
@@ -302,25 +304,122 @@ to keep another extension does not loosen it:
   Before PATH-T039 a critical policy extension failed the path like any
   other here (Microsoft Time-Stamp PCA 2010's certificatePolicies, PATH-T031).
 
-### PATH-007: An Authenticode signer needs the code-signing EKU explicitly
+### PATH-007: An Authenticode signer needs the code-signing EKU, or a chain free of EKUs
 
 For every Authenticode format (PE, MSI and the others that share its
-verifier), the signing leaf must list the code-signing EKU (`invalid_eku` at
-`certificate`); an intermediate EKU, when present, must permit it
-(`invalid_eku` at `certificate_chain`); an intermediate without EKU is
-unrestricted. RDP signers follow RDP's own EKU rule (codeSigning, serverAuth
-or Remote Desktop signing; see [RDP](rdp.md)), which a future `RDP-` entry
-will state; TSA certificates follow TSA-003.
+verifier) but MSIX/AppX, which keeps rejecting a signer without an
+extKeyUsage until the owner decides (PATH-T063):
+
+- A signing leaf that carries an extKeyUsage must list code signing
+  (`invalid_eku` at `certificate`).
+- A signing leaf without an extKeyUsage is accepted only on a path where no
+  other certificate carries one: no intermediate, and no configured root of
+  the anchor's key, whatever its name and name constraints, with revocation
+  on or off. A root's extKeyUsage restricts its key, so a certificate on the
+  path whose key is such a root's, a cross-certificate of that key issued by
+  another root, carries one too. Reading every root of the key, and the key
+  through a cross-certificate, is the owner's answer (PATH-T054's Question
+  3, A, 2026-12-15): roots of one key vouch for a path with that one key, so
+  a usage restriction any of them states restricts what the key vouches for;
+  roots are read by key alone, not by name as well (as CRL-053 groups roots
+  for a CRL issuer, whose identity is its name), which can only reject more.
+  The same files reach revocation when the root carries none (`crl-revoked-issuer-of-a-signer-without-eku`, the contrast to
+  `path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku`). A path where an
+  intermediate or such a root carries one is rejected, and the search goes
+  on (PATH-009). A key is its SubjectPublicKeyInfo as encoded, as CRL-053 and
+  rssig's builder (`anchor_roots`) compare keys; one key encoded two ways is
+  PATH-T065.
+  When no path is accepted and that rejection is the one the builder ranks
+  highest (as a certificate without the usage, PATH-025), the failure is
+  `invalid_eku` at `certificate`, with `details.reason` `chain_carries_eku`
+  and `details.certificate_sha256` the certificate that carries one. The rule
+  is judged right after the intermediates' extension checks (PATH-013,
+  PATH-014, PATH-006) and before rssig's other path checks and revocation, as
+  the builder's own check of an intermediate's extKeyUsage is, so a path it
+  rejects reports no keyCertSign, policy, lifetime or revocation failure. An
+  intermediate whose extKeyUsage omits code signing is rejected first by that
+  builder check (`invalid_eku` at `certificate_chain`, below). Which of the
+  two is reported when both kinds of path are offered is PATH-025's ranking,
+  a diagnostics rule: this entry pins only that each is rejected.
+- Microsoft's Application Policies extension (1.3.6.1.4.1.311.21.10) is not
+  an extKeyUsage and is not read: a signer, intermediate or root that carries
+  it and no extKeyUsage carries none. Microsoft's sentence names only EKUs,
+  and rssig reads it literally (owner, PATH-T054's Question 2, B,
+  2026-12-15). How Windows treats the extension here is not observed:
+  PATH-T064. An extKeyUsage of any
+  purpose on a configured root carries one, whatever it holds; a root whose
+  extKeyUsage is no SEQUENCE is refused when loaded (TRUST-003).
+- An intermediate's extKeyUsage, when present, must permit code signing
+  (`invalid_eku` at `certificate_chain`); an intermediate without one is
+  unrestricted.
+
+RDP signers follow RDP's own EKU rule (codeSigning, serverAuth or Remote
+Desktop signing; see [RDP](rdp.md)), which rejects a signer without an
+extKeyUsage and which a future `RDP-` entry will state; TSA certificates
+follow TSA-003.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #40 (PATH-T001)
+- **Decided by:** owner, PR #290 (PATH-T054, answered 2026-12-15: Question
+  1, A, follow Microsoft's documented rule, with the configured root counted
+  as part of the chain; Question 2, B, Application Policies is not an EKU;
+  Question 3, A, every configured root of the anchor's key counts). Before it, written choice, PR #40 (PATH-T001), which rejected
+  every signer without an extKeyUsage.
 - **Pins:** acceptance
 - **Sources:**
+  - Microsoft, *Windows Authenticode Portable Executable Signature Format*,
+    version 1.0, March 21, 2008, section "Certificate Processing",
+    https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx
+    (read 2026-12-15): "The signing certificate must contain either the
+    extended key usage (EKU) value for code signing, or the entire
+    certificate chain must contain no EKUs." The sentence does not say
+    whether the root is in "the chain"; the same section builds the chain
+    "to a trusted root certificate" and says, of the Untrusted Certificates
+    store, "none of the certificates in the chain, including the root
+    certificate", and on that wording rssig counts the configured root
+    (owner's answer). What Windows does with a root's extKeyUsage was not
+    observed (PATH-T037).
+  - Microsoft, *Create a certificate for package signing* (MSIX),
+    https://learn.microsoft.com/en-us/windows/msix/package/create-certificate-package-signing
+    (updated 2025-06-10, read 2026-12-15): "For a self-signing certificate,
+    this parameter should include the extension string
+    "2.5.29.37={text}1.3.6.1.5.5.7.3.3", which indicates that the
+    certificate is to be used for code signing." It is guidance for making a
+    self-signed certificate, not a verification rule, and no MSIX page rssig
+    found states one; whether MSIX/AppX takes the Authenticode rule above
+    accepts more and was not asked, so it is PATH-T063 (owner decision), and
+    an MSIX/AppX signer without an extKeyUsage is rejected as before.
+  - Application Policies: no Microsoft page on the extension was found
+    (learn.microsoft.com's certificate application policy page returned 404
+    on 2026-12-15), and osslsigncode, jsign and relic do not read it; the
+    owner chose the literal reading (Question 2, B).
+  - Why the Windows-format references are cited: the rule is the
+    Authenticode format's (Microsoft's "Certificate Processing" for an
+    Authenticode signer), not certificate-path processing, which leaves
+    extKeyUsage to the application (RFC 5280 section 4.2.1.12); so
+    Microsoft, then osslsigncode, jsign and relic, are its authority
+    (AGENTS.md), and OpenSSL and Bouncy Castle are context below.
+  - osslsigncode 2.16 (04c9aa7e) accepts a signer without an extKeyUsage and
+    reads no intermediate's or root's: it verifies the chain under
+    `X509_PURPOSE_ANY` (`osslsigncode.c:1981`), then the signer's
+    extKeyUsage "if present" (`osslsigncode.c:2553-2557`). relic 02c54d58
+    checks no extKeyUsage at all (`cmdline/verify/verify.go:137`,
+    `x509.ExtKeyUsageAny`; `lib/pkcs7/verify.go:169-183`). jsign 7.6
+    (cf5d2ce) requires the signer to list code signing and reads no
+    intermediate's or root's (`CertificateVerifier.java:140-152`). rssig
+    follows Microsoft: it departs from jsign, which rejects more, and is
+    stricter than osslsigncode and relic, which never read the chain's.
   - rssig's path builder (`check_usage`) requires the usage of every
     certificate on the path that carries an extKeyUsage, as webpki 0.103.16
-    `KeyUsage::required_if_present`, which it was matched against, does.
-  - Written argument: an Authenticode signer must be a code-signing
-    certificate; no Windows equivalence is claimed.
+    `KeyUsage::required_if_present`, which it was matched against, does. The
+    rule for a signer without one is rssig's path check
+    (`PathEvaluator::check_eku_free`); webpki has no equivalent.
+  - Context only, not an authority for this format rule: OpenSSL 3a3f1356's
+    code-signing purpose rejects a leaf without an extKeyUsage
+    (`crypto/x509/v3_purp.c:1203-1207`, `check_purpose_code_sign`); Bouncy
+    Castle leaves extKeyUsage to the caller.
+- **Note:** before PATH-T054 a signer without an extKeyUsage failed before
+  any path was built (`invalid_eku` at `certificate`, "signer certificate
+  lacks required EKU"), whatever its chain carried.
 
 ### PATH-008: A present KeyUsage must allow the certificate's role
 
@@ -412,8 +511,9 @@ a byte above 0x7F does not decode.
   the report marks it (PATH-015). So a signature whose path goes around a
   candidate with a malformed basicConstraints verifies and reports that
   candidate.
-- A configured root is a key (PATH-011): its extensions are not judged, and
-  one whose subjectKeyIdentifier does not decode still reads as having none
+- A configured root is a key (PATH-011): its extensions are not judged (but
+  for PATH-007's rule for a signer without an extKeyUsage, which reads only
+  whether a root carries one), and one whose subjectKeyIdentifier does not decode still reads as having none
   (CRL-042). One exception stands, by history and not by this rule: a path
   that ends at a root whose basicConstraints, keyUsage or extKeyUsage does
   not decode fails as it did when that root's report could not be built
@@ -789,7 +889,9 @@ equal. It is judged where PATH-013 is, and reported the same way:
   the repeat: before it, one that repeated its basicConstraints, keyUsage or
   extKeyUsage failed with `invalid_certificate`, as its report could not be
   built. The report now marks the repeat (PATH-015).
-- A configured root is a key (PATH-011) and is not judged.
+- A configured root is a key (PATH-011) and is not judged, but for
+  PATH-007's rule for a signer without an extKeyUsage, which reads only
+  whether a root carries one.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1317,7 +1419,10 @@ Only subject, public key and name constraints are taken from a configured
 root. Its expiry, self-signature, BasicConstraints, path length, KeyUsage and
 EKU are not checked as path rules, at the validation time or at a lifetime
 signing time, so a lifetime path through a root re-issued after the signing
-time is accepted. One CRL rule reads its KeyUsage: a root whose KeyUsage is
+time is accepted. One path rule reads whether a root carries an extKeyUsage
+at all: an Authenticode signer without one (but an MSIX/AppX signer,
+PATH-T063) is accepted only when no configured root of the anchor's key, nor
+of the key of a certificate on the path, carries one (PATH-007). One CRL rule reads its KeyUsage: a root whose KeyUsage is
 present and lacks cRLSign, or does not decode, signs no usable CRL, nor does
 any root for the same anchor (CRL-015, CRL-053).
 
@@ -1326,7 +1431,9 @@ any root for the same anchor (CRL-015, CRL-053).
   lifetime signing in the PR #43 review (TIME-T002). Since PR #135 a root's
   KeyUsage is read for one CRL rule, CRL-015 (a root whose KeyUsage lacks
   cRLSign signs no usable CRL; CRL-053 for several roots or one that does not
-  decode); it is not a path rule
+  decode); it is not a path rule. Since PR #290 whether a root carries an
+  extKeyUsage is read for PATH-007's rule for a signer without one (owner,
+  PATH-T054); what it lists is not read (PATH-T037)
 - **Pins:** acceptance
 - **Sources:**
   - rssig's path builder (`Anchor::read` in `rssig_path/cert.rs`, which root
@@ -1493,8 +1600,17 @@ fractional-expiry rejections as validity failures, and a path rejected for
 its policies (PATH-027, PATH-029) as its own failure, ranked 200, between a
 CA used as an end entity and an invalid validity: a constraint of the path,
 like a name constraint or a path length, which a malformed or unsupported
-certificate elsewhere should not hide; one ranked as the final failure is
-the decisive rejection that rssig's own reporting reads. That the
+certificate elsewhere should not hide. A path rejected under PATH-007's rule
+for a signer without an extKeyUsage (the chain carries one) ranks as a
+non-matching extKeyUsage, 240, so of it and the builder's own non-matching
+extKeyUsage on another candidate the one tried first decides (for webpki,
+the sentinel `RequiredEkuNotFound` it never raises), so the same certificates
+embedded in another order report the other (`invalid_eku` at `certificate`,
+`chain_carries_eku`, or at `certificate_chain`, `required_eku_not_found`);
+an intermediate whose extKeyUsage lists nothing (`empty_eku_extension`, 245)
+outranks both in any order. A rejection ranked as
+the final failure is the decisive rejection that rssig's own reporting
+reads. That the
 signing-time rejection ranks as a validity failure is TIME-009's rule, and
 that a CA it rejects on one path outranks a revoked or wrongly signed
 issuer on another is TIME-011's, and that a fractional expiry is reported

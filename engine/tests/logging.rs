@@ -358,3 +358,36 @@ fn unreadable_unsigned_attributes_of_a_failed_signature_are_logged_under_any() {
     assert_eq!(error.signature_outcomes.unwrap().len(), 1);
     assert!(capture.has(Level::Warn, Stage::Cms, "nested signatures are not checked"));
 }
+
+/// PATH-T054: the search goes on past a path that carries an EKU for a
+/// signer without one (PATH-007, PATH-009): the first issuer offered, which
+/// lists code signing, is rejected and logged, and the path through the
+/// second is accepted.
+#[test]
+fn a_path_that_carries_an_eku_is_rejected_and_the_search_goes_on() {
+    let mut store = TrustStore::default();
+    store
+        .add_roots(include_bytes!("../../tests/fixtures/path-root.der"))
+        .unwrap();
+    for crl in [
+        &include_bytes!("../../tests/fixtures/path-root.crl")[..],
+        include_bytes!("../../tests/fixtures/path-issuer.crl"),
+    ] {
+        store.add_crl(crl).unwrap();
+    }
+    let options = VerifyOptions::trusted(&store, NOW);
+    let capture = Capture::new(Level::Debug);
+    let report = Verifier::new(&options)
+        .with_logger(&capture)
+        .verify_as(
+            include_bytes!("../../tests/fixtures/good-path-leaf-no-eku-eku-issuer-first.exe"),
+            Format::Pe,
+        )
+        .unwrap();
+    assert!(report.signatures[0].chain_trusted);
+    assert!(capture.has(
+        Level::Debug,
+        Stage::CertificateChain,
+        "the signer has no extKeyUsage and \"CN=SEC-06 issuer\" carries one"
+    ));
+}

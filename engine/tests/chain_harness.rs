@@ -160,12 +160,12 @@ fn embedded_certificates(file: &[u8]) -> Vec<Vec<u8>> {
     found
 }
 
-/// The signer of `bad-path-leaf-no-eku.exe`, which carries no extKeyUsage,
+/// The signer of `good-path-leaf-no-eku.exe`, which carries no extKeyUsage,
 /// and the CA that issued it under `path-root.der`.
 fn signer_without_eku() -> (Vec<u8>, Vec<u8>) {
     use der::Decode;
     use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage};
-    let certificates = embedded_certificates(&fixture("bad-path-leaf-no-eku.exe"));
+    let certificates = embedded_certificates(&fixture("good-path-leaf-no-eku.exe"));
     let decoded = |der: &Vec<u8>| x509_cert::Certificate::from_der(der).unwrap();
     let is_ca = |der: &Vec<u8>| {
         matches!(
@@ -191,14 +191,17 @@ fn signer_without_eku() -> (Vec<u8>, Vec<u8>) {
     (leaf.clone(), ca.clone())
 }
 
-/// PATH-T038: the PKITS harness asks the trust step without PATH-007, which
-/// would reject every PKITS path. Only that rule is lifted, and only by
-/// `verify_chain_without_signer_usage`: `verify_chain` still requires the
-/// usage of the same signer.
+/// PATH-T038: the PKITS harness asks the trust step without the signer's
+/// usage. `verify_chain` takes the same signer, whose chain carries no
+/// extKeyUsage, only for codeSigning, under the Authenticode formats' rule
+/// (PATH-007, PATH-T054); for the other usages it still requires the usage.
 #[test]
-fn only_the_harness_without_signer_usage_takes_a_signer_without_an_eku() {
+fn only_codesigning_and_the_harness_without_signer_usage_take_a_signer_without_an_eku() {
     let (leaf, ca) = signer_without_eku();
-    for usage in [Usage::CodeSigning, Usage::ServerAuth, Usage::ClientAuth] {
+    let report = verify_chain(&store(), &leaf, &[&ca], Usage::CodeSigning, NOW, false).unwrap();
+    assert_eq!(report.chain.len(), 3);
+    assert_eq!(report.required_eku.oid, "1.3.6.1.5.5.7.3.3");
+    for usage in [Usage::ServerAuth, Usage::ClientAuth] {
         let error = verify_chain(&store(), &leaf, &[&ca], usage, NOW, false).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidEku, "{usage:?}");
     }
@@ -355,12 +358,13 @@ fn the_chain_seed_reaches_the_policy_inputs() {
 }
 
 /// TEST-T037: `path-chain-leaf-no-eku.der`, the `verify_chain` fuzz seed of
-/// the signer of `bad-path-leaf-no-eku.exe` (no extKeyUsage) and its issuer,
+/// the signer of `good-path-leaf-no-eku.exe` (no extKeyUsage) and its issuer,
 /// reaches in the target a path `verify_chain_without_signer_usage` accepts
 /// (the signer, `path-issuer.der`, `path-root.der`), so the fuzzer starts from
 /// an accepted path. With revocation required it reaches revocation, which
-/// ends revocation_unknown. `verify_chain` rejects the same signer
-/// for every usage (PATH-007).
+/// ends revocation_unknown. `verify_chain` takes the same path for
+/// codeSigning, whose rule accepts a signer without an extKeyUsage on a path
+/// free of EKUs, and rejects the signer for the other usages (PATH-007).
 #[test]
 fn the_chain_seed_without_an_eku_is_an_accepted_path() {
     let (signer, issuer) = signer_without_eku();
@@ -379,7 +383,21 @@ fn the_chain_seed_without_an_eku_is_an_accepted_path() {
     assert_eq!(report.required_eku.oid, "2.5.29.37.0");
     let error = verdicts.get(None, true).as_ref().unwrap_err();
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
-    for usage in [Usage::CodeSigning, Usage::ServerAuth, Usage::ClientAuth] {
+    let report = verdicts
+        .get(Some(Usage::CodeSigning), false)
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        chain_der(report),
+        [hex(&signer), hex(&issuer), hex(&fixture("path-root.der"))]
+    );
+    assert_eq!(report.required_eku.oid, "1.3.6.1.5.5.7.3.3");
+    let error = verdicts
+        .get(Some(Usage::CodeSigning), true)
+        .as_ref()
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+    for usage in [Usage::ServerAuth, Usage::ClientAuth] {
         for revocation in [true, false] {
             let error = verdicts.get(Some(usage), revocation).as_ref().unwrap_err();
             assert_eq!(error.code, ErrorCode::InvalidEku, "{usage:?} {revocation}");

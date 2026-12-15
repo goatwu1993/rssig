@@ -9709,10 +9709,10 @@
       ]
     },
     {
-      "file": "bad-path-leaf-no-eku.exe",
+      "file": "good-path-leaf-no-eku.exe",
       "sha256": "3c1892ee8c827ac360f961e49412bb1ececdd96bdf0de1b726c6910f8ff798a3",
       "bytes": 2176,
-      "description": "PATH-T001 signed inert PE; leaf-no-eku. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: invalid_eku at certificate.",
+      "description": "PATH-T001 signed inert PE; leaf-no-eku: the signer carries no extKeyUsage, and neither its issuer nor path-root.der carries one. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: trusted chain with CRL validation (PATH-007, PATH-T054); invalid_eku at certificate with path-root-eku.der as the root.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -9721,14 +9721,331 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-007-bad-leaf-no-eku"
+        "path-007-good-leaf-no-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
+        "crl-revoked-issuer-of-a-signer-without-eku",
+        "path-007-bad-leaf-no-eku-under-root-server-eku",
+        "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root",
+        "path-007-bad-leaf-no-eku-under-root-eku-without-revocation",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation",
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+        "path-007-good-leaf-no-eku-under-root-app-policies"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-eku-ca-eku.exe",
+      "sha256": "93543b92d1d8804561c457afe0112f4132a61c6f618e26484f08e8beca39a787",
+      "bytes": 2192,
+      "description": "PATH-T054 signed inert PE; the signer of good-path-leaf-no-eku.exe (no extKeyUsage) under its issuer re-signed with an extKeyUsage that lists codeSigning (path-ca-good-eku.der), so the chain is not free of EKUs. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: invalid_eku at certificate.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "path-leaf-no-eku-cross-root.exe",
+      "sha256": "1675ff1a9738e3e4e5f3361a172630d5bc8d4ee69ae15927038f6176e34b70f4",
+      "bytes": 2568,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) embedding path-issuer.der and a cross-certificate of path-root.der's key (subject CN=SEC-06 root, no extKeyUsage) issued by path-other-root.der. Beside path-root-eku.der, whose extKeyUsage restricts that key, the path through the cross-certificate carries one (invalid_eku at certificate, chain_carries_eku, in either order); under path-other-root.der alone, or beside path-root.der, it verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-eku-ca-server-eku.exe",
+      "sha256": "7d3e63eb48585b48c6781ae38183b95badc9edd973df984e3e8e1b7240ab5d24",
+      "bytes": 2192,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) under its issuer re-signed with an extKeyUsage that lists only serverAuth. The path builder's own EKU check rejects it. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: invalid_eku at certificate_chain (required_eku_not_found).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-ca-server-eku"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-eku-ca-server-eku-first.exe",
+      "sha256": "8fcfd9c1f0edb7379f46ec87b353becd252f0000c76802db27ac84b1dbc658fc",
+      "bytes": 2608,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) embedding first its issuer with an extKeyUsage of serverAuth alone, then path-ca-good-eku.der (codeSigning). Both rejections rank alike and the first decides. Expected outcomes under the linked configurations: invalid_eku at certificate_chain (required_eku_not_found).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-eku-ca-eku-first.exe",
+      "sha256": "9b2f0eda31233fab47fe0bfa19e1757b550a4a3cd8f63310a0ae4c299e6e07c3",
+      "bytes": 2608,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) embedding first path-ca-good-eku.der (codeSigning), then its issuer with an extKeyUsage of serverAuth alone. Both rejections rank alike and the first decides. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-eku-ca-eku-no-cert-sign.exe",
+      "sha256": "ac582bf62b0e66d6ae057e68b6ca41b9665987ee09f5bef7cd30e19ab75cbe86",
+      "bytes": 2192,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) under its issuer re-signed with an extKeyUsage that lists codeSigning and a keyUsage of cRLSign alone (no keyCertSign). The EKU-free rule is judged before the keyCertSign check. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign"
+      ]
+    },
+    {
+      "file": "good-path-leaf-no-eku-eku-issuer-first.exe",
+      "sha256": "5d53d4b50caa6094f9598df3ee5ab6b1e7e73d0700c27b182fa329d6e31dfb4d",
+      "bytes": 2584,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) embedding first its issuer re-signed with an extKeyUsage that lists codeSigning (path-ca-good-eku.der), then path-issuer.der, of the same name and key. The first path carries an EKU and is rejected; the search goes on to the second, which carries none. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation through path-issuer.der.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-good-leaf-no-eku-eku-issuer-first"
+      ]
+    },
+    {
+      "file": "msi-good-path-leaf-no-eku.msi",
+      "sha256": "dce12897e23f2e33fd9b6cb2859c11c47000e754e1e9d333e25bc8154057f9d8",
+      "bytes": 11264,
+      "description": "PATH-T054 MSI twin of good-path-leaf-no-eku.exe: the MSI generator's package signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-msi-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "msi-bad-path-leaf-no-eku-ca-eku.msi",
+      "sha256": "f20146b7e535f44184c0c73517c63ef19206a1682239565eca1f81a58a8d40b5",
+      "bytes": 11264,
+      "description": "PATH-T054 MSI twin of bad-path-leaf-no-eku-ca-eku.exe: the MSI generator's package signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "path-root-eku.der",
+      "sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b",
+      "bytes": 407,
+      "description": "PATH-T054 configured anchor: path-root.der re-issued, same subject and key, with an extKeyUsage that lists codeSigning. Configured in place of path-root.der under the unchanged chain of good-path-leaf-no-eku.exe (with path-root.crl or crl-path-root-revoked-issuer.crl), and beside path-root.der as one anchor, in both orders.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-without-revocation",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation",
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root"
+      ]
+    },
+    {
+      "file": "path-root-other-name-eku.der",
+      "sha256": "ccd1306b19af8fbef61cd75c95b2309208bac7586c2892d67944965a2cbc997d",
+      "bytes": 439,
+      "description": "PATH-T054 configured root: path-root.der's key under another subject (CN=SEC-06 root by another name), self-signed, with an extKeyUsage that lists codeSigning. Configured beside path-root.der, it is a root of the anchor's key whatever its name, so it closes the path of good-path-leaf-no-eku.exe.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root"
+      ]
+    },
+    {
+      "file": "good-path-leaf-no-eku-ca-app-policies.exe",
+      "sha256": "c550848a02ac105bab1929698b21ee1ee56cdf1aa9af093cf0b1f1bee5d26295",
+      "bytes": 2208,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) under its issuer re-signed with Microsoft's Application Policies extension (1.3.6.1.4.1.311.21.10, serverAuth, not critical) and no extKeyUsage. Application Policies is not an extKeyUsage (owner, PR #290). Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-good-leaf-no-eku-under-ca-app-policies"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-eku-ca-eku-then-ca-empty-eku.exe",
+      "sha256": "1bdb24897c41c6b8bc868b37b5179c111b5368719dab26042251b7a6224eee8f",
+      "bytes": 2600,
+      "description": "PATH-T054 signed inert PE: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) embedding first path-ca-good-eku.der (codeSigning), then its issuer with an extKeyUsage that lists nothing. The builder's empty-EKU failure ranks above the EKU-free rejection and decides though second. Expected outcomes under the linked configurations: invalid_eku at certificate_chain (empty_eku_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku"
+      ]
+    },
+    {
+      "file": "path-root-server-eku.der",
+      "sha256": "6e914c3ad55cbf82b6136e8f96ffc0890b59aad027787fabce7b4b2ab374d869",
+      "bytes": 407,
+      "description": "PATH-T054 configured anchor: path-root.der re-issued, same subject and key, with an extKeyUsage that lists only serverAuth. Configured in place of path-root.der under the unchanged chain of good-path-leaf-no-eku.exe.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-root-server-eku"
+      ]
+    },
+    {
+      "file": "path-root-app-policies.der",
+      "sha256": "4f3f8373cc91afa9b4fe144f1ef39e1e56a2aae95d035587949730d17fdd9d0b",
+      "bytes": 416,
+      "description": "PATH-T054 configured anchor: path-root.der re-issued, same subject and key, with Microsoft's Application Policies extension (1.3.6.1.4.1.311.21.10, serverAuth, not critical) and no extKeyUsage. Configured in place of path-root.der under the unchanged chain of good-path-leaf-no-eku.exe, it does not carry an EKU for PATH-007 (owner, PR #290).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-good-leaf-no-eku-under-root-app-policies"
+      ]
+    },
+    {
+      "file": "path-root-eku-not-oids.der",
+      "sha256": "fe16359339e3f5f2685e4d71b65df9ad27b40cd8c94f140b769f1708107c13f3",
+      "bytes": 399,
+      "description": "PATH-T054 configured anchor: path-root.der re-issued, same subject and key, with an extKeyUsage that is a SEQUENCE holding an INTEGER, no OID. It loads (TRUST-003 reads only the SEQUENCE) and carries an EKU for PATH-007's rule.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids"
+      ]
+    },
+    {
+      "file": "good-path-leaf-app-policies-no-eku.exe",
+      "sha256": "25b8ad4f0c3753138f1b8052c725c36a4bb30956348595d03a35c748a3c99f3d",
+      "bytes": 2208,
+      "description": "PATH-T054 signed inert PE: a signer without an extKeyUsage that carries Microsoft's Application Policies (1.3.6.1.4.1.311.21.10, serverAuth, not critical), under path-issuer.der and path-root.der, which carry no extKeyUsage. Application Policies is not an extKeyUsage (owner, PR #290). Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-good-leaf-app-policies-no-eku"
+      ]
+    },
+    {
+      "file": "path-root-malformed-eku.der",
+      "sha256": "dbac568d552b1f89b988be4613942ab3d674230d98f76625a4e461db5cacc63e",
+      "bytes": 397,
+      "description": "PATH-T054 configured anchor: path-root.der re-issued, same subject and key, with an extKeyUsage whose value is a NULL, no SEQUENCE. Refused when loaded (TRUST-003), so no such root reaches PATH-007's rule.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded"
       ]
     },
     {
       "file": "path-chain-leaf-no-eku.der",
       "sha256": "dc1fe870ce51d479a768df7ecd43ecb1273359cfe8a1cfac5e29b76959367ef0",
       "bytes": 780,
-      "description": "TEST-T037 fuzz-only verify_chain seed, read by no case: the signer of bad-path-leaf-no-eku.exe (no extKeyUsage) then its issuer, path-issuer.der, as two concatenated DER certificates, the run of objects the verify_chain and compare_paths targets split. Intended outcome, pinned by the seed tests in engine/tests/chain_harness.rs: with the verify_chain target's inputs, harness::verify_chain_without_signer_usage accepts the path (signer, issuer, path-root.der) with revocation disabled and reports revocation_unknown with it required; harness::verify_chain rejects it with invalid_eku for every usage (PATH-007).",
+      "description": "TEST-T037 fuzz-only verify_chain seed, read by no case: the signer of good-path-leaf-no-eku.exe (no extKeyUsage) then its issuer, path-issuer.der, as two concatenated DER certificates, the run of objects the verify_chain and compare_paths targets split. Intended outcome, pinned by the seed tests in engine/tests/chain_harness.rs: with the verify_chain target's inputs, harness::verify_chain_without_signer_usage and harness::verify_chain for codeSigning accept the path (signer, issuer, path-root.der) with revocation disabled and report revocation_unknown with it required (PATH-007: no certificate on the path carries an extKeyUsage); harness::verify_chain rejects it with invalid_eku for serverAuth and clientAuth.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -10190,7 +10507,10 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-007-good-ca-good-eku"
+        "path-007-good-ca-good-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku"
       ]
     },
     {
@@ -10315,7 +10635,7 @@
         "path-008-good-ca-no-ku",
         "path-007-good-ca-good-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku",
+        "path-007-good-leaf-no-eku",
         "path-008-bad-ca-ku",
         "path-004-good-pathlen",
         "path-005-good-name-good",
@@ -10382,7 +10702,36 @@
         "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
         "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored",
         "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
-        "crl-010-issuer-alt-name-partition-listing-revokes"
+        "crl-010-issuer-alt-name-partition-listing-revokes",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
+        "path-007-bad-leaf-no-eku-under-ca-server-eku",
+        "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
+        "crl-revoked-issuer-of-a-signer-without-eku",
+        "path-007-good-leaf-no-eku-under-ca-app-policies",
+        "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-root-server-eku",
+        "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+        "path-007-good-leaf-app-policies-no-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root",
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+        "path-007-good-leaf-no-eku-under-root-app-policies",
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
       ]
     },
     {
@@ -10413,7 +10762,11 @@
         "path-011-good-root-expired",
         "path-011-good-root-profile",
         "path-005-good-root-name",
-        "path-012-good-root-selection"
+        "path-012-good-root-selection",
+        "path-007-good-leaf-no-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root"
       ]
     },
     {
@@ -10430,6 +10783,25 @@
       },
       "cases": [
         "path-003-good-leaf-no-bc"
+      ]
+    },
+    {
+      "file": "path-leaf-no-eku.der",
+      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a",
+      "bytes": 389,
+      "description": "PATH-T001 certificate witness/configured anchor: leaf-no-eku. Exact DER and SHA-256 pin selected-chain identity; variants are re-signed with public deterministic test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-good-leaf-no-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root"
       ]
     },
     {
@@ -10542,7 +10914,7 @@
         "path-008-good-ca-no-ku",
         "path-007-good-ca-good-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku",
+        "path-007-good-leaf-no-eku",
         "path-008-bad-ca-ku",
         "path-004-good-pathlen",
         "path-005-good-name-good",
@@ -10562,7 +10934,34 @@
         "path-011-good-root-profile",
         "path-005-good-root-name",
         "path-005-bad-root-name",
-        "path-012-good-root-selection"
+        "path-012-good-root-selection",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-under-ca-server-eku",
+        "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
+        "path-007-good-leaf-no-eku-under-ca-app-policies",
+        "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-root-server-eku",
+        "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+        "path-007-good-leaf-app-policies-no-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root",
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+        "path-007-good-leaf-no-eku-under-root-app-policies",
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
       ]
     },
     {
@@ -10584,7 +10983,11 @@
         "crl-027-cross-revoked-path-beside-path-without-crl-names-it",
         "crl-017-cross-revoked-path-beside-covered-path-verifies",
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
-        "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path"
+        "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path",
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
       ]
     },
     {
@@ -10602,7 +11005,11 @@
       "cases": [
         "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
         "path-005-good-root-name",
-        "path-012-good-root-selection"
+        "path-012-good-root-selection",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation"
       ]
     },
     {
@@ -10786,7 +11193,7 @@
         "path-008-good-ca-no-ku",
         "path-007-good-ca-good-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku",
+        "path-007-good-leaf-no-eku",
         "path-008-bad-ca-ku",
         "path-004-good-pathlen",
         "path-005-good-name-good",
@@ -10893,7 +11300,34 @@
         "crl-009-issuer-alt-named-partition-alone-decides",
         "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
         "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide",
-        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-under-ca-server-eku",
+        "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
+        "path-007-good-leaf-no-eku-under-ca-app-policies",
+        "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-root-server-eku",
+        "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+        "path-007-good-leaf-app-policies-no-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root",
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+        "path-007-good-leaf-no-eku-under-root-app-policies",
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
       ]
     },
     {
@@ -10930,7 +11364,7 @@
         "path-008-good-ca-no-ku",
         "path-007-good-ca-good-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku",
+        "path-007-good-leaf-no-eku",
         "path-008-bad-ca-ku",
         "path-004-good-pathlen",
         "path-005-good-name-good",
@@ -11041,7 +11475,24 @@
         "crl-009-issuer-alt-named-partition-alone-decides",
         "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
         "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide",
-        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-under-ca-server-eku",
+        "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
+        "crl-revoked-issuer-of-a-signer-without-eku",
+        "path-007-good-leaf-no-eku-under-ca-app-policies",
+        "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
+        "path-007-good-leaf-app-policies-no-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
       ]
     },
     {
@@ -11090,7 +11541,7 @@
         "path-008-good-ca-no-ku",
         "path-007-good-ca-good-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku",
+        "path-007-good-leaf-no-eku",
         "path-008-bad-ca-ku",
         "path-004-good-pathlen",
         "path-005-good-name-good",
@@ -11110,7 +11561,34 @@
         "path-011-good-root-profile",
         "path-005-good-root-name",
         "path-005-bad-root-name",
-        "path-012-good-root-selection"
+        "path-012-good-root-selection",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku",
+        "path-007-good-leaf-no-eku-eku-issuer-first",
+        "path-007-msi-good-leaf-no-eku",
+        "path-007-msi-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-root",
+        "path-007-bad-leaf-no-eku-under-ca-server-eku",
+        "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
+        "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
+        "path-007-good-leaf-no-eku-under-ca-app-policies",
+        "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
+        "path-007-bad-leaf-no-eku-under-root-server-eku",
+        "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+        "path-007-good-leaf-app-policies-no-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
+        "path-007-good-leaf-no-eku-under-constrained-root",
+        "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
+        "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
+        "path-007-good-leaf-no-eku-under-root-app-policies",
+        "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
+        "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root",
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
       ]
     },
     {
@@ -14790,7 +15268,9 @@
         "crl-revoked-issuer-before-good-root-crl",
         "crl-revoked-issuer-issuer-crl-first",
         "crl-027-cross-revoked-path-beside-path-failing-key-usage-is-revoked",
-        "path-013-bad-ca-malformed-ski-revoked-reports-the-extension"
+        "path-013-bad-ca-malformed-ski-revoked-reports-the-extension",
+        "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
+        "crl-revoked-issuer-of-a-signer-without-eku"
       ]
     },
     {

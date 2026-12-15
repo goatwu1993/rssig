@@ -1310,15 +1310,460 @@ fn good_path_ca_eku_padded_purpose() {
     );
 }
 
+/// PATH-007 (PATH-T054, owner's answer): a signer without an extKeyUsage
+/// verifies when no certificate on its path, the configured root included,
+/// carries one, as Microsoft's Authenticode specification states.
 #[test]
-fn bad_path_leaf_no_eku() {
+fn good_path_leaf_no_eku() {
+    selected(
+        "good-path-leaf-no-eku.exe",
+        "fixtures/path-root.der",
+        &["leaf-no-eku", "issuer", "root"],
+    );
+    // The report tells this signer from one that lists code signing: its
+    // certificate has no `extended_key_usage`, where good-path-basic.exe's
+    // lists code signing; both report `required_eku` code signing.
+    let signer = |input: &str| {
+        let output = run(input, "fixtures/path-root.der");
+        let signature = output.json["results"][0]["signatures"][0].clone();
+        assert_eq!(
+            signature["trust"]["required_eku"]["oid"],
+            "1.3.6.1.5.5.7.3.3"
+        );
+        signature["certificate"].clone()
+    };
+    assert!(
+        signer("good-path-leaf-no-eku.exe")
+            .get("extended_key_usage")
+            .is_none()
+    );
+    assert_eq!(
+        signer("good-path-basic.exe")["extended_key_usage"]["usages"][0]["oid"],
+        "1.3.6.1.5.5.7.3.3"
+    );
+}
+
+/// The error for a signer without an extKeyUsage whose chain carries one:
+/// at `certificate`, naming the certificate that carries it.
+fn chain_carries_eku(output: &Output, carrier: &str) {
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["details"]["reason"], "chain_carries_eku", "{error}");
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(carrier),
+    )
+    .unwrap();
+    assert_eq!(
+        error["details"]["certificate_sha256"],
+        format!("{:x}", Sha256::digest(&bytes)),
+        "{error}"
+    );
+}
+
+/// PATH-T054: a signer without an extKeyUsage under an issuer whose
+/// extKeyUsage lists codeSigning; the chain is not free of EKUs.
+#[test]
+fn signer_without_eku_under_an_issuer_with_eku_is_rejected() {
     rejected(
-        "bad-path-leaf-no-eku.exe",
+        "bad-path-leaf-no-eku-ca-eku.exe",
         "fixtures/path-root.der",
         ErrorCode::InvalidEku,
         Stage::Certificate,
         "lacks required EKU",
     );
+    chain_carries_eku(
+        &run("bad-path-leaf-no-eku-ca-eku.exe", "fixtures/path-root.der"),
+        "path-ca-good-eku.der",
+    );
+}
+
+/// PATH-T054: a signer without an extKeyUsage, its issuer without one, and
+/// the configured root re-issued with an extKeyUsage that lists codeSigning:
+/// the root is part of the chain (owner's answer).
+#[test]
+fn signer_without_eku_under_a_root_with_eku_is_rejected() {
+    rejected(
+        "good-path-leaf-no-eku.exe",
+        "fixtures/path-root-eku.der",
+        ErrorCode::InvalidEku,
+        Stage::Certificate,
+        "lacks required EKU",
+    );
+    chain_carries_eku(
+        &run("good-path-leaf-no-eku.exe", "fixtures/path-root-eku.der"),
+        "path-root-eku.der",
+    );
+}
+
+/// PATH-T054: the search goes on past a path that carries an EKU (PATH-009):
+/// the issuer with an extKeyUsage is offered first, the one without second,
+/// and the path through the second is the one accepted.
+#[test]
+fn search_goes_on_past_an_issuer_with_eku_for_a_signer_without_one() {
+    selected(
+        "good-path-leaf-no-eku-eku-issuer-first.exe",
+        "fixtures/path-root.der",
+        &["leaf-no-eku", "issuer", "root"],
+    );
+}
+
+/// PATH-T054: an issuer whose extKeyUsage omits code signing is rejected by
+/// the path builder's own EKU check, at `certificate_chain`, for a signer
+/// without an EKU too; beside an issuer that lists code signing the two
+/// rejections rank alike, and the first offered decides.
+#[test]
+fn signer_without_eku_under_an_issuer_whose_eku_omits_code_signing() {
+    for input in [
+        "bad-path-leaf-no-eku-ca-server-eku.exe",
+        "bad-path-leaf-no-eku-ca-server-eku-first.exe",
+    ] {
+        rejected(
+            input,
+            "fixtures/path-root.der",
+            ErrorCode::InvalidEku,
+            Stage::CertificateChain,
+            "does not list the required purpose",
+        );
+        let output = run(input, "fixtures/path-root.der");
+        assert_eq!(
+            output.json["results"][0]["error"]["details"]["failure"],
+            "required_eku_not_found"
+        );
+    }
+    rejected(
+        "bad-path-leaf-no-eku-ca-eku-first.exe",
+        "fixtures/path-root.der",
+        ErrorCode::InvalidEku,
+        Stage::Certificate,
+        "lacks required EKU",
+    );
+    chain_carries_eku(
+        &run(
+            "bad-path-leaf-no-eku-ca-eku-first.exe",
+            "fixtures/path-root.der",
+        ),
+        "path-ca-good-eku.der",
+    );
+}
+
+/// PATH-T054: the EKU-free rule is judged before rssig's other path checks:
+/// an issuer that lists code signing and lacks keyCertSign is reported for
+/// its EKU, not as `invalid_key_usage` (PATH-008).
+#[test]
+fn chain_carrying_an_eku_is_reported_before_a_missing_key_cert_sign() {
+    rejected(
+        "bad-path-leaf-no-eku-ca-eku-no-cert-sign.exe",
+        "fixtures/path-root.der",
+        ErrorCode::InvalidEku,
+        Stage::Certificate,
+        "lacks required EKU",
+    );
+    let output = run(
+        "bad-path-leaf-no-eku-ca-eku-no-cert-sign.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["details"]["reason"],
+        "chain_carries_eku"
+    );
+}
+
+/// PATH-T054: a root's extKeyUsage of any purpose carries one for a signer
+/// without one.
+#[test]
+fn a_root_eku_of_any_purpose_counts_as_an_eku() {
+    for root in ["path-root-server-eku.der", "path-root-eku-not-oids.der"] {
+        chain_carries_eku(
+            &run("good-path-leaf-no-eku.exe", &format!("fixtures/{root}")),
+            root,
+        );
+    }
+}
+
+/// PATH-T054: Microsoft's Application Policies extension is no extKeyUsage
+/// (owner, PR #290): a signer without an extKeyUsage verifies when it, its
+/// issuer or the root carries Application Policies and nothing carries an
+/// extKeyUsage.
+#[test]
+fn application_policies_is_not_an_eku() {
+    for (input, root) in [
+        (
+            "good-path-leaf-app-policies-no-eku.exe",
+            "fixtures/path-root.der",
+        ),
+        (
+            "good-path-leaf-no-eku-ca-app-policies.exe",
+            "fixtures/path-root.der",
+        ),
+        (
+            "good-path-leaf-no-eku.exe",
+            "fixtures/path-root-app-policies.der",
+        ),
+    ] {
+        let output = run(input, root);
+        assert_eq!(output.exit_code, 0, "{input} {root} {}", output.json);
+        assert_eq!(
+            output.json["results"][0]["signatures"][0]["chain_trusted"],
+            true
+        );
+    }
+}
+
+/// PATH-T054: a root's extKeyUsage restricts its key (owner, PR #290), so a
+/// path that reaches that key through an embedded cross-certificate, issued
+/// by another configured root that carries none, carries one too, in either
+/// order of the roots. Under path-other-root.der alone, or beside
+/// path-root.der, the same path verifies.
+#[test]
+fn a_cross_certificate_of_a_root_key_with_an_eku_carries_one() {
+    let run_under = |roots: &[&str]| {
+        let mut arguments = vec!["verify", "--no-system-roots"];
+        for root in roots {
+            arguments.extend(["--roots", root]);
+        }
+        arguments.extend([
+            "--time",
+            "1800000000",
+            "--crl",
+            "fixtures/path-root.crl",
+            "--crl",
+            "fixtures/path-issuer.crl",
+            "--crl",
+            "fixtures/path-other-root.crl",
+        ]);
+        run_fixture("path-leaf-no-eku-cross-root.exe", &arguments)
+    };
+    for roots in [
+        ["fixtures/path-other-root.der", "fixtures/path-root-eku.der"],
+        ["fixtures/path-root-eku.der", "fixtures/path-other-root.der"],
+    ] {
+        let output = run_under(&roots);
+        assert_eq!(output.exit_code, 1, "{roots:?} {}", output.json);
+        chain_carries_eku(&output, "path-root-eku.der");
+    }
+    for roots in [
+        &["fixtures/path-other-root.der"][..],
+        &["fixtures/path-other-root.der", "fixtures/path-root.der"],
+    ] {
+        let output = run_under(roots);
+        assert_eq!(output.exit_code, 0, "{roots:?} {}", output.json);
+    }
+}
+
+/// PATH-T054: an issuer whose extKeyUsage lists nothing fails the builder's
+/// own check, which ranks above the EKU-free rejection: it decides though
+/// it is offered second.
+#[test]
+fn an_empty_eku_outranks_a_chain_that_carries_one() {
+    rejected(
+        "bad-path-leaf-no-eku-ca-eku-then-ca-empty-eku.exe",
+        "fixtures/path-root.der",
+        ErrorCode::InvalidEku,
+        Stage::CertificateChain,
+        "extKeyUsage lists no purpose",
+    );
+    let output = run(
+        "bad-path-leaf-no-eku-ca-eku-then-ca-empty-eku.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(
+        output.json["results"][0]["error"]["details"]["failure"],
+        "empty_eku_extension"
+    );
+}
+
+/// PATH-T054: the rule is every Authenticode format's but MSIX/AppX's
+/// (PATH-T063), MSI's included.
+#[test]
+fn msi_signer_without_eku_follows_the_authenticode_rule() {
+    selected(
+        "msi-good-path-leaf-no-eku.msi",
+        "fixtures/path-root.der",
+        &["leaf-no-eku", "issuer", "root"],
+    );
+    rejected(
+        "msi-bad-path-leaf-no-eku-ca-eku.msi",
+        "fixtures/path-root.der",
+        ErrorCode::InvalidEku,
+        Stage::Certificate,
+        "lacks required EKU",
+    );
+    chain_carries_eku(
+        &run(
+            "msi-bad-path-leaf-no-eku-ca-eku.msi",
+            "fixtures/path-root.der",
+        ),
+        "path-ca-good-eku.der",
+    );
+}
+
+/// PATH-T054: the EKU-free rule is judged before revocation, as the path
+/// builder's own EKU check of an intermediate is: a path whose root carries
+/// an EKU is `invalid_eku` though its issuer is revoked, where under
+/// path-root.der the same files are `certificate_revoked`.
+#[test]
+fn chain_carrying_an_eku_is_reported_before_a_revoked_issuer() {
+    let run_under = |root: &str| {
+        run_fixture(
+            "good-path-leaf-no-eku.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                root,
+                "--time",
+                "1800000000",
+                "--crl",
+                "fixtures/crl-path-root-revoked-issuer.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+            ],
+        )
+    };
+    let output = run_under("fixtures/path-root-eku.der");
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    assert_eq!(output.json["results"][0]["error"]["code"], "invalid_eku");
+    chain_carries_eku(&output, "path-root-eku.der");
+    let output = run_under("fixtures/path-root.der");
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    assert_eq!(
+        output.json["results"][0]["error"]["code"], "certificate_revoked",
+        "{}",
+        output.json
+    );
+}
+
+/// PATH-T054: a root with an extKeyUsage closes the path through every root
+/// of its key, whatever its name and name constraints, which make other
+/// anchors of one without: path-root-constrained.der alone takes the signer,
+/// beside path-root-eku.der it does not, in either order; nor does
+/// path-root.der beside its key under another name with an extKeyUsage, in
+/// either order.
+#[test]
+fn a_root_with_an_eku_closes_every_root_of_its_key() {
+    selected(
+        "good-path-leaf-no-eku.exe",
+        "fixtures/path-root-constrained.der",
+        &["leaf-no-eku", "issuer", "root-constrained"],
+    );
+    for roots in [
+        [
+            "fixtures/path-root-eku.der",
+            "fixtures/path-root-constrained.der",
+        ],
+        [
+            "fixtures/path-root-constrained.der",
+            "fixtures/path-root-eku.der",
+        ],
+    ] {
+        let output = run_fixture(
+            "good-path-leaf-no-eku.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                roots[0],
+                "--roots",
+                roots[1],
+                "--time",
+                "1800000000",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+            ],
+        );
+        assert_eq!(output.exit_code, 1, "{roots:?} {}", output.json);
+        chain_carries_eku(&output, "path-root-eku.der");
+    }
+    for roots in [
+        [
+            "fixtures/path-root.der",
+            "fixtures/path-root-other-name-eku.der",
+        ],
+        [
+            "fixtures/path-root-other-name-eku.der",
+            "fixtures/path-root.der",
+        ],
+    ] {
+        let output = run_fixture(
+            "good-path-leaf-no-eku.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                roots[0],
+                "--roots",
+                roots[1],
+                "--time",
+                "1800000000",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+            ],
+        );
+        assert_eq!(output.exit_code, 1, "{roots:?} {}", output.json);
+        chain_carries_eku(&output, "path-root-other-name-eku.der");
+    }
+}
+
+/// PATH-T054: with revocation off the roots are read for an EKU all the
+/// same: a root with one closes the path, alone and beside a constrained
+/// root of its key.
+#[test]
+fn roots_are_read_for_an_eku_with_revocation_off() {
+    for roots in [
+        &["fixtures/path-root-eku.der"][..],
+        &[
+            "fixtures/path-root-constrained.der",
+            "fixtures/path-root-eku.der",
+        ],
+    ] {
+        let mut arguments = vec!["verify", "--no-system-roots"];
+        for root in roots {
+            arguments.extend(["--roots", root]);
+        }
+        arguments.extend(["--time", "1800000000", "--no-revocation"]);
+        let output = run_fixture("good-path-leaf-no-eku.exe", &arguments);
+        assert_eq!(output.exit_code, 1, "{roots:?} {}", output.json);
+        chain_carries_eku(&output, "path-root-eku.der");
+    }
+}
+
+/// PATH-T054: with two configured roots that are one anchor (one subject,
+/// key and no constraints), one with an extKeyUsage and one without, the
+/// anchor carries one, in either order: no root choice opens the path.
+#[test]
+fn an_anchor_any_of_whose_roots_carries_an_eku_carries_one() {
+    for roots in [
+        ["fixtures/path-root.der", "fixtures/path-root-eku.der"],
+        ["fixtures/path-root-eku.der", "fixtures/path-root.der"],
+    ] {
+        let output = run_fixture(
+            "good-path-leaf-no-eku.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                roots[0],
+                "--roots",
+                roots[1],
+                "--time",
+                "1800000000",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+            ],
+        );
+        assert_eq!(output.exit_code, 1, "{roots:?} {}", output.json);
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_eku", "{error}");
+        assert_eq!(error["stage"], "certificate", "{error}");
+        chain_carries_eku(&output, "path-root-eku.der");
+    }
 }
 
 #[test]

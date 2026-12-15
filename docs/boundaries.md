@@ -21,6 +21,13 @@ SHA-1 image/CMS/timestamp digests
 require `--allow-sha1` ([ALG-001](alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given)); SHA-1 certificate/CRL chains are not supported,
 and a signer's RSA key below 2048 bits is `weak_algorithm` with or without it
 ([ALG-002](alg.md#alg-002-an-rsa-key-below-2048-bits-is-weak_algorithm-even-with---allow-sha1)).
+An Authenticode signer must list the code-signing EKU, or carry no
+extKeyUsage on a chain where no intermediate and no configured root of the
+anchor's key, or of a key on the path, carries one (Microsoft's Application
+Policies extension is not one), as Microsoft's
+Authenticode specification states; an MSIX/AppX signer must list it (PATH-T063)
+([PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus));
+an RDP signer must list one of the usages RDP accepts.
 A TSA certificate needs an EKU holding only timeStamping; by default it need
 not be critical, a departure from RFC 3161 section 2.3 that matches TSA
 certificates Microsoft issued, and the `--require-critical-tsa-eku` policy

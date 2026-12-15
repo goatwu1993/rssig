@@ -150,6 +150,14 @@ pub(crate) enum PathError {
     /// reported as `UnknownIssuer`, as that sentinel is; `path_error` reports
     /// the rejection itself.
     PolicyRejected,
+    /// rssig's check rejected a path for an EKU-free signer because another
+    /// certificate on it, the configured root included, carries an
+    /// extKeyUsage (PATH-007). Ranked as webpki ranks the sentinel error
+    /// rssig hands it for that rejection (`CHAIN_CARRIES_EKU` in
+    /// `webpki_path.rs`), as a certificate without the required usage, and
+    /// reported as `UnknownIssuer`, as that sentinel is; `path_error`
+    /// reports the rejection itself.
+    ChainCarriesEku,
 }
 
 /// The usage a certificate's extKeyUsage did not list, and what it listed.
@@ -189,7 +197,7 @@ impl PathError {
             Self::InvalidSignatureForPublicKey => 260,
             Self::SignatureAlgorithmMismatch => 250,
             Self::EmptyEkuExtension => 245,
-            Self::RequiredEkuNotFoundContext(_) => 240,
+            Self::RequiredEkuNotFoundContext(_) | Self::ChainCarriesEku => 240,
             Self::NameConstraintViolation => 230,
             Self::PathLenConstraintViolated => 220,
             // rssig's own, not webpki's: ranked as the role failures.
@@ -272,9 +280,10 @@ impl PathError {
             Self::RequiredEkuNotFoundContext(_) => "required_eku_not_found",
             Self::SignatureAlgorithmMismatch => "signature_algorithm_mismatch",
             Self::TrailingData(_) => "trailing_data",
-            Self::UnknownIssuer | Self::IntermediateExtensions | Self::PolicyRejected => {
-                "unknown_issuer"
-            }
+            Self::UnknownIssuer
+            | Self::IntermediateExtensions
+            | Self::PolicyRejected
+            | Self::ChainCarriesEku => "unknown_issuer",
             Self::UnknownRevocationStatus => "unknown_revocation_status",
             Self::UnsupportedCertVersion => "unsupported_cert_version",
             Self::UnsupportedCriticalExtension => "unsupported_critical_extension",
@@ -348,7 +357,10 @@ impl PathError {
             Self::TrailingData(structure) => {
                 format!("trailing data after {}", structure.description())
             }
-            Self::UnknownIssuer | Self::IntermediateExtensions | Self::PolicyRejected => {
+            Self::UnknownIssuer
+            | Self::IntermediateExtensions
+            | Self::PolicyRejected
+            | Self::ChainCarriesEku => {
                 "no issuer chains the signer certificate to a configured trust anchor".into()
             }
             Self::UnknownRevocationStatus => {
@@ -383,7 +395,10 @@ impl PathError {
     /// the webpki error it stands for, the failure in words (`text`) and, in
     /// `details`, what varies (LIB-T021, PATH-026).
     pub(crate) fn report(&self) -> VerificationError {
-        if matches!(self, Self::IntermediateExtensions | Self::PolicyRejected) {
+        if matches!(
+            self,
+            Self::IntermediateExtensions | Self::PolicyRejected | Self::ChainCarriesEku
+        ) {
             return Self::UnknownIssuer.report();
         }
         let (code, stage, details) = match self {

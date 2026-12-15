@@ -376,6 +376,7 @@ impl TrustStore {
             now,
             revocation,
             critical_tsa_eku,
+            absent_eku,
         } = request;
         // The search is counted before anything else is judged; the work it
         // does is charged as it is done (LIMIT-T015).
@@ -392,6 +393,7 @@ impl TrustStore {
             leaf,
             eku,
             critical_tsa_eku,
+            absent_eku,
             signing_time.map(|at| at.seconds),
             now,
         )?;
@@ -447,9 +449,25 @@ impl TrustStore {
         let signer_signed_at = signing_time
             .filter(|_| eku != TIME_STAMPING)
             .map(|at| at.seconds);
+        // PATH-007: an EKU-free signer's path must be free of EKUs, the
+        // configured root included, so each root is read for one.
+        let roots_with_eku = if requirements.eku_free {
+            let decoded;
+            let all = if revocation {
+                &roots
+            } else {
+                decoded = self.decoded_roots()?;
+                &decoded
+            };
+            roots_with_eku(all)
+        } else {
+            Vec::new()
+        };
         let evaluator = PathEvaluator {
             signer: leaf,
             embedded: certificates,
+            eku_free: requirements.eku_free,
+            roots_with_eku,
             anchor_certificates: roots,
             anchor_crl_sign,
             crls: &crls,
@@ -767,6 +785,24 @@ pub(crate) struct ChainRequest<'a> {
     /// Whether a timeStamping signer's extKeyUsage must also be critical
     /// (TSA-003's critical-TSA-EKU policy); ignored for any other usage.
     pub(crate) critical_tsa_eku: bool,
+    /// What a signer without an extKeyUsage gets.
+    pub(crate) absent_eku: AbsentEku,
+}
+
+/// What a signer without an extKeyUsage gets: the format's rule, never the
+/// usage's (RDP asks for codeSigning too, under its own rule). Only the
+/// test-only chain harness picks it by usage: its codeSigning stands for the
+/// Authenticode formats (`harness::Usage::CodeSigning`), never for RDP.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AbsentEku {
+    /// It fails (`invalid_eku` at `certificate`): RDP (RDP-T006), timestamp
+    /// signers (TSA-003), and MSIX/AppX until the owner decides (PATH-T063).
+    Rejected,
+    /// It is accepted on a path where no other certificate, the configured
+    /// root included, carries an extKeyUsage (PATH-007): every Authenticode
+    /// format but MSIX/AppX, as Microsoft's Authenticode specification
+    /// states.
+    EkuFreeChain,
 }
 
 /// A verified timestamp's time: whole seconds and, when it has one, the exact
@@ -799,6 +835,9 @@ struct SignerRequirements {
     eku_oid: ::der::asn1::ObjectIdentifier,
     /// Whether the signer has the Microsoft lifetime-signing EKU.
     lifetime_signing: bool,
+    /// Whether the signer carries no extKeyUsage and its format accepts it
+    /// on a path free of EKUs (PATH-007, [`AbsentEku::EkuFreeChain`]).
+    eku_free: bool,
     /// The time the builder validates the path at.
     validation_time: u64,
     /// The signing time, only for a lifetime-signing signer.
@@ -811,6 +850,7 @@ impl SignerRequirements {
         leaf: &DecodedCertificate,
         eku: &'static [u8],
         critical_tsa_eku: bool,
+        absent_eku: AbsentEku,
         signing_time: Option<u64>,
         now: u64,
     ) -> Result<Self> {
@@ -858,17 +898,26 @@ impl SignerRequirements {
         } else if Self::signer_usage_unchecked(eku) {
             false
         } else {
-            let (_, usage) = leaf
+            let usage = leaf
                 .tbs_certificate
                 .get::<ExtendedKeyUsage>()
-                .map_err(crate::compat_error)?
-                .ok_or_else(|| {
-                    VerificationError::new(
-                        ErrorCode::InvalidEku,
-                        Stage::Certificate,
-                        "signer certificate lacks required EKU",
-                    )
-                })?;
+                .map_err(crate::compat_error)?;
+            let Some((_, usage)) = usage else {
+                // PATH-007: Microsoft's Authenticode rule accepts a signer
+                // without an extKeyUsage when its whole chain carries none,
+                // which the path check judges (`PathEvaluator::check`).
+                // Microsoft's Application Policies extension is not an
+                // extKeyUsage and is not read (owner, PR #290).
+                if absent_eku == AbsentEku::EkuFreeChain {
+                    return Self::new(eku, false, signing_time, now, true);
+                }
+                return Err(VerificationError::new(
+                    ErrorCode::InvalidEku,
+                    Stage::Certificate,
+                    "signer certificate lacks required EKU",
+                )
+                .into());
+            };
             if !usage.0.iter().any(|id| id.as_bytes() == eku) {
                 return Err(VerificationError::new(
                     ErrorCode::InvalidEku,
@@ -880,6 +929,16 @@ impl SignerRequirements {
             }
             lists_lifetime_signing(&usage)
         };
+        Self::new(eku, lifetime_signing, signing_time, now, false)
+    }
+
+    fn new(
+        eku: &[u8],
+        lifetime_signing: bool,
+        signing_time: Option<u64>,
+        now: u64,
+        eku_free: bool,
+    ) -> Result<Self> {
         // A lifetime-signing signer is not extended by its timestamp: the chain
         // must be valid at the validation time, as well as at the signing time.
         let validation_time = match signing_time {
@@ -889,6 +948,7 @@ impl SignerRequirements {
         Ok(Self {
             eku_oid: ::der::asn1::ObjectIdentifier::from_bytes(eku).map_err(crate::compat_error)?,
             lifetime_signing,
+            eku_free,
             validation_time,
             lifetime_signed_at: signing_time.filter(|_| lifetime_signing),
             now,
@@ -1119,6 +1179,16 @@ struct PathEvaluator<'a, 'b> {
     /// them (PATH-032): a path's intermediates are found among them by
     /// those bytes, to be reported from them (PATH-031).
     embedded: &'a [DecodedCertificate],
+    /// Whether the signer carries no extKeyUsage under PATH-007's
+    /// Authenticode rule, so a path is accepted only when no other
+    /// certificate on it, the configured root included, carries one. Set
+    /// only for an Authenticode signer (`AbsentEku`), which reads no usage:
+    /// RDP's signers are always `false`.
+    eku_free: bool,
+    /// For each configured root, by index in configuration order, a root of
+    /// its key that carries an extKeyUsage
+    /// (`roots_with_eku`); empty unless `eku_free`.
+    roots_with_eku: Vec<Option<DecodedCertificate>>,
     /// Every configured root, decoded, by index in configuration order;
     /// empty without revocation.
     anchor_certificates: Vec<DecodedCertificate>,
@@ -1161,6 +1231,8 @@ pub(crate) fn path_checks_hold_no_usage() {
         let PathEvaluator {
             signer: _,
             embedded: _,
+            eku_free: _,
+            roots_with_eku: _,
             anchor_certificates: _,
             anchor_crl_sign: _,
             crls: _,
@@ -1224,6 +1296,13 @@ impl PathEvaluator<'_, '_> {
                 defect,
             ));
         }
+        // PATH-007's rule for a signer without an extKeyUsage is judged
+        // before revocation, as the builder's own EKU check of an
+        // intermediate is: a path it rejects reports no revocation
+        // (`chain_carrying_an_eku_is_reported_before_a_revoked_issuer`).
+        if self.eku_free {
+            self.check_eku_free(path, &path_certificates)?;
+        }
         // The other path checks are judged first but applied after
         // revocation, as webpki checked revocation while verifying the
         // path's signatures: only a path that would pass it can still be
@@ -1280,6 +1359,62 @@ impl PathEvaluator<'_, '_> {
         }
     }
 
+    /// PATH-007 for a signer without an extKeyUsage: Microsoft's
+    /// Authenticode rule accepts it only when "the entire certificate chain
+    /// must contain no EKUs", which rssig reads as every intermediate and
+    /// the configured root (owner, PR #290), and the root as every configured
+    /// root of the anchor's key, whatever its name and name constraints
+    /// (`roots_with_eku`); a root's extKeyUsage restricts its key, so a
+    /// certificate on the path whose key is such a root's, a cross-certificate
+    /// of it, carries one too (owner, PR #290).
+    fn check_eku_free(
+        &self,
+        path: &CandidatePath<'_>,
+        path_certificates: &[DecodedCertificate],
+    ) -> core::result::Result<(), PathRejection> {
+        // An anchor always stands for a root; one that stood for none
+        // would read no root here, so it fails as `anchor_key` fails it.
+        if path.anchor_roots.is_empty() {
+            return Err(PathRejection::AnchorWithoutRoot);
+        }
+        // An intermediate that carries one, or whose key is a configured
+        // root's that carries one (a cross-certificate of that root's key).
+        let intermediate = path_certificates[1..].iter().find_map(|cert| {
+            if carries_eku(cert) {
+                return Some(cert);
+            }
+            self.roots_with_eku.iter().flatten().find(|root| {
+                root.tbs_certificate.subject_public_key_info
+                    == cert.tbs_certificate.subject_public_key_info
+            })
+        });
+        let carrier = match intermediate {
+            Some(cert) => Some(cert),
+            None => {
+                let mut roots = Vec::new();
+                for index in &path.anchor_roots {
+                    roots.push(
+                        self.roots_with_eku
+                            .get(*index)
+                            .ok_or(PathRejection::AnchorWithoutRoot)?,
+                    );
+                }
+                roots.into_iter().find_map(Option::as_ref)
+            }
+        };
+        let Some(carrier) = carrier else {
+            return Ok(());
+        };
+        self.budget.log.debug(
+            Stage::CertificateChain,
+            format_args!(
+                "candidate path rejected: the signer has no extKeyUsage and {:?} carries one",
+                crate::report::name_display(&carrier.tbs_certificate.subject)
+            ),
+        );
+        Err(PathRejection::ChainCarriesEku(Box::new(carrier.clone())))
+    }
+
     /// The signer and the path's intermediates, decoded under the budget:
     /// each intermediate is the embedded certificate the builder read it
     /// from, with the bytes it was decoded from (PATH-031).
@@ -1327,8 +1462,10 @@ impl PathEvaluator<'_, '_> {
             }
         }
         // Every configured root with this name and key must permit cRLSign
-        // for the key to sign CRLs, whatever its name constraints: those
-        // make another anchor to the builder, not another key (CRL-053). Names
+        // for the key to sign CRLs (a key is its SubjectPublicKeyInfo as
+        // encoded; one key encoded two ways is PATH-T065), whatever its name
+        // constraints: those make another anchor to the builder, not another
+        // key (CRL-053). Names
         // compare as a CRL's issuer does (CRL-041), so a root that spells
         // the name another way is the same issuer of the same CRLs.
         let name = ComparableName::new(
@@ -1566,6 +1703,20 @@ fn path_error(
             ErrorCode::InvalidKeyUsage,
             Stage::CertificateChain,
             "intermediate certificate KeyUsage lacks keyCertSign",
+        )
+    } else if let Some(PathRejection::ChainCarriesEku(cert)) = decisive {
+        // PATH-007: the signer has no extKeyUsage, and a certificate on
+        // every path the builder ranked highest carries one.
+        VerificationError::new(
+            ErrorCode::InvalidEku,
+            Stage::Certificate,
+            "signer certificate lacks required EKU, and a certificate in its chain, or a \
+             configured root of its anchor's key, carries one",
+        )
+        .detail("reason", "chain_carries_eku")
+        .detail(
+            "certificate_sha256",
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
         )
     } else if let Some(PathRejection::Policy(failure, cert)) = decisive {
         // PATH-027 to PATH-029: the path's certificate policies.
@@ -2129,6 +2280,52 @@ fn with_extension_defect(
             "certificate_sha256",
             crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
         )
+}
+
+/// For each configured root, by index, a configured root of its key that
+/// carries an EKU (`carries_eku`), if one does: itself first. Roots of one
+/// key vouch with that key whatever their names and name constraints (which
+/// only make other anchors to the builder), so a root with an EKU closes the
+/// path through every root of its key (PATH-007; owner, PR #290). Names are
+/// not compared, which can
+/// only reject more (CRL-053, by contrast, groups a CRL issuer's roots by
+/// name too). A key is its SubjectPublicKeyInfo as encoded, as CRL-053 and
+/// the builder's anchors compare keys; one key encoded two ways is
+/// PATH-T065. A cross-certificate of such a root's key carries one too
+/// (`check_eku_free`).
+fn roots_with_eku(roots: &[DecodedCertificate]) -> Vec<Option<DecodedCertificate>> {
+    let carriers: Vec<&DecodedCertificate> =
+        roots.iter().filter(|root| carries_eku(root)).collect();
+    if carriers.is_empty() {
+        return vec![None; roots.len()];
+    }
+    roots
+        .iter()
+        .map(|root| {
+            carriers
+                .iter()
+                .find(|carrier| core::ptr::eq(**carrier, root))
+                .or_else(|| {
+                    carriers.iter().find(|carrier| {
+                        carrier.tbs_certificate.subject_public_key_info
+                            == root.tbs_certificate.subject_public_key_info
+                    })
+                })
+                .map(|carrier| (*carrier).clone())
+        })
+        .collect()
+}
+
+/// Whether `cert` carries an extKeyUsage, whatever it lists or whether it
+/// decodes (PATH-007). Microsoft's Application Policies extension
+/// (1.3.6.1.4.1.311.21.10) is not one: Microsoft's rule names EKUs (owner,
+/// PR #290; how Windows treats it is PATH-T064).
+fn carries_eku(cert: &DecodedCertificate) -> bool {
+    cert.tbs_certificate
+        .extensions
+        .iter()
+        .flatten()
+        .any(|extension| extension.extn_id == x509_cert::ext::pkix::ExtendedKeyUsage::OID)
 }
 
 /// A path-check failure other than revocation, judged without side effects.
@@ -3995,6 +4192,7 @@ mod revocation_reporting {
         let requirements = SignerRequirements {
             eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
             lifetime_signing: false,
+            eku_free: false,
             validation_time: 1_800_000_000,
             lifetime_signed_at: None,
             now: 1_800_000_000,
@@ -4032,6 +4230,7 @@ mod revocation_reporting {
         let requirements = SignerRequirements {
             eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
             lifetime_signing: false,
+            eku_free: false,
             validation_time: 1_800_000_000,
             lifetime_signed_at: None,
             now: 1_800_000_000,
@@ -7615,6 +7814,7 @@ mod malformed_extensions {
         let requirements = SignerRequirements {
             eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
             lifetime_signing: false,
+            eku_free: false,
             validation_time: 1_800_000_000,
             lifetime_signed_at: None,
             now: 1_800_000_000,
@@ -10254,6 +10454,42 @@ mod reported_from_input_bytes {
         );
     }
 
+    /// PATH-T054: a candidate whose anchor stands for no configured root
+    /// fails PATH-007's rule for a signer without an extKeyUsage, as
+    /// `anchor_key` fails it, so no such path is accepted with no root read.
+    #[test]
+    fn an_anchor_without_roots_fails_the_eku_free_rule() {
+        let certificates = embedded();
+        let budget = Budget::default();
+        let evaluator = PathEvaluator {
+            signer: &certificates[0],
+            embedded: &certificates,
+            eku_free: true,
+            roots_with_eku: Vec::new(),
+            anchor_certificates: Vec::new(),
+            anchor_crl_sign: Vec::new(),
+            crls: &[],
+            refused: &[],
+            now: 1_800_000_000,
+            revocation: false,
+            lifetime_signed_at: None,
+            signer_signed_at: None,
+            fractional_at: None,
+            policy_inputs: &PolicyInputs::RSSIG,
+            policy_steps: Default::default(),
+            budget: &budget,
+            state: Default::default(),
+        };
+        let path = CandidatePath {
+            intermediates: Vec::new(),
+            anchor_roots: Vec::new(),
+        };
+        assert_eq!(
+            evaluator.check_eku_free(&path, core::slice::from_ref(&certificates[0])),
+            Err(PathRejection::AnchorWithoutRoot)
+        );
+    }
+
     /// The certificates of a candidate path, which the rejections that name
     /// one report (a CA issued after the signing time, a CA expired at a
     /// fractional signing time), are the embedded ones with their bytes.
@@ -10264,6 +10500,8 @@ mod reported_from_input_bytes {
         let evaluator = PathEvaluator {
             signer: &certificates[0],
             embedded: &certificates,
+            eku_free: false,
+            roots_with_eku: Vec::new(),
             anchor_certificates: Vec::new(),
             anchor_crl_sign: Vec::new(),
             crls: &[],

@@ -544,6 +544,7 @@ fn ranked(rejection: &PathRejection) -> webpki::Error {
         PathRejection::Revoked => webpki::Error::CertRevoked,
         PathRejection::RevocationUnknown => webpki::Error::UnknownRevocationStatus,
         PathRejection::Policy(..) => POLICY_REJECTED,
+        PathRejection::ChainCarriesEku(..) => CHAIN_CARRIES_EKU,
     }
 }
 
@@ -579,7 +580,7 @@ fn failure(error: webpki::Error, rejections: Vec<PathRejection>) -> SearchFailur
 /// webpki to raise it itself, a release build reports an unknown issuer,
 /// never a CRL error.
 fn report(error: webpki::Error) -> VerificationError {
-    if error == MALFORMED_INTERMEDIATE || error == POLICY_REJECTED {
+    if error == MALFORMED_INTERMEDIATE || error == POLICY_REJECTED || error == CHAIN_CARRIES_EKU {
         webpki_error(webpki::Error::UnknownIssuer)
     } else {
         webpki_error(error)
@@ -604,6 +605,16 @@ const MALFORMED_INTERMEDIATE: webpki::Error =
 /// failures, and above every malformed or unsupported certificate (190 and
 /// below). Its report is an unknown issuer's, as `MALFORMED_INTERMEDIATE`'s.
 const POLICY_REJECTED: webpki::Error = webpki::Error::IssuerNotCrlSigner;
+
+/// The error a path rejected for an EKU-free signer, because another
+/// certificate on it carries an extKeyUsage (PATH-007), is ranked as.
+/// webpki 0.103.16 declares `RequiredEkuNotFound` but never returns it: its
+/// own EKU failure is `RequiredEkuNotFoundContext` (`verify_cert.rs`,
+/// `check_eku`), so it names only that rejection. webpki ranks both 240
+/// (`error.rs`, `rank`), the rank of a certificate without the usage. It is
+/// deprecated for that reason, which is what makes it a sentinel.
+#[allow(deprecated)]
+const CHAIN_CARRIES_EKU: webpki::Error = webpki::Error::RequiredEkuNotFound;
 
 /// Whether webpki stopped the path search at one of its own limits.
 fn search_limit(e: &webpki::Error) -> bool {
@@ -716,6 +727,10 @@ mod tests {
             ),
             (PathRejection::Revoked, Decisive::Rejection(0)),
             (PathRejection::RevocationUnknown, Decisive::Rejection(0)),
+            (
+                PathRejection::ChainCarriesEku(Box::new(issuer.clone())),
+                Decisive::Rejection(0),
+            ),
             (PathRejection::LacksCertSign, Decisive::UnknownIssuer),
             (PathRejection::AnchorWithoutRoot, Decisive::UnknownIssuer),
         ] {
@@ -740,11 +755,16 @@ mod tests {
             Box::new(issuer.clone()),
             ExtensionDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15")),
         );
+        let chain_carries_eku = PathRejection::ChainCarriesEku(Box::new(issuer.clone()));
         let not_yet_valid = PathRejection::IssuedAfterSigning {
             certificate: Box::new(issuer),
             at: 1,
         };
         for (higher, lower) in [
+            // PATH-007's rejection ranks as a certificate without the
+            // usage: below a revocation, above an intermediate's defect.
+            (PathRejection::Revoked, chain_carries_eku.clone()),
+            (chain_carries_eku, defect.clone()),
             (not_yet_valid, PathRejection::Revoked),
             (expired_at_fraction(), PathRejection::RevocationUnknown),
             (defect, PathRejection::Unreadable),
@@ -825,10 +845,13 @@ mod tests {
             serde_json::to_value(&own_bad_der.report).unwrap(),
             serde_json::to_value(&read_as_rejection.report).unwrap()
         );
-        // The sentinel webpki never raises is never reported as a CRL error.
-        let sentinel = report(MALFORMED_INTERMEDIATE);
-        assert_eq!(sentinel.code, crate::domain::ErrorCode::UntrustedRoot);
-        assert_eq!(sentinel.stage, crate::domain::Stage::CertificateChain);
+        // The sentinels webpki never raises are never reported as a CRL or
+        // EKU error.
+        for sentinel in [MALFORMED_INTERMEDIATE, POLICY_REJECTED, CHAIN_CARRIES_EKU] {
+            let sentinel = report(sentinel);
+            assert_eq!(sentinel.code, crate::domain::ErrorCode::UntrustedRoot);
+            assert_eq!(sentinel.stage, crate::domain::Stage::CertificateChain);
+        }
         assert_eq!(
             own.report.message,
             "certificate chain validation failed: a certificate's name violates a name constraint"

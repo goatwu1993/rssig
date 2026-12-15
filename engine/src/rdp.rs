@@ -268,6 +268,7 @@ fn verify_trust(
                 now: options.now,
                 revocation: options.check_revocation,
                 critical_tsa_eku: false,
+                absent_eku: crate::trust::AbsentEku::Rejected,
             },
             budget,
         );
@@ -308,6 +309,7 @@ fn verify_trust(
                 now: options.now,
                 revocation: options.check_revocation,
                 critical_tsa_eku: false,
+                absent_eku: crate::trust::AbsentEku::Rejected,
             },
             budget,
         ) {
@@ -1124,6 +1126,7 @@ mod tests {
                                 now: 1_800_000_000,
                                 revocation,
                                 critical_tsa_eku: false,
+                                absent_eku: crate::trust::AbsentEku::Rejected,
                             },
                             &Budget::default(),
                         );
