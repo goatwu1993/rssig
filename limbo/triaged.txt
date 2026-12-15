@@ -29,6 +29,7 @@ webpki::malformed-aia 2
 webpki::forbidden-rsa-not-divisible-by-8-in-root 2
 webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf 2
 crl::crlnumber-missing 2
+crl::structure::crl-duplicate-revoked-serial 2
 pathlen::max-chain-depth-0-exhausted 3
 pathlen::max-chain-depth-1-exhausted 3
 webpki::cn::ipv4-hex-mismatch 3
@@ -47,7 +48,6 @@ webpki::eku::ee-critical-eku 3
 webpki::forbidden-weak-rsa-in-leaf 3
 webpki::forbidden-p192-leaf 3
 webpki::forbidden-dsa-leaf 3
-crl::structure::crl-duplicate-revoked-serial 4
 rfc5280::aki::leaf-missing-aki 4
 rfc5280::aki::intermediate-missing-aki 4
 rfc5280::ski::intermediate-missing-ski 4

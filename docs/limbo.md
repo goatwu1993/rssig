@@ -141,6 +141,7 @@ webpki accepts every case rssig accepts.
 | `webpki::forbidden-rsa-not-divisible-by-8-in-root` | 2 | [ALG-006](alg.md#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8): a 2052-bit RSA key is accepted; RFC 8017, OpenSSL and Bouncy Castle set no multiple-of-8 rule, and limbo's is the CA/Browser Forum's TLS issuance rule (section 6.1.5), which the code-signing requirements do not have. webpki accepts it with its own ring and aws-lc-rs providers too. The root's key signs the leaf: `alg-006-rsa-2052-root-and-signer`. |
 | `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` | 2 | ALG-006, as above. The leaf's key signs nothing here; a 2052-bit signer signing a file is `alg-006-rsa-2052-signer-integrity-only`. |
 | `crl::crlnumber-missing` | 2 | [CRL-063](crl.md#crl-063-a-crl-whose-extensions-leave-out-crlnumber-is-usable): a CRL without cRLNumber is usable, as OpenSSL, Bouncy Castle and webpki use it; RFC 5280 section 5.2.3 puts the requirement on the CRL issuer, and rssig never uses the number's value (CRL-T090). |
+| `crl::structure::crl-duplicate-revoked-serial` | 2 | [CRL-064](crl.md#crl-064-a-crl-that-lists-one-serial-number-more-than-once-is-usable): a CRL that lists another serial twice is usable and clears the leaf, as OpenSSL (3.0.13 run on the case), Bouncy Castle and webpki use it; RFC 5280 forbids no repeat, and where entries for one serial differ rssig reads every one and revokes if any revokes (CRL-T091). |
 | `pathlen::max-chain-depth-0-exhausted` | 3 | `max_chain_depth` is a limit the caller gives the API under test, not a property of the chain: neither rssig (`VerifyOptions`, `harness::verify_chain`) nor webpki takes one, and the chain satisfies its own pathLenConstraint (PATH-004; webpki accepts it). What makes it true: `verification_policy_takes_no_peer_name_and_no_depth` (`engine/tests/chain_harness.rs`) names every field of `VerifyOptions` and stops compiling when one is added, and `limbo/src/main.rs` passes `verify_chain` every parameter it has, so a new one stops `make lint` compiling the harness. |
 | `pathlen::max-chain-depth-1-exhausted` | 3 | As above. |
 | `webpki::cn::ipv4-hex-mismatch` | 3 | A CABF TLS Baseline Requirements rule (7.1.4.3: the CN must copy a SAN entry), there for hostname matching; rssig matches no peer name and a publisher CN is not a DNS identity (PATH-005). What makes it true: neither `VerifyOptions` nor `harness::verify_chain` takes a peer name, guarded as for the depth above. |
@@ -159,7 +160,6 @@ webpki accepts every case rssig accepts.
 | `webpki::forbidden-weak-rsa-in-leaf` | 3 | The signer's own key is used only for its signature, which the harness does not verify; there an RSA key under 2048 bits is `weak_algorithm` (`alg-002-msi-independent-signtool`, ALG-002). |
 | `webpki::forbidden-p192-leaf` | 3 | As above: rssig verifies a signature only with RSA, P-256 or P-384, so a P-192 signer fails. No case pins that for a signer's key: ALG-T005. |
 | `webpki::forbidden-dsa-leaf` | 3 | As above, for DSA: ALG-T005. |
-| `crl::structure::crl-duplicate-revoked-serial` | 4 | CRL-T091. |
 | `rfc5280::aki::leaf-missing-aki` | 4 | PATH-T032. |
 | `rfc5280::aki::intermediate-missing-aki` | 4 | PATH-T032. |
 | `rfc5280::ski::intermediate-missing-ski` | 4 | PATH-T032. |
@@ -179,17 +179,17 @@ webpki accepts every case rssig accepts.
 The class-1 cases are correct rejects now: two since the 2026-11-29 run,
 and seven of this run's list since PATH-T033, which decided its name
 constraint rows (PATH-023, PATH-036). The other 49 of this run's 56 remain:
-22 in class 2, 18 in class 3 and 9 in class 4; the three in class 2 since
+23 in class 2, 18 in class 3 and 8 in class 4; the four in class 2 since
 this run were class 4 until a task decided them: `crl::crlnumber-missing`
-as CRL-063 (CRL-T090), and `webpki::forbidden-rsa-not-divisible-by-8-in-root`
+as CRL-063 (CRL-T090), `crl::structure::crl-duplicate-revoked-serial` as
+CRL-064 (CRL-T091), and `webpki::forbidden-rsa-not-divisible-by-8-in-root`
 and `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` as ALG-006
 (ALG-T004).
 
 None of the class-4 cases is judged a security-relevant fail-open for code
-signing: each is a certificate or CRL that breaks an issuance rule while its
-signatures, path and revocation listing are otherwise sound. The nearest is
-the CRL one, where a CRL that breaks the profile is used as evidence of good
-status (CRL-T091).
+signing: each is a certificate that breaks an issuance rule while its
+signatures, path and revocation listing are otherwise sound. No CRL case is
+left in class 4.
 
 ### Name-only outside bettertls
 

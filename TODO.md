@@ -63,7 +63,7 @@ that.
 | Scope | Next ID | Last taken |
 |---|---|---|
 | `CRL` | `CRL-T139` | CRL-T138 docs: Describe CRL-041's comparison as OpenSSL's ASCII fold where comments and task text still say RFC 5280 |
-| `TIME` | `TIME-T017` | TIME-T016 fix: Decide whether a listing TIME-015 or TIME-017 discounts must be dated after genTime plus the token's accuracy (owner decision) |
+| `TIME` | `TIME-T018` | TIME-T017 test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate |
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
@@ -543,9 +543,6 @@ that.
   `unsupported_or_malformed` (`bad_der`) or `crl_version`. OpenSSL and Bouncy
   Castle decode the version and crlExtensions as optional.
   CRL-063 covers a CRL with other extensions only (PR #305 review).
-- [ ] **CRL-T091** fix: Decide whether a CRL that lists one serial number twice is usable.
-  rssig and webpki use it. x509-limbo
-  `crl::structure::crl-duplicate-revoked-serial` ([limbo triage](docs/limbo.md#fail-open)).
 - [ ] **CRL-T092** feat: Decide whether a CRL signed by another certified key of the certificate's issuer gives its status (owner decision).
   rssig authenticates a CRL under the path's issuer key only, so eight NIST
   PKITS tests of a separate CRL-signing key or a key rollover that expect a
@@ -956,6 +953,11 @@ that.
   `signing_time` when a timestamp established one (TIME-013), but the `ambiguous_issuer_keys`
   rejection after path selection (`TrustStore::verify_with_policy`) carries `certificate`,
   `required_eku` and `reason` and neither of them. Found in the TIME-T008 review (PR #267).
+- [ ] **TIME-T017** test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate.
+  A CRL may list one serial twice (CRL-064). Only `listed_after_signing_reads_every_reason_and_both_dates`
+  (`engine/src/trust.rs`) pins that a discountable entry beside one that revokes revokes, and that two
+  discountable entries discount; `revoked_after_signing_listings` (`engine/src/tests/validation_time.rs`)
+  builds one entry per CRL, so no case does. Found in the CRL-T091 review (PR #311). No verdict moves.
 
 - [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
   Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft

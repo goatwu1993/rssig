@@ -846,6 +846,11 @@ fn each_rule_reads_as_webpki_reads_it() {
             admitted.clone(),
         ),
         (
+            "one serial listed twice (CRL-064)",
+            edit(&|p| p.entries = Parts::with_entries(&[&entry(&[]), &entry(&[])])).der(),
+            admitted.clone(),
+        ),
+        (
             "an entry with empty extensions",
             edit(&|p| p.entries = Parts::with_entries(&[&entry(&[0x30, 0x00])])).der(),
             admitted.clone(),
