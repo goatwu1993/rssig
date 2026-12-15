@@ -14399,7 +14399,24 @@
       },
       "cases": [
         "crl-027-cross-revoked-path-beside-path-failing-key-usage-is-revoked",
-        "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage"
+        "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage",
+        "path-035-path-without-key-cert-sign-beside-an-unknown-issuer-is-invalid-key-usage"
+      ]
+    },
+    {
+      "file": "bad-path-cross-no-cert-sign-last.exe",
+      "sha256": "eb576b0b85ccce4d291fef562034de96d7c6ab8951c1ada13bc1f7b9d324e813",
+      "bytes": 2960,
+      "description": "PATH-035 signed inert PE: crl-path-cross-no-cert-sign.exe with its certificates embedded in the other order, the issuer first, then the other root and the cross certificate whose KeyUsage has cRLSign but lacks keyCertSign. With only the other root configured, the issuer the search follows to no root is tried before the path that lacks keyCertSign. Image, CMS, and certificate signatures are valid. Expected outcome under the linked configuration: invalid_key_usage at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-035-path-without-key-cert-sign-beside-an-unknown-issuer-is-invalid-key-usage-reversed"
       ]
     },
     {
@@ -14417,6 +14434,38 @@
       "cases": [
         "crl-027-cross-expired-path-beside-path-without-crl-names-the-gap",
         "crl-017-fetch-completes-the-path-beside-an-expired-path"
+      ]
+    },
+    {
+      "file": "bad-path-ca-expired-earlier-first.exe",
+      "sha256": "22c7f22fe3feebe54256f826217e491a96deefd4ef344e8a90f80eb9205a7e8e",
+      "bytes": 2592,
+      "description": "PATH-025 signed inert PE: the PATH-T001 signer with two candidate issuers of one name and key, both expired at 1800000000: the first embedded with notAfter two seconds before it, the second one second before it. Both fail with a validity error of the same rank, so the search reports the first it tried. Image, CMS, and certificate signatures are valid. Expected outcome under the linked configuration: certificate_expired at certificate_chain with not_after 1799999998.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-025-equally-ranked-expired-issuers-report-the-first"
+      ]
+    },
+    {
+      "file": "bad-path-ca-expired-later-first.exe",
+      "sha256": "64eb515b12b2b5d305f285a5668cb83251c5dfe7c500256f42402488f8946a2a",
+      "bytes": 2592,
+      "description": "PATH-025 signed inert PE: bad-path-ca-expired-earlier-first.exe with its two candidate issuers embedded in the other order, the one expired one second before 1800000000 first. Image, CMS, and certificate signatures are valid. Expected outcome under the linked configuration: certificate_expired at certificate_chain with not_after 1799999999.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-025-equally-ranked-expired-issuers-report-the-first-reversed"
       ]
     },
     {

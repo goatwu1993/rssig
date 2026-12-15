@@ -1680,7 +1680,16 @@ fn generate(out: &mut Files) {
         out,
         "crl-path-cross-no-cert-sign",
         &leaf,
-        &[cross_no_cert_sign, other.clone(), ca.clone()],
+        &[cross_no_cert_sign.clone(), other.clone(), ca.clone()],
+    );
+    // PATH-035: the same certificates with the issuer first, so that with
+    // only the other root configured the issuer the search follows to no
+    // root is tried before the path that lacks keyCertSign.
+    write_pe(
+        out,
+        "bad-path-cross-no-cert-sign-last",
+        &leaf,
+        &[ca.clone(), other.clone(), cross_no_cert_sign],
     );
     // CRL-T004: a self-issued key rollover. The root's name is carried by a
     // second key, certified by the root; the signer is issued under that
@@ -1773,6 +1782,29 @@ fn generate(out: &mut Files) {
         "crl-path-cross-expired-first",
         &leaf,
         &[cross_expired, other.clone(), ca.clone()],
+    );
+    // PATH-025: two issuers of one name and key, both expired at NOW, one
+    // second apart. Each fails with a validity error of the same rank, so the
+    // search reports the one it tried first: the embedded order, not the
+    // certificates' contents, decides which notAfter is reported.
+    let expired_issuer = |seconds: u64| {
+        let mut expired = ca.clone();
+        expired.tbs_certificate.validity.not_after = tm(NOW - seconds);
+        sign(&mut expired, &root_key);
+        expired
+    };
+    let (earlier, later) = (expired_issuer(2), expired_issuer(1));
+    write_pe(
+        out,
+        "bad-path-ca-expired-earlier-first",
+        &leaf,
+        &[earlier.clone(), later.clone()],
+    );
+    write_pe(
+        out,
+        "bad-path-ca-expired-later-first",
+        &leaf,
+        &[later, earlier],
     );
     write_pe(
         out,

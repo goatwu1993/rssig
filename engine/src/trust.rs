@@ -1466,8 +1466,9 @@ fn path_error(
         report_crls(&mut error, crls);
         error
     } else if lacks_cert_sign && failure.decisive == Decisive::UnknownIssuer {
-        // Some path was rejected for a CA without keyCertSign, and no
-        // candidate failed for a reason the builder ranks (PATH-T007).
+        // PATH-035: some path was rejected for a CA without keyCertSign,
+        // and no candidate failed for a reason the builder ranks. Asked of
+        // every rejected path, not per path (PATH-T007).
         VerificationError::new(
             ErrorCode::InvalidKeyUsage,
             Stage::CertificateChain,
@@ -3504,6 +3505,73 @@ mod revocation_reporting {
         assert_eq!(limit.message, "the builder's report");
         let finished = reported(Decisive::Builder);
         assert_eq!(finished.code, ErrorCode::RevocationUnknown);
+    }
+
+    /// PATH-035: a search left with an unknown issuer is reported as the
+    /// missing keyCertSign when any path rssig's check rejected lacked it,
+    /// wherever that rejection stands among the others, naming only the
+    /// signer. Without such a rejection, when the search kept another
+    /// failure, or when a search limit decided, the builder's report stands.
+    #[test]
+    fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
+        use PathRejection::{AnchorWithoutRoot, LacksCertSign};
+        let requirements = SignerRequirements {
+            eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
+            lifetime_signing: false,
+            validation_time: 1_800_000_000,
+            lifetime_signed_at: None,
+            now: 1_800_000_000,
+        };
+        let leaf = DecodedCertificate::decode(include_bytes!("../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+        let leaf_report = CertificateReport::parse(&leaf);
+        let reported = |rejections: &[PathRejection], decisive| {
+            let failure = SearchFailure {
+                rejections: rejections.to_vec(),
+                decisive,
+                report: VerificationError::new(
+                    ErrorCode::UntrustedRoot,
+                    Stage::CertificateChain,
+                    "the builder's report",
+                ),
+            };
+            path_error(
+                &failure,
+                &PathState::default(),
+                &[],
+                &requirements,
+                None,
+                &leaf_report,
+            )
+        };
+        for rejections in [
+            &[LacksCertSign][..],
+            &[AnchorWithoutRoot, LacksCertSign],
+            &[LacksCertSign, AnchorWithoutRoot],
+        ] {
+            let error = reported(rejections, Decisive::UnknownIssuer);
+            assert_eq!(error.code, ErrorCode::InvalidKeyUsage, "{rejections:?}");
+            assert_eq!(error.stage, Stage::CertificateChain);
+            assert_eq!(
+                error.message,
+                "intermediate certificate KeyUsage lacks keyCertSign"
+            );
+            let details = serde_json::to_value(&error.details).unwrap();
+            assert_eq!(details["certificate"]["sha256"], leaf_report.sha256);
+            for key in ["failure", "reason", "certificate_sha256"] {
+                assert!(details.get(key).is_none(), "{key}: {details}");
+            }
+        }
+        for (rejections, decisive) in [
+            (&[][..], Decisive::UnknownIssuer),
+            (&[AnchorWithoutRoot], Decisive::UnknownIssuer),
+            (&[LacksCertSign], Decisive::Builder),
+            (&[LacksCertSign], Decisive::SearchLimit),
+        ] {
+            let error = reported(rejections, decisive);
+            assert_eq!(error.code, ErrorCode::UntrustedRoot, "{rejections:?}");
+            assert_eq!(error.message, "the builder's report");
+        }
     }
 
     /// CRL-016 (CRL-T078): a usable CRL whose entries for the certificate are

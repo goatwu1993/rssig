@@ -37662,6 +37662,164 @@
       }
     },
     {
+      "id": "path-025-equally-ranked-expired-issuers-report-the-first",
+      "input": "bad-path-ca-expired-earlier-first.exe",
+      "decision": "PATH-025",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_expired",
+                "stage": "certificate_chain",
+                "details": {
+                  "validation_time": 1800000000,
+                  "not_after": 1799999998
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-025-equally-ranked-expired-issuers-report-the-first-reversed",
+      "input": "bad-path-ca-expired-later-first.exe",
+      "decision": "PATH-025",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_expired",
+                "stage": "certificate_chain",
+                "details": {
+                  "validation_time": 1800000000,
+                  "not_after": 1799999999
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-035-path-without-key-cert-sign-beside-an-unknown-issuer-is-invalid-key-usage",
+      "input": "crl-path-cross-no-cert-sign.exe",
+      "decision": "PATH-035",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks keyCertSign"
+        }
+      }
+    },
+    {
+      "id": "path-035-path-without-key-cert-sign-beside-an-unknown-issuer-is-invalid-key-usage-reversed",
+      "input": "bad-path-cross-no-cert-sign-last.exe",
+      "decision": "PATH-035",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lacks keyCertSign"
+        }
+      }
+    },
+    {
       "id": "path-004-good-pathlen",
       "input": "good-path-pathlen.exe",
       "decision": "PATH-004",

@@ -65,7 +65,9 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   lacking keyCertSign and unknown issuers. Within one candidate path every
   intermediate is checked for signing time before a missing keyCertSign is
   reported, so the result does not depend on where each defect sits in the
-  path. Among equally ranked failures the first encountered is reported. The
+  path. Among equally ranked failures the search keeps the first encountered
+  (PATH-025), which rssig's own rules may replace (CRL-027, PATH-035,
+  TIME-014). The
   check runs after the builder's own checks of a candidate path, so a revocation or
   signature failure on that same path is reported instead.
 - The signing-time message and offending certificate are attached only when
