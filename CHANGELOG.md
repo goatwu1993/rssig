@@ -366,8 +366,8 @@ tracking"); a release renames that section to its version.
   such body does; before, another current CRL of the issuer that listed nothing
   decided good, though the body was read. The engine charges the bytes read to
   the work budget as for the first. A rejection, with the candidate-path
-  consequence of the entry above, which the owner approved for every marker,
-  whatever the kind of body (CRL-062, CRL-T116). `HttpCrlSource`, which never
+  consequence of the entry above, which the owner approved for markers from
+  bodies dropped unread (CRL-062, CRL-T116). `HttpCrlSource`, which never
   returns such a body, is unchanged.
 - The CRL envelope that leaves a status unknown (CRL-061) is now read through
   the lengths OpenSSL and Bouncy Castle read though DER forbids them: a
@@ -395,8 +395,8 @@ tracking"); a release renames that section to its version.
   unchanged, but the engine charges the read to the work budget, so a run that
   replays many large bodies can now end with `resource_limit_exceeded` where it
   used to finish. A rejection, with the candidate-path consequence of the
-  CRL-061 entry (CRL-T111) above, which the owner approved for every marker,
-  whatever the kind of body (CRL-062, CRL-T118).
+  CRL-061 entry (CRL-T111) above, which the owner approved for these markers,
+  which the CLI's own source reaches (2026-12-15; CRL-062, CRL-T118).
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as
