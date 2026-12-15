@@ -48,7 +48,7 @@ A PR title is `<type>(<scope>): <TASK-ID> <description>`, for example
 
 - **type**: `feat`, `fix`, `refactor`, `test`, `docs` or `build`, the type of
   the task's entry in `TODO.md`.
-- **scope**: lowercase, from the closed list in [scopes.yml](scopes.yml),
+- **scope**: lowercase, from the closed list in [scopes.yml](../../../scopes.yml),
   chosen by the task's scope (an ID `CRL-T001` has scope `crl`). Always fill
   it, except for a generic or infrastructure PR that belongs to no task and
   no subject: a change to `AGENTS.md`, `TODO.md`, `scopes.yml`, or repository
