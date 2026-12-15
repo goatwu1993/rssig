@@ -90,9 +90,15 @@ UTF-8 carries a `file_hex` member ([CLI candidate rule
 member: a refusal before it is written leaves it out of `used`. The failure
 is not a partial success verdict.
 
-Portable cases reuse the committed valid PE fixture with lowered limits; the
-manifest records those cases. Named CLI tests cover ordered batch failures,
-report limits, and configuration errors. Host-specific tests use a disposable
-sparse oversized root file and reject directories and `/dev/zero`. Stream unit
-tests cover exact EOF, excess data, short reads, and continued growth independently
-of filesystem metadata. A separate test bounds oversized error evidence.
+Portable cases reuse committed valid fixtures, with lowered limits for the
+limits an option lowers and repeated paths for the fixed ones; the failure
+reserve has its own fixture, whose failure evidence is over 64 KiB at the
+default limits. The cases and named tests of each limit, and why a limit
+has no case, are in [LIMIT-006](limit.md#limit-006-a-command-names-at-most-128-files-and-loads-a-bounded-store)
+and [LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits).
+Named CLI tests cover ordered batch failures, report limits, the loaded store
+and configuration errors. Host-specific tests use a disposable sparse
+oversized root file and reject directories and `/dev/zero`. Stream unit tests
+cover exact EOF, excess data, short reads, and continued growth independently
+of filesystem metadata. A unit test bounds oversized error evidence with an
+injected failure.
