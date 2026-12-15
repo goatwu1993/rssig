@@ -14,11 +14,11 @@
 //! - a definite length in either form, with leading zero octets in the long
 //!   form and a long form for a short value, as both readers do;
 //! - the indefinite length (`80`) of a constructed element, ended by `00 00`,
-//!   found by reading each element inside it (at most [`MAX_DEPTH`] deep);
+//!   found by reading each element inside it (at most `MAX_DEPTH` deep);
 //! - only a tag of the low-tag-number form: a CRL envelope has no other.
 //!
 //! The element it returns has the exact bytes it spans (`full`) and its content
-//! without the end-of-contents octets (`body`). [`canonical`] gives an element
+//! without the end-of-contents octets (`body`). `canonical` gives an element
 //! with every length in DER's minimal definite form, which is the element
 //! itself when it already is DER.
 use alloc::vec::Vec;
@@ -46,7 +46,7 @@ pub(super) struct Frame<'a> {
 /// The first element of `input`, which is left holding the rest. `None` when
 /// it is truncated, has an end-of-contents or high-tag-number tag, an
 /// indefinite length on a primitive, an element inside an indefinite one
-/// that does not read, or nesting past [`MAX_DEPTH`].
+/// that does not read, or nesting past `MAX_DEPTH`.
 pub(super) fn take<'a>(input: &mut &'a [u8]) -> Option<Frame<'a>> {
     take_at(input, 0)
 }
@@ -125,7 +125,7 @@ impl<'a> Frame<'a> {
 
 /// `frame` with every length in DER's minimal definite form, each constructed
 /// element re-written from its elements: the same bytes when `frame` is DER.
-/// `None` when an element does not read, it is nested past [`MAX_DEPTH`], it
+/// `None` when an element does not read, it is nested past `MAX_DEPTH`, it
 /// is over [`MAX_CANONICAL`] octets or holds more than
 /// [`MAX_CANONICAL_ELEMENTS`] elements: every element is copied once for each
 /// level it sits in, so the work is bounded by those and not by the body's.
@@ -136,11 +136,11 @@ pub(super) fn canonical(frame: &Frame<'_>) -> Option<Vec<u8>> {
     canonical_at(frame, 0, &mut MAX_CANONICAL_ELEMENTS.clone())
 }
 
-/// The largest element [`canonical`] re-writes: an issuer Name or a time is a
+/// The largest element `canonical` re-writes: an issuer Name or a time is a
 /// few hundred octets, and a Name over this is claimed as written.
 pub(super) const MAX_CANONICAL: usize = 8 * 1024;
 
-/// The most elements [`canonical`] re-writes in one element.
+/// The most elements `canonical` re-writes in one element.
 pub(super) const MAX_CANONICAL_ELEMENTS: usize = 256;
 
 impl Frame<'_> {
@@ -219,7 +219,7 @@ thread_local! {
 }
 
 /// `frame` with only its own length in DER's minimal form: its content as
-/// written, one copy of it. Cheap for a body of any size, where [`canonical`]
+/// written, one copy of it. Cheap for a body of any size, where `canonical`
 /// re-writes every element, and the same bytes when `frame` already has a DER
 /// length.
 pub(super) fn outer_canonical(frame: &Frame<'_>) -> Option<Vec<u8>> {

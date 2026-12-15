@@ -1,6 +1,6 @@
 //! rssig's own path builder behind the seam (`path.rs`), PATH-T028: the one
 //! `TrustStore::verify` builds every production path with (PATH-T029), and
-//! the one root loading reads a configured root with ([`read_anchor`]). With
+//! the one root loading reads a configured root with (`read_anchor`). With
 //! the test-only `path-differential` feature, webpki (`webpki_path.rs`) runs
 //! beside it on every search and every root loaded, and any difference
 //! panics (`differential.rs`).

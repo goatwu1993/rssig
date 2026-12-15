@@ -22,7 +22,7 @@
 //! whose signature check stops webpki ([`Watch`]).
 //!
 //! Where rssig decides a certificate's status otherwise than webpki can, on
-//! purpose, the difference is typed ([`PredictedDifference`]): webpki's
+//! purpose, the difference is typed (`PredictedDifference`): webpki's
 //! outcome for that certificate is predicted exactly, and anything else
 //! panics. There is no allowlist.
 //!

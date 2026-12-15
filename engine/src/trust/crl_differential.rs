@@ -12,18 +12,18 @@
 //! nothing.
 //!
 //! Two differences are deliberate and typed, predicted differences
-//! ([`PredictedDifference`]): where rssig reports a reading webpki cannot
+//! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
 //!
-//! Compared, and counted in [`counts`]: each reading, as admitted or
+//! Compared, and counted in `counts`: each reading, as admitted or
 //! rejected.
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::webpki_crl;
 use alloc::string::String;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-/// What the differential has compared: in this process ([`counts`]) or on
+/// What the differential has compared: in this process (`counts`) or on
 /// this thread (`thread_counts`, with `std`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
@@ -154,7 +154,7 @@ impl PredictedDifference {
 
 /// Panic unless `first` (rssig's reading of `der`) is `difference`'s reading
 /// and webpki reads `der` exactly as predicted. A predicted difference is not
-/// counted in [`counts`], and its panic gives the CRL's length, not its
+/// counted in `counts`, and its panic gives the CRL's length, not its
 /// octets: every CRL `read` hands here is at least 2^28 - 17 octets.
 pub(super) fn expect_predicted(der: &[u8], first: &CrlReading, difference: PredictedDifference) {
     check_predicted(

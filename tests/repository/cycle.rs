@@ -307,3 +307,156 @@ fn bare_make_runs_the_tests() {
         "echo test --locked"
     );
 }
+
+/// `make lint` documents the workspace with rustdoc warnings denied, with
+/// and without the private items: a public item linking a private one warns
+/// only in the first, a link that resolves to nothing in the second too. It
+/// documents each reduced feature set as well, and the failure of any of it
+/// fails `lint` (BUILD-T023).
+#[test]
+#[cfg(unix)]
+fn lint_checks_the_documentation_without_warnings() {
+    let lint = dry_run("lint");
+    for private in ["", " --document-private-items"] {
+        let expected = format!(
+            "RUSTDOCFLAGS=\"-D warnings\" echo doc --no-deps --locked --workspace --all-features{private}"
+        );
+        assert!(
+            lint.iter().any(|command| command.trim() == expected),
+            "make lint does not run `{expected}`"
+        );
+    }
+    // A stand-in Cargo that logs the rustdoc flags and arguments of each
+    // call and fails the one whose arguments hold `$STUB_FAIL`. A dry run
+    // would print the loops unexpanded.
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-lint-doc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let _remove = crate::Scratch::new(&dir);
+    let cargo = dir.join("cargo");
+    std::fs::write(
+        &cargo,
+        "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$RUSTDOCFLAGS\" \"${CARGO_ENCODED_RUSTDOCFLAGS:-}\" \"$*\"\nif [ -n \"${STUB_FAIL:-}\" ]; then case \"$*\" in *\"$STUB_FAIL\"*) exit 101 ;; esac; fi\n",
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let run = |fail: &str| -> (bool, Vec<String>) {
+        let output = Command::new("make")
+            .args(["-s", "--no-print-directory", "lint-doc"])
+            .arg(format!("CARGO={}", cargo.display()))
+            .current_dir(root())
+            .env_remove("MAKEFLAGS")
+            .env_remove("MAKELEVEL")
+            .env_remove("MFLAGS")
+            .env_remove("GNUMAKEFLAGS")
+            .env_remove("MAKEFILES")
+            .env_remove("LINT_SET_FILE")
+            .env("STUB_FAIL", fail)
+            // The caller's own flags, which must not replace `-D warnings`.
+            .env("RUSTDOCFLAGS", "--cfg=caller")
+            .env("CARGO_ENCODED_RUSTDOCFLAGS", "--cfg=caller")
+            .output()
+            .expect("make runs");
+        let lines = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .filter(|line| !line.starts_with("lint-doc: "))
+            .map(str::to_owned)
+            .collect();
+        (output.status.success(), lines)
+    };
+    let (ok, calls) = run("");
+    assert!(ok);
+    // Every call denies warnings, whatever the caller's flags.
+    assert!(
+        calls
+            .iter()
+            .all(|call| call.starts_with("-D warnings||doc --no-deps --locked ")),
+        "{calls:#?}"
+    );
+    // The reduced sets are those `lint-features` lints: the engine's host
+    // sets of `scripts/package-features.txt` and `verify`, the application's
+    // three.
+    let file = std::fs::read_to_string(root().join("scripts/package-features.txt")).unwrap();
+    let mut engine_sets: Vec<String> = file
+        .lines()
+        .filter_map(|line| line.strip_prefix("host"))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(str::to_owned)
+        .collect();
+    engine_sets.push("verify".to_owned());
+    assert!(engine_sets.len() > 2, "no host set read");
+    let mut expected: Vec<String> = engine_sets
+        .iter()
+        .map(|set| {
+            let features = if set == "-" { String::new() } else { format!(" --features {set}") };
+            format!(
+                "-D warnings||doc --no-deps --locked -p rssig-engine --document-private-items --no-default-features{features}"
+            )
+        })
+        .collect();
+    for set in ["crl-fetch", "system-roots", "cli"] {
+        expected.push(format!(
+            "-D warnings||doc --no-deps --locked -p rssig --document-private-items --no-default-features --features {set}"
+        ));
+    }
+    assert_eq!(calls[2..], expected[..], "the reduced sets documented");
+    // It fails, running nothing, when it reads no host set.
+    let output = Command::new("make")
+        .args([
+            "-s",
+            "--no-print-directory",
+            "lint-doc",
+            "LINT_SET_FILE=/dev/null",
+        ])
+        .arg(format!("CARGO={}", cargo.display()))
+        .current_dir(root())
+        .env_remove("MAKEFLAGS")
+        .env_remove("MAKELEVEL")
+        .env_remove("MFLAGS")
+        .env_remove("GNUMAKEFLAGS")
+        .env_remove("MAKEFILES")
+        .output()
+        .expect("make runs");
+    assert!(!output.status.success());
+    // (The first two calls, the workspace runs, come before the guard.)
+    assert_eq!(String::from_utf8(output.stdout).unwrap().lines().count(), 2);
+    // A failing set fails the target and stops it there, in either loop.
+    for (failing, last) in [
+        ("--features msi,appx", "--features msi,appx"),
+        ("--features system-roots", "--features system-roots"),
+    ] {
+        let (ok, calls) = run(failing);
+        assert!(!ok, "{failing} did not fail lint-doc");
+        assert!(
+            calls.last().is_some_and(|call| call.ends_with(last)),
+            "{failing}: {calls:#?}"
+        );
+    }
+    // ... and a failure fails `lint`: the recursive line ignores no error
+    // (a leading `-` is dropped by a dry run, so the Makefile is read), and a
+    // developer's own flags cannot replace `-D warnings`.
+    let makefile = std::fs::read_to_string(root().join("Makefile")).unwrap();
+    assert!(
+        makefile
+            .lines()
+            .any(|line| line == "\t$(MAKE) --no-print-directory lint-doc"),
+        "the lint rule does not run lint-doc on a line that ignores no error"
+    );
+    assert!(
+        makefile
+            .lines()
+            .filter(|line| line.contains("RUSTDOCFLAGS=\"-D warnings\""))
+            .all(|line| line.starts_with("\tRUSTDOCFLAGS=") || line.starts_with("\t\t")),
+        "a doc command ignores its error or does not start with RUSTDOCFLAGS"
+    );
+    assert!(
+        makefile
+            .lines()
+            .any(|line| line == "unexport CARGO_ENCODED_RUSTDOCFLAGS"),
+        "CARGO_ENCODED_RUSTDOCFLAGS is not unexported, so it can replace -D warnings"
+    );
+}

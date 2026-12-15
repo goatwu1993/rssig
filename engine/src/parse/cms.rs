@@ -9,7 +9,7 @@ pub(crate) const SIGNED_DATA: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 7, 2];
 
 /// An OBJECT IDENTIFIER node of the envelope as the dotted string of the arcs
 /// it was written with (CMS-016): its content octets must be a DER OID
-/// (X.690 8.19) that [`crate::oid::exact_oid`] can write, whatever their count
+/// (X.690 8.19) that `crate::oid::exact_oid` can write, whatever their count
 /// and the size of an arc up to 128 bits. const-oid's reading, which this
 /// replaces, refused a valid OID of fewer than three octets (`2a 03`), of more
 /// than 39, with a first sub-identifier of 120 or more or with an arc past

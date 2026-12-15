@@ -88,7 +88,7 @@ pub(crate) fn exact_oid(content: &[u8]) -> Option<String> {
 /// forbids the leading 0x80 octet). const-oid holds the octets it is given
 /// verbatim, so a valid OID it prints wrongly (an arc of 33 to 35 bits, cut to
 /// 32: `2a ff ff ff ff 0f` is 1.2.34359738255, not 1.2.4294967183) is held
-/// exactly all the same, and [`dotted`] writes it.
+/// exactly all the same, and `dotted` writes it.
 pub(crate) fn is_der_oid(oid: &ObjectIdentifier) -> bool {
     exact_oid(oid.as_bytes()).is_some()
 }

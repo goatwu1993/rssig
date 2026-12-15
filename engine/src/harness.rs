@@ -7,7 +7,7 @@
 //! fuzz target and the engine's own tests do. Not a supported interface; it may change or go
 //! away with the harness.
 //!
-//! [`verify_chain`] is the trust step every format runs on a signer after its
+//! `verify_chain` is the trust step every format runs on a signer after its
 //! signature verifies (`TrustStore::verify`), with no signature, timestamp or
 //! file around it: the signer checks (PATH-013, PATH-014 and PATH-006, the
 //! required extended key usage, digitalSignature when KeyUsage is present),
@@ -74,7 +74,7 @@ pub fn verify_chain(
 /// require the signer to carry an extended key usage (PATH-007).
 pub(crate) const NO_SIGNER_USAGE: &[u8] = &[85, 29, 37, 0];
 
-/// Testing only (PATH-T038): [`verify_chain`] without PATH-007, for a corpus
+/// Testing only (PATH-T038): `verify_chain` without PATH-007, for a corpus
 /// whose end-entity certificates carry no extended key usage (NIST PKITS),
 /// where the requirement would reject every path before any other rule is
 /// asked. The signer's extended key usage is not read at all, so the report

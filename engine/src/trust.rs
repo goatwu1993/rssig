@@ -3421,7 +3421,7 @@ fn has_extension(cert: &Certificate, oid: &str) -> bool {
         .any(|e| crate::oid::dotted(&e.extn_id) == oid)
 }
 
-/// Whether the CRL's issuingDistributionPoint carries a [0] distributionPoint.
+/// Whether the CRL's issuingDistributionPoint carries a `[0]` distributionPoint.
 fn names_distribution_point(tbs: &x509_cert::crl::TbsCertList) -> bool {
     tbs.crl_extensions
         .iter()

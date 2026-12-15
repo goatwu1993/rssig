@@ -179,7 +179,7 @@ fn validate_accuracy(node: Node<'_>) -> Result<()> {
 }
 
 /// RFC3161 TSTInfo fields. Unknown TSA policy OIDs and algorithms are preserved
-/// without checks, but a policy must be a DER OID that [`crate::oid::exact_oid`]
+/// without checks, but a policy must be a DER OID that `crate::oid::exact_oid`
 /// can write (TSA-005): a padded arc or a sub-identifier past 128 bits is
 /// `MalformedCms`.
 #[derive(Debug)]

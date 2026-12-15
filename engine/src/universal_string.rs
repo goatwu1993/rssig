@@ -10,8 +10,8 @@
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
 //! contents do not move, so no offset does. Whatever re-encodes a decoded
-//! name or certificate for its bytes calls [`name_der`], [`certificate_der`]
-//! or [`crl_der`], which put the original tag back, so the bytes rssig
+//! name or certificate for its bytes calls `name_der`, `certificate_der`
+//! or `crl_der`, which put the original tag back, so the bytes rssig
 //! compares, hashes and reports are the bytes that came in. The one route out
 //! that is not restored is the library's `parse::CertificateChoice::x509()`,
 //! which hands out the decoded certificate itself, with the placeholder tag
