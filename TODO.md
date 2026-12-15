@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T130` | CRL-T129 test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check |
 | `TIME` | `TIME-T015` | TIME-T014 fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time` |
-| `PATH` | `PATH-T058` | PATH-T057 fix: Refuse a name whose BMPString or UTF8String value is no Unicode text, as OpenSSL does (owner decision) |
+| `PATH` | `PATH-T060` | PATH-T059 fix: Charge the path builder's name preparation to the budget |
 | `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
@@ -219,7 +219,18 @@ that.
   CRL-T127 may narrow CRL-041's fold to US-ASCII; its answer decides
   whether this task's premise stands.
 - [ ] **PATH-T057** fix: Refuse a name whose BMPString or UTF8String value is no Unicode text, as OpenSSL does (owner decision).
-  OpenSSL 3a3f1356 refuses a name, and with it the certificate or CRL, whose BMPString has an odd length or a surrogate unit or whose UTF8String is not UTF-8 (`crypto/asn1/a_mbstr.c:81-84`, `:99-103`, `:128-131`, `:363-366`; `crypto/x509/x_name.c:195-197`), as PATH-034 refuses a malformed UniversalString. rssig reads such a value as malformed and compares it by its exact bytes (`engine/src/trust/names.rs`, `prepared`), so two names of the same such bytes match and a path through them verifies where OpenSSL refuses to read it. It predates PR #277 (the builder matched names by their bytes), and PATH-037 keeps it so: such a name matches only its own bytes. Refusing it rejects more, but CRL-041 and PATH-037 (Decided, acceptance) both say such a value compares by its exact bytes, so changing that rule is ask-first (AGENTS.md "Pre-1.0 flow" item 1); pin it with a path fixture and a CRL fixture of each kind. CRL-041's list of malformed values omits a non-ASCII IA5String and a UTF8String that is not UTF-8, which the code also compares by bytes: correct it in the same change. Found in PR #277's review (round 6).
+  OpenSSL refuses such a name and its certificate or CRL; rssig compares the
+  value by its bytes, so two byte-identical such names match. Changes CRL-041's
+  and PATH-037's rule: ask first. Detail in [path-t057.md](docs/tasks/path-t057.md).
+- [ ] **PATH-T058** fix: Decide self-issued from the names as the file writes them.
+  `policy_cert` compares the re-encoded subject and issuer (`engine/src/trust.rs`), the builder the
+  file's bytes (PATH-037), so a subject and issuer with a value that is no Unicode text and a SET OF
+  written in different orders are one name to policy processing but two to the builder. Agent's call (rejects
+  more). Detail in [path-t058.md](docs/tasks/path-t058.md).
+- [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
+  `Search::same_name` decodes each distinct name once per search (PATH-037) and charges nothing,
+  where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
+  budget gap rather than amplification. Found in PR #277's post-merge review.
 - [ ] **PATH-T052** fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision).
   RFC 5280 section 4.1.2.8 permits both in a version 2 or 3 certificate; both
   builders refuse to read one (`trailing_data` after the extensions, as
@@ -880,7 +891,9 @@ that.
 ### CRL
 
 - [ ] **CRL-T129** test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check.
-  The test-only cross-check (`engine/src/trust/crosscheck.rs`, `confirm`) asks webpki to show a CRL-008 rejection when an ambiguous pair's issuer names are equal in `ChosenCrl.issuer_name.der()`, the re-encoded Name, but webpki pairs a CRL with a certificate by the raw issuer bytes (`PathCertificate.issuer`). Two issuers whose names differ only in a SET OF's order as written, each with a CRL spelled as its certificate writes its issuer, would make webpki accept and the cross-check panic: a false alarm in test builds, never a verdict. It predates PR #277 (the old rule compared re-encoded bytes too). Fix: compare the pair's raw issuer fields, with a rollover fixture of out-of-order names that fails without it. Found in PR #277's review (round 3).
+  The test-only cross-check compares a CRL-008 pair's re-encoded issuer names
+  where webpki pairs raw bytes; a false alarm only, never a verdict. Detail in
+  [crl-t129.md](docs/tasks/crl-t129.md).
 - [ ] **CRL-T025** test: Consolidate CRL fixture builders and CRL-T001 fixture provenance. Recorded from PR #44 to #53 reviews; none affects verifier behavior. Detail in [crl-t025.md](docs/tasks/crl-t025.md).
 - [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
   entries for the cases claimed under `attach` (remaining CRL-T001 audit

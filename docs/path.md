@@ -2049,7 +2049,10 @@ The same comparison decides, on the path:
 - the loop check: a candidate with the same key and the same name, so
   compared, as a certificate already on the path is not tried;
 - whether a certificate is self-issued for policy processing (RFC 5280
-  section 6.1.4 (h) to (j); PATH-027), as OpenSSL decides `EXFLAG_SI`;
+  section 6.1.4 (h) to (j); PATH-027), as OpenSSL decides `EXFLAG_SI`, on the
+  names re-encoded, which gives another verdict than the file's names only for
+  a name compared by its bytes whose subject and issuer write a SET OF in
+  different orders (PATH-T058);
 - which embedded certificates can steer an RDP signer's path
   (`usage_steers_the_path`, LIMIT-T007), which must find every certificate
   the builder could take.
