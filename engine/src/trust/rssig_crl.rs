@@ -6,7 +6,7 @@
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
 //! one rule webpki lacks: a CRL, or an entry, that repeats an extension is
-//! rejected (CRL-060, [`Rules::Rssig`]). The rejection is part of what is
+//! rejected (CRL-060, `Rules::Rssig`). The rejection is part of what is
 //! reported (`crl_reading.rs`). The rules, in the order they are checked,
 //! with webpki's source for each:
 //!

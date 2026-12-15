@@ -1,7 +1,7 @@
 //! webpki as the second CRL reader, compiled only where it is compared with
 //! rssig's (CRL-T093): the engine's tests, the test-only CRL differential
 //! (`crl_differential.rs`) and the test-only revocation cross-check
-//! (`crosscheck.rs`), which takes its parse ([`parsed`]). Before CRL-T093
+//! (`crosscheck.rs`), which takes its parse (`parsed`). Before CRL-T093
 //! it was the reader production used (CRL-T083); rssig's own reader
 //! (`rssig_crl.rs`) replaced it, matched against it on every CRL.
 #[cfg(any(

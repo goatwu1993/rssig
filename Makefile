@@ -65,6 +65,37 @@ lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, fe
 	$(MAKE) --no-print-directory lint-release
 	# Last, the reduced feature sets, the slowest part (BUILD-T016).
 	$(MAKE) --no-print-directory lint-features
+	$(MAKE) --no-print-directory lint-doc
+
+# BUILD-T023: the documentation builds without a rustdoc warning (a link that
+# resolves to nothing, a public item linking a private one). The first run is
+# what a reader of the public API sees, which is where a private link warns;
+# the second adds the private items, whose links must resolve too. Both with
+# every feature, so the test-only modules are read. Then the private items
+# under each reduced feature set of `lint-features`, since a link whose target
+# only some features compile resolves with all of them and not with fewer.
+# `CARGO_ENCODED_RUSTDOCFLAGS` is unexported: Cargo prefers it to
+# `RUSTDOCFLAGS`, so a developer's own would drop `-D warnings`. Not in
+# `quick`: it documents the workspace, which takes longer than a check after
+# each edit (tests/repository/cycle.rs,
+# `lint_checks_the_documentation_without_warnings`).
+unexport CARGO_ENCODED_RUSTDOCFLAGS
+.PHONY: lint-doc
+lint-doc: ## `cargo doc` with `-D warnings`, public and private items, every feature set (part of lint)
+	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked --workspace --all-features
+	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked --workspace --all-features --document-private-items
+	@if [ -z "$(LINT_HOST_SETS)" ]; then \
+		echo "lint-doc: no host set read from $(LINT_SET_FILE)" >&2; exit 1; \
+	fi
+	@set -e; for set in $(LINT_ENGINE_SETS); do \
+		if [ "$$set" = - ]; then features=; else features=" --features $$set"; fi; \
+		echo "lint-doc: rssig-engine --no-default-features$$features"; \
+		RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked -p rssig-engine --document-private-items --no-default-features$$features; \
+	done; \
+	for set in $(LINT_APP_SETS); do \
+		echo "lint-doc: rssig --no-default-features --features $$set"; \
+		RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked -p rssig --document-private-items --no-default-features --features $$set; \
+	done
 
 # BUILD-T016: Clippy on every target, tests included, of each package alone
 # under the reduced feature sets CI's `library-features` job tests, so code

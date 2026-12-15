@@ -18,7 +18,7 @@
 //!
 //! Where rssig reads a certificate otherwise than webpki on purpose, the two
 //! builders differ by design: a predicted difference, typed
-//! ([`PredictedDifference`]). There the differential predicts webpki instead
+//! (`PredictedDifference`). There the differential predicts webpki instead
 //! of requiring it to agree with rssig: the prediction is rssig's builder
 //! with each predicted difference undone (`rssig_path::Prediction`), which
 //! reads a certificate as webpki 0.103.16 does and otherwise agrees with it
@@ -28,7 +28,7 @@
 //! `UnsupportedCriticalExtension` while reading the certificate, wherever it
 //! is: a signer with one does not read, and a candidate with one is refused,
 //! ranked 130, before its name is compared. Which certificates have one is
-//! [`PredictedDifference::of`]; a later one (PATH-T032 to PATH-T037,
+//! `PredictedDifference::of`; a later one (PATH-T032 to PATH-T037,
 //! PATH-T040, PATH-T041) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction. A
 //! search that reads no certificate with a predicted difference is compared
@@ -37,7 +37,7 @@
 //! a `required_eku_not_found` report is compared as webpki's error can give
 //! it (`PredictedDifference::predicted_report`).
 //!
-//! Compared, and counted in [`counts`]: each configured root as it is loaded
+//! Compared, and counted in `counts`: each configured root as it is loaded
 //! (`TrustStore::add_roots`, `TrustStore::from_system_roots`), the signer's
 //! reading (Ok or the error text), the anchors' reading, and every search:
 //! on success the accepted path (intermediates and the roots its anchor
@@ -56,7 +56,7 @@ use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use rustls_pki_types::CertificateDer;
 
-/// What the differential has compared: in this process ([`counts`]) or on
+/// What the differential has compared: in this process (`counts`) or on
 /// this thread (`thread_counts`, with `std`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {

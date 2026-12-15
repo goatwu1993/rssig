@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T047` | TEST-T046 test: Delete `tests/decision-claims.json` once every case names a decision (owner decision: it changes AGENTS.md) |
 | `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
 | `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
-| `BUILD` | `BUILD-T028` | BUILD-T027 build: Release 0.4.0, the release where every verdict names its reason |
+| `BUILD` | `BUILD-T029` | BUILD-T028 build: Check the documentation of `cfg(test)` modules with `-D warnings` |
 
 ## P0 — Verification correctness and bounded work
 
@@ -748,10 +748,10 @@ that.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).
   Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: a command that picks the pre-push checks from the changed files, `BLOCKED:` lines, AGENTS.md naming the commands (owner decision), a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
-- [ ] **BUILD-T023** build: Make `cargo doc` pass with `-D warnings` and check it in `make lint`.
-  `RUSTDOCFLAGS=-D warnings cargo doc --no-deps --workspace --document-private-items` fails on unresolved links (`0`, `Rules::Rssig`, `SIZE_LIMIT`, `read_anchor`), and `-p rssig-engine --all-features` on `verify_chain` and two public docs linking the private `counts` (2026-12-10; the default features pass). Fix the links and add the check (found while doing LIB-T028, PR #226).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
+- [ ] **BUILD-T028** build: Check the documentation of `cfg(test)` modules with `-D warnings`.
+  `make lint-doc` (BUILD-T023) never compiles `#[cfg(test)]` items (`engine/src/tests*`, `*/tests.rs`, test modules), so a broken link in their docs passes it. Find a way to run rustdoc over them (`cargo rustdoc` with `--cfg test`, or `cargo doc` on nightly), fix what it reports and add it to `lint-doc` (found in the review of BUILD-T023, PR #266; belongs in 0.4.0 if cheap).
 
 ### CRL
 

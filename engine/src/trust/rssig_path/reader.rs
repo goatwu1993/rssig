@@ -9,7 +9,7 @@
 //! - a tag is one octet; the high-tag-number form is refused;
 //! - a length is the short form or the long form in one to four octets, in
 //!   its shortest form; the indefinite form is refused;
-//! - no value may be [`SIZE_LIMIT`] octets or longer, except where a reader
+//! - no value may be `SIZE_LIMIT` octets or longer, except where a reader
 //!   names a larger limit ([`Reader::expect_limited`]), as webpki does for a
 //!   CRL and its list of entries.
 //!
