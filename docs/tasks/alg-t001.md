@@ -27,3 +27,11 @@ entry and a named test:
   signature parameters") and without (`unsupported_algorithm`), ALG-005.
 - An MSIX/AppX package signed with a SHA-1 package digest, with and without the
   opt-in (`unsupported_algorithm` at `package_digest`, ALG-004).
+- [ALG-006](../alg.md#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8)'s
+  RSA key whose modulus length is not a multiple of 8 as an intermediate's
+  key over a certificate and a CRL, and as the key of a timestamp signer and
+  of an RDP signer: its cases pin only a root's key and a file signer's.
+- An RSA key of 2041 to 2047 bits, under ALG-002's minimum by its bit length
+  but not by its octet length (ring rounds up to octets before its minimum,
+  ALG-006's Sources), as a signer's and a CA's key: `weak_algorithm`, with
+  `details.key_bits`, for the signer.

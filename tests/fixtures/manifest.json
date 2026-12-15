@@ -16439,6 +16439,40 @@
       "paired_good": "good.msixbundle"
     },
     {
+      "file": "alg-rsa-2052.exe",
+      "sha256": "112c1e441c54553fa1410c280a576b6fc87a7054e4f488d9e713baad81dd6d25",
+      "bytes": 2432,
+      "description": "ALG-006 fixture. PE image signed with SHA-256 and sha256WithRSAEncryption by a signer whose RSA modulus is 2052 bits (not a multiple of 8), certified by a root whose RSA modulus is also 2052 bits; verifies. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-006-rsa-2052-signer-integrity-only",
+        "alg-006-rsa-2052-root-and-signer"
+      ]
+    },
+    {
+      "file": "alg-rsa-2052-root.der",
+      "sha256": "fafcd56e9861c2a908376c4b60755040184f973eb6a4d9d9cba0cb7cb3b2bdd5",
+      "bytes": 776,
+      "description": "ALG-006 root: a self-signed RSA certificate whose modulus is 2052 bits, issuer of the signer of alg-rsa-2052.exe and of alg-rsa-2052-root.crl.",
+      "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-006-rsa-2052-root-and-signer"
+      ]
+    },
+    {
+      "file": "alg-rsa-2052-root.crl",
+      "sha256": "59e9c94c08d208aba29c317649d9aefb50f4051b67c4b86d040f567694e92ee8",
+      "bytes": 388,
+      "description": "ALG-006 CRL: a current CRL of the RSA-2052 root, signed with its 2052-bit key, listing no serial.",
+      "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-006-rsa-2052-root-and-signer"
+      ]
+    },
+    {
       "file": "bad-path-policy-require-explicit.exe",
       "sha256": "36ed6b9dc2a0c4109615c328fdf2429cd3e1071917115ed64fab0f3da62c7a76",
       "bytes": 2232,

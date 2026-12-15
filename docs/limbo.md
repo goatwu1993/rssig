@@ -43,7 +43,7 @@ with nothing around it. For each case:
 | `crls` | Each loaded with `TrustStore::add_crl`; revocation is checked exactly when the case has a CRL. Without one rssig is asked with revocation off: with it on, every case would be `revocation_unknown`. | With CRLs: the whole chain, unknown status denied, CRL expiry enforced, as limbo's rustls harness asks. |
 | `expected_peer_name(s)` | Not asked: rssig matches no peer name. | `verify_is_valid_for_subject_name` for each DNS or IP name; an RFC 822 name is not checked. |
 | `max_chain_depth` | Not asked: rssig takes no depth from the caller (its builder rejects a seventh intermediate, PATH-024). Recorded in `results.jsonl`. | Not asked: webpki's API has none. |
-| Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (a key size, for example). |
+| Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (an RSA key over 4096 bits, for example, which aws-lc-rs reads up to 8192 bits and rssig's adapter does not: ALG-T012; a 2052-bit key is not one, ALG-006). |
 
 Nothing else is asked: no signature, CMS, timestamp, file format, OS root
 store, CRL retrieval or caller-set budget.
@@ -138,6 +138,8 @@ webpki accepts every case rssig accepts.
 | `webpki::eku::root-has-eku` | 2 | PATH-011: a root's EKU is not checked. |
 | `rfc5280::pc::ica-noncritical-pc` | 2 | PATH-027: rssig processes a policyConstraints critical or not (`path-027-bad-require-explicit`), and does not fail a CA for leaving it noncritical; RFC 5280 section 4.2.1.11 makes marking it critical the CA's duty, and OpenSSL and Bouncy Castle process it either way. |
 | `webpki::malformed-aia` | 2 | PATH-006: AIA is not processed, and not among the extensions PATH-013 decodes; noncritical, it is ignored. |
+| `webpki::forbidden-rsa-not-divisible-by-8-in-root` | 2 | [ALG-006](alg.md#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8): a 2052-bit RSA key is accepted; RFC 8017, OpenSSL and Bouncy Castle set no multiple-of-8 rule, and limbo's is the CA/Browser Forum's TLS issuance rule (section 6.1.5), which the code-signing requirements do not have. webpki accepts it with its own ring and aws-lc-rs providers too. The root's key signs the leaf: `alg-006-rsa-2052-root-and-signer`. |
+| `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` | 2 | ALG-006, as above. The leaf's key signs nothing here; a 2052-bit signer signing a file is `alg-006-rsa-2052-signer-integrity-only`. |
 | `pathlen::max-chain-depth-0-exhausted` | 3 | `max_chain_depth` is a limit the caller gives the API under test, not a property of the chain: neither rssig (`VerifyOptions`, `harness::verify_chain`) nor webpki takes one, and the chain satisfies its own pathLenConstraint (PATH-004; webpki accepts it). What makes it true: `verification_policy_takes_no_peer_name_and_no_depth` (`engine/tests/chain_harness.rs`) names every field of `VerifyOptions` and stops compiling when one is added, and `limbo/src/main.rs` passes `verify_chain` every parameter it has, so a new one stops `make lint` compiling the harness. |
 | `pathlen::max-chain-depth-1-exhausted` | 3 | As above. |
 | `webpki::cn::ipv4-hex-mismatch` | 3 | A CABF TLS Baseline Requirements rule (7.1.4.3: the CN must copy a SAN entry), there for hostname matching; rssig matches no peer name and a publisher CN is not a DNS identity (PATH-005). What makes it true: neither `VerifyOptions` nor `harness::verify_chain` takes a peer name, guarded as for the depth above. |
@@ -173,13 +175,14 @@ webpki accepts every case rssig accepts.
 | `rfc5280::san::underscore-dns` | 4 | PATH-T034. |
 | `rfc5280::leaf-ku-keycertsign` | 4 | PATH-T034. |
 | `webpki::eku::ee-anyeku` | 4 | PATH-T035. |
-| `webpki::forbidden-rsa-not-divisible-by-8-in-root` | 4 | ALG-T004. |
-| `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` | 4 | ALG-T004. |
 
 The class-1 cases are correct rejects now: two since the 2026-11-29 run,
 and seven of this run's list since PATH-T033, which decided its name
 constraint rows (PATH-023, PATH-036). The other 49 of this run's 56 remain:
-19 in class 2, 18 in class 3 and 12 in class 4.
+21 in class 2, 18 in class 3 and 10 in class 4; the two in class 2 since this
+run (`webpki::forbidden-rsa-not-divisible-by-8-in-root` and
+`webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf`) were class 4 until
+ALG-T004 decided them as ALG-006.
 
 None of the class-4 cases is judged a security-relevant fail-open for code
 signing: each is a certificate or CRL that breaks an issuance rule while its
