@@ -16,6 +16,11 @@ tracking"); a release renames that section to its version.
 
 ### Added
 
+- `CrlResponse::note_unread_body` (library): a source that holds a body back
+  and reports it as a failure for a limit of its own tells the engine what the
+  body claims for the request's issuer, as `fetch_each` does for a later
+  over-cap body; the engine charges the read to the work budget, and
+  `CrlResponse::unread_bytes` reports the bytes read (CRL-062, CRL-T118).
 - A certificate or CRL whose issuer or subject writes a name value as a
   UniversalString (UCS-4) is read, as OpenSSL reads it, where it did not decode
   before: a report names the attribute `universal_string` and writes its text,
@@ -376,6 +381,22 @@ tracking"); a release renames that section to its version.
   still not loaded. With the candidate-path consequence of the CRL-061 entry
   above, a file whose first accepted path main rejected as
   `ambiguous_issuer_keys` can verify by a second one (CRL-T113).
+- `HttpCrlSource` no longer lets a body it fetched leave no evidence when it
+  answers a repeat of its URL with a failure: a kept body over the later
+  request's room (`crl_response_bytes`), past its 16 MiB replay allowance
+  (`crl_replay_bytes`) or the 65th of a response (`crl_response_entries`) is
+  still read for what it claims for that request's issuer, and one claiming it
+  leaves the issuer's status unknown. Before, a body that did not load and
+  claimed the issuer of the second certificate that listed its URL was read
+  only for the first certificate's issuer, so another current CRL of the second
+  issuer that listed nothing decided good; the same for a kept body at a point
+  the call never reached after an abort or once the request's bytes were spent.
+  The failures and CRL-039's limits are
+  unchanged, but the engine charges the read to the work budget, so a run that
+  replays many large bodies can now end with `resource_limit_exceeded` where it
+  used to finish. A rejection, with the candidate-path consequence of the
+  CRL-061 entry (CRL-T111) above, which the owner approved for every marker,
+  whatever the kind of body (CRL-062, CRL-T118).
 - Every OID of a certificate or CRL is written from its octets, and a padded
   one is refused (PATH-033, ALG-T008, and PATH-T015, which it answers). The
   decoder (x509-cert, const-oid) printed a padded arc (`55 04 80 03` as

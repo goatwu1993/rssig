@@ -9,7 +9,9 @@
 //! that ignores its allowance, so `fetch_each` reads the envelope of each over-cap
 //! body after the first (CRL-062). Reaches retrieval ordering, the DER issuer walker over
 //! certificates and fetched CRLs, the envelope reader of bodies that do not
-//! load (PEM too), failure recording and the engine's limits.
+//! load (PEM too), failure recording and the engine's limits. A source that
+//! holds the input back and reports it as a failure, telling the engine what
+//! it claims (`CrlResponse::note_unread_body`, CRL-T118), is fuzzed as well.
 //! Property: no input panics, and the source is the only I/O.
 #![no_main]
 
@@ -111,6 +113,25 @@ impl CrlSource for Padded<'_> {
     }
 }
 
+/// Reports each point as a failure and tells the engine what the bytes claim
+/// for the request's issuer, as `HttpCrlSource` does for a kept body it will
+/// not return.
+struct HoldsBack<'a>(&'a [u8]);
+impl CrlSource for HoldsBack<'_> {
+    fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+        let mut response = CrlResponse::new();
+        for url in request.distribution_points {
+            response = response.with_failure(
+                CrlSourceError::new(CrlSourceErrorKind::Denied, "fuzz")
+                    .with_url(url.clone())
+                    .detail("resource", "crl_replay_bytes"),
+            );
+            response.note_unread_body(request, self.0);
+        }
+        Ok(response)
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     if data.starts_with(b"MZ") {
         let options = VerifyOptions::trusted(&TEST_ROOT, NOW);
@@ -121,6 +142,7 @@ fuzz_target!(|data: &[u8]| {
         let input = include_bytes!("../../tests/fixtures/crl-chain-crl-dp.exe");
         let _ = verify_with_crl_source(input, None, &options, &mut Answer(data));
         let _ = verify_with_crl_source(input, None, &options, &mut Flood(data));
+        let _ = verify_with_crl_source(input, None, &options, &mut HoldsBack(data));
         // Padding is a body of megabytes, so only some inputs are given it.
         if data.first().is_some_and(|b| b % 16 == 0) {
             let input = include_bytes!("../../tests/fixtures/crl-leaf-crl-dp-multi.exe");

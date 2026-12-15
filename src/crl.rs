@@ -58,7 +58,9 @@ pub const MAX_POINTS_PER_REQUEST: usize = 16;
 /// processes per verification stay within 48 MiB: 384 MiB of its 512 MiB
 /// decode budget, which charges a body eight times. One past this is reported as `Denied` with
 /// `details.resource` `crl_replay_bytes` (not tried), the CRL itself having
-/// been delivered when it was fetched.
+/// been delivered when it was fetched; the source tells the engine what such a
+/// body claims for the request's issuer (`CrlResponse::note_unread_body`), a
+/// read the engine charges to the same budget, outside the 48 MiB (CRL-062).
 pub const MAX_REPLAY_BYTES: usize = 16 * 1024 * 1024;
 /// HTTP requests per verification, redirects included. This source's own
 /// fetch policy (CRL-039), reported past it as an `Abort` with
@@ -624,6 +626,25 @@ impl CrlSource for HttpCrlSource {
             let key = keys.get(url).cloned().unwrap_or_else(|| url_key(url));
             self.fetch_keyed(url, key, max_bytes)
         });
+        // A kept body this call did not return (answered with a failure for a
+        // limit of this source's, or at a point `fetch_each` never reached after
+        // an abort or a spent allowance) is still a body this source read, and
+        // may be a CRL of the request's issuer that revokes the certificate: the
+        // engine is told what it claims for that issuer, as it reads the body it
+        // is handed (CRL-062). Each is read once, from memory; the engine
+        // charges the read to its work budget.
+        let returned: std::collections::BTreeSet<String> = response
+            .crls
+            .iter()
+            .filter_map(|crl| crl.url.as_deref().map(url_key))
+            .collect();
+        for key in keys.values().collect::<std::collections::BTreeSet<_>>() {
+            if !returned.contains(key)
+                && let Some(Ok(crl)) = self.answered.get(key)
+            {
+                response.note_unread_body(request, &crl.bytes);
+            }
+        }
         // Known only once every point it reaches was reached (`fetch_each`
         // stops at an abort or a spent allowance).
         let requested = self.call.reaching.len();
@@ -2252,6 +2273,249 @@ mod tests {
         );
     }
 
+    /// The shared-point chain of CRL-050: the signer's request comes first
+    /// (its issuer is the PATH-T001 issuer) and then its issuer's
+    /// certificate's (issued by the root), and both list [`SHARED_POINT`]. A
+    /// body the signer's request fetched is answered again to the second
+    /// request, which a source built on `fetch_each` answers from memory as
+    /// this one does.
+    const SHARED_POINT: &str = "http://crl.invalid/sec10-a.crl";
+    #[derive(Clone, Copy, Debug)]
+    enum Replay {
+        /// Within every limit: the body is returned again whole.
+        Returned,
+        /// Over the second request's room (`crl_response_bytes`).
+        OverTheRoom,
+        /// Past the replay allowance (`crl_replay_bytes`).
+        PastTheAllowance,
+        /// The 65th body of the response (`crl_response_entries`).
+        PastTheEntries,
+        /// A point the call never reaches: an earlier one aborts the source
+        /// (`crl_source_urls`), so `fetch_each` stops before it.
+        AfterAnAbort,
+        /// A point the call never reaches: an earlier body fills the request's
+        /// bytes, so `fetch_each` stops before it.
+        AfterTheBytesAreSpent,
+    }
+    struct Shared {
+        inner: HttpCrlSource,
+        replay: Replay,
+        body: Vec<u8>,
+        calls: usize,
+    }
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!(
+            "{}/tests/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+    impl CrlSource for Shared {
+        fn begin_verification(&mut self) {
+            self.inner.begin_verification();
+        }
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.calls += 1;
+            let key = url_key(SHARED_POINT);
+            // The body claims the issuer of the second request, not the first's:
+            // the test rests on the engine asking for the signer first.
+            if self.calls == 1 {
+                let issuer = request.issuer;
+                assert!(!self.body.windows(issuer.len()).any(|w| w == issuer));
+                // As if this request had fetched the body; the issuer it claims
+                // is the second request's, so for this one it is no evidence.
+                self.inner.answered.insert(
+                    key,
+                    Ok(SourcedCrl::new(self.body.clone()).with_url(SHARED_POINT)),
+                );
+                let mut response = self.inner.crls(request)?;
+                response
+                    .crls
+                    .push(SourcedCrl::new(fixture("path-issuer.crl")));
+                return Ok(response);
+            }
+            assert_eq!(self.calls, 2, "the chain has two certificates to ask about");
+            let good = fixture("path-root.crl");
+            // What each mode must reach: whether the body is returned, and the
+            // limit named by the failure under its point.
+            let (mut response, returns, failed) = match self.replay {
+                Replay::AfterTheBytesAreSpent => {
+                    let first = "http://crl.invalid/first.crl";
+                    self.inner.answered.insert(
+                        url_key(first),
+                        Ok(SourcedCrl::new(good.clone()).with_url(first)),
+                    );
+                    let points = [first.to_owned(), SHARED_POINT.to_owned()];
+                    let request =
+                        CrlRequest::new(request.certificate, request.issuer, &points, good.len());
+                    let response = self.inner.crls(&request)?;
+                    assert_eq!(response.crls.len(), 1);
+                    (response, false, None)
+                }
+                Replay::Returned => (self.inner.crls(request)?, true, None),
+                Replay::OverTheRoom => {
+                    let room = self.body.len() - 1;
+                    let request = CrlRequest::new(
+                        request.certificate,
+                        request.issuer,
+                        request.distribution_points,
+                        room,
+                    );
+                    (
+                        self.inner.crls(&request)?,
+                        false,
+                        Some("crl_response_bytes"),
+                    )
+                }
+                Replay::PastTheAllowance => {
+                    self.inner.replayed = MAX_REPLAY_BYTES;
+                    (self.inner.crls(request)?, false, Some("crl_replay_bytes"))
+                }
+                Replay::PastTheEntries => {
+                    // The good CRL and 63 more bodies the source holds come
+                    // first, so that the shared point is the 65th body.
+                    let others: Vec<String> = (0..MAX_RESPONSE_ENTRIES)
+                        .map(|i| format!("http://crl.invalid/other-{i}.crl"))
+                        .collect();
+                    for (i, url) in others.iter().enumerate() {
+                        let bytes = if i == 0 { good.clone() } else { vec![0] };
+                        self.inner
+                            .answered
+                            .insert(url_key(url), Ok(SourcedCrl::new(bytes).with_url(url)));
+                    }
+                    let points: Vec<String> = others
+                        .into_iter()
+                        .chain([SHARED_POINT.to_owned()])
+                        .collect();
+                    let request = CrlRequest::new(
+                        request.certificate,
+                        request.issuer,
+                        &points,
+                        request.max_bytes,
+                    );
+                    let response = self.inner.crls(&request)?;
+                    assert_eq!(response.crls.len(), MAX_RESPONSE_ENTRIES);
+                    (response, false, Some("crl_response_entries"))
+                }
+                Replay::AfterAnAbort => {
+                    // One slot is left, so the first point is fetched (and refused
+                    // by the policy) and the second aborts the source before the
+                    // shared point, which `fetch_each` then never reaches.
+                    self.inner
+                        .urls
+                        .extend((1..MAX_SOURCE_URLS).map(|i| format!("filled-{i}")));
+                    let points = [
+                        "http://crl.invalid/first.crl".to_owned(),
+                        "http://crl.invalid/second.crl".to_owned(),
+                        SHARED_POINT.to_owned(),
+                    ];
+                    let request = CrlRequest::new(
+                        request.certificate,
+                        request.issuer,
+                        &points,
+                        request.max_bytes,
+                    );
+                    let response = self.inner.crls(&request)?;
+                    let abort = response
+                        .failures
+                        .iter()
+                        .find(|f| f.kind == CrlSourceErrorKind::Abort);
+                    assert_eq!(abort.unwrap().details["resource"], "crl_source_urls");
+                    (response, false, None)
+                }
+            };
+            // The case rests on the limit each mode reaches: the body is not
+            // returned, and the failure under its point names that limit.
+            let returned = response
+                .crls
+                .iter()
+                .any(|crl| crl.url.as_deref() == Some(SHARED_POINT));
+            let failure = response
+                .failures
+                .iter()
+                .find(|f| f.url.as_deref() == Some(SHARED_POINT))
+                .map(|f| f.details["resource"].clone());
+            assert_eq!(
+                (returned, failure),
+                (returns, failed.map(Into::into)),
+                "{:?}",
+                self.replay
+            );
+            // Each body that is not returned is read once, and one that is
+            // returned is not read again (the engine reads it itself).
+            let read = if returns { 0 } else { self.body.len() };
+            assert_eq!(response.unread_bytes(), read, "{:?}", self.replay);
+            if !matches!(
+                self.replay,
+                Replay::PastTheEntries | Replay::AfterTheBytesAreSpent
+            ) {
+                response.crls.push(SourcedCrl::new(good));
+            }
+            Ok(response)
+        }
+    }
+    /// Verifies the shared-point chain with `body` as what the point serves
+    /// and `replay` as how the second request is answered.
+    fn verify_shared(replay: Replay, body: &str) -> Result<(), VerificationError> {
+        use rssig_engine::{TrustStore, VerifyOptions, retrieval::verify_with_crl_source};
+        let mut store = TrustStore::default();
+        store.add_roots(&fixture("path-root.der")).unwrap();
+        let mut source = Shared {
+            inner: HttpCrlSource::new(),
+            replay,
+            body: fixture(body),
+            calls: 0,
+        };
+        let outcome = verify_with_crl_source(
+            &fixture("crl-chain-shared-crl-dp.exe"),
+            None,
+            &VerifyOptions::trusted(&store, 1800000000),
+            &mut source,
+        );
+        assert_eq!(source.calls, 2);
+        outcome.map(|_| ())
+    }
+    /// A body rssig could not load that claims the issuer of the certificate
+    /// asked about may be that issuer's revoking CRL (CRL-061), and a kept body
+    /// the source answers a later request with a failure for, instead of
+    /// returning it, is that body whichever limit it reaches (CRL-062,
+    /// CRL-T118): the source keeps what it claims for the request's issuer.
+    #[test]
+    fn a_kept_body_answered_with_a_failure_still_leaves_its_issuers_status_unknown() {
+        const CLAIMS_THE_ROOT: &str = "crl-path-root-revoked-issuer-extension-oid-padded.crl";
+        for replay in [
+            Replay::Returned,
+            Replay::OverTheRoom,
+            Replay::PastTheAllowance,
+            Replay::PastTheEntries,
+            Replay::AfterAnAbort,
+            Replay::AfterTheBytesAreSpent,
+        ] {
+            let code = verify_shared(replay, CLAIMS_THE_ROOT).err().map(|e| e.code);
+            // An aborted source is reported as such where the status is unknown.
+            let unknown = match replay {
+                Replay::AfterAnAbort => ErrorCode::CrlFetchAborted,
+                _ => ErrorCode::RevocationUnknown,
+            };
+            assert_eq!(code, Some(unknown), "{replay:?}");
+        }
+    }
+    /// The same bodies of another issuer are no evidence however the replay
+    /// is answered: only what a body claims for the request's issuer counts.
+    #[test]
+    fn a_kept_body_of_another_issuer_answered_with_a_failure_is_no_evidence() {
+        for replay in [
+            Replay::Returned,
+            Replay::OverTheRoom,
+            Replay::PastTheAllowance,
+            Replay::PastTheEntries,
+            Replay::AfterAnAbort,
+            Replay::AfterTheBytesAreSpent,
+        ] {
+            verify_shared(replay, "crl-issuer-extension-oid-padded-other-issuer.crl")
+                .unwrap_or_else(|e| panic!("{replay:?}: {e:?}"));
+        }
+    }
     #[test]
     fn the_engine_asks_and_this_source_refuses_a_private_destination() {
         // Transport policy is the source's: the engine asks, and this source
