@@ -7,7 +7,7 @@ title and checkbox. Added by ALG-T002, which numbered the
 ## Paths the entries state and no case pins
 
 [ALG-001](../alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given)
-to ALG-007 state these from the code. Each needs a fixture, a case naming its
+to ALG-008 state these from the code. Each needs a fixture, a case naming its
 entry and a named test:
 
 - SHA-1 page hashes without the opt-in (`weak_algorithm` at `page_hashes`).
@@ -36,6 +36,10 @@ entry and a named test:
   certificate's, a CRL's, a timestamp signer's and an RDP signer's signature
   in a file: its cases pin a PE file signer's, and a unit test both decoders
   (`verify_spki` and the certificate check) outside a file.
+- [ALG-008](../alg.md#alg-008-an-rsa-signatures-integer-is-below-its-modulus)'s
+  RSA signature whose integer is not below the modulus as a certificate's, a
+  CRL's, a timestamp signer's and an RDP signer's signature in a file: its
+  cases pin a PE file signer's, and a unit test both decoders outside a file.
 - An RSA key of 2041 to 2047 bits, under ALG-002's minimum by its bit length
   but not by its octet length (ring rounds up to octets before its minimum,
   ALG-006's Sources), as a signer's and a CA's key: `weak_algorithm`, with

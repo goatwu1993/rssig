@@ -67,7 +67,7 @@ that.
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
-| `ALG` | `ALG-T015` | ALG-T014 test: Pin that an RSA signature whose integer is not below the modulus fails |
+| `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T026` | LIMIT-T025 fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision) |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
@@ -640,11 +640,12 @@ that.
   The `rsa` crate rejects a modulus over 4096 bits and an exponent outside 3 to 2^33 - 1,
   where OpenSSL and Bouncy Castle read more; no entry decides these and no case pins them.
   Detail in [alg-t012.md](docs/tasks/alg-t012.md).
-- [ ] **ALG-T014** test: Pin that an RSA signature whose integer is not below the modulus fails.
-  A k-octet signature s + n (it always fits in k octets under ALG-006's 2052-bit key,
-  not always under a 2048-bit one) has s's residue; the `rsa` crate rejects it (rsa 0.9.10
-  `src/pkcs1v15.rs:212`), as RFC 8017 RSAVP1, OpenSSL and Bouncy Castle do, but no entry
-  states it and no case pins it ([ALG-007](docs/alg.md#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus)).
+- [ ] **ALG-T015** docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007.
+  The index's Order puts Decided entries before Observed ones within a tier,
+  but in tier 2 ALG-006 (Decided, PR #285) and ALG-008 (Decided, PR #310) each took
+  the next free number after Observed entries. A reindex PR renumbers them, their
+  cases, fixtures and tests; a reindex is the agent's call, decided and reported
+  (AGENTS.md, "Pre-1.0 flow" item 2).
 - [ ] **ALG-T005** test: Pin that a signer whose key is DSA or P-192 fails its signature.
   The limbo triage judges `webpki::forbidden-dsa-leaf` and
   `webpki::forbidden-p192-leaf` not applicable because rssig verifies a

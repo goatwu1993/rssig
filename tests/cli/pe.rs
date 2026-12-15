@@ -1247,3 +1247,19 @@ fn rsa_signature_longer_than_the_modulus_fails() {
         Some("signature error"),
     );
 }
+
+/// ALG-008: the leading-zero signature plus the modulus, written in the
+/// modulus's 257 octets, has the signature's residue but is not below the
+/// modulus, and fails for that alone.
+#[test]
+fn rsa_signature_not_below_the_modulus_fails() {
+    let output = run_fixture("alg-rsa-2052-signature-plus-modulus.exe", RSA_2052_TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_signature",
+        "Invalid signature",
+        Some("cms"),
+        Some("signature error"),
+    );
+}

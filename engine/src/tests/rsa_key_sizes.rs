@@ -2,10 +2,11 @@
 //! not a multiple of 8, as the root that signs the signer's certificate and
 //! the CRL and as the signer that signs the file (the x509-limbo cases
 //! `webpki::forbidden-rsa-not-divisible-by-8-in-root` and
-//! `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf`), and the ALG-007
+//! `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf`), the ALG-007
 //! fixtures, whose signer's signature is one modulus long, 257 octets, or the
-//! same integer in another length. Public deterministic test-only keys from
-//! fixed primes; never execute these files.
+//! same integer in another length, and the ALG-008 fixture, whose signature
+//! is that integer plus the modulus, in 257 octets. Public deterministic
+//! test-only keys from fixed primes; never execute these files.
 use super::*;
 use rsa::pkcs1v15::{Signature as RsaSignature, SigningKey as RsaSigner};
 use rsa::traits::PublicKeyParts;
@@ -230,7 +231,19 @@ fn leading_zero_signature() -> &'static (String, Vec<u8>) {
     })
 }
 
-/// Builds the ALG-006 and ALG-007 fixtures.
+/// `signature` plus the RSA-2052 signer's modulus, in the modulus's 257
+/// octets: the same residue, not below the modulus. It always fits, as the
+/// signature is below the modulus and twice the modulus is below 2^2056.
+fn plus_modulus(signature: &[u8]) -> Vec<u8> {
+    let modulus = chain().signer_key.as_ref().n();
+    let signature = rsa::BigUint::from_bytes_be(signature);
+    assert!(&signature < modulus);
+    let sum = (signature + modulus).to_bytes_be();
+    assert!(sum.len() <= 257);
+    [vec![0; 257 - sum.len()], sum].concat()
+}
+
+/// Builds the ALG-006, ALG-007 and ALG-008 fixtures.
 pub(super) fn write(out: &mut Generated) {
     let chain = chain();
     out.put("alg-rsa-2052.exe", signed_pe());
@@ -248,6 +261,10 @@ pub(super) fn write(out: &mut Generated) {
     out.put(
         "alg-rsa-2052-signature-long.exe",
         signed_pe_with(opus(), |signature| [vec![0], signature].concat()),
+    );
+    out.put(
+        "alg-rsa-2052-signature-plus-modulus.exe",
+        signed_pe_with(opus(), |signature| plus_modulus(&signature)),
     );
 }
 
@@ -340,6 +357,54 @@ fn a_2052_bit_signature_is_257_octets_and_no_other_length_verifies() {
         assert!(verify(wrong).is_err(), "{} octets", wrong.len());
         assert!(certificate_check(wrong).is_err(), "{} octets", wrong.len());
     }
+}
+
+/// ALG-008: under a 2052-bit key a signature that verifies, plus the
+/// modulus, written in the same 257 octets, has the signature's residue but
+/// is not below the modulus (RFC 8017 section 5.2.2 step 1), and fails both
+/// where a signer's or CRL's signature is checked (`verify_spki`) and where a
+/// certificate's is (`RustCryptoAlgorithm`).
+#[test]
+fn a_2052_bit_signature_plus_the_modulus_fails_at_both_checks() {
+    let chain = chain();
+    let spki = chain
+        .signer
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
+        .unwrap();
+    let message = b"rssig ALG-008";
+    let signature = chain.signer_key.sign(message).to_vec();
+    let plus = plus_modulus(&signature);
+    assert_eq!(plus.len(), 257);
+    assert_ne!(plus, signature);
+    let verify = |signature: &[u8]| {
+        crypto::verify_spki(
+            &spki,
+            crypto::Hash::Sha256,
+            &[42, 134, 72, 134, 247, 13, 1, 1, 11],
+            message,
+            signature,
+        )
+    };
+    let rsa256 = crypto::ALGORITHMS
+        .iter()
+        .find(|a| {
+            a.signature_alg_id().as_ref()
+                == [6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 11, 5, 0].as_slice()
+        })
+        .unwrap();
+    let public = chain
+        .signer
+        .tbs_certificate
+        .subject_public_key_info
+        .subject_public_key
+        .raw_bytes();
+    let certificate_check = |signature: &[u8]| rsa256.verify_signature(public, message, signature);
+    verify(&signature).unwrap();
+    certificate_check(&signature).unwrap();
+    assert!(verify(&plus).is_err());
+    assert!(certificate_check(&plus).is_err());
 }
 
 /// The parts of a PE image [`signed_pe_with`] builds, read back from its
@@ -439,4 +504,49 @@ fn alg_007_fixtures_hold_one_signature_in_three_lengths() {
     verify(good.signature).unwrap();
     assert!(verify(short.signature).is_err());
     assert!(verify(long.signature).is_err());
+}
+
+/// ALG-008: `alg-rsa-2052-signature-plus-modulus.exe` differs from
+/// `alg-rsa-2052-signature-leading-zero.exe` in its signature's octets alone,
+/// read back from both files: the same 257 octets long, they hold s + n,
+/// where s is the signature, which verifies over the signed attributes read
+/// back, and n the signer's modulus. So the integer has s's residue modulo n
+/// and is not below n, and it fails over the same attributes for that alone,
+/// not for the signature's length or another field.
+#[test]
+fn alg_008_fixture_holds_the_signature_plus_the_modulus() {
+    let (_, files) = cli_generator_files()
+        .iter()
+        .find(|(generator, _)| generator == "rsa_key_sizes::write")
+        .unwrap();
+    let good = signed_parts(&files["alg-rsa-2052-signature-leading-zero.exe"]);
+    let plus = signed_parts(&files["alg-rsa-2052-signature-plus-modulus.exe"]);
+    assert_eq!(plus.image, good.image);
+    assert_eq!(plus.signed_data, good.signed_data);
+    assert_eq!(plus.signer_info, good.signer_info);
+    assert_eq!(plus.signature.len(), 257);
+    let modulus = chain().signer_key.as_ref().n();
+    let s = rsa::BigUint::from_bytes_be(good.signature);
+    let sum = rsa::BigUint::from_bytes_be(plus.signature);
+    assert!(&s < modulus);
+    assert_eq!(sum, s + modulus);
+    let spki = chain()
+        .signer
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
+        .unwrap();
+    // The signed attributes, re-tagged as a SET (RFC 5652 section 5.4).
+    let attributes = der::one(good.signer_info[3], 0xa0).unwrap().body;
+    let verify = |signature: &[u8]| {
+        crypto::verify_spki(
+            &spki,
+            crypto::Hash::Sha256,
+            &[42, 134, 72, 134, 247, 13, 1, 1, 11],
+            &tlv(0x31, attributes),
+            signature,
+        )
+    };
+    verify(good.signature).unwrap();
+    assert!(verify(plus.signature).is_err());
 }
