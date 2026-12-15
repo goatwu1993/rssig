@@ -1355,6 +1355,15 @@ pins in a decision index under `docs/`, such as `"decision": "CRL-001"` for
 checks its fields, and checks that each case's `decision` names an entry. See
 AGENTS.md, "Pinned expectations".
 
+No two cases may repeat each other: `tests/spec.rs` fails on two cases equal
+in every field but `id` (TEST-T014), reading `input` as a one-element
+`inputs` and a long option's `--option=value` as `--option value`, as the CLI
+reads an option that takes a value (no short form takes one, checked in
+`src/cli.rs`). A second case on the same input, command and expectation must
+differ from the first in its `decision` or be dropped. The pairs in its
+`TRACKED_REPEATS` are exempt while TEST-T047 drops or repurposes them, and the
+test also fails when a listed pair no longer repeats.
+
 Every test build in the repository also enables the engine's test-only
 `path-differential` and `crl-differential` features
 ([path differential](#path-differential), [CRL differential](#crl-differential)).

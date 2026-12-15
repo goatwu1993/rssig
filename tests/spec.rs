@@ -3762,3 +3762,131 @@ fn specification_a_case_input_is_a_plain_fixture_file() {
         assert!(kind.is_file(), "{}", entry.path().display());
     }
 }
+
+/// Repeats TEST-T047 still has to remove, as (kept, repeat) pairs.
+const TRACKED_REPEATS: [(&str, &str); 5] = [
+    (
+        "wsh-wsh-independent-jsign-vbs",
+        "wsh-independent-jsign-vbs-parser",
+    ),
+    (
+        "bad-rdp-independent-setting",
+        "rdp-bad-independent-setting-parser",
+    ),
+    ("msi-pe64", "msi-extended-parser"),
+    ("msi-bad-empty-extended", "msi-empty-extended-parser"),
+    ("appxbundle-name", "appxbundle-identity-parser"),
+];
+
+/// Pairs of case IDs that repeat each other: the same input, command,
+/// expectation and decision (every field but `id`), so the second pins nothing
+/// the first does not (TEST-T014). Two cases that pin different decisions on
+/// one input are not repeats. A run is compared as the CLI receives it: `input`
+/// is a one-element `inputs` (the runner appends both alike), and a long
+/// option's `--option=value` reads as `--option value`.
+fn repeated_cases(cases: &[Value]) -> Vec<(String, String)> {
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    let mut repeats = Vec::new();
+    for case in cases {
+        let mut body = case.as_object().unwrap().clone();
+        let id = body.remove("id").unwrap().as_str().unwrap().to_owned();
+        if let Some(input) = body.remove("input") {
+            body.insert("inputs".to_owned(), Value::Array(vec![input]));
+        }
+        let mut positional_only = false;
+        let mut command = Vec::new();
+        for arg in body["command"].as_array().unwrap() {
+            match arg.as_str().and_then(|a| a.split_once('=')) {
+                Some((flag, value)) if flag.starts_with("--") && !positional_only => {
+                    command.extend([Value::from(flag), Value::from(value)]);
+                }
+                _ => command.push(arg.clone()),
+            }
+            // After a bare `--` every argument is a file name, as the runner's
+            // `classify` and Clap read it (`a_bare_double_dash_always_ends_the_options`
+            // in src/cli.rs).
+            positional_only |= arg == "--";
+        }
+        body.insert("command".to_owned(), Value::Array(command));
+        let key = serde_json::to_string(&body).unwrap();
+        if let Some(first) = seen.insert(key, id.clone()) {
+            repeats.push((first, id));
+        }
+    }
+    repeats
+}
+
+#[test]
+fn no_two_cases_repeat_the_same_input_command_and_expectation() {
+    let suite: Value = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let repeats = repeated_cases(suite["cases"].as_array().unwrap());
+    let untracked: Vec<_> = repeats
+        .iter()
+        .filter(|(a, b)| !TRACKED_REPEATS.contains(&(a.as_str(), b.as_str())))
+        .collect();
+    assert!(
+        untracked.is_empty(),
+        "cases that repeat another: {untracked:?}"
+    );
+    let gone: Vec<_> = TRACKED_REPEATS
+        .iter()
+        .filter(|(a, b)| !repeats.contains(&(a.to_string(), b.to_string())))
+        .collect();
+    assert!(
+        gone.is_empty(),
+        "TRACKED_REPEATS lists a pair that no longer repeats: {gone:?}"
+    );
+}
+
+#[test]
+fn repeated_cases_ignores_only_the_id() {
+    let case = |id: &str, decision: &str, exit: u8| serde_json::json!({"id":id,"decision":decision,"input":"a.exe","command":["verify"],"expect":{"exit_code":exit}});
+    let cases = [
+        case("one", "PE-001", 0),
+        case("two", "PE-002", 0),
+        case("three", "PE-001", 1),
+        case("four", "PE-001", 0),
+    ];
+    assert_eq!(
+        repeated_cases(&cases),
+        [("one".to_owned(), "four".to_owned())]
+    );
+}
+
+#[test]
+fn repeated_cases_reads_input_inline_values_and_key_order_alike() {
+    let one = serde_json::json!({"id":"one","input":"a.exe","command":["verify","--time","1800000000"],"expect":{"exit_code":0,"stdout":"x"}});
+    let inputs = serde_json::json!({"id":"inputs","inputs":["a.exe"],"command":["verify","--time","1800000000"],"expect":{"exit_code":0,"stdout":"x"}});
+    let inline = serde_json::json!({"id":"inline","input":"a.exe","command":["verify","--time=1800000000"],"expect":{"exit_code":0,"stdout":"x"}});
+    let two = serde_json::json!({"id":"two","inputs":["a.exe","b.exe"],"command":["verify","--time","1800000000"],"expect":{"exit_code":0,"stdout":"x"}});
+    // The same case with its keys, and its expectation's, written in another
+    // order: the key must not depend on serde_json's map order.
+    let reordered = serde_json::json!({"expect":{"stdout":"x","exit_code":0},"command":["verify","--time","1800000000"],"input":"a.exe","id":"reordered"});
+    assert_eq!(
+        repeated_cases(&[one, inputs, inline, two, reordered]),
+        [
+            ("one".to_owned(), "inputs".to_owned()),
+            ("inputs".to_owned(), "inline".to_owned()),
+            ("inline".to_owned(), "reordered".to_owned())
+        ]
+    );
+    // Only a `--option=value` splits: a positional `x=y` is one file name, and
+    // no short form takes a value (`no_option_takes_a_value_in_a_short_form`
+    // in src/cli.rs), so no case needs one split.
+    let case = |id: &str, command: &[&str]| serde_json::json!({"id":id,"input":"a.exe","command":command,"expect":{"exit_code":0}});
+    let unsplit = [
+        case("positional", &["verify", "x=y"]),
+        case("split", &["verify", "x", "y"]),
+        case("short", &["verify", "-x=y"]),
+        case("short-split", &["verify", "-x", "y"]),
+        // After `--` every argument is a file name, `--x=y` included.
+        case("after-dashes", &["verify", "--", "--x=y"]),
+        case("after-dashes-split", &["verify", "--", "--x", "y"]),
+        case("after-dashes-later", &["verify", "--", "a", "--x=y"]),
+        case(
+            "after-dashes-later-split",
+            &["verify", "--", "a", "--x", "y"],
+        ),
+    ];
+    assert_eq!(repeated_cases(&unsplit), []);
+}

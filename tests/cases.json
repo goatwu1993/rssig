@@ -28340,71 +28340,6 @@
       }
     },
     {
-      "id": "powershell-independent-jsign-parser",
-      "input": "powershell-independent-jsign.ps1",
-      "command": [
-        "verify",
-        "--integrity-only",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "format": "powershell_authenticode",
-              "signatures": [
-                {
-                  "digest_algorithm": "sha256",
-                  "chain_trusted": false,
-                  "revocation_checked": false,
-                  "script_digest": {
-                    "algorithm": "sha256"
-                  },
-                  "certificate": {
-                    "subject": {
-                      "common_names": [
-                        "rssig independent MSI test signer"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "powershell-independent-tampered-parser",
-      "input": "bad-powershell-independent-digest.ps1",
-      "command": [
-        "verify",
-        "--integrity-only",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "script_digest_mismatch",
-                "stage": "script_digest",
-                "title": "Script digest mismatch"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "wsh-independent-jsign-vbs-parser",
       "input": "wsh-independent-jsign.vbs",
       "command": [
@@ -28436,44 +28371,6 @@
       }
     },
     {
-      "id": "rdp-independent-nfedera-parser",
-      "input": "rdp-independent-nfedera.rdp",
-      "command": [
-        "verify",
-        "--integrity-only",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "format": "rdp_signed_settings",
-              "rdp": {
-                "full_file_signed": false
-              },
-              "signatures": [
-                {
-                  "chain_trusted": false,
-                  "revocation_checked": false,
-                  "certificate": {
-                    "subject": {
-                      "common_names": [
-                        "rssig independent MSI test signer"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "rdp-bad-independent-setting-parser",
       "input": "bad-rdp-independent-setting.rdp",
       "command": [
@@ -28493,44 +28390,6 @@
                 "code": "invalid_signature",
                 "stage": "cms"
               }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "psxml-independent-ascii-parser",
-      "input": "psxml-independent-jsign-ascii.ps1xml",
-      "command": [
-        "verify",
-        "--integrity-only",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "format": "powershell_xml_authenticode",
-              "signatures": [
-                {
-                  "chain_trusted": false,
-                  "revocation_checked": false,
-                  "script_digest": {
-                    "algorithm": "sha256"
-                  },
-                  "certificate": {
-                    "subject": {
-                      "common_names": [
-                        "rssig independent MSI test signer"
-                      ]
-                    }
-                  }
-                }
-              ]
             }
           ]
         }
@@ -28643,36 +28502,6 @@
         "contains": {
           "/detail": "MSI extended digest mismatch",
           "/results/0/error/detail": "MSI extended digest mismatch"
-        }
-      }
-    },
-    {
-      "id": "appx-publisher-parser",
-      "input": "bad-appx-publisher.msix",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "appx_publisher_mismatch",
-                "stage": "appx",
-                "title": "Package publisher mismatch"
-              }
-            }
-          ]
         }
       }
     },

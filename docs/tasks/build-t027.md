@@ -73,8 +73,8 @@ free. 0.4.0 adds no format, algorithm, network capability or option.
 
 1. No case is claimed in `tests/decision-claims.json`: every case in
    `tests/cases.json` names a decision, and TEST-T044 checks that its ID
-   starts with that decision's prefix and number. TEST-T014 and CLI-T018 are
-   finished. TEST-T046 is answered, and
+   starts with that decision's prefix and number. TEST-T014, TEST-T047 and
+   CLI-T018 are finished. TEST-T046 is answered, and
    when the answer is yes the empty file and its mentions are deleted, as its
    own description says to do.
 2. Every index in [docs/decisions.md](../decisions.md#which-index) is
@@ -116,8 +116,9 @@ and one that does is wrong.
 Gates exit criteria 1 and 2.
 
 1. **TEST-T044** first: the prefix check, so each later PR is held to it.
-   Then TEST-T014, which drops or repurposes the five duplicated cases, so
-   the numbering does not number cases it then deletes. Then PATH-T009 (how
+   Then TEST-T014 and TEST-T047, which drop or repurpose the ten repeated
+   cases, so the numbering does not number cases it then deletes. Then
+   PATH-T009 (how
    candidate-path failures are reported) and TIME-T008,
    the entries for the TIME-T002 rules no entry states yet, before the
    numbering, because PATH-T007 in workstream C changes the rule PATH-T009
@@ -274,7 +275,7 @@ TIME-T010, and the rest of P1 TEST and BUILD.
 ## Order
 
 1. Guards: TEST-T044, LIB-T032, BUILD-T023, DOC-T018; then TEST-T014,
-   PATH-T009 and TIME-T008 (workstream A, step 1).
+   TEST-T047, PATH-T009 and TIME-T008 (workstream A, step 1).
 2. The owner's questions ([listed below](#owner-answers-the-milestone-needs)),
    each asked by the session that takes its task. Dispatching those tasks early keeps an answer off the
    critical path.
@@ -306,7 +307,8 @@ None is recorded here; each is asked by the session that takes the task
   signed files that rssig did not make.
 - **Case churn.** Numbering renames cases (a case's ID starts with its
   decision's prefix and number), CLI-T018 renames two more, and TEST-T014
-  removes or repurposes five. A consumer of `tests/cases.json` sees new IDs
+  and TEST-T047 remove or repurpose ten. A consumer of `tests/cases.json`
+  sees new IDs
   and no new verdicts; the 0.4.0 changelog's "Migrating from 0.3" names the
   renames and removals under "cases schema".
 - **Size.** About 67 named tasks finish, fewer than 0.3.0's 95 merges. If the

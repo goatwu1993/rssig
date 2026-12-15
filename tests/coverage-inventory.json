@@ -1171,11 +1171,7 @@
     "navx-independent-digest",
     "msp-independent-jsign",
     "msp-independent-jsign-tampered",
-    "powershell-independent-jsign-parser",
-    "powershell-independent-tampered-parser",
     "wsh-independent-jsign-vbs-parser",
-    "rdp-independent-nfedera-parser",
-    "rdp-bad-independent-setting-parser",
-    "psxml-independent-ascii-parser"
+    "rdp-bad-independent-setting-parser"
   ]
 }
