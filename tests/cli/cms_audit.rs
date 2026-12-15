@@ -423,3 +423,183 @@ fn an_authenticode_signature_names_its_signers_digest_algorithm_alone() {
         );
     }
 }
+
+/// CMS-010 (owner, CMS-T010): an Authenticode SignedData has version 1. Each
+/// format's fixture is its good file with the SignedData version changed to
+/// 3, which RFC 5652 derives for SpcIndirectDataContent, and the PE ones
+/// also to 4 and 5 beside the CertificateChoices RFC 5652 derives them from.
+/// Each is `malformed_cms` at `cms`, a primary (a package's, a bundle's or a
+/// bundle member's) failing the file under both policies with no outcomes;
+/// nested, it is that signature's own failure, which `any` sets aside.
+#[test]
+fn an_authenticode_signed_data_has_version_1() {
+    use rssig_engine::domain::{ErrorCode, Stage};
+    use rssig_engine::parse;
+    let read = |input: &str| {
+        std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(input),
+        )
+        .unwrap()
+    };
+    // The version of the SignedData `cms`, without the zero padding a format
+    // aligns it with.
+    let version = |cms: &[u8]| {
+        let (header, length) = match cms[1] {
+            n @ 0..=0x7f => (2, usize::from(n)),
+            n => {
+                let octets = usize::from(n & 0x7f);
+                let length = cms[2..2 + octets]
+                    .iter()
+                    .fold(0, |length, &octet| length << 8 | usize::from(octet));
+                (2 + octets, length)
+            }
+        };
+        parse::SignedData::parse(&cms[..header + length])
+            .unwrap()
+            .version_der()
+            .to_vec()
+    };
+    let signature_version = |input: &str| -> Vec<u8> {
+        let bytes = read(input);
+        match input.rsplit('.').next().unwrap() {
+            "exe" => version(parse::Pe::parse(&bytes).unwrap().signatures().unwrap()[0]),
+            "msi" | "msp" => version(parse::Msi::parse(&bytes).unwrap().signature()),
+            "cab" => version(parse::Cab::parse(&bytes).unwrap().signature()),
+            "ps1" => version(parse::Powershell::parse(&bytes).unwrap().signature()),
+            "ps1xml" => version(parse::Powershell::parse_xml(&bytes).unwrap().signature()),
+            "vbs" => version(
+                parse::Wsh::parse(&bytes, parse::WshKind::VbScript)
+                    .unwrap()
+                    .signature(),
+            ),
+            "navx" => version(parse::Navx::parse(&bytes).unwrap().signature()),
+            "msix" | "msixbundle" => {
+                let appx = parse::Appx::parse(&bytes).unwrap();
+                let cms = appx.signature();
+                version(cms.strip_prefix(b"PKCX").unwrap_or(cms))
+            }
+            other => panic!("no parser for {other}"),
+        }
+    };
+    let trusted = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    let any = [&trusted[..], &["--signatures", "any"]].concat();
+    for (input, expected) in [
+        ("cms-010-signeddata-v3.exe", 3),
+        ("cms-010-signeddata-v3.msi", 3),
+        ("cms-010-signeddata-v3.msp", 3),
+        ("cms-010-signeddata-v3.cab", 3),
+        ("cms-010-signeddata-v3.ps1", 3),
+        ("cms-010-signeddata-v3.ps1xml", 3),
+        ("cms-010-signeddata-v3.vbs", 3),
+        ("cms-010-signeddata-v3.navx", 3),
+        ("cms-010-signeddata-v3.msix", 3),
+        ("cms-010-signeddata-v4.exe", 4),
+        ("cms-010-signeddata-v5.exe", 5),
+    ] {
+        assert_eq!(signature_version(input), [2, 1, expected], "{input}");
+        for arguments in [&trusted[..], &any[..]] {
+            let output = run_fixture(input, arguments);
+            assert_eq!(output.exit_code, 1, "{input}");
+            let error = output.failure();
+            assert_eq!(
+                (error.code, error.stage),
+                (ErrorCode::MalformedCms, Stage::Cms),
+                "{input}"
+            );
+            assert!(error.details.is_empty(), "{input}: {:?}", error.details);
+            assert!(error.signature_policy.is_none(), "{input}");
+            assert!(error.signature_outcomes.is_none(), "{input}");
+        }
+    }
+    // An MSIX bundle's own signature, and its member's (named in
+    // `details.bundle_package`, the bundle's detail, not one of this rule's).
+    let member_version = |input: &str| {
+        let bytes = read(input);
+        let bundle = parse::Appx::parse(&bytes).unwrap();
+        let member = bundle.bundle_packages().unwrap()[0].bytes.to_vec();
+        let appx = parse::Appx::parse(&member).unwrap();
+        let cms = appx.signature();
+        version(cms.strip_prefix(b"PKCX").unwrap_or(cms))
+    };
+    for (input, own, member, details) in [
+        (
+            "cms-010-bundle-signeddata-v3.msixbundle",
+            3,
+            1,
+            serde_json::json!({}),
+        ),
+        (
+            "cms-010-bundle-member-signeddata-v3.msixbundle",
+            1,
+            3,
+            serde_json::json!({"bundle_package": "neutral.appx"}),
+        ),
+    ] {
+        assert_eq!(signature_version(input), [2, 1, own], "{input}");
+        assert_eq!(member_version(input), [2, 1, member], "{input}");
+        for arguments in [&trusted[..], &any[..]] {
+            let output = run_fixture(input, arguments);
+            assert_eq!(output.exit_code, 1, "{input}");
+            let error = output.failure();
+            assert_eq!(
+                (error.code, error.stage),
+                (ErrorCode::MalformedCms, Stage::Cms),
+                "{input}"
+            );
+            assert_eq!(serde_json::json!(error.details), details, "{input}");
+            assert!(error.signature_outcomes.is_none(), "{input}");
+        }
+    }
+    // Nested: the primary is version 1 and verifies; the nested signature's
+    // failure is not fatal, so `all` reports both outcomes and `any` sets
+    // the nested one aside.
+    let expected = [(0, None), (1, Some((ErrorCode::MalformedCms, Stage::Cms)))];
+    for input in [
+        "cms-010-nested-signeddata-v3.exe",
+        "cms-010-nested-signeddata-v3.msix",
+    ] {
+        assert_eq!(signature_version(input), [2, 1, 1], "{input}");
+        let output = run_fixture(input, &trusted);
+        let error = output.failure();
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::MalformedCms, Stage::Cms),
+            "{input}"
+        );
+        assert!(error.details.is_empty(), "{input}");
+        assert_eq!(
+            error.signature_policy,
+            Some(rssig_engine::SignaturePolicy::All),
+            "{input}"
+        );
+        let outcomes: Vec<_> = error
+            .signature_outcomes
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|o| (o.nested_depth, o.error.as_ref().map(|e| (e.code, e.stage))))
+            .collect();
+        assert_eq!(outcomes, expected, "{input}");
+        let output = run_fixture(input, &any);
+        expect_success(&output);
+        let result = output.success();
+        assert_eq!(result.signatures.len(), 1, "{input}");
+        let outcomes: Vec<_> = result
+            .signature_outcomes
+            .iter()
+            .map(|o| (o.nested_depth, o.error.as_ref().map(|e| (e.code, e.stage))))
+            .collect();
+        assert_eq!(outcomes, expected, "{input}");
+    }
+}

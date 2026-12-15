@@ -14,6 +14,16 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- An Authenticode SignedData has version 1, in every format but RDP, primary
+  or nested: one of version 3, 4 or 5, the versions RFC 5652 derives for
+  SpcIndirectDataContent and the certificate and revocation choices beside
+  it, is now `malformed_cms` at `cms` where version 3 (and 4 or 5 beside the
+  matching choice) verified, as Microsoft's Authenticode specification sets
+  ([CMS-010](docs/cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions);
+  CMS-T010). A primary of another version fails the file under
+  `--signatures all` and `any`; a nested one fails under `all` and is set
+  aside under `any`. RFC 3161 timestamp tokens keep version 1 or the derived
+  version, and RDP keeps version 1.
 - `Logger` records name an error code, a revocation status and a
   certificate-policy failure as the JSON result writes them
   (`verification failed (invalid_signature): …`, `revocation status good`,

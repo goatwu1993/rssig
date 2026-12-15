@@ -30,8 +30,9 @@ auditors' readings, with file and line at the pinned commits.
 Correct each entry's Sources, "Decided by" and Notes as the findings below
 say, and record each departure in the entry that makes it. It changes no
 verdict and no rule. Four findings are behaviour changes tracked on their own
-and only cross-referenced here: F1 is CMS-T010, F2 was carried out by CMS-T009
-(CMS-018, PR #291), F3 is PE-T005 and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
+and only cross-referenced here: F1 was carried out by CMS-T010 (CMS-010,
+PR #292), F2 was carried out by CMS-T009 (CMS-018, PR #291), F3 is PE-T005
+and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
 not required; more than one unsigned attribute accepted) in an entry, or
 open a task to change them.
 
@@ -58,6 +59,9 @@ rule (CMS-T008); CMS-007 against "only one digestAlgorithmIdentifier" (CMS-T009)
 
 ### F1. CMS-010 accepts SignedData version 3, 4 or 5 in Authenticode envelopes; Microsoft says it must be 1
 
+- **Finished:** by CMS-T010 in PR #292, on the owner's answer of
+  2026-12-15: version 1 in every Authenticode format, primary and nested
+  (CMS-010).
 - **Entry:** CMS-010. Status: Decided. Pins: acceptance.
 - **Checks:** 1 (authority conflict), 3 (only RFC 5652 cited for a Windows-format profile rule), 5 (unrecorded departure).
 - **What is wrong:** the rule accepts "SignedData version 1, or 3, 4 or 5 as the

@@ -121,7 +121,11 @@ signature whose SignedData holds more than one SignerInfo is `malformed_cms`
 at `cms`, with `details.signer_infos`, as in every Authenticode format
 ([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)): fatal under both policies for the package's or
 bundle's own SignedData, and for a nested one that nested signature's own
-failure, which `--signatures any` sets aside. Every selected
+failure, which `--signatures any` sets aside. So is one whose SignedData
+version is not 1
+([CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions)),
+with no `details.signer_infos`; a bundle member's carries the bundle's
+`details.bundle_package`. Every selected
 package signature and timestamp is verified with the same configured trust
 roots, CRLs, time, signature policy and algorithm options as the bundle.
 Bundle Version may differ from the per-package versions.

@@ -481,7 +481,7 @@ fn only_a_countersignature_may_carry_content_type_id_data() {
     };
     for (content_type, ok) in [(cms::TST_INFO, true), (cms::DATA, false)] {
         let bytes = token(content_type);
-        let sd = cms::SignedData::parse(&bytes).unwrap();
+        let sd = cms::SignedData::parse_timestamp_token(&bytes).unwrap();
         let result = sd.verify(sd.signers[0], false).map(|_| ());
         assert_eq!(result.is_ok(), ok, "{result:?}");
         if !ok {

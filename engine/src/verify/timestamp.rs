@@ -58,7 +58,7 @@ pub(crate) fn verify_timestamp(
                 "multiple timestamps are unsupported"
             );
             budget.cms(values[0].full)?;
-            let mut token = SignedData::parse(values[0].full)?;
+            let mut token = SignedData::parse_timestamp_token(values[0].full)?;
             budget.certificates.charge(certificates.len())?;
             budget.certificate_bytes(certificates)?;
             token.certs.extend(certificates.iter().cloned());

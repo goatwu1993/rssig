@@ -21,6 +21,7 @@ mod powershell_fixtures;
 mod psxml_fixtures;
 mod rdp_fixtures;
 mod signature_policy;
+mod signed_data_version;
 mod signer_selection;
 mod signer_views;
 mod timestamp_structure;
@@ -959,6 +960,9 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         msp_fixtures::write_jsign_mutation,
     ),
     ("appx_fixtures::write", appx_fixtures::write),
+    // After every format's generator, whose recipes it signs with a
+    // SignedData of another version (CMS-010).
+    ("signed_data_version::write", signed_data_version::write),
     // Last of all: it verifies every committed fixture, so it reads the
     // files of every generator before it.
     ("tsa_name_seeds::write", tsa_name_seeds::write),

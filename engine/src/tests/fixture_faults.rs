@@ -487,7 +487,9 @@ fn committed_binding_and_trust_faults_preserve_pe_image_hashes() {
         let bytes = committed(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
         for certificate in pe.certificates().unwrap() {
-            let sd = cms::SignedData::parse(certificate).unwrap();
+            // The reader that takes any version RFC 5652 derives: the CMS-010
+            // fixtures pair a version 3 SignedData with a good PE.
+            let sd = cms::SignedData::parse_timestamp_token(certificate).unwrap();
             let (hash, expected) = sd.image_digest().unwrap();
             assert_eq!(
                 pe.digest(hash).unwrap(),

@@ -8483,6 +8483,221 @@
       ]
     },
     {
+      "file": "cms-010-signeddata-v3.exe",
+      "sha256": "734c2d8243924de9a2e039f142f5fec173c8d37ba31710e123cdf8c3dbc845b5",
+      "bytes": 2176,
+      "description": "CMS-010 fixture: the PE32+ image's certificate table entry holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good-pe64.exe: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-pe-signeddata-of-version-3",
+        "cms-010-any-rejects-a-pe-signeddata-of-version-3"
+      ],
+      "paired_good": "good-pe64.exe"
+    },
+    {
+      "file": "cms-010-signeddata-v3.msi",
+      "sha256": "0a9ef8774528fbfaca1cc24bb06e7886b4978894b51ee9f0ab7faeeed92e38fc",
+      "bytes": 11264,
+      "description": "CMS-010 fixture: the MSI package's DigitalSignature stream holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise msi-good-pe64.msi: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-an-msi-signeddata-of-version-3",
+        "cms-010-any-rejects-an-msi-signeddata-of-version-3"
+      ],
+      "paired_good": "msi-good-pe64.msi"
+    },
+    {
+      "file": "cms-010-signeddata-v3.msp",
+      "sha256": "ca560018386f0dcf8b46286cce4e45b068d49691619f15ba38f707abffd67f97",
+      "bytes": 5120,
+      "description": "CMS-010 fixture: the MSP patch's DigitalSignature stream holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise msp-good.msp: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-an-msp-signeddata-of-version-3",
+        "cms-010-any-rejects-an-msp-signeddata-of-version-3"
+      ],
+      "paired_good": "msp-good.msp"
+    },
+    {
+      "file": "cms-010-signeddata-v3.cab",
+      "sha256": "40325d118f886933a27cf80fc33d2202932f812e9ca1671ecde9fe157ca159ea",
+      "bytes": 1234,
+      "description": "CMS-010 fixture: the cabinet's reserved signature holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good.cab: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-cab-signeddata-of-version-3",
+        "cms-010-any-rejects-a-cab-signeddata-of-version-3"
+      ],
+      "paired_good": "good.cab"
+    },
+    {
+      "file": "cms-010-signeddata-v3.ps1",
+      "sha256": "51194ad56e0b346ec8b5e6172c109c4a4bfe70b0c7c383451cff7d11a5738784",
+      "bytes": 1759,
+      "description": "CMS-010 fixture: the PowerShell script's signature block holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good-powershell.ps1: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-powershell-signeddata-of-version-3",
+        "cms-010-any-rejects-a-powershell-signeddata-of-version-3"
+      ],
+      "paired_good": "good-powershell.ps1"
+    },
+    {
+      "file": "cms-010-signeddata-v3.ps1xml",
+      "sha256": "cb6585e7707a0670340895d3426ea628134b16ff5b62d78d087bf13e708d03f3",
+      "bytes": 1922,
+      "description": "CMS-010 fixture: the PowerShell XML file's signature block holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good-psxml.ps1xml: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-powershell-xml-signeddata-of-version-3",
+        "cms-010-any-rejects-a-powershell-xml-signeddata-of-version-3"
+      ],
+      "paired_good": "good-psxml.ps1xml"
+    },
+    {
+      "file": "cms-010-signeddata-v3.vbs",
+      "sha256": "9f8186ac5d88a914eb0c8ae3371a38198a5c2ed9f84636044969f830eeedad13",
+      "bytes": 1945,
+      "description": "CMS-010 fixture: the VBScript file's signature block holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good-wsh.vbs: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-wsh-signeddata-of-version-3",
+        "cms-010-any-rejects-a-wsh-signeddata-of-version-3"
+      ],
+      "paired_good": "good-wsh.vbs"
+    },
+    {
+      "file": "cms-010-signeddata-v3.navx",
+      "sha256": "e21bdd4627c4cadc4b57f994d4c3c9659b4f9ea8bcddee48a07b8cf86adafe04",
+      "bytes": 1225,
+      "description": "CMS-010 fixture: the NAVX package's signature holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good.navx: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-navx-signeddata-of-version-3",
+        "cms-010-any-rejects-a-navx-signeddata-of-version-3"
+      ],
+      "paired_good": "good.navx"
+    },
+    {
+      "file": "cms-010-signeddata-v3.msix",
+      "sha256": "1afc12ed4a1680cde506db14e506ff09c9b29f9aa00a260f9807f8ec3b9bdb76",
+      "bytes": 2928,
+      "description": "CMS-010 fixture: the MSIX package's AppxSignature.p7x holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise good.msix: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-an-msix-signeddata-of-version-3",
+        "cms-010-any-rejects-an-msix-signeddata-of-version-3"
+      ],
+      "paired_good": "good.msix"
+    },
+    {
+      "file": "cms-010-signeddata-v4.exe",
+      "sha256": "dd9dbfa0363a31bcb4538454f4950137e00f79737b59e1d0a8273a630aea746a",
+      "bytes": 2424,
+      "description": "CMS-010 fixture: the PE signature is the test publisher's Authenticode SignedData with version 4 beside a version 2 attribute certificate ([2], attribute-certificate-v1.der retagged), the CertificateChoice RFC 5652 derives version 4 from, and is otherwise a good signature: the same file at version 1 verifies. An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-pe-signeddata-of-version-4-beside-a-v2-attribute-certificate",
+        "cms-010-any-rejects-a-pe-signeddata-of-version-4-beside-a-v2-attribute-certificate"
+      ]
+    },
+    {
+      "file": "cms-010-signeddata-v5.exe",
+      "sha256": "b663ec1a300dea72feb1ecf41d79989d79c893620c6b207fe4c238b675e22bb5",
+      "bytes": 2216,
+      "description": "CMS-010 fixture: the PE signature is the test publisher's Authenticode SignedData with version 5 beside an other certificate choice ([3]), the CertificateChoice RFC 5652 derives version 5 from, and is otherwise a good signature: the same file at version 1 verifies. An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-pe-signeddata-of-version-5-beside-an-other-certificate",
+        "cms-010-any-rejects-a-pe-signeddata-of-version-5-beside-an-other-certificate"
+      ]
+    },
+    {
+      "file": "cms-010-nested-signeddata-v3.exe",
+      "sha256": "ebf834d50c1f91b6bb3d0430078268bde0526beb0b5465540d4d5ccf6e82e081",
+      "bytes": 3344,
+      "description": "CMS-010 fixture: a PE signature by the test publisher with version 1, which verifies, carrying one nested signature whose Authenticode SignedData is cms-010-signeddata-v3.exe's, version 3 and otherwise good. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-pe-nested-signeddata-of-version-3",
+        "cms-010-any-sets-aside-a-pe-nested-signeddata-of-version-3"
+      ]
+    },
+    {
+      "file": "cms-010-bundle-signeddata-v3.msixbundle",
+      "sha256": "91b763b1ebaef380fb9148eef6382c13c7b7a7f87fb167d4298c47c3a8c2d02e",
+      "bytes": 5995,
+      "description": "CMS-010 fixture: an MSIX bundle whose own AppxSignature.p7x is the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, beside good.msix as its one member; at version 1 it is good.msixbundle, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-bundle-whose-signeddata-is-version-3",
+        "cms-010-any-rejects-a-bundle-whose-signeddata-is-version-3"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "cms-010-bundle-member-signeddata-v3.msixbundle",
+      "sha256": "4e39cdc08fbe01bafcb040921eb453023bd27f1820d65a19e984fcd8712e01fa",
+      "bytes": 5997,
+      "description": "CMS-010 fixture: an MSIX bundle, signed as good.msixbundle is, whose one member neutral.appx is cms-010-signeddata-v3.msix, a package whose Authenticode SignedData has version 3; at version 1 the member is good.msix and the bundle good.msixbundle, byte for byte. An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-a-bundle-member-whose-signeddata-is-version-3",
+        "cms-010-any-rejects-a-bundle-member-whose-signeddata-is-version-3"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "cms-010-nested-signeddata-v3.msix",
+      "sha256": "f7f22a4342afb6e4fa73e559bb91f251e8b9ca50ed346932dc2aebfa58d60e4b",
+      "bytes": 4247,
+      "description": "CMS-010 fixture: an MSIX package whose signature is the test publisher's, version 1, which verifies, carrying one nested signature whose Authenticode SignedData has version 3 and is otherwise good. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-all-rejects-an-msix-nested-signeddata-of-version-3",
+        "cms-010-any-sets-aside-an-msix-nested-signeddata-of-version-3"
+      ]
+    },
+    {
+      "file": "cms-010-timestamp-token-v3.exe",
+      "sha256": "b765277ab20126a4badf0681214c05d7f78130f7c6b03a2dd091390f21dd9983",
+      "bytes": 3760,
+      "description": "CMS-010 fixture: good-rfc3161.exe with its RFC 3161 timestamp token's SignedData at version 3, the version RFC 5652 derives for TSTInfo and the one real TSAs issue; at version 1 it is good-rfc3161.exe, byte for byte. The Authenticode SignedData carrying the token is version 1. A token keeps the derived version though an Authenticode SignedData may not, so it verifies with its timestamp. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-accepts-a-timestamp-token-of-version-3"
+      ],
+      "paired_good": "good-rfc3161.exe"
+    },
+    {
+      "file": "cms-010-timestamp-token-v9.exe",
+      "sha256": "129b170008282260471b04b2326b13bde1503ecf17e345804dcd3624a9357b42",
+      "bytes": 3760,
+      "description": "CMS-010 fixture: good-rfc3161.exe with its RFC 3161 timestamp token's SignedData at version 9, neither 1 nor a version RFC 5652 derives; at version 1 it is good-rfc3161.exe, byte for byte. The Authenticode SignedData carrying the token is version 1, so the token's version is what fails (invalid_timestamp at timestamp). Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-rejects-a-timestamp-token-of-version-9"
+      ],
+      "paired_good": "good-rfc3161.exe"
+    },
+    {
       "file": "good-cms-duplicate-unknown-unsigned.exe",
       "sha256": "9bf50e621c97e637fcde143fa3c74b3565002aa6fc21f3e0fb686bc2138030ca",
       "bytes": 2200,

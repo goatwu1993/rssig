@@ -359,6 +359,8 @@ fn verify_signature(
     }
     let sd = match (|| {
         tagged(budget.cms(bytes), ErrorCode::MalformedCms, Stage::Cms)?;
+        // An Authenticode SignedData has version 1 (CMS-010), an envelope
+        // defect like any other, found before CMS-017's signer count.
         tagged(
             SignedData::parse(bytes),
             ErrorCode::MalformedCms,
