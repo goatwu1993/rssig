@@ -40,7 +40,26 @@ pub(crate) struct Cert<'a> {
     pub(super) spki: &'a [u8],
     /// The extensions the builder reads, by [`Remembered`] position.
     remembered: [Option<&'a [u8]>; 6],
+    /// The extnValue octets of the first authorityKeyIdentifier and
+    /// subjectKeyIdentifier, whose presence PATH-039 requires. Neither is
+    /// read further, nor remembered as webpki 0.103.16 remembers extensions:
+    /// a critical one is still `UnsupportedCriticalExtension`, and a repeated
+    /// or malformed one is rssig's check's (PATH-014, PATH-013).
+    pub(super) key_identifiers: KeyIdentifiers<'a>,
 }
+
+/// A certificate's authorityKeyIdentifier and subjectKeyIdentifier values
+/// (extnValue octets), where present (PATH-039).
+#[derive(Clone, Copy, Default)]
+pub(super) struct KeyIdentifiers<'a> {
+    pub(super) authority: Option<&'a [u8]>,
+    pub(super) subject: Option<&'a [u8]>,
+}
+
+/// id-ce-authorityKeyIdentifier (2.5.29.35) and id-ce-subjectKeyIdentifier
+/// (2.5.29.14), by the last octet of their id-ce OID.
+const AUTHORITY_KEY_IDENTIFIER: u8 = 35;
+const SUBJECT_KEY_IDENTIFIER: u8 = 14;
 
 /// The extensions a certificate's reading remembers, by the last octet of
 /// their id-ce OID (2.5.29.n): webpki 0.103.16 `cert.rs`,
@@ -96,8 +115,8 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 ///
 /// Each predicted difference is a rule rssig decided against webpki's,
 /// named here with its entry and in the differential's
-/// `PredictedDifference`; a later one (PATH-T032, PATH-T034 to PATH-T037,
-/// PATH-T041) adds its own and is undone in the same place. PATH-037's
+/// `PredictedDifference`; a later one (PATH-T034 to PATH-T037, PATH-T041)
+/// adds its own and is undone in the same place. PATH-037's
 /// (`IssuerNameSpelling`) is undone in the search, which compares names by
 /// their bytes when it reads as webpki does (`Search::same_name`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,8 +126,9 @@ pub(crate) enum Reading {
     /// Every predicted difference undone: a critical policy extension is
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
     /// (PATH-027), the search takes none of rssig's name-constraint rules
-    /// webpki lacks (`names.rs`, PATH-023, PATH-036), and it compares names by
-    /// their bytes, as webpki does (PATH-037). Test builds only.
+    /// webpki lacks (`names.rs`, PATH-023, PATH-036) nor its key-identifier
+    /// rule (`key_identifiers`, PATH-039), and it compares names by their
+    /// bytes, as webpki does (PATH-037). Test builds only.
     #[cfg(any(
         feature = "path-differential",
         all(feature = "revocation-crosscheck", debug_assertions)
@@ -185,6 +205,7 @@ impl<'a> Cert<'a> {
                     subject,
                     spki,
                     remembered: [None; 6],
+                    key_identifiers: KeyIdentifiers::default(),
                 };
                 // Nothing may follow subjectPublicKeyInfo but `[3]`
                 // extensions: issuerUniqueID and subjectUniqueID are refused
@@ -271,6 +292,16 @@ fn remember<'a>(
         [a, b, last] if [*a, *b] == ID_CE => Some(*last),
         _ => None,
     };
+    // PATH-039: the key identifiers' presence is kept, the first of each;
+    // what follows treats them as any extension the builder does not read.
+    let slot = match id_ce {
+        Some(AUTHORITY_KEY_IDENTIFIER) => Some(&mut cert.key_identifiers.authority),
+        Some(SUBJECT_KEY_IDENTIFIER) => Some(&mut cert.key_identifiers.subject),
+        _ => None,
+    };
+    if let Some(slot) = slot {
+        slot.get_or_insert(value);
+    }
     let Some(which) = id_ce.and_then(Remembered::of) else {
         // A critical policy extension is processed by rssig's check
         // (PATH-027), not here: rssig lets it through, as webpki 0.103.16

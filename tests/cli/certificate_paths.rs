@@ -2086,6 +2086,95 @@ fn bad_path_signer_name_constraints() {
     );
 }
 
+/// PATH-039 (PATH-T032): a signer or intermediate that carries no
+/// authorityKeyIdentifier, or an empty one, fails, though its
+/// signatures and chain are otherwise those of `good_path_basic`.
+#[test]
+fn bad_path_missing_authority_key_identifier() {
+    for input in [
+        "bad-path-leaf-no-aki.exe",
+        "bad-path-leaf-empty-aki.exe",
+        "bad-path-ca-no-aki.exe",
+        // Self-issued but not self-signed: no exemption.
+        "bad-path-leaf-self-issued-no-aki.exe",
+    ] {
+        builder_failure(
+            input,
+            "fixtures/path-root.der",
+            "a certificate in the path below its root has no authorityKeyIdentifier, or an \
+             empty one",
+            "missing_authority_key_identifier",
+        );
+    }
+}
+
+/// PATH-039 (PATH-T032): an intermediate without a subjectKeyIdentifier
+/// fails.
+#[test]
+fn bad_path_ca_missing_subject_key_identifier() {
+    builder_failure(
+        "bad-path-ca-no-ski.exe",
+        "fixtures/path-root.der",
+        "an issuing certificate has no subjectKeyIdentifier",
+        "missing_subject_key_identifier",
+    );
+}
+
+/// PATH-039 (PATH-T032): a self-signed signer with neither key identifier,
+/// trusted as its own root, is the root at the top of its own path and is
+/// not judged.
+#[test]
+fn good_own_signer_without_key_identifiers() {
+    let output = run_fixture(
+        "good-path-own-signer-no-key-identifiers.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/path-own-signer.der",
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+    );
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let signature = &output.json["results"][0]["signatures"][0];
+    assert_eq!(signature["chain_trusted"], true, "{signature}");
+}
+
+/// PATH-039 (PATH-T032): the rule holds on a timestamp's TSA chain and on
+/// an RDP signer's, which `TrustStore::verify` builds with the same builder:
+/// each is its good fixture's signer without its authorityKeyIdentifier.
+#[test]
+fn bad_tsa_and_rdp_signers_without_authority_key_identifier() {
+    for input in ["tsa-no-aki.exe", "bad-rdp-no-aki.rdp"] {
+        let output = run_fixture(
+            input,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--crl",
+                "fixtures/good.crl",
+                "--time",
+                "1800000000",
+            ],
+        );
+        assert_eq!(output.exit_code, 1, "{input}: {}", output.json);
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(
+            error["code"], "certificate_chain_invalid",
+            "{input}: {error}"
+        );
+        assert_eq!(error["stage"], "certificate_chain", "{input}: {error}");
+        assert_eq!(
+            error["details"]["failure"], "missing_authority_key_identifier",
+            "{input}: {error}"
+        );
+    }
+}
+
 #[test]
 fn good_path_root_selection() {
     selected(

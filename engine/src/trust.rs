@@ -10218,6 +10218,9 @@ mod boundary_tests {
                 // PATH-T033: which name-constraint rules of rssig's search,
                 // ones webpki lacks, a search's certificates and roots meet.
                 "rssig_path::constraint_rules",
+                // PATH-T032: which signer and candidates meet the
+                // key-identifier rule of rssig's search, which webpki lacks.
+                "rssig_path::key_identifier_rules",
                 "rssig_path::purpose_text",
                 "rssig_path::readings",
                 "rssig_path::spells_a_name_otherwise",
@@ -10239,7 +10242,7 @@ mod boundary_tests {
     /// test-only module needs is declared behind a cfg that only tests and
     /// the test-only features meet, so a product build cannot name it.
     #[cfg(feature = "std")]
-    const REACHED: [(&str, &str, bool); 14] = [
+    const REACHED: [(&str, &str, bool); 15] = [
         // The builder and the reader themselves.
         ("rssig_path::PathError", "rssig_path/mod.rs", true),
         ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -10251,6 +10254,11 @@ mod boundary_tests {
         ("rssig_path::Prediction", "rssig_path/mod.rs", false),
         ("rssig_path::algorithm_oid", "rssig_path/mod.rs", false),
         ("rssig_path::constraint_rules", "rssig_path/mod.rs", false),
+        (
+            "rssig_path::key_identifier_rules",
+            "rssig_path/mod.rs",
+            false,
+        ),
         (
             "rssig_path::has_predicted_difference",
             "rssig_path/mod.rs",

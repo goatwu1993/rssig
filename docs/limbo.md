@@ -160,9 +160,9 @@ webpki accepts every case rssig accepts.
 | `webpki::forbidden-weak-rsa-in-leaf` | 3 | The signer's own key is used only for its signature, which the harness does not verify; there an RSA key under 2048 bits is `weak_algorithm` (`alg-002-msi-independent-signtool`, ALG-002). |
 | `webpki::forbidden-p192-leaf` | 3 | As above: rssig verifies a signature only with RSA, P-256 or P-384, so a P-192 signer fails. No case pins that for a signer's key: ALG-T005. |
 | `webpki::forbidden-dsa-leaf` | 3 | As above, for DSA: ALG-T005. |
-| `rfc5280::aki::leaf-missing-aki` | 4 | PATH-T032. |
-| `rfc5280::aki::intermediate-missing-aki` | 4 | PATH-T032. |
-| `rfc5280::ski::intermediate-missing-ski` | 4 | PATH-T032. |
+| `rfc5280::aki::leaf-missing-aki` | 1 | Fixed as [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) (PATH-T032): a signer that has no authorityKeyIdentifier fails (`missing_authority_key_identifier`). |
+| `rfc5280::aki::intermediate-missing-aki` | 1 | Fixed as [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) (PATH-T032), as above, for an intermediate. |
+| `rfc5280::ski::intermediate-missing-ski` | 1 | Fixed as [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) (PATH-T032): an intermediate without a subjectKeyIdentifier fails (`missing_subject_key_identifier`). |
 | `rfc5280::nc::permitted-empty-sequence-excluded-nonempty` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): an empty subtree list fails the path (`empty_name_constraints`). |
 | `rfc5280::nc::permitted-nonempty-excluded-empty-sequence` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033), as above. |
 | `rfc5280::nc::invalid-dnsname-leading-period` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): a dNSName constraint with a leading period is malformed where a dNSName is compared with it (`malformed_name_constraint`). |
@@ -177,10 +177,11 @@ webpki accepts every case rssig accepts.
 | `webpki::eku::ee-anyeku` | 4 | PATH-T035. |
 
 The class-1 cases are correct rejects now: two since the 2026-11-29 run,
-and seven of this run's list since PATH-T033, which decided its name
-constraint rows (PATH-023, PATH-036). The other 49 of this run's 56 remain:
-23 in class 2, 18 in class 3 and 8 in class 4; the four in class 2 since
-this run were class 4 until a task decided them: `crl::crlnumber-missing`
+seven of this run's list since PATH-T033, which decided its name
+constraint rows (PATH-023, PATH-036), and three since PATH-T032, which
+decided its key-identifier rows (PATH-039). The other 46 of this run's 56
+remain: 23 in class 2, 18 in class 3 and 5 in class 4; the four in class 2
+since this run were class 4 until a task decided them: `crl::crlnumber-missing`
 as CRL-063 (CRL-T090), `crl::structure::crl-duplicate-revoked-serial` as
 CRL-064 (CRL-T091), and `webpki::forbidden-rsa-not-divisible-by-8-in-root`
 and `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` as ALG-006
@@ -238,11 +239,14 @@ and nothing else; classes 2 to 4 are as above.
 
 ### rssig and webpki differ
 
-All 17 are cases rssig rejects and webpki's path check accepts, and limbo
-expects FAILURE for 16 of them: the CRL rules rssig adds
+In the run of 2026-12-15 (PATH-T032), 27, where the triage run above had
+17. All are cases rssig rejects and webpki's path check accepts, and limbo
+expects FAILURE for 26 of them: the CRL rules rssig adds
 (`crl::temporal::this-update-in-future`, `crl::crlnumber-critical`,
 `crl::issuer-missing-crlsign`), a serial number over 20 octets
 (`rfc5280::serial::too-long`), a SAN that does not decode
 (`webpki::san::unicode-emoji-san`, PATH-013), ten `bettertls::nameconstraints`
-cases whose name webpki then rejects, and `webpki::eku::ee-without-eku`. The
-17th is `rfc5280::eku::ee-without-eku`, in the fail-closed list.
+cases whose name webpki then rejects, `webpki::eku::ee-without-eku`, the seven
+name-constraint rows fixed as PATH-023 and PATH-036 (PATH-T033), and the three
+key-identifier rows fixed as PATH-039 (PATH-T032). The 27th is
+`rfc5280::eku::ee-without-eku`, in the fail-closed list.

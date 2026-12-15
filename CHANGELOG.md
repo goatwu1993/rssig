@@ -27,6 +27,16 @@ tracking"); a release renames that section to its version.
   `invalid_timestamp`.
   Before, such a name matched only a name of the same bytes, so a file whose
   names were byte for byte the same verified (PATH-040).
+- A signer, timestamp signer or RDP signer, or an intermediate on its path,
+  that carries no authorityKeyIdentifier, or one that names nothing, now fails as `certificate_chain_invalid` at
+  `certificate_chain` with `details.failure`
+  `missing_authority_key_identifier`; an intermediate without a
+  subjectKeyIdentifier fails the same way with
+  `missing_subject_key_identifier`. Both verified before. RFC 5280 requires
+  both of a conforming CA, and OpenSSL's `-x509_strict` rejects both; a
+  configured root, or a copy of it at the top of the path, needs neither
+  ([PATH-039](docs/path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it);
+  PATH-T032).
 - A signer or intermediate whose cRLDistributionPoints holds a point with
   neither a distributionPoint nor a cRLIssuer, or with a cRLIssuer that holds
   no name, which RFC 5280 section 4.2.1.13 forbids, now fails the path:

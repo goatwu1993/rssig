@@ -10130,8 +10130,8 @@
     },
     {
       "file": "bad-path-cross-untrusted.exe",
-      "sha256": "a55bc766f0192edeeb8e35226c494ea031c38867895f179a1580f16fa5746533",
-      "bytes": 2576,
+      "sha256": "49d3aff5ec03b86c4dcf099dd5464fc6f1aa0b588768868724e9e384b1062d56",
+      "bytes": 2608,
       "description": "PATH-T001 signed inert PE; cross-untrusted. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: untrusted_root at certificate_chain.",
       "provenance": {
         "kind": "synthetic",
@@ -10146,8 +10146,8 @@
     },
     {
       "file": "bad-path-cycle-reversed.exe",
-      "sha256": "ba71e5874a5b4fe36f5d0274ad29c6975218627d6a1ec303ba2aac74f0f49fd4",
-      "bytes": 2520,
+      "sha256": "e4191ae35693076dd1c9b87f5433d165b3ed123d47012144eaf696c19a585479",
+      "bytes": 2592,
       "description": "PATH-T001 signed inert PE; cycle-reversed. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: untrusted_root at certificate_chain.",
       "provenance": {
         "kind": "synthetic",
@@ -10162,8 +10162,8 @@
     },
     {
       "file": "bad-path-cycle.exe",
-      "sha256": "524dc111afdffb975561d29d16a05bfd827bc865b6f9a9776d956baacca71f4f",
-      "bytes": 2520,
+      "sha256": "af900f2990fbb689f935ac591f4cd53b35ccd0ea91f35c4eb2154fd87321cd72",
+      "bytes": 2592,
       "description": "PATH-T001 signed inert PE; cycle. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: untrusted_root at certificate_chain.",
       "provenance": {
         "kind": "synthetic",
@@ -10637,8 +10637,8 @@
     },
     {
       "file": "bad-path-pathlen.exe",
-      "sha256": "6f2ef048819ebf6aab631821724aca226e9ddc70fc5e8ec01d66a83ee207db6f",
-      "bytes": 2560,
+      "sha256": "90e5593271584713618323a8f07d6df6f6be6aee05af7c38fd3990b8867b521a",
+      "bytes": 2592,
       "description": "PATH-T001 signed inert PE; pathlen. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain.",
       "provenance": {
         "kind": "synthetic",
@@ -10790,8 +10790,8 @@
     },
     {
       "file": "good-path-cross-first.exe",
-      "sha256": "892f981dee104c5fa30d97929e785ae7d95af1819d5536da9ec0a0ba4c5a2d1a",
-      "bytes": 2968,
+      "sha256": "8d9f7ad220fab8d0a045ced3807e2b17638b2e51a9c97bdd85809151353db5e1",
+      "bytes": 3000,
       "description": "PATH-T001 signed inert PE; cross-first. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
       "provenance": {
         "kind": "synthetic",
@@ -10868,8 +10868,8 @@
     },
     {
       "file": "good-path-cross-last.exe",
-      "sha256": "fba166ffdf7bfe6c97faa79694d5df438c1feb98447c7c673524596bf1c0b1a1",
-      "bytes": 2968,
+      "sha256": "611b253ad370febb21fa03c4ae073ab684dbf0a50e87ebdbac01e5aeba2af332",
+      "bytes": 3000,
       "description": "PATH-T001 signed inert PE; cross-last. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
       "provenance": {
         "kind": "synthetic",
@@ -10884,8 +10884,8 @@
     },
     {
       "file": "good-path-cycle-escape-reversed.exe",
-      "sha256": "d8e9d80c9bb2a3411b9c783c731699be85c6e66c417340f8826d8c794605f4c6",
-      "bytes": 2912,
+      "sha256": "a14482fd84a19257d1f51e7d86937756b931882395038805099ba287bedeb91a",
+      "bytes": 2984,
       "description": "PATH-T001 signed inert PE; cycle-escape-reversed. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
       "provenance": {
         "kind": "synthetic",
@@ -10900,8 +10900,8 @@
     },
     {
       "file": "good-path-cycle-escape.exe",
-      "sha256": "70183b53830c3d4fb988f8222812209b49cc3634745b29280d775b87f360c316",
-      "bytes": 2912,
+      "sha256": "6db64cf8d5cb1bdd1a197d7433d596ae9cec821bc5f7fabd1b77450a650506d3",
+      "bytes": 2984,
       "description": "PATH-T001 signed inert PE; cycle-escape. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
       "provenance": {
         "kind": "synthetic",
@@ -10980,8 +10980,8 @@
     },
     {
       "file": "good-path-pathlen.exe",
-      "sha256": "fc00ff5d42cec65e5829a074b554f0b3c87c381c6c608e3f7f8da0b2d464dce7",
-      "bytes": 2560,
+      "sha256": "09fe7cb10fc4ff2ec24954159adea2ec6d667385377189fa839f91e758acf289",
+      "bytes": 2592,
       "description": "PATH-T001 signed inert PE; pathlen. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
       "provenance": {
         "kind": "synthetic",
@@ -11114,8 +11114,8 @@
     },
     {
       "file": "path-cross.der",
-      "sha256": "2c5247a68292af69f006664227e21ac7cb8ce3065d323ea2fb94e615dfe7e8be",
-      "bytes": 365,
+      "sha256": "a0df40ee3256c4834a426f5583bf8e8895eaa38a513006c030f03ec64cdd68c1",
+      "bytes": 398,
       "description": "PATH-T001 certificate witness/configured anchor: cross. Exact DER and SHA-256 pin selected-chain identity; variants are re-signed with public deterministic test keys.",
       "provenance": {
         "kind": "synthetic",
@@ -11424,8 +11424,8 @@
     },
     {
       "file": "path-lower.der",
-      "sha256": "6a572512a93a54dde0f6dc4be257ee26aeeab5613661fb625e12f4bdd5bd731d",
-      "bytes": 359,
+      "sha256": "37e5b746820fc4ecf2c62394f24d67163f2fba49da5f1a9f66b5d24b7fc6180a",
+      "bytes": 392,
       "description": "PATH-T001 certificate witness/configured anchor: lower. Exact DER and SHA-256 pin selected-chain identity; variants are re-signed with public deterministic test keys.",
       "provenance": {
         "kind": "synthetic",
@@ -11676,6 +11676,140 @@
       },
       "cases": [
         "path-036-bad-signer-name-constraints"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-no-aki.exe",
+      "sha256": "eb35a45e852b8e98081130eba3ad3049b5ee4ac6ba514f26cf5066fca51c376e",
+      "bytes": 2168,
+      "description": "PATH-T032 signed inert PE; leaf-no-aki, the narrow change of good-path-basic.exe: the signer, which is not self-issued, has its authorityKeyIdentifier removed, which RFC 5280 section 4.2.1.1 requires. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-bad-leaf-no-aki"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-empty-aki.exe",
+      "sha256": "d988a9f95007b31729e0f9cf41eec926c65fa468f177024fbb9bc78a0ff11681",
+      "bytes": 2176,
+      "description": "PATH-T032 signed inert PE; leaf-empty-aki, the narrow change of good-path-basic.exe: the signer's authorityKeyIdentifier is an empty SEQUENCE, naming no key, issuer or serial. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-bad-leaf-empty-aki"
+      ]
+    },
+    {
+      "file": "bad-path-ca-no-aki.exe",
+      "sha256": "7cdcefa6cfadf6d5c017f73d554a091d850a3ad9710b45ac8a0b4a1c2c1caf97",
+      "bytes": 2168,
+      "description": "PATH-T032 signed inert PE; ca-no-aki, the narrow change of good-path-basic.exe: the intermediate (path-issuer.der) has its authorityKeyIdentifier removed. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-bad-ca-no-aki"
+      ]
+    },
+    {
+      "file": "bad-path-ca-no-ski.exe",
+      "sha256": "b2f88e4bd375b404ee8d7410a196b6cf066934e5734ea22e819218520cc28e4b",
+      "bytes": 2168,
+      "description": "PATH-T032 signed inert PE; ca-no-ski, the narrow change of good-path-basic.exe: the intermediate (path-issuer.der) has its subjectKeyIdentifier removed, which RFC 5280 section 4.2.1.2 requires of a CA certificate. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_subject_key_identifier.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-bad-ca-no-ski"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-self-issued-no-aki.exe",
+      "sha256": "f35c22df8304797d9deca21a7a378c9a341c936c5b2535c91de0ce2869f02ae6",
+      "bytes": 2168,
+      "description": "PATH-T032 signed inert PE; leaf-self-issued-no-aki, the narrow change of good-path-basic.exe: the signer has its authorityKeyIdentifier removed and its subject set to its issuer's name (issuer), so it is self-issued but not self-signed, which gets no exemption (OpenSSL takes it as self-signed and refuses the path). Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-bad-leaf-self-issued-no-aki"
+      ]
+    },
+    {
+      "file": "good-path-own-signer-no-key-identifiers.exe",
+      "sha256": "07b45d8e3848a0a37e7c6de533a6a3e0753110a70bbddf9c14704095c436a89d",
+      "bytes": 2112,
+      "description": "PATH-T032 signed inert PE; own-signer: a self-signed code-signing certificate (key 42) with neither authorityKeyIdentifier nor subjectKeyIdentifier, embedded once beside itself. Image, CMS, and certificate signatures are valid. Expected outcome under path-own-signer.der with --no-revocation: trusted chain, the signer being the root at the top of its own path, which PATH-039 does not judge.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-own-signer-no-key-identifiers"
+      ]
+    },
+    {
+      "file": "path-own-signer.der",
+      "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28",
+      "bytes": 356,
+      "description": "PATH-T032 certificate witness and configured anchor: own-signer, the self-signed signer of good-path-own-signer-no-key-identifiers.exe. Exact DER and SHA-256 pin selected-chain identity.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-own-signer-no-key-identifiers"
+      ]
+    },
+    {
+      "file": "tsa-no-aki.exe",
+      "sha256": "e1083f487ef9194048bd12d1dc36824eb98e67dba3560aaa310a6eff9bd42155",
+      "bytes": 3696,
+      "description": "PATH-039 (PATH-T032): no-aki. The TSA certificate has its authorityKeyIdentifier removed; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (missing_authority_key_identifier).",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-039-bad-tsa-no-aki"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "bad-rdp-no-aki.rdp",
+      "sha256": "0ae779a7efb34ec6b4258de4fa9ae27254499e74ef9df3f76632e5026b068ca4",
+      "bytes": 1450,
+      "description": "Deterministic test-only RDP fixture generated by engine/src/tests/rdp_fixtures.rs: bad-rdp-no-aki.rdp, the signer of good-rdp-server-auth.rdp without its authorityKeyIdentifier, re-signed by the root (PATH-039, PATH-T032). Intended outcomes are pinned by the listed cases; no connections or client execution.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "cases": [
+        "path-039-bad-rdp-no-aki"
       ]
     },
     {
@@ -16583,8 +16717,8 @@
     },
     {
       "file": "crl-path-cross-no-cert-sign.exe",
-      "sha256": "3a82bed7c92c1a5bccf4763ae6352f5f2e79816c21b2e130cab6e354d57f7c4c",
-      "bytes": 2960,
+      "sha256": "07a126b5f6b3354651161b26ed23a007be8cfab467610fb46fec9eebc88fc0bd",
+      "bytes": 3000,
       "description": "CRL-T001 signed inert PE: the PATH-T001 signer with a cross certificate (the issuer re-signed by the other root) whose KeyUsage has cRLSign but lacks keyCertSign, embedded first, then the other root and the issuer. Its cross path fails the path checks whatever its CRLs say. Image, CMS, and certificate signatures are valid. Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
@@ -16601,8 +16735,8 @@
     },
     {
       "file": "bad-path-cross-no-cert-sign-last.exe",
-      "sha256": "eb576b0b85ccce4d291fef562034de96d7c6ab8951c1ada13bc1f7b9d324e813",
-      "bytes": 2960,
+      "sha256": "ad8156bd70f5591fe8814d400b5d9fcbcfea85f0f12765aba3a562bcd74b70a9",
+      "bytes": 3000,
       "description": "PATH-035 signed inert PE: crl-path-cross-no-cert-sign.exe with its certificates embedded in the other order, the issuer first, then the other root and the cross certificate whose KeyUsage has cRLSign but lacks keyCertSign. With only the other root configured, the issuer the search follows to no root is tried before the path that lacks keyCertSign. Image, CMS, and certificate signatures are valid. Expected outcome under the linked configuration: invalid_key_usage at certificate_chain.",
       "provenance": {
         "kind": "synthetic",
@@ -16617,8 +16751,8 @@
     },
     {
       "file": "crl-path-cross-expired-first.exe",
-      "sha256": "2918f55141fe79bba16639cc2e642249b5701d4fd204b9c3747acd3a3e79bfdf",
-      "bytes": 2968,
+      "sha256": "4e5f5222da21716787f6afe213f3b323df3f4fb498889abfb026f1443251b093",
+      "bytes": 3000,
       "description": "CRL-T001 signed inert PE: the PATH-T001 signer with an expired cross certificate (the issuer re-signed by the other root, notAfter one second before 1800000000) embedded first, then the other root and the issuer. webpki's highest-ranked error comes from the expired path, while the issuer's path only lacks a root CRL. Image, CMS, and certificate signatures are valid. Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",

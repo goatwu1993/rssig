@@ -327,6 +327,22 @@ pub(super) fn write(out: &mut Generated) {
             frame(&envelope(&cert, hash, &ec_signer(&cert, false), &[])).as_bytes(),
         );
     }
+    // PATH-039 (PATH-T032): the signer of good-rdp-server-auth.rdp without its
+    // authorityKeyIdentifier, re-signed by the root.
+    let mut cert = changed_cert(Some("1.3.6.1.5.5.7.3.1"), true);
+    cert.tbs_certificate
+        .extensions
+        .as_mut()
+        .unwrap()
+        .retain(|e| e.extn_id.to_string() != "2.5.29.35");
+    let signature: Signature = identity()
+        .root_key
+        .sign(&cert.tbs_certificate.to_der().unwrap());
+    cert.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    out.put(
+        "bad-rdp-no-aki.rdp",
+        frame(&envelope(&cert, hash, &ec_signer(&cert, false), &[])).as_bytes(),
+    );
     let mut rng = rand::rngs::StdRng::seed_from_u64(42);
     let private = rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap();
     let public = rsa::RsaPublicKey::from(&private);
@@ -732,4 +748,38 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
 #[ignore = "explicit fixture maintenance only"]
 fn regenerate_rdp_eku_retry_fixture() {
     regenerate("rdp_fixtures::write_eku_retry_fixtures");
+}
+
+/// PATH-039 (PATH-T032): `bad-rdp-no-aki.rdp` holds the certificates of
+/// `good-rdp-server-auth.rdp`, but for one, the signer, which is the good
+/// one's without its authorityKeyIdentifier and nothing else.
+#[test]
+fn the_rdp_signer_without_an_authority_key_identifier_differs_only_by_it() {
+    let certificates = |name: &str| {
+        let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+        let rdp = crate::parse::Rdp::parse(&bytes).unwrap();
+        let sd = cms::DetachedData::parse(rdp.signature()).unwrap();
+        plain(&sd.certs)
+    };
+    let good = certificates("good-rdp-server-auth.rdp");
+    let bad = certificates("bad-rdp-no-aki.rdp");
+    assert_eq!(good.len(), bad.len());
+    let changed: Vec<_> = good.iter().zip(&bad).filter(|(g, b)| g != b).collect();
+    assert_eq!(changed.len(), 1);
+    let (good, bad) = changed[0];
+    let extensions = good.tbs_certificate.extensions.as_ref().unwrap();
+    let at = extensions
+        .iter()
+        .position(|e| e.extn_id.to_string() == "2.5.29.35")
+        .expect("the good RDP signer carries an authorityKeyIdentifier");
+    let mut bad = bad.tbs_certificate.clone();
+    bad.extensions
+        .as_mut()
+        .unwrap()
+        .insert(at, extensions[at].clone());
+    assert_eq!(bad, good.tbs_certificate);
+    assert_eq!(
+        good.tbs_certificate.subject.to_string(),
+        identity().cert.tbs_certificate.subject.to_string()
+    );
 }
