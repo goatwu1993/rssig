@@ -33,7 +33,7 @@ primary or nested.
 
 ## Order
 
-- **CMS-T009 follows this task.** Its Microsoft quote ("digestAlgorithms must contain only one digestAlgorithmIdentifier") rests on "Authenticode signatures support only one signer". If the owner answers "no" here, a file may keep several signers with different digests. "Exactly the signer's algorithm" then has no meaning, and CMS-T009 narrows to what CMS-007 already requires (each signer's algorithm is listed), which finishes it unchanged.
+- **CMS-T009 follows this task.** Its Microsoft quote ("digestAlgorithms must contain only one digestAlgorithmIdentifier") rests on "Authenticode signatures support only one signer". If the owner answers "no" here, a file may keep several signers with different digests. "Exactly the signer's algorithm" then has no meaning, and CMS-T009 narrows to what CMS-007 already requires (each signer's algorithm is listed). Its other half, that the signed content's digest algorithm matches the signer's, does not rest on this task and is done either way.
 - **After POLICY-T007** (PR #269). That task may adopt this rule for MSIX/AppX alone, as an option D, and this task then widens it to the other formats.
 - **What else changes.** When the rule lands, the following describe Authenticode cases that can no longer pass; change them in the same PR:
   - POLICY-002's first paragraph ("What POLICY-001 calls a primary is every SignerInfo of an envelope a format embeds"), and its parenthesis "whether every primary of an envelope with several SignerInfos must bind is POLICY-T007";

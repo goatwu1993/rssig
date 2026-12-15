@@ -11,7 +11,13 @@ The owner chose, one by one on 2026-12-15, to name seven more tasks in the
 scope: POLICY-T006, TEST-T014, CLI-T018, CRL-T035, CRL-T034, DOC-T020 and
 POLICY-T007. The same day it added the follow-ups TEST-T047 (from TEST-T014),
 BUILD-T028 (from BUILD-T023) and DOC-T023 (from DOC-T018), and CMS-T008 and
-CMS-T009, which the multi-signer research for POLICY-T007 found. The release
+CMS-T009, which the multi-signer research for POLICY-T007 found; then the
+follow-ups ALG-T010 and ALG-T011 (from ALG-T002) and TIME-T011 (from
+APPX-T003). Last that day it added the
+twelve tasks of its audit of every decision entry and widened CMS-T009 with
+a thirteenth finding: TIME-T012, TSA-T012, CRL-T126, CRL-T127, PATH-T054,
+CMS-T010, CMS-T011 and PE-T005 change a rule; TIME-T013, CRL-T128, PATH-T055
+and CMS-T012 correct the entries' records. The release
 itself follows [docs/release.md](../release.md#release-checklist), as 0.3.0 did.
 
 ## Where 0.3.0 leaves rssig
@@ -57,7 +63,7 @@ Measured on `main` 96db899 (2026-12-15):
   PATH-T040 (5), PATH-T041 (1) and CRL-T092 (8).
 - **The 0.3.0 cycle** was about 95 merged PRs (#165 to #259) between
   2026-12-03 and 2026-12-15, many of them tasks found along the way. This
-  milestone names about 73 tasks that must finish, some of them small, and
+  milestone names about 88 tasks that must finish, some of them small, and
   leaves room for the same kind of found work.
 
 ## Goal
@@ -82,7 +88,9 @@ free. 0.4.0 adds no format, algorithm, network capability or option.
 2. Every index in [docs/decisions.md](../decisions.md#which-index) is
    numbered: none is marked "(skeleton)" and none keeps an "Unnumbered"
    section of candidate rules. DOC-T020 has given the `ARCH-` index its
-   entries, and its AGENTS.md step is answered.
+   entries, and its AGENTS.md step is answered. The record corrections of
+   [workstream A](#a-every-case-names-a-decision) step 5 are finished, so
+   each entry's Sources say what the references do.
 3. The limbo triage has no class-4 row: each is fixed (class 1), allowed by a
    decision entry (class 2) or shown not to apply to code signing (class 3).
    Every PKITS fail-closed row names an entry or an owner's answer; none says
@@ -148,7 +156,14 @@ Gates exit criteria 1 and 2.
    say they need the owner's approval; the session that takes each judges it
    by item 1, asks when it changes such a rule, and otherwise decides, tells
    and corrects the entry's wording.
-5. **DOC-T020**, after the numbering, so that its audit against every index
+5. **Correct the records**: CRL-T128, TIME-T013, PATH-T055 and CMS-T012,
+   from the decision audit, and ALG-T011, which cites OpenSSL and Bouncy
+   Castle in the `ALG-` entries. Each corrects Sources, "Decided by" and the
+   departures an entry leaves unstated, and moves no verdict; a finding that
+   would move one is a task of its own in workstream B. Each runs after the
+   numbering, attaching and reindex PRs that rewrite its index, so that it
+   edits the entries in their final place.
+6. **DOC-T020**, after the numbering, so that its audit against every index
    (its step 3) sees the numbered entries and it does not edit the index
    table of `docs/decisions.md` beside them: an `ARCH-` index for the
    architecture and process decisions (the own path builder, the
@@ -158,7 +173,7 @@ Gates exit criteria 1 and 2.
    depends on BUILD-T022, which 0.4.0 does not name: the session that takes
    DOC-T020 moves that entry into a new task to follow BUILD-T022, and
    finishes DOC-T020 without it.
-6. **TEST-T046** last, after every task that numbers or attaches a claimed
+7. **TEST-T046** last, after every task that numbers or attaches a claimed
    case, PATH-T019 included: delete `tests/decision-claims.json`, its check in
    `tests/spec.rs` and every mention of it, AGENTS.md's "Pinned expectations"
    rule 1 included, which makes it an owner decision.
@@ -169,8 +184,11 @@ Gates exit criteria 3 and 7. Each task but LIB-T032, a guard test, decides
 its rule (CRL-T035 and
 PATH-T016 only implement an answer). A certificate, CRL or algorithm rule is
 compared with OpenSSL and Bouncy Castle ("Pinned expectations", rule 6);
-POLICY-T007, CMS-T008 and CMS-T009, Windows-format rules, follow Microsoft's
-documents first and then osslsigncode, jsign and relic (AGENTS.md). A task with triage rows runs
+POLICY-T007, CMS-T008, CMS-T009, CMS-T010, PE-T005, PATH-T054 and
+TIME-T012, Windows-format rules, follow Microsoft's documents first and then
+osslsigncode, jsign and relic (AGENTS.md); the decision audit's crypto rules
+(CRL-T126, CRL-T127, CMS-T011 and TSA-T012) follow the RFCs, OpenSSL and
+Bouncy Castle. A task with triage rows runs
 `make limbo` and `make pkits` and moves them.
 
 - **The agent's calls** (rejecting more): PATH-T032, PATH-T033, PATH-T034,
@@ -191,6 +209,23 @@ documents first and then osslsigncode, jsign and relic (AGENTS.md). A task with 
   rest on Microsoft's PE specification, and the other formats need their
   reason recorded; neither is a builder or CRL-reader rule, and they sit here
   as Windows-format rules like POLICY-T007.
+- **What the decision audit found** (2026-12-15), each a rule its authority
+  states otherwise. The agent's calls, rejecting more: CMS-T009's second
+  half (the signed content's digest algorithm matches the signer's, as a
+  new entry; written into CMS-007's or PE-001's rule it is asked first) and
+  CMS-T011 (an attribute where RFC 5652 forbids it, as a new entry beside
+  CMS-009; written into CMS-009's rule it is asked first). Asked first, rejecting
+  more but changing a Decided rule: CRL-T127 (CRL issuer names fold US-ASCII
+  case only), TSA-T012 (signingTime by RFC 5652's encoding), CMS-T010
+  (SignedData version 1) and PE-T005 (unique certificate-table entries), the
+  last two after CMS-T008. Asked first, rejecting and accepting more:
+  CRL-T126 (a partition CRL matched by every name form RFC 5280 matches;
+  today rssig accepts a certificate such a partition revokes, and an
+  issuer-named partition would also clear a certificate CRL-009 rejects).
+  Asked first, accepting more as Microsoft documents: TIME-T012 (a
+  revocation after the timestamp) and PATH-T054 (a chain with no EKU). For
+  exit criterion 7 the answer of each asked-first task is what counts, as
+  for the owner's calls below.
 - **Issuer names on the CRL side**, beside PATH-T040: CRL-T035 above, and
   CRL-T034 (how a fetched CRL is credited to a certificate whose issuer name
   matches only by RFC 5280 comparison). The session that takes CRL-T034 asks
@@ -221,7 +256,8 @@ stderr never are), but they settle what consumers read beside the contract
 before it is frozen, or check the contract itself. Diagnostics are the
 agent's call (AGENTS.md, "Pre-1.0 flow" item 2).
 
-- JSON result and errors: APPX-T003 (`AppxReport.kind` required), LIB-T031
+- JSON result and errors: ALG-T010 (`weak_algorithm` for a SHA-1
+  SignerInfo digest and timestamp imprint), APPX-T003 (`AppxReport.kind` required), LIB-T031
   (no `null` through a `Value` detail), CLI-T002 (precise failure
   classifications), CRL-T020 (which certificates `unknown_status` names), PATH-T007 (the keyCertSign rejection per candidate path), PATH-T019
   (whether an unparsable embedded certificate is blamed), POLICY-T008 (the
@@ -229,7 +265,8 @@ agent's call (AGENTS.md, "Pre-1.0 flow" item 2).
 - Prose, logs and stderr: CLI-T006 (no repeated source text in `causes` or
   `message`), CLI-T011 (a nested parser error's summary once), LIB-T026 (log
   lines without Rust `Debug` text), CLI-T015 (say on stderr why the binary
-  exits 2).
+  exits 2), TIME-T011 (the stale `lifetime_signing` default in
+  `docs/validation-time.md`).
 - Verification states: POLICY-T006 pins every cell of the
   [verification-state table](../compatibility.md#verification-states) that no
   case pins yet, since 1.0 freezes the members that tell the states apart.
@@ -285,6 +322,10 @@ TIME-T010, and the rest of P1 TEST and BUILD.
   which this project has no way to do (TEST-T013 is deferred); the remaining
   encoding questions (PATH-T047, PATH-T050, PATH-T051), APPX-T007, APPX-T010,
   INSPECT-T003 and the built-in source's transport (CRL-T087, CRL-T088).
+  Two answers in 0.4.0 touch them: PATH-T054's question says whether the
+  configured root counts in its chain-wide EKU rule, which may settle
+  PATH-T037, and CRL-T127's answer decides whether PATH-T051's premise (that
+  CRL-041 folds Unicode) stands. Neither task is otherwise asked for 0.4.0.
 - **P2 interoperability fixtures**: they widen evidence, and the gate does
   not need them.
 
@@ -300,7 +341,8 @@ TIME-T010, and the rest of P1 TEST and BUILD.
    TDD workflow), so each of their PRs rebases over every renaming PR of A
    that merges first (`pr-maintenance`) and takes the new case IDs.
    TEST-T046 waits for PATH-T019 in C as well as for A, and in B CMS-T008
-   waits for POLICY-T007 and CMS-T009 for CMS-T008.
+   waits for POLICY-T007, and CMS-T010, PE-T005 and the first half of
+   CMS-T009 for CMS-T008.
 4. The WebView2 re-check, then BUILD-T027.
 
 ## Owner answers the milestone needs
@@ -314,7 +356,11 @@ None is recorded here; each is asked by the session that takes the task
 - **B:** PATH-T036, PATH-T040 (its answer also decides PATH-T048), PATH-T041,
   PATH-T052 and CRL-T092, each of which accepts more, CRL-T034 if its
   answer does, and CMS-T008, which rejects more but changes the rules of
-  POLICY-002 and CMS-010, Decided entries that pin acceptance.
+  POLICY-002 and CMS-010, Decided entries that pin acceptance. From the
+  decision audit: TIME-T012 and PATH-T054, which accept more, CRL-T126,
+  which accepts and rejects more, and CRL-T127, TSA-T012, CMS-T010 and
+  PE-T005, which reject more but change the rule of a Decided entry that
+  pins acceptance.
 - **D:** BUILD-T008 (a CI change) and DOC-T017 (a repository setting).
 
 ## Risks
@@ -329,7 +375,7 @@ None is recorded here; each is asked by the session that takes the task
   sees new IDs
   and no new verdicts; the 0.4.0 changelog's "Migrating from 0.3" names the
   renames and removals under "cases schema".
-- **Size.** About 73 named tasks finish, fewer than 0.3.0's 95 merges. If the
+- **Size.** About 88 named tasks finish, fewer than 0.3.0's 95 merges. If the
   owner's answers take long, the work in A, B, C and D that needs no answer
   still finishes, and the release waits for the answers listed under
   [Owner answers the milestone needs](#owner-answers-the-milestone-needs), not
