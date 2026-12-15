@@ -15,12 +15,16 @@
 //!   input gives the same result twice;
 //! - matching is equality, so a name matches itself: "A directoryName
 //!   matches that certificate's subject [...] by OpenSSL's name comparison",
-//!   which CRL-041 defines as equality after string preparation (exact bytes
-//!   for any value it does not prepare), and "Any other GeneralName matches a
-//!   subjectAltName entry whose DER is the same". A field whose GeneralName
-//!   is the certificate's subject, or its only subjectAltName entry, is never
-//!   a `tsa_name_mismatch`; it may still be malformed, which TSA-006 rejects
-//!   first;
+//!   which CRL-041 defines as OpenSSL's `X509_NAME_cmp` (the same RDNs in
+//!   order, an RDN's attributes as a multiset, values of the string types it
+//!   reads as text compared as text, whichever of those types holds them,
+//!   after folding ASCII case and ASCII white space, and any other value by
+//!   its exact bytes; a name holding a BMPString or UTF8String that is no
+//!   Unicode text matches only its own bytes as x509-cert writes them back),
+//!   and "Any other GeneralName matches a subjectAltName entry whose DER is
+//!   the same". A field whose GeneralName is the certificate's subject, or
+//!   its only subjectAltName entry, is never a `tsa_name_mismatch`; it may
+//!   still be malformed, which TSA-006 rejects first;
 //! - and, being equality, matching is symmetric: a directoryName compared
 //!   with a subject, and a GeneralName other than a directoryName compared
 //!   with a one-entry subjectAltName, give the same verdict with the two

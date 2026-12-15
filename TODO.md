@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T138` | CRL-T137 fix: Decide whether a CRL with absent or empty crlExtensions, a v1 CRL included, is usable (owner decision) |
+| `CRL` | `CRL-T139` | CRL-T138 docs: Describe CRL-041's comparison as OpenSSL's ASCII fold where comments and task text still say RFC 5280 |
 | `TIME` | `TIME-T017` | TIME-T016 fix: Decide whether a listing TIME-015 or TIME-017 discounts must be dated after genTime plus the token's accuracy (owner decision) |
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |

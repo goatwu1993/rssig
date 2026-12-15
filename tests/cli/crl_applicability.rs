@@ -1725,10 +1725,10 @@ fn crl_naming_another_certificate_by_issuer_and_serial_is_set_aside_when_it_fail
     );
 }
 
-/// CRL-T004, CRL-041: a CRL whose issuer equals the root's name only under RFC
-/// 5280 comparison (another case) and that fails under the root's key is
-/// another CA's and is set aside, not forged, so it cannot block retrieval
-/// (CRL-018) or name a forged CRL in the result.
+/// CRL-T004, CRL-041: a CRL whose issuer equals the root's name only under
+/// CRL-041's comparison (another ASCII case) and that fails under the root's
+/// key is another CA's and is set aside, not forged, so it cannot block
+/// retrieval (CRL-018) or name a forged CRL in the result.
 #[test]
 fn crl_a_failed_crl_matching_only_by_name_comparison_is_set_aside() {
     let output = run_alone("crl-root-forged-issuer-case.crl");
@@ -1949,8 +1949,8 @@ fn crl_016_a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() 
         "0a0108"
     );
 
-    // The same CRL under the root's name in another case and spacing, which
-    // CRL-041 matches and webpki does not: released too.
+    // The same CRL under the root's name in another ASCII case and spacing,
+    // which CRL-041 matches and webpki does not: released too.
     let loose = fixture_crl("crl-root-issuer-case-space-remove-from-crl.crl");
     assert_ne!(loose.tbs_cert_list.issuer, removed.tbs_cert_list.issuer);
     expect_success(&run_pe64(&[

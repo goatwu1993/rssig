@@ -40,11 +40,12 @@ use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 /// only a name of the same bytes. Those are the bytes given, so a caller
 /// compares two names in one encoding: the path builder the file's own bytes
 /// on both sides (PATH-037), a CRL or TSA name as x509-cert writes it back
-/// (`written_back`), as a certificate's re-encoded names are. A value prepares its name only when it is
-/// first compared with different bytes, and keeps the result, so its later
-/// comparisons are equality checks. Separate values of one name prepare it
-/// separately: a CRL's issuer when the prefilter reads it and again when the
-/// CRL is loaded, and a certificate's issuer on each candidate path (CRL-T033).
+/// (`written_back`), as a certificate's re-encoded names are. A value
+/// prepares its name only when it is first compared with different bytes,
+/// and keeps the result, so its later comparisons are equality checks.
+/// Separate values of one name prepare it separately: a CRL's issuer when the
+/// prefilter reads it and again when the CRL is loaded, and a certificate's
+/// issuer on each candidate path (CRL-T033).
 #[derive(Clone, Debug)]
 pub(crate) struct CanonicalName {
     der: Vec<u8>,

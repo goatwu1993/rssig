@@ -325,9 +325,9 @@ fn artifact(fault: &str) -> Vec<u8> {
             0xa0,
             &tlv(0xa4, &tsa.cert.tbs_certificate.subject.to_der().unwrap()),
         )),
-        // The subject's CN in another case and string type (PrintableString,
-        // where the certificate has UTF8String): equal by RFC 5280 name
-        // comparison, not by bytes.
+        // The subject's CN in another ASCII case and string type
+        // (PrintableString, where the certificate has UTF8String): equal by
+        // OpenSSL's name comparison (CRL-041's), not by bytes.
         "good-name-case" => {
             let name = seq(&[tlv(
                 0x31,

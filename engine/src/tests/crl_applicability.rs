@@ -437,7 +437,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         // CRL-T004: a fresh, valid root CRL whose issuer is the root's name with
         // the commonName as a PrintableString, not the UTF8String the root
-        // uses: the same name under RFC 5280 section 7.1.
+        // uses: the same name by CRL-041's comparison.
         (
             "crl-root-issuer-printable.crl",
             crl_full_named(
@@ -541,8 +541,9 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
             ),
         ),
-        // CRL-T004: the same with another case and extra white space, which
-        // RFC 5280 section 7.1 also compares equal.
+        // CRL-T004: a fresh, valid root CRL whose issuer is the root's name
+        // in another ASCII case with extra white space, which CRL-041's
+        // comparison folds.
         (
             "crl-root-issuer-case-space.crl",
             crl_full_named(
@@ -1274,8 +1275,9 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 }]),
             ),
         ),
-        // The same under the root's name in another case and spacing, which
-        // CRL-041 matches and webpki, comparing exact bytes, does not.
+        // The same content under the root's name in another ASCII case and
+        // spacing, which CRL-041 matches and webpki, comparing exact bytes,
+        // does not.
         (
             "crl-root-issuer-case-space-remove-from-crl.crl",
             crl_full_named(

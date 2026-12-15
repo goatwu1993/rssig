@@ -2823,7 +2823,7 @@ fn evaluate_crls(
         // this issuer's: it is set aside without a failure.
         let named_key = crl.authority_key.as_ref().ok().and_then(Option::as_ref);
         // A CRL whose issuer equals the certificate's only under CRL-041
-        // (another case, spacing or string type), and whose
+        // (another ASCII case, ASCII spacing or string type), and whose
         // authorityKeyIdentifier does not claim this issuer, is another CA's
         // unless its signature proves otherwise: set aside, so it neither
         // forges a result nor stops retrieval (CRL-018). One that claims this

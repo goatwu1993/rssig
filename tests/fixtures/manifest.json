@@ -14499,7 +14499,7 @@
       "file": "crl-root-issuer-case-space-remove-from-crl.crl",
       "sha256": "6931d4a7fd0d978780d3ff46e27773eb0aa3c33501a00d54d6c354abc4982af6",
       "bytes": 228,
-      "description": "CRL-T078: crl-root-remove-from-crl.crl's content under the root's name in another case and spacing (UTF8String \"  RSSIG   Test  Root \"), signed by the root: CRL-041 matches it to the signer's issuer, webpki (exact bytes) does not. Alone it releases the signer, listed with reasonCode removeFromCRL (8). Deterministic public test keys.",
+      "description": "CRL-T078: crl-root-remove-from-crl.crl's content under the root's name in another ASCII case and spacing (UTF8String \"  RSSIG   Test  Root \"), signed by the root: CRL-041 matches it to the signer's issuer, webpki (exact bytes) does not. Alone it releases the signer, listed with reasonCode removeFromCRL (8). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -14710,7 +14710,7 @@
       "file": "crl-root-issuer-printable.crl",
       "sha256": "6bbfa5b869d731ea1aed05c3358bfb6254911d62d3abc53e67de11738ee61f97",
       "bytes": 185,
-      "description": "CRL-T004: Fresh, valid CRL signed by the test root whose issuer is the root's name with the commonName as a PrintableString (the root uses UTF8String): the same name under RFC 5280 section 7.1. Deterministic public test keys.",
+      "description": "CRL-T004: Fresh, valid CRL signed by the test root whose issuer is the root's name with the commonName as a PrintableString (the root uses UTF8String): the same name by CRL-041's comparison (OpenSSL's). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -14721,7 +14721,7 @@
       "file": "crl-root-issuer-bmp.crl",
       "sha256": "e64558b4e46c9bd365daadba33403c16ddcc0ecaa6772b169c99b9a05c6fa07e",
       "bytes": 199,
-      "description": "CRL-041: Fresh CRL signed by the test root whose issuer is the root's name with the commonName as a BMPString (UTF-16BE; the root uses UTF8String): the same name under RFC 5280 section 7.1 and RFC 4518 section 2.1. Deterministic public test keys.",
+      "description": "CRL-041: Fresh CRL signed by the test root whose issuer is the root's name with the commonName as a BMPString (UTF-16BE; the root uses UTF8String): the same name by CRL-041's comparison (OpenSSL's), which reads a BMPString as text. Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -14765,7 +14765,7 @@
       "file": "crl-root-issuer-case-space.crl",
       "sha256": "93b14b1befebf2b30e583d298f5c9a2e94cf65ab1ccd4214228819740b8c45ff",
       "bytes": 191,
-      "description": "CRL-T004: Fresh, valid CRL signed by the test root whose issuer is the root's name in upper case with extra white space, equal under RFC 5280 section 7.1. Deterministic public test keys.",
+      "description": "CRL-T004: Fresh, valid CRL signed by the test root whose issuer is the root's name in another ASCII case with extra white space, equal by CRL-041's comparison (ASCII case and white space folded). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [

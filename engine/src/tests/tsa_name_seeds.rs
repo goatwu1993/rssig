@@ -162,8 +162,8 @@ fn edge_seeds() -> Vec<(&'static str, Vec<u8>)> {
         .concat(),
     );
     vec![
-        // The subject, as a PrintableString in another case: RFC 5280 name
-        // comparison (CRL-041).
+        // The subject, as a PrintableString in another ASCII case: OpenSSL's
+        // name comparison (CRL-041's).
         (
             "directory-name-subject",
             [

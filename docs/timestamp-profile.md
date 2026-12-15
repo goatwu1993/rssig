@@ -58,13 +58,13 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
   it does not widen certificate validity or future-time checks. Ordering may be
   omitted (default false) or encoded as DER TRUE; explicit FALSE is noncanonical.
 - An optional tsa name must name the TSA certificate that verified the token:
-  a directoryName its subject or a directoryName in its subjectAltName (RFC
-  5280 name comparison), any other GeneralName a subjectAltName entry with the
-  same DER, once the field and each subjectAltName searched decode with the
-  decoder PATH-013 applies to a subjectAltName. A name that
-  matches nothing is `invalid_timestamp` at `timestamp` with
-  `details.reason` `tsa_name_mismatch`; a malformed tsa field, or a
-  subjectAltName that must be searched and does not decode, is
+  a directoryName its subject or a directoryName in its subjectAltName
+  (OpenSSL's name comparison, CRL-041's), any other GeneralName a
+  subjectAltName entry with the same DER, once the field and each
+  subjectAltName searched decode with the decoder PATH-013 applies to a
+  subjectAltName. A name that matches nothing is `invalid_timestamp` at
+  `timestamp` with `details.reason` `tsa_name_mismatch`; a malformed tsa
+  field, or a subjectAltName that must be searched and does not decode, is
   `invalid_timestamp` without that reason
   ([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected),
   [TSA-008](tsa.md#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies)).
