@@ -50,7 +50,7 @@ clock depends on `rssig-engine` alone.
 | `cli/parse.rs` | Inspection arguments and explicit PE/CMS/CAB/NAVX selection, calling `engine::inspect`, with no verification setup. |
 | `cli/limits.rs` | Host limits: input, report and trust-file sizes, path counts, and the size of the loaded trust store. |
 | `crl` | `HttpCrlSource`, the default `CrlSource`: bounded public HTTP, its URL policy (`check_public_http_url`) and its own request, URL, byte and time limits (CRL-039). |
-| `roots` | `system_roots`, the default root source: OS enumeration through `rustls-native-certs`, validated by the engine. |
+| `roots` | `system_roots`, the default root source: OS enumeration through `rustls-native-certs`, validated by the engine's `TrustStore::from_system_roots`. The CLI instead calls `native_listing` (feature `cli`; the same enumeration and conversion), or an embedder's listing (`cli::Host::with_system_roots`), and hands it to `from_system_roots` itself. |
 | `main.rs` | The binary: `cli::run_process` on the process streams, with stdout from the startup probe (`startup::stdout()`), which is `run_with_writers` with a writer failure turned into exit 2 and a line on stderr (CLI-T015), or, given an `UnwritableStdout` from the probe, exit 2 and a line without running anything (CLI-T019). |
 | `startup.rs` | The binary's startup probe: a constructor that, before Rust's runtime replaces a closed descriptor, records whether stdout is closed or not open for writing, so `run_process` exits 2 (CLI-T019). The package's one allowance of `unsafe`. |
 
@@ -108,10 +108,12 @@ Application (`rssig`) features; the application always uses the engine's `verify
 | `cli` | Clap, filesystem/clock/stream adapters, and the binary; enables `crl-fetch`. |
 
 The application's defaults enable `cli` and `system-roots`. A CLI built without
-`system-roots` requires explicit `--no-system-roots` or `--integrity-only`; it
-never silently downgrades trust. Tests and CI build the engine's parser and
-shared verifier for `thumbv7em-none-eabi`, where `std` is unavailable, with
-`-p rssig-engine` so the application's feature requests do not unify into it.
+`system-roots` requires explicit `--no-system-roots` or `--integrity-only`,
+unless an embedder supplies a root listing through
+`rssig::cli::Host::with_system_roots`; it never silently downgrades trust.
+Tests and CI build the engine's parser and shared verifier for
+`thumbv7em-none-eabi`, where `std` is unavailable, with `-p rssig-engine` so
+the application's feature requests do not unify into it.
 
 The design reference is Google's
 [`authenticode-rs` at 2538267](https://github.com/google/authenticode-rs/tree/25382676bbf4594b5bd69c2c55a5d88932aa27b7).

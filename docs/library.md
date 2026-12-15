@@ -1907,6 +1907,18 @@ transport. The application's `crl-fetch` feature adds the default source,
 `--fetch-crls`; existing verify APIs remain offline. See [provider and network
 policy](crl-retrieval.md).
 
+`rssig::cli::Host::with_system_roots` replaces the operating system's root
+listing for an embedder of the in-process CLI (TRUST-T004). The listing,
+`rssig::cli::SystemRootListing`, returns the roots found, as DER, and the errors
+met, each as its `Display`. `verify` calls it only when it uses system roots
+(neither `--no-system-roots` nor `--integrity-only`) and hands both to
+`TrustStore::from_system_roots`, as it does the built-in listing, so an error,
+an empty listing or a root that does not load stops the command with exit 2
+before any file is verified (TRUST-005); the message is the built-in
+listing's ("system root enumeration failed: N native loading errors", "empty
+system root store"), whichever listing failed. `Host` is `#[non_exhaustive]`,
+so the new field changes no existing caller.
+
 `rssig_engine::log::Logger` is an optional, caller-injected diagnostic sink, supplied
 through `verify::Verifier` or `cli::Host`. Nothing is logged without one, and
 `VerifyOptions` and the existing entry points are unchanged. See [injected

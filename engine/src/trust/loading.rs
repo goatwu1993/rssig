@@ -34,9 +34,10 @@ impl TrustStore {
         Ok(())
     }
 
-    /// Build a store from an operating-system root enumeration (the `rssig`
-    /// application's `roots::system_roots`): the roots it returned and the
-    /// errors it reported. Any error rejects the whole enumeration, partial
+    /// Build a store from an operating-system root enumeration, as the `rssig`
+    /// application lists it (`roots::system_roots`, and the CLI, which also
+    /// takes an embedder's replacement listing): the roots it returned and
+    /// the errors it reported. Any error rejects the whole enumeration, partial
     /// results included, as `NativeEnumeration`. The cause lists each error's
     /// `Display` once and how many returned roots were discarded; the engine
     /// walks no `source()` chain, so an adapter passes errors whose `Display`

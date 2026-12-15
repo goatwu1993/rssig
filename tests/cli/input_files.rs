@@ -2,6 +2,7 @@
 //! are not UTF-8, inputs that are not readable regular files, repeated and
 //! mixed batches, and writers that fail (CLI candidate rules `input-names`,
 //! `read-errors`, `exit-codes` and `output-stream`, docs/cli.md).
+use super::support::Scratch;
 use rssig::cli;
 use rssig_engine::domain::{CommandReport, FileResult, ParseFileResult};
 use serde_json::Value;
@@ -72,22 +73,6 @@ fn hex(path: &Path) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
-}
-
-/// A fresh directory for one test, removed when dropped.
-struct Scratch(PathBuf);
-impl Scratch {
-    fn new(test: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("rssig-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 // Unix only: a Unix path is any bytes, so a name that is not UTF-8 is built

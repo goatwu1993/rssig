@@ -79,6 +79,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
     let super::Host {
         crl_source: source,
         logger,
+        system_roots,
     } = host;
     let Args {
         files,
@@ -97,11 +98,12 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         json: _,
     } = args;
     limits.validate(&files)?;
-    super::limits::validate_paths(&roots, 64)?;
-    super::limits::validate_paths(&crl, 64)?;
+    super::limits::validate_paths(&roots, super::limits::MAX_TRUST_FILES)?;
+    super::limits::validate_paths(&crl, super::limits::MAX_TRUST_FILES)?;
     ensure!(
-        roots.len() + crl.len() <= 64,
-        "at most 64 root/CRL files are allowed"
+        roots.len() + crl.len() <= super::limits::MAX_TRUST_FILES,
+        "at most {} root/CRL files are allowed",
+        super::limits::MAX_TRUST_FILES
     );
     let mut trust_remaining = super::limits::TRUST_TOTAL;
     ensure!(
@@ -111,14 +113,22 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
     let mut trust = if integrity_only || no_system_roots {
         TrustStore::default()
     } else {
-        #[cfg(feature = "system-roots")]
-        {
-            crate::roots::system_roots()?
-        }
-        #[cfg(not(feature = "system-roots"))]
-        anyhow::bail!(
-            "system roots are unavailable in this build; use --no-system-roots with --roots, or --integrity-only"
-        );
+        // One call site for an embedder's listing and the built-in one, so
+        // the TRUST-005 checks run on both alike.
+        let (listed, errors) = match system_roots {
+            Some(list) => list(),
+            None => {
+                #[cfg(feature = "system-roots")]
+                {
+                    crate::roots::native_listing()
+                }
+                #[cfg(not(feature = "system-roots"))]
+                anyhow::bail!(
+                    "system roots are unavailable in this build; use --no-system-roots with --roots, or --integrity-only"
+                );
+            }
+        };
+        TrustStore::from_system_roots(listed, errors)?
     };
     super::limits::check_trust(&trust)?;
     for path in roots {

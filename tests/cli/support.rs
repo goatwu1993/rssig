@@ -251,3 +251,20 @@ pub const ALLOW_SHA1_INTEGRITY: &[&str] = &[
     "1800000000",
     "--allow-sha1",
 ];
+
+/// A directory of its own under the system temporary directory for one test,
+/// removed when it is dropped, a panic included.
+pub struct Scratch(pub PathBuf);
+impl Scratch {
+    pub fn new(test: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("rssig-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
