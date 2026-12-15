@@ -836,7 +836,7 @@ is `certificate_chain_invalid` at `certificate_chain` (`details.failure`
 whose tag or length did not read); a
 signer fails before any path is built, a candidate rejects the paths through
 it (PATH-009), and a configured root is refused when it is loaded
-(PATH-011).
+(PATH-011, TRUST-003).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -872,7 +872,9 @@ its signature algorithm must equal the outer one octet for octet
 subjectPublicKeyInfo are each a SEQUENCE; and nothing but `[3]` extensions
 may follow the key, so issuerUniqueID and subjectUniqueID are refused. Each
 failure is `certificate_chain_invalid` at `certificate_chain`. A configured
-root that is not version 3 is read for its name and key alone (PATH-011).
+root with no version field (version 1) is read for its name and key alone
+(PATH-011); one with any other version field is refused when it is loaded
+(TRUST-003).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1172,7 +1174,7 @@ any root for the same anchor (CRL-015, CRL-053).
 - **Pins:** acceptance
 - **Sources:**
   - rssig's path builder (`Anchor::read` in `rssig_path/cert.rs`, which root
-    loading also applies, so a root it cannot read is refused when loaded): an
+    loading also applies, so a root it cannot read is refused when loaded, TRUST-003): an
     anchor is subject, key and name constraints, as webpki 0.103.16
     `anchor_from_trusted_cert`, which it was matched against, reads one.
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
@@ -1406,7 +1408,7 @@ bits to an octet), up to arcs of 128 bits. An intermediate's extensions
 (PATH-025's trailing-data rejection) are reported as an unknown issuer when
 rssig's reporting has nothing more specific. A signer the builder cannot read
 is `invalid signer certificate: <failure in words>`, and a root it cannot
-read is refused when loaded (PATH-011), with the same words as its cause.
+read is refused when loaded (PATH-011, TRUST-003), with the same words as its cause.
 
 - **Status:** Observed
 - **Decided by:** —
