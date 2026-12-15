@@ -3,12 +3,12 @@
 Numbered decisions behind which algorithms rssig accepts. The entry format,
 Status values and how cases name an entry are defined in
 [Decision indexes](decisions.md). This index answers one question: **Is this
-algorithm acceptable here?** The rule for placing a decision is in
+algorithm acceptable here, and are a signature value's octets what the algorithm defines?** The rule for placing a decision is in
 [Which index](decisions.md#which-index).
 
 ## Scope
 
-Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and sizes.
+Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and sizes, and the octets a signature algorithm defines for its value (the length of an RSA signature: ALG-007).
 
 ## Boundaries
 
@@ -17,6 +17,8 @@ Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and si
 - What bytes a format hashes is the format's own index (PE-001 for an image); whether the digest's algorithm is allowed is here, in every format.
 - How an algorithm's OID is read from the file (a DER OID of any length, written as it was) is CMS-016 and PATH-033; whether the algorithm it names is supported is here.
 - Under `--signatures any`, an `unsupported_algorithm` or `weak_algorithm` failure is one signature's own and is set aside (POLICY-002); this index decides the failure, not what the policy does with it.
+- That a SignerInfo's signature must verify with its signer's key is CMS-001 for a file signer's and TSA-002 for a timestamp token's or countersignature's; which octets are an RSA signature at all, wherever one is verified, is ALG-007.
+- How the BIT STRING around a certificate's or a CRL's signature is read (whole octets, no unused bits) is PATH-017 and rssig's CRL reader (CRL-056); the octets it holds are ALG-007's.
 
 ## Sources
 
@@ -26,14 +28,14 @@ Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and si
 - Microsoft, [BlockMap](https://learn.microsoft.com/en-us/uwp/schemas/blockmapschema/element-blockmap) (Microsoft Learn, UWP package block map schema, `ms.date` 2017-04-05, read 2026-12-15).
 - RFC 3370 section 3.2 (RSA PKCS #1 v1.5 in CMS), RFC 5754 sections 2 and 3.2 (SHA-2 and RSA with SHA-2 in CMS) and RFC 5758 section 3.2 (ECDSA with SHA-2).
 
-The SignTool page states no rule for verifying a SHA-1 file digest, no minimum RSA key size and no list of signature algorithms, so ALG-001, ALG-002, ALG-004 and ALG-005 are Observed: what rssig does, pinned so that a change shows. The BlockMap page lists the hash methods a block map may name, which settles ALG-003. The references the crypto rules owe a comparison with (OpenSSL 3a3f1356 and bc-java e03fee0b, [decisions.md](decisions.md#entry-format)) were not reachable from the session that numbered this index, so none of ALG-001 to ALG-005 cites a line of either; ALG-T011 does the comparison for ALG-001, ALG-002, ALG-004 and ALG-005. ALG-006 was compared with both when it was added.
+The SignTool page states no rule for verifying a SHA-1 file digest, no minimum RSA key size and no list of signature algorithms, so ALG-001, ALG-002, ALG-004 and ALG-005 are Observed: what rssig does, pinned so that a change shows. The BlockMap page lists the hash methods a block map may name, which settles ALG-003. The references the crypto rules owe a comparison with (OpenSSL 3a3f1356 and bc-java e03fee0b, [decisions.md](decisions.md#entry-format)) were not reachable from the session that numbered this index, so none of ALG-001 to ALG-005 cites a line of either; ALG-T011 does the comparison for ALG-001, ALG-002, ALG-004 and ALG-005. ALG-006 and ALG-007 were compared with both when they were added.
 
 ## Order
 
 Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics; within a tier, Decided entries come before Observed ones. A new entry takes the next free number, whatever its tier.
 
 1. **Fail-open:** a broken rule would accept a digest or a key that is too weak: ALG-001, ALG-002.
-2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-006.
+2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-007. ALG-007 is here and not in tier 1: read too loosely, it accepts the same integer in other octets, which forges nothing (an integer not below the modulus is ALG-T014's); read too strictly, it rejects a signature that starts with a zero octet, as between one in 256 and one in 128 do under a 2048-bit key.
 3. **Result diagnostics:** none yet. The code a rejected algorithm reports is part of each rule above, and its `details.oid` is CMS-016's.
 
 ## Index
@@ -46,6 +48,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 | [ALG-004](#alg-004-a-digest-is-sha-1-sha-256-sha-384-or-sha-512-and-any-other-is-unsupported) | A digest is SHA-1, SHA-256, SHA-384 or SHA-512, and any other is unsupported | Digests | Observed | acceptance |
 | [ALG-005](#alg-005-a-signature-is-rsa-pkcs1-v15-or-ecdsa-with-the-signers-own-digest-and-any-other-is-unsupported) | A signature is RSA PKCS#1 v1.5 or ECDSA with the signer's own digest, and any other is unsupported | Signatures | Observed | acceptance |
 | [ALG-006](#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8) | An RSA key is accepted whether or not its modulus length is a multiple of 8 | Key size | Decided | acceptance |
+| [ALG-007](#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus) | An RSA signature is exactly as many octets as its modulus | Signatures | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -343,7 +346,7 @@ one, as both read an exponent of 1. Both bounds are ALG-T012's too.
   - bc-java e03fee0b accepts it. `core/src/main/java/org/bouncycastle/crypto/params/RSAKeyParameters.java:46-96`
     (`validate`) requires a positive, odd, composite modulus of at most
     16384 bits with no small prime factor; `crypto/engines/RSACoreEngine.java:56-90`
-    sizes blocks as `(bitSize + 7) / 8`; `crypto/signers/RSADigestSigner.java:187-215`
+    sizes blocks as `(bitSize + 7) / 8`; `crypto/signers/RSADigestSigner.java:187-247`
     (`verifySignature`) has no size check of its own.
   - webpki 0.103.16 accepts both x509-limbo cases below with its own ring
     0.17.14 and aws-lc-rs 1.20.0 providers, not only with rssig's algorithms
@@ -375,24 +378,12 @@ one, as both read an exponent of 1. Both bounds are ALG-T012's too.
   (`tests/cli/pe.rs`); `both_keys_are_2052_bits`
   (`engine/src/tests/rsa_key_sizes.rs`: the fixtures' keys are 2052 bits, so a
   regeneration at a multiple of 8 fails instead of letting the cases pass for
-  another reason) and
-  `a_2052_bit_signature_is_257_octets_and_no_other_length_verifies` (the same
-  file: the signature length, in the Note).
+  another reason).
 - **Note:** The signature of such a key is one modulus long, rounded up to
-  whole octets (257 octets for 2052 bits), and the same integer in any other
-  length fails (the `rsa` crate, rsa 0.9.10 `src/pkcs1v15.rs:212`). That
-  length rule is no part of the Decided rule above and is not particular to a
-  modulus whose length is not a multiple of 8. It follows RFC 8017 section
-  8.2.2 step 1 and OpenSSL (`crypto/rsa/rsa_sign.c:352`, exactly
-  `RSA_size`). Bouncy Castle departs: it bounds only a longer input
-  (`RSACoreEngine.java:96-103`) and checks the length of the decoded block,
-  not of the signature (`crypto/encodings/PKCS1Encoding.java:391-394`), so it
-  accepts the 256-octet form of a 2052-bit key's signature, which rssig
-  rejects. Rejecting more than Bouncy Castle was decided without asking
-  (AGENTS.md "Pre-1.0 flow" item 2, PR #285), as rssig already did;
-  `a_2052_bit_signature_is_257_octets_and_no_other_length_verifies` pins it
-  for this key, where a signer's or CRL's signature and where a certificate's
-  is checked. The rule for every RSA key has no entry yet: ALG-T013.
+  whole octets (257 octets for 2052 bits), by
+  [ALG-007](#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus),
+  which is no part of the Decided rule above, holds for every RSA key and
+  pins that length with this entry's keys.
   The cases pin a root's key and a file signer's; an intermediate's, a
   timestamp signer's and an RDP signer's are listed in
   [alg-t001.md](tasks/alg-t001.md) (ALG-T001).
@@ -406,3 +397,80 @@ one, as both read an exponent of 1. Both bounds are ALG-T012's too.
   signer and a 2052-bit root; rejecting the length at either use fails a case
   (checked by mutating each check in `engine/src/crypto.rs` while writing
   this entry).
+
+### ALG-007: An RSA signature is exactly as many octets as its modulus
+
+An RSA PKCS#1 v1.5 signature verifies only when it is k octets long, k being
+the length of the key's modulus in octets, rounded up (256 for a 2048-bit
+modulus, 257 for 2052 bits). The same integer in any other length fails: in
+fewer octets (a leading zero octet left out, as a signer that strips leading
+zeros writes it) and in more (a zero octet put before it). A signature of k
+octets verifies whatever its first octet, zero included, when its integer is
+below the modulus. One that is not, such as s + n written in k octets (which
+always fits under ALG-006's 2052-bit key), fails
+too, on the same line of the `rsa` crate, but that rule is not this entry's
+and no case pins it (ALG-T014). It holds for every
+RSA signature rssig verifies: a signer's over its SignerInfo, a file
+signer's or a TSA's, and a key's over a CRL (`verify_spki`), and a key's over
+a certificate (`RustCryptoAlgorithm::verify_signature`), whatever the
+modulus's length. In a file signer's SignerInfo the failure is
+`invalid_signature` at `cms` ("signature error"), as any signature that does
+not verify is (CMS-001); in a timestamp token's or countersignature's it is
+`invalid_timestamp` at `timestamp`
+([TSA-002](tsa.md#tsa-002-the-tsas-signature-must-verify)); what a
+certificate's or a CRL's signature that does not verify means is the `PATH-`
+and `CRL-` entries'.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 8017 section 8.2.2 (RSASSA-PKCS1-V1_5-VERIFY) step 1: "Length
+    checking: If the length of the signature S is not k octets, output
+    "invalid signature" and stop." Section 2 defines `k` as the "length in
+    octets of the RSA modulus n", and section 8.2.1 step 2c has the signer
+    write the signature "of length k octets" with I2OSP, so a signature
+    starts with a zero octet whenever its integer is short.
+  - OpenSSL 3a3f1356 follows it: `crypto/rsa/rsa_sign.c:352-355`
+    (`ossl_rsa_verify`) fails `RSA_R_WRONG_SIGNATURE_LENGTH` unless the
+    signature is `RSA_size(rsa)` octets, shorter or longer.
+  - bc-java e03fee0b departs for a shorter signature:
+    `core/src/main/java/org/bouncycastle/crypto/engines/RSACoreEngine.java:96-103`
+    (`convertInput`) rejects only an input longer than the modulus's octets,
+    and `crypto/encodings/PKCS1Encoding.java:391-394` (`decodeBlock`) checks
+    the length of the decoded block, not of the signature;
+    `crypto/signers/RSADigestSigner.java:187-247` (`verifySignature`) adds no
+    check of its own. So Bouncy Castle accepts the 256-octet form of a
+    2052-bit key's signature, which rssig rejects; it rejects the 258-octet
+    form as rssig does. The references disagree, so the entry is Observed;
+    rejecting more than Bouncy Castle follows the RFC and OpenSSL, and was
+    decided without asking (AGENTS.md "Pre-1.0 flow" item 2, PR #285 and
+    ALG-T013), as rssig already did.
+  - rssig has no check of its own: both decoders (`engine/src/crypto.rs`)
+    hand the octets to the `rsa` crate, whose `Signature::try_from` keeps
+    their length (rsa 0.9.10 `src/pkcs1v15/signature.rs:34-39`) and whose
+    verification fails unless that length is the key's size
+    (`src/pkcs1v15.rs:212`).
+  - Microsoft documents no rule on an RSA signature's length for
+    Authenticode verification; the SignTool page (Sources above) states
+    none.
+- **Unit tests:** `rsa_signature_of_modulus_length_with_a_leading_zero_verifies`,
+  `rsa_signature_shorter_than_the_modulus_fails` and
+  `rsa_signature_longer_than_the_modulus_fails` (`tests/cli/pe.rs`);
+  `a_2052_bit_signature_is_257_octets_and_no_other_length_verifies`
+  (`engine/src/tests/rsa_key_sizes.rs`: both decoders, so where a
+  certificate's signature is checked too) and
+  `alg_007_fixtures_hold_one_signature_in_three_lengths` (the same file: the
+  three fixtures differ in the signature's length alone).
+- **Note:** The cases sign with ALG-006's 2052-bit signer, under its root
+  and CRL, and the fixtures carry an SpcSpOpusInfo signed attribute whose
+  programName is chosen so that the signature starts with a zero octet
+  ([manifest](../tests/fixtures/manifest.json)): the short form is then the
+  same integer, so it fails for its length alone. Making `verify_spki` read
+  the signature as an integer in k octets fails both rejecting cases, and
+  making it reject a signature that starts with a zero octet fails the
+  leading-zero case (both mutations checked while writing this entry). The
+  cases pin a file signer's signature; the unit test pins both decoders,
+  `verify_spki` and the certificate's check. A certificate's, a CRL's, a
+  timestamp signer's and an RDP signer's signature of another length in a
+  file are listed in [alg-t001.md](tasks/alg-t001.md) (ALG-T001).

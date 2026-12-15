@@ -67,7 +67,7 @@ that.
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
-| `ALG` | `ALG-T014` | ALG-T013 fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case |
+| `ALG` | `ALG-T015` | ALG-T014 test: Pin that an RSA signature whose integer is not below the modulus fails |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T025` | LIMIT-T024 fix: Charge TSA name and refused-body name write-backs to the budget, and skip the needless ones |
 | `POLICY` | `POLICY-T013` | POLICY-T012 test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation` |
@@ -630,9 +630,11 @@ that.
   The `rsa` crate rejects a modulus over 4096 bits and an exponent outside 3 to 2^33 - 1,
   where OpenSSL and Bouncy Castle read more; no entry decides these and no case pins them.
   Detail in [alg-t012.md](docs/tasks/alg-t012.md).
-- [ ] **ALG-T013** fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case.
-  Only ALG-006's Note and a unit test record it; Bouncy Castle accepts a shorter encoding.
-  Detail in [alg-t013.md](docs/tasks/alg-t013.md).
+- [ ] **ALG-T014** test: Pin that an RSA signature whose integer is not below the modulus fails.
+  A k-octet signature s + n (it always fits in k octets under ALG-006's 2052-bit key,
+  not always under a 2048-bit one) has s's residue; the `rsa` crate rejects it (rsa 0.9.10
+  `src/pkcs1v15.rs:212`), as RFC 8017 RSAVP1, OpenSSL and Bouncy Castle do, but no entry
+  states it and no case pins it ([ALG-007](docs/alg.md#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus)).
 - [ ] **ALG-T005** test: Pin that a signer whose key is DSA or P-192 fails its signature.
   The limbo triage judges `webpki::forbidden-dsa-leaf` and
   `webpki::forbidden-p192-leaf` not applicable because rssig verifies a

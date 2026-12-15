@@ -2,8 +2,10 @@
 //! not a multiple of 8, as the root that signs the signer's certificate and
 //! the CRL and as the signer that signs the file (the x509-limbo cases
 //! `webpki::forbidden-rsa-not-divisible-by-8-in-root` and
-//! `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf`). Public
-//! deterministic test-only keys from fixed primes; never execute these files.
+//! `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf`), and the ALG-007
+//! fixtures, whose signer's signature is one modulus long, 257 octets, or the
+//! same integer in another length. Public deterministic test-only keys from
+//! fixed primes; never execute these files.
 use super::*;
 use rsa::pkcs1v15::{Signature as RsaSignature, SigningKey as RsaSigner};
 use rsa::traits::PublicKeyParts;
@@ -140,21 +142,36 @@ fn crl(root: &Certificate, root_key: &RsaSigner<sha2::Sha256>) -> Vec<u8> {
 /// A PE image signed by the RSA-2052 signer, with SHA-256 and
 /// sha256WithRSAEncryption, carrying the signer's certificate.
 fn signed_pe() -> Vec<u8> {
-    let chain = chain();
-    let base = base_pe(true);
-    let content = image_content(&base, true, None);
-    let mut attrs = [
+    signed_pe_with(vec![], |signature| signature)
+}
+
+/// The signed attributes of [`signed_pe_with`], `extra` among them, in
+/// order, and the signature the RSA-2052 signer makes over them, 257 octets.
+fn signed_attributes(content: &[u8], extra: Vec<Vec<u8>>) -> (Vec<u8>, Vec<u8>) {
+    let mut attrs = extra;
+    attrs.extend([
         attr(&[42, 134, 72, 134, 247, 13, 1, 9, 3], oid(cms::INDIRECT)),
         attr(
             &[42, 134, 72, 134, 247, 13, 1, 9, 4],
             tlv(
                 4,
-                &crypto::Hash::Sha256.digest(der::one(&content, 0x30).unwrap().body),
+                &crypto::Hash::Sha256.digest(der::one(content, 0x30).unwrap().body),
             ),
         ),
-    ];
+    ]);
     attrs.sort();
-    let signature: RsaSignature = chain.signer_key.sign(&tlv(0x31, &attrs.concat()));
+    let attrs = attrs.concat();
+    let signature: RsaSignature = chain().signer_key.sign(&tlv(0x31, &attrs));
+    (attrs, signature.to_vec())
+}
+
+/// [`signed_pe`] with `extra` among the signed attributes and the SignerInfo
+/// signature written by `write` from the one the key makes, 257 octets.
+fn signed_pe_with(extra: Vec<Vec<u8>>, write: impl Fn(Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    let chain = chain();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let (attrs, signature) = signed_attributes(&content, extra);
     let sid = seq(&[
         chain.signer.tbs_certificate.issuer.to_der().unwrap(),
         chain.signer.tbs_certificate.serial_number.to_der().unwrap(),
@@ -163,9 +180,9 @@ fn signed_pe() -> Vec<u8> {
         vec![2, 1, 1],
         sid,
         sha256_alg(),
-        tlv(0xa0, &attrs.concat()),
+        tlv(0xa0, &attrs),
         seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 1, 11]), vec![5, 0]]),
-        tlv(4, &signature.to_vec()),
+        tlv(4, &write(signature)),
     ]);
     let sd = seq(&[
         oid(cms::SIGNED_DATA),
@@ -183,12 +200,55 @@ fn signed_pe() -> Vec<u8> {
     attach(base, &sd, true)
 }
 
-/// Builds the ALG-006 fixtures.
+/// An SpcSpOpusInfo signed attribute (1.3.6.1.4.1.311.2.1.12), which
+/// Authenticode signers add and rssig keeps opaque (CMS-011), whose
+/// programName is the ASCII `name`.
+fn opus_info(name: &str) -> Vec<u8> {
+    attr(
+        &[43, 6, 1, 4, 1, 130, 55, 2, 1, 12],
+        seq(&[tlv(0xa0, &tlv(0x81, name.as_bytes()))]),
+    )
+}
+
+/// The signature of the ALG-007 fixtures, 257 octets that start with a zero
+/// octet, so that the 256-octet form is the same integer, and the
+/// programName of their SpcSpOpusInfo that gives it: the first, counting up,
+/// whose signature starts so. The search is deterministic, as the key, the
+/// image and PKCS#1 v1.5 signing are.
+fn leading_zero_signature() -> &'static (String, Vec<u8>) {
+    static FOUND: OnceLock<(String, Vec<u8>)> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        let content = image_content(&base_pe(true), true, None);
+        (0u32..)
+            .map(|n| {
+                let name = format!("rssig ALG-007 {n}");
+                let (_, signature) = signed_attributes(&content, vec![opus_info(&name)]);
+                (name, signature)
+            })
+            .find(|(_, signature)| signature[0] == 0)
+            .unwrap()
+    })
+}
+
+/// Builds the ALG-006 and ALG-007 fixtures.
 pub(super) fn write(out: &mut Generated) {
     let chain = chain();
     out.put("alg-rsa-2052.exe", signed_pe());
     out.put("alg-rsa-2052-root.der", chain.root.to_der().unwrap());
     out.put("alg-rsa-2052-root.crl", &chain.crl);
+    let opus = || vec![opus_info(&leading_zero_signature().0)];
+    out.put(
+        "alg-rsa-2052-signature-leading-zero.exe",
+        signed_pe_with(opus(), |signature| signature),
+    );
+    out.put(
+        "alg-rsa-2052-signature-short.exe",
+        signed_pe_with(opus(), |signature| signature[1..].to_vec()),
+    );
+    out.put(
+        "alg-rsa-2052-signature-long.exe",
+        signed_pe_with(opus(), |signature| [vec![0], signature].concat()),
+    );
 }
 
 #[test]
@@ -217,7 +277,7 @@ fn both_keys_are_2052_bits() {
     }
 }
 
-/// ALG-006: under a 2052-bit key a signature is one modulus long, 257
+/// ALG-007: under a 2052-bit key a signature is one modulus long, 257
 /// octets (RFC 8017 section 8.2.2 step 1): that one verifies, and the same
 /// integer in another length fails for its length alone, written in 258
 /// octets (a leading zero added) or in 256 (a leading zero removed, as a
@@ -280,4 +340,103 @@ fn a_2052_bit_signature_is_257_octets_and_no_other_length_verifies() {
         assert!(verify(wrong).is_err(), "{} octets", wrong.len());
         assert!(certificate_check(wrong).is_err(), "{} octets", wrong.len());
     }
+}
+
+/// The parts of a PE image [`signed_pe_with`] builds, read back from its
+/// bytes: the image before its certificate table, but for the table's size
+/// in the security directory, and the WIN_CERTIFICATE's revision and type;
+/// the SignedData's fields before its signerInfos; the SignerInfo's fields
+/// before its signature; and that signature's octets. It checks that the
+/// table ends with the WIN_CERTIFICATE and zero padding alone.
+struct SignedParts<'a> {
+    image: Vec<&'a [u8]>,
+    signed_data: Vec<&'a [u8]>,
+    signer_info: Vec<&'a [u8]>,
+    signature: &'a [u8],
+}
+
+fn signed_parts(pe: &[u8]) -> SignedParts<'_> {
+    // The PE32+ security directory, as `attach` writes it.
+    let directory = 152 + 144;
+    let word = |at: usize| u32::from_le_bytes(pe[at..at + 4].try_into().unwrap()) as usize;
+    let (start, size) = (word(directory), word(directory + 4));
+    let length = word(start);
+    assert_eq!(start + size, pe.len(), "the table ends the file");
+    assert!(pe[start + length..].iter().all(|&b| b == 0), "zero padding");
+    let blob = &pe[start + 8..start + length];
+    let content_info = der::one(blob, 0x30).unwrap().children().unwrap();
+    assert_eq!(content_info.len(), 2);
+    assert!(der::oid(content_info[0], cms::SIGNED_DATA));
+    let signed_data = der::one(content_info[1].expect(0xa0).unwrap().body, 0x30)
+        .unwrap()
+        .children()
+        .unwrap();
+    assert_eq!(signed_data.len(), 5);
+    let signer_info = der::one(signed_data[4].expect(0x31).unwrap().body, 0x30)
+        .unwrap()
+        .children()
+        .unwrap();
+    assert_eq!(signer_info.len(), 6, "no unsigned attributes");
+    SignedParts {
+        image: vec![
+            &pe[..directory + 4],
+            &pe[directory + 8..start],
+            &pe[start + 4..start + 8],
+        ],
+        signed_data: signed_data[..4].iter().map(|n| n.full).collect(),
+        signer_info: signer_info[..5].iter().map(|n| n.full).collect(),
+        signature: signer_info[5].expect(4).unwrap().body,
+    }
+}
+
+/// ALG-007: the three fixtures carry one signature in three lengths and
+/// differ in nothing else. Read back from each file, the image, the
+/// SignedData before its signerInfos (the signer's certificate among them)
+/// and the SignerInfo before its signature are the same bytes in all three.
+/// `alg-rsa-2052-signature-leading-zero.exe` holds the signature as made, 257
+/// octets, the modulus's length, starting with a zero octet, and it verifies
+/// over the signed attributes; `-short.exe` holds the 256 octets after that
+/// zero, the same integer, and `-long.exe` the 258 octets of another zero
+/// before it, and neither verifies. So the short and long cases fail for the
+/// signature's length alone, and the leading-zero case shows that a
+/// signature of k octets whose integer is below the modulus verifies
+/// whatever its first octet.
+#[test]
+fn alg_007_fixtures_hold_one_signature_in_three_lengths() {
+    let (_, files) = cli_generator_files()
+        .iter()
+        .find(|(generator, _)| generator == "rsa_key_sizes::write")
+        .unwrap();
+    let good = signed_parts(&files["alg-rsa-2052-signature-leading-zero.exe"]);
+    let short = signed_parts(&files["alg-rsa-2052-signature-short.exe"]);
+    let long = signed_parts(&files["alg-rsa-2052-signature-long.exe"]);
+    for (name, other) in [("short", &short), ("long", &long)] {
+        assert_eq!(other.image, good.image, "{name}");
+        assert_eq!(other.signed_data, good.signed_data, "{name}");
+        assert_eq!(other.signer_info, good.signer_info, "{name}");
+    }
+    assert_eq!(good.signature.len(), 257);
+    assert_eq!(good.signature[0], 0);
+    assert_eq!(short.signature, &good.signature[1..]);
+    assert_eq!(long.signature, [&[0], good.signature].concat());
+    let spki = chain()
+        .signer
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
+        .unwrap();
+    // The signed attributes, re-tagged as a SET (RFC 5652 section 5.4).
+    let attributes = der::one(good.signer_info[3], 0xa0).unwrap().body;
+    let verify = |signature: &[u8]| {
+        crypto::verify_spki(
+            &spki,
+            crypto::Hash::Sha256,
+            &[42, 134, 72, 134, 247, 13, 1, 1, 11],
+            &tlv(0x31, attributes),
+            signature,
+        )
+    };
+    verify(good.signature).unwrap();
+    assert!(verify(short.signature).is_err());
+    assert!(verify(long.signature).is_err());
 }

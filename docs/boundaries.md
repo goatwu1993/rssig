@@ -7,7 +7,7 @@ rssig builds with Rust 1.89 or later and is tested at runtime on x86_64 Linux
 and Apple-silicon macOS only; other targets are compiled only or untested, and
 nothing is published yet ([release support](release.md)).
 
-Embedded PE32/PE32+, MSI/MSP CFB v3/v4, and standard-reserve single-volume CAB signatures, SHA-256/384/512, RSA PKCS#1 v1.5 (an odd modulus of 2048 to 4096 bits, an odd public exponent from 3 to 2^33 - 1 and below the modulus, a modulus length that is a multiple of 8 or not: [ALG-006](alg.md#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8)),
+Embedded PE32/PE32+, MSI/MSP CFB v3/v4, and standard-reserve single-volume CAB signatures, SHA-256/384/512, RSA PKCS#1 v1.5 (an odd modulus of 2048 to 4096 bits, an odd public exponent from 3 to 2^33 - 1 and below the modulus, a modulus length that is a multiple of 8 or not: [ALG-006](alg.md#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8); a signature exactly as many octets as the modulus: [ALG-007](alg.md#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus)),
 ECDSA P-256/SHA-256 and P-384/SHA-384, nested signatures, page hashes, RFC 3161,
 and PKCS#9 countersignatures are supported; a countersignature must omit
 contentType (RFC 5652 section 11.4) unless `--allow-countersignature-content-type`

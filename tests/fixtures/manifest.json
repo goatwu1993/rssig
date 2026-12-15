@@ -16528,22 +16528,61 @@
       "file": "alg-rsa-2052-root.der",
       "sha256": "fafcd56e9861c2a908376c4b60755040184f973eb6a4d9d9cba0cb7cb3b2bdd5",
       "bytes": 776,
-      "description": "ALG-006 root: a self-signed RSA certificate whose modulus is 2052 bits, issuer of the signer of alg-rsa-2052.exe and of alg-rsa-2052-root.crl.",
+      "description": "ALG-006 and ALG-007 root: a self-signed RSA certificate whose modulus is 2052 bits, issuer of the signer of alg-rsa-2052.exe and the alg-rsa-2052-signature-*.exe files and of alg-rsa-2052-root.crl.",
       "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "alg-006-rsa-2052-root-and-signer"
+        "alg-006-rsa-2052-root-and-signer",
+        "alg-007-rsa-signature-leading-zero",
+        "alg-007-rsa-signature-short",
+        "alg-007-rsa-signature-long"
       ]
     },
     {
       "file": "alg-rsa-2052-root.crl",
       "sha256": "59e9c94c08d208aba29c317649d9aefb50f4051b67c4b86d040f567694e92ee8",
       "bytes": 388,
-      "description": "ALG-006 CRL: a current CRL of the RSA-2052 root, signed with its 2052-bit key, listing no serial.",
+      "description": "ALG-006 and ALG-007 CRL: a current CRL of the RSA-2052 root, signed with its 2052-bit key, listing no serial.",
       "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "alg-006-rsa-2052-root-and-signer"
+        "alg-006-rsa-2052-root-and-signer",
+        "alg-007-rsa-signature-leading-zero",
+        "alg-007-rsa-signature-short",
+        "alg-007-rsa-signature-long"
+      ]
+    },
+    {
+      "file": "alg-rsa-2052-signature-leading-zero.exe",
+      "sha256": "dadb4c7fcad78697412e0fb086a46d51f553426d6c23a166dadee31b9224b5d7",
+      "bytes": 2472,
+      "description": "ALG-007 fixture. PE image signed with SHA-256 and sha256WithRSAEncryption by the 2052-bit RSA signer of alg-rsa-2052.exe, under the same root, with an SpcSpOpusInfo signed attribute whose programName (\"rssig ALG-007 28\") is the first, counting up, that makes the signature's first octet zero; the signature is written as made, 257 octets, the modulus's length in octets, starting with a zero octet; verifies. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-007-rsa-signature-leading-zero"
+      ]
+    },
+    {
+      "file": "alg-rsa-2052-signature-short.exe",
+      "sha256": "437f56f429756233f791b33c4f31cb511f3cb83abf9847fbf7683b4eff376741",
+      "bytes": 2464,
+      "description": "ALG-007 fixture. alg-rsa-2052-signature-leading-zero.exe with the signature's leading zero octet removed: the same integer in 256 octets, one fewer than the modulus's length; fails invalid_signature at cms. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-007-rsa-signature-short"
+      ]
+    },
+    {
+      "file": "alg-rsa-2052-signature-long.exe",
+      "sha256": "5beda1b924b7a9038ddc11b05ddf7684aae4ff74b96ed8a0ac036ea6e48e695b",
+      "bytes": 2472,
+      "description": "ALG-007 fixture. alg-rsa-2052-signature-leading-zero.exe with another zero octet before the signature: the same integer in 258 octets, one more than the modulus's length; fails invalid_signature at cms. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-007-rsa-signature-long"
       ]
     },
     {

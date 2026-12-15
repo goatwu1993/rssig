@@ -40,7 +40,7 @@ scopes:
   alg:
     kind: decision
     index: docs/alg.md
-    description: Algorithm acceptance, SHA-1 opt-in
+    description: Algorithm acceptance, SHA-1 opt-in, the octets a signature algorithm defines for its value
   trust:
     kind: decision
     index: docs/trust.md
