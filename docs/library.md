@@ -752,6 +752,33 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A certificatePolicies that names a policy twice fails the path
+
+A signer, timestamp signer, RDP signer or intermediate whose
+certificatePolicies names one policy twice, anyPolicy included, verified, the
+repeat read as one policy. It now fails with
+`ErrorCode::CertificateChainInvalid` at `Stage::CertificateChain`, its
+`details` `reason` `malformed_extension`, `extension` `2.5.29.32` and
+`certificate_sha256` the certificate, as for a certificatePolicies that does
+not decode (PATH-028, PATH-T042); RFC 5280 section 4.2.1.4 forbids the repeat,
+and OpenSSL rejects it under its policy check. The message says `certificate
+extension 2.5.29.32 names a policy twice`, and an empty policyConstraints,
+which already failed, now says `certificate extension 2.5.29.36 is an empty
+SEQUENCE` where it said `... does not decode`. Match the code and
+`details.reason`, never the message. The configured root is a key and is not
+judged (PATH-011). A certificate that names a policy twice and also fails for
+another reason now reports this where PATH-013's order puts it first. A signer
+is judged before its usage and key usage, a timestamp signer's EKU, its
+lifetime, an unknown critical extension (PATH-006) and any path (so before
+expiry, revocation and, when roots are configured, `UntrustedRoot`). An
+intermediate is judged only on a path the path builder completed, so the
+builder's own rejections (an unknown critical extension, expiry, a signature,
+basicConstraints, extKeyUsage, name constraints) still come first; it comes
+before every check rssig itself makes of that path: PATH-007's extKeyUsage in
+the chain of a signer without one (`InvalidEku`), keyCertSign
+(`InvalidKeyUsage`), an intermediate issued after the signing time or expired
+at a fraction of a second, policies and revocation.
+
 #### A PE certificate table with a second entry is `DuplicateCertificateEntry`
 
 A PE whose certificate table held several revision 2.0 PKCS#7 entries was

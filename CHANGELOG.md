@@ -14,6 +14,23 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A signer or intermediate whose certificatePolicies names a policy twice,
+  anyPolicy included, which RFC 5280 section 4.2.1.4 forbids, now fails the
+  path: `certificate_chain_invalid` at `certificate_chain` with
+  `details.reason` `malformed_extension` and `details.extension` `2.5.29.32`,
+  and the message `certificate extension 2.5.29.32 names a policy twice`, as
+  OpenSSL fails it under its policy check. It verified before, the repeat read
+  as one policy; a certificate that also fails for another reason now reports
+  this first where PATH-013's order puts it first (for a signer, before its
+  usage, an unknown critical extension, expiry, revocation and, with roots
+  configured, an untrusted root; for an intermediate on a path the builder
+  completed, before every check rssig itself makes of that path, among them
+  PATH-007's chain extKeyUsage, keyCertSign, policies and revocation; see the
+  migration note). An empty policyConstraints, which already failed, now says
+  `certificate extension 2.5.29.36 is an empty SEQUENCE` where it said
+  `... does not decode`
+  ([PATH-028](docs/path.md#path-028-a-policy-extension-that-does-not-decode-fails-the-path);
+  PATH-T042).
 - A CRL's issuer (CRL-041), two path issuers' names (CRL-008), a partition
   CRL's directoryName scope (CRL-010), configured roots of one key (CRL-053)
   and a TSTInfo `tsa` directoryName (TSA-006) now compare as OpenSSL's

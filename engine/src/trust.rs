@@ -1299,10 +1299,8 @@ impl PathEvaluator<'_, '_> {
                     match defect {
                         ExtensionDefect::Repeated(oid) =>
                             format!("repeats extension {}", crate::oid::dotted(&oid)),
-                        ExtensionDefect::Malformed(oid) => format!(
-                            "has extension {} that does not decode",
-                            crate::oid::dotted(&oid)
-                        ),
+                        ExtensionDefect::Malformed(oid, words) =>
+                            format!("has extension {} that {words}", crate::oid::dotted(&oid)),
                         ExtensionDefect::UnknownCritical(oid) => format!(
                             "has critical extension {} that rssig does not process",
                             crate::oid::dotted(&oid)
@@ -2117,8 +2115,10 @@ fn crl_may_apply(bytes: &[u8], issuer_names: &[CanonicalName]) -> bool {
 enum ExtensionDefect {
     /// PATH-014: the extension occurs more than once.
     Repeated(::der::asn1::ObjectIdentifier),
-    /// PATH-013: the extension's value does not decode.
-    Malformed(::der::asn1::ObjectIdentifier),
+    /// PATH-013: the extension's value does not decode, with the words of
+    /// the message that names it (PATH-028: for a policy extension that is
+    /// DER of its type, the RFC 5280 rule it breaks).
+    Malformed(::der::asn1::ObjectIdentifier, &'static str),
     /// PATH-006: the extension is critical and rssig does not process it.
     UnknownCritical(::der::asn1::ObjectIdentifier),
 }
@@ -2129,7 +2129,9 @@ enum ExtensionDefect {
 fn extension_defect(cert: &Certificate) -> Option<ExtensionDefect> {
     repeated_extension(cert)
         .map(ExtensionDefect::Repeated)
-        .or_else(|| malformed_extension(cert).map(ExtensionDefect::Malformed))
+        .or_else(|| {
+            malformed_extension(cert).map(|(oid, words)| ExtensionDefect::Malformed(oid, words))
+        })
         .or_else(|| unknown_critical_extension(cert).map(ExtensionDefect::UnknownCritical))
 }
 
@@ -2191,39 +2193,49 @@ fn repeated_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifie
 }
 
 /// PATH-013: the first extension of `cert` that rssig or its path builder decodes and
-/// whose value does not decode as that extension. OpenSSL and BoringSSL mark
-/// such a certificate invalid; an extension neither decodes is PATH-006's.
-fn malformed_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
+/// whose value does not decode as that extension, with the words of the
+/// message that names it, from the one read that judged it: for a policy
+/// extension that is DER of its type, the RFC 5280 rule it breaks (PATH-028).
+/// OpenSSL and BoringSSL mark such a certificate invalid; an extension
+/// neither decodes is PATH-006's.
+fn malformed_extension(
+    cert: &Certificate,
+) -> Option<(::der::asn1::ObjectIdentifier, &'static str)> {
     use ::der::{Decode, asn1::ObjectIdentifier};
     use x509_cert::ext::pkix::{
         BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
         SubjectAltName,
     };
-    /// Whether `value` decodes as the extension `oid`; `None` for one
-    /// neither rssig nor its path builder decodes.
-    fn decodes(oid: ObjectIdentifier, value: &[u8]) -> Option<bool> {
-        fn as_type<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<bool> {
-            Some(T::from_der(value).is_ok())
+    /// How `value` fails as the extension `oid`: `None` for one neither
+    /// rssig nor its path builder decodes, `Some(None)` when it decodes.
+    fn defect(oid: ObjectIdentifier, value: &[u8]) -> Option<Option<&'static str>> {
+        fn as_type<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<Option<&'static str>> {
+            Some(
+                T::from_der(value)
+                    .is_err()
+                    .then_some(policy::DOES_NOT_DECODE),
+            )
         }
         match oid {
             BasicConstraints::OID => as_type::<BasicConstraints>(value),
             KeyUsage::OID => as_type::<KeyUsage>(value),
             ExtendedKeyUsage::OID => as_type::<ExtendedKeyUsage>(value),
-            SubjectAltName::OID => Some(subject_alt_name_decodes(value)),
+            SubjectAltName::OID => {
+                Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
+            }
             NameConstraints::OID => as_type::<NameConstraints>(value),
             CrlDistributionPoints::OID => as_type::<CrlDistributionPoints>(value),
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
             AuthorityKeyIdentifier::OID => as_type::<AuthorityKeyIdentifier>(value),
             // PATH-028: the policy extensions, as policy processing reads them.
-            _ => policy::decodes(oid.as_bytes(), value),
+            _ => policy::defect(oid.as_bytes(), value),
         }
     }
     cert.tbs_certificate
         .extensions
         .iter()
         .flatten()
-        .find(|e| decodes(e.extn_id, e.extn_value.as_bytes()) == Some(false))
-        .map(|e| e.extn_id)
+        .find_map(|e| Some((e.extn_id, defect(e.extn_id, e.extn_value.as_bytes())??)))
 }
 
 /// Whether a subjectAltName extension value decodes as GeneralNames: the one
@@ -2259,13 +2271,10 @@ fn extension_defect_error(cert: &DecodedCertificate, defect: ExtensionDefect) ->
                 crate::oid::dotted(&oid)
             ),
         ),
-        ExtensionDefect::Malformed(oid) => (
+        ExtensionDefect::Malformed(oid, words) => (
             crate::oid::dotted(&oid),
             "malformed_extension",
-            format!(
-                "certificate extension {} does not decode",
-                crate::oid::dotted(&oid)
-            ),
+            format!("certificate extension {} {words}", crate::oid::dotted(&oid)),
         ),
         ExtensionDefect::UnknownCritical(oid) => (
             crate::oid::dotted(&oid),
@@ -2530,12 +2539,19 @@ fn policy_rejection(
     let certificate = at.map(|at| Box::new(path_certificates[at].clone()));
     match (failure, certificate) {
         (PolicyFailure::Malformed { extension, .. }, Some(certificate)) => {
-            PathRejection::ExtensionDefect(
-                certificate,
-                ExtensionDefect::Malformed(::der::asn1::ObjectIdentifier::new_unwrap(
-                    extension.oid(),
-                )),
-            )
+            // The words of the extension the tree names, read as PATH-013
+            // reads it (PATH-028). rssig's check judges PATH-013 first, so no
+            // path of a search reaches here today.
+            let oid = ::der::asn1::ObjectIdentifier::new_unwrap(extension.oid());
+            let words = certificate
+                .tbs_certificate
+                .extensions
+                .iter()
+                .flatten()
+                .find(|e| e.extn_id == oid)
+                .and_then(|e| policy::defect(oid.as_bytes(), e.extn_value.as_bytes()).flatten())
+                .unwrap_or(policy::DOES_NOT_DECODE);
+            PathRejection::ExtensionDefect(certificate, ExtensionDefect::Malformed(oid, words))
         }
         (failure, certificate) => PathRejection::Policy(failure, certificate),
     }
@@ -7409,6 +7425,88 @@ mod path_policies {
         }
     }
 
+    /// PATH-028 (PATH-T042): a policy extension the tree finds malformed,
+    /// here a certificatePolicies that names a policy twice, always names
+    /// its certificate, so the path's rejection is that certificate's
+    /// extension defect and its message names the rule broken; the
+    /// `Malformed` arm of `policy_error`, which has no extension value to
+    /// judge, is reached by no path while this holds.
+    #[test]
+    fn a_malformed_policy_extension_is_rejected_as_its_certificates_defect() {
+        let der = |name: &str| {
+            let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+            DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()
+        };
+        for (path, at) in [
+            (vec![der("path-policy-leaf-repeated-policy.der")], 0),
+            (
+                vec![
+                    der("path-policy-leaf-two-policies.der"),
+                    der("path-policy-repeated-policy-ca.der"),
+                ],
+                1,
+            ),
+        ] {
+            let (failure, named) = path_policy_failure(
+                &path,
+                &PolicyInputs::RSSIG,
+                &core::cell::Cell::new(0),
+                &Budget::default(),
+            )
+            .unwrap();
+            assert!(matches!(failure, PolicyFailure::Malformed { .. }));
+            assert_eq!(named, Some(at));
+            let PathRejection::ExtensionDefect(cert, defect) =
+                policy_rejection(&path, failure, named)
+            else {
+                panic!("a malformed policy extension is not an extension defect");
+            };
+            let error = extension_defect_error(&cert, defect);
+            assert_eq!(
+                error.message,
+                "certificate extension 2.5.29.32 names a policy twice"
+            );
+            assert_eq!(error.details["reason"], "malformed_extension");
+        }
+    }
+
+    /// PATH-028: the words of the tree's Malformed failure are those of the
+    /// extension it names, whatever defect another policy extension before
+    /// it in the certificate has: here an empty policyConstraints written
+    /// before a certificatePolicies that names a policy twice, which the
+    /// tree reads first.
+    #[test]
+    fn a_malformed_policy_failure_is_worded_by_the_extension_it_names() {
+        let path = alloc::format!(
+            "{}/../tests/fixtures/path-policy-repeated-policy-ca.der",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut cert: Certificate =
+            (*DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()).clone();
+        cert.tbs_certificate.extensions.as_mut().unwrap().insert(
+            0,
+            x509_cert::ext::Extension {
+                extn_id: "2.5.29.36".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new([0x30, 0x00]).unwrap(),
+            },
+        );
+        let path = [DecodedCertificate::from_certificate(cert)];
+        let failure = PolicyFailure::Malformed {
+            index: 0,
+            extension: policy::PolicyExtension::CertificatePolicies,
+        };
+        let PathRejection::ExtensionDefect(cert, defect) =
+            policy_rejection(&path, failure, Some(0))
+        else {
+            panic!("a malformed policy extension is not an extension defect");
+        };
+        assert_eq!(
+            extension_defect_error(&cert, defect).message,
+            "certificate extension 2.5.29.32 names a policy twice"
+        );
+    }
+
     /// PATH-029: the policy steps of every candidate path one search checks
     /// add up in the search's count, which `PathEvaluator::check` hands each
     /// path; once they would pass `MAX_POLICY_VISITS`, a path that passes on
@@ -7674,10 +7772,22 @@ mod malformed_extensions {
         ] {
             assert_eq!(
                 malformed_extension(&with(oid, &malformed)),
-                Some(oid.parse().unwrap()),
+                Some((oid.parse().unwrap(), policy::DOES_NOT_DECODE)),
                 "{oid}"
             );
         }
+        // A policy extension that is DER of its type but breaks a rule of RFC
+        // 5280 is found by the same read that names the rule (PATH-028).
+        let one_policy = [0x30, 0x05, 0x06, 0x03, 0x2a, 0x03, 0x01];
+        let twice = [&[0x30, 0x0e][..], &one_policy, &one_policy].concat();
+        assert_eq!(
+            malformed_extension(&with("2.5.29.32", &twice)),
+            Some(("2.5.29.32".parse().unwrap(), "names a policy twice"))
+        );
+        assert_eq!(
+            malformed_extension(&with("2.5.29.36", &[0x30, 0x00])),
+            Some(("2.5.29.36".parse().unwrap(), "is an empty SEQUENCE"))
+        );
         // An extension neither decodes is PATH-006's, however malformed.
         for oid in ["1.3.6.1.5.5.7.1.1", "1.2.3.4.5"] {
             assert_eq!(malformed_extension(&with(oid, &malformed)), None, "{oid}");
@@ -7868,7 +7978,10 @@ mod malformed_extensions {
         });
         assert_eq!(
             extension_defect(&both),
-            Some(ExtensionDefect::Malformed("2.5.29.14".parse().unwrap()))
+            Some(ExtensionDefect::Malformed(
+                "2.5.29.14".parse().unwrap(),
+                policy::DOES_NOT_DECODE
+            ))
         );
         let last = both.tbs_certificate.extensions.as_ref().unwrap()[0].clone();
         both.tbs_certificate
@@ -7997,7 +8110,7 @@ mod malformed_extensions {
         assert_eq!(has(&issuer, "2.5.29.30"), 0);
         assert_eq!(
             extension_defect(&adding(&[("2.5.29.30", malformed)])),
-            Some(Malformed(oid("2.5.29.30")))
+            Some(Malformed(oid("2.5.29.30"), policy::DOES_NOT_DECODE))
         );
         assert_eq!(
             extension_defect(&adding(&[

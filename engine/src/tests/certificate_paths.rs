@@ -2632,6 +2632,38 @@ fn policy_fixtures(
             vec![(CP, false, certificate_policies_bad_qualifier(POLICY_1))],
             None,
         ),
+        // Two policies, and a policy or anyPolicy named twice: RFC 5280
+        // section 4.2.1.4 forbids the repeat (PATH-028, PATH-T042).
+        (
+            "two-policies",
+            true,
+            vec![(
+                CP,
+                false,
+                certificate_policies(&[(POLICY_1, None), (POLICY_2, None)]),
+            )],
+            None,
+        ),
+        (
+            "repeated-policy",
+            false,
+            vec![(
+                CP,
+                false,
+                certificate_policies(&[(POLICY_1, None), (POLICY_1, None)]),
+            )],
+            None,
+        ),
+        (
+            "repeated-any-policy",
+            false,
+            vec![(
+                CP,
+                false,
+                certificate_policies(&[(ANY_POLICY, None), (ANY_POLICY, None)]),
+            )],
+            None,
+        ),
         // An empty policyConstraints, critical (PATH-028).
         (
             "empty-policy-constraints",
@@ -2681,17 +2713,36 @@ fn policy_fixtures(
             &[issuer],
         );
     }
-    // The signer's own certificatePolicies, critical, and malformed.
-    for (label, good, value) in [
+    // The signer's own certificatePolicies: critical, malformed, two
+    // policies, and one policy twice (PATH-028).
+    for (label, good, critical, value) in [
         (
             "leaf-critical-policies",
             true,
+            true,
             certificate_policies(&[(POLICY_1, Some("https://cps.invalid/repository.htm"))]),
         ),
-        ("leaf-malformed-policies", false, MALFORMED_VALUE.to_vec()),
+        (
+            "leaf-malformed-policies",
+            false,
+            false,
+            MALFORMED_VALUE.to_vec(),
+        ),
+        (
+            "leaf-two-policies",
+            true,
+            false,
+            certificate_policies(&[(POLICY_1, None), (POLICY_2, None)]),
+        ),
+        (
+            "leaf-repeated-policy",
+            false,
+            false,
+            certificate_policies(&[(POLICY_1, None), (POLICY_1, None)]),
+        ),
     ] {
         let mut signer = leaf.clone();
-        extension(&mut signer, CP, good, Some(value));
+        extension(&mut signer, CP, critical, Some(value));
         sign(&mut signer, ca_key);
         let verdict = if good { "good" } else { "bad" };
         write_cert(out, &format!("policy-{label}"), &signer);

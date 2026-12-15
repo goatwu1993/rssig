@@ -164,6 +164,8 @@ pub(super) const LABELS: &[&str] = &[
     "tsa-ca-critical-policies-cps",
     "tsa-ca-critical-policies-malformed",
     "tsa-ca-critical-policies-bad-qualifier",
+    // PATH-T042: the same intermediate naming its policy twice (PATH-028).
+    "tsa-ca-critical-policies-repeated",
 ];
 
 fn spec(label: &'static str) -> Spec {
@@ -352,7 +354,8 @@ fn spec(label: &'static str) -> Spec {
         ),
         "tsa-ca-critical-policies-cps"
         | "tsa-ca-critical-policies-malformed"
-        | "tsa-ca-critical-policies-bad-qualifier" => {
+        | "tsa-ca-critical-policies-bad-qualifier"
+        | "tsa-ca-critical-policies-repeated" => {
             ((-9000, 9000), false, Root, Stamp::Rfc(-2000, None))
         }
         _ => unreachable!("{label}"),
@@ -377,6 +380,13 @@ fn spec(label: &'static str) -> Spec {
                 "1.3.6.1.4.1.311.46.3",
                 Some("https://cps.invalid/pkiops/repository.htm"),
             )]))]
+        }
+        "tsa-ca-critical-policies-repeated" => {
+            let cps = Some("https://cps.invalid/pkiops/repository.htm");
+            vec![with_policies(certificate_paths::certificate_policies(&[
+                ("1.3.6.1.4.1.311.46.3", cps),
+                ("1.3.6.1.4.1.311.46.3", cps),
+            ]))]
         }
         // SEQUENCE { NULL }: no PolicyInformation.
         "tsa-ca-critical-policies-malformed" => vec![with_policies(vec![0x30, 0x02, 0x05, 0x00])],

@@ -166,17 +166,42 @@ impl PolicyFailure {
 /// A policy extension's value read: `Err(())` when it does not decode.
 type Decoded<T> = Result<T, ()>;
 
-/// Whether `value` decodes as the policy extension `oid` (OID content
-/// octets); `None` for any other extension. PATH-013's decoder of the policy
-/// extensions, and the one [`process_within`] reads them with (PATH-028).
-pub(crate) fn decodes(oid: &[u8], value: &[u8]) -> Option<bool> {
+/// The words of a message for an extension value that does not decode as
+/// DER of its type (PATH-013).
+pub(crate) const DOES_NOT_DECODE: &str = "does not decode";
+
+/// How `value` fails as the policy extension `oid` (OID content octets),
+/// read once: `None` for any other extension, `Some(None)` when it decodes,
+/// and otherwise the words of the message that names it (PATH-028): the rule
+/// of RFC 5280 a value that is DER of its type breaks (a certificatePolicies
+/// that names a policy twice, section 4.2.1.4; a policyConstraints that is
+/// empty, section 4.2.1.11), or [`DOES_NOT_DECODE`]. PATH-013's decoder of
+/// the policy extensions, with the readers [`process_within`] reads them
+/// with.
+pub(crate) fn defect(oid: &[u8], value: &[u8]) -> Option<Option<&'static str>> {
+    let not_decoding = |read: bool| (!read).then_some(DOES_NOT_DECODE);
     Some(match oid {
-        CERTIFICATE_POLICIES => read_policies(value).is_ok(),
-        POLICY_MAPPINGS => read_mappings(value).is_ok(),
-        POLICY_CONSTRAINTS => read_constraints(value).is_ok(),
-        INHIBIT_ANY_POLICY => read_skip_certs_value(value).is_ok(),
+        CERTIFICATE_POLICIES => match read_policy_list(value) {
+            Err(()) => Some(DOES_NOT_DECODE),
+            Ok((_, true)) => Some("names a policy twice"),
+            Ok((_, false)) => None,
+        },
+        POLICY_MAPPINGS => not_decoding(read_mappings(value).is_ok()),
+        POLICY_CONSTRAINTS => match read_constraint_fields(value) {
+            Err(()) => Some(DOES_NOT_DECODE),
+            Ok((None, None)) => Some("is an empty SEQUENCE"),
+            Ok(_) => None,
+        },
+        INHIBIT_ANY_POLICY => not_decoding(read_skip_certs_value(value).is_ok()),
         _ => return None,
     })
+}
+
+/// Whether `value` decodes as the policy extension `oid`; `None` for any
+/// other extension ([`defect`]).
+#[cfg(test)]
+pub(crate) fn decodes(oid: &[u8], value: &[u8]) -> Option<bool> {
+    defect(oid, value).map(|defect| defect.is_none())
 }
 
 /// One certificate's policy extensions, decoded.
@@ -192,8 +217,10 @@ struct Read<'a> {
 }
 
 /// A certificatePolicies: its policies other than anyPolicy, as a set, and
-/// whether it asserts anyPolicy. A policy asserted twice is one policy
-/// (RFC 5280 section 4.2.1.4 forbids the repeat; PATH-027, PATH-T042).
+/// whether it asserts anyPolicy. [`read_policy_list`] merges a policy
+/// asserted twice and says so; [`read_policies`], which the tree reads
+/// with, and [`defect`] fail it (RFC 5280 section 4.2.1.4 forbids the
+/// repeat; PATH-028).
 struct Policies<'a> {
     oids: BTreeSet<&'a [u8]>,
     any: bool,
@@ -858,8 +885,19 @@ fn read_skip_certs_value(value: &[u8]) -> Decoded<u64> {
 }
 
 /// certificatePolicies ::= SEQUENCE SIZE (1..MAX) OF PolicyInformation.
+/// A policy named twice fails the read, as one that does not decode.
 fn read_policies(value: &[u8]) -> Decoded<Policies<'_>> {
+    match read_policy_list(value)? {
+        (policies, false) => Ok(policies),
+        (_, true) => Err(()),
+    }
+}
+
+/// [`read_policies`], reading a policy named twice as one, and saying
+/// whether one was ([`defect`]).
+fn read_policy_list(value: &[u8]) -> Decoded<(Policies<'_>, bool)> {
     whole(value, SEQUENCE, |list| {
+        let mut repeated = false;
         let mut policies = Policies {
             oids: BTreeSet::new(),
             any: false,
@@ -875,13 +913,18 @@ fn read_policies(value: &[u8]) -> Decoded<Policies<'_>> {
                 read_qualifiers(qualifiers)?;
             }
             information.end()?;
-            if policy == ANY_POLICY {
-                policies.any = true;
+            // A policy, anyPolicy included, named twice: "A certificate
+            // policy OID MUST NOT appear more than once" (RFC 5280 section
+            // 4.2.1.4). An OID is compared by its octets, which a DER OID
+            // writes one way only (`read_oid`).
+            let first = if policy == ANY_POLICY {
+                !core::mem::replace(&mut policies.any, true)
             } else {
-                policies.oids.insert(policy);
-            }
+                policies.oids.insert(policy)
+            };
+            repeated |= !first;
         }
-        Ok(policies)
+        Ok((policies, repeated))
     })
 }
 
@@ -1049,6 +1092,19 @@ fn read_mappings(value: &[u8]) -> Decoded<BTreeMap<&[u8], Vec<&[u8]>>> {
 /// OPTIONAL, inhibitPolicyMapping \[1\] SkipCerts OPTIONAL }, each IMPLICIT,
 /// with at least one of them.
 fn read_constraints(value: &[u8]) -> Decoded<(Option<u64>, Option<u64>)> {
+    match read_constraint_fields(value)? {
+        // RFC 5280 section 4.2.1.11: "Conforming CAs MUST NOT issue
+        // certificates where policy constraints is an empty sequence";
+        // OpenSSL 3a3f1356 marks such a certificate's policies invalid
+        // (`pcy_cache.c:115-117`).
+        (None, None) => Err(()),
+        fields => Ok(fields),
+    }
+}
+
+/// [`read_constraints`], reading an empty SEQUENCE as no constraint
+/// ([`defect`]).
+fn read_constraint_fields(value: &[u8]) -> Decoded<(Option<u64>, Option<u64>)> {
     whole(value, SEQUENCE, |fields| {
         let mut read = |tag| {
             if fields.input.first() == Some(&tag) {
@@ -1057,14 +1113,7 @@ fn read_constraints(value: &[u8]) -> Decoded<(Option<u64>, Option<u64>)> {
                 Ok(None)
             }
         };
-        match (read(0x80)?, read(0x81)?) {
-            // RFC 5280 section 4.2.1.11: "Conforming CAs MUST NOT issue
-            // certificates where policy constraints is an empty sequence";
-            // OpenSSL 3a3f1356 marks such a certificate's policies invalid
-            // (`pcy_cache.c:115-117`).
-            (None, None) => Err(()),
-            fields => Ok(fields),
-        }
+        Ok((read(0x80)?, read(0x81)?))
     })
 }
 

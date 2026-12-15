@@ -637,9 +637,8 @@ only the test-only chain harness does, for NIST PKITS.
   maps anyPolicy (`pcy_map.c:36-38`); rssig follows the RFC and Bouncy
   Castle, a choice made without asking, so a signer that maps anyPolicy is
   not rejected for it.
-- A policy that a certificate asserts twice is one policy (OpenSSL rejects
-  the repeat, `pcy_cache.c:48-61`; Bouncy Castle does not); PATH-T042 decides
-  it.
+- A certificatePolicies that names a policy twice is PATH-028's, which
+  PATH-T042 decided outside PATH-T039's owner decision (PATH-028's Note).
 - It is judged in rssig's check, on every path the builder offers it, after
   the other path checks of that path and its revocation, but before the
   fractional signing-time expiry (TIME-005), so that a path rejected for that
@@ -1201,11 +1200,13 @@ fail.
 
 A certificatePolicies, policyMappings, policyConstraints or inhibitAnyPolicy
 in the signer or an intermediate whose value does not decode as DER of its
-type fails the path, critical or not, judged and reported as PATH-013 judges
-the extensions it lists: the signer before any path is built, an
-intermediate in rssig's check, with `details.reason` `malformed_extension`,
-`details.extension` its OID and `details.certificate_sha256` the
-certificate. A repeated one is PATH-014's.
+type, or is DER of its type but breaks one of the two rules of RFC 5280
+below that rssig holds it to (a policyConstraints that is empty; a
+certificatePolicies that names a policy twice), fails the path, critical or
+not, judged and reported as PATH-013 judges the extensions it lists: the
+signer before any path is built, an intermediate in rssig's check, with
+`details.reason` `malformed_extension`, `details.extension` its OID and
+`details.certificate_sha256` the certificate. A repeated one is PATH-014's.
 
 - A certificatePolicies is a SEQUENCE of one or more PolicyInformation, each
   an OID and, optionally, a SEQUENCE of one or more PolicyQualifierInfo,
@@ -1244,6 +1245,32 @@ certificate. A repeated one is PATH-014's.
   that.
 - An OID has at least one subidentifier, each in its shortest base-128
   form; a string or INTEGER is DER, as PATH-013 requires.
+- A certificatePolicies that names one policy in two PolicyInformation, with
+  the same qualifiers, other ones or none, fails as one that does not decode,
+  and so does one that names anyPolicy twice (RFC 5280 section 4.2.1.4: "A
+  certificate policy OID MUST NOT appear more than once in a certificate
+  policies extension"). Two OIDs are the same policy when their content octets
+  are equal, which, each subidentifier being in its shortest form, is when
+  they are the same OID. It is judged in the signer and in each intermediate,
+  whatever the rest of the path, as the next bullet but one says; OpenSSL
+  marks every certificate below the anchor, the end entity included, but reads
+  the marks only until its policy check has already failed (Sources)
+  (`path-028-bad-ca-repeated-policy`, `path-028-bad-ca-repeated-any-policy`,
+  `path-028-bad-leaf-repeated-policy`, and in a TSA's intermediate
+  `path-028-bad-tsa-ca-critical-repeated-policy`; two policies named once each
+  verify, `path-028-good-ca-two-policies`, `path-028-good-leaf-two-policies`).
+  Bouncy Castle reads the repeat and processes each copy, so this departs from
+  it and rejects more, a choice made without asking (PATH-T042), for the
+  reasons the empty policyConstraints above departs from it: RFC 5280 forbids
+  the extension, OpenSSL with its policy check, which is what rssig's
+  always-on processing is, fails it, and a CA that writes it has written an
+  extension no conforming CA issues.
+- The message says which: `certificate extension 2.5.29.32 names a policy
+  twice`, `certificate extension 2.5.29.36 is an empty SEQUENCE`, and
+  `certificate extension <oid> does not decode` otherwise; the reason is
+  `malformed_extension` for each, as OpenSSL reports each with
+  `X509_V_ERR_INVALID_POLICY_EXTENSION` when its policy check reaches the
+  certificate.
 - It is judged on every certificate of the path, even after the tree is
   NULL, and each of the four extensions on every certificate, as PATH-013
   judges the extensions it lists: more than either reference, a choice made
@@ -1273,11 +1300,48 @@ certificate. A repeated one is PATH-014's.
     `EXFLAG_INVALID_POLICY` (`pcy_cache.c:72`, `:172`), which fails it under
     the policy check (`pcy_tree.c:154`). rssig follows OpenSSL's types, which
     read a qualifier's value as Bouncy Castle does not.
+  - RFC 5280 section 4.2.1.4: "A certificate policy OID MUST NOT appear more
+    than once in a certificate policies extension."
+  - The repeat: OpenSSL 3a3f1356 `crypto/x509/pcy_cache.c:48-59` ("Duplicate
+    policy OIDs are illegal: reject if matches found.") ends the cache of a
+    certificate whose certificatePolicies names a policy, or anyPolicy, a
+    second time with `ret = -1`, which marks it `EXFLAG_INVALID_POLICY`
+    (`:71-72`). `tree_init` builds the cache of every certificate below the
+    anchor, the end entity's included (`pcy_tree.c:125-134`), then reads the
+    marks from the top down and returns `X509_PCY_TREE_INVALID` for a marked
+    one (`:154-155`), but leaves that loop once explicit_policy is 0 and the
+    tree is empty (`:147-149`), when the path fails anyway with
+    `X509_V_ERR_NO_EXPLICIT_POLICY`, so a repeat below that point is not what
+    it reports; otherwise `check_policy` reports the marked certificate as
+    `X509_V_ERR_INVALID_POLICY_EXTENSION` (`x509_vfy.c:2386-2396`), the error
+    it gives a policy extension that does not decode. Bouncy Castle e03fee0b
+    `RFC3280CertPathUtilities.java:1106-1136` (`processCertD`) reads each
+    PolicyInformation in turn and adds its OID to a `HashSet` (`:1107`,
+    `:1114`), which merges a repeat; each copy of a policy other than
+    anyPolicy is processed in the tree again (`processCertD1i`, `:1129`), and
+    anyPolicy only once, later. Nothing checks for a repeat, so it accepts the
+    path.
 - **Unit tests:** `a_policy_extension_that_does_not_decode_fails_the_path`
-  (`engine/src/trust/policy/tests.rs`).
+  (`engine/src/trust/policy/tests.rs`, the message's words included),
+  `a_malformed_policy_extension_is_rejected_as_its_certificates_defect` and
+  `a_malformed_policy_failure_is_worded_by_the_extension_it_names`
+  (`engine/src/trust.rs`: the tree's failure always names its certificate,
+  and its message names the rule of the extension it names), and
+  `a_certificate_policies_that_names_a_policy_twice_fails_the_path`,
+  `a_policy_extension_that_does_not_decode_names_its_certificate` (the
+  messages, the empty policyConstraints one included) and
+  `a_tsa_intermediate_with_critical_certificate_policies_verifies`
+  (`tests/cli/certificate_paths.rs`).
 - **Note:** the empty policyConstraints, and a noncritical policy extension
-  that does not decode, verified before PATH-T039 (ignored as noncritical);
-  a critical one failed under PATH-006.
+  that does not decode, verified before PATH-T039 (ignored as noncritical); a
+  critical one failed under PATH-006. A certificatePolicies that names a
+  policy twice was read as naming it once before PATH-T042, and verified:
+  PATH-027 recorded that reading and left the rule to PATH-T042, outside
+  PATH-T039's owner decision, as PATH-T042's task said ("Rejecting it rejects
+  more, so it is the agent's call, outside PATH-T039's owner decision").
+  PATH-T042 decided it, rejecting more, without asking (AGENTS.md, "Pre-1.0
+  flow" item 2); it narrows PATH-027 without changing the section 6.1
+  processing PATH-027 pins.
 
 ### PATH-029: A policy tree holds at most 1000 nodes, and one search's trees take at most 100000 steps
 
