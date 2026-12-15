@@ -29,6 +29,10 @@ restores the RFC's requirement
 An Authenticode SignedData, in every format but RDP, holds one SignerInfo,
 primary or nested; one with more is `malformed_cms` at `cms`
 ([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)).
+Its digestAlgorithms names that SignerInfo's digest algorithm alone, and its
+signed content digests the file with the same algorithm; another supported
+algorithm in either is `invalid_signature` at `cms`
+([CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each PE certificate-table entry,

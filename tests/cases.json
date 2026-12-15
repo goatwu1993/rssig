@@ -41922,6 +41922,1572 @@
       }
     },
     {
+      "id": "cms-018-all-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-an-msi-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-an-msi-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-an-msp-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-an-msp-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-cab-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-cab-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-powershell-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-powershell-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-powershell-xml-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-powershell-xml-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-wsh-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-wsh-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-navx-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-navx-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-an-msix-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-an-msix-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-bundle-whose-signature-lists-two-digest-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-bundle-whose-signature-lists-two-digest-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-pe-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-pe-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-an-msi-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-an-msi-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-an-msp-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-an-msp-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-cab-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-cab-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-powershell-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-powershell-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-powershell-xml-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-powershell-xml-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-wsh-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-wsh-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-navx-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-navx-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-an-msix-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-an-msix-signature-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-rejects-a-pe-signature-whose-digestalgorithms-repeats-the-signers",
+      "decision": "CMS-018",
+      "input": "cms-018-repeated-digest-algorithm.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-rejects-a-sha1-image-digest-under-a-sha256-signer-with-allow-sha1",
+      "decision": "CMS-018",
+      "input": "cms-018-sha1-content-sha256-signer.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--allow-sha1"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-pe-nested-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-nested-two-digest-algorithms.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-sets-aside-a-pe-nested-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-nested-two-digest-algorithms.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "parent": 0,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-bundle-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-rejects-a-bundle-whose-signer-digest-differs-from-its-content-digest",
+      "decision": "CMS-018",
+      "input": "cms-018-signer-digest-differs.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-all-rejects-a-pe-primary-whose-digestalgorithms-lists-two-algorithms-beside-a-good-nested-signature",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms-beside-good-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-any-accepts-a-good-nested-signature-beside-a-primary-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms-beside-good-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 1
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": true,
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-accepts-digestalgorithms-without-parameters-beside-a-signer-with-null-parameters",
+      "decision": "CMS-018",
+      "input": "cms-018-digest-algorithm-without-parameters.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "digest_algorithm": "sha256",
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-001-refuses-a-sha1-image-digest-before-cms-018-compares-its-signer",
+      "decision": "ALG-001",
+      "input": "cms-018-sha1-content-sha256-signer.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "weak_algorithm",
+                "stage": "image_digest"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "tsa-005-serial-negative",
       "input": "tsa-serial-negative.exe",
       "decision": "TSA-005",

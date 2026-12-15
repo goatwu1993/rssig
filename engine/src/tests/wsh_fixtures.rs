@@ -140,14 +140,8 @@ fn signature(
         let pe = pe::Pe::parse(&bytes).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
     } else {
-        let si = signer_info(
-            identity(),
-            der::one(&content, 0x30).unwrap().body,
-            Some(cms::INDIRECT),
-            vec![],
-            vec![],
-        );
-        signed_data(identity(), content, cms::INDIRECT, si)
+        // CMS-018: the signer digests with the content's algorithm.
+        signed_with(hash, content)
     };
     if fault == "cms-signature" {
         *cms.last_mut().unwrap() ^= 1;

@@ -43,8 +43,11 @@ algorithm must match the signed package DigestInfo algorithm. SHA-1 package/bloc
 hashes remain unsupported even with `--allow-sha1`
 ([ALG-003](alg.md#alg-003-the-appx-block-map-hash-method-is-sha-256-sha-384-or-sha-512),
 [ALG-004](alg.md#alg-004-a-digest-is-sha-1-sha-256-sha-384-or-sha-512-and-any-other-is-unsupported)). CMS signing algorithms retain
-the shared RustCrypto limits; a legacy CMS digest still follows the explicit
-SHA-1 opt-in. Nested signatures and RFC 3161/PKCS#9 timestamps use the existing
+the shared RustCrypto limits. The package or bundle signer digests with its
+DigestInfo's algorithm
+([CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)),
+which is never SHA-1 here, so no SHA-1 SignerInfo verifies even with
+`--allow-sha1`; the opt-in still reaches a timestamp's SHA-1 digests. Nested signatures and RFC 3161/PKCS#9 timestamps use the existing
 engine and fail if any selected verification fails.
 
 ## ZIP and compression scope

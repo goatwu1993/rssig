@@ -157,6 +157,20 @@ impl<'a> SignedData<'a> {
         );
         self.indirect_digest()
     }
+    /// CMS-018: an Authenticode SignedData names one digest algorithm, that
+    /// of its one signer (`signer`, CMS-017), and its SpcIndirectDataContent
+    /// digests the file (`content`) with the same algorithm.
+    pub fn authenticode_digest_algorithms(&self, signer: Hash, content: Hash) -> Result<()> {
+        ensure!(
+            self.digest_algorithms == [signer],
+            "Authenticode SignedData digestAlgorithms must hold the signer's digest algorithm alone"
+        );
+        ensure!(
+            content == signer,
+            "Authenticode signed content digest algorithm must be the signer's"
+        );
+        Ok(())
+    }
     fn indirect_digest(&self) -> Result<(Hash, &'a [u8])> {
         let indirect = der::fields(self.content, 2)?;
         let digest = der::fields(indirect[1].expect(0x30)?, 2)?;

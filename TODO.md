@@ -673,30 +673,11 @@ that.
   countersignature's SignerInfo; `cms.rs`), and a SHA-1 messageImprint is `invalid_timestamp`,
   so the code is not the one a caller of every other SHA-1 digest matches. Decide the code and stage (a
   diagnostics change the agent makes and tells), add fixtures and cases, and record it in
-  ALG-001. Found while numbering ALG (ALG-T002).
+  ALG-001. Found while numbering ALG (ALG-T002). Since CMS-018 the opt-in
+  cannot help an Authenticode SignerInfo: [alg-t010.md](docs/tasks/alg-t010.md).
 
 ### CMS
 
-- [ ] **CMS-T009** fix: Require an Authenticode signature's digest algorithms to match its signer's.
-  Microsoft's Authenticode specification: "digestAlgorithms must contain only
-  one digestAlgorithmIdentifier structure and the structure must match the
-  value set in the SignerInfo structure's digestAlgorithm field". CMS-007
-  (Decided, acceptance) only requires the signer's algorithm to be listed. A
-  rule beside CMS-007 rejects more and is the agent's call; one that changes
-  CMS-007's rule is ask-first. This half rests on CMS-T008 (PR #280), which
-  made every Authenticode SignedData, in every format but RDP, hold one
-  SignerInfo (CMS-017), so "exactly the signer's algorithm" has one signer
-  to match.
-  Microsoft states it for PE only, and no reference is shown checking it, so
-  the other formats need their reason recorded. Evidence in
-  [cms-t008.md](docs/tasks/cms-t008.md#microsoft).
-  The same specification says SpcIndirectDataContent's digest algorithm
-  "must match the digestAlgorithm value specified in SignerInfo and the
-  parent PKCS #7 digestAlgorithms fields", and rssig never compares the two
-  (PE-001, CMS-007). Require it too, as a new entry beside CMS-007 and PE-001,
-  which rejects more and is the agent's call; one written into either rule
-  is ask-first. This half does not rest on CMS-T008. Found by the decision
-  audit; detail in [cms-t012.md](docs/tasks/cms-t012.md), F2.
 - [ ] **CMS-T010** fix: Require an Authenticode SignedData version of 1 (owner decision).
   Microsoft's Authenticode specification sets SignedData's version: "This
   field must be set to 1." CMS-010 (Decided, acceptance) also accepts 3, 4
@@ -714,11 +695,12 @@ that.
   that fails first shows rssig accepts each. Found by the decision audit;
   detail in [cms-t012.md](docs/tasks/cms-t012.md), F4.
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
-  Sixteen findings, four of them tracked as CMS-T009, CMS-T010, CMS-T011 and
-  PE-T005: wrong "Decided by" labels, references described wrongly (CMS-009's
-  attribute limits, LIMIT-001's bounds), unrecorded departures (CMS-003,
-  CMS-008, CMS-011, the SpcSpOpusInfo profile) and drifted citations. No
-  verdict changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
+  Sixteen findings, four tracked on their own (F2 done as CMS-018 in
+  PR #291, CMS-T009; CMS-T010, CMS-T011 and PE-T005 open). The rest: wrong
+  "Decided by" labels, references described wrongly (CMS-009's attribute
+  limits, LIMIT-001's bounds), unrecorded departures (CMS-003, CMS-008,
+  CMS-011, the SpcSpOpusInfo profile) and drifted citations. No verdict
+  changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
 
 ### PE
 

@@ -311,3 +311,115 @@ fn a_valid_oid_in_an_opaque_certificate_choice_does_not_fail_the_file() {
         assert_eq!(output.exit_code, 0, "{file}: {}", output.json);
     }
 }
+
+/// CMS-018: an Authenticode SignedData names one digest algorithm, its one
+/// signer's, and its signed content digests the file with it, in every
+/// Authenticode format. Each fixture fails at CMS-018's check (its message,
+/// which runs once the signer's signature has verified), under `all` and
+/// `any` alike for a primary with no other signature; a primary or nested
+/// signature that breaks the rule is its own failure, which `any` sets aside
+/// when another signature verifies. Without `--allow-sha1`, a SHA-1 image
+/// digest is still refused first (ALG-001). The SHA-1, SHA-384 and SHA-512
+/// generated fixtures, which a SHA-256 signer signed before CMS-018, verify
+/// with a signer digesting as their content does.
+#[test]
+fn an_authenticode_signature_names_its_signers_digest_algorithm_alone() {
+    use rssig_engine::domain::{ErrorCode, Stage};
+    let trusted = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    let with = |extra: &[&'static str]| [&trusted[..], extra].concat();
+    let listed =
+        "Authenticode SignedData digestAlgorithms must hold the signer's digest algorithm alone";
+    let content = "Authenticode signed content digest algorithm must be the signer's";
+    let rejects = |input: &str, arguments: &[&str], message: &str| {
+        let out = run_fixture(input, arguments);
+        assert_eq!(out.exit_code, 1, "{input} {arguments:?}");
+        let error = out.failure();
+        assert_eq!(
+            (error.code, error.stage, error.message.as_str()),
+            (ErrorCode::InvalidSignature, Stage::Cms, message),
+            "{input} {arguments:?}"
+        );
+    };
+    for ext in [
+        "exe", "msi", "msp", "cab", "ps1", "ps1xml", "vbs", "navx", "msix",
+    ] {
+        for policy in ["all", "any"] {
+            let arguments = with(&["--signatures", policy]);
+            rejects(
+                &format!("cms-018-two-digest-algorithms.{ext}"),
+                &arguments,
+                listed,
+            );
+            rejects(
+                &format!("cms-018-signer-digest-differs.{ext}"),
+                &arguments,
+                content,
+            );
+        }
+    }
+    for policy in ["all", "any"] {
+        rejects(
+            "cms-018-two-digest-algorithms.msixbundle",
+            &with(&["--signatures", policy]),
+            listed,
+        );
+    }
+    rejects("cms-018-repeated-digest-algorithm.exe", &trusted, listed);
+    // Absent and NULL parameters are one algorithm.
+    let out = run_fixture("cms-018-digest-algorithm-without-parameters.exe", &trusted);
+    assert_eq!(out.exit_code, 0);
+    assert_eq!(out.success().signatures.len(), 1);
+    rejects(
+        "cms-018-sha1-content-sha256-signer.exe",
+        &with(&["--allow-sha1"]),
+        content,
+    );
+    let error = run_fixture("cms-018-sha1-content-sha256-signer.exe", &trusted);
+    assert_eq!(
+        (error.failure().code, error.failure().stage),
+        (ErrorCode::WeakAlgorithm, Stage::ImageDigest)
+    );
+    let nested = "cms-018-nested-two-digest-algorithms.exe";
+    rejects(nested, &with(&["--signatures", "all"]), listed);
+    let any = run_fixture(nested, &with(&["--signatures", "any"]));
+    assert_eq!(any.exit_code, 0);
+    let verified = any.success();
+    assert_eq!(verified.signatures.len(), 1);
+    assert_eq!(verified.signatures[0].nested_depth, 0);
+    let outcome = &verified.signature_outcomes[1];
+    assert_eq!((outcome.nested_depth, outcome.verified), (1, false));
+    let error = outcome.error.as_ref().unwrap();
+    assert_eq!(
+        (error.code, error.stage, error.message.as_str()),
+        (ErrorCode::InvalidSignature, Stage::Cms, listed)
+    );
+    for (input, algorithm, arguments) in [
+        ("good-cab-sha384.cab", "sha384", &trusted[..]),
+        ("good-cab-sha512.cab", "sha512", &trusted[..]),
+        ("legacy-cab-sha1.cab", "sha1", &with(&["--allow-sha1"])[..]),
+        ("msi-good-sha384.msi", "sha384", &trusted[..]),
+        ("good-appx-sha512.msix", "sha512", &trusted[..]),
+        ("good-wsh-sha1.vbs", "sha1", &with(&["--allow-sha1"])[..]),
+        (
+            "policy-sha1-primary-sha256-nested.exe",
+            "sha1",
+            &with(&["--allow-sha1"])[..],
+        ),
+    ] {
+        let out = run_fixture(input, arguments);
+        assert_eq!(out.exit_code, 0, "{input}");
+        assert_eq!(
+            out.json["results"][0]["signatures"][0]["digest_algorithm"], algorithm,
+            "{input}"
+        );
+    }
+}

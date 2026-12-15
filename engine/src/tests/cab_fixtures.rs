@@ -94,18 +94,8 @@ pub(super) fn write(out: &mut Generated) {
         ("good-cab-sha512.cab", crypto::Hash::Sha512),
         ("legacy-cab-sha1.cab", crypto::Hash::Sha1),
     ] {
-        let data = content(hash);
-        let signer = signer_info(
-            identity(),
-            der::one(&data, 0x30).unwrap().body,
-            Some(cms::INDIRECT),
-            vec![],
-            vec![],
-        );
-        out.put(
-            name,
-            attach(&signed_data(identity(), data, cms::INDIRECT, signer)),
-        );
+        // CMS-018: the signer digests with the content's algorithm.
+        out.put(name, attach(&signed_with(hash, content(hash))));
     }
     for (name, source) in [
         ("good-cab-nested.cab", "good-nested.exe"),

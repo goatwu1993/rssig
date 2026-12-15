@@ -14,6 +14,19 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- An Authenticode signature names one digest algorithm, its signer's, in
+  every format but RDP: a SignedData whose digestAlgorithms lists another
+  supported algorithm beside the signer's, or the signer's twice, or whose
+  signed content (SpcIndirectDataContent) digests the file with another
+  supported algorithm than the signer's, is now `invalid_signature` at `cms`
+  (an unsupported algorithm is still `unsupported_algorithm`, ALG-004)
+  ([CMS-018](docs/cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers);
+  CMS-T009). Microsoft's Authenticode specification requires it for PE;
+  rssig applies it to every Authenticode format, as CMS-018 records. Before,
+  only the signer's algorithm had to be listed (CMS-007). A signature that
+  breaks the rule, primary or nested, fails on its own: the file fails under
+  `--signatures all`, and under `any` it passes only through another
+  signature that verifies.
 - A timestamped signer whose CRL lists it with a revocationDate (and
   invalidityDate, if present) after the signing time and reasonCode
   affiliationChanged, superseded or cessationOfOperation, every other

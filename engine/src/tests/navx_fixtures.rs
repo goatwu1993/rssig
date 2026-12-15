@@ -83,18 +83,8 @@ pub(super) fn write(out: &mut Generated) {
             "sip-reserved",
         ),
     ] {
-        let data = content(hash, fault);
-        let si = signer_info(
-            identity(),
-            der::one(&data, 0x30).unwrap().body,
-            Some(cms::INDIRECT),
-            vec![],
-            vec![],
-        );
-        out.put(
-            name,
-            attach(&signed_data(identity(), data, cms::INDIRECT, si)),
-        );
+        // CMS-018: the signer digests with the content's algorithm.
+        out.put(name, attach(&signed_with(hash, content(hash, fault))));
     }
     let good = out.read("good.navx");
     for (name, at) in [

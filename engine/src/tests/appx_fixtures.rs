@@ -654,20 +654,25 @@ pub(super) fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u
     } else {
         let grammar = grammar_publisher(fault).and_then(|(_, id)| id);
         let id = if let Some(id) = &grammar {
-            id
+            Some(id)
         } else if fault.starts_with("publisher-keyword") {
-            keyword_identity()
+            Some(keyword_identity())
         } else {
-            identity()
+            None
         };
-        let si = signer_info(
-            id,
-            der::one(&content, 0x30).unwrap().body,
-            Some(cms::INDIRECT),
-            vec![],
-            vec![],
-        );
-        signed_data(id, content, cms::INDIRECT, si)
+        if let Some(id) = id {
+            let si = signer_info(
+                id,
+                der::one(&content, 0x30).unwrap().body,
+                Some(cms::INDIRECT),
+                vec![],
+                vec![],
+            );
+            signed_data(id, content, cms::INDIRECT, si)
+        } else {
+            // CMS-018: the signer digests with the content's algorithm.
+            signed_with(hash, content)
+        }
     };
     if fault == "cms-signature" {
         *cms.last_mut().unwrap() ^= 1;
@@ -879,18 +884,6 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         digest_bundle.extend(hash.digest(bytes));
     }
     let signed_content = content(hash, &digest_bundle, fault != "sip");
-    let id = if fault.starts_with("publisher-keyword") {
-        keyword_identity()
-    } else {
-        identity()
-    };
-    let si = signer_info(
-        id,
-        der::one(&signed_content, 0x30).unwrap().body,
-        Some(cms::INDIRECT),
-        vec![],
-        vec![],
-    );
     let cms = if let Some(cms) = signature_policy::appx_cms(fault, &signed_content) {
         cms
     } else if ["rfc3161", "countersignature"].contains(&fault) {
@@ -902,8 +895,19 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         let bytes = out.read(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
         msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &signed_content)
-    } else {
+    } else if fault.starts_with("publisher-keyword") {
+        let id = keyword_identity();
+        let si = signer_info(
+            id,
+            der::one(&signed_content, 0x30).unwrap().body,
+            Some(cms::INDIRECT),
+            vec![],
+            vec![],
+        );
         signed_data(id, signed_content, cms::INDIRECT, si)
+    } else {
+        // CMS-018: the signer digests with the content's algorithm.
+        signed_with(hash, signed_content)
     };
     let mut signature = b"PKCX".to_vec();
     signature.extend(cms);

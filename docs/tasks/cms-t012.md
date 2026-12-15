@@ -30,8 +30,8 @@ auditors' readings, with file and line at the pinned commits.
 Correct each entry's Sources, "Decided by" and Notes as the findings below
 say, and record each departure in the entry that makes it. It changes no
 verdict and no rule. Four findings are behaviour changes tracked on their own
-and only cross-referenced here: F1 is CMS-T010, F2 is part of CMS-T009, F3
-is PE-T005 and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
+and only cross-referenced here: F1 is CMS-T010, F2 was carried out by CMS-T009
+(CMS-018, PR #291), F3 is PE-T005 and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
 not required; more than one unsigned attribute accepted) in an entry, or
 open a task to change them.
 
@@ -81,6 +81,11 @@ rule (CMS-T008); CMS-007 against "only one digestAlgorithmIdentifier" (CMS-T009)
 - **Ask-first:** yes. It changes the rule of a Decided acceptance entry, although it only rejects more. It fits the CMS-T008 question.
 
 ### F2. The SpcIndirectDataContent digest algorithm need not equal the SignerInfo's; Microsoft says it must
+
+Done: PR #291 (CMS-T009) added
+[CMS-018](../cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers),
+which rejects it in every Authenticode format. The finding below is as the
+audit wrote it.
 
 - **Entries:** PE-001 (Decided, acceptance), with CMS-007 (Decided, acceptance) beside it.
 - **Check:** 5 (unrecorded departure; a Windows-format rule Microsoft documents).
