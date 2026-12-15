@@ -368,10 +368,10 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
         "cli-conflicting-policies",
-        "cli-malformed-crl",
-        "cli-malformed-root",
-        "cli-missing-crl",
-        "cli-missing-root",
+        "trust-008-malformed-crl",
+        "trust-008-malformed-root",
+        "trust-008-missing-crl",
+        "trust-008-missing-root",
         "cli-mixed-results",
         "parse-pe",
         "parse-explicit-pe",
@@ -492,8 +492,8 @@
       "description": "Plain text, not a PE image.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "cli-malformed-crl",
-        "cli-malformed-root",
+        "trust-008-malformed-crl",
+        "trust-008-malformed-root",
         "cli-mixed-results",
         "cli-unsupported-format-plain-text",
         "limit-input-of-no-format"
@@ -11108,7 +11108,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-root-unsupported-roots"
+        "trust-003-root-unsupported-roots"
       ]
     },
     {
@@ -11123,8 +11123,8 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-roots-good-crl",
-        "trust-good"
+        "trust-002-roots-good-crl",
+        "trust-006-good"
       ]
     },
     {
@@ -11139,7 +11139,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-duplicates"
+        "trust-007-duplicates"
       ]
     },
     {
@@ -11154,7 +11154,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-roots-unsupported-roots"
+        "trust-003-roots-unsupported-roots"
       ]
     },
     {
@@ -11169,7 +11169,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-roots-invalid-roots"
+        "trust-001-roots-invalid-roots"
       ]
     },
     {
@@ -11184,7 +11184,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-roots-invalid-first-roots"
+        "trust-001-roots-invalid-first-roots"
       ]
     },
     {
@@ -11199,7 +11199,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-roots-trailing-roots"
+        "trust-002-roots-trailing-roots"
       ]
     },
     {
@@ -11214,7 +11214,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-roots-truncated-roots"
+        "trust-002-roots-truncated-roots"
       ]
     },
     {
@@ -11229,7 +11229,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-whitespace"
+        "trust-006-whitespace"
       ]
     },
     {
@@ -11244,8 +11244,8 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-crls-good-roots",
-        "trust-good"
+        "trust-002-crls-good-roots",
+        "trust-006-good"
       ]
     },
     {
@@ -11260,7 +11260,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-duplicates"
+        "trust-007-duplicates"
       ]
     },
     {
@@ -11275,7 +11275,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-crls-invalid-crl"
+        "trust-001-crls-invalid-crl"
       ]
     },
     {
@@ -11290,7 +11290,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-crls-invalid-first-crl"
+        "trust-001-crls-invalid-first-crl"
       ]
     },
     {
@@ -11305,7 +11305,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-crls-trailing-crl"
+        "trust-002-crls-trailing-crl"
       ]
     },
     {
@@ -11335,8 +11335,8 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-empty-roots",
-        "trust-empty-crl"
+        "trust-004-empty-roots",
+        "trust-004-empty-crl"
       ]
     },
     {

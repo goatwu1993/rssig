@@ -477,7 +477,7 @@ Cases pin most cells, each under its claim in `tests/decision-claims.json`:
 `revocation_checked` (`POLICY-` claim `modes`); `current-crl` pins `status`
 `good` and `method` `crl` (`CRL-` claim `attach`);
 `time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
-`trust-good` pins `role` (`TRUST-` claim `accepted-input`); and `appx-catalog`
+`trust-006-good` pins `role` (TRUST-006); and `appx-catalog`
 pins `signature_verified: false` in trusted mode (`APPX-` claim `support`);
 `policy-005-integrity-only-reports-no-critical-tsa-eku-requirement` and
 `policy-005-the-default-reports-no-critical-tsa-eku-requirement` pin

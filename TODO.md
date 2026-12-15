@@ -68,7 +68,7 @@ that.
 | `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
-| `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
+| `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T019` | CLI-T018 test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr |
@@ -1022,9 +1022,32 @@ that.
 
 ### TRUST
 
-- [ ] **TRUST-T002** refactor: Number the `TRUST-` index. Fill [docs/trust.md](docs/trust.md);
-  number the `trust-*` cases it claims (the other cases from the same
-  task belong to LIMIT-T005, CRL-T027 and PATH-T004).
+- [ ] **TRUST-T004** test: Pin in cases the TRUST- loading rules that only unit tests state.
+  [TRUST-002](docs/trust.md#trust-002-a-pem-input-holds-only-complete-blocks-of-its-own-label-and-a-der-input-is-one-object)
+  to [TRUST-007](docs/trust.md#trust-007-an-exact-duplicate-is-loaded-once-and-a-distinct-certificate-of-the-same-key-is-kept)
+  state, from the code and unit tests, what no case pins: bad Base64, text before
+  the first block or between blocks, a DER root or CRL with bytes after it, a
+  whitespace-only file (TRUST-004), a version 1 root accepted (TRUST-003) and
+  that duplicates spend none of the retained-artifact limits, 4096 roots,
+  64 CRLs and 32 MiB (TRUST-007; the source bytes still count), a root that repeats an
+  extension the builder remembers, carries a unique identifier or is a
+  version-less certificate with fields after its key refused at load as
+  `UnsupportedAnchor` (TRUST-003), and that a failing system-root enumeration
+  stops the CLI with exit 2 instead of falling back (TRUST-005; it needs a test
+  seam for the enumeration). Add a fixture and a case (or a test) for each; the
+  cases are `trust-<nnn>-` and move no verdict. Found while numbering the index
+  (TRUST-T002).
+- [ ] **TRUST-T005** fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision).
+  rssig's PEM reader refuses a root or CRL whose Base64 lines are not 64
+  characters wide (a 76-column block is `invalid root encoding`), which OpenSSL
+  and bc-java read and RFC 7468 section 2 lets a parser read; it also accepts
+  whitespace before a `-----BEGIN` marker, which neither reference does, and refuses
+  whitespace after a `-----BEGIN` marker and on a Base64 body line, which
+  both read ([TRUST-002](docs/trust.md#trust-002-a-pem-input-holds-only-complete-blocks-of-its-own-label-and-a-der-input-is-one-object),
+  [TRUST-006](docs/trust.md#trust-006-a-pem-input-of-several-blocks-loads-with-ascii-whitespace-around-its-blocks)).
+  Accepting other widths makes rssig accept what it rejects, so it is ask-first
+  (AGENTS.md "Pre-1.0 flow" item 1). Decide both, pin each with a fixture and a
+  case, and record the answer in the entries. Found in the review of TRUST-T002.
 - [ ] **TRUST-T003** docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it.
   The OS store on Linux (Mozilla's bundle) and macOS is built for TLS and
   email; Windows keeps a per-root code-signing trust that rssig does not

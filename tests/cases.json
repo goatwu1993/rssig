@@ -8959,7 +8959,8 @@
       }
     },
     {
-      "id": "cli-missing-root",
+      "id": "trust-008-missing-root",
+      "decision": "TRUST-008",
       "command": [
         "verify",
         "--no-system-roots",
@@ -8979,7 +8980,8 @@
       "input": "good-pe64.exe"
     },
     {
-      "id": "cli-malformed-root",
+      "id": "trust-008-malformed-root",
+      "decision": "TRUST-008",
       "command": [
         "verify",
         "--no-system-roots",
@@ -8999,7 +9001,8 @@
       "input": "good-pe64.exe"
     },
     {
-      "id": "cli-missing-crl",
+      "id": "trust-008-missing-crl",
+      "decision": "TRUST-008",
       "command": [
         "verify",
         "--no-system-roots",
@@ -9019,7 +9022,8 @@
       "input": "good-pe64.exe"
     },
     {
-      "id": "cli-malformed-crl",
+      "id": "trust-008-malformed-crl",
+      "decision": "TRUST-008",
       "command": [
         "verify",
         "--no-system-roots",
@@ -38865,7 +38869,8 @@
       }
     },
     {
-      "id": "trust-root-unsupported-roots",
+      "id": "trust-003-root-unsupported-roots",
+      "decision": "TRUST-003",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -38889,7 +38894,8 @@
       }
     },
     {
-      "id": "trust-roots-unsupported-roots",
+      "id": "trust-003-roots-unsupported-roots",
+      "decision": "TRUST-003",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -38913,7 +38919,8 @@
       }
     },
     {
-      "id": "trust-roots-invalid-roots",
+      "id": "trust-001-roots-invalid-roots",
+      "decision": "TRUST-001",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -38937,7 +38944,8 @@
       }
     },
     {
-      "id": "trust-roots-invalid-first-roots",
+      "id": "trust-001-roots-invalid-first-roots",
+      "decision": "TRUST-001",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -38961,7 +38969,8 @@
       }
     },
     {
-      "id": "trust-roots-trailing-roots",
+      "id": "trust-002-roots-trailing-roots",
+      "decision": "TRUST-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -38985,7 +38994,8 @@
       }
     },
     {
-      "id": "trust-roots-truncated-roots",
+      "id": "trust-002-roots-truncated-roots",
+      "decision": "TRUST-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39009,7 +39019,8 @@
       }
     },
     {
-      "id": "trust-crls-invalid-crl",
+      "id": "trust-001-crls-invalid-crl",
+      "decision": "TRUST-001",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39033,7 +39044,8 @@
       }
     },
     {
-      "id": "trust-crls-invalid-first-crl",
+      "id": "trust-001-crls-invalid-first-crl",
+      "decision": "TRUST-001",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39057,7 +39069,8 @@
       }
     },
     {
-      "id": "trust-crls-trailing-crl",
+      "id": "trust-002-crls-trailing-crl",
+      "decision": "TRUST-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39081,7 +39094,8 @@
       }
     },
     {
-      "id": "trust-empty-roots",
+      "id": "trust-004-empty-roots",
+      "decision": "TRUST-004",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39105,7 +39119,8 @@
       }
     },
     {
-      "id": "trust-empty-crl",
+      "id": "trust-004-empty-crl",
+      "decision": "TRUST-004",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39129,7 +39144,8 @@
       }
     },
     {
-      "id": "trust-crls-good-roots",
+      "id": "trust-002-crls-good-roots",
+      "decision": "TRUST-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39153,7 +39169,8 @@
       }
     },
     {
-      "id": "trust-roots-good-crl",
+      "id": "trust-002-roots-good-crl",
+      "decision": "TRUST-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39177,7 +39194,8 @@
       }
     },
     {
-      "id": "trust-good",
+      "id": "trust-006-good",
+      "decision": "TRUST-006",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39218,7 +39236,8 @@
       }
     },
     {
-      "id": "trust-duplicates",
+      "id": "trust-007-duplicates",
+      "decision": "TRUST-007",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -39259,7 +39278,8 @@
       }
     },
     {
-      "id": "trust-whitespace",
+      "id": "trust-006-whitespace",
+      "decision": "TRUST-006",
       "input": "good-pe64.exe",
       "command": [
         "verify",

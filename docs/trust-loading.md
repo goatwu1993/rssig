@@ -1,5 +1,7 @@
 # Root and CRL loading (TRUST-T001)
 
+The numbered rules, with their cases and sources, are the [`TRUST-` index](trust.md); this page describes the loaders.
+
 Every explicit load is atomic. `TrustStore::add_roots` and
 `add_crl` validate the entire input before adding anything. A failure
 leaves all previously loaded roots and CRLs unchanged. Separate successful

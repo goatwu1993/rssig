@@ -30,6 +30,12 @@ tracking"); a release renames that section to its version.
   deserializes, and `AppxKind` no longer implements `Default` (APPX-T003;
   [migration note](docs/library.md#required-appxreportkind)). Output is
   unchanged.
+- The `TRUST-` index is numbered: TRUST-001 to TRUST-008 state the whole-or-nothing load of a
+  roots or CRL input, the PEM and DER encodings it reads, the anchor check on a root, the
+  refusal of an empty input and of a partial system-root enumeration, the multi-block PEM
+  and duplicate rules, and the load failure's report. The 20 cases it claimed are renamed
+  `trust-<nnn>-…` and name their entry (the `cli-malformed-*` and `cli-missing-*` cases
+  become `trust-008-…`); no verdict moves (TRUST-T002).
 - The `ALG-` index is numbered: ALG-001 to ALG-005 state the SHA-1 opt-in, the
   RSA key-size minimum, the AppX block-map hash methods and the supported digest and
   signature algorithms. The 26 cases it claimed are renamed `alg-<nnn>-…` and name

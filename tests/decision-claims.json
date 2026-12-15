@@ -730,32 +730,6 @@
         "rfc3161-fractional-future"
       ]
     },
-    "TRUST": {
-      "accepted-input": [
-        "trust-duplicates",
-        "trust-good",
-        "trust-whitespace"
-      ],
-      "loading": [
-        "cli-malformed-crl",
-        "cli-malformed-root",
-        "cli-missing-crl",
-        "cli-missing-root",
-        "trust-crls-good-roots",
-        "trust-crls-invalid-crl",
-        "trust-crls-invalid-first-crl",
-        "trust-crls-trailing-crl",
-        "trust-empty-crl",
-        "trust-empty-roots",
-        "trust-root-unsupported-roots",
-        "trust-roots-good-crl",
-        "trust-roots-invalid-first-roots",
-        "trust-roots-invalid-roots",
-        "trust-roots-trailing-roots",
-        "trust-roots-truncated-roots",
-        "trust-roots-unsupported-roots"
-      ]
-    },
     "TSA": {
       "attach": [
         "appx-countersignature",
