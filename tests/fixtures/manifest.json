@@ -983,7 +983,9 @@
       "cases": [
         "crl-020-not-yet-valid-local-refreshed-by-provider",
         "crl-036-not-yet-valid-local-asks-provider",
-        "crl-036-not-yet-valid-local-source-abort-is-marked"
+        "crl-036-not-yet-valid-local-source-abort-is-marked",
+        "time-013-lifetime-tsa-crl-not-yet-valid",
+        "time-012-timestamp-before-not-before-crl-not-yet-valid"
       ]
     },
     {
@@ -12209,7 +12211,9 @@
       "license": "Apache-2.0",
       "cases": [
         "time-002-lifetime-before-not-before",
-        "time-012-lifetime-before-not-before-crl-expired"
+        "time-012-lifetime-before-not-before-crl-expired",
+        "time-013-lifetime-tsa-crl-missing",
+        "time-013-lifetime-tsa-crl-not-yet-valid"
       ]
     },
     {
@@ -12232,7 +12236,9 @@
       "license": "Apache-2.0",
       "cases": [
         "time-003-timestamp-before-not-before",
-        "time-012-timestamp-before-not-before-crl-expired"
+        "time-012-timestamp-before-not-before-crl-expired",
+        "time-012-timestamp-before-not-before-tsa-crl-missing",
+        "time-012-timestamp-before-not-before-crl-not-yet-valid"
       ]
     },
     {
@@ -12272,7 +12278,9 @@
       "cases": [
         "time-002-lifetime-intermediate-late",
         "time-002-lifetime-late-revocation",
-        "time-010-lifetime-late-revoked-leaf"
+        "time-010-lifetime-late-revoked-leaf",
+        "time-013-lifetime-not-valid-at-signing-details",
+        "time-013-lifetime-builder-not-yet-valid-names-leaf"
       ],
       "paired_good": "time-lifetime-intermediate-rollover.exe"
     },
@@ -12616,7 +12624,9 @@
         "time-002-lifetime-intermediate-not-before-exact",
         "time-002-lifetime-intermediate-not-before-early",
         "time-005-intermediate-not-after-fraction-rollover-revocation",
-        "time-014-fraction-expiry-revoked-other-issuer"
+        "time-014-fraction-expiry-revoked-other-issuer",
+        "time-013-lifetime-tsa-crl-missing",
+        "time-012-timestamp-before-not-before-tsa-crl-missing"
       ]
     },
     {
@@ -12629,7 +12639,8 @@
       "cases": [
         "time-010-lifetime-late-revoked-leaf",
         "time-007-lifetime-rollover-revoked-leaf",
-        "time-014-fraction-expiry-revoked-leaf"
+        "time-014-fraction-expiry-revoked-leaf",
+        "time-009-lifetime-leaf-late-revoked"
       ],
       "paired_good": "time-intermediate.crl"
     },
@@ -12691,6 +12702,41 @@
         "time-002-lifetime-intermediate-not-before-early"
       ],
       "paired_good": "time-lifetime-intermediate-not-before-exact.exe"
+    },
+    {
+      "file": "time-lifetime-leaf-late-intermediate.exe",
+      "sha256": "d3b1b71fd215dc6500d2c38ab9c64055f7b427044c52e628520dc143705f921e",
+      "bytes": 4200,
+      "description": "TIME-T008: Lifetime-signing signer whose notBefore follows the RFC 3161 timestamp, issued by an embedded intermediate valid at both times. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the leaf, before the path's revocation status.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-009-lifetime-leaf-late-revocation-unknown",
+        "time-009-lifetime-leaf-late-revoked"
+      ]
+    },
+    {
+      "file": "time-lifetime-leaf-late-unknown-issuer.exe",
+      "sha256": "6c2102f98557168f5e1499e49b6a5fb9e43f5fb3bfeff4bce3d94eb7ba5a31c6",
+      "bytes": 3808,
+      "description": "TIME-T008: The same signer with its intermediate left out of the file, so its issuer is unknown. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the leaf, not untrusted_root.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-009-lifetime-leaf-late-unknown-issuer"
+      ]
+    },
+    {
+      "file": "time-lifetime-wrongly-signed-intermediate-late.exe",
+      "sha256": "07fe1edc8a77c4e9a4f2356c421aefcf53d9f2b7ea8b48de5a09815f5237af96",
+      "bytes": 4608,
+      "description": "TIME-T008: Lifetime-signing signer with two same-subject/key intermediates: first valid at signing but signed by a key that is not the root's, second issued after the RFC 3161 time. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the late intermediate.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-011-lifetime-wrongly-signed-issuer-late"
+      ],
+      "paired_good": "time-lifetime-intermediate-rollover.exe"
     },
     {
       "file": "crl-root-no-next-update.crl",

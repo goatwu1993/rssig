@@ -199,8 +199,9 @@ to keep another extension does not loosen it:
 - An intermediate rejects each candidate path through it in the path
   callback, and is named with the same `reason`, `extension` and
   `certificate_sha256` under the conditions PATH-013 gives for an
-  intermediate; as in every chain error, `details.certificate` is the
-  signer's report and `required_eku` (with `lifetime_signing` and
+  intermediate; as in every error a failed path search reports but the
+  signing-time and fractional-expiry ones (TIME-013), `details.certificate`
+  is the signer's report and `required_eku` (with `lifetime_signing` and
   `signing_time` where they apply) is present. rssig's path builder itself
   rejects, while it builds the path, an intermediate with a critical
   extension outside the ten above, as webpki 0.103.16 does: that failure
@@ -365,7 +366,8 @@ a byte above 0x7F does not decode.
   other path checks are judged, as OpenSSL's `verify_chain` runs
   `check_extensions` before `check_revocation` (`x509_vfy.c`): a revoked
   malformed intermediate is reported as the malformed extension.
-- As in every chain error, `details.certificate` is the signer's report.
+- Whether the signer or an intermediate is malformed, `details.certificate`
+  is the signer's report.
   The signer's own failure is judged before any usage, so it has no
   `required_eku`, `lifetime_signing` or `signing_time` detail.
 - When one candidate lacks keyCertSign and another is rejected for a
@@ -1334,10 +1336,10 @@ like a name constraint or a path length, which a malformed or unsupported
 certificate elsewhere should not hide; one ranked as the final failure is
 the decisive rejection that rssig's own reporting reads. That the
 signing-time rejection ranks as a validity failure is TIME-009's rule, and
-that a CA it rejects on one path outranks a revocation on another is
-TIME-011's,
-and that a fractional expiry is reported over the builder's own validity
-failure tried before it is TIME-014's; this entry lists them only.
+that a CA it rejects on one path outranks a revoked or wrongly signed
+issuer on another is TIME-011's, and that a fractional expiry is reported
+over the builder's own validity failure tried before it is TIME-014's; this
+entry lists them only.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1471,8 +1473,9 @@ policies (PATH-027, PATH-029) is reported as `certificate_chain_invalid` at
 - `policy_tree_limit`, message `certificate policies: the policy tree exceeds
   1000 nodes or its search's 100000 steps`.
 
-As in every chain error, `details.certificate` is the signer's report and
-`required_eku` (with `lifetime_signing` and `signing_time` where they apply)
+As in every error a failed path search reports but the signing-time and
+fractional-expiry ones (TIME-013), `details.certificate` is the signer's
+report and `required_eku` (with `lifetime_signing` and `signing_time` where they apply)
 is present. The rejection is logged at debug level.
 
 - **Status:** Observed

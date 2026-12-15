@@ -20,6 +20,8 @@ struct Ca {
     key_cert_sign: bool,
     /// PATH-T039: a critical certificatePolicies value the CA carries.
     policies: Option<Vec<u8>>,
+    /// TIME-T008: signed by a key that is not its issuer's.
+    wrong_signature: bool,
 }
 
 fn ca(not_before: i64, not_after: i64) -> Ca {
@@ -27,6 +29,7 @@ fn ca(not_before: i64, not_after: i64) -> Ca {
         window: (not_before, not_after),
         key_cert_sign: true,
         policies: None,
+        wrong_signature: false,
     }
 }
 
@@ -35,6 +38,18 @@ fn no_cert_sign(not_before: i64, not_after: i64) -> Ca {
         key_cert_sign: false,
         ..ca(not_before, not_after)
     }
+}
+
+fn wrongly_signed(not_before: i64, not_after: i64) -> Ca {
+    Ca {
+        wrong_signature: true,
+        ..ca(not_before, not_after)
+    }
+}
+
+/// The key a wrongly signed CA is signed with: no certificate's.
+fn wrong_key() -> SigningKey {
+    SigningKey::from_bytes((&[66u8; 32]).into()).unwrap()
 }
 
 /// Who issues the leaf, in embedded order.
@@ -47,14 +62,21 @@ enum Issuers {
     /// One path of distinct intermediates: the first issues the leaf and the
     /// last is issued by the root.
     Chain(Vec<Ca>),
+    /// As `Rollover`, but left out of the file: the leaf's issuer is unknown.
+    Unembedded(Vec<Ca>),
 }
 
 impl Issuers {
     fn cas(&self) -> &[Ca] {
         match self {
             Self::Root => &[],
-            Self::Rollover(cas) | Self::Chain(cas) => cas,
+            Self::Rollover(cas) | Self::Chain(cas) | Self::Unembedded(cas) => cas,
         }
+    }
+
+    /// Whether the intermediates are embedded in the file.
+    fn embedded(&self) -> bool {
+        !matches!(self, Self::Unembedded(_))
     }
 }
 
@@ -129,6 +151,12 @@ pub(super) const LABELS: &[&str] = &[
     "lifetime-leaf-not-before-early",
     "lifetime-intermediate-not-before-exact",
     "lifetime-intermediate-not-before-early",
+    // TIME-T008: a leaf issued after signing, by an embedded intermediate and
+    // by one left out; and an issuer issued after signing beside a wrongly
+    // signed one.
+    "lifetime-leaf-late-intermediate",
+    "lifetime-leaf-late-unknown-issuer",
+    "lifetime-wrongly-signed-intermediate-late",
     // PATH-T039: a TSA issued by an intermediate shaped like Microsoft
     // Time-Stamp PCA 2010, with a critical certificatePolicies holding one
     // policy and a CPS qualifier; then one that does not decode, and one
@@ -139,7 +167,7 @@ pub(super) const LABELS: &[&str] = &[
 ];
 
 fn spec(label: &'static str) -> Spec {
-    use Issuers::{Chain, Rollover, Root};
+    use Issuers::{Chain, Rollover, Root, Unembedded};
     let (leaf, lifetime, issuers, stamp) = match label {
         // The same pair in a nested PE signature and in an RDP signature.
         "expired-timestamped" | "nested-expired-timestamped" | "rdp-expired-timestamped" => {
@@ -300,6 +328,28 @@ fn spec(label: &'static str) -> Spec {
             Rollover(vec![ca(-4999, 9000)]),
             Stamp::Rfc(-5000, None),
         ),
+        // The leaf check runs before path building (TIME-009): an issuer
+        // without a CRL, or one left out of the file, is not reached.
+        "lifetime-leaf-late-intermediate" => (
+            (-4000, 9000),
+            true,
+            Rollover(vec![ca(-9000, 9000)]),
+            Stamp::Rfc(-5000, None),
+        ),
+        "lifetime-leaf-late-unknown-issuer" => (
+            (-4000, 9000),
+            true,
+            Unembedded(vec![ca(-9000, 9000)]),
+            Stamp::Rfc(-5000, None),
+        ),
+        // The issuer valid at signing is tried first and is wrongly signed;
+        // the other was issued after signing (TIME-011).
+        "lifetime-wrongly-signed-intermediate-late" => (
+            (-9000, 9000),
+            true,
+            Rollover(vec![wrongly_signed(-9000, 9000), ca(-4000, 9000)]),
+            Stamp::Rfc(-5000, None),
+        ),
         "tsa-ca-critical-policies-cps"
         | "tsa-ca-critical-policies-malformed"
         | "tsa-ca-critical-policies-bad-qualifier" => {
@@ -438,6 +488,10 @@ fn signer(spec: &Spec) -> (Identity, Vec<Certificate>) {
                 )
                 .unwrap();
                 let sig: Signature = issuer_key.sign(&cert.tbs_certificate.to_der().unwrap());
+                cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
+            }
+            if cas[index].wrong_signature {
+                let sig: Signature = wrong_key().sign(&cert.tbs_certificate.to_der().unwrap());
                 cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
             }
             cert
@@ -607,7 +661,11 @@ fn timestamp(spec: &Spec, parent: &[u8]) -> Vec<Vec<u8>> {
 
 fn artifact(spec: &Spec) -> Vec<u8> {
     let (id, intermediates) = signer(spec);
-    let mut extra: Vec<Vec<u8>> = intermediates.iter().map(|c| c.to_der().unwrap()).collect();
+    let mut extra: Vec<Vec<u8>> = intermediates
+        .iter()
+        .filter(|_| spec.issuers.embedded())
+        .map(|c| c.to_der().unwrap())
+        .collect();
     if !matches!(spec.stamp, Stamp::None) {
         let (tsa, tsa_intermediates) = tsa(spec);
         extra.push(tsa.cert.to_der().unwrap());
@@ -750,6 +808,21 @@ fn verify_certificate(cert: &Certificate, issuer: &Certificate) {
     .unwrap();
 }
 
+/// Whether `cert` is signed by `key`.
+fn signed_with(cert: &Certificate, key: &SigningKey) -> bool {
+    crypto::verify_spki(
+        &SubjectPublicKeyInfoOwned::from_key(*key.verifying_key())
+            .unwrap()
+            .to_der()
+            .unwrap(),
+        crypto::Hash::Sha256,
+        cert.signature_algorithm.oid.as_bytes(),
+        &cert.tbs_certificate.to_der().unwrap(),
+        cert.signature.as_bytes().unwrap(),
+    )
+    .is_ok()
+}
+
 /// Verify one SignerInfo. `direct` is the signed content when there are no
 /// signed attributes (RDP); otherwise the signed attributes are the message.
 fn math(si: der::Node<'_>, cert: &Certificate, direct: Option<&[u8]>) {
@@ -802,12 +875,28 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
     let cas = spec.issuers.cas();
     let root = &certs[1].tbs_certificate.subject;
     let chained = matches!(spec.issuers, Issuers::Chain(_));
-    let issuer_of_leaf = cas
+    // The intermediates as generated; the file holds them after the leaf and
+    // the root unless they are left out, and then holds none of their names.
+    let (_, generated) = signer(spec);
+    let intermediates = if spec.issuers.embedded() {
+        assert_eq!(&certs[2..2 + cas.len()], &generated[..], "{label}");
+        &certs[2..2 + cas.len()]
+    } else {
+        for cert in &generated {
+            let subject = &cert.tbs_certificate.subject;
+            assert!(
+                certs.iter().all(|c| &c.tbs_certificate.subject != subject),
+                "{label}"
+            );
+        }
+        &generated[..]
+    };
+    let issuer_of_leaf = intermediates
         .first()
-        .map_or(root, |_| &certs[2].tbs_certificate.subject);
+        .map_or(root, |cert| &cert.tbs_certificate.subject);
     assert_eq!(&leaf.tbs_certificate.issuer, issuer_of_leaf, "{label}");
     for (index, ca) in cas.iter().enumerate() {
-        let cert = &certs[2 + index].tbs_certificate;
+        let cert = &intermediates[index].tbs_certificate;
         let window = &cert.validity;
         assert_eq!(
             (
@@ -823,14 +912,14 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
             .unwrap();
         assert_eq!(usage.key_cert_sign(), ca.key_cert_sign, "{label}");
         let issuer = if chained && index + 1 < cas.len() {
-            &certs[3 + index].tbs_certificate.subject
+            &intermediates[index + 1].tbs_certificate.subject
         } else {
             root
         };
         assert_eq!(&cert.issuer, issuer, "{label} intermediate {index}");
         // Rolled-over intermediates share the first one's subject and key.
         if !chained {
-            let first = &certs[2].tbs_certificate;
+            let first = &intermediates[0].tbs_certificate;
             assert_eq!(cert.subject, first.subject, "{label}");
             assert_eq!(
                 cert.subject_public_key_info, first.subject_public_key_info,
@@ -838,10 +927,26 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
             );
         }
     }
-    // Every certificate signature is genuine under its named issuer.
-    for cert in certs {
+    // Every certificate signature is genuine under its named issuer, but for
+    // a wrongly signed CA's, which is not, and is under `wrong_key`.
+    let wrongly_signed: Vec<_> = cas
+        .iter()
+        .zip(intermediates)
+        .filter(|(ca, _)| ca.wrong_signature)
+        .map(|(_, cert)| cert)
+        .collect();
+    for cert in certs.iter().chain(&generated) {
+        if wrongly_signed.contains(&cert) {
+            assert!(signed_with(cert, &wrong_key()), "{label}");
+            assert!(!signed_with(cert, &identity().root_key), "{label}");
+            continue;
+        }
+        // A rolled-over CA's subject and key are shared, so the leaf's
+        // signature is checked under a correctly signed one.
         let issuer = certs
             .iter()
+            .chain(&generated)
+            .filter(|c| !wrongly_signed.contains(c))
             .find(|c| c.tbs_certificate.subject == cert.tbs_certificate.issuer)
             .unwrap();
         verify_certificate(cert, issuer);

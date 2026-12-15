@@ -808,3 +808,132 @@ fn time_lifetime_intermediate_not_before_is_inclusive_at_signing_time() {
         "CN=SEC-09 intermediate"
     );
 }
+
+#[test]
+fn time_lifetime_leaf_check_precedes_the_signer_path() {
+    // TIME-009: the leaf is checked before any path is built, so neither its
+    // issuer nor its revocation status is reached.
+    for (file, crls) in [
+        ("lifetime-leaf-late-intermediate.exe", &["good.crl"][..]),
+        (
+            "lifetime-leaf-late-intermediate.exe",
+            &["good.crl", "time-intermediate-revoked-leaf.crl"][..],
+        ),
+        ("lifetime-leaf-late-unknown-issuer.exe", &[][..]),
+        ("lifetime-leaf-late-unknown-issuer.exe", &["good.crl"][..]),
+    ] {
+        let output = run_file(file, crls);
+        not_yet_valid(
+            &output,
+            Some("lifetime-signing certificate was not valid at the signing time"),
+        );
+        let details = details(&output);
+        assert_eq!(details["signing_time"], T - 5000, "{file} {crls:?}");
+        assert_eq!(details["not_before"], T - 4000, "{file} {crls:?}");
+        assert_eq!(
+            details["certificate"]["subject"]["display"],
+            format!("CN=SEC-09 {}", file.trim_end_matches(".exe")),
+            "{file} {crls:?}"
+        );
+    }
+}
+
+#[test]
+fn time_signing_time_rejection_outranks_a_wrongly_signed_issuer_on_another_path() {
+    // TIME-011: the issuer valid at signing is tried first and does not
+    // verify; the one issued after signing is reported.
+    for crls in [&[][..], &["good.crl", "time-intermediate.crl"][..]] {
+        let output = run_file("lifetime-wrongly-signed-intermediate-late.exe", crls);
+        not_yet_valid(
+            &output,
+            Some("lifetime-signing certificate was not valid at the signing time"),
+        );
+        let details = details(&output);
+        assert_eq!(details["not_before"], T - 4000, "{crls:?}");
+        assert_eq!(details["certificate"]["not_before"], T - 4000, "{crls:?}");
+        assert_eq!(
+            details["certificate"]["subject"]["display"], "CN=SEC-09 intermediate",
+            "{crls:?}"
+        );
+    }
+}
+
+#[test]
+fn time_signing_time_details_hold_both_times() {
+    // TIME-013: `validation_time` is the validation time, `signing_time` the
+    // instant the certificate was not valid at.
+    let output = run_file_at("lifetime-intermediate-late.exe", T + 1000, &[]);
+    not_yet_valid(
+        &output,
+        Some("lifetime-signing certificate was not valid at the signing time"),
+    );
+    let details = details(&output);
+    assert_eq!(details["validation_time"], T + 1000);
+    assert_eq!(details["signing_time"], T - 5000);
+    assert_eq!(details["not_before"], T - 4000);
+}
+
+#[test]
+fn time_builder_validity_errors_name_the_leaf() {
+    // TIME-013: the path builder's own validity errors name the signer in
+    // `certificate`; `not_before` and `not_after` are the failing issuer's.
+    let output = run_file_at("lifetime-intermediate-late.exe", T - 5000, &[]);
+    not_yet_valid(&output, Some("a certificate in the path is not yet valid"));
+    let details = details(&output);
+    assert_eq!(details["lifetime_signing"], true);
+    assert_eq!(details["signing_time"], T - 5000);
+    assert_eq!(details["validation_time"], T - 5000);
+    assert_eq!(details["not_before"], T - 4000);
+    assert_eq!(
+        details["certificate"]["subject"]["display"],
+        "CN=SEC-09 lifetime-intermediate-late"
+    );
+    assert_eq!(details["certificate"]["not_before"], T - 9000);
+
+    let output = run_file("intermediate-expired.exe", &[]);
+    expired(&output, Some("a certificate in the path has expired"));
+    let details = self::details(&output);
+    assert_eq!(details["validation_time"], T - 1999);
+    assert_eq!(details["not_after"], T - 2000);
+    assert_eq!(
+        details["certificate"]["subject"]["display"],
+        "CN=SEC-09 intermediate-expired"
+    );
+    assert_eq!(details["certificate"]["not_after"], T + 9000);
+    assert!(details.get("lifetime_signing").is_none());
+}
+
+#[test]
+fn time_tsa_chain_crl_errors_carry_no_lifetime_signing() {
+    // TIME-012 and TIME-013: the TSA's chain is verified first, and its CRL
+    // errors are its own, with or without the signer's lifetime EKU.
+    for (crl, code, title) in [
+        (
+            "time-intermediate.crl",
+            "revocation_unknown",
+            "Revocation status unknown",
+        ),
+        (
+            "bad-crl-not-yet-valid.crl",
+            "crl_not_yet_valid",
+            "CRL not yet valid",
+        ),
+        ("expired.crl", "crl_expired", "CRL expired"),
+    ] {
+        for file in [
+            "lifetime-before-not-before.exe",
+            "timestamp-before-not-before.exe",
+        ] {
+            let output = run_file(file, &[crl]);
+            revocation_failure(&output, code, title);
+            let details = details(&output);
+            assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.8", "{file} {crl}");
+            assert_eq!(
+                details["certificate"]["subject"]["display"], "CN=rssig test TSA",
+                "{file} {crl}"
+            );
+            assert!(details.get("lifetime_signing").is_none(), "{file} {crl}");
+            assert!(details.get("signing_time").is_none(), "{file} {crl}");
+        }
+    }
+}
