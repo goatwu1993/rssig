@@ -1392,8 +1392,11 @@ pins in a decision index under `docs/`, such as `"decision": "CRL-001"` for
 (`Decided` or `Observed`), who decided it, whether it pins `acceptance` or
 `diagnostics`, and its sources; a case without `decision` counts as observed.
 `tests/spec.rs` reads every `### PREFIX-NNN: title` entry in `docs/*.md`,
-checks its fields, and checks that each case's `decision` names an entry. See
-AGENTS.md, "Pinned expectations".
+checks its fields, and checks that each case's `decision` names an entry and
+that no entry names a case (`no_entry_names_a_case`; the entries that still
+do are listed in `ENTRIES_NAMING_CASES` until CRL-T139 rewrites them, and a
+listed entry that no longer names one fails it). See AGENTS.md, "Pinned
+expectations".
 
 No two cases may repeat each other: `tests/spec.rs` fails on two cases equal
 in every field but `id` (TEST-T014), reading `input` as a one-element

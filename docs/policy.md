@@ -313,9 +313,8 @@ certificate also means the member and the bundle name the same Publisher.
   PR #294 (PE-T005) made a PE certificate table with a second entry
   PE-008's `duplicate_certificate_entry`, fatal under both policies; before,
   each entry was a primary that had to verify on its own. Its two cases
-  here (`policy-002-all-requires-each-certificate-table-entry` and
-  `policy-002-any-requires-each-certificate-table-entry`) were removed with
-  their fixture, and PE-008's cases pin two entries that would each verify.
+  here, one under each policy, were removed with their fixture, and
+  PE-008's cases pin two entries that would each verify.
 - **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
@@ -509,41 +508,23 @@ bytes do not match a signature fails in this mode as in any other.
   every acceptance entry of a numbered format index (`PE-`), `CMS-`, `ALG-`,
   `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
   TIME-004, PATH-033, PATH-034, POLICY-001, POLICY-002 and POLICY-010, by
-  at least one integrity-only `verify` case. That is a case
-  the entry names, rejecting a file with an error code (the one the entry's
-  other `verify` cases reject that file with, if any do) where the entry
-  rejects one (such as `pe-001-tampered-image`, `cms-001-bad-cms`,
-  `alg-004-unsupported-digest`, `tsa-001-bad-imprint`,
-  `tsa-006-extensions-integrity-only`,
-  `time-004-expired-timestamped-future-integrity-only`,
-  `path-033-leaf-name-oid-padded-integrity-only` and
-  `limit-003-the-65th-report-is-refused-integrity-only`) and verifying where
-  it only accepts (`tsa-007-good-integrity-only` and
-  `policy-010-a-repeated-input-gets-the-same-result-integrity-only`), or one
-  of this entry's
-  cases on an input the entry's own cases judge alike: TSA-004, TSA-005,
-  TSA-006 (its `tsa` name) and TSA-010 fail here as there, and PE-006's
-  `good-pe64.exe` verifies in `policy-009-pe-integrity-only`. One case is
-  held per entry, so an entry holding several checks may be pinned in this
-  mode through one of them only. The rules this mode does not check are
-  pinned instead by this entry's cases verifying a file they reject: the
-  TSA's EKU and KeyUsage (TSA-003,
-  `policy-009-a-wrong-tsa-eku-verifies-integrity-only`,
-  `policy-009-a-tsa-key-usage-that-forbids-signing-verifies-integrity-only`
-  and PATH-013's integrity-only TSA cases), the EKU of a signer and its CA
-  (PATH-007, `policy-009-a-wrong-signer-eku-verifies-integrity-only` and
-  `policy-009-a-ca-eku-without-code-signing-verifies-integrity-only`; for an
-  RDP signer,
-  `policy-009-an-rdp-signer-without-the-rdp-eku-verifies-integrity-only`)
-  and the KeyUsage of a signer and its CA (PATH-008,
-  `policy-009-a-signer-key-usage-that-forbids-signing-verifies-integrity-only`
-  and
-  `policy-009-a-ca-key-usage-that-forbids-certificate-signing-verifies-integrity-only`).
+  at least one integrity-only `verify` case. That is a case that names the
+  entry, rejecting a file with an error code (the one the entry's other
+  `verify` cases reject that file with, if any do) where the entry rejects
+  one and verifying where it only accepts, or one of this entry's cases on
+  an input the entry's own `verify` cases judge alike, rejecting it with
+  the same code where the entry rejects a file, or verifying it where the
+  entry only accepts. The rules this mode does not check, the TSA's EKU and
+  KeyUsage (TSA-003) and the EKU and KeyUsage of a signer and its CAs
+  (PATH-007, PATH-008), are pinned instead, each entry by at least one of
+  this entry's cases verifying an input the entry's own `verify` cases
+  reject. One case is held per entry, so an entry holding several checks
+  may be pinned in this mode through one of them only.
   Four `LIMIT-` entries judge no file in this mode: LIMIT-001 bounds the
   path search, LIMIT-002 the CRL store, and LIMIT-008 `parse`, none of which
-  this mode runs; LIMIT-006 refuses a 129th file as a command error (exit 2,
-  `limit-006-129-files`), before any file is verified, and bounds a store of
-  roots and CRLs this mode takes none of. No diagnostics entry is held,
+  this mode runs; LIMIT-006 refuses a 129th file as a command error
+  (exit 2), before any file is verified, and bounds a store of roots and
+  CRLs this mode takes none of. No diagnostics entry is held,
   since those pin how a failure reads, not that the check runs, and no other
   entry of `PATH-`, `CRL-`, `TIME-`, `TRUST-`, `POLICY-` or `INSPECT-`,
   which judge a path, revocation and CRL retrieval, a certificate's time,

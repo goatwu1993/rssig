@@ -1680,6 +1680,262 @@ fn case_decisions_name_committed_entries() {
     );
 }
 
+/// The entries that still name a case, against "An entry does not list its
+/// cases" (docs/decisions.md, "Entry format"), until CRL-T139 rewrites them.
+const ENTRIES_NAMING_CASES: &[&str] = &[
+    "ALG-001",
+    "ALG-003",
+    "ALG-004",
+    "ALG-006",
+    "CMS-004",
+    "CMS-006",
+    "CMS-016",
+    "CMS-018",
+    "CRL-001",
+    "CRL-008",
+    "CRL-010",
+    "CRL-013",
+    "CRL-018",
+    "CRL-022",
+    "CRL-027",
+    "CRL-029",
+    "CRL-031",
+    "CRL-041",
+    "CRL-043",
+    "CRL-046",
+    "CRL-053",
+    "CRL-055",
+    "CRL-058",
+    "CRL-059",
+    "CRL-062",
+    "LIMIT-001",
+    "LIMIT-002",
+    "LIMIT-003",
+    "LIMIT-004",
+    "LIMIT-005",
+    "LIMIT-006",
+    "LIMIT-007",
+    "LIMIT-008",
+    "LIMIT-009",
+    "LIMIT-010",
+    "PATH-006",
+    "PATH-007",
+    "PATH-013",
+    "PATH-014",
+    "PATH-026",
+    "PATH-027",
+    "PATH-028",
+    "PATH-032",
+    "PATH-034",
+    "PATH-038",
+    "PE-004",
+    "PE-005",
+    "PE-008",
+    "POLICY-004",
+    "TIME-005",
+    "TIME-008",
+    "TRUST-001",
+    "TRUST-006",
+    "TRUST-007",
+    "TSA-003",
+    "TSA-006",
+    "TSA-010",
+];
+
+/// The cases that `text` names. A word is a run of letters, digits, `.`,
+/// `_` and `-`, less the dots that end a sentence; it names cases when it
+/// - is a case ID of `ids` with a hyphen, in backticks or not;
+/// - names a family by a start of their IDs (`pe-001-` in `pe-001-*`,
+///   `pe-001-ba` in `pe-001-ba*`): a word with three digits and a hyphen
+///   after its first part, that a case ID starts with, in backticks or not.
+///
+/// A code span names cases when it
+/// - names a family by an end of their IDs (`-revoked`, `*-revoked`): a
+///   hyphen, then a word, that a case ID ends with. A command-line option
+///   alone in backticks (`-untrusted`) that a case ID ends with is such an
+///   end too, so an entry writes the option with its command (`openssl
+///   verify -untrusted`);
+/// - is shaped as a case ID (`pe-001-gone`): the first part of some case's
+///   ID, three digits, a hyphen and lowercase letters, digits and hyphens.
+///   It counts even when no case has that ID any more, since an entry may
+///   name a case since removed; a family of removed cases (`pe-001-gone-*`)
+///   is not counted.
+///
+/// A case ID without a hyphen (`revoked`) is also a word, so prose naming it
+/// is not told apart from a case and is not counted.
+fn cases_named<'t>(text: &'t str, ids: &BTreeSet<&str>) -> BTreeSet<&'t str> {
+    let family = |word: &str| {
+        word.split_once('-').is_some_and(|(_, rest)| {
+            rest.len() >= 4
+                && rest.as_bytes()[..3].iter().all(u8::is_ascii_digit)
+                && rest.as_bytes()[3] == b'-'
+        }) && ids.iter().any(|id| id.starts_with(word))
+    };
+    let shaped = |code: &str| {
+        code.split_once('-').is_some_and(|(prefix, rest)| {
+            ids.iter().any(|id| {
+                id.strip_prefix(prefix)
+                    .is_some_and(|tail| tail.starts_with('-'))
+            }) && rest.len() > 4
+                && rest.as_bytes()[..3].iter().all(u8::is_ascii_digit)
+                && rest.as_bytes()[3] == b'-'
+                && rest[4..]
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+    };
+    let removed = text
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|code| shaped(code));
+    let ends = text
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(|code| code.trim_start_matches(['*', '…']))
+        .filter(|code| {
+            code.starts_with('-')
+                && !code.starts_with("--")
+                && ids.iter().any(|id| id.ends_with(code))
+        });
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+        .map(|word| word.trim_end_matches('.'))
+        .filter(|word| word.contains('-') && (ids.contains(word) || family(word)))
+        .chain(ends)
+        .chain(removed)
+        .collect()
+}
+
+/// `cases_named` finds a case ID in backticks and at a sentence's end, a
+/// family of cases named by a start of their IDs or, in backticks, by an end
+/// of them, and a code span shaped as a case ID no case has; and not a case
+/// ID inside a longer word, a fixture's file name, a start no case ID
+/// continues, a start without three digits and a hyphen after its first
+/// part, an end no case ID has, an end out of backticks, an option (`--x`),
+/// a span only nearly shaped as a case ID, or a case ID without a hyphen.
+#[test]
+fn cases_named_finds_a_case_id_in_prose() {
+    let ids = BTreeSet::from([
+        "pe-001-bad",
+        "pe-001-bad-ku",
+        "pe-0012-x",
+        "msi-abc-v4",
+        "good-pe64",
+        "revoked",
+        "x--ku",
+    ]);
+    let named = |text| cases_named(text, &ids).into_iter().collect::<Vec<_>>();
+    assert_eq!(named("as `pe-001-bad` shows"), ["pe-001-bad"]);
+    assert_eq!(named("it fails in pe-001-bad."), ["pe-001-bad"]);
+    assert_eq!(named("as `good-pe64` shows"), ["good-pe64"]);
+    assert_eq!(named("the removed `pe-777-gone-2`"), ["pe-777-gone-2"]);
+    assert!(named("pe-777-gone, `pe-777-gone.exe`, `Pe-777-gone`, `pe-77a-gone`").is_empty());
+    assert!(named("`-777-gone`, `pe-777-Gone`, `pe-7777-gone` and `pe-777-`").is_empty());
+    assert!(named("`aes-128-cbc` and `pe-777-gone-*`").is_empty());
+    assert_eq!(named("the `pe-001-*` cases"), ["pe-001-"]);
+    assert_eq!(named("`pe-001-bad-{ku,eku}`"), ["pe-001-bad-"]);
+    assert_eq!(named("`pe-001-ba*`"), ["pe-001-ba"]);
+    assert_eq!(named("the `-bad-ku` case"), ["-bad-ku"]);
+    assert_eq!(named("the `*-ku` cases"), ["-ku"]);
+    assert_eq!(named("the `…-ku` cases"), ["-ku"]);
+    assert_eq!(named("`-ku`, but not `openssl x -ku`"), ["-ku"]);
+    assert!(named("`-crl_check`, `bad-ku` and -bad-ku").is_empty());
+    assert!(named("pe-001-bad-too and `good-pe64.exe`").is_empty());
+    assert!(named("`pe-002-*`, `good-*`, `pe-001` and `pe-0`").is_empty());
+    assert!(named("`msi-abc-*` and `pe-0012*`").is_empty());
+    assert!(named("a revoked signer").is_empty());
+    assert!(named("`--ku`").is_empty());
+}
+
+/// The text of each decision entry of `decisions` in `document`, from the
+/// line after its `### PREFIX-NNN: ` heading to the next heading, its lines
+/// joined so that a code span wrapped onto the next line stays one span.
+fn entry_texts(document: &str, decisions: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut entries: Vec<(String, String)> = Vec::new();
+    let mut current = false;
+    for line in document.lines() {
+        if line.starts_with('#') {
+            let id = line
+                .strip_prefix("### ")
+                .and_then(|h| h.split_once(": "))
+                .map(|(id, _)| id)
+                .filter(|id| decisions.contains_key(*id));
+            current = id.is_some();
+            if let Some(id) = id {
+                entries.push((id.to_owned(), String::new()));
+            }
+        } else if current && let Some((_, body)) = entries.last_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    entries
+}
+
+/// `entry_texts` reads an entry to the next heading of any level, and only
+/// entries the decisions hold, and keeps a code span wrapped across lines
+/// whole, so `cases_named` reads a backticked end after it.
+#[test]
+fn entry_texts_keep_a_wrapped_code_span_whole() {
+    let decisions = BTreeMap::from([("PE-900".to_owned(), "acceptance".to_owned())]);
+    let document = "### PE-900: t\nsee `a\nb` and `-bad-ku`\n## Other\n`-x-ku`\n\
+                    ### PE-901: u\n`-y-ku`\n";
+    let entries = entry_texts(document, &decisions);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].0, "PE-900");
+    let ids = BTreeSet::from(["pe-900-bad-ku", "pe-900-x-ku", "pe-900-y-ku"]);
+    let named: Vec<_> = cases_named(&entries[0].1, &ids).into_iter().collect();
+    assert_eq!(named, ["-bad-ku"]);
+}
+
+/// An entry does not list its cases (docs/decisions.md, "Entry format"): no
+/// decision entry under docs/, from the line after its heading to the next
+/// heading, names a case of `tests/cases.json` or a family of them as
+/// [`cases_named`] reads them, but those of [`ENTRIES_NAMING_CASES`], each
+/// of which still names one, so the list holds exactly the entries that
+/// still name a case.
+#[test]
+fn no_entry_names_a_case() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let suite: Suite =
+        serde_json::from_slice(&std::fs::read(root.join("tests/cases.json")).unwrap()).unwrap();
+    let ids: BTreeSet<&str> = suite.cases.iter().map(|case| case.id.as_str()).collect();
+    let decisions = committed_decisions().unwrap();
+    let mut named: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for entry in std::fs::read_dir(root.join("docs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "md") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        for (id, body) in entry_texts(&text, decisions) {
+            let cases = cases_named(&body, &ids);
+            if !cases.is_empty() {
+                named.insert(id, cases.into_iter().map(str::to_owned).collect());
+            }
+        }
+    }
+    let unlisted: Vec<_> = named
+        .iter()
+        .filter(|(id, _)| !ENTRIES_NAMING_CASES.contains(&id.as_str()))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "an entry does not list its cases (docs/decisions.md, \"Entry format\"): \
+         say what the cases or their guards hold instead, and write a command-line \
+         option that a case ID ends with beside its command: {unlisted:?}"
+    );
+    let rewritten: Vec<_> = ENTRIES_NAMING_CASES
+        .iter()
+        .filter(|id| !named.contains_key(**id))
+        .collect();
+    assert!(
+        rewritten.is_empty(),
+        "these entries name no case any more: drop them from ENTRIES_NAMING_CASES: {rewritten:?}"
+    );
+}
+
 /// Every case without a `decision` is claimed by exactly one decision index
 /// and one of its candidate rules in `tests/decision-claims.json`, and each
 /// candidate key is listed in that index's "Candidate rules" section.
