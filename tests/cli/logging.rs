@@ -336,3 +336,85 @@ fn time_016_a_listing_after_the_signing_time_is_logged() {
     ));
     assert!(!capture.has(Level::Warn, Stage::Revocation, "not counted"));
 }
+
+/// TIME-016 and TIME-017 (TSA-T013): a TSA's listing dated after its token's
+/// time, for a reason RFC 3161 section 4 keeps, is logged as the TSA's
+/// when it is discounted, and the result is good.
+#[test]
+fn time_017_a_tsa_listing_after_its_token_time_is_logged() {
+    let (input, root, crl) = (
+        fixture("time-expired-timestamped.exe"),
+        fixture("root.der"),
+        fixture("time-root-revoked-tsa-superseded-after.crl"),
+    );
+    let args = [
+        "rssig",
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        &root,
+        "--crl",
+        &crl,
+        "--time",
+        "1800000000",
+        &input,
+    ];
+    let capture = Capture::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code =
+        cli::run_with_host(args, &mut out, &mut err, Host::new().with_logger(&capture)).unwrap();
+    assert_eq!(code, 0);
+    assert!(err.is_empty());
+    assert!(capture.has(
+        Level::Warn,
+        Stage::Revocation,
+        "after its token's time; a TSA revoked later for a reason RFC 3161 section 4 keeps \
+         earlier tokens valid for is not revoked (TIME-015, TIME-017)"
+    ));
+    assert!(!capture.has(
+        Level::Warn,
+        Stage::Revocation,
+        "a timestamped signer revoked later"
+    ));
+}
+
+/// TIME-016 and TIME-017 (TSA-T013): a second CRL as new as the deciding one
+/// that lists the TSA after its token's time, for another reason that states
+/// no compromise, is logged as discounted alike, with the TSA's time.
+#[test]
+fn time_017_a_second_tsa_listing_after_its_token_time_is_logged() {
+    let (input, root, superseded, cessation) = (
+        fixture("time-expired-timestamped.exe"),
+        fixture("root.der"),
+        fixture("time-root-revoked-tsa-superseded-after.crl"),
+        fixture("time-root-revoked-tsa-cessation-after.crl"),
+    );
+    let args = [
+        "rssig",
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        &root,
+        "--crl",
+        &superseded,
+        "--crl",
+        &cessation,
+        "--time",
+        "1800000000",
+        &input,
+    ];
+    let capture = Capture::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code =
+        cli::run_with_host(args, &mut out, &mut err, Host::new().with_logger(&capture)).unwrap();
+    assert_eq!(code, 0);
+    assert!(err.is_empty());
+    assert!(capture.has(
+        Level::Warn,
+        Stage::Revocation,
+        "is also listed after its token's time, for a reason RFC 3161 section 4 keeps earlier \
+         tokens valid for, by 1 other CRL(s) as new as the deciding one; discounted alike \
+         (TIME-015, TIME-017)"
+    ));
+    assert!(!capture.has(Level::Warn, Stage::Revocation, "signing time"));
+}

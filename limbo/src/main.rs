@@ -321,7 +321,7 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
          read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),

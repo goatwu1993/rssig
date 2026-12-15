@@ -346,7 +346,7 @@ expansion of this existing corpus rather than treating it as absent.
    either tool is an oracle. Preserve offline, fixture-first Cargo tests.
 3. Make historical revocation rules explicit (lifetime-signing and duplicate
    timestamp rules are documented; a signer revoked after its timestamp is
-   TIME-015, and the TSA chain's revocation by RFC 3161 is TSA-T013). Improve reporting of which supplied CRLs actually validated paths.
+   TIME-015, and a TSA revoked after its token's time is TIME-017). Improve reporting of which supplied CRLs actually validated paths.
 4. Add controlled retrieval, OCSP, RSA-PSS, catalog signatures/membership, or
    detached inputs only when each has evidence-backed demand and test coverage.
 

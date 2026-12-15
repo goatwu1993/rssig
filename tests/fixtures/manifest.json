@@ -13700,11 +13700,137 @@
       "file": "time-root-revoked-tsa-superseded-after.crl",
       "sha256": "234f30fe68e5f155475a366e92a4e185d19b1df3623f7cddc31a2cf409aaddea",
       "bytes": 224,
-      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 signing time of time-expired-timestamped.exe (1799995000) and reasonCode superseded. Expected certificate_revoked: the TSA chain is not covered by TIME-015. Deterministic public test keys.",
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 genTime of time-expired-timestamped.exe and the PKCS#9 signingTime of time-counter-expired-timestamped.exe (both 1799995000) and reasonCode superseded. Expected success, the listing discounted and named, alone or beside the signer's own superseded listing; certificate_revoked beside the keyCompromise listing (TIME-017). Deterministic public test keys.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "time-015-tsa-superseded-after-signing-revokes"
+        "time-017-tsa-superseded-after-gen-time-stays-valid",
+        "time-017-countersigned-tsa-superseded-after-signing-time-stays-valid",
+        "time-017-signer-and-tsa-superseded-after-gen-time-stay-valid",
+        "time-017-tsa-superseded-beside-key-compromise-after-gen-time-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-affiliation-changed-after.crl",
+      "sha256": "42222856ebcb43e3c6e60149e0e226b55af08d3ef0f2f49694a2205eeb01964f",
+      "bytes": 223,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 genTime of time-expired-timestamped.exe and the PKCS#9 signingTime of time-counter-expired-timestamped.exe (both 1799995000) and reasonCode affiliationChanged. Expected success (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-affiliation-changed-after-gen-time-stays-valid"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-cessation-after.crl",
+      "sha256": "d4c958ebadceae795776dfda0d95168a1a1d1a3cc40dfebd6e91434bd791957c",
+      "bytes": 223,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 genTime of time-expired-timestamped.exe and the PKCS#9 signingTime of time-counter-expired-timestamped.exe (both 1799995000) and reasonCode cessationOfOperation. Expected success (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-cessation-after-gen-time-stays-valid"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-superseded-at-gen-time.crl",
+      "sha256": "887a9f9acfe58b559d84068b70b1552c5eb4b55a5f066ef2d42939954da43910",
+      "bytes": 223,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate 1799995000, the genTime of time-expired-timestamped.exe, and reasonCode superseded. Expected certificate_revoked (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-superseded-at-gen-time-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-no-reason-after.crl",
+      "sha256": "c151203d152c030933c1b65d705f24334acc4a3e6942ac209619598b83f3d61c",
+      "bytes": 208,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 genTime of time-expired-timestamped.exe and the PKCS#9 signingTime of time-counter-expired-timestamped.exe (both 1799995000) and no reasonCode. Expected certificate_revoked (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-no-reason-after-gen-time-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-unspecified-after.crl",
+      "sha256": "f704916302ac0a6d86e5aac52ca3cf8d071405f325e961da07b2a4f7b180d1d6",
+      "bytes": 223,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 genTime of time-expired-timestamped.exe and the PKCS#9 signingTime of time-counter-expired-timestamped.exe (both 1799995000) and reasonCode unspecified. Expected success, the listing discounted and named with reason unspecified, as RFC 3161 section 4 keeps it for a TSA (TIME-017); the same reason revokes a timestamped signer (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-unspecified-after-gen-time-stays-valid"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-key-compromise-after.crl",
+      "sha256": "fd64943df593259d5f5bfb36f5945cc27c98e6946b8d9ebde27ab0a1f66658a2",
+      "bytes": 223,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 genTime of time-expired-timestamped.exe and the PKCS#9 signingTime of time-counter-expired-timestamped.exe (both 1799995000) and reasonCode keyCompromise. Expected certificate_revoked, alone or beside the superseded listing (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-key-compromise-after-gen-time-revokes",
+        "time-017-tsa-superseded-beside-key-compromise-after-gen-time-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-intermediate-superseded-after.crl",
+      "sha256": "963e5ef825707a7fb394bb3ee0a6f6cfed08d8221d36e5465a04fab70e8ffcd2",
+      "bytes": 225,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing only the TSA intermediate valid at the genTime of time-tsa-intermediate-not-after-fraction-rollover.exe (serial 1931) with revocationDate 1799998001, the second after that genTime (1799998000.5), and reasonCode superseded. Expected certificate_revoked: the TSA's intermediates are not covered by TIME-017. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-intermediate-superseded-after-gen-time-revokes"
+      ]
+    },
+    {
+      "file": "time-root.crl",
+      "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+      "bytes": 183,
+      "description": "TSA-T013: Correctly signed test-root CRL, valid at 1800000000, listing nothing. Covers the signer and TSA intermediate of time-tsa-intermediate-not-after-fraction-rollover.exe (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-intermediate-issued-tsa-superseded-after-gen-time-stays-valid",
+        "time-017-intermediate-issued-tsa-superseded-in-fractional-gen-time-second-revokes"
+      ]
+    },
+    {
+      "file": "time-tsa-intermediate.crl",
+      "sha256": "de98701394c8f5e3b3c8a63b0c8368fcb213d8b811efccf4a6a819ac5b7fc43b",
+      "bytes": 192,
+      "description": "TSA-T013: Correctly signed CRL of the TSA intermediate of time-tsa-intermediate-not-after-fraction-rollover.exe (CN=SEC-09 TSA intermediate), valid at 1800000000, listing nothing (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-intermediate-superseded-after-gen-time-revokes"
+      ]
+    },
+    {
+      "file": "time-tsa-intermediate-revoked-tsa-superseded-after.crl",
+      "sha256": "7ba59214aaeec16a126f6161172e8967f0a2b89698d8cab41095dbac0891ed6a",
+      "bytes": 233,
+      "description": "TSA-T013: Correctly signed CRL of the TSA intermediate of time-tsa-intermediate-not-after-fraction-rollover.exe, valid at 1800000000, listing only its TSA (serial 903) with revocationDate 1799998001, the second after the genTime (1799998000.5), and reasonCode superseded. Expected success, the listing discounted (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-intermediate-issued-tsa-superseded-after-gen-time-stays-valid"
+      ]
+    },
+    {
+      "file": "time-tsa-intermediate-revoked-tsa-superseded-in-fraction-second.crl",
+      "sha256": "60ce3a6ea8e47c493b0ac2fc51c65b4fc14208e4cb7b1f2964951da4f286fba4",
+      "bytes": 232,
+      "description": "TSA-T013: Correctly signed CRL of the TSA intermediate of time-tsa-intermediate-not-after-fraction-rollover.exe, valid at 1800000000, listing only its TSA (serial 903) with revocationDate 1799998000, the whole second of the fractional genTime (1799998000.5), and reasonCode superseded. Expected certificate_revoked: a date in the genTime's own second precedes it (TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-intermediate-issued-tsa-superseded-in-fractional-gen-time-second-revokes"
       ]
     },
     {

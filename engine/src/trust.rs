@@ -442,13 +442,15 @@ impl TrustStore {
         };
         let anchor_crl_sign = roots.iter().map(|root| RootCrlSign::of(root)).collect();
         // TIME-015: a timestamped signer's own revocation is judged against
-        // its signing time; a TSA's chain is not (TSA-T013). Revocation
-        // dates are whole seconds, so the whole second of a fractional
-        // signing time compares exactly: a date is after `at.f` exactly when
-        // it is after `at`.
-        let signer_signed_at = signing_time
-            .filter(|_| eku != TIME_STAMPING)
-            .map(|at| at.seconds);
+        // its signing time, and TIME-017: a TSA's own revocation against its
+        // token's time, by the same rule. Revocation dates are whole
+        // seconds, so the whole second of a fractional signing time
+        // compares exactly: a date is after `at.f` exactly when it is after
+        // `at`.
+        let signer_signed_at = signing_time.map(|at| SignedAt {
+            at: at.seconds,
+            tsa: eku == TIME_STAMPING,
+        });
         // PATH-007: an EKU-free signer's path must be free of EKUs, the
         // configured root included, so each root is read for one.
         let roots_with_eku = if requirements.eku_free {
@@ -555,7 +557,7 @@ impl TrustStore {
                 .detail("reason", "ambiguous_issuer_keys")
                 .into());
             }
-            state.warn_ignored_listings(budget);
+            state.warn_ignored_listings(budget, eku == TIME_STAMPING);
         }
         Ok(TrustReport {
             validation_time: requirements.validation_time,
@@ -776,7 +778,8 @@ pub(crate) struct ChainRequest<'a> {
     pub(crate) certificates: &'a [DecodedCertificate],
     /// The extended key usage the signer must have.
     pub(crate) eku: &'static [u8],
-    /// A verified timestamp's signing time, if any.
+    /// A verified timestamp's signing time, if any; for a TSA's chain, its
+    /// token's time, against which its own revocation is read (TIME-017).
     pub(crate) signing_time: Option<SigningTime<'a>>,
     /// The validation time.
     pub(crate) now: u64,
@@ -1050,10 +1053,10 @@ impl PathState {
             .collect()
     }
 
-    /// Each certificate on the accepted path, the timestamped signer only,
-    /// whose listing TIME-015 discounted, with that CRL (TIME-016). It
-    /// hashes at most one loaded CRL per chain verification (the signer's
-    /// is the only certificate with a signing time), as
+    /// Each certificate on the accepted path, the timestamped signer or the
+    /// TSA only, whose listing TIME-015 (TIME-017) discounted, with that CRL
+    /// (TIME-016). It hashes at most one loaded CRL per chain verification
+    /// (the path's first is the only certificate with a signing time), as
     /// `decided_without_next_update` hashes the CRLs it names.
     fn revoked_after_signing(&self, crls: &[LoadedCrl]) -> Vec<RevokedAfterSigning> {
         self.outcomes
@@ -1075,8 +1078,22 @@ impl PathState {
     }
 
     /// Once, for the accepted path only: a listing that did not count, or
-    /// that removeFromCRL released, is never dropped silently.
-    fn warn_ignored_listings(&self, budget: &Budget) {
+    /// that removeFromCRL released, is never dropped silently. `tsa` says
+    /// whether the path is a TSA's, whose time is its token's (TIME-017).
+    fn warn_ignored_listings(&self, budget: &Budget, tsa: bool) {
+        let (time, reason, rule) = if tsa {
+            (
+                "after its token's time; a TSA revoked later",
+                "a reason RFC 3161 section 4 keeps earlier tokens valid for",
+                "TIME-015, TIME-017",
+            )
+        } else {
+            (
+                "after the signing time; a timestamped signer revoked later",
+                "a reason that states no compromise",
+                "TIME-015",
+            )
+        };
         for evidence in self
             .outcomes
             .iter()
@@ -1098,8 +1115,7 @@ impl PathState {
                     Stage::Revocation,
                     format_args!(
                         "certificate {} is listed with reasonCode {} and revocationDate {}, \
-                         after the signing time; a timestamped signer revoked later for a \
-                         reason that states no compromise is not revoked (TIME-015)",
+                         {time} for {reason} is not revoked ({rule})",
                         evidence.sha256,
                         crate::domain::DatedRevocationReason::of(discounted.entry.reason)
                             .map_or("?", crate::domain::DatedRevocationReason::as_str),
@@ -1111,10 +1127,15 @@ impl PathState {
                 budget.log.warn(
                     Stage::Revocation,
                     format_args!(
-                        "certificate {} is also listed after the signing time, for a reason \
-                         that states no compromise, by {} other CRL(s) as new as the deciding \
-                         one; discounted alike (TIME-015)",
-                        evidence.sha256, evidence.other_discounted
+                        "certificate {} is also listed after {}, for {reason}, by {} other \
+                         CRL(s) as new as the deciding one; discounted alike ({rule})",
+                        evidence.sha256,
+                        if tsa {
+                            "its token's time"
+                        } else {
+                            "the signing time"
+                        },
+                        evidence.other_discounted
                     ),
                 );
             }
@@ -1201,9 +1222,10 @@ struct PathEvaluator<'a, 'b> {
     now: u64,
     revocation: bool,
     lifetime_signed_at: Option<u64>,
-    /// The signing time of a timestamped signer that is not a TSA: its own
-    /// certificate's listings dated after it may not revoke (TIME-015).
-    signer_signed_at: Option<u64>,
+    /// The signing time of a timestamped signer, or a TSA's token's time:
+    /// its own certificate's listings dated after it may not revoke
+    /// (TIME-015, TIME-017).
+    signer_signed_at: Option<SignedAt>,
     /// The whole second of a fractional signing time.
     fractional_at: Option<u64>,
     /// The policy inputs (PATH-027).
@@ -2677,12 +2699,23 @@ enum Outcome {
     Missing(Option<(u8, VerificationError)>),
 }
 
+/// The time a timestamped signer's own certificate's listings are dated
+/// against (TIME-015), or a TSA's, its token's time (TIME-017), whose
+/// reasons include unspecified.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SignedAt {
+    pub(crate) at: u64,
+    /// Whether the certificate is a TSA's (TIME-017).
+    pub(crate) tsa: bool,
+}
+
 /// Where a certificate sits on a candidate path, for its CRL check.
 #[derive(Clone, Copy)]
 enum Position {
-    /// The signer, with its signing time when it is timestamped and not a
-    /// TSA: its own listings dated after it may not revoke (TIME-015).
-    Signer { signed_at: Option<u64> },
+    /// The signer, with its signing time when it is timestamped (a TSA's,
+    /// its token's time, TIME-017): its own listings dated after it may not
+    /// revoke (TIME-015).
+    Signer { signed_at: Option<SignedAt> },
     /// An intermediate CA.
     Ca,
 }
@@ -4042,12 +4075,13 @@ const INVALIDITY_DATE: ::der::asn1::ObjectIdentifier =
     ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.24");
 
 /// TIME-015: when the CRL lists `serial` and every entry for it is dated
-/// after `at`, a timestamped signer's signing time, with a reason in
+/// after `signed.at`, a timestamped signer's signing time, with a reason in
 /// `DatedRevocationReason` (affiliationChanged, superseded and
 /// cessationOfOperation, each a statement that the key was not
-/// compromised), the first such entry: the report names the reason by the
-/// same type, so the rule and TIME-016 cannot drift apart. Every other
-/// reason, and none, revokes whatever the date.
+/// compromised; for a TSA's own certificate, at its token's time,
+/// unspecified too, TIME-017), the first such entry: the report names the
+/// reason by the same type, so the rule and TIME-016 cannot drift apart.
+/// Every other reason, and none, revokes whatever the date.
 ///
 /// An entry is dated after `at` when its revocationDate and its
 /// invalidityDate, if present, are both later than `at` and neither is later
@@ -4057,9 +4091,10 @@ const INVALIDITY_DATE: ::der::asn1::ObjectIdentifier =
 fn listed_after_signing(
     tbs: &x509_cert::crl::TbsCertList,
     serial: &[u8],
-    at: u64,
+    signed: SignedAt,
 ) -> Option<DiscountedEntry> {
     use ::der::Decode;
+    let at = signed.at;
     // A critical extension on any entry may change how the CRL is read, so
     // nothing in it is discounted, as CRL-016 releases nothing from such a
     // CRL (`lists_releasing`) and OpenSSL fails it.
@@ -4103,8 +4138,10 @@ fn listed_after_signing(
                 invalid_at = Some(time.to_unix_duration().as_secs());
             }
         }
-        let reason =
-            reason.filter(|&code| crate::domain::DatedRevocationReason::of(code).is_some())?;
+        let reason = reason.filter(|&code| {
+            crate::domain::DatedRevocationReason::of(code)
+                .is_some_and(|reason| reason.discounted(signed.tsa))
+        })?;
         let revoked_at = entry.revocation_date.to_unix_duration().as_secs();
         if revoked_at <= at || invalid_at.is_some_and(|invalid| invalid <= at) {
             return None;
@@ -4156,6 +4193,11 @@ fn no_trust_anchors() -> VerificationError {
 #[cfg(test)]
 mod revocation_reporting {
     use super::*;
+
+    /// A timestamped signer's signing time `at` (TIME-015).
+    fn signer_at(at: u64) -> SignedAt {
+        SignedAt { at, tsa: false }
+    }
     use x509_cert::crl::CertificateList;
 
     fn evidence(sha: &str, outcome: Outcome) -> CertificateEvidence {
@@ -4940,9 +4982,14 @@ mod revocation_reporting {
         refused: &[RefusedCrl],
         signed_at: Option<u64>,
     ) -> CertificateEvidence {
-        evidence_verified(cert, crl_sign, crls, refused, signed_at, &mut |_, _| {
-            Ok(Some(true))
-        })
+        evidence_verified(
+            cert,
+            crl_sign,
+            crls,
+            refused,
+            signed_at.map(signer_at),
+            &mut |_, _| Ok(Some(true)),
+        )
     }
     /// [`evidence_signed_at`] with each CRL's signature check given.
     fn evidence_verified(
@@ -4950,7 +4997,7 @@ mod revocation_reporting {
         crl_sign: bool,
         crls: &[LoadedCrl],
         refused: &[RefusedCrl],
-        signed_at: Option<u64>,
+        signed_at: Option<SignedAt>,
         verify: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
     ) -> CertificateEvidence {
         let issuer = IssuerKey {
@@ -5009,7 +5056,9 @@ mod revocation_reporting {
     fn listed_after_signing_reads_every_reason_and_both_dates() {
         let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
         let serial = cert.tbs_certificate.serial_number.as_bytes().to_vec();
-        let read = |crl: &LoadedCrl, signed: u64| listed_after_signing(&crl.tbs, &serial, signed);
+        let read = |crl: &LoadedCrl, signed: u64| {
+            listed_after_signing(&crl.tbs, &serial, signer_at(signed))
+        };
         for code in [0u8, 1, 2, 3, 4, 5, 6, 8, 9, 10] {
             let crl = listing(AT - 50, AT - 60, vec![reason(code)]);
             let expected = [3, 4, 5].contains(&code).then_some(DiscountedEntry {
@@ -5018,6 +5067,27 @@ mod revocation_reporting {
                 invalid_at: None,
             });
             assert_eq!(read(&crl, AT - 61), expected, "reasonCode {code}");
+            // A TSA's own certificate at its token's time reads unspecified
+            // by date too (TIME-017), and every other reason alike.
+            let tsa = SignedAt {
+                at: AT - 61,
+                tsa: true,
+            };
+            let tsa_expected = [0, 3, 4, 5].contains(&code).then_some(DiscountedEntry {
+                revoked_at: AT - 60,
+                reason: code,
+                invalid_at: None,
+            });
+            assert_eq!(
+                listed_after_signing(&crl.tbs, &serial, tsa),
+                tsa_expected,
+                "TSA reasonCode {code}"
+            );
+            assert_eq!(
+                listed_after_signing(&crl.tbs, &serial, SignedAt { at: AT - 60, ..tsa }),
+                None,
+                "TSA reasonCode {code}"
+            );
             // At the signing time, and before it, every reason revokes.
             assert_eq!(read(&crl, AT - 60), None, "reasonCode {code}");
             assert_eq!(read(&crl, AT - 59), None, "reasonCode {code}");
@@ -5048,7 +5118,10 @@ mod revocation_reporting {
             entry.revocation_date = at(AT - 60);
             entry.crl_entry_extensions = Some(vec![long]);
         });
-        assert_eq!(listed_after_signing(&crl.tbs, &serial, AT - 61), None);
+        assert_eq!(
+            listed_after_signing(&crl.tbs, &serial, signer_at(AT - 61)),
+            None
+        );
         // Two entries for the serial: both must qualify.
         let twice = |second: u8| {
             edited(REVOKING, |crl| {
@@ -5061,12 +5134,18 @@ mod revocation_reporting {
             })
         };
         assert_eq!(
-            listed_after_signing(&twice(5).tbs, &serial, AT - 61).map(|e| e.reason),
+            listed_after_signing(&twice(5).tbs, &serial, signer_at(AT - 61)).map(|e| e.reason),
             Some(4)
         );
-        assert_eq!(listed_after_signing(&twice(1).tbs, &serial, AT - 61), None);
+        assert_eq!(
+            listed_after_signing(&twice(1).tbs, &serial, signer_at(AT - 61)),
+            None
+        );
         // Another serial's entry is not read.
-        assert_eq!(listed_after_signing(&twice(5).tbs, &[0x7f], AT - 61), None);
+        assert_eq!(
+            listed_after_signing(&twice(5).tbs, &[0x7f], signer_at(AT - 61)),
+            None
+        );
         // An entry is read only as the rule reads it, or it revokes: a
         // repeated reasonCode (keyCompromise, then superseded), a repeated
         // invalidityDate, a critical reasonCode, and another critical entry
@@ -5142,8 +5221,28 @@ mod revocation_reporting {
             ),
             (0, AT - 60, 4)
         );
-        // Untimestamped, or a TSA: the same listing revokes.
+        // Untimestamped: the same listing revokes.
         let evidence = evidence_signed_at(&cert, true, &[after()], &[], None);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        assert!(evidence.revoked_after_signing.is_none());
+        // TIME-017: an unspecified listing after the time clears a TSA, at
+        // its token's time, and is named; it revokes a timestamped signer.
+        let unspecified = || listing(AT - 50, AT - 60, vec![reason(0)]);
+        let tsa = Some(SignedAt {
+            at: AT - 61,
+            tsa: true,
+        });
+        let evidence = evidence_verified(&cert, true, &[unspecified()], &[], tsa, &mut |_, _| {
+            Ok(Some(true))
+        });
+        assert!(matches!(evidence.outcome, Outcome::Good(0)));
+        assert_eq!(
+            evidence
+                .revoked_after_signing
+                .map(|named| named.entry.reason),
+            Some(0)
+        );
+        let evidence = evidence_signed_at(&cert, true, &[unspecified()], &[], signed);
         assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
         assert!(evidence.revoked_after_signing.is_none());
         // A newer CRL listing it for keyCompromise revokes, in either order.
@@ -5203,7 +5302,7 @@ mod revocation_reporting {
             listed_after_signing(
                 &unusable().tbs,
                 cert.tbs_certificate.serial_number.as_bytes(),
-                AT - 61
+                signer_at(AT - 61)
             )
             .is_some()
         );
@@ -5284,7 +5383,9 @@ mod revocation_reporting {
         let judged = |crls: &[LoadedCrl], other: usize| {
             evaluate_crls(
                 &decoded,
-                Position::Signer { signed_at: signed },
+                Position::Signer {
+                    signed_at: signed.map(signer_at),
+                },
                 &issuer,
                 crls,
                 &[],
@@ -5323,9 +5424,14 @@ mod revocation_reporting {
         // issuer; the discounted listing then revokes, in either order.
         for check in [None, Some(false)] {
             for (crls, unread) in [([after(), older()], 1), ([older(), after()], 0)] {
-                let evidence = evidence_verified(&cert, true, &crls, &[], signed, &mut |j, _| {
-                    Ok(if j == unread { check } else { Some(true) })
-                });
+                let evidence = evidence_verified(
+                    &cert,
+                    true,
+                    &crls,
+                    &[],
+                    signed.map(signer_at),
+                    &mut |j, _| Ok(if j == unread { check } else { Some(true) }),
+                );
                 assert!(matches!(evidence.outcome, Outcome::Revoked(_)), "{check:?}");
             }
         }
@@ -5350,7 +5456,7 @@ mod revocation_reporting {
             true,
             &[after(), clear_at(AT - 70)],
             &[],
-            signed,
+            signed.map(signer_at),
             &mut |j, _| Ok(if j == 1 { None } else { Some(true) }),
         );
         assert!(matches!(evidence.outcome, Outcome::Good(0)));

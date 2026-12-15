@@ -31,7 +31,8 @@
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::path::AcceptedPath;
 use super::{
-    ChosenCrl, ComparableName, LoadedCrl, listed_after_signing, lists_releasing, webpki_crl,
+    ChosenCrl, ComparableName, LoadedCrl, SignedAt, listed_after_signing, lists_releasing,
+    webpki_crl,
 };
 use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
@@ -86,9 +87,11 @@ pub(super) enum PredictedDifference {
     /// such URIs. Predicted: handed that CRL alone, webpki finds no
     /// authoritative CRL, `UnknownRevocationStatus`.
     ScopeName,
-    /// TIME-015: the chosen CRL lists the timestamped signer only with
-    /// entries dated after its signing time, for a reason that states no
-    /// compromise, which do not revoke it; webpki revokes on any entry.
+    /// TIME-015: the chosen CRL lists the timestamped signer (or the TSA,
+    /// TIME-017) only with entries dated after its signing time (a TSA's
+    /// token's time), for a reason that states no compromise (for the TSA,
+    /// RFC 3161's four, unspecified included), which do not revoke it;
+    /// webpki revokes on any entry.
     /// Read from the CRL and the signing time the request carries.
     /// Predicted: handed that CRL alone, webpki returns `CertRevoked`.
     RevokedAfterSigning,
@@ -101,7 +104,7 @@ impl PredictedDifference {
         at: &PathCertificate<'_>,
         crl: &LoadedCrl,
         parsed: Option<&webpki::OwnedCertRevocationList>,
-        signed_at: Option<u64>,
+        signed_at: Option<SignedAt>,
     ) -> Option<Self> {
         let Some(parsed) = parsed else {
             return Some(Self::WithoutNextUpdate);
@@ -439,7 +442,7 @@ pub(super) fn confirm(
     path: &AcceptedPath,
     roots: &[CertificateDer<'static>],
     validation_time: u64,
-    signer_signed_at: Option<u64>,
+    signer_signed_at: Option<SignedAt>,
     eku: &'static [u8],
     chosen: &[ChosenCrl],
     crls: &[LoadedCrl],
@@ -504,7 +507,7 @@ pub(super) fn confirm(
         .expect("the accepted path's anchor stands for a configured root");
     let spelled = spelled_from(&certificates, &top);
     // Only the signer's own listing is judged against the signing time
-    // (TIME-015), and only for a timestamped signer that is not a TSA.
+    // (TIME-015), a TSA's against its token's time (TIME-017).
     let signed_at = |position: usize| signer_signed_at.filter(|_| position == 0);
     let differences: Vec<Option<PredictedDifference>> = certificates
         .iter()

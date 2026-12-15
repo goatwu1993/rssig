@@ -14,6 +14,20 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A timestamp whose TSA certificate a CRL lists with a revocationDate (and
+  invalidityDate, if present) after the token's genTime (a PKCS#9
+  countersignature's signingTime) and reasonCode unspecified,
+  affiliationChanged, superseded or cessationOfOperation, under the same
+  conditions across CRLs as a timestamped signer's listing, now verifies,
+  where it was `certificate_revoked`, as RFC 3161 section 4 keeps tokens made
+  before a TSA's revocation valid. No reason, a compromise reason,
+  certificateHold and privilegeWithdrawn still revoke the TSA whatever the
+  date, and so does any listing of a TSA's intermediate; a timestamped
+  signer listed as unspecified is still revoked (TIME-015). The timestamp's
+  trust report names the listing discounted in
+  `timestamp_verification.trust.revocation.revoked_after_signing`, whose
+  `reason` may now be `unspecified` (TIME-017, TSA-T013;
+  [migration note](docs/library.md#a-timestamp-whose-tsa-is-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-verifies)).
 - An Authenticode SignedData has version 1, in every format but RDP, primary
   or nested: one of version 3, 4 or 5, the versions RFC 5652 derives for
   SpcIndirectDataContent and the certificate and revocation choices beside
@@ -62,7 +76,7 @@ tracking"); a release renames that section to its version.
   `certificate_revoked`, as Microsoft's Authenticode specification
   documents for a certificate revoked after the timestamp. Any other reason,
   or none, still revokes whatever the date, and so does a listing of an
-  untimestamped signer, an intermediate or the TSA's chain. The trust report
+  untimestamped signer or an intermediate. The trust report
   names the listing discounted in `trust.revocation.revoked_after_signing`
   (TIME-015, TIME-016, TIME-T012;
   [migration note](docs/library.md#a-timestamped-signer-revoked-after-its-signing-time-for-a-reason-that-states-no-compromise-verifies)).

@@ -286,7 +286,8 @@ AIA downloads and OCSP are not implemented. Signers with the lifetime-signing EK
 are validated at the validation time rather than their timestamp; configured root
 validity is not evaluated at the signing time, and revocation is, in part, only
 for a timestamped signer's own certificate revoked later for a reason that
-states no compromise (TIME-015). See
+states no compromise (TIME-015), or a TSA's, for one of the four reasons RFC
+3161 section 4 keeps, unspecified included (TIME-017). See
 [validation time](docs/validation-time.md) and the
 [time decisions](docs/time.md) for the recorded decisions. System
 root sets can differ from Windows publisher roots, and the native root loader follows its platform's trust settings. Use explicit

@@ -4,7 +4,7 @@ The verifier never reads the clock. `VerifyOptions.now` (the CLI's `--time`, or
 the host clock when `--time` is omitted) is the single whole-second validation
 time for one verification. Each kind of certificate or artifact is checked at a
 documented time. The numbered decisions behind this page, with their status
-and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-016`).
+and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-017`).
 
 | Subject | Time used | Notes |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-016`)
 | TSA chain | Timestamp `signing_time` | The TSA EKU must be exclusively timeStamping, so lifetime signing never applies to it. |
 | Timestamp itself | Validation time | `signing_time` equal to the validation time is accepted; any nonzero fraction in that second, or a later second, is `timestamp_in_future`. |
 | Configured trust anchors | Not checked | rssig's path builder treats configured anchors as keys, as webpki does; see [certificate paths](certificate-paths.md). They are not checked at a lifetime signing time either ([PATH-011](path.md#path-011-configured-anchors-are-keys)). |
-| CRLs | Validation time | Which CRL decides, its scope, freshness and revocation are [CRL decisions](crl.md). A current CRL listing a certificate rejects it even after a valid timestamp, and a lifetime path is revocation-checked at the validation time ([TIME-007](time.md#time-007-a-lifetime-path-is-still-revocation-checked-at-the-validation-time)), except that a timestamped signer's own listing dated after the signing time for affiliationChanged, superseded or cessationOfOperation does not revoke it ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)). |
+| CRLs | Validation time | Which CRL decides, its scope, freshness and revocation are [CRL decisions](crl.md). A current CRL listing a certificate rejects it even after a valid timestamp, and a lifetime path is revocation-checked at the validation time ([TIME-007](time.md#time-007-a-lifetime-path-is-still-revocation-checked-at-the-validation-time)), except that a timestamped signer's own listing dated after the signing time for affiliationChanged, superseded or cessationOfOperation does not revoke it ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)), nor does a TSA's own listing dated after its token's time for those reasons or unspecified ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)). |
 
 ## Lifetime signing
 
@@ -117,8 +117,8 @@ fraction. Consequences pinned by fixtures:
 ## Evidence and maintenance
 
 49 committed deterministic test-only signed fixtures (43 single-signature PE
-files, 2 PE files with a nested signature and 4 inert RDP files) and 19 CRLs
-(`time-*`) back 95 portable cases and 53 named in-process CLI tests in
+files, 2 PE files with a nested signature and 4 inert RDP files) and 30 CRLs
+(`time-*`) back 107 portable cases and 54 named in-process CLI tests in
 `tests/cli/validation_time.rs`. Paired cases isolate:
 
 - the lifetime-signing EKU: the same expired signer and valid RFC 3161 or
@@ -156,11 +156,21 @@ files, 2 PE files with a nested signature and 4 inert RDP files) and 19 CRLs
   the same superseded listing at the
   signing time, with an invalidityDate at the signing time (an
   invalidityDate after it stays valid and is reported), for an
-  untimestamped signer, for the TSA and for an intermediate, and beside a
+  untimestamped signer and for an intermediate, and beside a
   keyCompromise listing of the same age, and dated after its own CRL's
   thisUpdate, each of which revokes; and, for a fractional signing time, a superseded date in its own
-  second (revokes) and in the next (stays valid). A native test checks that each CRL lists the entry its name says
-  and that its files have the signing time and serials it is dated against.
+  second (revokes) and in the next (stays valid);
+- a TSA revoked after its token's time (TIME-017): root CRLs listing the test
+  TSA one second after the genTime for unspecified, affiliationChanged,
+  superseded and cessationOfOperation (stay valid; superseded also for a
+  PKCS#9 countersignature and beside the signer's own superseded listing),
+  and for no reason and keyCompromise, superseded at the genTime, and superseded beside
+  keyCompromise (each revokes); a TSA issued by an intermediate, listed by
+  its intermediate's CRL in the next whole second after its fractional
+  genTime (stays valid) and in the genTime's own second (revokes), and that intermediate
+  listed by the root's (revokes). A native test checks that each CRL lists the entry its
+  name says and that its files have the signing time and serials it is
+  dated against.
 
 Whole-second and fractional boundary cases through an intermediate disable
 revocation explicitly; they predate the intermediate CRL fixtures. A native

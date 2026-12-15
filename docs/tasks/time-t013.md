@@ -320,6 +320,8 @@ extracts:
   It departs from the Windows default, and no TIME or TSA entry records the departure. It is
   fail-closed. This task records it, in the entry of the index that asks the question
   ([Which index](../decisions.md#which-index)), with RFC 3161 as its reason.
+  TIME-017 (TSA-T013, PR #295) already records the departure for the TSA's own
+  certificate; what is left is the record for the TSA's chain as a whole.
 
 ## Checked, no finding
 

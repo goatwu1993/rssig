@@ -46,6 +46,7 @@ Observed ones. A new entry takes the next free number.
 | [TIME-014](#time-014-the-fractional-expiry-rejection-is-reported-last-on-its-path) | The fractional-expiry rejection is reported last on its path | Observed | diagnostics |
 | [TIME-015](#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid) | A signer revoked after its timestamp for a reason that states no compromise stays valid | Decided | acceptance |
 | [TIME-016](#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted) | An accepted result names the newest listing TIME-015 discounted | Observed | diagnostics |
+| [TIME-017](#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid) | A TSA revoked after its token's time for a reason RFC 3161 keeps stays valid | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -176,14 +177,17 @@ Lifetime signing changes only the validity time. A path through an
 intermediate needs that intermediate's CRL (otherwise `revocation_unknown`),
 and a revoked leaf is rejected even when another path would verify.
 Revocation is judged with the CRLs current at the validation time; for any
-certificate but the timestamped signer's own, a current listing revokes
-whatever its revocationDate. The signer's own listing dated after the signing
-time is TIME-015.
+certificate but the timestamped signer's own and a TSA's own, a current
+listing revokes whatever its revocationDate. The signer's own listing dated
+after the signing time is TIME-015, and a TSA's own listing dated after its
+token's time is [TIME-017](#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid).
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #43; kept as a decision in TIME-T002;
   narrowed by TIME-T012 (owner, 2026-12-15, PR #282) to leave the
-  timestamped signer's discounted listings to TIME-015
+  timestamped signer's discounted listings to TIME-015, and by TSA-T013
+  (owner, 2026-12-15, PR #282; PR #295) to leave a TSA's own discounted
+  listings to TIME-017
 - **Pins:** acceptance
 - **Sources:**
   - AGENTS.md, "Fail closed" for unknown revocation status; CRL-001.
@@ -224,15 +228,18 @@ privilegeWithdrawn. The rule holds for a
 signer with or without the lifetime EKU (with it, the certificate must still
 be valid at the validation time, TIME-001), for RFC 3161 and PKCS#9
 timestamps, and in the shared trust path, so for nested signatures and RDP
-signers too. An untimestamped signer, intermediates and the TSA's chain are
-judged as before: any current listing revokes them (TIME-007).
+signers too. An untimestamped signer and intermediates, the TSA's included,
+are judged as before: any current listing revokes them (TIME-007). A TSA's own
+certificate is read by this rule against its token's time, with
+unspecified read by date too
+([TIME-017](#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)).
 
 - **Status:** Decided
 - **Decided by:** owner, PR #282 (2026-12-15, in the Claude conversation,
   TIME-T012): the reason-aware option. Microsoft documents a wider rule
   (any revocation dated after the timestamp); rssig departs from it where the
   CA does not state that the key was not compromised, and fails closed there.
-  The TSA chain's own rule is TSA-T013.
+  The TSA's own certificate follows it by TIME-017 (TSA-T013).
 - **Pins:** acceptance
 - **Sources:**
   - Microsoft, *Windows Authenticode Portable Executable Signature Format*
@@ -297,6 +304,126 @@ judged as before: any current listing revokes them (TIME-007).
   (`engine/src/tests/validation_time.rs`).
 - **Note:** the webpki revocation cross-check revokes on any entry, so such a
   certificate is its predicted difference `RevokedAfterSigning`.
+
+### TIME-017: A TSA revoked after its token's time for a reason RFC 3161 keeps stays valid
+
+A CRL listing of the TSA's own certificate does not revoke it when
+[TIME-015](#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)
+would not revoke a timestamped signer listed alike, with the token's own time
+(an RFC 3161 token's genTime, a PKCS#9 countersignature's signingTime) as the
+signing time, and with unspecified (0) read by date too: every entry for the
+certificate in every current, covering listing that counts is dated after
+that time (its revocationDate, and its invalidityDate if it has one, later
+than the time and not later than its own CRL's thisUpdate) and gives
+unspecified (0), affiliationChanged (3), superseded (4) or
+cessationOfOperation (5), the reasons RFC 3161 section 4 item 1 keeps, each
+such CRL is usable, and no CRL TIME-015 names (one that cannot be read or
+authenticated, a refused body, or one whose scope does not cover the
+certificate) lists it otherwise. The reading, its conditions and its
+fail-closed cases are TIME-015's, in the same code, so the two cannot drift
+apart; only the reasons differ, by whether the certificate is a TSA's. Every
+other listing revokes the TSA whatever its date: no reasonCode,
+keyCompromise, cACompromise, aACompromise, certificateHold and
+privilegeWithdrawn, and a listing at or before the token's time. The TSA's
+intermediates are judged as before: any current listing of one revokes the
+TSA's chain (TIME-007), so the token is rejected as `certificate_revoked`.
+An accepted token's
+`timestamp_verification.trust.revocation.revoked_after_signing` names the
+discounted listing, its `reason` `unspecified` included, as
+[TIME-016](#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted)
+names the signer's.
+
+The token's time is signed by the very key whose revocation is judged, so a
+holder of a compromised key could date a token before the revocation. RFC
+3161 section 4 rests the rule on the reasonCode the CA chose: present and one
+of the four reasons, earlier tokens stay valid; absent, or keyCompromise,
+none does. rssig follows it for the TSA, unspecified included, though RFC
+5280 says the reasonCode "SHOULD be absent instead of using the unspecified
+(0) reasonCode value", so an unspecified listing states no more about the key
+than a missing reasonCode, for which RFC 3161 invalidates every token. That
+accepts more than Bouncy Castle, which keeps unspecified revoking, and than
+TIME-015, which keeps it revoking for a signer: the owner chose RFC 3161's
+reasons for the TSA, whose rule RFC 3161 section 4 states, and kept TIME-015
+for the signer, whose rule it does not. It departs from Microsoft, which does
+not check the TSA certificate's revocation by default (TIME-T013), by
+rejecting more. The token's time is its genTime (or signingTime) alone: the
+TSTInfo accuracy, which bounds how far the token's real time may lie from
+genTime (RFC 3161 section 2.4.2), is not read, as TIME-015 does not read it
+for the signer and Bouncy Castle's `TimeStampToken.validate` compares
+`getGenTime()` alone (`TimeStampToken.java:412`). Whether a discounted
+listing must be dated after genTime plus the accuracy, for the signer and the
+TSA, is TIME-T016 (owner decision).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #282 (2026-12-15, in the Claude conversation,
+  TIME-T012's second question: yes, as RFC 3161 section 4 item 1 states, in
+  its own task, TSA-T013); the reasons, RFC 3161's four, unspecified
+  included: owner, PR #295 (2026-12-15, in the Claude conversation,
+  TSA-T013, option B)
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 3161 section 4 item 1 ([rfc3161.txt](rfc/rfc3161.txt)): "When a TSA
+    shall not be used anymore, but the TSA private key has not been
+    compromised, the authority's certificate SHALL be revoked. When the
+    reasonCode extension [...] is present in the CRL entry extensions, it
+    SHALL be set either to unspecified (0), affiliationChanged (3),
+    superseded (4) or cessationOfOperation (5). In that case, at any future
+    time, the tokens signed with the corresponding key will be considered as
+    invalid, but tokens generated before the revocation time will remain
+    valid. When the reasonCode extension [...] is not present in the CRL
+    entry extensions, then all the tokens that have been signed with the
+    corresponding key SHALL be considered as invalid." Item 2: for a
+    compromised key the reasonCode, if present, "SHALL be set to
+    keyCompromise (1). Any token signed by the TSA using that private key
+    cannot be trusted anymore." Section 2.2: "since the TSA's certificate
+    may have been revoked, the status of the certificate SHOULD be checked".
+    The RFC speaks of "the authority's certificate" only, so the TSA's
+    intermediates keep revoking.
+  - RFC 5280 section 5.3.1 ([rfc5280.txt](rfc/rfc5280.txt)): "the reason
+    code CRL entry extension SHOULD be absent instead of using the
+    unspecified (0) reasonCode value."
+  - Microsoft, *Windows Authenticode Portable Executable Signature Format*
+    v1.0 (March 21, 2008),
+    https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx
+    (read 2026-12-15), Timestamp Processing: "Revocation checking is turned
+    off by default for checking the validity of the timestamping
+    certificate." By default Windows accepts a token whatever the TSA
+    certificate's revocation; rssig checks it, as RFC 3161 section 2.2
+    asks, and rejects more.
+  - Bouncy Castle `pkix/src/main/java/org/bouncycastle/tsp/TimeStampToken.java:410-414`:
+    `validate` checks the TSA certificate's EKU (`TSPUtil.validateCertificate`)
+    and its validity at genTime, and no revocation. Its PKIX validator, run
+    with the validity date at genTime, reads an entry by
+    `PKIXCRLValidator.isRevocationEffective`
+    (`core/src/main/java/org/bouncycastle/asn1/x509/PKIXCRLValidator.java:344-352`,
+    called at `prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:853`):
+    an entry dated after the date does not revoke unless its reason is
+    unspecified (or absent), keyCompromise, cACompromise or aACompromise. So
+    it keeps unspecified revoking, where rssig reads it by date for a TSA as
+    RFC 3161 does; it also reads certificateHold and privilegeWithdrawn by
+    date, and does so for every certificate on the path, where rssig keeps
+    them revoking and the rule to the TSA's own certificate, as TIME-015
+    does for the signer.
+  - OpenSSL cannot express the rule: `ts_verify_cert`
+    (`crypto/ts/ts_rsp_verify.c:196-221`) verifies the TSA's chain with the
+    store's parameters, never at genTime, and with CRL checking on,
+    `cert_crl` (`crypto/x509/x509_vfy.c:2344-2348`) revokes on any entry but
+    removeFromCRL, whatever its revocationDate and reasonCode. The references
+    differ; the owner chose RFC 3161 section 4's four reasons, three of which
+    Bouncy Castle also reads by date.
+- **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
+  (`engine/src/trust.rs`) reads unspecified by date for a TSA only;
+  `a_listing_after_the_signing_time_clears_and_is_named` (`engine/src/trust.rs`)
+  runs `evaluate_crls` with a TSA's time, where an unspecified listing clears
+  and is named, and a signer's, where it revokes;
+  `revoked_after_signing_crls_are_dated_against_their_files`
+  (`engine/src/tests/validation_time.rs`) checks each TIME-017 CRL's entry,
+  reason and date against the file it is paired with.
+- **Note:** the code is TIME-015's: the TSA's chain is verified with its
+  token's time as the signing time (`SignedAt` in `engine/src/trust.rs`,
+  with `tsa` set for a timeStamping leaf, which alone admits unspecified,
+  `DatedRevocationReason::discounted`), so the webpki revocation
+  cross-check's predicted difference `RevokedAfterSigning` covers it too.
 
 ## Tier 2: availability
 
@@ -503,11 +630,14 @@ so is a path that only lacks a CRL. All outcomes reject.
 ### TIME-016: An accepted result names the newest listing TIME-015 discounted
 
 When TIME-015 discounts the listings of the signer of the accepted path,
-the trust report's `revocation.revoked_after_signing` names one: the
+or TIME-017 those of the TSA of an accepted token, that path's trust report
+(the timestamp's, `timestamp_verification.trust`, for a TSA) names one in
+`revocation.revoked_after_signing`: the
 certificate's SHA-256, the SHA-256 of the CRL, and the first entry's
 `revocation_time` (its revocationDate), `invalidity_time` (its
 invalidityDate, left out when it has none) and `reason`
-(`affiliation_changed`, `superseded` or `cessation_of_operation`). It names
+(`affiliation_changed`, `superseded` or `cessation_of_operation`, and for a
+TSA `unspecified`). It names
 the newest discounted listing at least as new as the deciding CRL, the
 smallest encoding of equally new ones (as CRL-059 names a revoking CRL), and
 a warning is logged for it. Another discounted listing as new as the deciding
@@ -519,7 +649,8 @@ out when no listing is named.
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument (decided without asking in TIME-T012, PR #282): a
+  - Written argument (decided without asking in TIME-T012, PR #282, and
+    for a TSA in TSA-T013): a
     verdict that rests on a revocation being dated after the timestamp must
     say so, so a user can see the listing and its dates and reason, as
     `decided_without_next_update` names a CRL without nextUpdate (CRL-002).

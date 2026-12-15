@@ -262,9 +262,15 @@ current CRL body that did not load claims its issuer;
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)).
 Any other reason, or none, revokes whatever the date, though Microsoft's
 Authenticode specification documents a signature timestamped before any
-revocation date as valid; an intermediate's or the TSA chain's entry revokes
-whatever its date and reason; reading the TSA chain's listings by RFC 3161
-section 4 is the open task TSA-T013.
+revocation date as valid. A TSA's own certificate is read by the same rule
+against its token's time, with unspecified (0) read by date too, as RFC 3161
+section 4 keeps it, so a token keeps verifying after its TSA is revoked later
+for one of those four reasons, and
+`timestamp_verification.trust.revocation.revoked_after_signing` names the
+listing ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid));
+Windows does not check the TSA certificate's revocation by default. An
+intermediate's entry, on the signer's or the TSA's chain, revokes whatever its
+date and reason.
 Signers with the lifetime-signing EKU are validated at the validation time, not
 the timestamp; see `docs/validation-time.md`.
 

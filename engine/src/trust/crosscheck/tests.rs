@@ -244,7 +244,7 @@ impl Case {
                 &path,
                 &roots,
                 NOW,
-                self.signed_at,
+                self.signed_at.map(|at| SignedAt { at, tsa: false }),
                 CODE_SIGNING,
                 &chosen,
                 &self.crls,

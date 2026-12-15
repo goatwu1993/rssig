@@ -1,8 +1,8 @@
 # TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise
 
-Task detail for **TSA-T013** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. The owner answered TIME-T012's second question on
-2026-12-15 in the Claude conversation: yes, in its own task (PR #282).
+Record of **TSA-T013**, finished in PR #295 (TIME-017). The owner answered
+TIME-T012's second question on 2026-12-15 in the Claude conversation: yes, in
+its own task (PR #282).
 
 Today any current listing of a certificate on the TSA's chain rejects every
 file that TSA timestamped (TIME-012, TIME-015 leaves the TSA chain out). RFC
