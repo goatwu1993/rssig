@@ -14,6 +14,10 @@
 //!
 //! A library that brings its own roots, CRLs and clock needs only the engine.
 
+// The package's lint table denies `unsafe_code` so that the binary's startup
+// probe (src/startup.rs) can allow it; the library forbids it outright.
+#![forbid(unsafe_code)]
+
 /// The engine, re-exported so an embedder of `cli` can name the types its
 /// collaborators implement (`CrlSource`, `Logger`) without a second
 /// dependency.

@@ -26,6 +26,8 @@ mod release;
 mod tasks;
 #[path = "repository/typed_text.rs"]
 mod typed_text;
+#[path = "repository/unsafe_scope.rs"]
+mod unsafe_scope;
 
 use by_product::local_by_product;
 use std::{collections::BTreeSet, path::Path};

@@ -14,6 +14,12 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- The `rssig` binary exits 2 with `error: cannot write stdout: it was closed
+  when the process started` when it starts with stdout closed
+  (`rssig verify FILE >&-`), and with `... it was not open for writing when the
+  process started` for `1</dev/null`, on Linux and macOS, and runs nothing;
+  it exited 0 or 1 with the output lost. `rssig::cli::run_process` now takes
+  `Result<stdout, UnwritableStdout>` in place of the stdout writer (CLI-T019).
 - An Authenticode signature names one digest algorithm, its signer's, in
   every format but RDP: a SignedData whose digestAlgorithms lists another
   supported algorithm beside the signer's, or the signer's twice, or whose
