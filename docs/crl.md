@@ -104,7 +104,7 @@ A CRL that does not apply to the chain is excluded whatever its fault. When no s
 - **Pins:** acceptance
 - **Sources:**
   - AGENTS.md, "Fail closed".
-- **Note:** no case names this entry yet.
+- **Note:** `crl-001-another-issuers-crl-alone-leaves-revocation-unknown` (TRUST-T004): with only another issuer's CRL supplied (`path-issuer.crl`), none applies and good-pe64.exe is `revocation_unknown`; it is the control of `trust-006-end-space`.
 
 ### CRL-002: A CRL without nextUpdate is current
 

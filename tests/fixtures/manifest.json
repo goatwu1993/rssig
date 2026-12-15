@@ -12227,6 +12227,397 @@
       ]
     },
     {
+      "file": "root-bundle-bad-base64.pem",
+      "sha256": "fed8f6e67f376919b02dace98a1e256753fc3dccc3cdcc4dfb2badca8b7e7899",
+      "bytes": 546,
+      "description": "root-bundle-good.pem with one Base64 character of the body's second line made `!`; reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-roots-bad-base64-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-bad-base64.pem",
+      "sha256": "e6b9fd57249748562167ca3affff14674a35b7c2480004c6ab42e956fb234899",
+      "bytes": 296,
+      "description": "crl-bundle-good.pem with one Base64 character of the body's second line made `!`; reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-crls-bad-base64-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-preamble.pem",
+      "sha256": "c3be5f70b6b336563a6b26612d8283a8ebbef656cbd40bdb09b63f8d8cffec09",
+      "bytes": 555,
+      "description": "The line `preamble` before root-bundle-good.pem; read as DER, which fails, so reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-roots-preamble-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-preamble.pem",
+      "sha256": "2f0e030a40411d0d0c79036c4d1c65f672da2b2ff991a056aaf5afdddfc1c2cd",
+      "bytes": 305,
+      "description": "The line `preamble` before crl-bundle-good.pem; read as DER, which fails, so reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-crls-preamble-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-between.pem",
+      "sha256": "fe039ddbdc5ab9e11915ba4de15f8dcc8d0469ca25aead37535a52985186ffc8",
+      "bytes": 1100,
+      "description": "Two root-bundle-good.pem blocks with the line `between` between them; reject load at entry 2 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-roots-between-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-between.pem",
+      "sha256": "7956fe2c8f9f4a2b276c818c1cf1f1f9fd08422c611559970d88c11b03d8ae23",
+      "bytes": 600,
+      "description": "Two crl-bundle-good.pem blocks with the line `between` between them; reject load at entry 2 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-crls-between-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-76.pem",
+      "sha256": "41ae1931d4303a934bc801e2afa22d89486d6f4654301ddb52d61a032c228597",
+      "bytes": 545,
+      "description": "root.der as PEM with its Base64 body wrapped at 76 columns; rejected today at entry 1 (TRUST-002; TRUST-T005 decides the width).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-roots-76-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-76.pem",
+      "sha256": "b5064e7c8accef4e6192e2cef0731899fbc493ddda61f1715c882195b94f1046",
+      "bytes": 296,
+      "description": "good.crl as PEM with its Base64 body wrapped at 76 columns; rejected today at entry 1 (TRUST-002; TRUST-T005 decides the width).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-crls-76-crl"
+      ]
+    },
+    {
+      "file": "root-trailing.der",
+      "sha256": "83fc43651847110c9e215cdd33d3d7c8cd5e2c9c49bbae3b99e7665e4cf82666",
+      "bytes": 363,
+      "description": "root.der followed by one newline byte; DER must be exact, reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-root-der-trailing-byte-roots"
+      ]
+    },
+    {
+      "file": "crl-trailing.crl",
+      "sha256": "1ab8eba83a90b281f20152cc6203ab50dcd86b4fb3c67e1a06fee1da45a4c295",
+      "bytes": 184,
+      "description": "good.crl followed by one newline byte; DER must be exact, reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-crl-der-trailing-byte-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-indented.pem",
+      "sha256": "18a1d6dca5e61d149e4c57697976f3066bb9ea2746a139e137b711f28de9e943",
+      "bytes": 1143,
+      "description": "path-other-root.der as PEM, then root-bundle-good.pem indented by a space and a tab on its BEGIN line; loads, and the indented block anchors the chain (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-indented"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-space.pem",
+      "sha256": "223076508308ff47a77ae60bb1d9627c5a6c96afa4f0abde179f3a6689ff1157",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a space after its BEGIN marker; rejected today at entry 1 (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-begin-space-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-leading-space.pem",
+      "sha256": "5438f09ccbe8aab670e922f54facac7897fa8e765e00316cb81c2c36bb0bcc78",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a space before its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-body-leading-space-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-trailing-space.pem",
+      "sha256": "1fda79da6f9ddcc56697b3e8b9ec0fb7f5715665231e6e1f0a1cedb7e6431d6a",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a space after its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-body-trailing-space-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-begin-space.pem",
+      "sha256": "fa6c14a1d3873dbc1a6a904678cc145bb8fb1ffecaaf559372bfec8ee047b358",
+      "bytes": 297,
+      "description": "crl-bundle-good.pem with a space after its BEGIN marker; rejected today at entry 1 (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-crls-begin-space-crl"
+      ]
+    },
+    {
+      "file": "crl-bundle-body-leading-space.pem",
+      "sha256": "4445c6d12b2a211dafff08ab1864710400a1a3f048df3c1eb810863ea59d8742",
+      "bytes": 297,
+      "description": "crl-bundle-good.pem with a space before its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-crls-body-leading-space-crl"
+      ]
+    },
+    {
+      "file": "crl-bundle-body-trailing-space.pem",
+      "sha256": "74e25d2f1c83f3a287f16b525ebe73cf0bd1d31df182b5c3f4fea4b018b55724",
+      "bytes": 297,
+      "description": "crl-bundle-good.pem with a space after its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-crls-body-trailing-space-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-end-space.pem",
+      "sha256": "3c85f2ab626e16c8c5e3baa9927176e0e5a02a0c7d8363826c205177af40a097",
+      "bytes": 1142,
+      "description": "root-bundle-good.pem with a space after its END marker, then path-other-root.der as PEM, which alone anchors nothing here; loads, and the spaced block anchors the chain (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der and path-other-root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-end-space"
+      ]
+    },
+    {
+      "file": "crl-bundle-end-space.pem",
+      "sha256": "b2a10f70d0aa02d6ddb62cc70c4482d61a82ea72a2613094c98756eff82325cf",
+      "bytes": 593,
+      "description": "crl-bundle-good.pem with a space after its END marker, then path-issuer.crl as PEM, which alone leaves the revocation unknown; loads, and the spaced block decides the revocation (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository good.crl and path-issuer.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-end-space"
+      ]
+    },
+    {
+      "file": "trust-whitespace.pem",
+      "sha256": "cba02621d1254fd18dd30658feabf34682e47e6deb8bbfe407427098618b88a4",
+      "bytes": 6,
+      "description": "ASCII whitespace alone (spaces, a tab, CRLF and LF); reject load as empty input (TRUST-004).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-004-whitespace-roots",
+        "trust-004-whitespace-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-duplicate-66.pem",
+      "sha256": "bbe535e3aea4bad6ac8d24a73f942e620d63ec8386603ea2c9994d15dc14cef9",
+      "bytes": 36036,
+      "description": "66 copies of root-bundle-good.pem; given 63 times the CLI reads 4158 roots, over its 4096, and loads one (TRUST-007).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-007-repeats-over-limits"
+      ]
+    },
+    {
+      "file": "crl-bundle-duplicate-65.pem",
+      "sha256": "b029047fafb04a7e5f2ff302b72a67dda1f16ee5a84470270e3ad8f3dacca6d9",
+      "bytes": 19240,
+      "description": "65 copies of crl-bundle-good.pem, over the CLI's 64 CRLs; loads one (TRUST-007).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-007-repeats-over-limits"
+      ]
+    },
+    {
+      "file": "root-v1.der",
+      "sha256": "2e934eed41b9f009652b8f86a4ea639278b8e87567f5dc716033a8ca4b6b2a1c",
+      "bytes": 288,
+      "description": "root.der with no version field and no extensions (version 1); read for its name and key and anchors the chain (TRUST-003). Self-signature intentionally unchanged and not checked for configured anchors.",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-003-root-v1"
+      ]
+    },
+    {
+      "file": "root-v1-extensions.der",
+      "sha256": "62cb7a4ef34b2eb3cfb6694c0812bcddfdf9f1717ec95a6d87cf8da101d11d35",
+      "bytes": 357,
+      "description": "root.der with no version field and its extensions kept after the key; decodes but is an unsupported trust anchor (TRUST-003). Self-signature intentionally unchanged.",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-003-root-v1-extensions-roots"
+      ]
+    },
+    {
+      "file": "root-unique-id.der",
+      "sha256": "0bf6894d27082f702c91f95fa4b5f52593873fa0a9db2304a38e32ca5285ec99",
+      "bytes": 366,
+      "description": "root.der with an issuerUniqueID added; decodes but is an unsupported trust anchor (TRUST-003). Self-signature intentionally unchanged.",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-003-root-unique-id-roots"
+      ]
+    },
+    {
+      "file": "root-duplicate-extension.der",
+      "sha256": "94f67876c3c77385ebff38be69c87d6745f02c71d2f180a47cf50235a7935231",
+      "bytes": 379,
+      "description": "root.der with its BasicConstraints extension repeated; decodes but is an unsupported trust anchor (TRUST-003, PATH-014). Self-signature intentionally unchanged.",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-003-root-duplicate-extension-roots"
+      ]
+    },
+    {
       "file": "limit-fetch-64-crls.pem",
       "sha256": "5085c54bd9314f5f60edde5020e4b7482cb0928b6be4eebca095baca45124f11",
       "bytes": 19108,

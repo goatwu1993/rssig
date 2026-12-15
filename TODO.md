@@ -64,12 +64,12 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T137` | CRL-T136 test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points |
 | `TIME` | `TIME-T017` | TIME-T016 fix: Decide whether a listing TIME-015 or TIME-017 discounts must be dated after genTime plus the token's accuracy (owner decision) |
-| `PATH` | `PATH-T067` | PATH-T066 fix: Give every signer-stage `invalid_eku` the same details |
+| `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T023` | LIMIT-T022 fix: Charge PATH-007's reading of configured roots to the verification budget |
+| `LIMIT` | `LIMIT-T024` | LIMIT-T023 fix: Bound a system-root listing before the engine reads it |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -92,6 +92,15 @@ that.
 
 ### LIMIT
 
+- [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
+  `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
+  (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
+  every root as an anchor and drops repeats with a linear search, so the work
+  grows with the square of the listing; the CLI's 4096-root and 32 MiB
+  bounds (`check_trust`) apply only after it. A listing of 200,000 roots
+  stalls the command before it fails. Bound the count and bytes before the
+  engine reads them, or give the engine a cap and a set. Found in the review
+  of PR #284 (TRUST-T004).
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
 - [ ] **LIMIT-T013** test: Pin how many candidate paths one search offers rssig's check, and what each keeps.
   A candidate rejected as `ExtensionDefect`, `IssuedAfterSigning` or
@@ -1033,6 +1042,14 @@ that.
 - [ ] **PATH-T061** test: Ask NIST PKITS through the code-signing trust step.
   PKITS paths carry no EKU, so `verify_chain` for codeSigning may replace the
   anyExtendedKeyUsage lift. Detail in [path-t061.md](docs/tasks/path-t061.md).
+- [ ] **PATH-T067** fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER.
+  A root that decodes as X.509 but that the builder cannot read is refused
+  ([TRUST-003](docs/trust.md#trust-003-a-root-the-path-builder-cannot-read-as-an-anchor-is-refused-when-it-is-loaded))
+  with the builder's text as its cause: `root-v1-extensions.der` (no version
+  field, extensions after the key) says "a certificate is not valid DER", and
+  `root-unique-id.der` "trailing data after a certificate's extensions",
+  though the builder stops at the issuerUniqueID before them. Both are valid
+  DER. Diagnostics only (PATH-016, Observed). Found in TRUST-T004.
 
 ### TSA
 
@@ -1058,21 +1075,6 @@ that.
 
 ### TRUST
 
-- [ ] **TRUST-T004** test: Pin in cases the TRUST- loading rules that only unit tests state.
-  [TRUST-002](docs/trust.md#trust-002-a-pem-input-holds-only-complete-blocks-of-its-own-label-and-a-der-input-is-one-object)
-  to [TRUST-007](docs/trust.md#trust-007-an-exact-duplicate-is-loaded-once-and-a-distinct-certificate-of-the-same-key-is-kept)
-  state, from the code and unit tests, what no case pins: bad Base64, text before
-  the first block or between blocks, a DER root or CRL with bytes after it, a
-  whitespace-only file (TRUST-004), a version 1 root accepted (TRUST-003) and
-  that duplicates spend none of the retained-artifact limits, 4096 roots,
-  64 CRLs and 32 MiB (TRUST-007; the source bytes still count), a root that repeats an
-  extension the builder remembers, carries a unique identifier or is a
-  version-less certificate with fields after its key refused at load as
-  `UnsupportedAnchor` (TRUST-003), and that a failing system-root enumeration
-  stops the CLI with exit 2 instead of falling back (TRUST-005; it needs a test
-  seam for the enumeration). Add a fixture and a case (or a test) for each; the
-  cases are `trust-<nnn>-` and move no verdict. Found while numbering the index
-  (TRUST-T002).
 - [ ] **TRUST-T005** fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision).
   rssig's PEM reader refuses a root or CRL whose Base64 lines are not 64
   characters wide (a 76-column block is `invalid root encoding`), which OpenSSL
@@ -1082,8 +1084,14 @@ that.
   both read ([TRUST-002](docs/trust.md#trust-002-a-pem-input-holds-only-complete-blocks-of-its-own-label-and-a-der-input-is-one-object),
   [TRUST-006](docs/trust.md#trust-006-a-pem-input-of-several-blocks-loads-with-ascii-whitespace-around-its-blocks)).
   Accepting other widths makes rssig accept what it rejects, so it is ask-first
-  (AGENTS.md "Pre-1.0 flow" item 1). Decide both, pin each with a fixture and a
-  case, and record the answer in the entries. Found in the review of TRUST-T002.
+  (AGENTS.md "Pre-1.0 flow" item 1). Decide both and record the answer in the
+  entries; the cases that pin today's rule move with it:
+  `trust-002-roots-76-roots`, `trust-002-crls-76-crl`, `trust-006-indented`,
+  `trust-006-end-space`, `trust-006-roots-begin-space-roots`,
+  `trust-006-roots-body-leading-space-roots`,
+  `trust-006-roots-body-trailing-space-roots`, `trust-006-crls-begin-space-crl`,
+  `trust-006-crls-body-leading-space-crl` and
+  `trust-006-crls-body-trailing-space-crl`. Found in the review of TRUST-T002.
 - [ ] **TRUST-T003** docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it.
   The OS store on Linux (Mozilla's bundle) and macOS is built for TLS and
   email; Windows keeps a per-root code-signing trust that rssig does not
@@ -1126,11 +1134,11 @@ that.
   [LIMIT-006](docs/limit.md#limit-006-a-command-names-at-most-128-files-and-loads-a-bounded-store)
   and [LIMIT-007](docs/limit.md#limit-007-a-result-is-kept-only-within-the-report-limits):
   4,096 roots, 32 MiB of DER, the 32 MiB shared by the root and CRL file reads
-  (`trust_remaining`), the 8 MiB root file as accepted (only the refusal past
-  it is tested), 64 root and CRL files, a root
+  (`trust_remaining`; the 8 MiB root file and the roots' share are pinned by
+  `repeats_still_spend_the_bytes_read`), 64 root and CRL files, a root
   path of 4,097 bytes, `total_report_bytes`, `failure_report_bytes`, and the store
-  check after the system-root enumeration (`check_trust` in `src/cli/verify.rs`;
-  it needs the enumeration seam TRUST-T004 asks for). Each is a
+  check after the system-root listing (`check_trust` in `src/cli/verify.rs`;
+  a test injects the listing through `Host::with_system_roots`). Each is a
   case or named unit-test only with the reason. Found while numbering the index (LIMIT-T005).
 - [ ] **LIMIT-T021** test: Pin the budget counters a small file reaches.
   [LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification):

@@ -14,6 +14,13 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- `rssig::cli::Host` gains `system_roots` and `Host::with_system_roots`, with
+  the type `rssig::cli::SystemRootListing`: an embedder of the in-process CLI can
+  replace the operating system's root listing (the roots found, as DER, and
+  the errors met), as it replaces the CRL source. It is called only when
+  `verify` uses system roots, and the CLI checks it as it checks the built-in
+  listing: an error, an empty listing or a root that does not load stops the
+  command with exit 2 (TRUST-005). Nothing else changes (TRUST-T004).
 - A timestamp whose TSA certificate a CRL lists with a revocationDate (and
   invalidityDate, if present) after the token's genTime (a PKCS#9
   countersignature's signingTime) and reasonCode unspecified,

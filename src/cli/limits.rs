@@ -57,6 +57,9 @@ impl Limits {
 /// The most roots and CRLs a verification loads, from every source together.
 pub(super) const MAX_ROOTS: usize = 4096;
 pub(super) const MAX_CRLS: usize = 64;
+/// The most root and CRL files a verification names, `--roots` and `--crl`
+/// together, and the most of either.
+pub(super) const MAX_TRUST_FILES: usize = 64;
 
 /// Bound what the loaded store holds: root and CRL counts and their DER bytes.
 pub(super) fn check_trust(trust: &TrustStore) -> anyhow::Result<()> {
@@ -256,6 +259,58 @@ mod tests {
             assert!(with(i, ceiling + 1).is_err());
             assert!(with(i, 0).is_err());
         }
+    }
+    /// TRUST-007: the case `trust-007-repeats-over-limits` reads more roots
+    /// and more CRLs than the loaded store may hold, every one a repeat of
+    /// the first, so it passes only because a repeat spends none of these
+    /// limits. Raising a
+    /// limit past what the case reads fails this test, not the case.
+    #[test]
+    fn the_repeat_case_reads_past_the_loaded_store_limits() {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let read = |name: &str| std::fs::read_to_string(format!("{root}/tests/{name}")).unwrap();
+        let cases: serde_json::Value = serde_json::from_str(&read("cases.json")).unwrap();
+        let case = cases["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == "trust-007-repeats-over-limits")
+            .unwrap();
+        let command: Vec<&str> = case["command"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|arg| arg.as_str().unwrap())
+            .collect();
+        // Every object the case reads, by flag: a DER file is one object, a
+        // PEM file is its blocks.
+        let (mut roots, mut crls, mut files) = (Vec::new(), Vec::new(), 0);
+        for pair in command.windows(2) {
+            let objects = match pair[0] {
+                "--roots" => &mut roots,
+                "--crl" => &mut crls,
+                _ => continue,
+            };
+            let fixture = pair[1].strip_prefix("fixtures/").unwrap();
+            let bytes = std::fs::read(format!("{root}/tests/fixtures/{fixture}")).unwrap();
+            // As `decode_input` does: ASCII whitespace before a PEM input.
+            match std::str::from_utf8(&bytes).map(str::trim_ascii) {
+                Ok(text) if text.starts_with("-----BEGIN") => objects.extend(
+                    text.split("-----BEGIN")
+                        .skip(1)
+                        .map(|block| block.trim_ascii().as_bytes().to_vec()),
+                ),
+                _ => objects.push(bytes),
+            }
+            files += 1;
+        }
+        // All of one kind are one object repeated.
+        for objects in [&roots, &crls] {
+            assert!(objects.iter().all(|object| *object == objects[0]));
+        }
+        assert!(roots.len() > MAX_ROOTS, "{} roots read", roots.len());
+        assert!(crls.len() > MAX_CRLS, "{} CRLs read", crls.len());
+        assert!(files <= MAX_TRUST_FILES, "{files} root/CRL files");
     }
     #[test]
     fn the_cli_never_supplies_more_than_the_engine_retains() {

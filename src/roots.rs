@@ -10,10 +10,28 @@ pub fn system_roots() -> Result<TrustStore, TrustLoadError> {
     from_native(rustls_native_certs::load_native_certs())
 }
 
+/// The OS roots as DER and the enumeration errors, each as its `Display`:
+/// what the CLI hands to [`TrustStore::from_system_roots`], as it does an
+/// embedder's listing (`cli::Host::with_system_roots`). The engine reads
+/// only an error's `Display`, so the conversion keeps all it reports.
+#[cfg(feature = "cli")]
+pub(crate) fn native_listing() -> (Vec<Vec<u8>>, Vec<String>) {
+    listing(rustls_native_certs::load_native_certs())
+}
+
+fn listing(native: rustls_native_certs::CertificateResult) -> (Vec<Vec<u8>>, Vec<String>) {
+    (
+        native.certs.iter().map(|c| c.to_vec()).collect(),
+        native.errors.iter().map(ToString::to_string).collect(),
+    )
+}
+
+/// What [`system_roots`] does with an enumeration, and what its tests run.
 fn from_native(
     native: rustls_native_certs::CertificateResult,
 ) -> Result<TrustStore, TrustLoadError> {
-    TrustStore::from_system_roots(native.certs, native.errors)
+    let (roots, errors) = listing(native);
+    TrustStore::from_system_roots(roots, errors)
 }
 
 #[cfg(test)]

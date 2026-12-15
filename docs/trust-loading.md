@@ -50,10 +50,13 @@ supported RustCrypto algorithms. Name constraints remain path inputs. The
 [certificate paths](certificate-paths.md) and its existing
 expired/profile/constrained-root fixtures pin these boundaries.
 
-The application's `rssig::roots::system_roots` enumerates the OS store and
-hands the roots and the enumeration errors to the engine's
-`TrustStore::from_system_roots`, which treats native enumeration as one atomic
-operation:
+The application enumerates the OS store (`rssig::roots`: `native_listing` for
+the CLI, `system_roots` for a library caller) and hands the roots and the
+enumeration errors to the engine's `TrustStore::from_system_roots`, which
+treats native enumeration as one atomic operation. The CLI calls
+`from_system_roots` itself, at one call site for the built-in listing and for
+an embedder's replacement (`rssig::cli::Host::with_system_roots`), so the
+rules below hold for both:
 
 - Any enumeration error rejects the complete result, including partial results.
   Diagnostics include the returned certificate count and every native error

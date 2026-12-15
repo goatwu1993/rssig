@@ -102,6 +102,10 @@ fn repeated_der_and_pem_loads_preserve_reports_and_original_bytes() {
     store.add_roots(ROOT).unwrap();
     store.add_crl(CRL).unwrap();
     let before = verify(&store).unwrap();
+    // TRUST-007 (TRUST-T004): a repeat spends none of what an application
+    // bounds the store by, its root and CRL counts and its DER bytes.
+    let held = (store.root_count(), store.crl_count(), store.encoded_len());
+    assert_eq!(held, (1, 1, ROOT.len() + CRL.len()));
     for _ in 0..2 {
         store.add_roots(ROOT).unwrap();
         store.add_crl(CRL).unwrap();
@@ -116,6 +120,10 @@ fn repeated_der_and_pem_loads_preserve_reports_and_original_bytes() {
             ))
             .unwrap();
     }
+    assert_eq!(
+        (store.root_count(), store.crl_count(), store.encoded_len()),
+        held
+    );
     assert_eq!(verify(&store).unwrap(), before);
     let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let trust = &before["signatures"][0]["trust"];
@@ -159,4 +167,93 @@ fn loaded_forged_crl_is_not_authenticated_even_with_revocation_disabled() {
     assert_eq!(sig["revocation_checked"], false);
     assert_eq!(sig["trust"]["revocation"]["status"], "not_checked");
     assert_eq!(sig["trust"]["revocation"]["crls"], serde_json::json!([]));
+}
+
+/// TRUST-002, TRUST-003, TRUST-004 and TRUST-006: each committed input the
+/// cases refuse reports its code and one-based entry (none for empty input)
+/// and leaves the store as it was. The CLI side of each is
+/// `tests/cli/trust_loading.rs`.
+#[test]
+fn each_refused_trust_input_reports_its_code_and_entry() {
+    let fixture = |name: &str| std::fs::read(format!("../tests/fixtures/{name}")).unwrap();
+    let invalid = Code::InvalidEncoding;
+    for (file, kind, code, entry) in [
+        ("root-bundle-bad-base64.pem", Kind::Roots, invalid, Some(1)),
+        ("crl-bundle-bad-base64.pem", Kind::Crl, invalid, Some(1)),
+        ("root-bundle-preamble.pem", Kind::Roots, invalid, Some(1)),
+        ("crl-bundle-preamble.pem", Kind::Crl, invalid, Some(1)),
+        ("root-bundle-between.pem", Kind::Roots, invalid, Some(2)),
+        ("crl-bundle-between.pem", Kind::Crl, invalid, Some(2)),
+        ("root-trailing.der", Kind::Roots, invalid, Some(1)),
+        ("crl-trailing.crl", Kind::Crl, invalid, Some(1)),
+        ("root-bundle-76.pem", Kind::Roots, invalid, Some(1)),
+        ("crl-bundle-76.pem", Kind::Crl, invalid, Some(1)),
+        ("root-bundle-begin-space.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-body-leading-space.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-body-trailing-space.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        ("crl-bundle-begin-space.pem", Kind::Crl, invalid, Some(1)),
+        (
+            "crl-bundle-body-leading-space.pem",
+            Kind::Crl,
+            invalid,
+            Some(1),
+        ),
+        (
+            "crl-bundle-body-trailing-space.pem",
+            Kind::Crl,
+            invalid,
+            Some(1),
+        ),
+        ("trust-whitespace.pem", Kind::Roots, Code::EmptyInput, None),
+        ("trust-whitespace.pem", Kind::Crl, Code::EmptyInput, None),
+        (
+            "root-v1-extensions.der",
+            Kind::Roots,
+            Code::UnsupportedAnchor,
+            Some(1),
+        ),
+        (
+            "root-unique-id.der",
+            Kind::Roots,
+            Code::UnsupportedAnchor,
+            Some(1),
+        ),
+        (
+            "root-duplicate-extension.der",
+            Kind::Roots,
+            Code::UnsupportedAnchor,
+            Some(1),
+        ),
+    ] {
+        // An empty store, so a block loaded before the failing one (the
+        // between fixtures) would show.
+        let mut store = TrustStore::default();
+        let held = (0, 0, 0);
+        let bytes = fixture(file);
+        let error = match kind {
+            Kind::Roots => store.add_roots(&bytes),
+            _ => store.add_crl(&bytes),
+        }
+        .unwrap_err();
+        assert_eq!(
+            (error.kind(), error.code(), error.entry_index()),
+            (kind, code, entry),
+            "{file}"
+        );
+        assert_eq!(
+            (store.root_count(), store.crl_count(), store.encoded_len()),
+            held,
+            "{file}"
+        );
+    }
 }

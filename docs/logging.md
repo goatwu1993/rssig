@@ -37,7 +37,8 @@ let report = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
   Without a logger each behaves exactly like the free function of the same name.
 - `cli::run_with_host(argv, stdout, stderr, Host::new().with_logger(&logger))`
   injects a logger into the in-process CLI. `Host` also carries the optional
-  `CrlSource`, so both can be supplied together.
+  `CrlSource` and an optional system-root listing
+  (`Host::with_system_roots`), so all can be supplied together.
 
 Every existing free function keeps its signature and logs nothing.
 `VerifyOptions` gained the public field `signatures` (POLICY-T001), so a

@@ -47,6 +47,10 @@ enum Command {
     Parse(parse::Args),
 }
 
+/// A system-root listing for [`Host::system_roots`]: the roots found, as DER,
+/// and the errors met, each as its `Display`.
+pub type SystemRootListing<'a> = dyn Fn() -> (Vec<Vec<u8>>, Vec<String>) + 'a;
+
 /// Collaborators an embedding application injects into the in-process CLI.
 /// Everything is optional; [`Host::new`] reproduces [`run_with_writers`].
 #[derive(Default)]
@@ -57,6 +61,17 @@ pub struct Host<'a> {
     /// Receives verification diagnostics. Nothing is logged without one, and
     /// records never reach stdout or stderr. `parse` does not log.
     pub logger: Option<&'a dyn rssig_engine::log::Logger>,
+    /// Replaces the operating system's root listing (the enumeration behind
+    /// `rssig::roots::system_roots`, feature `system-roots`), in a build
+    /// with or without that feature: it returns the roots found, as DER, and
+    /// the errors met, each as its `Display`. Called only when `verify` uses
+    /// system roots: neither `--no-system-roots` nor `--integrity-only`. The
+    /// CLI hands both to `TrustStore::from_system_roots`, as it does the
+    /// built-in listing, so an error, an empty listing or a root that does
+    /// not load stops the command with exit 2 before any file is verified
+    /// (TRUST-005). Its failure reads as the built-in listing's does
+    /// ("system root enumeration failed", "empty system root store").
+    pub system_roots: Option<&'a SystemRootListing<'a>>,
 }
 
 impl<'a> Host<'a> {
@@ -72,6 +87,10 @@ impl<'a> Host<'a> {
     }
     pub fn with_logger(mut self, logger: &'a dyn rssig_engine::log::Logger) -> Self {
         self.logger = Some(logger);
+        self
+    }
+    pub fn with_system_roots(mut self, roots: &'a SystemRootListing<'a>) -> Self {
+        self.system_roots = Some(roots);
         self
     }
 }
