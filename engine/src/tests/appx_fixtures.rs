@@ -604,7 +604,7 @@ fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     p.push(part(CT, ct.as_bytes(), false));
     p
 }
-fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
+pub(super) fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     let mut p = parts(fault, hash);
     let z64 = fault == "zip64";
     let dd = fault == "descriptor";

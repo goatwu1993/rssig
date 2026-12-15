@@ -11,13 +11,15 @@ evidence.
 [POLICY-002](../policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)
 (Decided, acceptance) makes every SignerInfo of an envelope a primary, and
 each must verify on its own, through itself or its nested signatures.
-A SignedData with two SignerInfos is therefore accepted when both verify.
+A SignedData with two SignerInfos is therefore accepted when both verify,
+except an MSIX/AppX signature's primary SignedData, which holds one since
+PR #269 (POLICY-T007, `invalid_appx` at `appx`).
 [CMS-010](../cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions)
 (Decided, acceptance) allows "at least one and at most 64 SignerInfos" in every
-format. Several entries build on that reading:
+format, and names the same MSIX/AppX exception. Several entries build on that
+reading:
 [POLICY-001](../policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)
-("For a file with several primaries"), the AppX bundle binding (POLICY-T007),
-and the glossary's **primary signature** and **bundle binding**.
+("For a file with several primaries") and the glossary's **primary signature**.
 
 ## The rule to decide
 
@@ -34,13 +36,16 @@ primary or nested.
 ## Order
 
 - **CMS-T009 follows this task.** Its Microsoft quote ("digestAlgorithms must contain only one digestAlgorithmIdentifier") rests on "Authenticode signatures support only one signer". If the owner answers "no" here, a file may keep several signers with different digests. "Exactly the signer's algorithm" then has no meaning, and CMS-T009 narrows to what CMS-007 already requires (each signer's algorithm is listed). Its other half, that the signed content's digest algorithm matches the signer's, does not rest on this task and is done either way.
-- **After POLICY-T007** (PR #269). That task may adopt this rule for MSIX/AppX alone, as an option D, and this task then widens it to the other formats.
+- **After POLICY-T007** (PR #269, done). The owner answered it with option D: an MSIX/AppX package or bundle signature's primary SignedData holds one SignerInfo (POLICY-002). This task widens it to a nested SignedData in MSIX/AppX and to the other formats, and places the whole rule, that sentence of POLICY-002 included, in the index "Which index" chooses.
 - **What else changes.** When the rule lands, the following describe Authenticode cases that can no longer pass; change them in the same PR:
-  - POLICY-002's first paragraph ("What POLICY-001 calls a primary is every SignerInfo of an envelope a format embeds"), and its parenthesis "whether every primary of an envelope with several SignerInfos must bind is POLICY-T007";
+  - POLICY-002's first paragraph ("What POLICY-001 calls a primary is every SignerInfo of an envelope a format embeds"), and its sentence on the MSIX/AppX primary SignedData (PR #269), which this task widens;
   - POLICY-001's "For a file with several primaries";
-  - CMS-010's "at least one and at most 64 SignerInfos";
+  - CMS-010's "at least one and at most 64 SignerInfos", and the MSIX/AppX exception sentences PR #269 added to CMS-010 and CMS-015;
+  - POLICY-002's first Sources bullet ("for PE rssig still reads several SignerInfos of one entry … is CMS-T008");
+  - in [appx.md](../appx.md), the bundle section's sentences on the package or bundle SignedData and on a nested SignedData ("still each checked on their own (CMS-T008)") and, with the error code this task's entry chooses, the `invalid_appx` rows of its error table and of [problems.md](../problems.md), and the MSIX/AppX parenthesis in [boundaries.md](../boundaries.md);
   - the 64-SignerInfo cap in docs/verification-budgets.md, and its evidence paragraph on the committed 64/65-signer fixtures. Those fixtures, their cases and manifest rows need a new purpose: two signers already fail under the new rule, so the 64-signer case no longer reaches the cap in an Authenticode format. Keep the cap's boundary pinned through RDP, or record why it is no longer needed;
-  - the glossary rows **primary signature** and **bundle binding**.
+  - the glossary row **primary signature**;
+  - case `policy-002-all-checks-each-signerinfo-of-an-msix-nested-signature-on-its-own`, its fixture `policy-appx-nested-two-signers.msix`, and the nested-signature part of the test `an_msix_signed_data_holds_one_signer_info` (`tests/cli/signature_policy.rs`), which pin today's acceptance of a nested MSIX/AppX SignedData with two SignerInfos.
 
 ## Evidence
 

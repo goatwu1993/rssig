@@ -156,8 +156,14 @@ must verify. Timestamps are not alternatives (TSA-004).
 ### POLICY-002: Under `any`, each primary verifies on its own, and only a typed signature failure is set aside
 
 What POLICY-001 calls a primary is every SignerInfo of an envelope a format
-embeds: each SignerInfo of each PE certificate-table entry, and each signer
-of an RDP file, which has no nested signatures. Each primary must verify
+embeds: each SignerInfo of each PE certificate-table entry, the one
+SignerInfo of an MSIX/AppX signature, and each signer of an RDP file, which
+has no nested signatures. An MSIX/AppX signature's primary SignedData holds
+one SignerInfo: one with two to 64 (more is CMS-010's `malformed_cms`) fails
+the file under both policies as `invalid_appx` at `appx`, with
+`details.signer_infos`, before any of its SignerInfos is checked
+(POLICY-T007). A nested SignedData's SignerInfos are each a nested
+signature, in every format, until CMS-T008. Each primary must verify
 through itself or its nested signatures; a later primary is not an
 alternative to a failing earlier one. Only a failure with a code that is a
 signature's own is set aside: one exhaustive match over `ErrorCode` in
@@ -167,9 +173,9 @@ the file.
 
 A bundle member is bound to the bundle through a signing certificate that
 verified on both sides. Under `all`, the signing certificate of the
-member's first primary must be that of the bundle's first primary, the
-first entry of each side's `signatures` (whether every primary of an
-envelope with several SignerInfos must bind is POLICY-T007). Under `any`,
+member's primary must be that of the bundle's primary, each side's one
+primary (POLICY-T007); a nested signature takes no part in it, though it
+must verify (POLICY-001). Under `any`,
 at least one verified signature of the member, primary or nested, must have
 the signing certificate of a verified signature of the bundle, primary or
 nested. Certificates are compared by the SHA-256 of the signing certificate's DER
@@ -186,11 +192,16 @@ subject already matches its own package's manifest Publisher, so a shared
 certificate also means the member and the bundle name the same Publisher.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #143 (POLICY-T003)
+- **Decided by:** owner, PR #143 (POLICY-T003); owner, PR #269
+  (POLICY-T007, 2026-12-15: an MSIX/AppX signature's primary SignedData
+  holds one SignerInfo)
 - **Pins:** acceptance
 - **Sources:**
-  - Microsoft documents no rule for several certificate-table entries or
-    SignerInfos, so the Windows-format references decide, as
+  - Microsoft documents no rule for several certificate-table entries, and
+    for PE rssig still reads several SignerInfos of one entry, though
+    Microsoft's Authenticode specification allows one (below; whether PE
+    and the other formats follow it is CMS-T008). The Windows-format
+    references decide the rest, as
     [PE-004](pe-decisions.md#pe-004-every-win_certificate-is-a-revision-20-pkcs7-entry-holding-one-der-object-and-zero-padding)
     records them: osslsigncode `pe.c:609-631` and jsign
     `PEFile.java:360-373` read only the first entry. relic 02c54d58
@@ -220,18 +231,46 @@ certificate also means the member and the bundle name the same Publisher.
     (ms.date 2018-09-30, updated 2026-04-20, read 2026-12-01): "When you
     sign a bundle (.msixbundle or .appxbundle), SignTool recursively signs
     all packages contained within the bundle." It states no rule binding a
-    bundle's packages to its signer, and nothing for a package or bundle
-    with more than one signature, so the references decide. Read at their
-    commits from GitHub, as no local clone was present: relic 02c54d58
-    `lib/signappx/bundle.go` `verifyBundle` verifies each embedded package
-    and rejects it unless
-    `bytes.Equal(nestedSig.Signature.Certificate.Raw, sig.Signature.Certificate.Raw)`,
-    the one signer certificate of each side, which `all` follows; jsign
-    cf5d2ce `APPXFile.java` and osslsigncode 04c9aa7e `appx.c` verify no
-    embedded package. relic reads no nested signature, so binding under
+    bundle's packages to its signer; "Flat bundle app packages", below,
+    asks for one certificate. Read at their commits, from GitHub for
+    PR #143 and from clones made outside the repository for POLICY-T007, as
+    no clone is kept in it: relic 02c54d58 `lib/signappx/bundle.go`
+    `verifyBundle` verifies each embedded package and rejects it unless
+    `bytes.Equal(nestedSig.Signature.Certificate.Raw, sig.Signature.Certificate.Raw)`
+    (`:100`), the certificate of each side's one signer, which `all`
+    follows. jsign cf5d2ce `APPXFile.java` and osslsigncode 04c9aa7e
+    `appx.c` verify no embedded package. relic reads no nested signature, so
+    binding under
     `any` through a nested signer departs from it and accepts more: the
     owner chose this (PR #143, 2026-12-01, option B), keeping the primaries
     under `all`.
+  - One SignerInfo per MSIX/AppX primary SignedData (owner, PR #269, 2026-12-15,
+    option D of POLICY-T007). Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, 2008, read 2026-12-15): "Because Authenticode supports
+    only one signer, only one SignerInfo structure is in signerInfos", and
+    "SignerInfos contains one SignerInfo structure"; an MSIX/AppX signature
+    is that Authenticode SignedData over its own SIP content, though the
+    document is written for PE. Microsoft,
+    [Flat bundle app packages](https://learn.microsoft.com/en-us/windows/msix/package/flat-bundles)
+    (ms.date 2024-11-19, read 2026-12-15): "each of the app packages (in
+    addition to the app bundle) must be signed with the same certificate."
+    osslsigncode 04c9aa7e `osslsigncode.c:3242-3246` fails a signature
+    unless `PKCS7_get0_signers` returns exactly one signer. relic 02c54d58
+    `lib/pkcs7/verify.go:73-90` checks every SignerInfo's signature but
+    keeps the last one's certificate, and validates the chain and timestamp
+    and binds for that one alone (`:115-116`: "X509 chains are not
+    validated"); jsign cf5d2ce
+    `jsign-core/src/main/java/net/jsign/verify/SignatureVerifier.java:95`
+    verifies the first SignerInfo and ignores the rest. Following Microsoft
+    and osslsigncode rejects more than relic and jsign, and leaves each side
+    of a bundle one primary to bind. Microsoft's own MSIX SDK 25a65f5c
+    verifies every signer in its OpenSSL build and the first in its Windows
+    build, as [cms-t008.md](tasks/cms-t008.md) records; neither rejects a
+    second, and rssig follows the specification instead. The answer covers
+    the package and bundle signature; a nested SignedData, and the other
+    formats, are CMS-T008. Its error is a container code, fatal under `any`
+    as the digest-algorithm mismatch above is.
   - Written argument for `any`: a member binds only through a certificate
     whose signature verified completely on both sides, under the same
     options, so no signature that failed on either side, and no
@@ -246,7 +285,11 @@ certificate also means the member and the bundle name the same Publisher.
   not change; they were Observed until the owner decided this point, and the
   entry is Decided with it (POLICY-T010 asks whether to split them out).
   Which certificates the error's details name is a diagnostic, documented
-  in [appx.md](appx.md#bundles), not pinned here.
+  in [appx.md](appx.md#bundles), not pinned here. PR #269 (POLICY-T007)
+  made an MSIX/AppX package or bundle signature whose primary SignedData
+  holds two to 64 SignerInfos `invalid_appx` under both policies (65 or more
+  stays CMS-010's `malformed_cms`); before, each SignerInfo was a primary, and under
+  `all` only the first of each side was compared with the other side.
 - **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
@@ -254,7 +297,11 @@ certificate also means the member and the bundle name the same Publisher.
   `set_aside_signers_are_charged_to_the_signer_budget` in
   `engine/src/tests/signature_policy.rs`;
   `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`;
-  `a_bundle_member_binds_through_a_signer_verified_on_both_sides` and, for
+  `a_side_with_nothing_to_bind_has_no_binding_signers` in
+  `engine/src/verify/appx.rs`;
+  `a_bundle_member_binds_through_a_signer_verified_on_both_sides`,
+  `an_msix_signed_data_holds_one_signer_info`,
+  `only_the_primaries_bind_under_all` and, for
   `signatures` holding only verified signatures,
   `any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports`
   in `tests/cli/signature_policy.rs`.

@@ -14765,6 +14765,81 @@
       "paired_good": "good.msixbundle"
     },
     {
+      "file": "policy-appxbundle-member-two-signers.msixbundle",
+      "sha256": "98ea66e509d17e46f8ab688f6741067c711b1df57617ec3235bd190d581623f5",
+      "bytes": 6632,
+      "description": "POLICY-002 signature-policy fixture. Bundle signature by the test publisher (A); its one member's signature is one SignedData with two verifying SignerInfos, by A then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
+        "policy-002-any-rejects-a-bundle-member-whose-signature-has-two-signerinfos"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "policy-appxbundle-bundle-two-signers.msixbundle",
+      "sha256": "18a3e98846c5de35d45e4f5a05bd3da5cbbc9c5a197a01117f06fb3488c97511",
+      "bytes": 6633,
+      "description": "POLICY-002 signature-policy fixture. Bundle signature is one SignedData with two verifying SignerInfos, by the test publisher (A) then by a second certificate with the test publisher's subject and another key (B); its one member is signed by A alone. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-rejects-a-bundle-whose-signature-has-two-signerinfos",
+        "policy-002-any-rejects-a-bundle-whose-signature-has-two-signerinfos"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "policy-appx-two-signers.msix",
+      "sha256": "4686c37128f00d5b112f03a58da7bc7b92f8f99d040da5b5be85dc612a71133a",
+      "bytes": 3564,
+      "description": "POLICY-002 signature-policy fixture. Package signature is one SignedData with two SignerInfos, each of which verifies on its own: by the test publisher (A), then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-rejects-an-msix-signature-with-two-signerinfos",
+        "policy-002-any-rejects-an-msix-signature-with-two-signerinfos"
+      ],
+      "paired_good": "good.msix"
+    },
+    {
+      "file": "policy-appx-nested-two-signers.msix",
+      "sha256": "05fea01010cfc3da856542fae482bb02e3f14ae2e6b709a2f5a49ec56e9fe7ec",
+      "bytes": 4883,
+      "description": "POLICY-002 signature-policy fixture. Package primary signature by the test publisher (A), whose nested signature is one SignedData with two SignerInfos, each a nested signature that verifies: by A, then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-checks-each-signerinfo-of-an-msix-nested-signature-on-its-own"
+      ],
+      "paired_good": "good.msix"
+    },
+    {
+      "file": "policy-appxbundle-nested-signer-beside-primary.msixbundle",
+      "sha256": "2fef219c9f1a246244ccace24bb2ecfc5be9eb9ec5f68617aa24b8321c846d9d",
+      "bytes": 7315,
+      "description": "POLICY-002 signature-policy fixture. Bundle primary signature by the test publisher (A) with a verifying nested signature by a second certificate with the test publisher's subject and another key (B); its one member is signed by A alone. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-binds-a-bundle-member-through-the-primary-beside-the-bundles-nested-signer"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
+      "file": "policy-appxbundle-member-nested-signer-beside-primary.msixbundle",
+      "sha256": "197ce75d83520d85d73ea65d6419e83816191cc48cdfe1244eddbf1e00b268cf",
+      "bytes": 7315,
+      "description": "POLICY-002 signature-policy fixture. Bundle signature by the test publisher (A); its one member's primary signature, by A, carries a verifying nested signature by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-all-binds-a-bundle-member-whose-nested-signer-the-bundle-lacks"
+      ],
+      "paired_good": "good.msixbundle"
+    },
+    {
       "file": "bad-path-policy-require-explicit.exe",
       "sha256": "36ed6b9dc2a0c4109615c328fdf2429cd3e1071917115ed64fab0f3da62c7a76",
       "bytes": 2232,

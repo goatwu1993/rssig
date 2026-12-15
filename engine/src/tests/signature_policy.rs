@@ -176,11 +176,50 @@ pub(super) fn appx_cms(fault: &str, content: &[u8]) -> Option<Vec<u8>> {
             vec![other_signer().cert.to_der().unwrap()],
         ));
     }
+    // POLICY-002 (POLICY-T007): one SignedData with two SignerInfos, the
+    // test publisher's (A) then the second certificate's (B), each of which
+    // would verify on its own: an MSIX/AppX SignedData holds one. As the
+    // primary signature (`policy-two-signers`, `policy-bundle-two-signers`)
+    // or as the nested signature of A's primary (`policy-nested-two-signers`).
+    let two_signers = || {
+        let infos: Vec<u8> = [Sig::Good, Sig::OtherSigner]
+            .iter()
+            .flat_map(|sig| {
+                let signed = cms(&|_| content.to_vec(), *sig, &[]);
+                let envelope = der::one(&signed, 0x30).unwrap().children().unwrap();
+                let fields = der::one(envelope[1].body, 0x30)
+                    .unwrap()
+                    .children()
+                    .unwrap();
+                fields.last().unwrap().body.to_vec()
+            })
+            .collect();
+        signed_data_extra(
+            identity(),
+            content.to_vec(),
+            cms::INDIRECT,
+            infos,
+            vec![other_signer().cert.to_der().unwrap()],
+        )
+    };
+    match fault {
+        "policy-two-signers" | "policy-bundle-two-signers" => return Some(two_signers()),
+        "policy-nested-two-signers" => {
+            return Some(signature(
+                &|_| content.to_vec(),
+                Sig::Good,
+                vec![attr(cms::NESTED, two_signers())],
+            ));
+        }
+        _ => {}
+    }
     let (primary, nested): (Sig, &[Sig]) = match fault {
         "policy-bad-primary" => (Sig::BadSignature, &[Sig::Good]),
         "policy-both-bad" => (Sig::BadSignature, &[Sig::Malformed]),
         "policy-other-signer" | "policy-shared-nested" => (Sig::BadSignature, &[Sig::OtherSigner]),
-        "policy-good-other-nested" => (Sig::Good, &[Sig::OtherSigner]),
+        "policy-good-other-nested" | "policy-nested-beside-primary" => {
+            (Sig::Good, &[Sig::OtherSigner])
+        }
         "policy-other-alone" => (Sig::OtherSigner, &[]),
         _ => return None,
     };
@@ -351,11 +390,44 @@ fn files() -> &'static Files {
                 "policy-appxbundle-member-signed-by-embedded-certificate.msixbundle",
                 "policy-embeds-other",
             ),
+            (
+                "policy-appxbundle-member-two-signers.msixbundle",
+                "policy-child-two-signers",
+            ),
+            (
+                "policy-appxbundle-bundle-two-signers.msixbundle",
+                "policy-bundle-two-signers",
+            ),
+            // Under `all` only primaries bind: a nested signature by B on
+            // either side, beside A's primary, binds nothing and stops nothing.
+            (
+                "policy-appxbundle-nested-signer-beside-primary.msixbundle",
+                "policy-nested-beside-primary",
+            ),
+            (
+                "policy-appxbundle-member-nested-signer-beside-primary.msixbundle",
+                "policy-child-good-other-nested",
+            ),
         ] {
             put(
                 &mut out,
                 name,
                 appx_fixtures::bundle(&inputs, fault, crypto::Hash::Sha256),
+            );
+        }
+        // POLICY-002 (POLICY-T007): a package whose signature, or whose
+        // primary's nested signature, holds two SignerInfos.
+        for (name, fault) in [
+            ("policy-appx-two-signers.msix", "policy-two-signers"),
+            (
+                "policy-appx-nested-two-signers.msix",
+                "policy-nested-two-signers",
+            ),
+        ] {
+            put(
+                &mut out,
+                name,
+                appx_fixtures::package(&inputs, fault, crypto::Hash::Sha256),
             );
         }
         // Nor any committed fixture, which `generate_each` could not check.

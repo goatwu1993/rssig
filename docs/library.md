@@ -597,7 +597,9 @@ exhausted budget fail the file under both. Each PE certificate-table entry and
 each bundle member applies the policy on its own. A bundle member binds to the
 bundle through a signing certificate verified on both sides (POLICY-002),
 compared by the SHA-256 of its re-encoded DER (its `certificate_sha256` unless it
-does not re-encode to itself, PATH-031): the first primary of each side under `All`,
+does not re-encode to itself, PATH-031): the one primary of each side under
+`All`, an MSIX/AppX package or bundle signature with more than one SignerInfo being
+`InvalidAppx` under both,
 any of the `signatures` of each under `Any`.
 
 ```rust
@@ -739,6 +741,22 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### An MSIX/AppX signature with more than one SignerInfo is `InvalidAppx`
+
+Each SignerInfo of an MSIX/AppX signature was a primary signature of its own,
+and under `All` a bundle member was bound to the bundle by each side's first
+primary alone, so a second SignerInfo by another certificate was never
+compared with the other side. An MSIX/AppX signature's primary SignedData now
+holds one SignerInfo, as Microsoft's Authenticode specification allows: one
+with two to 64 (more is `MalformedCms`, CMS-010) fails verification under
+`All` and `Any` with
+`ErrorCode::InvalidAppx` at `Stage::Appx` and `details.signer_infos`, a fatal
+error with no outcomes, before any of its SignerInfos is checked (POLICY-002,
+POLICY-T007). A bundle member's primary is then compared with the bundle's.
+Only signatures with more than one SignerInfo move; every MSIX/AppX file
+signed once verifies as before; a nested SignedData and other formats are
+unchanged (CMS-T008).
 
 #### OIDs of a SignedData envelope and a TSTInfo policy are dotted strings
 

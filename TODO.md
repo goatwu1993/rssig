@@ -609,10 +609,6 @@ that.
   PR #146 made the whole entry Decided with the owner's bundle-binding point
   (PR #143); the `own_failure` placement and the untyped-error rule were never
   decided. A reindex: needs the owner's approval (found in the review of PR #146).
-- [ ] **POLICY-T007** fix: Decide whether every primary SignerInfo of a bundle or member binds under `--signatures all`.
-  Binding compares only the first primary of each side, so a second
-  SignerInfo by another certificate is never compared with the other side
-  (found in the review of PR #146).
 - [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
   The error is raised after the bundle's walk ended, so it carries neither,
   and POLICY-004 does not place it; under `any` a consumer cannot see which
@@ -660,11 +656,12 @@ that.
   Microsoft's Authenticode specification says "only one SignerInfo structure
   is in signerInfos"; osslsigncode, NuGet (NU3009), LIEF and signify reject
   more, while POLICY-002 and CMS-010 (both Decided, acceptance) verify up to
-  64 SignerInfos, each as a primary. Rejecting more changes their rules (and
-  narrows POLICY-001's), so it is ask-first. Every Authenticode format;
-  Microsoft documents the rule for PE only, so the other formats rest on the
-  references. RDP excluded. After POLICY-T007. Detail and
-  evidence in [cms-t008.md](docs/tasks/cms-t008.md).
+  64 SignerInfos, each as a primary, except an MSIX/AppX signature's
+  primary SignedData, which holds one since PR #269 (POLICY-T007). Rejecting
+  more changes their rules (and narrows POLICY-001's), so it is ask-first.
+  Every Authenticode format; Microsoft documents the rule for PE only, so the
+  other formats rest on the references. RDP excluded. Detail and evidence in
+  [cms-t008.md](docs/tasks/cms-t008.md).
 - [ ] **CMS-T009** fix: Require an Authenticode signature's digest algorithms to match its signer's.
   Microsoft's Authenticode specification: "digestAlgorithms must contain only
   one digestAlgorithmIdentifier structure and the structure must match the

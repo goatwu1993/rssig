@@ -12,17 +12,23 @@ use anyhow::{Context, Result};
 /// signatures that verified completely under the caller's options (path,
 /// revocation, timestamp and the AppX Publisher binding included), so a
 /// signature that failed on either side is never among them. Under `all`
-/// every signature verified and the first is the primary, which alone binds;
-/// under `any`, each binds.
+/// every signature verified, and its primary binds: an MSIX/AppX signature's
+/// primary SignedData holds one SignerInfo, so each side has one; under
+/// `any`, each verified signature binds.
 fn binding_signers(
     signatures: &[SignatureReport],
     policy: SignaturePolicy,
-) -> Option<&[SignatureReport]> {
-    match policy {
-        _ if signatures.is_empty() => None,
-        SignaturePolicy::All => Some(&signatures[..1]),
-        SignaturePolicy::Any => Some(signatures),
-    }
+) -> Option<Vec<&SignatureReport>> {
+    let signers: Vec<&SignatureReport> = match policy {
+        SignaturePolicy::All => signatures
+            .iter()
+            .filter(|signature| signature.nested_depth == 0)
+            .collect(),
+        SignaturePolicy::Any => signatures.iter().collect(),
+    };
+    // Fail closed on a side with nothing to bind, a primary under `all`
+    // included: two empty lists would otherwise compare equal.
+    (!signers.is_empty()).then_some(signers)
 }
 
 /// What a bundle and its member bind by (POLICY-002): the SHA-256 of the
@@ -52,19 +58,30 @@ fn binding_digest(signature: &SignatureReport) -> Result<String> {
 
 /// The binding digests of `signatures`, taken once for a bundle's, not once
 /// per member.
-fn binding_digests(signatures: &[SignatureReport]) -> Result<Vec<String>> {
-    signatures.iter().map(binding_digest).collect()
+fn binding_digests(signatures: &[&SignatureReport]) -> Result<Vec<String>> {
+    signatures
+        .iter()
+        .map(|signature| binding_digest(signature))
+        .collect()
 }
 
-/// Whether a member's verified signature and one of its bundle's, whose
-/// digests are `bundle`, share a signing certificate (POLICY-002).
-fn binds(bundle: &[String], package: &[SignatureReport]) -> Result<bool> {
-    for signature in package {
-        if bundle.contains(&binding_digest(signature)?) {
-            return Ok(true);
+/// Whether a member binds to its bundle, whose binding digests are `bundle`
+/// (POLICY-002). Under `all` the member's primary must have the bundle's
+/// primary's signing certificate: an MSIX/AppX signature holds one primary,
+/// and comparing the two sides' primaries as lists stays fail-closed should
+/// a side ever hold more. Under `any` one shared certificate binds.
+fn binds(bundle: &[String], package: &[&SignatureReport], policy: SignaturePolicy) -> Result<bool> {
+    match policy {
+        SignaturePolicy::All => Ok(binding_digests(package)? == bundle),
+        SignaturePolicy::Any => {
+            for signature in package {
+                if bundle.contains(&binding_digest(signature)?) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
         }
     }
-    Ok(false)
 }
 
 fn hex_digest(bytes: &[u8]) -> String {
@@ -79,7 +96,7 @@ pub(super) fn verify_bundle(
 ) -> Result<()> {
     let bundle_signers = binding_signers(&verification.signatures, options.signatures)
         .context("bundle has no verified signing certificate")?;
-    let bundle_digests = binding_digests(bundle_signers)?;
+    let bundle_digests = binding_digests(&bundle_signers)?;
     let packages = appx.bundle_packages().map_err(VerificationError::from)?;
     let mut package_reports = Vec::with_capacity(packages.len());
     for package in &packages {
@@ -150,8 +167,8 @@ pub(super) fn verify_bundle(
         }
         let package_signers = binding_signers(&package_verification.signatures, options.signatures)
             .context("bundle package has no verified signing certificate")?;
-        if !binds(&bundle_digests, package_signers)? {
-            // The details name each side's first verified certificate: under
+        if !binds(&bundle_digests, &package_signers, options.signatures)? {
+            // The details name each side's first binding signature: under
             // `all` its primary.
             return Err(VerificationError::new(
                 ErrorCode::AppxPublisherMismatch,
@@ -203,6 +220,33 @@ mod tests {
     use super::*;
     use crate::verify::{VerifyOptions, verify_pe};
 
+    /// POLICY-002: a side with no signature to bind has no binding signers,
+    /// and under `all` neither has a side whose signatures are all nested,
+    /// so two such sides never bind as two empty lists.
+    #[test]
+    fn a_side_with_nothing_to_bind_has_no_binding_signers() {
+        let mut nested = verify_pe(
+            include_bytes!("../../../tests/fixtures/good-pe64.exe"),
+            &VerifyOptions::integrity_only(1_800_000_000),
+        )
+        .unwrap()
+        .signatures[0]
+            .clone();
+        for policy in [SignaturePolicy::All, SignaturePolicy::Any] {
+            assert!(binding_signers(&[], policy).is_none());
+        }
+        assert_eq!(
+            binding_signers(core::slice::from_ref(&nested), SignaturePolicy::All).map(|s| s.len()),
+            Some(1)
+        );
+        nested.nested_depth = 1;
+        assert!(binding_signers(core::slice::from_ref(&nested), SignaturePolicy::All).is_none());
+        assert_eq!(
+            binding_signers(core::slice::from_ref(&nested), SignaturePolicy::Any).map(|s| s.len()),
+            Some(1)
+        );
+    }
+
     /// POLICY-002 binds by the signing certificate as rssig re-encodes it, so
     /// the same certificate written two ways (PATH-031: one with
     /// `critical FALSE` written out, its signature left over the canonical
@@ -230,12 +274,14 @@ mod tests {
         // The comparison `verify_bundle` makes: written two ways binds, and
         // another certificate does not.
         let (one, two) = (
-            binding_digests(core::slice::from_ref(&plain)).unwrap(),
-            binding_digests(core::slice::from_ref(&written)).unwrap(),
+            binding_digests(&[&plain]).unwrap(),
+            binding_digests(&[&written]).unwrap(),
         );
-        assert!(binds(&one, core::slice::from_ref(&written)).unwrap());
-        assert!(binds(&two, core::slice::from_ref(&plain)).unwrap());
         let other = signer(include_bytes!("../../../tests/fixtures/good-pe64.exe"));
-        assert!(!binds(&one, &[other]).unwrap());
+        for policy in [SignaturePolicy::All, SignaturePolicy::Any] {
+            assert!(binds(&one, &[&written], policy).unwrap());
+            assert!(binds(&two, &[&plain], policy).unwrap());
+            assert!(!binds(&one, &[&other], policy).unwrap());
+        }
     }
 }
