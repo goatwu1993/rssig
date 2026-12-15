@@ -1205,3 +1205,45 @@ fn rsa_2052_root_and_signer_verify() {
         json!(["rssig RSA-2052 test root"])
     );
 }
+
+/// ALG-007: the RSA-2052 signer's signature is 257 octets, the modulus's
+/// length, and starts with a zero octet; written so, it verifies under the
+/// trusted chain of ALG-006.
+#[test]
+fn rsa_signature_of_modulus_length_with_a_leading_zero_verifies() {
+    let output = run_fixture("alg-rsa-2052-signature-leading-zero.exe", RSA_2052_TRUSTED);
+    expect_success(&output);
+    let signature = &output.json["results"][0]["signatures"][0];
+    assert_eq!(signature["chain_trusted"], true);
+    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+}
+
+/// ALG-007: the same signature without its leading zero octet, 256 octets,
+/// is the same integer, and fails for its length.
+#[test]
+fn rsa_signature_shorter_than_the_modulus_fails() {
+    let output = run_fixture("alg-rsa-2052-signature-short.exe", RSA_2052_TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_signature",
+        "Invalid signature",
+        Some("cms"),
+        Some("signature error"),
+    );
+}
+
+/// ALG-007: the same signature with another zero octet before it, 258
+/// octets, is the same integer, and fails for its length.
+#[test]
+fn rsa_signature_longer_than_the_modulus_fails() {
+    let output = run_fixture("alg-rsa-2052-signature-long.exe", RSA_2052_TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_signature",
+        "Invalid signature",
+        Some("cms"),
+        Some("signature error"),
+    );
+}

@@ -1,7 +1,8 @@
 # ALG-T013 fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case
 
-Task detail for **ALG-T013** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found in the review of PR #285 (ALG-T004).
+Record of **ALG-T013**, finished in PR #304. Found in the review of PR #285
+(ALG-T004). The rule is
+[ALG-007](../alg.md#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus).
 
 ## Today
 

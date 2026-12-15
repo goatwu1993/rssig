@@ -14,7 +14,7 @@ section; a skeleton index has only the latter.
 | `PATH-` | [path.md](path.md) | Certificate-path rules: anchors, issuer identity, constraints, EKU and KeyUsage, path building |
 | `TSA-` | [tsa.md](tsa.md) | Timestamp tokens: whether an RFC 3161 token or countersignature can be trusted at all |
 | `CMS-` | [cms.md](cms.md) | CMS SignedData structure, signer identification and signature, nested signatures |
-| `ALG-` | [alg.md](alg.md) | Algorithm acceptance, SHA-1 opt-in |
+| `ALG-` | [alg.md](alg.md) | Algorithm acceptance, SHA-1 opt-in, the octets a signature algorithm defines for its value |
 | `TRUST-` | [trust.md](trust.md) | Loading roots and CRLs |
 | `LIMIT-` | [limit.md](limit.md) | Verification budgets, nesting depth, host input limits |
 | `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; repeated verification; how a result reports the critical-TSA-EKU policy and the countersignature contentType allowance |
@@ -51,7 +51,7 @@ The usual error codes are a hint, not the rule.
 | Can this timestamp token be trusted at all: binding, TSA signature and EKU, multiplicity, TSTInfo profile? | `TSA-` | `invalid_timestamp`, `timestamp_imprint_mismatch`, `invalid_eku` at `timestamp` |
 | Is this certificate path acceptable: anchors, issuer identity, constraints, EKU and KeyUsage, path building? | `PATH-` | `untrusted_root`, `certificate_chain_invalid`, `invalid_eku`, `invalid_key_usage` |
 | Is the CMS SignedData and its signer binding acceptable? | `CMS-` | `malformed_cms`, `invalid_signature`, `ambiguous_signer_certificate`, `content_digest_mismatch` at `cms` |
-| Is this algorithm acceptable here? | `ALG-` | `unsupported_algorithm`, `weak_algorithm` |
+| Is this algorithm acceptable here, and are a signature value's octets what the algorithm defines? | `ALG-` | `unsupported_algorithm`, `weak_algorithm`; a signature of the wrong length fails with the code of the check that verifies it |
 | What becomes a configured root or CRL? | `TRUST-` | configuration errors (exit 2) for trust inputs |
 | When does rssig stop work? | `LIMIT-` | `resource_limit_exceeded` |
 | Which checks does this verification mode run, does verifying again give the same result, and how does a result report the critical-TSA-EKU policy and the countersignature contentType allowance? | `POLICY-` | results of integrity-only and no-revocation runs; a repeated verification; which signatures must verify (`--signatures`); `require_critical_tsa_eku` (what that policy checks is TSA-003's), `allow_countersignature_content_type` (what it allows is CMS-006's) |
