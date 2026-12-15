@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T046` | TEST-T045 test: Make the `check_url` fuzz target assert what its doc comment and the product check promise |
-| `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
+| `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
 | `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
 | `BUILD` | `BUILD-T027` | BUILD-T026 build: Release 0.3.0, tagged on GitHub with source only |
 
@@ -1043,6 +1043,12 @@ that.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
 - [ ] **LIB-T031** fix: Keep a `serde_json::Value` detail from carrying `null`.
   `DetailValue` (`engine/src/detail.rs`, LIB-T028, LIB-T030) still takes a `Value` or a `Map<String, Value>`, so `Value::Null` or a map holding one reaches the output; TEST-T039 sees it only where a case reaches it. Refuse or strip `null` at that conversion, with a test that fails on a planted one (found in LIB-T030, PR #231).
+- [ ] **LIB-T032** test: Guard what rssig's path builder and CRL reader may name outside `trust/`.
+  A boundary test, in the style of `no_production_module_names_webpki`, that lists the `crate::` paths and external crates `engine/src/trust/rssig_path/` and `rssig_crl.rs` name (`Budget`, `BudgetedAlgorithm`, the `domain` report types, `exact_oid`, `crl_der`; `serde_json`, `anyhow` and the other external crates) and fails on a new one. Detail in [lib-t032.md](docs/tasks/lib-t032.md). From the owner's question after PR #259.
+- [ ] **LIB-T033** refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine.
+  After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after`, splitting `trust.rs` (7,554 lines), the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
+- [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).
+  After LIB-T032 and LIB-T033 show the cost; it changes AGENTS.md's two-package architecture. Detail in [lib-t034.md](docs/tasks/lib-t034.md).
 
 ### INSPECT
 
