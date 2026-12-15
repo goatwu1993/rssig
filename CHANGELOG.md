@@ -19,6 +19,10 @@ tracking"); a release renames that section to its version.
   `wsh-independent-jsign-vbs-parser`, `rdp-bad-independent-setting-parser`,
   `msi-extended-parser`, `msi-empty-extended-parser` and
   `appxbundle-identity-parser` (TEST-T047).
+- `AppxReport.kind` is required: a report without the field no longer
+  deserializes, and `AppxKind` no longer implements `Default` (APPX-T003;
+  [migration note](docs/library.md#required-appxreportkind)). Output is
+  unchanged.
 - Cases of `tests/cases.json` that run `parse` and name a decision are renamed
   `<prefix>-<nnn>-parse-…` from `parse-<prefix>-<nnn>-…` (19 cases, CMS-016,
   TSA-005 and PATH-033; TEST-T044); no verdict moves. A case ID now starts with
