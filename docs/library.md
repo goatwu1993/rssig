@@ -473,7 +473,7 @@ or signature succeeds while verification rejects it.
 
 ```toml
 # Containers, scripts, RDP and CMS on core + alloc (an allocator is required).
-rssig-engine = { version = "0.2", default-features = false }
+rssig-engine = { version = "0.3", default-features = false }
 
 # WSF structural inspection without std: add features = ["xml"].
 # MSI/MSP or AppX structural inspection with std, without verification:
@@ -482,7 +482,7 @@ rssig-engine = { version = "0.2", default-features = false }
 # rssig-engine = "0.1"
 # Plus CRL retrieval through a source of your own: features = ["retrieval"].
 # The defaults an application can reuse (HTTP CRL source, OS roots, CLI):
-# rssig = { version = "0.2", default-features = false, features = ["crl-fetch", "system-roots"] }
+# rssig = { version = "0.3", default-features = false, features = ["crl-fetch", "system-roots"] }
 ```
 
 The engine's default `verify` feature enables `std`, all supported format
@@ -739,6 +739,30 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### OIDs of a SignedData envelope and a TSTInfo policy are dotted strings
+
+`parse::AlgorithmIdentifier::oid()` and `parse::SignedData::content_type()`
+return `&str`, and `parse::TstInfo::policy` is a `String`, the dotted arcs of
+the DER OID, where each was an `ObjectIdentifier`. An `ObjectIdentifier` could
+not hold a valid OID of fewer than three or more than 39 octets, a first
+sub-identifier of 120 or more, or an arc past `u32::MAX`, and read a padded arc
+as another OID; the dotted string holds the valid ones exactly (an arc past
+128 bits is still `MalformedCms`) and a padded arc is `MalformedCms` (CMS-016,
+TSA-005, ALG-T007, TSA-T011, INSPECT-T004). Compare the string, or parse it
+yourself. A TSTInfo whose policy is such a valid OID
+now verifies where it failed, and one with a padded arc fails where it
+verified ([Changelog](../CHANGELOG.md), 0.3.0).
+
+#### A UniversalString name value is held under a private tag
+
+`parse::CertificateChoice::x509()` returns an `x509_cert::Certificate` whose
+issuer or subject holds a UniversalString attribute value under the private tag
+number 28 (0xDC), with the file's octets (UCS-4), because x509-cert has no
+UniversalString tag; the choice's own bytes are `as_der()`, and re-encoding
+`x509()` writes 0xDC where the file has 0x1C. Read the bytes from `as_der()`.
+rssig reads such a name as OpenSSL does and refuses a malformed value or a
+primitive private-class tag 28 (PATH-034, PATH-T006, PATH-T050).
 
 #### A certificate report holds the bytes the certificate was decoded from
 
@@ -1581,7 +1605,7 @@ human-readable error strings.
 
 ## Shared verification without std (LIB-T009)
 
-Use `rssig-engine = { version = "0.2", default-features = false, features = ["verify-core"] }`
+Use `rssig-engine = { version = "0.3", default-features = false, features = ["verify-core"] }`
 for shared verification with `core + alloc`. The engine's `verify` feature (its
 default) adds every format and `std`. Add `msi` or `appx` to `verify-core`
 independently to enable those host adapters.

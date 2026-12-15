@@ -14,6 +14,87 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-15
+
+The second tagged release (BUILD-T026): like 0.2.0, a GitHub tag with source
+only, no binaries (BUILD-T009 decides) and no crates.io publish. Entries since 0.2.0,
+by task. The minimum supported Rust version is unchanged, 1.89, measured again
+on 2026-12-15 ([release support](docs/release.md)).
+Install with `cargo install --locked --git https://github.com/goatwu1993/rssig --tag v0.3.0 rssig`.
+
+### Migrating from 0.2
+
+Until 1.0 a consumer pins the exact version it was written against
+([compatibility](docs/compatibility.md#how-rssig-changes)). Each item below is
+described in full in the entries that follow, and each library change in
+[Migration notes](docs/library.md#migration-notes).
+
+- **JSON result.** A value a report does not have is left out, never `null`
+  (certificate, CRL, signature, timestamp, revocation, parse, AppX and error
+  details). A certificate report's `der_hex`, `sha256` and every
+  `certificate_sha256` are the bytes the file holds. Digest algorithms are
+  `sha256`, not `Sha256`; `asn1_tag` and a `read_failed` error's `io_kind` are
+  snake-case names. Error `message`s of path and CRL failures are words, not
+  Rust `Debug` text: match `code` and the new `details.failure`, never prose.
+  The `resource` of the 65th path search is `path_searches` (`path_work` now
+  counts issuers tried). The codes
+  `invalid_arguments`, `invalid_test_suite` and `test_assertion_failed` and the
+  stages `arguments` and `test_suite` are gone. `missing_next_update` and the
+  `certificate_report_error` detail are no longer reported. New members:
+  `file_hex`, `allow_countersignature_content_type`,
+  `trust.revocation.decided_without_next_update`, `details.failure` (with
+  `structure`, `present_ekus`, `signature_algorithm` and
+  `public_key_algorithm`), the `name_constraint_comparisons` and
+  `policy_steps` counters, `details.failure` `repeated_extension` on an
+  `invalid_crl`, and the `details.reason` values
+  `countersignature_content_type_not_allowed`, `no_valid_policy`,
+  `any_policy_mapped` and `policy_tree_limit`. An OID is written from
+  its octets (`details.oid` of an `unsupported_algorithm` is left out for a
+  non-minimal arc, a `required_eku_not_found` purpose that is no OID has only
+  `hex`), and a `read_failed` message no longer repeats the path.
+- **Verdicts.** Accepted that was rejected: a CRL without nextUpdate (and an
+  expired CRL's listing beside a CRL without nextUpdate, which no longer
+  revokes), a path with a critical
+  certificatePolicies, policyMappings, policyConstraints or inhibitAnyPolicy
+  (such as Microsoft Time-Stamp PCA 2010 timestamps), a TSTInfo or SignedData
+  OID const-oid refused, a name written as a UniversalString, a certificate its
+  issuer signed over the bytes written where they are not the canonical
+  encoding, an input path that is not UTF-8, a second candidate path after a
+  CRL body that did not load, a later file `--fetch-crls` can now fetch for after
+  a DNS timeout cut by the deadline, or a repeated-extension CRL a newer one
+  replaces. Rejected that was accepted: a CRL that repeats an extension, or a
+  padded OID or TSTInfo policy; a CRL body that does not load, is dropped
+  unread by a limit or is reported as a failure, beside a current CRL of its
+  issuer (`revocation_unknown`); a `removeFromCRL` listing in a newer CRL
+  beside an older CRL without nextUpdate, which no longer releases the
+  certificate; a certificate its issuer signed only over the canonical
+  encoding; a path whose policies leave no valid policy, map anyPolicy,
+  outgrow the policy limits or carry a malformed policy extension; a
+  self-issued key-rollover path whose CRLs tie; a cabinet whose tables are
+  malformed or whose folder index is continued; a name under the private tag
+  0xDC (which can also move a timestamp's `tsa` match).
+- **CLI.** One new option, `--allow-countersignature-content-type`; no option
+  is removed or renamed. An input path that is not UTF-8 gives a JSON result
+  (exit 0 or 1) where it was a panic or exit 2, and a writer that fails to
+  flush is an error (exit 2).
+- **Library API** (`rssig-engine`): `VerifyOptions` gains
+  `allow_countersignature_content_type`; every report struct of `domain` is
+  `#[non_exhaustive]` (`FileSuccess`, `ParseFileSuccess`, `FileFailure` and
+  `CommandReport` have `new`); the closed vocabularies are enums
+  (`DigestAlgorithm`, `CommandName`, `AppxArchitecture`, ...);
+  `VerificationError::detail` and `CrlSourceError::detail` take a sealed
+  `DetailValue` (`detail_if_some` for an `Option`); `AlgorithmIdentifier::oid()`,
+  `SignedData::content_type()` and `TstInfo::policy` are dotted strings;
+  `CertificateChoice::x509()` holds a UniversalString under the private tag
+  0xDC; `CrlResponse::note_unread_body` is new; the members kept for
+  historical reports are removed.
+- **`tests/cases.json` and its schema.** One new optional property,
+  `crl_response_pad_to`; nothing is removed from the schema. The file grows
+  from 1,367 to 1,608 cases, 225 existing cases change their expectations
+  (such as `Sha256` to `sha256` and the new messages) and 2 are removed
+  (`crl-028-no-next-update-crl-remove-from-crl-listing-alone-is-invalid` and
+  `crl-028-no-next-update-crl-revocation-alone-is-invalid`, CRL-T098).
+
 ### Added
 
 - `CrlResponse::note_unread_body` (library): a source that holds a body back
@@ -303,6 +384,12 @@ tracking"); a release renames that section to its version.
   `WouldBlock` or `Other`, is now `other`. The vocabulary is listed under
   [`read_failed`](docs/problems.md#read_failed). What is accepted or rejected
   is unchanged.
+- Certificate paths are built by rssig's own builder, in every verifying
+  build (the `no_std` `verify-core` included), where 0.2.0 used webpki: it
+  reads each configured root with its anchor reading, accepting and refusing
+  the same roots with the same `TrustLoadError`, and path errors come from its
+  own reports. The switch moved no verdict; the other entries that did say so
+  (PATH-T028, PATH-T029, [path builder](docs/path-builder.md)).
 - No product build compiles webpki: rssig reads CRLs with its own reader, which
   admits and rejects exactly what webpki 0.103.16 did, with the same reports,
   and webpki is an optional dependency of `rssig-engine` that only test-only
@@ -324,6 +411,18 @@ tracking"); a release renames that section to its version.
 
 ### Fixed
 
+- Format detection scans its input once for every text marker instead of once
+  per marker and encoding: 128 MiB of random bytes took 36.5 s in a debug
+  build and 4.2 s in release before `unsupported_format`, and now take 2.2 s
+  and 0.16 s. What is detected does not change. Detection is still not
+  charged to the budget: library input over 128 MiB is `unsupported_format`
+  when it matches no format and `resource_limit_exceeded` when detection names
+  one, and through the CLI the per-file input limit decides first (LIMIT-T014).
+- An RDP signature's usage search judges a failure by the typed error
+  `VerificationError::from_internal` reports, the outermost one, as the rest of
+  the engine does. No verdict moves; a revocation failure below a parser error
+  keeps the causes `from_internal` gives it, without the parser's summary as an
+  extra cause (CRL-027, CRL-T061).
 - A CRL body a source returns that does not load (a padded OID, a valid OID
   const-oid refuses, any other refusal that leaves a DER CRL envelope) that claims the
   issuer of the certificate asked about now leaves that issuer's status
@@ -511,6 +610,29 @@ tracking"); a release renames that section to its version.
   other: one whose signature verifies, which ended with exit 2 before its
   result could be written, now gives `ok: true` and exit 0. No verdict of a
   file whose path is UTF-8 changes.
+
+### Known to fail
+
+A run over real signed files on 2026-12-15 (Microsoft.Web.WebView2
+1.0.4370.26 against the Microsoft Root Certificate Authority 2001, 2010 and 2011
+roots with `--fetch-crls`; none committed) verified 49 of the 50 signed
+`.dll` and `.exe` files, and both `.winmd` files, with no option, where 0.2.0
+verified 22 of the 50 on the same inputs. The one that does not, and the open
+limits of 0.2.0 that remain:
+
+- `tools/wv2winrt/System.Numerics.Vectors.dll` is signed with SHA-1:
+  `weak_algorithm` without `--allow-sha1`, and with that and
+  `--allow-countersignature-content-type` it is still `certificate_chain_invalid`,
+  because its certificate chain carries SHA-1 signatures, which rssig does not
+  support ([algorithms](docs/alg.md); POLICY-T011 designs presets for such
+  files).
+- Security catalogs (`.cat`) and other unsupported formats are
+  `unsupported_format` (CAT-T001).
+- A cabinet whose header reserve is not a signature header, such as an empty
+  6,144-byte reserve, is `invalid_cab` (CAB-T004); multi-disk cabinets are
+  unsupported.
+- RSA keys under 2048 bits and SHA-1 digests are rejected by design (SHA-1
+  needs `--allow-sha1`).
 
 ## 0.2.0 — 2026-12-03
 

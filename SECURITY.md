@@ -51,7 +51,7 @@ Until 1.0.0 only the newest code is supported:
 | Version | Reports accepted | Where the fix ships |
 | --- | --- | --- |
 | `main`, latest commit | Yes | `main` |
-| The latest release tag on GitHub (none yet; 0.2.0 is planned) | Yes | `main` and the next tag, not a patch of this one |
+| The latest release tag on GitHub | Yes | `main` and the next tag, not a patch of this one |
 | Any earlier tag or commit | No | — |
 
 A fix lands on `main` and ships in the next tag. Nothing is backported to an
