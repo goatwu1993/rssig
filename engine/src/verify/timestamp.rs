@@ -137,6 +137,7 @@ pub(crate) fn verify_timestamp(
                         now: options.now,
                         revocation: options.check_revocation,
                         critical_tsa_eku: options.require_critical_tsa_eku,
+                        absent_eku: trust::AbsentEku::Rejected,
                     },
                     budget,
                 )?)
@@ -192,6 +193,7 @@ pub(crate) fn verify_timestamp(
                         now: options.now,
                         revocation: options.check_revocation,
                         critical_tsa_eku: options.require_critical_tsa_eku,
+                        absent_eku: trust::AbsentEku::Rejected,
                     },
                     budget,
                 )?)

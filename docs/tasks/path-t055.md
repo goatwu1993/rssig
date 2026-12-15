@@ -55,6 +55,10 @@ Nothing was built or run.
 
 ### F1. PATH-007: Microsoft documents the code-signing EKU rule, and the pinned case contradicts it
 
+- **Settled by PATH-T054** (PR #290): the owner chose Microsoft's rule, with
+  the configured root counted as part of the chain; PATH-007 now cites it and
+  the case is `path-007-good-leaf-no-eku`. The reading below is the audit's,
+  of the entry before that PR.
 - **Status / Pins:** Decided / acceptance
 - **Checks:** 1 (authority conflict), 4 (status mismatch)
 - **Severity:** high under the brief's definition (an acceptance rule contradicting its

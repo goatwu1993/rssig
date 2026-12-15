@@ -438,7 +438,17 @@ fn verify_signature(
         let index = walk.outcomes.len();
         let nested = match &integrity {
             Ok((integrity, appx)) => {
-                match verify_signer(&sd, *si, integrity, appx.as_deref(), options, depth, budget) {
+                let absent_eku = absent_eku(container);
+                match verify_signer(
+                    &sd,
+                    *si,
+                    integrity,
+                    appx.as_deref(),
+                    absent_eku,
+                    options,
+                    depth,
+                    budget,
+                ) {
                     Ok((report, nested)) => {
                         walk.verified(depth, parent, report, appx.clone());
                         nested
@@ -538,13 +548,29 @@ pub(crate) fn primary_signer_failure(
     }
 }
 
+/// The rule for a signer without an extKeyUsage in `container`'s format
+/// (PATH-007): the EKU-free chain of Microsoft's Authenticode specification,
+/// but for an MSIX/AppX package, which keeps rejecting such a signer until
+/// the owner decides (PATH-T063).
+fn absent_eku(
+    #[cfg_attr(not(feature = "appx"), allow(unused_variables))] container: &Container<'_, '_>,
+) -> trust::AbsentEku {
+    #[cfg(feature = "appx")]
+    if matches!(container, Container::Appx(_)) {
+        return trust::AbsentEku::Rejected;
+    }
+    trust::AbsentEku::EkuFreeChain
+}
+
 /// Check one signer of `sd` whose content `integrity` has bound to the
 /// container: its report and the nested signatures it carries.
+#[allow(clippy::too_many_arguments)]
 fn verify_signer<'a>(
     sd: &SignedData<'a>,
     si: crate::der::Node<'a>,
     integrity: &integrity::Integrity,
     #[cfg_attr(not(feature = "appx"), allow(unused_variables))] appx: Option<&AppxReport>,
+    absent_eku: trust::AbsentEku,
     options: &VerifyOptions<'_>,
     depth: usize,
     budget: &Budget,
@@ -596,6 +622,7 @@ fn verify_signer<'a>(
                     now: options.now,
                     revocation: options.check_revocation,
                     critical_tsa_eku: false,
+                    absent_eku,
                 },
                 budget,
             ),
@@ -639,6 +666,31 @@ fn verify_signer<'a>(
 mod tests {
     use super::*;
     use crate::verify::budget::Counter;
+
+    /// PATH-007 (PATH-T054): a PE takes the EKU-free chain of Microsoft's
+    /// Authenticode specification for a signer without an extKeyUsage; an
+    /// MSIX/AppX package keeps rejecting one until the owner decides
+    /// (PATH-T063).
+    #[test]
+    fn a_pe_takes_the_eku_free_chain_and_an_msix_package_does_not() {
+        let bytes = include_bytes!("../../../tests/fixtures/good-pe64.exe");
+        let pe = crate::pe::Pe::parse(bytes).unwrap();
+        assert_eq!(
+            absent_eku(&Container::Pe(pe, core::marker::PhantomData)),
+            trust::AbsentEku::EkuFreeChain
+        );
+        #[cfg(feature = "appx")]
+        {
+            let appx = crate::appx::Appx::parse(include_bytes!(
+                "../../../tests/fixtures/appx-independent-jsign.msix"
+            ))
+            .unwrap();
+            assert_eq!(
+                absent_eku(&Container::Appx(&appx)),
+                trust::AbsentEku::Rejected
+            );
+        }
+    }
 
     /// `policy-bad-primary-good-nested.exe` under `policy` with room for one
     /// CMS object only, so its nested signature exhausts the budget after the

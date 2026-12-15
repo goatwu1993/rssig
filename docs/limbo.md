@@ -37,8 +37,8 @@ with nothing around it. For each case:
 | --- | --- | --- |
 | `trusted_certs` | Each loaded with `TrustStore::add_roots`; a root that does not load rejects the case (`trust_load:<code>`). A configured root is a key (PATH-011). | Each that `anchor_from_trusted_cert` takes is an anchor; none is a rejection, as in limbo's own rustls harness. |
 | `untrusted_intermediates` | Untrusted candidates, in any order, as a signature's embedded certificates are. | The same. |
-| `peer_certificate` | The signer: PATH-013, PATH-014 and PATH-006 checks, the required EKU listed explicitly (PATH-007), digitalSignature when KeyUsage is present (PATH-008), then the path. | `EndEntityCert::verify_for_usage`. |
-| Usage (`validation_kind`) | serverAuth for `SERVER`, one of the usages RDP accepts; clientAuth for `CLIENT`, which no format asks for. rssig's path checks read no usage, so this changes only the signer's EKU and the path builder's EKU check of the path (`check_usage`, PATH-007). Code signing would reject every case: limbo's leaves are TLS certificates. | `KeyUsage::server_auth()` or `client_auth()`. |
+| `peer_certificate` | The signer: PATH-013, PATH-014 and PATH-006 checks, the required EKU listed explicitly (serverAuth and clientAuth take no signer without one; PATH-007 accepts one only for code signing, on a chain free of EKUs), digitalSignature when KeyUsage is present (PATH-008), then the path. | `EndEntityCert::verify_for_usage`. |
+| Usage (`validation_kind`) | serverAuth for `SERVER`, one of the usages RDP accepts; clientAuth for `CLIENT`, which no format asks for. rssig's path checks read no usage, so this changes only the signer's EKU and the path builder's EKU check of the path (`check_usage`, PATH-007). Code signing would reject every leaf that lists TLS usages, and would accept a leaf without an EKU on a chain where nothing carries one (PATH-007). | `KeyUsage::server_auth()` or `client_auth()`. |
 | `validation_time` | The validation time in whole seconds (a fraction is dropped); a case without one is judged at 2026-11-17T00:00:00Z, the day of the pinned corpus commit. No signing time or timestamp, so no lifetime-signing rule applies. | The same time. |
 | `crls` | Each loaded with `TrustStore::add_crl`; revocation is checked exactly when the case has a CRL. Without one rssig is asked with revocation off: with it on, every case would be `revocation_unknown`. | With CRLs: the whole chain, unknown status denied, CRL expiry enforced, as limbo's rustls harness asks. |
 | `expected_peer_name(s)` | Not asked: rssig matches no peer name. | `verify_is_valid_for_subject_name` for each DNS or IP name; an RFC 822 name is not checked. |
@@ -219,7 +219,7 @@ and nothing else; classes 2 to 4 are as above.
 | --- | --- | --- |
 | `pathlen::validation-ignores-pathlen-in-leaf` | `invalid_key_usage` | Deliberate: the leaf is a CA certificate whose KeyUsage lacks digitalSignature (PATH-003, PATH-008). webpki rejects it too. |
 | `rfc5280::ca-as-leaf` | `invalid_key_usage` | Deliberate: a CA certificate cannot sign (PATH-003, PATH-008). |
-| `rfc5280::eku::ee-without-eku` | `invalid_eku` | Deliberate: the signer must list the usage explicitly (PATH-007; RDP's rule is the same). webpki accepts it. |
+| `rfc5280::eku::ee-without-eku` | `invalid_eku` | Deliberate: for serverAuth the signer must list the usage (RDP's rule; PATH-007 accepts a signer without an EKU only for code signing, on a chain free of EKUs). webpki accepts it. |
 | `rfc9881::ml-dsa-44` | `certificate_chain_invalid` | Deliberate: ML-DSA is not a supported algorithm ([boundaries](boundaries.md)). |
 | `rfc9881::ml-dsa-65` | `certificate_chain_invalid` | As above. |
 | `rfc9881::ml-dsa-87` | `certificate_chain_invalid` | As above. |

@@ -13,7 +13,9 @@
 //! `path-leaf.der` reaches an accepted code-signing path and revocation
 //! evaluation (`the_code_signing_seed_is_an_accepted_path`), and
 //! `path-chain-leaf-no-eku.der`, a signer without an extKeyUsage then its
-//! issuer, a path `verify_chain_without_signer_usage` accepts
+//! issuer, a path `verify_chain_without_signer_usage` accepts, and since
+//! PATH-T054 `verify_chain` for codeSigning too, through PATH-007's rule
+//! for a signer without an extKeyUsage
 //! (`the_chain_seed_without_an_eku_is_an_accepted_path`, TEST-T037).
 //! Offline: no system roots, clock, network or filesystem.
 #![no_main]

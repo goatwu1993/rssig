@@ -516,17 +516,37 @@ fn constraints(cert: &mut Certificate, permitted: &str, excluded: Option<&str>) 
     extension(cert, "2.5.29.30", true, Some(seq(&fields)));
 }
 fn write_pe(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Certificate]) {
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let cms = signed_data(&content, leaf, candidates);
+    put(out, format!("{label}.exe"), attach(base, &cms, true));
+}
+/// PATH-T054: the MSI twin of `write_pe`, the package the MSI generator
+/// signs (`msi_fixtures::recipe`, `content` and `container`), signed here by
+/// `leaf`, whose key the MSI generator's re-signing does not hold.
+fn write_msi(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Certificate]) {
+    let (digest, prehash) = super::msi_fixtures::recipe(true, crypto::Hash::Sha256);
+    let package = super::msi_fixtures::content(&digest, crypto::Hash::Sha256);
+    let cms = signed_data(&package, leaf, candidates);
+    put(
+        out,
+        format!("{label}.msi"),
+        super::msi_fixtures::container(Some(&cms), Some(&prehash), cfb::Version::V3),
+    );
+}
+/// An Authenticode SignedData over `content` (an SpcIndirectDataContent),
+/// signed by `leaf` with the generator's key 42, embedding `leaf` and then
+/// `candidates` in order.
+fn signed_data(content: &[u8], leaf: &Certificate, candidates: &[Certificate]) -> Vec<u8> {
     let id = Identity {
         key: key(42),
         cert: leaf.clone(),
         root_key: key(41),
         root: candidates[0].clone(),
     };
-    let base = base_pe(true);
-    let content = image_content(&base, true, None);
     let signer = signer_info(
         &id,
-        der::one(&content, 0x30).unwrap().body,
+        der::one(content, 0x30).unwrap().body,
         Some(cms::INDIRECT),
         vec![],
         vec![],
@@ -535,20 +555,19 @@ fn write_pe(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Cert
         .chain(candidates)
         .flat_map(|c| c.to_der().unwrap())
         .collect();
-    let cms = seq(&[
+    seq(&[
         oid(cms::SIGNED_DATA),
         tlv(
             0xa0,
             &seq(&[
                 tlv(2, &[1]),
                 tlv(0x31, &sha256_alg()),
-                seq(&[oid(cms::INDIRECT), tlv(0xa0, &content)]),
+                seq(&[oid(cms::INDIRECT), tlv(0xa0, content)]),
                 tlv(0xa0, &certs),
                 tlv(0x31, &signer),
             ]),
         ),
-    ]);
-    put(out, format!("{label}.exe"), attach(base, &cms, true));
+    ])
 }
 fn write_crl(out: &mut Files, issuer: &Certificate, issuer_key: &SigningKey, label: &str) {
     write_crl_with(out, issuer, issuer_key, label, false, None);
@@ -1549,7 +1568,13 @@ fn generate(out: &mut Files) {
             ),
         }
         sign(&mut changed, &ca_key);
-        let good = matches!(label, "leaf-no-bc" | "leaf-noncritical" | "leaf-no-ku");
+        // PATH-007 (PATH-T054): a signer without an extKeyUsage under a
+        // chain that carries none verifies, as Microsoft's Authenticode
+        // specification states.
+        let good = matches!(
+            label,
+            "leaf-no-bc" | "leaf-noncritical" | "leaf-no-ku" | "leaf-no-eku"
+        );
         if good {
             write_cert(out, label, &changed);
         }
@@ -1563,6 +1588,228 @@ fn generate(out: &mut Files) {
                 out,
                 "path-chain-leaf-no-eku.der",
                 [changed.to_der().unwrap(), ca.to_der().unwrap()].concat(),
+            );
+        }
+        if label == "leaf-no-eku" {
+            // PATH-T054: that signer under an issuer whose extKeyUsage
+            // lists codeSigning, so the chain is not free of EKUs; and the
+            // root re-issued, same subject and key, with an extKeyUsage that
+            // lists codeSigning, for the cases that configure it in place of
+            // path-root.der under the unchanged chain.
+            let mut issuer_eku = ca.clone();
+            extension(
+                &mut issuer_eku,
+                "2.5.29.37",
+                false,
+                Some(
+                    ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3")])
+                        .to_der()
+                        .unwrap(),
+                ),
+            );
+            sign(&mut issuer_eku, &root_key);
+            write_pe(
+                out,
+                "bad-path-leaf-no-eku-ca-eku",
+                &changed,
+                core::slice::from_ref(&issuer_eku),
+            );
+            // The search goes on past a path that carries an EKU: the
+            // issuer with one is offered first, the issuer without one
+            // second, and the second path is accepted.
+            write_pe(
+                out,
+                "good-path-leaf-no-eku-eku-issuer-first",
+                &changed,
+                &[issuer_eku.clone(), ca.clone()],
+            );
+            // The rule is every Authenticode format's but MSIX/AppX's
+            // (PATH-T063): the MSI twins.
+            write_msi(out, "msi-good-path-leaf-no-eku", &changed, &[ca.clone()]);
+            write_msi(
+                out,
+                "msi-bad-path-leaf-no-eku-ca-eku",
+                &changed,
+                core::slice::from_ref(&issuer_eku),
+            );
+            // An issuer whose extKeyUsage omits code signing: the builder's
+            // own EKU check rejects it (at `certificate_chain`), alone, and
+            // first or second beside the issuer that lists code signing (the
+            // two rank alike, so the first decides).
+            let mut issuer_server = ca.clone();
+            extension(
+                &mut issuer_server,
+                "2.5.29.37",
+                false,
+                Some(
+                    ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1")])
+                        .to_der()
+                        .unwrap(),
+                ),
+            );
+            sign(&mut issuer_server, &root_key);
+            write_pe(
+                out,
+                "bad-path-leaf-no-eku-ca-server-eku",
+                &changed,
+                core::slice::from_ref(&issuer_server),
+            );
+            write_pe(
+                out,
+                "bad-path-leaf-no-eku-ca-server-eku-first",
+                &changed,
+                &[issuer_server.clone(), issuer_eku.clone()],
+            );
+            write_pe(
+                out,
+                "bad-path-leaf-no-eku-ca-eku-first",
+                &changed,
+                &[issuer_eku.clone(), issuer_server],
+            );
+            // An issuer that lists Microsoft's Application Policies (the
+            // syntax of certificatePolicies) for serverAuth, not critical,
+            // and no extKeyUsage: not counted (owner, PR #290), so it
+            // verifies.
+            let mut issuer_app_policies = ca.clone();
+            extension(
+                &mut issuer_app_policies,
+                "1.3.6.1.4.1.311.21.10",
+                false,
+                Some(seq(&[seq(&[oid(&[43, 6, 1, 5, 5, 7, 3, 1])])])),
+            );
+            sign(&mut issuer_app_policies, &root_key);
+            write_pe(
+                out,
+                "good-path-leaf-no-eku-ca-app-policies",
+                &changed,
+                &[issuer_app_policies],
+            );
+            // An issuer whose extKeyUsage lists nothing, second beside one
+            // that lists code signing: the builder's empty-EKU failure
+            // ranks above the EKU-free rejection, so it decides though it
+            // is not first.
+            let mut issuer_empty_eku = ca.clone();
+            extension(&mut issuer_empty_eku, "2.5.29.37", false, Some(seq(&[])));
+            sign(&mut issuer_empty_eku, &root_key);
+            write_pe(
+                out,
+                "bad-path-leaf-no-eku-ca-eku-then-ca-empty-eku",
+                &changed,
+                &[issuer_eku.clone(), issuer_empty_eku],
+            );
+            // The rule is judged before rssig's other path checks: an issuer
+            // that lists code signing and whose keyUsage lacks keyCertSign
+            // (cRLSign alone, as "ca-ku") is reported for its EKU.
+            let mut issuer_eku_no_cert_sign = issuer_eku;
+            extension(
+                &mut issuer_eku_no_cert_sign,
+                "2.5.29.15",
+                true,
+                Some(tlv(3, &[1, 2])),
+            );
+            sign(&mut issuer_eku_no_cert_sign, &root_key);
+            write_pe(
+                out,
+                "bad-path-leaf-no-eku-ca-eku-no-cert-sign",
+                &changed,
+                &[issuer_eku_no_cert_sign],
+            );
+            // A signer without an extKeyUsage that carries Microsoft's
+            // Application Policies (serverAuth): Application Policies is no
+            // extKeyUsage (owner, PR #290), so it verifies under a chain that
+            // carries none.
+            let mut signer_app_policies = changed.clone();
+            extension(
+                &mut signer_app_policies,
+                "1.3.6.1.4.1.311.21.10",
+                false,
+                Some(seq(&[seq(&[oid(&[43, 6, 1, 5, 5, 7, 3, 1])])])),
+            );
+            sign(&mut signer_app_policies, &ca_key);
+            write_pe(
+                out,
+                "good-path-leaf-app-policies-no-eku",
+                &signer_app_policies,
+                &[ca.clone()],
+            );
+            let mut root_eku = root.clone();
+            extension(
+                &mut root_eku,
+                "2.5.29.37",
+                false,
+                Some(
+                    ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3")])
+                        .to_der()
+                        .unwrap(),
+                ),
+            );
+            sign(&mut root_eku, &root_key);
+            write_cert(out, "root-eku", &root_eku);
+            // A root whose extKeyUsage lists only serverAuth, and one whose
+            // extKeyUsage is a SEQUENCE holding no OID (an INTEGER), which
+            // loads (TRUST-003 reads only the SEQUENCE): each carries one.
+            // A root whose extKeyUsage is no SEQUENCE (a NULL) is refused
+            // when loaded and never reaches the rule.
+            for (label, value) in [
+                (
+                    "root-server-eku",
+                    ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.1")])
+                        .to_der()
+                        .unwrap(),
+                ),
+                ("root-eku-not-oids", seq(&[tlv(2, &[0])])),
+                ("root-malformed-eku", tlv(5, &[])),
+            ] {
+                let mut variant = root.clone();
+                extension(&mut variant, "2.5.29.37", false, Some(value));
+                sign(&mut variant, &root_key);
+                write_cert(out, label, &variant);
+            }
+            // The root's key under another name, with an extKeyUsage that
+            // lists code signing: a root of the anchor's key whatever its
+            // name, so it closes the path through path-root.der.
+            let mut other_name_eku = certificate(
+                "root by another name",
+                102,
+                &root_key,
+                "root by another name",
+                &root_key,
+                true,
+            );
+            extension(
+                &mut other_name_eku,
+                "2.5.29.37",
+                false,
+                Some(
+                    ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3")])
+                        .to_der()
+                        .unwrap(),
+                ),
+            );
+            sign(&mut other_name_eku, &root_key);
+            write_cert(out, "root-other-name-eku", &other_name_eku);
+            // The root with Microsoft's Application Policies (serverAuth)
+            // and no extKeyUsage: not counted for PATH-007 (owner, PR
+            // #290).
+            let mut root_app_policies = root.clone();
+            extension(
+                &mut root_app_policies,
+                "1.3.6.1.4.1.311.21.10",
+                false,
+                Some(seq(&[seq(&[oid(&[43, 6, 1, 5, 5, 7, 3, 1])])])),
+            );
+            sign(&mut root_app_policies, &root_key);
+            write_cert(out, "root-app-policies", &root_app_policies);
+            // The root's key cross-signed by the other root, no extKeyUsage:
+            // beside path-root-eku.der, whose extKeyUsage restricts that
+            // key, the path through it to path-other-root.der carries one
+            // too (owner, PR #290); beside path-root.der it verifies.
+            let cross_root = certificate("root", 103, &root_key, "other root", &other_key, true);
+            write_pe(
+                out,
+                "path-leaf-no-eku-cross-root",
+                &changed,
+                &[ca.clone(), cross_root],
             );
         }
         write_pe(
@@ -2703,16 +2950,31 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                 assert_eq!(envelopes.len(), 1, "{name}: one signature");
                 certificate_oids::raw_certificates(envelopes[0])
             }
-            Some("exe") => {
-                let pe = pe::Pe::parse(bytes).unwrap();
-                let envelopes = pe.certificates().unwrap();
-                assert_eq!(envelopes.len(), 1, "{name}: one signature");
-                let parsed = crate::parse::SignedData::parse_inner(envelopes[0]).unwrap();
+            Some(extension @ ("exe" | "msi")) => {
+                let msi_signature;
+                let envelope = if extension == "exe" {
+                    let pe = pe::Pe::parse(bytes).unwrap();
+                    let envelopes = pe.certificates().unwrap();
+                    assert_eq!(envelopes.len(), 1, "{name}: one signature");
+                    envelopes[0]
+                } else {
+                    // PATH-T054's MSI twins: the DigitalSignature stream.
+                    use std::io::Read;
+                    let mut cf = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).unwrap();
+                    let mut stream = Vec::new();
+                    cf.open_stream("\u{5}DigitalSignature")
+                        .unwrap()
+                        .read_to_end(&mut stream)
+                        .unwrap();
+                    msi_signature = stream;
+                    &msi_signature
+                };
+                let parsed = crate::parse::SignedData::parse_inner(envelope).unwrap();
                 assert!(
                     parsed.revocation_choices_der().is_empty(),
                     "{name}: CRLs in the CMS"
                 );
-                let sd = cms::SignedData::parse(envelopes[0]).unwrap();
+                let sd = cms::SignedData::parse(envelope).unwrap();
                 assert!(
                     sd.unverified_certificate_choices.is_empty(),
                     "{name}: certificate choices that are not X.509 certificates"

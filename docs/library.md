@@ -745,6 +745,34 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An Authenticode signer without an extKeyUsage verifies on a chain free of EKUs
+
+An Authenticode signer (PE, MSI and the other Authenticode formats but
+MSIX/AppX, which are unchanged) without an extKeyUsage was always
+`ErrorCode::InvalidEku` at
+`Stage::Certificate`. It now
+verifies when no intermediate on its path and no configured root of its
+anchor's key, whatever its name and name constraints, nor of the key of a
+certificate on its path, carries an extKeyUsage (Microsoft's Application
+Policies extension is not one), as Microsoft's Authenticode
+specification states (PATH-007, PATH-T054); its chain's own failure, such as
+`UntrustedRoot` or `CertificateRevoked`, is now reported where
+`InvalidEku` at `Certificate` was. When an intermediate carries one
+that lists code signing, or such a configured root carries one of any
+purpose, the error is still
+`InvalidEku` at `Certificate` (judged before revocation and rssig's other
+path checks, after the builder's own), and its `details` gain `reason` `chain_carries_eku` and
+`certificate_sha256`, the SHA-256 of the bytes the certificate that carries one
+was decoded from. When an intermediate's extKeyUsage omits code signing, the
+path builder's own EKU check rejects the path first, and the error is now
+`InvalidEku` at `Stage::CertificateChain` (`details.failure`
+`required_eku_not_found`), as for a signer that lists code signing; where both
+kinds of path are offered, the first candidate the builder tries decides. An
+intermediate whose extKeyUsage lists nothing is `empty_eku_extension` at
+`CertificateChain` in any order.
+RDP and timestamp signers are unchanged. A caller that relied on every such
+signer failing must check the signer's extKeyUsage itself.
+
 #### Log records name codes, stages and statuses as the JSON result writes them
 
 Three `Logger` records wrote an `ErrorCode` or a `RevocationStatus` by its Rust

@@ -64,12 +64,12 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T137` | CRL-T136 test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points |
 | `TIME` | `TIME-T016` | TIME-T015 test: Cross-check TIME-015's conditions across CRLs in the revocation cross-check |
-| `PATH` | `PATH-T061` | PATH-T060 fix: Reject a certificate whose distribution point has neither a distributionPoint nor a cRLIssuer |
+| `PATH` | `PATH-T067` | PATH-T066 fix: Give every signer-stage `invalid_eku` the same details |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T022` | LIMIT-T021 test: Pin the budget counters a small file reaches |
+| `LIMIT` | `LIMIT-T023` | LIMIT-T022 fix: Charge PATH-007's reading of configured roots to the verification budget |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -194,15 +194,18 @@ that.
   cannot process, so the directoryName, rfc822Name and URI rows agree.
   Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend` (the count) and `check_basic_constraints`; `engine/src/trust/rssig_path/names.rs`, `check_path`, `check_certificates`.
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
-  PATH-011 reads no EKU from a configured root, so a code signature chaining to
-  a root whose EKU lists only serverAuth verifies; Windows' chain engine is
+  PATH-011 reads only whether a configured root carries an EKU (for
+  PATH-007's rule for a signer without one, PATH-T054), not what it lists, so
+  a code signature whose signer lists codeSigning and that chains to a root
+  whose EKU lists only serverAuth verifies; Windows' chain engine is
   believed to treat a root's EKU as a restriction (not verified). Observe
   Windows first, then decide. Restricting rejects more, but it changes the
   rule of PATH-011 (Decided, acceptance: a root's EKU is not checked), so it
   is ask-first (AGENTS.md "Pre-1.0 flow" item 1). x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
   rule that a root has no EKU at all).
-  PATH-T054's question says whether a configured root counts in its
-  chain-wide EKU rule, which may settle this one.
+  PATH-T054's answer (PR #290) counts the configured root as part of "the
+  entire certificate chain" in Microsoft's rule, which argues for restricting
+  but does not decide it.
 - [ ] **PATH-T041** fix: Decide whether a certificate whose validity begins before 1970 is read (owner decision).
   NIST PKITS 4.2.3, a valid path whose end entity has notBefore 1950-01-01 as a
   UTCTime, fails: x509-cert does not decode the time (`invalid_certificate` from
@@ -249,18 +252,6 @@ that.
   Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; a change
   also adds PATH-T052 to the lists of later departures in the comments on
   `cert::Reading` and at the top of `engine/src/trust/differential.rs`.
-
-- [ ] **PATH-T054** fix: Decide whether an Authenticode chain with no EKU anywhere is accepted (owner decision).
-  Microsoft's Authenticode specification: "The signing certificate must
-  contain either the extended key usage (EKU) value for code signing, or the
-  entire certificate chain must contain no EKUs." PATH-007 (Decided,
-  acceptance, a written choice that cites no Microsoft document) rejects such
-  a chain (`path-007-bad-leaf-no-eku`), as OpenSSL's code-signing purpose
-  does. Following Microsoft accepts more, so it is ask-first. The question
-  says whether the configured root counts as part of "the entire certificate
-  chain", which PATH-T037 (a root's extendedKeyUsage) leaves open; that
-  answer may settle PATH-T037, which is otherwise not asked for 0.4.0. Found by the decision audit; detail in
-  [path-t055.md](docs/tasks/path-t055.md), F1.
 
 ### TIME
 
@@ -1011,7 +1002,7 @@ that.
   Detail in [path-t053.md](docs/tasks/path-t053.md).
 
 - [ ] **PATH-T055** docs: Correct the PATH- entries' sources and departures the decision audit found.
-  Eleven findings, one of them tracked as PATH-T054: departures from OpenSSL
+  Eleven findings, one of them (F1) settled by PATH-T054 in PR #290: departures from OpenSSL
   or Bouncy Castle left unrecorded (PATH-002, 003, 005, 007, 008, 009, 011,
   023, 029), PATH-014's false claim about OpenSSL, "written argument" where
   the references agree, and drifted citations. It records the choice for a
@@ -1024,6 +1015,27 @@ that.
   result there is compared with nothing, even when no predicted rule fired in
   it. Record which predicted rules rssig's search hit, and require its result
   to equal the prediction's when none did. Found in PR #275's review.
+- [ ] **PATH-T062** test: Pin PATH-007's rule for a signer without an EKU in the other Authenticode formats.
+  Only PE and MSI pin it; CAB, MSP, NAVX and the script formats share the
+  call but no case reaches it. Detail in [path-t062.md](docs/tasks/path-t062.md).
+- [ ] **PATH-T063** fix: Decide whether an MSIX/AppX signer without an EKU is accepted on a chain free of EKUs (owner decision).
+  MSIX/AppX keep rejecting one; accepting accepts more, so ask first. Detail
+  in [path-t063.md](docs/tasks/path-t063.md).
+- [ ] **PATH-T064** test: Observe how Windows treats Microsoft's Application Policies in Authenticode's EKU-free rule.
+  PATH-007 does not read it as an EKU (owner); Windows unobserved. Detail in
+  [path-t064.md](docs/tasks/path-t064.md).
+- [ ] **PATH-T065** fix: Decide whether one public key encoded two ways is one key for CRL-053 and PATH-007 (owner decision).
+  Both compare keys as SubjectPublicKeyInfo bytes, so a compressed and an
+  uncompressed EC point, or RSA parameters written differently, are two keys.
+  Detail in [path-t065.md](docs/tasks/path-t065.md).
+- [ ] **PATH-T066** fix: Give every signer-stage `invalid_eku` the same details.
+  An MSIX/AppX signer without an extKeyUsage gets no details, while an RDP
+  one and one whose extKeyUsage omits the usage get `certificate`, and none
+  carries `required_eku` (which a path-stage `invalid_eku` does). Found in PR
+  #290's review (round 10).
+- [ ] **PATH-T061** test: Ask NIST PKITS through the code-signing trust step.
+  PKITS paths carry no EKU, so `verify_chain` for codeSigning may replace the
+  anyExtendedKeyUsage lift. Detail in [path-t061.md](docs/tasks/path-t061.md).
 
 ### TSA
 
@@ -1083,7 +1095,8 @@ that.
   macOS trust settings rejects more and no Decided entry states it, so it is
   the agent's call (AGENTS.md "Pre-1.0 flow" item 2), recorded as a `TRUST-`
   entry; narrowing it by root EKUs is PATH-T037, an owner decision because
-  it changes PATH-011's rule, which PATH-T054's answer may settle.
+  it changes PATH-011's rule (PATH-T054's answer counts the root in
+  PATH-007's chain-wide rule, but leaves this open).
 
 ### LIMIT
 
@@ -1091,6 +1104,9 @@ that.
   makes one path search for an RDP usage failure no other usage can change;
   only engine unit tests pin it. A case needs a file that reaches it with one
   search left, such as an RDP signature whose 64th signer fails that way. From LIMIT-T007.
+- [ ] **LIMIT-T022** fix: Charge PATH-007's reading of configured roots to the verification budget.
+  `roots_with_eku` reads, compares by key and clones roots outside the
+  budgets. Detail in [limit-t022.md](docs/tasks/limit-t022.md).
 - [ ] **LIMIT-T012** fix: Charge reading configured roots' KeyUsage to the verification budget.
   With revocation on, each verification decodes every configured root's
   KeyUsage once for CRL-053 (`RootCrlSign::of`), and a CRL-054 failure hashes

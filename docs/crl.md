@@ -798,7 +798,7 @@ A CRL whose cRLNumber extension (2.5.29.20) is marked critical is unusable, as o
 
 ### CRL-053: A root key signs usable CRLs only when every configured root for it permits cRLSign
 
-Several configured roots may carry one name and key with different KeyUsage, and different name constraints or spellings of the name, which make them separate anchors to rssig's path builder (PATH-012) but leave one key and one CRL issuer (names compare as CRL-041 compares a CRL's issuer). A CRL signed by that key is usable under CRL-015 only when every one of those roots permits cRLSign (has no KeyUsage, or one that includes cRLSign), whichever order they were configured in and whichever of them the path ends at: one whose KeyUsage omits cRLSign forbids it, beside any other. A root whose KeyUsage does not decode cannot show cRLSign, so it forbids them too. The CRL is then `invalid_key_usage` at `revocation`.
+Several configured roots may carry one name and key with different KeyUsage, and different name constraints or spellings of the name, which make them separate anchors to rssig's path builder (PATH-012) but leave one key and one CRL issuer (names compare as CRL-041 compares a CRL's issuer). A CRL signed by that key is usable under CRL-015 only when every one of those roots permits cRLSign (has no KeyUsage, or one that includes cRLSign), whichever order they were configured in and whichever of them the path ends at: one whose KeyUsage omits cRLSign forbids it, beside any other. A key is its SubjectPublicKeyInfo as encoded; one key encoded two ways is PATH-T065. A root whose KeyUsage does not decode cannot show cRLSign, so it forbids them too. The CRL is then `invalid_key_usage` at `revocation`.
 
 - **Status:** Observed
 - **Decided by:** —

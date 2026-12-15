@@ -899,6 +899,7 @@ fn ranked(rejection: &PathRejection) -> PathError {
         PathRejection::Revoked => PathError::CertRevoked,
         PathRejection::RevocationUnknown => PathError::UnknownRevocationStatus,
         PathRejection::Policy(..) => PathError::PolicyRejected,
+        PathRejection::ChainCarriesEku(..) => PathError::ChainCarriesEku,
     }
 }
 

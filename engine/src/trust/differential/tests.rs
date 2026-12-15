@@ -596,7 +596,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
     assert_eq!(search(crate::crypto::ANY_SIGNATURE), Ok(()));
     // And the fuzz target's entry point compares both modes without a
     // difference. This chain offers one path, so only the first verdict
-    // counts; the ten-issuer chain below replays every code.
+    // counts; the eleven-issuer chain below replays every code.
     let candidates: Vec<&[u8]> = chain.candidates.iter().map(Vec::as_slice).collect();
     let roots: Vec<&[u8]> = chain.roots.iter().map(Vec::as_slice).collect();
     use crate::harness::{PathsCompared, Signatures};
@@ -608,7 +608,8 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
         (Signatures::Verified, &[0], PathsCompared::Rejected),
         (Signatures::AnyAccepted, &[], PathsCompared::Accepted),
         (Signatures::AnyAccepted, &[0], PathsCompared::Accepted),
-        (Signatures::AnyAccepted, &[10], PathsCompared::Accepted),
+        (Signatures::AnyAccepted, &[11], PathsCompared::Accepted),
+        (Signatures::AnyAccepted, &[10], PathsCompared::Rejected),
         (Signatures::AnyAccepted, &[9], PathsCompared::Rejected),
         (Signatures::AnyAccepted, &[1], PathsCompared::Rejected),
     ] {
@@ -626,10 +627,10 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
             "{signatures:?} {verdicts:?}"
         );
     }
-    // Ten issuers of one name and key, all offered while rssig's check
+    // Eleven issuers of one name and key, all offered while rssig's check
     // rejects them: every rejection code is replayed, each ranked, and the
     // search fails; a passing code on the last accepts it.
-    let issuers: Vec<Forged> = (0..10u8)
+    let issuers: Vec<Forged> = (0..11u8)
         .map(|serial| {
             let mut ca = Forged::ca("issuer", 2, "root", 1);
             ca.serial = forge::tlv(0x02, &[serial + 1]);
@@ -639,10 +640,13 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
     let many = inputs(&leaf, &issuers.iter().collect::<Vec<_>>());
     let candidates: Vec<&[u8]> = many.candidates.iter().map(Vec::as_slice).collect();
     for (verdicts, expected) in [
-        (&[1, 2, 3, 4, 5, 6, 7, 8][..], PathsCompared::Rejected),
-        (&[8, 7, 6, 5, 4, 3, 2, 1], PathsCompared::Rejected),
-        (&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], PathsCompared::Accepted),
-        (&[9, 1, 2, 3, 4, 5, 6, 7, 8], PathsCompared::Rejected),
+        (&[1, 2, 3, 4, 5, 6, 7, 8, 10][..], PathsCompared::Rejected),
+        (&[10, 8, 7, 6, 5, 4, 3, 2, 1], PathsCompared::Rejected),
+        (
+            &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+            PathsCompared::Accepted,
+        ),
+        (&[9, 1, 2, 3, 4, 5, 6, 7, 8, 10], PathsCompared::Rejected),
     ] {
         assert_eq!(
             crate::harness::compare_paths(
@@ -695,7 +699,7 @@ fn verdict_codes_stand_for_each_rejection() {
     let certificate = crate::report::DecodedCertificate::decode(&der).unwrap();
     let with = |code| verdict(code, Some(&certificate));
     assert_eq!(with(0), Ok(()));
-    assert_eq!(with(10), Ok(()));
+    assert_eq!(with(11), Ok(()));
     assert_eq!(
         with(9),
         Err(PathRejection::Policy(
@@ -717,7 +721,8 @@ fn verdict_codes_stand_for_each_rejection() {
         with(8),
         Err(PathRejection::ExpiredAtFraction { certificate: c, at: 1_900_000_000 }) if *c == certificate
     ));
-    for code in [6, 7, 8] {
+    assert!(matches!(with(10), Err(PathRejection::ChainCarriesEku(c)) if *c == certificate));
+    for code in [6, 7, 8, 10] {
         assert_eq!(verdict(code, None), Err(PathRejection::Unreadable));
     }
 }

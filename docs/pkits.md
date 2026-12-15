@@ -97,16 +97,20 @@ certificates and CRLs the test lists:
 | The trust step | `harness::verify_chain_without_signer_usage`: the trust step every format runs on a signer after its signature verifies (`TrustStore::verify`), with revocation off. The signer's extension checks (PATH-006, PATH-013, PATH-014), digitalSignature when it has a keyUsage (PATH-008), the path search by both builders under the differential, and rssig's check of each candidate path (keyCertSign in each CA, PATH-008, and the rest of `PathEvaluator::check`). | The same, with the trust anchor loaded by `TrustStore::add_roots`. |
 | The trust step with CRLs | The same call with revocation on: rssig's revocation check of every certificate on each candidate path. **This is rssig's verdict on the test.** | The same, and each CRL the test lists loaded with `TrustStore::add_crl`. |
 
-One rule is not asked. PKITS end entities carry no extended key usage, and an
-Authenticode signer must list its usage explicitly (PATH-007), so the
-ordinary trust step would reject every test before any rule PKITS tests.
+One rule is not asked. PKITS end entities carry no extended key usage, and
+before PATH-T054 the trust step rejected every signer without one (PATH-007),
+so it would have rejected every test before any rule PKITS tests.
 `verify_chain_without_signer_usage` lifts that one requirement, in the
 test-only `chain-harness` feature and only for the usage it asks for
 (anyExtendedKeyUsage, which no format asks); `verify_chain` and every product
-build keep it (`only_the_harness_without_signer_usage_takes_a_signer_without_an_eku`
+build keep PATH-007
+(`only_codesigning_and_the_harness_without_signer_usage_take_a_signer_without_an_eku`
 in `engine/tests/chain_harness.rs`). The path is searched for
 anyExtendedKeyUsage, so a certificate with an extended key usage would have
-to list it; PKITS has none.
+to list it; PKITS has none. Since PATH-T054 PATH-007 accepts, for code
+signing, a signer without an extended key usage whose chain, root included,
+carries none, which every PKITS path is; asking PKITS through the
+code-signing trust step instead is PATH-T061.
 
 Also not asked: a signature, CMS, a timestamp, a file format, the OS root
 store, CRL retrieval, or a signing time (so no lifetime-signing rule).

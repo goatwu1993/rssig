@@ -1601,7 +1601,7 @@ fn embedded_sequences(file: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// The trust step accepts a path, counted as an accepted search of its own:
-/// the signer of `bad-path-leaf-no-eku.exe` carries no extKeyUsage, as a
+/// the signer of `good-path-leaf-no-eku.exe` carries no extKeyUsage, as a
 /// PKITS end entity does, and chains through the CA embedded beside it to
 /// `path-root.der`. With CRLs asked it has none (`path-root.crl` covers the
 /// CA only), so the revocation check alone rejects it.
@@ -1612,7 +1612,7 @@ fn the_trust_step_accepts_a_signer_without_an_eku_after_an_accepted_search() {
     let row = parse_expected("4.4.1\tinvalid\tno-crl\tdefault\tRoot,CA,EE\tRootCRL\tName\n")
         .unwrap()
         .remove(0);
-    let exe = format!("{}/tests/fixtures/bad-path-leaf-no-eku.exe", repository());
+    let exe = format!("{}/tests/fixtures/good-path-leaf-no-eku.exe", repository());
     let embedded = embedded_sequences(&std::fs::read(exe).unwrap());
     let valid_at = 1_800_000_000;
     // The signer is the embedded certificate the trust step accepts with

@@ -111,6 +111,10 @@ pub(super) enum PathRejection {
     },
     /// PATH-008: a CA certificate whose KeyUsage lacks keyCertSign.
     LacksCertSign,
+    /// PATH-007: the signer carries no extKeyUsage, so the path is accepted
+    /// only when no other certificate on it carries one, the configured
+    /// root included; `certificate` is the first that does.
+    ChainCarriesEku(Box<DecodedCertificate>),
     /// A certificate on the path is revoked.
     Revoked,
     /// A certificate on the path has no usable CRL.

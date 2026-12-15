@@ -997,15 +997,15 @@ fn compare_results(
 
 #[cfg(feature = "chain-harness")]
 /// The rejection a verdict code stands for in [`compare_raw`]: `0` passes;
-/// `1` to `9` are each one of rssig's rejections; other values cycle. The
-/// three that carry a certificate (`6` to `8`) take `certificate`, the
-/// first input certificate x509-cert decodes, for its validity only (the
-/// failure such a rejection ranks as reads it); with none they are
+/// `1` to `10` are each one of rssig's rejections; other values cycle. The
+/// four that carry a certificate (`6` to `8` and `10`) take `certificate`,
+/// the first input certificate x509-cert decodes (the failure a validity
+/// rejection ranks as reads its validity); with none they are
 /// `Unreadable`. `at` falls on both sides of a validity near the present.
 fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), PathRejection> {
     let at = 1_700_000_000 + u64::from(code) * 25_000_000;
     let certificate = || certificate.map(|c| Box::new(c.clone()));
-    match code % 10 {
+    match code % 11 {
         0 => Ok(()),
         1 => Err(PathRejection::Unreadable),
         2 => Err(PathRejection::AnchorWithoutRoot),
@@ -1025,6 +1025,7 @@ fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), Pat
                 )),
             ),
             (7, Some(certificate)) => PathRejection::IssuedAfterSigning { certificate, at },
+            (10, Some(certificate)) => PathRejection::ChainCarriesEku(certificate),
             (_, Some(certificate)) => PathRejection::ExpiredAtFraction { certificate, at },
         }),
     }

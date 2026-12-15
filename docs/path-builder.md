@@ -98,7 +98,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ`, no fraction or offset, not before 1970 | [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-from-1970) (PATH-T041) | `time.rs`, `UnixTime::from_der` |
 | The signer is not a CA; an issuer has basicConstraints with cA | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-ca-cannot-sign) | `verify_cert.rs`, `check_basic_constraints` |
 | An issuer's pathLenConstraint bounds the issuers below it, the signer's own issuer not counted; a self-issued issuer counts (PATH-T036) | [PATH-004](path.md#path-004-path-length-constraints-are-enforced) | `verify_cert.rs`, `check_basic_constraints`, `build_chain_inner` (`sub_ca_count`) |
-| A certificate with extKeyUsage must list the usage (absent, any usage passes); an empty one fails | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-explicitly) (the signer's own is judged before any search) | `verify_cert.rs`, `check_eku`, `KeyUsage::required_if_present` |
+| A certificate with extKeyUsage must list the usage (absent, any usage passes); an empty one fails | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) (the signer's own is judged before any search; an Authenticode signer without one (but MSIX/AppX's, PATH-T063) needs a path where no other certificate, every root of the anchor's key, or of a key on the path, included, carries one (Application Policies is not one): rssig's path check, `check_eku_free`, which webpki has no equivalent of) | `verify_cert.rs`, `check_eku`, `KeyUsage::required_if_present` |
 
 ### The search
 

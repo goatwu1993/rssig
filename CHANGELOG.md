@@ -75,6 +75,26 @@ tracking"); a release renames that section to its version.
   (`ambiguous_issuer_keys`) however its issuers' names are spelled
   ([CRL-008](docs/crl.md#crl-008-a-rollover-path-with-crls-that-name-no-key-is-rejected);
   CRL-T035).
+- An Authenticode signer (PE, MSI and the other Authenticode formats but
+  MSIX/AppX) without
+  an extKeyUsage now verifies when no intermediate on its path and no
+  configured root of its anchor's key (whatever its name and name
+  constraints), nor of the key of a certificate on its path, carries one, as
+  Microsoft's
+  Authenticode specification states (PATH-007, PATH-T054). It was
+  `invalid_eku` at `certificate` whatever its chain; its chain's own failure
+  now decides (`untrusted_root`, `certificate_expired`, `certificate_revoked`
+  and the others). When an intermediate
+  carries one that lists code signing, or such a configured root carries one
+  of any purpose, the error is still `invalid_eku` at `certificate` (judged before revocation and
+  rssig's other path checks, after the builder's own), now with `details.reason` `chain_carries_eku`
+  and `details.certificate_sha256`; when an intermediate's extKeyUsage omits
+  code signing or lists nothing, it is now `invalid_eku` at
+  `certificate_chain`, as for a signer that lists code signing. Microsoft's
+  Application Policies extension is not read as an EKU, and MSIX/AppX
+  packages are unchanged. A
+  signer that carries an extKeyUsage must still list code signing; RDP and
+  timestamp signers are unchanged.
 - The `rssig` binary says why it exits 2 when its output cannot be written or
   flushed (`rssig verify FILE > /dev/full`, or into a pipe whose reader closed):
   `error: cannot write stdout: <error>` on stderr, where it printed nothing. The exit code is unchanged. The new

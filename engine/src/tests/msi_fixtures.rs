@@ -58,7 +58,7 @@ fn payloads() -> Vec<(&'static str, Vec<u8>)> {
         ("Nested/X", vec![0x78; 130]),
     ]
 }
-fn recipe(extended: bool, hash: crypto::Hash) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn recipe(extended: bool, hash: crypto::Hash) -> (Vec<u8>, Vec<u8>) {
     let mut metadata = ROOT.to_vec();
     metadata.extend(0u32.to_le_bytes());
     let mut content = Vec::new();
@@ -240,7 +240,11 @@ pub(super) fn convert_cms(bytes: &[u8], package: &[u8]) -> Vec<u8> {
     outer[1] = tlv(0xa0, &seq(&sd));
     seq(&outer)
 }
-fn container(signature: Option<&[u8]>, extended: Option<&[u8]>, version: cfb::Version) -> Vec<u8> {
+pub(super) fn container(
+    signature: Option<&[u8]>,
+    extended: Option<&[u8]>,
+    version: cfb::Version,
+) -> Vec<u8> {
     let mut cf = cfb::CompoundFile::create_with_version(version, Cursor::new(vec![])).unwrap();
     cf.set_storage_clsid("/", "000c1084-0000-0000-c000-000000000046".parse().unwrap())
         .unwrap();

@@ -23,13 +23,18 @@ use rustls_pki_types::SignatureVerificationAlgorithm;
 /// The extended key usage the signer must list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Usage {
-    /// codeSigning, 1.3.6.1.5.5.7.3.3: every Authenticode format.
+    /// codeSigning, 1.3.6.1.5.5.7.3.3: every Authenticode format, under
+    /// their rule for a signer without an extKeyUsage (PATH-007), not RDP's,
+    /// which tries codeSigning too but rejects such a signer, nor
+    /// MSIX/AppX's, which rejects one until PATH-T063.
     CodeSigning,
     /// serverAuth, 1.3.6.1.5.5.7.3.1: one of the usages RDP accepts.
     ServerAuth,
     /// clientAuth, 1.3.6.1.5.5.7.3.2: no format asks for it; the path checks
-    /// read no usage, so it differs from the others only in the signer's EKU
-    /// and in the path builder's EKU check of the path.
+    /// read no usage, so it differs from serverAuth only in the signer's EKU
+    /// and in the path builder's EKU check of the path, and from codeSigning
+    /// also in PATH-007's rule for a signer without an extKeyUsage, which
+    /// codeSigning alone takes (`check_eku_free`).
     ClientAuth,
 }
 
@@ -71,14 +76,17 @@ pub fn verify_chain(
 /// The usage [`verify_chain_without_signer_usage`] asks the trust step for:
 /// anyExtendedKeyUsage, 2.5.29.37.0, which no format asks for. With the
 /// `chain-harness` feature, and only for this usage, the trust step does not
-/// require the signer to carry an extended key usage (PATH-007).
+/// require the signer to carry an extended key usage, nor its chain to carry
+/// none (PATH-007).
 pub(crate) const NO_SIGNER_USAGE: &[u8] = &[85, 29, 37, 0];
 
 /// Testing only (PATH-T038): `verify_chain` without PATH-007, for a corpus
-/// whose end-entity certificates carry no extended key usage (NIST PKITS),
-/// where the requirement would reject every path before any other rule is
-/// asked. The signer's extended key usage is not read at all, so the report
-/// never says lifetime signing. Every other rule of the trust step is as in
+/// whose end-entity certificates carry no extended key usage (NIST PKITS).
+/// Before PATH-T054 the requirement rejected every such path before any
+/// other rule was asked; `verify_chain` for codeSigning now accepts one whose
+/// chain carries no extended key usage, and PATH-T061 asks whether this lift
+/// is still needed. The signer's extended key usage is not read at all, so
+/// the report never says lifetime signing. Every other rule of the trust step is as in
 /// `verify_chain`: the signer's extension checks, digitalSignature when it has a KeyUsage
 /// (PATH-008), the path and, when asked, revocation. The path is searched
 /// for anyExtendedKeyUsage, so a certificate on it that carries an extended
@@ -303,6 +311,13 @@ fn verify_chain_for(
                 // Ignored for any usage but timeStamping, which no `Usage`
                 // asks; a signer's chain is verified with it off.
                 critical_tsa_eku: false,
+                // codeSigning is the Authenticode formats' usage, and their
+                // rule for a signer without an extKeyUsage (PATH-007).
+                absent_eku: if eku == crate::trust::CODE_SIGNING {
+                    crate::trust::AbsentEku::EkuFreeChain
+                } else {
+                    crate::trust::AbsentEku::Rejected
+                },
             },
             &Budget::default(),
             policy,
@@ -348,10 +363,10 @@ pub enum Signatures {
 /// `candidates` as the untrusted issuers in order, `roots` as the configured
 /// roots in order, at `now`, for `usage`. rssig's check is not run: the i-th
 /// candidate either builder offers is answered by `verdicts[i % len]`: `0`
-/// passes it, and `1` to `9` (or any other value, modulo 10) reject it, each
+/// passes it, and `1` to `10` (or any other value, modulo 11) reject it, each
 /// with another of rssig's rejections, so that their ranking is exercised;
-/// every candidate passes when `verdicts` is empty. The three that carry a
-/// certificate (`6` to `8`) take the first given certificate x509-cert
+/// every candidate passes when `verdicts` is empty. The four that carry a
+/// certificate (`6` to `8` and `10`) take the first given certificate x509-cert
 /// decodes, and are `Unreadable` when none does. What was compared is
 /// returned. For the `compare_paths` fuzz target.
 #[cfg(feature = "path-differential")]

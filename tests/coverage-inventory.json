@@ -236,7 +236,9 @@
         "tsa-003-wrong-tsa-eku",
         "path-007-good-ca-good-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku",
+        "path-007-good-leaf-no-eku",
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku",
         "path-008-bad-ca-ku",
         "path-008-good-leaf-no-ku",
         "path-008-good-ca-no-ku"
@@ -952,7 +954,8 @@
         "path-007-bad-signer-eku",
         "tsa-003-msi-wrong-tsa-eku",
         "path-007-bad-ca-eku",
-        "path-007-bad-leaf-no-eku"
+        "path-007-bad-leaf-no-eku-under-ca-eku",
+        "path-007-bad-leaf-no-eku-under-root-eku"
       ],
       "gap": ""
     },
