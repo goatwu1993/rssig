@@ -642,25 +642,16 @@ that.
 
 ### CMS
 
-- [ ] **CMS-T008** fix: Reject an Authenticode SignedData with more than one SignerInfo (owner decision).
-  Microsoft's Authenticode specification says "only one SignerInfo structure
-  is in signerInfos"; osslsigncode, NuGet (NU3009), LIEF and signify reject
-  more, while POLICY-002 and CMS-010 (both Decided, acceptance) verify up to
-  64 SignerInfos, each as a primary, except an MSIX/AppX signature's
-  primary SignedData, which holds one since PR #269 (POLICY-T007). Rejecting
-  more changes their rules (and narrows POLICY-001's), so it is ask-first.
-  Every Authenticode format; Microsoft documents the rule for PE only, so the
-  other formats rest on the references. RDP excluded. Detail and evidence in
-  [cms-t008.md](docs/tasks/cms-t008.md).
 - [ ] **CMS-T009** fix: Require an Authenticode signature's digest algorithms to match its signer's.
   Microsoft's Authenticode specification: "digestAlgorithms must contain only
   one digestAlgorithmIdentifier structure and the structure must match the
   value set in the SignerInfo structure's digestAlgorithm field". CMS-007
   (Decided, acceptance) only requires the signer's algorithm to be listed. A
   rule beside CMS-007 rejects more and is the agent's call; one that changes
-  CMS-007's rule is ask-first. After CMS-T008, on which this half rests: if
-  CMS-T008 is answered "no", this half reduces to CMS-007 and changes
-  nothing, and the task is the second half below.
+  CMS-007's rule is ask-first. This half rests on CMS-T008 (PR #280), which
+  made every Authenticode SignedData, in every format but RDP, hold one
+  SignerInfo (CMS-017), so "exactly the signer's algorithm" has one signer
+  to match.
   Microsoft states it for PE only, and no reference is shown checking it, so
   the other formats need their reason recorded. Evidence in
   [cms-t008.md](docs/tasks/cms-t008.md#microsoft).
@@ -669,15 +660,14 @@ that.
   parent PKCS #7 digestAlgorithms fields", and rssig never compares the two
   (PE-001, CMS-007). Require it too, as a new entry beside CMS-007 and PE-001,
   which rejects more and is the agent's call; one written into either rule
-  is ask-first. This half does not rest on CMS-T008 and stands whatever that
-  answer is. Found by the decision
+  is ask-first. This half does not rest on CMS-T008. Found by the decision
   audit; detail in [cms-t012.md](docs/tasks/cms-t012.md), F2.
 - [ ] **CMS-T010** fix: Require an Authenticode SignedData version of 1 (owner decision).
   Microsoft's Authenticode specification sets SignedData's version: "This
   field must be set to 1." CMS-010 (Decided, acceptance) also accepts 3, 4
   and 5, the versions RFC 5652 derives from the content (`engine/src/cms.rs`).
-  Rejecting them changes CMS-010's rule, so it is ask-first; after CMS-T008,
-  which changes CMS-010 too. RDP's SignedData is not Authenticode's. Found by
+  Rejecting them changes CMS-010's rule, so it is ask-first; CMS-T008
+  (PR #280) narrowed CMS-010 first. RDP's SignedData is not Authenticode's. Found by
   the decision audit; detail in [cms-t012.md](docs/tasks/cms-t012.md), F1.
 - [ ] **CMS-T011** fix: Reject a CMS attribute in a place RFC 5652 forbids.
   The audit reads rssig as accepting contentType, messageDigest or
@@ -704,8 +694,9 @@ that.
   several certificate-table entries, and rssig verifies up to 64 revision 2.0
   PKCS#7 entries; PE-004 quotes the sentence without its condition. Rejecting
   them changes POLICY-002's rule, so it is ask-first; "unique" can be read
-  per field or per pair, and the question says so. After CMS-T008; beside
-  PE-T004 (skipped entries). Found by the decision audit; detail in
+  per field or per pair, and the question says so. CMS-T008 (PR #280) left
+  each entry one SignerInfo (CMS-017), so several entries are a PE file's
+  only several primaries; beside PE-T004 (skipped entries). Found by the decision audit; detail in
   [cms-t012.md](docs/tasks/cms-t012.md), F3.
 
 ## P1 — Clean parse/verify interfaces

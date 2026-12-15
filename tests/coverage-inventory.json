@@ -593,8 +593,8 @@
       "id": "work-budgets",
       "claim": "Shared verification work and nesting limits",
       "cases": [
-        "limit-wide-64",
-        "limit-wide-65",
+        "limit-reports-64",
+        "limit-reports-65",
         "limit-entries-65",
         "limit-depth-8",
         "limit-depth-9-malformed"
@@ -833,7 +833,7 @@
     },
     "resource_limit_exceeded": {
       "cases": [
-        "limit-wide-65",
+        "limit-reports-65",
         "limit-entries-65",
         "limit-input"
       ],

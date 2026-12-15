@@ -8040,29 +8040,28 @@
       "file": "limit-wide-64.exe",
       "sha256": "001970e0ec65d721da82ddcd3e61e73b8d5a10fc56454c5ad4a18c640ae8680b",
       "bytes": 15848,
-      "description": "64 identical valid SignerInfos in one CMS envelope; boundary success.",
+      "description": "64 identical valid SignerInfos in one CMS envelope: CMS-017 rejects it as malformed_cms with signer_infos 64, the most the parser reads (65 or more is CMS-010's invalid signer count).",
       "provenance": {
         "source": "good-pe64.exe",
         "method": "Deterministically repeat existing signed SignerInfo DER or WIN_CERTIFICATE entries; re-encode enclosing DER lengths and excluded PE security-directory size only. No private keys or signing tools used.",
         "license": "Apache-2.0"
       },
       "cases": [
-        "limit-wide-64"
+        "cms-017-rejects-a-pe-signature-with-64-signerinfos"
       ]
     },
     {
       "file": "limit-wide-65.exe",
       "sha256": "3874bc0c57f9cebc140d6db068483b49dd2be5a5c11740a72fa6a343a8cfe044",
       "bytes": 17000,
-      "description": "63 valid signers followed by a second WIN_CERTIFICATE containing two valid signers; aggregate reports exhausted before signer 65.",
+      "description": "A first WIN_CERTIFICATE whose SignedData holds 63 identical valid SignerInfos, then a second holding two: CMS-017 rejects the first entry's SignedData (signer_infos 63) before any SignerInfo is checked.",
       "provenance": {
         "source": "good-pe64.exe",
         "method": "Deterministically repeat existing signed SignerInfo DER or WIN_CERTIFICATE entries; re-encode enclosing DER lengths and excluded PE security-directory size only. No private keys or signing tools used.",
         "license": "Apache-2.0"
       },
       "cases": [
-        "limit-wide-65",
-        "policy-001-any-keeps-a-resource-limit-fatal"
+        "cms-017-rejects-the-first-of-two-entries-holding-63-signerinfos"
       ]
     },
     {
@@ -14850,12 +14849,12 @@
       "file": "policy-good-then-bad-signers.exe",
       "sha256": "d655550eecedcfa67b4f06d229edb4e86e0ce8e0b1389e23ece57298c95bf5cf",
       "bytes": 2392,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. One WIN_CERTIFICATE whose SignedData holds two SignerInfos: a valid one, then one with a changed signature value. Deterministic public test-only keys; never execute or install.",
+      "description": "CMS-017 fixture. One WIN_CERTIFICATE whose SignedData holds two SignerInfos: a valid one, then one with a changed signature value. CMS-017 rejects the SignedData for holding two before either is checked, so the changed signature value is never reached. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-any-requires-each-signer-of-a-primary-envelope",
-        "policy-002-all-requires-each-signer-of-a-primary-envelope"
+        "cms-017-all-rejects-two-signerinfos-before-checking-either",
+        "cms-017-any-rejects-two-signerinfos-before-checking-either"
       ],
       "paired_good": "good-pe64.exe"
     },
@@ -14915,12 +14914,12 @@
       "file": "policy-appxbundle-member-two-signers.msixbundle",
       "sha256": "98ea66e509d17e46f8ab688f6741067c711b1df57617ec3235bd190d581623f5",
       "bytes": 6632,
-      "description": "POLICY-002 signature-policy fixture. Bundle signature by the test publisher (A); its one member's signature is one SignedData with two verifying SignerInfos, by A then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "description": "CMS-017 fixture (POLICY-T007's). Bundle signature by the test publisher (A); its one member's signature is one SignedData with two SignerInfos, each of which verifies alone, by A then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-all-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
-        "policy-002-any-rejects-a-bundle-member-whose-signature-has-two-signerinfos"
+        "cms-017-all-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
+        "cms-017-any-rejects-a-bundle-member-whose-signature-has-two-signerinfos"
       ],
       "paired_good": "good.msixbundle"
     },
@@ -14928,12 +14927,12 @@
       "file": "policy-appxbundle-bundle-two-signers.msixbundle",
       "sha256": "18a3e98846c5de35d45e4f5a05bd3da5cbbc9c5a197a01117f06fb3488c97511",
       "bytes": 6633,
-      "description": "POLICY-002 signature-policy fixture. Bundle signature is one SignedData with two verifying SignerInfos, by the test publisher (A) then by a second certificate with the test publisher's subject and another key (B); its one member is signed by A alone. Deterministic public test-only keys; never execute or install.",
+      "description": "CMS-017 fixture (POLICY-T007's). Bundle signature is one SignedData with two SignerInfos, each of which verifies alone, by the test publisher (A) then by a second certificate with the test publisher's subject and another key (B); its one member is signed by A alone. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-all-rejects-a-bundle-whose-signature-has-two-signerinfos",
-        "policy-002-any-rejects-a-bundle-whose-signature-has-two-signerinfos"
+        "cms-017-all-rejects-a-bundle-whose-signature-has-two-signerinfos",
+        "cms-017-any-rejects-a-bundle-whose-signature-has-two-signerinfos"
       ],
       "paired_good": "good.msixbundle"
     },
@@ -14941,12 +14940,12 @@
       "file": "policy-appx-two-signers.msix",
       "sha256": "4686c37128f00d5b112f03a58da7bc7b92f8f99d040da5b5be85dc612a71133a",
       "bytes": 3564,
-      "description": "POLICY-002 signature-policy fixture. Package signature is one SignedData with two SignerInfos, each of which verifies on its own: by the test publisher (A), then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "description": "CMS-017 fixture (POLICY-T007's). Package signature is one SignedData with two SignerInfos, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-all-rejects-an-msix-signature-with-two-signerinfos",
-        "policy-002-any-rejects-an-msix-signature-with-two-signerinfos"
+        "cms-017-all-rejects-an-msix-signature-with-two-signerinfos",
+        "cms-017-any-rejects-an-msix-signature-with-two-signerinfos"
       ],
       "paired_good": "good.msix"
     },
@@ -14954,11 +14953,12 @@
       "file": "policy-appx-nested-two-signers.msix",
       "sha256": "05fea01010cfc3da856542fae482bb02e3f14ae2e6b709a2f5a49ec56e9fe7ec",
       "bytes": 4883,
-      "description": "POLICY-002 signature-policy fixture. Package primary signature by the test publisher (A), whose nested signature is one SignedData with two SignerInfos, each a nested signature that verifies: by A, then by a second certificate with the test publisher's subject and another key (B). Deterministic public test-only keys; never execute or install.",
+      "description": "CMS-017 fixture (POLICY-T007's). Package primary signature by the test publisher (A), which verifies, whose nested signature is one SignedData with two SignerInfos, A's then a second certificate's with the test publisher's subject and another key (B): malformed_cms, so the file fails under all, and under any the nested signature is set aside and the primary verifies. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-all-checks-each-signerinfo-of-an-msix-nested-signature-on-its-own"
+        "cms-017-all-rejects-an-msix-nested-signature-with-two-signerinfos",
+        "cms-017-any-sets-aside-an-msix-nested-signature-with-two-signerinfos"
       ],
       "paired_good": "good.msix"
     },
@@ -16106,6 +16106,171 @@
       "license": "Apache-2.0",
       "cases": [
         "path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.exe",
+      "sha256": "dd3512460e28a4932222b94555a7aef24e10048a22346fc020e561dcc5b95301",
+      "bytes": 2816,
+      "description": "CMS-017 fixture: the PE signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-pe-signature-with-two-signerinfos",
+        "cms-017-any-rejects-a-pe-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-nested-two-signers.exe",
+      "sha256": "002bb29a288b714dc657efd2f1c9c535b123ee83afd96e66e03d5d58e016c5a2",
+      "bytes": 3984,
+      "description": "CMS-017 fixture: a PE signature by the test publisher (A), which verifies, carrying one nested signature whose SignedData holds two SignerInfos, A's then a second certificate's (B), each of which verifies on its own. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-pe-nested-signature-with-two-signerinfos",
+        "cms-017-any-sets-aside-a-pe-nested-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.msi",
+      "sha256": "b5f83bd37b3815f61b6ea8dce3d518b4f0e1a60c0480ed5eb9530a58c4071078",
+      "bytes": 11776,
+      "description": "CMS-017 fixture: the MSI DigitalSignature stream's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-an-msi-signature-with-two-signerinfos",
+        "cms-017-any-rejects-an-msi-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.cab",
+      "sha256": "38e58bd8e52dfffbc2173cb7c5798ca3d5a5599fc72f6b8657d1f3e073383745",
+      "bytes": 1874,
+      "description": "CMS-017 fixture: the CAB reserve's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-cab-signature-with-two-signerinfos",
+        "cms-017-any-rejects-a-cab-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.ps1",
+      "sha256": "db80d42a2a4e35d12b2063582797dea2e703a27a03c2e50afb858464d692dd80",
+      "bytes": 2659,
+      "description": "CMS-017 fixture: the PowerShell signature block's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/powershell_fixtures.rs::regenerate_powershell_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-powershell-signature-with-two-signerinfos",
+        "cms-017-any-rejects-a-powershell-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.vbs",
+      "sha256": "b45f0b964350a7966af1dba2e2954fedfa953453dd2b40f385efe12f0a435602",
+      "bytes": 2953,
+      "description": "CMS-017 fixture: the VBScript signature block's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-wsh-signature-with-two-signerinfos",
+        "cms-017-any-rejects-a-wsh-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.navx",
+      "sha256": "556b855699a897cb4dce288a31613fb94a169f74d829614812fdd3192245910d",
+      "bytes": 1861,
+      "description": "CMS-017 fixture: the NAVX signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-navx-signature-with-two-signerinfos",
+        "cms-017-any-rejects-a-navx-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "limit-rdp-signers-64.rdp",
+      "sha256": "2781b4a3bfb2ef41359b6df018befc9891770787031518458950528705709dba",
+      "bytes": 13258,
+      "description": "CMS-010 fixture: good.rdp's settings with its one signer repeated 64 times in the signature's SignedData, the parser's cap; RDP keeps several signers (CMS-017 is Authenticode's). Every signer verifies, one path search and one report each, so the file verifies at the cap. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-accepts-an-rdp-signature-with-64-signers"
+      ]
+    },
+    {
+      "file": "limit-rdp-signers-65.rdp",
+      "sha256": "044b83f9a41c974c1d80109d63dbe0dc1e4fff9dc277fcd257dacb6f44a0f0fc",
+      "bytes": 13442,
+      "description": "CMS-010 fixture: good.rdp's settings with its one signer repeated 65 times in the signature's SignedData, one past the parser's cap: malformed_cms, invalid signer count. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-010-rejects-an-rdp-signature-with-65-signers"
+      ]
+    },
+    {
+      "file": "bad-rdp-good-then-bad-signers.rdp",
+      "sha256": "b38cae65675d87d7c7578dbc76d2558535efb0c25dbae486a132d401cc71fd71",
+      "bytes": 1682,
+      "description": "POLICY-002 fixture: good.rdp's settings signed by two SignerInfos of one SignedData, good.rdp's signer, then the same signer with the last octet of its signature value changed: each signer of an RDP file must verify. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-any-requires-each-signer-of-an-rdp-file",
+        "policy-002-all-requires-each-signer-of-an-rdp-file"
+      ]
+    },
+    {
+      "file": "limit-reports-64.exe",
+      "sha256": "11527da818a88c71df7b6949f7f001d864de33b9e33e93dd9290f21a1d0de47e",
+      "bytes": 58656,
+      "description": "Budget fixture (`reports`): a PE whose primary signature carries 31 nested signatures, all 32 the test publisher's over the same image, each a SignedData with one SignerInfo and a PKCS#9 countersignature by the test TSA: 64 reports and, trusted, 64 path searches; boundary success of reports. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-reports-64"
+      ]
+    },
+    {
+      "file": "limit-reports-65.exe",
+      "sha256": "de950f8c253e1cba27fe81c156e04edbd4c8cdd2fdfd6faead0d78994ed1be2c",
+      "bytes": 60464,
+      "description": "Budget fixture (`reports`): limit-reports-64.exe's 32 countersigned signatures (64 reports) in a first WIN_CERTIFICATE entry, then a second entry holding one more countersigned signature: its own report is the 65th, refused as reports before its path search, so the budget is the file's, not an entry's. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-reports-65",
+        "policy-001-any-keeps-a-resource-limit-fatal"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.msp",
+      "sha256": "e09229e05f8a551a55311677794ab14cdb46e598acca8d4ec787e788603cdef0",
+      "bytes": 5632,
+      "description": "CMS-017 fixture: the MSP DigitalSignature stream's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/msp_fixtures.rs::regenerate_msp_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-an-msp-signature-with-two-signerinfos",
+        "cms-017-any-rejects-an-msp-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "cms-017-two-signers.ps1xml",
+      "sha256": "d1491b83642f5036a2399ff0e24fecdb7304484a871a7c808db3f217224bb188",
+      "bytes": 2913,
+      "description": "CMS-017 fixture: the PowerShell XML signature block's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/psxml_fixtures.rs::regenerate_psxml_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-017-all-rejects-a-powershell-xml-signature-with-two-signerinfos",
+        "cms-017-any-rejects-a-powershell-xml-signature-with-two-signerinfos"
       ]
     }
   ]

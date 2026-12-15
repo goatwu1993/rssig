@@ -206,6 +206,24 @@ pub(super) fn write(out: &mut Generated) {
     let attrs = envelope(&id.cert, hash, &ec_signer(&id.cert, true), &[]);
     let good = frame(&bare);
     out.put("good.rdp", good.as_bytes());
+    // CMS-010: the parser's cap of 64 SignerInfos per SignedData, reached
+    // through RDP, which keeps several signers (CMS-017 is Authenticode's):
+    // the file's one signer 64 and 65 times.
+    let one = ec_signer(&id.cert, false);
+    for count in [64, 65] {
+        out.put(
+            format!("limit-rdp-signers-{count}.rdp"),
+            frame(&envelope(&id.cert, hash, &one.repeat(count), &[])).as_bytes(),
+        );
+    }
+    // POLICY-002: each signer of an RDP file must verify: a valid signer,
+    // then one whose signature value is changed.
+    let mut bad = one.clone();
+    *bad.last_mut().unwrap() ^= 1;
+    out.put(
+        "bad-rdp-good-then-bad-signers.rdp",
+        frame(&envelope(&id.cert, hash, &[one, bad].concat(), &[])).as_bytes(),
+    );
     out.put("rdp-misnamed.bin", good.as_bytes());
     out.put("good-rdp-attributes.rdp", frame(&attrs).as_bytes());
     out.put(

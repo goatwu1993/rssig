@@ -552,6 +552,69 @@ fn timestamped_pe(legacy: bool, bad_imprint: bool, wrong_eku: bool, time: u64) -
         true,
     )
 }
+/// The `reports` budget (docs/verification-budgets.md), reached with one
+/// SignerInfo per SignedData (CMS-017): a primary signature of
+/// `base_pe(true)` carrying `nested` nested signatures, every one of them the
+/// test publisher's over the same image with a PKCS#9 countersignature by the
+/// test TSA, so each SignedData is two reports and one CMS object.
+/// Thirty-two signatures are 64 reports (and, trusted, 64 path searches, the
+/// signer's and the TSA's); the 33rd signature's own report is the 65th.
+fn countersigned_signature(nested: usize) -> Vec<u8> {
+    let id = identity();
+    let tsa = tsa_identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    // RFC 6979 signing is deterministic, so the SignerInfo without unsigned
+    // attributes ends with the signature the countersignature signs.
+    let plain = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let parent = der::one(&plain, 0x30).unwrap().children().unwrap()[5]
+        .body
+        .to_vec();
+    let countersignature = attr(
+        cms::COUNTERSIGN,
+        signer_info(
+            &tsa,
+            &parent,
+            None,
+            vec![attr(
+                &[42, 134, 72, 134, 247, 13, 1, 9, 5],
+                tm(NOW).to_der().unwrap(),
+            )],
+            vec![],
+        ),
+    );
+    let signature = |nested: Vec<Vec<u8>>| {
+        let mut unsigned = [vec![countersignature.clone()], nested].concat();
+        unsigned.sort();
+        signed_data_extra(
+            id,
+            content.clone(),
+            cms::INDIRECT,
+            signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned),
+            vec![tsa.cert.to_der().unwrap()],
+        )
+    };
+    if nested == 0 {
+        return signature(vec![]);
+    }
+    let values: Vec<u8> = (0..nested).flat_map(|_| signature(vec![])).collect();
+    signature(vec![attr(cms::NESTED, values)])
+}
+/// The `reports` fixtures are well-formed signatures that only the budget
+/// refuses: one countersigned signature alone (the 33rd of
+/// `limit-reports-65.exe`) and 32 in one entry (`limit-reports-64.exe`)
+/// verify trusted, each with its timestamp.
+#[test]
+fn countersigned_signatures_verify_below_the_reports_budget() {
+    let store = trust();
+    for (nested, signatures) in [(0, 1), (31, 32)] {
+        let file = attach(base_pe(true), &countersigned_signature(nested), true);
+        let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
+        assert_eq!(report.signatures.len(), signatures);
+        assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
+    }
+}
 #[test]
 fn rfc3161_and_legacy_timestamps_authenticate_time_and_extend_validity() {
     let store = trust();
@@ -1126,6 +1189,16 @@ fn write_core_fixtures(out: &mut Generated) {
     );
     write("good-pe32.exe", &make_pe(false, false, false));
     write("good-pe64.exe", &good);
+    write(
+        "limit-reports-64.exe",
+        &attach(base_pe(true), &countersigned_signature(31), true),
+    );
+    // The 65th report in a second certificate-table entry: the budget is
+    // the file's, not an entry's.
+    write(
+        "limit-reports-65.exe",
+        &signature_policy::pe_entries(&[countersigned_signature(31), countersigned_signature(0)]),
+    );
     let parsed = crate::parse::Pe::parse(&good).unwrap();
     let signatures = parsed.signatures().unwrap();
     let cms = signatures[0];

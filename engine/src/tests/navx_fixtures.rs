@@ -53,8 +53,18 @@ fn attach(cms: &[u8]) -> Vec<u8> {
     b.extend(b"NXSB");
     b
 }
+/// The NAVX file signed by the SignedData `cms` builds over its SHA-256
+/// content.
+pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    attach(&cms(&content(crypto::Hash::Sha256, "")))
+}
 pub(super) fn write(out: &mut Generated) {
     out.put("unsigned.navx", base());
+    // CMS-017: a SignedData with two SignerInfos that would each verify.
+    out.put(
+        "cms-017-two-signers.navx",
+        signed_by(&signature_policy::two_signers),
+    );
     for (name, hash, fault) in [
         ("good.navx", crypto::Hash::Sha256, ""),
         ("good-navx-sha384.navx", crypto::Hash::Sha384, ""),

@@ -19,10 +19,25 @@ fn signed(body: &str, hash: crypto::Hash) -> String {
         block(&powershell_fixtures::cms_for(body, hash, None))
     )
 }
+/// The PowerShell XML `BODY` signed by the SignedData `cms` builds over its
+/// SHA-256 content.
+pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let signature = cms(&powershell_fixtures::content(
+        BODY,
+        crypto::Hash::Sha256,
+        None,
+    ));
+    format!("{BODY}{}", block(&signature)).into_bytes()
+}
 pub(super) fn write(out: &mut Generated) {
     let hash = crypto::Hash::Sha256;
     let good = signed(BODY, hash);
     out.put("good-psxml.ps1xml", good.as_bytes());
+    // CMS-017: a SignedData with two SignerInfos that would each verify.
+    out.put(
+        "cms-017-two-signers.ps1xml",
+        signed_by(&signature_policy::two_signers),
+    );
     out.put("psxml-misnamed.bin", good.as_bytes());
     out.put(
         "bad-psxml-digest.ps1xml",

@@ -14308,6 +14308,65 @@
       }
     },
     {
+      "id": "cms-010-accepts-an-rdp-signature-with-64-signers",
+      "decision": "CMS-010",
+      "input": "limit-rdp-signers-64.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-010-rejects-an-rdp-signature-with-65-signers",
+      "decision": "CMS-010",
+      "input": "limit-rdp-signers-65.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "invalid signer count"
+        }
+      }
+    },
+    {
       "id": "rdp-attached-cms",
       "input": "bad-rdp-attached-cms.rdp",
       "command": [
@@ -28649,8 +28708,82 @@
       }
     },
     {
-      "id": "limit-wide-64",
+      "id": "cms-017-rejects-a-pe-signature-with-64-signerinfos",
+      "decision": "CMS-017",
       "input": "limit-wide-64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 64
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-rejects-the-first-of-two-entries-holding-63-signerinfos",
+      "decision": "CMS-017",
+      "input": "limit-wide-65.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 63
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "limit-reports-64",
+      "input": "limit-reports-64.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -28674,8 +28807,8 @@
       }
     },
     {
-      "id": "limit-wide-65",
-      "input": "limit-wide-65.exe",
+      "id": "limit-reports-65",
+      "input": "limit-reports-65.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -28705,7 +28838,10 @@
               }
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/signatures"
+        ]
       }
     },
     {
@@ -40649,6 +40785,1120 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-pe-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-pe-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-an-msi-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-an-msi-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-cab-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-cab-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-powershell-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-powershell-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-wsh-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-wsh-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-navx-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-navx-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-an-msp-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-an-msp-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-powershell-xml-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-powershell-xml-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-pe-nested-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-nested-two-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-017-any-sets-aside-a-pe-nested-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-nested-two-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "parent": 0,
+                  "error": {
+                    "code": "malformed_cms",
+                    "stage": "cms",
+                    "details": {
+                      "signer_infos": 2
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-an-msix-nested-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appx-nested-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-017-any-sets-aside-an-msix-nested-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appx-nested-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "parent": 0,
+                  "error": {
+                    "code": "malformed_cms",
+                    "stage": "cms",
+                    "details": {
+                      "signer_infos": 2
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-an-msix-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appx-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appxbundle-member-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "bundle_package": "neutral.appx",
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-a-bundle-whose-signature-has-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appxbundle-bundle-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-an-msix-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appx-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appxbundle-member-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "bundle_package": "neutral.appx",
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-a-bundle-whose-signature-has-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "policy-appxbundle-bundle-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-all-rejects-two-signerinfos-before-checking-either",
+      "decision": "CMS-017",
+      "input": "policy-good-then-bad-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "cms-017-any-rejects-two-signerinfos-before-checking-either",
+      "decision": "CMS-017",
+      "input": "policy-good-then-bad-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
       }
     },
     {
@@ -57869,7 +59119,7 @@
     {
       "id": "policy-001-any-keeps-a-resource-limit-fatal",
       "decision": "POLICY-001",
-      "input": "limit-wide-65.exe",
+      "input": "limit-reports-65.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -58668,300 +59918,6 @@
       }
     },
     {
-      "id": "policy-002-all-rejects-an-msix-signature-with-two-signerinfos",
-      "decision": "POLICY-002",
-      "input": "policy-appx-two-signers.msix",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "all"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_appx",
-                "stage": "appx",
-                "details": {
-                  "signer_infos": 2
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes"
-        ]
-      }
-    },
-    {
-      "id": "policy-002-any-rejects-an-msix-signature-with-two-signerinfos",
-      "decision": "POLICY-002",
-      "input": "policy-appx-two-signers.msix",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "any"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_appx",
-                "stage": "appx",
-                "details": {
-                  "signer_infos": 2
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes"
-        ]
-      }
-    },
-    {
-      "id": "policy-002-all-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
-      "decision": "POLICY-002",
-      "input": "policy-appxbundle-member-two-signers.msixbundle",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "all"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_appx",
-                "stage": "appx",
-                "details": {
-                  "bundle_package": "neutral.appx",
-                  "signer_infos": 2
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes"
-        ]
-      }
-    },
-    {
-      "id": "policy-002-all-rejects-a-bundle-whose-signature-has-two-signerinfos",
-      "decision": "POLICY-002",
-      "input": "policy-appxbundle-bundle-two-signers.msixbundle",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "all"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_appx",
-                "stage": "appx",
-                "details": {
-                  "signer_infos": 2
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes",
-          "/results/0/error/details/bundle_package"
-        ]
-      }
-    },
-    {
-      "id": "policy-002-all-checks-each-signerinfo-of-an-msix-nested-signature-on-its-own",
-      "decision": "POLICY-002",
-      "input": "policy-appx-nested-two-signers.msix",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "all"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "signature_policy": "all",
-              "signatures": [
-                {
-                  "nested_depth": 0
-                },
-                {
-                  "nested_depth": 1
-                },
-                {
-                  "nested_depth": 1
-                }
-              ],
-              "signature_outcomes": [
-                {
-                  "nested_depth": 0,
-                  "verified": true
-                },
-                {
-                  "nested_depth": 1,
-                  "verified": true,
-                  "parent": 0
-                },
-                {
-                  "nested_depth": 1,
-                  "verified": true,
-                  "parent": 0
-                }
-              ]
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "policy-002-any-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
-      "decision": "POLICY-002",
-      "input": "policy-appxbundle-member-two-signers.msixbundle",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "any"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_appx",
-                "stage": "appx",
-                "details": {
-                  "bundle_package": "neutral.appx",
-                  "signer_infos": 2
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes"
-        ]
-      }
-    },
-    {
-      "id": "policy-002-any-rejects-a-bundle-whose-signature-has-two-signerinfos",
-      "decision": "POLICY-002",
-      "input": "policy-appxbundle-bundle-two-signers.msixbundle",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "any"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_appx",
-                "stage": "appx",
-                "details": {
-                  "signer_infos": 2
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes",
-          "/results/0/error/details/bundle_package"
-        ]
-      }
-    },
-    {
       "id": "policy-002-all-binds-a-bundle-member-through-the-primary-beside-the-bundles-nested-signer",
       "decision": "POLICY-002",
       "input": "policy-appxbundle-nested-signer-beside-primary.msixbundle",
@@ -59587,9 +60543,9 @@
       }
     },
     {
-      "id": "policy-002-any-requires-each-signer-of-a-primary-envelope",
+      "id": "policy-002-any-requires-each-signer-of-an-rdp-file",
       "decision": "POLICY-002",
-      "input": "policy-good-then-bad-signers.exe",
+      "input": "bad-rdp-good-then-bad-signers.rdp",
       "command": [
         "verify",
         "--no-system-roots",
@@ -59634,9 +60590,9 @@
       }
     },
     {
-      "id": "policy-002-all-requires-each-signer-of-a-primary-envelope",
+      "id": "policy-002-all-requires-each-signer-of-an-rdp-file",
       "decision": "POLICY-002",
-      "input": "policy-good-then-bad-signers.exe",
+      "input": "bad-rdp-good-then-bad-signers.rdp",
       "command": [
         "verify",
         "--no-system-roots",

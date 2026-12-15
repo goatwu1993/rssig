@@ -358,12 +358,146 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
     assert_eq!(all.details["bundle_package"], "neutral.appx");
 }
 
-/// POLICY-002 (POLICY-T007, owner, PR #269): an MSIX/AppX signature's
-/// primary SignedData holds one SignerInfo, under both policies; one with two
-/// fails the file as `invalid_appx` at `appx`, a fatal error with no
-/// outcomes, though each of its SignerInfos verifies on its own (A, then B,
-/// as the nested fixture shows). A nested SignedData is CMS-T008's: each of
-/// its SignerInfos is still a nested signature checked on its own.
+/// CMS-017: `input`'s primary signature verifies and carries one nested
+/// signature whose SignedData holds two SignerInfos. Under `all` the file
+/// fails with that SignedData's `malformed_cms`; under `any` the nested
+/// signature fails on its own, before either SignerInfo is checked, is set
+/// aside, and the primary carries the file.
+fn assert_nested_two_signers(input: &str) {
+    let all = failure(&run_fixture(input, TRUSTED_CRL));
+    assert_eq!((all.code, all.stage), (ErrorCode::MalformedCms, Stage::Cms));
+    assert_eq!(all.details["signer_infos"], 2, "{input}");
+    let output = run_fixture(input, &with(TRUSTED_CRL, &["--signatures", "any"]));
+    expect_success(&output);
+    let result = output.success();
+    assert_eq!(result.signatures.len(), 1, "{input}");
+    let outcomes = result
+        .signature_outcomes
+        .iter()
+        .map(|o| {
+            let error = o.error.as_ref().map(|e| (e.code, e.stage));
+            (o.nested_depth, o.parent, o.verified, error)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        outcomes,
+        [
+            (0, None, true, None),
+            (
+                1,
+                Some(0),
+                false,
+                Some((ErrorCode::MalformedCms, Stage::Cms))
+            ),
+        ],
+        "{input}"
+    );
+    let error = result.signature_outcomes[1].error.as_ref().unwrap();
+    assert_eq!(error.details["signer_infos"], 2, "{input}");
+}
+
+/// CMS-017: in every Authenticode format a SignedData holds one SignerInfo.
+/// Each fixture's signature is one SignedData with two SignerInfos (checked
+/// here through the public parsers), A then B, each of which verifies alone
+/// (`each_signer_info_of_a_two_signer_fixture_verifies_alone`); the file fails under both policies as `malformed_cms` at `cms` with
+/// `details.signer_infos`, a fatal error with no outcomes. The same holds for
+/// a nested SignedData, which `any` sets aside, and the count is found before
+/// either SignerInfo is checked: a valid SignerInfo then one whose signature
+/// value is changed is `malformed_cms`, not `invalid_signature`. RDP keeps
+/// several signers (CMS-010).
+#[test]
+fn an_authenticode_signed_data_holds_one_signer_info() {
+    use rssig_engine::parse;
+    let read = |input: &str| {
+        std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(input),
+        )
+        .unwrap()
+    };
+    // The SignedData's own DER, without the zero padding a format aligns it
+    // with.
+    let count = |cms: &[u8]| {
+        let (header, length) = match cms[1] {
+            n @ 0..=0x7f => (2, usize::from(n)),
+            n => {
+                let octets = usize::from(n & 0x7f);
+                let length = cms[2..2 + octets]
+                    .iter()
+                    .fold(0, |length, &octet| length << 8 | usize::from(octet));
+                (2 + octets, length)
+            }
+        };
+        parse::SignedData::parse(&cms[..header + length])
+            .unwrap()
+            .signer_infos()
+            .len()
+    };
+    let signer_infos = |input: &str, bytes: &[u8]| -> usize {
+        match input.rsplit('.').next().unwrap() {
+            "exe" => {
+                let pe = parse::Pe::parse(bytes).unwrap();
+                let signatures = pe.signatures().unwrap();
+                assert_eq!(signatures.len(), 1, "{input}");
+                count(signatures[0])
+            }
+            "msi" | "msp" => count(parse::Msi::parse(bytes).unwrap().signature()),
+            "cab" => count(parse::Cab::parse(bytes).unwrap().signature()),
+            "ps1" => count(parse::Powershell::parse(bytes).unwrap().signature()),
+            "ps1xml" => count(parse::Powershell::parse_xml(bytes).unwrap().signature()),
+            "vbs" => count(
+                parse::Wsh::parse(bytes, parse::WshKind::VbScript)
+                    .unwrap()
+                    .signature(),
+            ),
+            "navx" => count(parse::Navx::parse(bytes).unwrap().signature()),
+            other => panic!("no parser for {other}"),
+        }
+    };
+    let any = with(TRUSTED_CRL, &["--signatures", "any"]);
+    for input in [
+        "cms-017-two-signers.exe",
+        "cms-017-two-signers.msi",
+        "cms-017-two-signers.msp",
+        "cms-017-two-signers.cab",
+        "cms-017-two-signers.ps1",
+        "cms-017-two-signers.ps1xml",
+        "cms-017-two-signers.vbs",
+        "cms-017-two-signers.navx",
+        "policy-good-then-bad-signers.exe",
+    ] {
+        assert_eq!(signer_infos(input, &read(input)), 2, "{input}");
+        for arguments in [TRUSTED_CRL, &any[..]] {
+            let error = failure(&run_fixture(input, arguments));
+            assert_eq!(
+                (error.code, error.stage),
+                (ErrorCode::MalformedCms, Stage::Cms),
+                "{input}"
+            );
+            assert_eq!(error.details["signer_infos"], 2, "{input}");
+            assert!(error.signature_policy.is_none(), "{input}");
+            assert!(error.signature_outcomes.is_none(), "{input}");
+        }
+    }
+    let input = "cms-017-nested-two-signers.exe";
+    assert_eq!(signer_infos(input, &read(input)), 1);
+    assert_nested_two_signers(input);
+    // RDP is not Authenticode: two signers of one RDP file are each checked,
+    // and the second's changed signature value is what fails.
+    let error = failure(&run_fixture("bad-rdp-good-then-bad-signers.rdp", &any));
+    assert_eq!(
+        (error.code, error.stage),
+        (ErrorCode::InvalidSignature, Stage::Cms)
+    );
+    assert_eq!(error.signature_outcomes.map(|o| o.len()), Some(2));
+}
+
+/// CMS-017: an MSIX/AppX package or bundle signature's SignedData holds one
+/// SignerInfo, under both policies; one with two fails the file as
+/// `malformed_cms` at `cms`, a fatal error with no outcomes, though each of
+/// its SignerInfos verifies on its own. Nested, the same SignedData is set
+/// aside under `any` (`assert_nested_two_signers`).
 #[test]
 fn an_msix_signed_data_holds_one_signer_info() {
     // How many SignerInfos the package's primary SignedData holds, and the
@@ -413,7 +547,7 @@ fn an_msix_signed_data_holds_one_signer_info() {
             let error = failure(&output);
             assert_eq!(
                 (error.code, error.stage),
-                (ErrorCode::InvalidAppx, Stage::Appx),
+                (ErrorCode::MalformedCms, Stage::Cms),
                 "{input}"
             );
             assert!(error.signature_policy.is_none(), "{input}");
@@ -426,31 +560,14 @@ fn an_msix_signed_data_holds_one_signer_info() {
         }
     }
     // The same two SignerInfos, A then B, as the nested signature of A's
-    // primary: the primary holds one, and the nested two each verify.
+    // primary: the primary holds one.
     let input = "policy-appx-nested-two-signers.msix";
     let bytes = read(input);
     assert_eq!(
         signer_infos(&rssig_engine::parse::Appx::parse(&bytes).unwrap()),
         1
     );
-    for arguments in [TRUSTED_CRL, &any[..]] {
-        let output = run_fixture(input, arguments);
-        expect_success(&output);
-        let result = output.success();
-        let outcomes = result
-            .signature_outcomes
-            .iter()
-            .map(|o| (o.nested_depth, o.parent, o.verified))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            outcomes,
-            [(0, None, true), (1, Some(0), true), (1, Some(0), true)]
-        );
-        assert_ne!(
-            result.signatures[1].certificate_sha256,
-            result.signatures[2].certificate_sha256
-        );
-    }
+    assert_nested_two_signers(input);
 }
 
 /// POLICY-002: under `all` only the primaries bind, one on each side: a

@@ -1,12 +1,30 @@
 # CMS-T008 fix: Reject an Authenticode SignedData with more than one SignerInfo (owner decision)
 
-Task detail for **CMS-T008** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Asked for by the owner on 2026-12-15 in the Claude
+Record of **CMS-T008**, finished in PR #280. Asked for by the owner on 2026-12-15 in the Claude
 conversation, after the multi-signer research done for POLICY-T007; the owner
 put it in 0.4.0 ([build-t027.md](build-t027.md)). CMS-T009 rests on the same
 evidence.
 
-## What rssig does today
+## The owner's answer
+
+Asked in the Claude conversation and answered on 2026-12-15, each option the
+recommended one:
+
+1. **Formats:** every Authenticode format (PE, MSI/MSP, CAB, PowerShell, WSH,
+   NAVX and MSIX/AppX); RDP keeps several signers.
+2. **Code and stage:** `malformed_cms` at `cms`, with `details.signer_infos`,
+   in every format, replacing PR #269's `invalid_appx` at `appx`.
+3. **Nested signatures:** follow the rule; a nested SignedData that breaks it
+   is that nested signature's own failure, set aside under `any`.
+4. **The 64 cap:** stays the parser's bound, its boundary pinned through RDP;
+   `limit-wide-64.exe` and `limit-wide-65.exe` become CMS-017 rejections,
+   and new countersigned PE fixtures reach the `reports` budget.
+
+PR #280 carried it out as
+[CMS-017](../cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo).
+The rest of this document is the task as it was asked.
+
+## What rssig did before
 
 [POLICY-002](../policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)
 (Decided, acceptance) makes every SignerInfo of an envelope a primary, and

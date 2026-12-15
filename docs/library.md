@@ -592,15 +592,16 @@ signature must verify, and the first failure in file order is the error.
 `SignaturePolicy::Any` accepts a primary signature when it, or one of its
 nested signatures, verifies completely; each signature is still checked with
 every rule (CMS-013), so this never accepts a signature that fails on its own.
-A primary envelope that does not parse, a container or format error and an
-exhausted budget fail the file under both. Each PE certificate-table entry and
+A primary envelope that does not parse or holds more than one SignerInfo
+(`MalformedCms` with `details.signer_infos`, CMS-017; RDP's may hold
+several), a container or format error and an exhausted budget fail the file
+under both; a nested SignedData with more than one is that nested
+signature's own `MalformedCms`. Each PE certificate-table entry and
 each bundle member applies the policy on its own. A bundle member binds to the
 bundle through a signing certificate verified on both sides (POLICY-002),
 compared by the SHA-256 of its re-encoded DER (its `certificate_sha256` unless it
 does not re-encode to itself, PATH-031): the one primary of each side under
-`All`, an MSIX/AppX package or bundle signature with more than one SignerInfo being
-`InvalidAppx` under both,
-any of the `signatures` of each under `Any`.
+`All`, any of the `signatures` of each under `Any`.
 
 ```rust
 # #[cfg(feature = "verify")] {
@@ -759,21 +760,22 @@ calls the new `rssig::cli::run_process(argv, stdout, stderr) -> u8`, which is
 embedder that wants the binary's behavior calls `run_process`. Match the exit
 code, never the stderr line.
 
-#### An MSIX/AppX signature with more than one SignerInfo is `InvalidAppx`
+#### An Authenticode SignedData with more than one SignerInfo is `MalformedCms`
 
-Each SignerInfo of an MSIX/AppX signature was a primary signature of its own,
-and under `All` a bundle member was bound to the bundle by each side's first
-primary alone, so a second SignerInfo by another certificate was never
-compared with the other side. An MSIX/AppX signature's primary SignedData now
-holds one SignerInfo, as Microsoft's Authenticode specification allows: one
-with two to 64 (more is `MalformedCms`, CMS-010) fails verification under
-`All` and `Any` with
-`ErrorCode::InvalidAppx` at `Stage::Appx` and `details.signer_infos`, a fatal
-error with no outcomes, before any of its SignerInfos is checked (POLICY-002,
-POLICY-T007). A bundle member's primary is then compared with the bundle's.
-Only signatures with more than one SignerInfo move; every MSIX/AppX file
-signed once verifies as before; a nested SignedData and other formats are
-unchanged (CMS-T008).
+Each SignerInfo of an Authenticode SignedData was a signature of its own, a
+primary or a nested signature, and a file verified when each did. In every
+Authenticode format (all but RDP) a SignedData now holds one SignerInfo, as
+Microsoft's Authenticode specification allows: one with two to 64 (more is
+CMS-010's `MalformedCms`, "invalid signer count") is `ErrorCode::MalformedCms`
+at `Stage::Cms` with `details.signer_infos`, before any of its SignerInfos is
+checked (CMS-017, CMS-T008). A primary SignedData fails verification under
+`All` and `Any` with no outcomes; a nested one is that nested signature's
+failure, which `Any` sets aside. It replaces the `ErrorCode::InvalidAppx` at
+`Stage::Appx` that an MSIX/AppX package or bundle signature with more than one
+SignerInfo had (POLICY-T007); match `MalformedCms` and
+`details.signer_infos` instead. A bundle member's primary is still compared
+with the bundle's. Only SignedData with more than one SignerInfo move; RDP
+files and files signed once verify as before.
 
 #### OIDs of a SignedData envelope and a TSTInfo policy are dotted strings
 

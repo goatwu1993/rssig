@@ -710,6 +710,10 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         "policy-good-other-nested" | "policy-embeds-other" => {
             package(out, "policy-other-alone", hash)
         }
+        // CMS-017: B's SignerInfo alone signs the bundle, as in
+        // `policy-bundle-two-signers` but over a member B signs, so the two
+        // sides bind (`-beside-a` keeps A's member and does not bind).
+        "policy-bundle-alone-other" => package(out, "policy-other-alone", hash),
         "rfc3161" | "countersignature" => package(out, fault, hash),
         "child-timestamp" => package(out, "timestamp-imprint", hash),
         "child-signature" => package(out, "cms-signature", hash),

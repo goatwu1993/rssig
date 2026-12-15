@@ -48,8 +48,9 @@ pub(super) fn verify_container_budget(
 ) -> Result<VerificationBundle> {
     let mut walk = Walk::new(options.signatures, untyped);
     for signature in container.signatures_budget(budget)? {
-        // A certificate-table entry that cannot be framed is the primary
-        // being checked; one that can starts a primary for each signer.
+        // Each signature the container embeds (for PE, each
+        // certificate-table entry, framed or not) is one primary: its
+        // SignedData holds one signer (CMS-017).
         walk.start_primary();
         match cms_der(&signature, format) {
             Ok(der) => verify_signature(
@@ -339,8 +340,8 @@ pub(crate) fn log_signer(
     );
 }
 
-/// Check the SignedData `bytes` at `depth` and, in order, each of its
-/// signers followed by that signer's nested signatures, recording each
+/// Check the SignedData `bytes` at `depth`, which holds one signer
+/// (CMS-017), and then that signer's nested signatures, recording each
 /// outcome in `walk`.
 #[allow(clippy::too_many_arguments)] // Explicit shared budget and original input length across recursion.
 fn verify_signature(
@@ -373,24 +374,25 @@ fn verify_signature(
             return Ok(());
         }
     };
-    // An MSIX/AppX signature's primary SignedData holds one SignerInfo, as an
-    // Authenticode signature does (POLICY-002, owner, PR #269): two fail the
-    // file under both policies, before either is checked. A nested
-    // SignedData is CMS-T008's.
-    #[cfg(feature = "appx")]
-    if depth == 0 && matches!(container, Container::Appx(_)) && sd.signers.len() > 1 {
-        return walk.failed(
-            depth,
-            parent,
-            VerificationError::new(
-                ErrorCode::InvalidAppx,
-                Stage::Appx,
-                "MSIX/AppX signature holds more than one SignerInfo",
-            )
-            .detail("signer_infos", sd.signers.len())
-            .into(),
-            true,
-        );
+    // An Authenticode SignedData holds one SignerInfo (CMS-017, owner, CMS-T008),
+    // found before any of them is checked. Like an envelope that does not
+    // parse, a primary that holds more fails the file under both policies;
+    // a nested one is that nested signature's own failure, which `any` sets
+    // aside (POLICY-001). Like a nested envelope that does not parse, it is
+    // charged to no signer or report: `cms_objects`, charged as each
+    // envelope is framed, bounds both
+    // (`set_aside_multi_signer_envelopes_are_bounded_by_cms_objects`).
+    if sd.signers.len() > 1 {
+        let error = VerificationError::new(
+            ErrorCode::MalformedCms,
+            Stage::Cms,
+            "an Authenticode SignedData holds more than one SignerInfo",
+        )
+        .detail("signer_infos", sd.signers.len())
+        .into();
+        walk.failed(depth, parent, error, depth == 0)?;
+        set_aside(budget, walk, depth);
+        return Ok(());
     }
     budget.log.debug(
         Stage::Cms,
@@ -400,8 +402,8 @@ fn verify_signature(
             sd.certs.len()
         ),
     );
-    // Shared by the SignedData's signers: the binding and its AppX evidence,
-    // or the failure, converted once and keeping whether it was typed.
+    // The binding and its AppX evidence, or the failure, for the
+    // SignedData's one signer, keeping whether the failure was typed.
     let integrity = (|| {
         for _ in 0..4 {
             budget.hash_bytes.charge(container_bytes)?;
@@ -428,7 +430,7 @@ fn verify_signature(
         );
     }
     for si in &sd.signers {
-        // Every SignerInfo of a primary envelope is a primary of its own,
+        // The one SignerInfo (CMS-017) of a primary envelope is a primary,
         // which must verify through itself or its nested signatures.
         if depth == 0 {
             walk.start_primary();
