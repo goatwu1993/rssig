@@ -84,7 +84,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T050` | TEST-T049 test: Read doc tests as rustdoc does in the unsafe-scope check |
-| `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
+| `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T025` | DOC-T024 docs: Give a change pushed after the tenth review round one whole-PR round before merging |
 | `BUILD` | `BUILD-T030` | BUILD-T029 build: Run the `rssig` binary's unit tests under the release profile in CI |
 
@@ -1304,12 +1304,12 @@ that.
 
 ### LIB
 
-- [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
-  The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
 - [ ] **LIB-T033** refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine.
   After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, splitting `trust.rs` (7,554 lines at `main` f2cab79, about 1,200 more with LIB-T032's guard), the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
 - [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).
   After LIB-T032 and LIB-T033 show the cost; it changes AGENTS.md's two-package architecture. Detail in [lib-t034.md](docs/tasks/lib-t034.md).
+- [ ] **LIB-T035** test: Show the spec runner's log-record checks failing where they should.
+  `execute` in `tests/spec.rs` compares a case's logged run with its pinned run six ways (exit code, stdout, stderr, CRL requests, certificates asked about, source problems), and no test fails if one comparison is broken; and `single_quoted_words_emptied` sets aside a Debug name in single quotes (`'InvalidSignature'`), a shape no record writes today. Found in PR #289's round 11 (LIB-T026).
 
 ### INSPECT
 

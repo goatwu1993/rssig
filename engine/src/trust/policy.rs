@@ -132,6 +132,37 @@ pub(crate) enum PolicyFailure {
     TreeTooLarge,
 }
 
+/// A log record's words for the failure (LIB-T026): its `details.reason`,
+/// then the extension the error names, if any
+/// (`malformed_extension: extension 2.5.29.32`). The record names the
+/// certificate by its subject, where the error names it by
+/// `details.certificate_sha256`.
+impl core::fmt::Display for PolicyFailure {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.reason())?;
+        match self {
+            Self::Malformed { extension, .. } => write!(f, ": extension {}", extension.oid()),
+            Self::AnyPolicyMapped { .. } => {
+                write!(f, ": extension {}", PolicyExtension::PolicyMappings.oid())
+            }
+            Self::NoValidPolicy | Self::TreeTooLarge => Ok(()),
+        }
+    }
+}
+
+impl PolicyFailure {
+    /// The `details.reason` the failure's error writes (PATH-030), by which a
+    /// log record names it too (LIB-T026).
+    pub(crate) const fn reason(self) -> &'static str {
+        match self {
+            Self::NoValidPolicy => "no_valid_policy",
+            Self::AnyPolicyMapped { .. } => "any_policy_mapped",
+            Self::TreeTooLarge => "policy_tree_limit",
+            Self::Malformed { .. } => "malformed_extension",
+        }
+    }
+}
+
 /// A policy extension's value read: `Err(())` when it does not decode.
 type Decoded<T> = Result<T, ()>;
 

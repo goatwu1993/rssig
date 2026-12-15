@@ -14,6 +14,15 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- `Logger` records name an error code, a revocation status and a
+  certificate-policy failure as the JSON result writes them
+  (`verification failed (invalid_signature): …`, `revocation status good`,
+  `certificate policies: no_valid_policy`), not by Rust `Debug` text
+  (`InvalidSignature`, `Good`, `NoValidPolicy`), and a CRL body's URL as
+  `from "<url>"` or `naming no URL`, not `Some("<url>")` or `None`.
+  `ErrorCode`, `Stage` and `RevocationStatus` gain `as_str` and `Display` for
+  their JSON names, and `RevocationStatus` is now `Copy`, `PartialEq` and
+  `Eq`. Results do not change (LIB-T026).
 - The `rssig` binary exits 2 with `error: cannot write stdout: it was closed
   when the process started` when it starts with stdout closed
   (`rssig verify FILE >&-`), and with `... it was not open for writing when the

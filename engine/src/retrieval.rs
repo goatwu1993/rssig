@@ -446,6 +446,19 @@ fn url_key(raw: &str) -> String {
     url::Url::parse(raw).map_or_else(|_| raw.to_owned(), |u| u.to_string())
 }
 
+/// Where a body came from, in a log record: its URL quoted Debug-escaped,
+/// as a record quotes the input's text, or that it named none; never an
+/// `Option`'s `Debug` text (LIB-T026).
+struct BodyUrl<'a>(Option<&'a str>);
+impl core::fmt::Display for BodyUrl<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            Some(url) => write!(f, "from {url:?}"),
+            None => f.write_str("naming no URL"),
+        }
+    }
+}
+
 /// The URL an entry records for a `url` a source named, and whether that URL
 /// is outside the request, against the request's `points` (each
 /// [`url_key`] with its spelling as listed). A URL none of them normalize to
@@ -1445,7 +1458,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         };
         self.budget.log.debug(
             Stage::Revocation,
-            format_args!("CRL source returned {len} bytes from {url:?}; not yet authenticated"),
+            format_args!(
+                "CRL source returned {len} bytes {}; not yet authenticated",
+                BodyUrl(url.as_deref())
+            ),
         );
         // A body over its caps is not counted against the bodies after it.
         // The allowance bounds the response whatever it holds: a replay of a
@@ -1962,6 +1978,17 @@ mod tests {
     use super::*;
     use crate::{TrustStore, verify::RevocationPolicy};
     use ::der::Decode;
+
+    /// LIB-T026: a body's URL is quoted in a record, or said to be absent;
+    /// never an `Option`'s `Debug` text (`Some("..")`, `None`).
+    #[test]
+    fn a_record_names_a_body_by_its_quoted_url_or_says_it_named_none() {
+        assert_eq!(
+            BodyUrl(Some("http://a/\"b\".crl")).to_string(),
+            r#"from "http://a/\"b\".crl""#
+        );
+        assert_eq!(BodyUrl(None).to_string(), "naming no URL");
+    }
     struct Never;
     impl CrlSource for Never {
         fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {

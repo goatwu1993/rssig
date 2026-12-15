@@ -629,41 +629,269 @@ fn error_variant_names() -> &'static BTreeSet<String> {
     NAMES.get_or_init(read_error_variant_names)
 }
 
-fn read_error_variant_names() -> BTreeSet<String> {
-    struct Variants(BTreeSet<String>);
-    impl<'ast> syn::visit::Visit<'ast> for Variants {
+/// The variant names of every enum in `files`, or of those `only` names,
+/// read from the source.
+fn enum_variant_names(files: &[&str], only: Option<&[&str]>) -> BTreeSet<String> {
+    struct Variants<'a>(BTreeSet<String>, Option<&'a [&'a str]>);
+    impl<'ast> syn::visit::Visit<'ast> for Variants<'_> {
         fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
-            self.0
-                .extend(item.variants.iter().map(|v| v.ident.to_string()));
+            if self
+                .1
+                .is_none_or(|only| only.iter().any(|name| item.ident == name))
+            {
+                self.0
+                    .extend(item.variants.iter().map(|v| v.ident.to_string()));
+            }
             syn::visit::visit_item_enum(self, item);
         }
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = Variants(BTreeSet::new());
-    for file in ERROR_ENUM_FILES {
+    let mut found = Variants(BTreeSet::new(), only);
+    for file in files {
         let source = std::fs::read_to_string(root.join(file)).unwrap();
         syn::visit::Visit::visit_file(&mut found, &syn::parse_file(&source).unwrap());
     }
-    found
-        .0
-        .extend(WEBPKI_ONLY_NAMES.iter().map(|name| name.to_string()));
-    // Only a name of two words or more can be told from prose (`Revoked`).
-    found.0.retain(|name| {
-        !PROSE_NAMES.contains(&name.as_str())
-            && name
-                .chars()
-                .zip(name.chars().skip(1))
-                .any(|(a, b)| a.is_ascii_lowercase() && b.is_ascii_uppercase())
-    });
     found.0
+}
+
+fn read_error_variant_names() -> BTreeSet<String> {
+    let mut found = enum_variant_names(ERROR_ENUM_FILES, None);
+    found.extend(WEBPKI_ONLY_NAMES.iter().map(|name| name.to_string()));
+    // Only a name of two words or more can be told from prose (`Revoked`).
+    found.retain(|name| !PROSE_NAMES.contains(&name.as_str()) && is_multi_word(name));
+    found
+}
+
+/// The file of the JSON result's enums, by which a log record names a code,
+/// a stage or a status only as the result writes it (LIB-T026):
+/// `invalid_signature`, never `InvalidSignature`.
+const RESULT_ENUM_FILE: &str = "engine/src/domain.rs";
+
+/// The enums of [`RESULT_ENUM_FILE`] whose values records write, besides
+/// `Stage`, and whose every name a record must not carry, one-word names
+/// (`Good`, `Unsigned`, `Configuration`, `Sha256`, `Superseded`) included:
+/// a code, a revocation status, a content digest's algorithm, the verified
+/// format and the reason of a listing discounted after the signing time.
+const NAMED_ENUMS: &[&str] = &[
+    "ErrorCode",
+    "RevocationStatus",
+    "DigestAlgorithm",
+    "VerifiedFormat",
+    "DatedRevocationReason",
+];
+
+/// The result enums whose names are words of the input or of a specification
+/// (an RDP `signscope` names `GatewayHostname`, which an `invalid_rdp`
+/// message repeats; `KeyCertSign`, `CodeSigning`, `EmailAddress`): an error
+/// message a record carries may hold them, so they are not looked for. No
+/// record writes a value of these enums.
+const INPUT_NAMED_ENUMS: &[&str] = &[
+    "RdpSignScope",
+    "OidName",
+    "KeyUsageName",
+    "NameAttributeName",
+];
+
+/// The `Stage` names that are English words, which an error message a
+/// record carries may start a sentence with (`Certificate has no ...`): they
+/// are found only inside a sentence ([`stage_word_in_sentence`]). Every other
+/// `Stage` name (`Cms`, `Powershell`, `CertificateChain`) is found anywhere.
+/// Asserted to be `Stage`'s, so a renamed stage leaves no stale word.
+const STAGE_WORDS: &[&str] = &["Input", "Certificate", "Timestamp", "Revocation"];
+
+/// The certificate-policy failures, which a log record names by their
+/// `details.reason` (LIB-T026). Their names of one word are prose a parser's
+/// message starts with too (`Malformed directory`, from the MSI reader); the
+/// `Debug` text of such a variant is a struct, which [`debug_text_in`] finds.
+const POLICY_ENUM_FILE: &str = "engine/src/trust/policy.rs";
+
+fn is_multi_word(name: &str) -> bool {
+    name.chars()
+        .zip(name.chars().skip(1))
+        .any(|(a, b)| a.is_ascii_lowercase() && b.is_ascii_uppercase())
+}
+
+/// The names a record must not carry (LIB-T026): those of the values records
+/// write, which are every name of [`NAMED_ENUMS`], the `Stage` names but
+/// [`STAGE_WORDS`] and the certificate-policy failures' names of two words
+/// or more; the names of two words or more of every other result enum but
+/// [`INPUT_NAMED_ENUMS`], whose values no record writes today, so a record
+/// that starts to write one by `Debug` is found (a digit before a capital
+/// starts a word too, so `Pkcs9Countersignature` counts); the names
+/// [`error_variant_names`] finds in a message; and `None`. A record that
+/// starts to write such a value adds its enum to [`NAMED_ENUMS`].
+fn logged_variant_names() -> &'static BTreeSet<String> {
+    static NAMES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        let mut names = enum_variant_names(&[RESULT_ENUM_FILE], Some(NAMED_ENUMS));
+        let stages = enum_variant_names(&[RESULT_ENUM_FILE], Some(&["Stage"]));
+        for word in STAGE_WORDS {
+            assert!(stages.contains(*word), "{word} is not a Stage");
+        }
+        names.extend(
+            stages
+                .into_iter()
+                .filter(|name| !STAGE_WORDS.contains(&name.as_str())),
+        );
+        names.extend(
+            enum_variant_names(&[POLICY_ENUM_FILE], Some(&["PolicyFailure"]))
+                .into_iter()
+                .filter(|name| is_multi_word(name)),
+        );
+        let input_words = enum_variant_names(&[RESULT_ENUM_FILE], Some(INPUT_NAMED_ENUMS));
+        names.extend(
+            enum_variant_names(&[RESULT_ENUM_FILE], None)
+                .into_iter()
+                .filter(|name| {
+                    let digit_then_capital = name
+                        .chars()
+                        .zip(name.chars().skip(1))
+                        .any(|(a, b)| a.is_ascii_digit() && b.is_ascii_uppercase());
+                    (is_multi_word(name) || digit_then_capital) && !input_words.contains(name)
+                }),
+        );
+        names.extend(error_variant_names().iter().cloned());
+        // An absent `Option` (`Some(` is a tuple, which is found anyway).
+        names.insert("None".to_owned());
+        names
+    })
+}
+
+/// A log record's message with the text it quotes emptied, or `None` when a
+/// quotation does not close. The engine quotes text from the input (a
+/// subject, a URL, a path) Debug-escaped in double quotes on purpose
+/// (docs/logging.md, "Limits"); that text is the input's, not a name of
+/// rssig's. A record's own words carry no `"`, and escaped quotations pair,
+/// so a quote left open means a raw `"` in the record, which would pair with
+/// a later quotation and hide the text between them. A `"` written as a
+/// character, `'"'`, is no quotation: an XML parser's message names the byte
+/// it found so (roxmltree: `expected '=' not '"' at 1:8`).
+fn unquoted(message: &str) -> Option<String> {
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(open) = rest.find('"') {
+        let before = rest[..open]
+            .chars()
+            .next_back()
+            .or_else(|| out.chars().next_back());
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        if before == Some('\'') && rest.starts_with('\'') {
+            continue;
+        }
+        // The closing quote, past escaped characters.
+        let mut escaped = false;
+        let close = rest.char_indices().find_map(|(i, c)| {
+            let closes = c == '"' && !escaped;
+            escaped = c == '\\' && !escaped;
+            closes.then_some(i)
+        })?;
+        out.push('"');
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+/// `text` with each single-quoted word emptied: a parser's message quotes
+/// the input's own words so (roxmltree: `expected 'BlockMap' tag, not
+/// 'Block'`), and `BlockMap` there is the input's tag, not a stage. Only a
+/// span with no white space, opened where no word ends, counts, so an
+/// apostrophe (`signer's ... isn't`) hides nothing.
+fn single_quoted_words_emptied(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('\'') {
+        let opens_word = !rest[..open]
+            .chars()
+            .next_back()
+            .or_else(|| out.chars().next_back())
+            .is_some_and(is_word_char);
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        if let Some(close) = rest.find('\'')
+            && opens_word
+            && close > 0
+            && !rest[..close].contains(char::is_whitespace)
+        {
+            out.push('\'');
+            rest = &rest[close + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A [`STAGE_WORDS`] name inside a sentence of `text`: after a lowercase
+/// word or a digit, or alone in parentheses, as a stage written by `Debug`
+/// is (`at stage Certificate`, `(Timestamp)`); not starting a sentence,
+/// following `: ` or opening a parenthesis, as an error message's prose does
+/// (`: Certificate has no ...`, `(Revocation list issuer)`).
+fn stage_word_in_sentence(text: &str) -> Option<String> {
+    STAGE_WORDS.iter().find_map(|word| {
+        text.match_indices(word).find_map(|(at, _)| {
+            let after = text[at + word.len()..].chars().next();
+            let before = text[..at].chars().next_back();
+            let previous = text[..at].trim_end_matches(' ').chars().next_back();
+            let inside = previous.is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+                || (before == Some('(') && after == Some(')'));
+            (!after.is_some_and(is_word_char) && !before.is_some_and(is_word_char) && inside)
+                .then(|| (*word).to_owned())
+        })
+    })
+}
+
+/// The first Rust `Debug` text in a log record (LIB-T026): a quotation that
+/// does not close, what [`debug_text_in`] finds in its unquoted text, its
+/// single-quoted words emptied ([`single_quoted_words_emptied`]), with
+/// every name of [`logged_variant_names`], or a [`STAGE_WORDS`] name inside a
+/// sentence.
+fn debug_text_in_record(message: &str) -> Option<String> {
+    let Some(text) = unquoted(message) else {
+        return Some("a quotation that does not close".to_owned());
+    };
+    let text = single_quoted_words_emptied(&text);
+    debug_text_in(&text, logged_variant_names()).or_else(|| stage_word_in_sentence(&text))
+}
+
+/// A fragment of each record that names a code, a status, a policy failure
+/// or a CRL body's URL (LIB-T026). The guard reads a record only where a
+/// case produces it, so the run asserts that some case produces each.
+const NAMED_RECORDS: &[&str] = &[
+    "verification failed (",
+    "set aside under `any` (",
+    "; revocation status ",
+    "candidate path rejected: certificate policies: ",
+    " bytes from \"",
+    " bytes naming no URL",
+];
+
+std::thread_local! {
+    /// The log records [`execute`] has checked on this thread (LIB-T026).
+    static RECORDS_CHECKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The [`NAMED_RECORDS`] those records included.
+    static RECORDS_SEEN: std::cell::RefCell<BTreeSet<&'static str>> =
+        const { std::cell::RefCell::new(BTreeSet::new()) };
+}
+
+/// Every verification record a case's run delivers, at every level.
+#[derive(Default)]
+struct Records(std::sync::Mutex<Vec<String>>);
+impl rssig_engine::log::Logger for Records {
+    fn log(&self, record: &rssig_engine::log::Record<'_>) {
+        self.0.lock().unwrap().push(record.message.to_string());
+    }
 }
 
 /// The first Rust `Debug` text in a message (LIB-T021): a tuple or struct
 /// value (`Name(`, `Name { field: `), or a unit variant of one of the error
 /// enums that wrote its name into messages (`UnknownIssuer`, from
 /// [`error_variant_names`]). A message is prose; its structured parts are
-/// `details`. A variant of one word (`Sha256`) reads as a capitalized word and
-/// is not found: the vocabulary cases pin those. Names a spec gives (`AppxSignature.p7x`,
+/// `details`. A name is found only if `variants` holds it: the JSON check
+/// passes names of two words or more ([`error_variant_names`]), as a one-word
+/// variant (`Sha256`) reads as a capitalized word there, and the vocabulary
+/// cases pin those; a log record's check also passes one-word names
+/// ([`logged_variant_names`]). Names a spec gives (`AppxSignature.p7x`,
 /// `GeneralizedTime`) are prose, which is why no capitalization alone counts.
 fn debug_text_in(message: &str, variants: &BTreeSet<String>) -> Option<String> {
     let chars: Vec<char> = message.chars().collect();
@@ -678,7 +906,8 @@ fn debug_text_in(message: &str, variants: &BTreeSet<String>) -> Option<String> {
             i += 1;
         }
         let word: String = chars[start..i].iter().collect();
-        let tuple = chars.get(i) == Some(&'(');
+        // `CRL(s)` is a plural, not a tuple.
+        let tuple = chars.get(i) == Some(&'(') && chars.get(i + 1..i + 3) != Some(&['s', ')']);
         if word.starts_with(|c: char| c.is_ascii_uppercase()) && tuple {
             return Some(format!("{word}("));
         }
@@ -1075,8 +1304,6 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
             )],
         };
     }
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
     struct Source<'a> {
         responses: &'a BTreeMap<String, String>,
         /// The size each URL's body is zero-padded to.
@@ -1234,33 +1461,98 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
     let mut requests = Vec::new();
     let mut problems = Vec::new();
     let mut asked = std::collections::BTreeSet::new();
-    let exit_code = if let Some(responses) = &case.crl_responses {
-        cli::run_with_crl_source(
-            &command,
-            &mut stdout,
-            &mut stderr,
-            &mut Source {
-                responses,
-                pad_to: case.crl_response_pad_to.as_ref(),
-                by_certificate: case.crl_certificate_responses.as_ref(),
-                errors: case.crl_errors.as_ref(),
-                public_http_only: case.crl_public_http_only == Some(true),
-                fixtures,
-                requests: &mut requests,
-                problems: &mut problems,
-                asked: &mut asked,
-            },
-        )
-        .unwrap()
-    } else {
-        cli::run_with_writers(&command, &mut stdout, &mut stderr).unwrap()
+    // One run of the case, with or without a logger.
+    let run = |logger: Option<&Records>,
+               requests: &mut Vec<String>,
+               problems: &mut Vec<String>,
+               asked: &mut BTreeSet<String>| {
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let mut source = case.crl_responses.as_ref().map(|responses| Source {
+            responses,
+            pad_to: case.crl_response_pad_to.as_ref(),
+            by_certificate: case.crl_certificate_responses.as_ref(),
+            errors: case.crl_errors.as_ref(),
+            public_http_only: case.crl_public_http_only == Some(true),
+            fixtures,
+            requests,
+            problems,
+            asked,
+        });
+        let mut host = cli::Host::new();
+        if let Some(source) = source.as_mut() {
+            host = host.with_crl_source(source);
+        }
+        if let Some(logger) = logger {
+            host = host.with_logger(logger);
+        }
+        let exit_code = cli::run_with_host(&command, &mut stdout, &mut stderr, host).unwrap();
+        (exit_code, stdout, stderr)
     };
+    // The run the case pins is the binary's, which injects no logger.
+    // LIB-T026: a second run with a logger, whose records are checked below;
+    // a logger changes nothing a run writes (docs/logging.md, "Limits"). It
+    // runs on its own thread, at the same time: the differentials' counts
+    // are per thread, so this thread's stay those of the pinned runs.
+    let records = Records::default();
+    let (logged, (exit_code, stdout, stderr)) = std::thread::scope(|scope| {
+        let logged = scope.spawn(|| {
+            let (mut requests, mut problems, mut asked) = (Vec::new(), Vec::new(), BTreeSet::new());
+            let run = run(Some(&records), &mut requests, &mut problems, &mut asked);
+            (run, requests, problems, asked)
+        });
+        let pinned = run(None, &mut requests, &mut problems, &mut asked);
+        (
+            logged
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            pinned,
+        )
+    });
+    let (logged, logged_requests, mut logged_problems, logged_asked) = logged;
     let output = serde_json::from_slice::<Value>(&stdout);
     // The engine asks about several certificates, and a source is called for
     // each: say each problem once.
     problems.sort_unstable();
     problems.dedup();
-    let mut failures = problems;
+    logged_problems.sort_unstable();
+    logged_problems.dedup();
+    let mut failures = Vec::new();
+    if logged_problems != problems {
+        failures.push(format!(
+            "a logger changed what the CRL source found wrong with the case: \
+             {logged_problems:?} with one, {problems:?} without"
+        ));
+    }
+    failures.extend(problems);
+    if logged_requests != requests {
+        failures.push(format!(
+            "a logger changed the CRL requests: {logged_requests:?} with one, {requests:?} without"
+        ));
+    }
+    if logged_asked != asked {
+        failures.push(format!(
+            "a logger changed the certificates the CRL source was asked about: \
+             {logged_asked:?} with one, {asked:?} without"
+        ));
+    }
+    if logged.0 != exit_code {
+        failures.push(format!(
+            "a logger changed the exit code: {} with one, {exit_code} without",
+            logged.0
+        ));
+    }
+    for (part, with, without) in [
+        ("stdout", logged.1, stdout.clone()),
+        ("stderr", logged.2, stderr.clone()),
+    ] {
+        if with != without {
+            failures.push(format!(
+                "a logger changed the {part}: {:?} with one, {:?} without",
+                String::from_utf8_lossy(&with),
+                String::from_utf8_lossy(&without)
+            ));
+        }
+    }
     // An answer, plain or scripted, nobody asked for means the case no longer tests what
     // it says: the certificate's hash went stale, or the engine stopped asking.
     for key in case
@@ -1330,6 +1622,17 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
     }
     check_detail_is_message(&output, "", &mut failures);
     check_no_debug_text(&output, error_variant_names(), "", &mut failures);
+    for message in records.0.into_inner().unwrap() {
+        RECORDS_CHECKED.set(RECORDS_CHECKED.get() + 1);
+        RECORDS_SEEN.with_borrow_mut(|seen| {
+            seen.extend(NAMED_RECORDS.iter().filter(|f| message.contains(*f)));
+        });
+        if let Some(found) = debug_text_in_record(&message) {
+            failures.push(format!(
+                "log record: Rust Debug text {found:?} in {message:?}"
+            ));
+        }
+    }
     check_root_problem(&output, &mut failures);
     for (pointer, fragment) in &case.expect.contains {
         if !output
@@ -1448,6 +1751,8 @@ fn cli_conforms_to_committed_json_specification() {
     let before = rssig_engine::path_differential_thread_counts();
     let crls_before = rssig_engine::crl_differential_thread_counts();
     let crosscheck_before = rssig_engine::revocation_crosscheck_thread_counts();
+    let records_before = RECORDS_CHECKED.get();
+    RECORDS_SEEN.with_borrow_mut(BTreeSet::clear);
     let results: Vec<_> = suite
         .cases
         .iter()
@@ -1474,6 +1779,19 @@ fn cli_conforms_to_committed_json_specification() {
         std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
     }
     assert!(failed.is_empty(), "specification failures: {failed:#?}");
+    // LIB-T026: the cases ran with a logger, so the check of its records saw
+    // some; with none delivered it would pass blind.
+    let records = RECORDS_CHECKED.get() - records_before;
+    assert!(
+        records > suite.cases.len(),
+        "the cases' logger delivered {records} records to check"
+    );
+    let seen = RECORDS_SEEN.with_borrow(Clone::clone);
+    let unseen: Vec<_> = NAMED_RECORDS
+        .iter()
+        .filter(|f| !seen.contains(*f))
+        .collect();
+    assert!(unseen.is_empty(), "no case produces the records {unseen:?}");
     // PATH-T028: the path differential compared webpki with rssig's builder,
     // the one production uses (PATH-T029), on this run's searches, both
     // accepted and rejected ones. The cases run
@@ -1840,6 +2158,102 @@ fn debug_text_in_a_message_is_found_and_prose_is_not() {
         failures[1].starts_with("/results/0/error/message"),
         "{failures:?}"
     );
+}
+
+/// The guard against Rust `Debug` text in a log record (LIB-T026) finds a
+/// code, a stage, a status or a policy failure written by `Debug`, and an
+/// `Option`, and none of the prose or the quoted input a record carries.
+#[test]
+fn debug_text_in_a_log_record_is_found_and_prose_is_not() {
+    let names = logged_variant_names();
+    // Read from source: a moved file or a renamed enum would leave the guard
+    // blind, so names it must know are asserted, one word and more.
+    for name in [
+        "InvalidSignature",
+        "MalformedCms",
+        "CertificateChain",
+        "Good",
+        "NotChecked",
+        "NoValidPolicy",
+        "TreeTooLarge",
+        "UnknownIssuer",
+        "None",
+    ] {
+        assert!(names.contains(name), "{name} is not read from the engine");
+    }
+    for prose in [
+        "Malformed",
+        "Unknown",
+        "Revocation",
+        "Failed",
+        "Certificate",
+        "Timestamp",
+        "Input",
+        "C",
+        "O",
+        "Any",
+    ] {
+        assert!(
+            !names.contains(prose),
+            "{prose} is prose a message may carry"
+        );
+    }
+    for planted in [
+        "verification failed (InvalidSignature): signature does not verify",
+        "signature at nested depth 1 set aside under `any` (MalformedCms): bad",
+        "certificate path of 2 certificate(s) validated at 1; revocation status Good",
+        "certificate path of 2 certificate(s) validated at 1; revocation status NotChecked",
+        "candidate path rejected: certificate policies: NoValidPolicy",
+        "candidate path rejected: certificate policies: Malformed { index: 0, extension: \
+         CertificatePolicies }",
+        "CRL source returned 5 bytes from Some(\"http://a/b.crl\"); not yet authenticated",
+        "CRL source returned 5 bytes from None; not yet authenticated",
+        "failed at stage CertificateChain",
+        "failed at stage Cms",
+        "failed at stage Powershell",
+        "signed content digest matches (Sha256)",
+        "verifying PeAuthenticode input (5 bytes) at validation time 1",
+        "certificate ab is listed with reasonCode Superseded and revocationDate 1",
+        "extension set aside: RepeatedExtension",
+        "timestamp kind Pkcs9Countersignature",
+        // An apostrophe opens no quotation, and a quoted span with a space is
+        // no quoted word: neither hides a name.
+        "the signer's revocation status Good isn't known",
+        "status 'is Good' here",
+        "failed at stage Certificate",
+        "signature set aside (Timestamp): bad",
+        // A raw quote in a record's own text fails the record, whether it
+        // stays open or pairs with a later quotation and hides what is
+        // between them.
+        "verification failed (malformed_cms): bad \"x; revocation status Good",
+        "verification failed (malformed_cms): bad \"x; revocation status Good; subject \"CN=A\"",
+    ] {
+        assert!(debug_text_in_record(planted).is_some(), "{planted}");
+    }
+    for prose in [
+        "verification failed (invalid_signature): signature does not verify",
+        "certificate path of 2 certificate(s) validated at 1; revocation status good",
+        "candidate path rejected: certificate policies: no_valid_policy",
+        "candidate path rejected: certificate policies: malformed_extension: extension \
+         2.5.29.32 in \"CN=Signer\"",
+        "verification failed (untrusted_root): Unknown issuer for O=Org, C=US, Any policy",
+        "verification failed (invalid_certificate): Certificate has no basicConstraints",
+        "verification failed (invalid_timestamp): Timestamp token: Input truncated",
+        "verification failed (invalid_rdp): missing RDP scoped setting: GatewayHostname",
+        "verification failed (invalid_wsh): expected '=' not '\"' at 1:8",
+        "verification failed (invalid_appx): expected 'BlockMap' tag, not 'Block' at 9:3",
+        "verification failed (invalid_key_usage): no KeyCertSign in CN=A, O=B (Revocation \
+         list issuer)",
+        "certificate ab is listed by 2 authenticated CRL(s) that do not decide",
+        "verification failed (invalid_msi): MSI container: Malformed directory entry",
+        "signer verified: subject \"CN=Good Signer, O=Org\", certificate SHA-256 ab12",
+        "candidate path rejected: intermediate \"CN=A \\\"Good\\\" (NotChecked) CA\" repeats",
+        "CRL source returned 5 bytes from \"http://a/Some(x).crl\"; not yet authenticated",
+        "CRL source returned 5 bytes naming no URL; not yet authenticated",
+        "asking the CRL source for certificate ab, 2 listed points, first [\"http://a\"]",
+    ] {
+        assert_eq!(debug_text_in_record(prose), None, "{prose}");
+    }
 }
 
 #[test]
@@ -3885,4 +4299,34 @@ fn repeated_cases_reads_input_inline_values_and_key_order_alike() {
         ),
     ];
     assert_eq!(repeated_cases(&unsplit), []);
+}
+
+/// LIB-T026: `execute` runs a case's logged run on another thread, so this
+/// thread's differential counts (PATH-T028 and the others printed over
+/// `tests/cases.json`) advance by the pinned run alone, as a run without a
+/// logger advances them, not twice.
+#[test]
+fn a_cases_logged_run_leaves_the_differential_counts_to_the_pinned_run() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let prefix = Path::new(&suite.fixtures);
+    let case = suite
+        .cases
+        .iter()
+        .find(|c| c.id == "crl-007-self-issued-rollover-with-key-identified-crls-verifies")
+        .unwrap();
+    let accepted = || rssig_engine::path_differential_thread_counts().accepted;
+    let before = accepted();
+    let command = argv(case, &parent, &fixtures, prefix, &[]);
+    cli::run_with_writers(&command, &mut Vec::new(), &mut Vec::new()).unwrap();
+    let plain = accepted() - before;
+    assert!(plain > 0, "the case searches no path");
+    let before = accepted();
+    assert!(
+        execute(case, &parent, &fixtures, prefix)
+            .failures
+            .is_empty()
+    );
+    assert_eq!(accepted() - before, plain);
 }

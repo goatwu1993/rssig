@@ -97,6 +97,36 @@ vocabularies! {
     EcdsaSha256, EcdsaSha384),
 }
 
+/// LIB-T026: the enums a log record names a code, a stage or a revocation
+/// status by. Each writes, through `Display` and `as_str`, the string the
+/// JSON result writes, so a record and the result spell it alike. Listed by
+/// an exhaustive `match`, so a new variant fails to compile here until it is
+/// listed. Their values are documented elsewhere (`docs/problems.md` for the
+/// codes), so they have no row under `Vocabulary values`.
+macro_rules! displayed_as_written {
+    ($test:ident, $name:ident: $($variant:ident),+ $(,)?) => {
+        #[test]
+        fn $test() {
+            #[allow(dead_code)]
+            fn every(v: $name) {
+                match v { $($name::$variant => (),)+ }
+            }
+            for v in [$($name::$variant),+] {
+                let written = written(core::slice::from_ref(&v)).remove(0);
+                assert_eq!(v.as_str(), written, "{v:?} as_str");
+                assert_eq!(v.to_string(), written, "{v:?} Display");
+            }
+        }
+    };
+}
+
+displayed_as_written!(error_code_is_displayed_as_written, ErrorCode:
+    InvalidPe, InvalidMsi, InvalidCab, InvalidNavx, NavxDigestMismatch, InvalidPowershell, InvalidWsh, InvalidRdp, InvalidAppx, UnsupportedAppx, AppxDigestMismatch, BlockHashMismatch, AppxPublisherMismatch, UnsupportedRdpScope, ScriptDigestMismatch, CabDigestMismatch, PackageDigestMismatch, ExtendedDigestMismatch, UnsupportedFormat, Unsigned, InvalidCertificateTable, MalformedCms, ResourceLimitExceeded, UnsupportedAlgorithm, WeakAlgorithm, ImageDigestMismatch, PageHashMismatch, InvalidSignature, AmbiguousSignerCertificate, ContentDigestMismatch, InvalidTimestamp, TimestampImprintMismatch, TimestampInFuture, CertificateExpired, CertificateNotYetValid, UntrustedRoot, InvalidEku, InvalidKeyUsage, CertificateRevoked, CrlExpired, CrlNotYetValid, InvalidCrlSignature, RevocationUnknown, CrlFetchFailed, CrlFetchDenied, CrlFetchAborted, InvalidCrl, InvalidCertificate, CertificateChainInvalid, ReadFailed, Configuration, InternalError);
+displayed_as_written!(stage_is_displayed_as_written, Stage:
+    Input, Pe, CertificateTable, Cms, ImageDigest, Msi, Cab, Navx, Powershell, Wsh, Rdp, Appx, BlockMap, ScriptDigest, PackageDigest, PageHashes, Timestamp, Certificate, CertificateChain, Revocation, Configuration);
+displayed_as_written!(revocation_status_is_displayed_as_written, RevocationStatus:
+    Good, NotChecked);
+
 /// The enum names a table lists, in order, down to the next blank line.
 fn table_names(section: &str) -> Vec<String> {
     section

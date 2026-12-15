@@ -82,6 +82,70 @@ pub enum ErrorCode {
     Configuration,
     InternalError,
 }
+impl ErrorCode {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidPe => "invalid_pe",
+            Self::InvalidMsi => "invalid_msi",
+            Self::InvalidCab => "invalid_cab",
+            Self::InvalidNavx => "invalid_navx",
+            Self::NavxDigestMismatch => "navx_digest_mismatch",
+            Self::InvalidPowershell => "invalid_powershell",
+            Self::InvalidWsh => "invalid_wsh",
+            Self::InvalidRdp => "invalid_rdp",
+            Self::InvalidAppx => "invalid_appx",
+            Self::UnsupportedAppx => "unsupported_appx",
+            Self::AppxDigestMismatch => "appx_digest_mismatch",
+            Self::BlockHashMismatch => "block_hash_mismatch",
+            Self::AppxPublisherMismatch => "appx_publisher_mismatch",
+            Self::UnsupportedRdpScope => "unsupported_rdp_scope",
+            Self::ScriptDigestMismatch => "script_digest_mismatch",
+            Self::CabDigestMismatch => "cab_digest_mismatch",
+            Self::PackageDigestMismatch => "package_digest_mismatch",
+            Self::ExtendedDigestMismatch => "extended_digest_mismatch",
+            Self::UnsupportedFormat => "unsupported_format",
+            Self::Unsigned => "unsigned",
+            Self::InvalidCertificateTable => "invalid_certificate_table",
+            Self::MalformedCms => "malformed_cms",
+            Self::ResourceLimitExceeded => "resource_limit_exceeded",
+            Self::UnsupportedAlgorithm => "unsupported_algorithm",
+            Self::WeakAlgorithm => "weak_algorithm",
+            Self::ImageDigestMismatch => "image_digest_mismatch",
+            Self::PageHashMismatch => "page_hash_mismatch",
+            Self::InvalidSignature => "invalid_signature",
+            Self::AmbiguousSignerCertificate => "ambiguous_signer_certificate",
+            Self::ContentDigestMismatch => "content_digest_mismatch",
+            Self::InvalidTimestamp => "invalid_timestamp",
+            Self::TimestampImprintMismatch => "timestamp_imprint_mismatch",
+            Self::TimestampInFuture => "timestamp_in_future",
+            Self::CertificateExpired => "certificate_expired",
+            Self::CertificateNotYetValid => "certificate_not_yet_valid",
+            Self::UntrustedRoot => "untrusted_root",
+            Self::InvalidEku => "invalid_eku",
+            Self::InvalidKeyUsage => "invalid_key_usage",
+            Self::CertificateRevoked => "certificate_revoked",
+            Self::CrlExpired => "crl_expired",
+            Self::CrlNotYetValid => "crl_not_yet_valid",
+            Self::InvalidCrlSignature => "invalid_crl_signature",
+            Self::RevocationUnknown => "revocation_unknown",
+            Self::CrlFetchFailed => "crl_fetch_failed",
+            Self::CrlFetchDenied => "crl_fetch_denied",
+            Self::CrlFetchAborted => "crl_fetch_aborted",
+            Self::InvalidCrl => "invalid_crl",
+            Self::InvalidCertificate => "invalid_certificate",
+            Self::CertificateChainInvalid => "certificate_chain_invalid",
+            Self::ReadFailed => "read_failed",
+            Self::Configuration => "configuration",
+            Self::InternalError => "internal_error",
+        }
+    }
+}
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -107,6 +171,39 @@ pub enum Stage {
     CertificateChain,
     Revocation,
     Configuration,
+}
+impl Stage {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Pe => "pe",
+            Self::CertificateTable => "certificate_table",
+            Self::Cms => "cms",
+            Self::ImageDigest => "image_digest",
+            Self::Msi => "msi",
+            Self::Cab => "cab",
+            Self::Navx => "navx",
+            Self::Powershell => "powershell",
+            Self::Wsh => "wsh",
+            Self::Rdp => "rdp",
+            Self::Appx => "appx",
+            Self::BlockMap => "block_map",
+            Self::ScriptDigest => "script_digest",
+            Self::PackageDigest => "package_digest",
+            Self::PageHashes => "page_hashes",
+            Self::Timestamp => "timestamp",
+            Self::Certificate => "certificate",
+            Self::CertificateChain => "certificate_chain",
+            Self::Revocation => "revocation",
+            Self::Configuration => "configuration",
+        }
+    }
+}
+impl fmt::Display for Stage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// RFC 9457 members shared by error objects and failed command documents.
@@ -788,12 +885,26 @@ impl fmt::Display for CrlRole {
         f.write_str(self.as_str())
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum RevocationStatus {
     Good,
     NotChecked,
+}
+impl RevocationStatus {
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Good => "good",
+            Self::NotChecked => "not_checked",
+        }
+    }
+}
+impl fmt::Display for RevocationStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]

@@ -745,6 +745,27 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### Log records name codes, stages and statuses as the JSON result writes them
+
+Three `Logger` records wrote an `ErrorCode` or a `RevocationStatus` by its Rust
+`Debug` name, where the JSON result writes the snake-case name:
+`verification failed (InvalidSignature): …` is now
+`verification failed (invalid_signature): …`, a signature set aside under
+`any` is logged with `(malformed_cms)` where it was `(MalformedCms)`, and
+`revocation status Good` is `revocation status good`. A path rejected for its certificate policies is
+logged with the error's `details.reason`, the extension and the subject of
+the certificate the error names
+(`malformed_extension: extension 2.5.29.32 in "CN=Signer"`) where it wrote
+`Malformed { index: 1, extension: CertificatePolicies }`, and a CRL body is
+logged `from "<url>"` or `naming no URL` where it wrote `from Some("<url>")`
+or `from None`. `ErrorCode`, `Stage` and `RevocationStatus` gain `as_str` and
+`Display`, which write the JSON names, and `RevocationStatus` is now `Copy`,
+`PartialEq` and `Eq`, as `ErrorCode` and `Stage` are, so
+`status == RevocationStatus::Good` compiles.
+Messages remain unstable prose ([injected logging](logging.md#limits)):
+match `record.stage` and the returned result, never a message. No result,
+code or verdict changes (LIB-T026).
+
 #### `rssig::cli::run_process` takes stdout as a `Result`, and the binary exits 2 when stdout is closed at start
 
 `run_process(argv, stdout, stderr)` took the stdout writer; it now takes
