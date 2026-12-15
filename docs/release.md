@@ -2,8 +2,8 @@
 
 What a release of rssig supports and ships, and how one is made. rssig is
 pre-release (0.x) and unpublished ([AGENTS.md, "Release status"](../AGENTS.md#release-status)):
-nothing is on crates.io, and the first tagged release, 0.2.0, is tagged on
-GitHub only, with source and no binaries (BUILD-T007). Nothing here claims Windows
+nothing is on crates.io, and the tagged releases, 0.2.0 (BUILD-T007) and
+0.3.0, are tagged on GitHub only, with source and no binaries. Nothing here claims Windows
 policy parity ([boundaries](boundaries.md)).
 
 ## Supported toolchain
@@ -19,6 +19,10 @@ It was measured, not estimated, on 2026-12-01 against the committed
 | --- | --- | --- | --- |
 | 1.89.0 | passes | passes (both packages) | builds with no features, `xml` and `verify-core`; `cargo test -p rssig-engine --no-default-features --features verify-core` passes |
 | 1.88.0 | fails: `uuid@1.29.0 requires rustc 1.89.0` | not reached | not reached |
+
+The 1.89.0 row was measured again for 0.3.0 on 2026-12-15, on x86_64 Linux at
+`main` e5c802f with the release changes: every cell passes as above, the
+`thumbv7em-none-eabi` builds included.
 
 1.88 is not only refused by the declaration: with `--ignore-rust-version`,
 `uuid` 1.29 (through `cfb`, the engine's `msi` feature) fails to compile there
@@ -164,8 +168,8 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
   deprecation period or compatibility shim: the library API of both crates,
   CLI arguments and exit codes, the JSON result schema and error codes,
   `tests/cases.json` and its schema, and the fixture manifest.
-- A release with an incompatible change raises the minor version (0.1 to 0.2);
-  a patch release (0.2.0 to 0.2.1) changes no public interface incompatibly.
+- A release with an incompatible change raises the minor version (0.2 to 0.3);
+  a patch release (0.3.0 to 0.3.1) changes no public interface incompatibly.
   An MSRV rise is not counted as incompatible before 1.0, but is named in the
   changelog.
 - Every incompatible change is documented in the change that makes it: library
@@ -177,7 +181,7 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
   until 1.0 a consumer pins the exact version it was written against.
   Supported versions and vulnerability reporting are in
   [SECURITY.md](../SECURITY.md) (DOC-T008, PR #145).
-- 0.2.0 is tagged on GitHub only, with no binaries (BUILD-T007); binaries
+- 0.2.0 (BUILD-T007) and 0.3.0 are tagged on GitHub only, with no binaries; binaries
   (BUILD-T009) and publishing to crates.io are later decisions.
 
 ## Release checklist
@@ -187,9 +191,9 @@ check green:
 
 1. **Version.** Set `version` in `Cargo.toml` and `engine/Cargo.toml`, the
    root's engine dependency (`rssig-engine = { path = "engine", version =
-   "<version>" }` in `Cargo.toml`; `grep -n 'version = "0\.2\.0"' Cargo.toml
-   engine/Cargo.toml` finds all three for 0.2.0), the version the `cli-version` case
-   in `tests/cases.json` expects, and the `version = "0.2"` examples (`grep -rn --exclude=release.md 'version = "0\.2"' README.md docs` for 0.2); run
+   "<version>" }` in `Cargo.toml`; `grep -n 'version = "0\.3\.0"' Cargo.toml
+   engine/Cargo.toml` finds all three for 0.3.0), the version the `cli-version` case
+   in `tests/cases.json` expects, and the `version = "0.3"` examples (`grep -rn --exclude=release.md 'version = "0\.3"' README.md docs` for 0.3); run
    `cargo test --locked` after `cargo update -w` refreshes the two workspace
    entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`
    ([fuzzing](fuzzing.md)), `limbo/Cargo.lock` and `pkits/Cargo.lock` (`cargo update -w` in each).
@@ -202,6 +206,10 @@ check green:
    sure the section names every incompatible change (not additive by
    [compatibility](compatibility.md#how-rssig-changes)), MSRV change and
    migration note.
+   Put a short "Migrating from <previous version>" summary at the top of the
+   section that lists them by surface (JSON result, verdicts, CLI, library,
+   cases schema) and points to the entries, and check each library change
+   against [library migration notes](library.md#migration-notes).
 3. **Checks.** `cargo test --locked`, `make lint`, `make package-check`,
    `cargo package --list` for both crates (as above), and the measurement of
    [Supported toolchain](#supported-toolchain) on the MSRV toolchain:
@@ -217,7 +225,7 @@ check green:
    These commands assume GNU tar and coreutils; on macOS use `gtar` (Homebrew
    `gnu-tar`) and `shasum -a 256`, which writes the same format.
    Attach the archives and `SHA256SUMS` to the GitHub release.
-6. **Crates.** Only once publishing is decided (not for 0.2.0, BUILD-T007):
+6. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
    `cargo publish -p rssig-engine`, then `-p rssig`. Before the first publish, add `repository` and `documentation`
    to both manifests (`cargo package` warns that they are missing).
 

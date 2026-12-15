@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T046` | TEST-T045 test: Make the `check_url` fuzz target assert what its doc comment and the product check promise |
 | `LIB` | `LIB-T032` | LIB-T031 fix: Keep a `serde_json::Value` detail from carrying `null` |
 | `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
-| `BUILD` | `BUILD-T026` | BUILD-T025 build: Keep seed fixtures that exceed the fuzz per-input timeout out of the fuzz corpus |
+| `BUILD` | `BUILD-T027` | BUILD-T026 build: Release 0.3.0, tagged on GitHub with source only |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1029,7 +1029,8 @@ that.
 - [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
   decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives
-  with `SHA256SUMS`. Whether 0.2.0 ships binaries at all is this decision.
+  with `SHA256SUMS`. Whether a release ships binaries at all is this decision
+  (0.2.0 and 0.3.0 did not).
   Detail and the proposed workflow in [build-t009.md](docs/tasks/build-t009.md).
 - [ ] **BUILD-T011** build: Install `thumbv7em-none-eabi` in CI's `package` job (owner
   decision: a workflow change). Without it `make package-check` skips the
