@@ -39,10 +39,10 @@ Observed ones. A new entry takes the next free number.
 | [TIME-007](#time-007-a-lifetime-path-is-still-revocation-checked-at-the-validation-time) | A lifetime path is still revocation-checked at the validation time | Decided | acceptance |
 | [TIME-008](#time-008-path-building-skips-an-intermediate-issued-after-the-signing-time) | Path building skips an intermediate issued after the signing time | Decided | acceptance |
 | [TIME-009](#time-009-the-signing-time-rejection-ranks-as-a-validity-error) | The signing-time rejection ranks as a validity error | Decided | diagnostics |
-| [TIME-010](#time-010-a-revocation-on-the-same-path-is-reported-before-the-signing-time-check) | A revocation on the same path is reported before the signing-time check | Decided | diagnostics |
+| [TIME-010](#time-010-a-revocation-on-the-same-path-is-reported-before-an-intermediates-signing-time-check) | A revocation on the same path is reported before an intermediate's signing-time check | Decided | diagnostics |
 | [TIME-011](#time-011-lifetime-signing-validity-outranks-revocation-on-another-path) | Lifetime-signing validity outranks revocation on another path | Decided | diagnostics |
-| [TIME-012](#time-012-crl-freshness-is-reported-before-the-signing-time-check) | CRL freshness is reported before the signing-time check | Decided | diagnostics |
-| [TIME-013](#time-013-failure-details-name-the-chain-certificate-that-failed) | Failure details name the chain certificate that failed | Decided | diagnostics |
+| [TIME-012](#time-012-crl-failures-on-the-tsas-chain-are-reported-before-the-signing-time-check) | CRL failures on the TSA's chain are reported before the signing-time check | Decided | diagnostics |
+| [TIME-013](#time-013-validity-failure-details-name-the-failing-certificate-or-the-signer) | Validity failure details name the failing certificate or the signer | Decided | diagnostics |
 | [TIME-014](#time-014-the-fractional-expiry-rejection-is-reported-last-on-its-path) | The fractional-expiry rejection is reported last on its path | Observed | diagnostics |
 
 ## Tier 1: fail-open
@@ -202,26 +202,51 @@ candidate rejected by a path rule instead is PATH-009.
 
 ### TIME-009: The signing-time rejection ranks as a validity error
 
-Candidate rejection follows the path builder's ranking of failures
-(PATH-025, matched against webpki 0.103.16's): the signing-time
+Within the signer's chain check, the signer's own signing-time check runs
+before any path is built, as the path builder checks the signer's validity
+before it looks for an issuer. So a lifetime signer issued after the signing
+time is reported as not valid at the signing time, never as a failure of its
+path: not as an unknown issuer (`untrusted_root`), and not as the signer's
+revocation status, unknown or revoked. An unprocessed critical extension of
+the signer is still reported first (PATH-006).
+
+Candidate rejection of an intermediate follows the path builder's ranking of
+failures (PATH-025, matched against webpki 0.103.16's): the signing-time
 rejection ranks above an intermediate lacking keyCertSign and above unknown
 issuers. Within one path every intermediate is checked for signing time
 before a missing keyCertSign is reported, so the result does not depend on
-where each defect sits. Both outcomes reject.
+where each defect sits. All outcomes reject.
 
 - **Status:** Decided
-- **Decided by:** review fix, PR #43
+- **Decided by:** review fix, PR #43; the signer's check first, kept as a
+  decision in TIME-T002 and stated in TIME-T008, PR #267
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument: the reported defect must not depend on embedding order.
+  - The signer's check: written argument. Within the signer's chain check, a
+    failure of the signer alone is reported before any path is built,
+    whatever its issuers are, as the
+    builder checks the signer's own validity before it looks for an issuer
+    (`issuer_independent` in `engine/src/trust/rssig_path/mod.rs`, webpki
+    0.103.16 `check_issuer_independent_properties`), so the reported defect
+    does not depend on which issuers the file embeds or which CRLs are
+    loaded.
+- **Note:** the PATH-006 order is pinned by
+  `unknown_critical_extension_is_reported_before_a_lifetime_signing_time`
+  in `tests/cli/certificate_paths.rs`.
 
-### TIME-010: A revocation on the same path is reported before the signing-time check
+### TIME-010: A revocation on the same path is reported before an intermediate's signing-time check
 
-The signing-time check runs after the path builder's own checks of a candidate path, so
-a revocation on that path is reported instead. Both outcomes reject.
+An intermediate's signing-time check runs in rssig's check of a candidate
+path, after the path builder's own checks of it; it is judged before that
+path's revocation but applied after it, so a revocation on that path is
+reported instead.
+Both outcomes reject. The signer's own signing-time check runs before path
+building, so it is reported before any revocation (TIME-009).
 
 - **Status:** Decided
-- **Decided by:** written choice, kept as a decision in TIME-T002
+- **Decided by:** written choice, kept as a decision in TIME-T002; narrowed to
+  intermediates in TIME-T008, PR #267
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument in [validation time](validation-time.md#lifetime-signing).
@@ -229,30 +254,40 @@ a revocation on that path is reported instead. Both outcomes reject.
 ### TIME-011: Lifetime-signing validity outranks revocation on another path
 
 Across candidate paths, a CA issued after the lifetime signing time on one
-path outranks a revocation on another; both reject.
+path outranks a revocation on another. It also outranks a wrongly signed CA
+on another path, one whose signature does not verify under its issuer's
+key: the builder ranks the signing-time rejection as a certificate not yet
+valid, above an invalid signature (PATH-025), so the late CA is reported
+even when the wrongly signed one is tried first. All outcomes reject.
 
 - **Status:** Decided
 - **Decided by:** written choice (the references disagree and neither has
-  lifetime signing); kept as a decision in TIME-T002
+  lifetime signing); kept as a decision in TIME-T002; the wrongly signed CA
+  stated in TIME-T008, PR #267
 - **Pins:** diagnostics
 - **Sources:**
   - OpenSSL builds one chain and checks revocation before validity.
   - Bouncy Castle tries every path and checks validity before revocation per
     certificate.
+  - The wrongly signed CA: webpki 0.103.16 ranks `CertNotValidYet` above
+    `InvalidSignatureForPublicKey` (`error.rs`, `rank`), and rssig's builder
+    keeps those ranks (`rssig_path/error.rs`, PATH-025).
 
-### TIME-012: CRL freshness is reported before the signing-time check
+### TIME-012: CRL failures on the TSA's chain are reported before the signing-time check
 
-The TSA chain is verified before the signer against the same store-wide CRLs,
-so an expired or not-yet-valid CRL is reported first, with or without the
-lifetime EKU. Both outcomes reject.
+The TSA chain is verified before the signer's chain, against the same
+loaded CRLs, so a CRL failure on it is reported first, with or without the
+lifetime EKU: an expired or not-yet-valid CRL, or a certificate on it with no
+CRL (`revocation_unknown`). Both outcomes reject.
 
 - **Status:** Decided
-- **Decided by:** written choice, kept as a decision in TIME-T002
+- **Decided by:** written choice, kept as a decision in TIME-T002; a missing
+  CRL stated in TIME-T008, PR #267
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument in [validation time](validation-time.md#lifetime-signing).
 
-### TIME-013: Failure details name the chain certificate that failed
+### TIME-013: Validity failure details name the failing certificate or the signer
 
 `details.certificate` names the certificate that failed the signing-time or
 fractional-expiry check, an intermediate when it is the cause. On these two errors it is
@@ -265,29 +300,59 @@ generic chain error is reported. Successful reports set
 `TrustReport.lifetime_signing` and `validation_time`, and a report without
 `lifetime_signing` does not deserialize.
 
+On "not valid at the signing time", `validation_time` is the validation time
+and `signing_time` the instant the certificate was not valid at;
+`not_before` is the named certificate's, and
+`lifetime_signing` is `true`.
+
+On the signer's chain, the path builder's own validity errors, a
+certificate on a candidate path expired or not yet valid at the time the
+builder validates at (reported as webpki 0.103.16 reports them: PATH-026),
+name the signer in `details.certificate`, while `not_before` or `not_after`
+is the certificate that failed. Their `validation_time` is the builder's
+time: the signing time for a timestamped signer without the lifetime EKU
+(TIME-003), the validation time otherwise. A lifetime signer's error adds `lifetime_signing`, and
+`signing_time` when a timestamp established one. This holds for a lifetime
+intermediate issued after a timestamp equal to the validation time: the
+builder rejects it first, so it is not named.
+
+A CRL failure on the TSA's chain (TIME-012) is the TSA's error: it names the
+TSA in `details.certificate`, with the timeStamping `required_eku`, and
+carries neither `lifetime_signing` nor `signing_time`, whether or not the
+signer has the lifetime EKU. A revocation error on a timestamped lifetime
+signer's own path carries both (TIME-010).
+
 - **Status:** Decided
 - **Decided by:** written choice, kept as a decision in TIME-T002; the field
-  made required with the owner's approval in PR #96 (TIME-T009)
+  made required with the owner's approval in PR #96 (TIME-T009); the
+  signing-time details, the builder's errors and the TSA's CRL errors
+  stated in TIME-T008, PR #267
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument: a change in the path builder's search order must not
     name the wrong certificate.
   - AGENTS.md, "Release status": no compatibility shims for earlier shapes.
-- **Note:** pinned by named tests in `tests/cli/validation_time.rs`, and the
+  - The builder's errors: `path_error` (`engine/src/trust.rs`) adds the
+    signer's report to every error but the two it returns early (the
+    signing-time and fractional-expiry errors), and an issuer's
+    validity is reported by its dates, as webpki's `CertNotValidYet` and
+    `CertExpired` carry no certificate.
+- **Note:** also pinned by named tests in `tests/cli/validation_time.rs`
+  (`time_signing_time_details_hold_both_times`,
+  `time_builder_validity_errors_name_the_leaf`, which covers a signer
+  without the lifetime EKU too, and
+  `time_tsa_chain_crl_errors_carry_no_lifetime_signing` among them), and the
   required field by `core_checks_trust_revocation_and_integrity` in
-  `engine/tests/verification_core.rs`; no spec case names this entry yet. That
-  `certificate` is always present is guarded by
-  `every_decoded_certificate_is_reported_from_its_own_bytes` in
-  `engine/src/report.rs`, which stops compiling if a report can fail again.
-  Webpki validity errors naming the leaf, the signing-time error details and
-  store-wide CRL presence and freshness errors carrying no `lifetime_signing`
-  detail are not pinned here yet (TIME-T008).
+  `engine/tests/verification_core.rs`. That `certificate` is always present
+  is guarded by `every_decoded_certificate_is_reported_from_its_own_bytes`
+  in `engine/src/report.rs`, which stops compiling if a report can fail
+  again.
 
 ### TIME-014: The fractional-expiry rejection is reported last on its path
 
 On one candidate path the fractional comparison of TIME-005 is judged after
-every other path check and applied after revocation, as the signing-time
-check is (TIME-010). A path that also has an intermediate lacking keyCertSign
+every other path check and applied after revocation, as an intermediate's
+signing-time check is (TIME-010). A path that also has an intermediate lacking keyCertSign
 is `invalid_key_usage`, wherever each defect sits; a revoked certificate on
 it is `certificate_revoked`; a certificate on it with no CRL is
 `revocation_unknown` that names nothing, since no CRL completes the path

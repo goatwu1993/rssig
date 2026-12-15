@@ -4,7 +4,7 @@ The verifier never reads the clock. `VerifyOptions.now` (the CLI's `--time`, or
 the host clock when `--time` is omitted) is the single whole-second validation
 time for one verification. Each kind of certificate or artifact is checked at a
 documented time. The numbered decisions behind this page, with their status
-and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-013`).
+and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-014`).
 
 | Subject | Time used | Notes |
 | --- | --- | --- |
@@ -25,8 +25,10 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   validation time, not at the timestamp time. A valid RFC 3161 or PKCS#9
   timestamp therefore does not extend an expired lifetime-signing signer.
   Failures are the usual `certificate_expired` / `certificate_not_yet_valid` at
-  `certificate_chain`, with `lifetime_signing: true` added to the webpki
-  validation/notAfter/notBefore details. A `signing_time` detail is added only
+  `certificate_chain`, with `lifetime_signing: true` added to the path
+  builder's validation/notAfter/notBefore details. As for every error of the
+  builder's own validity checks, `details.certificate` names the signer while
+  `not_before` or `not_after` is the certificate that failed (TIME-013). A `signing_time` detail is added only
   when a timestamp established one.
 - When a timestamp is present, the leaf and every intermediate in the selected
   path must also have notBefore at or before the signing time. This is stricter
@@ -44,19 +46,22 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   The same holds for a non-lifetime signer whose timestamp precedes its
   notBefore.
 - The leaf is checked before path building, like the path builder's own leaf
-  validity check, so it precedes unknown-issuer (`untrusted_root`) and unknown
-  revocation status of the signer path. An empty root store is still reported
-  first. The check needs a timestamp, and the TSA chain is verified before the
-  signer against the same store-wide CRLs, so an expired or not-yet-valid CRL
-  is reported first, with or without the lifetime EKU.
+  validity check, so it precedes an unknown issuer (`untrusted_root`) and the
+  revocation status, unknown or revoked, of the signer path (TIME-009). An
+  unprocessed critical extension of the signer is still reported first. The check needs a timestamp, and the TSA chain is
+  verified before the signer against the same loaded CRLs, so a CRL failure on
+  the TSA's chain (an expired or not-yet-valid CRL, or a certificate without
+  one) is reported first, with or without the lifetime EKU (TIME-012). It is
+  the TSA's error: it names the TSA and carries no `lifetime_signing` or
+  `signing_time` (TIME-013).
   The intermediate check runs inside path building, so a candidate issued
   after signing (for example, a rolled-over CA with the same subject and key)
   is rejected and the path builder continues with other candidates.
 - When the leaf fails, or no candidate path is accepted, the result is
   `certificate_not_yet_valid` with message "lifetime-signing certificate was
   not valid at the signing time". Details name the offending `certificate`, its
-  `not_before`, the `signing_time` that failed, the `validation_time` and
-  `required_eku`. `certificate` is always present: a report holds the bytes it
+  `not_before`, the `signing_time` that failed, the `validation_time` (the
+  validation time, not the signing time) and `required_eku`. `certificate` is always present: a report holds the bytes it
   was given and cannot fail (LIB-T018), and a malformed extension is marked in
   the report instead (TIME-T006).
 - Candidate rejection follows the path builder's ranking of failures
@@ -67,9 +72,11 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   reported, so the result does not depend on where each defect sits in the
   path. Among equally ranked failures the search keeps the first encountered
   (PATH-025), which rssig's own rules may replace (CRL-027, PATH-035,
-  TIME-014). The
-  check runs after the builder's own checks of a candidate path, so a revocation or
-  signature failure on that same path is reported instead.
+  TIME-014). The intermediate check runs after the builder's own checks of a
+  candidate path and is applied after its revocation, so a revocation on that
+  same path is reported instead (TIME-010). Across paths the rejection
+  ranks above a revoked issuer and above a wrongly signed issuer on another
+  path (TIME-011); a path that only lacks a CRL still outranks it (CRL-027).
 - The signing-time message and offending certificate are attached only when
   the surviving path-builder error carries that certificate's notBefore at
   the signing time. Otherwise the generic `certificate_not_yet_valid` chain
@@ -83,8 +90,8 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   signers. Fixtures pin PE primary and nested signatures and RDP signers.
 - Successful reports set `TrustReport.lifetime_signing` to `true` and
   `validation_time` to the validation time. The field is `false` for every
-  other signer and every TSA report, and defaults to `false` when reading
-  older reports.
+  other signer and every TSA report, and a report without it does not
+  deserialize (TIME-013).
 
 These conservative rules do not claim Windows equivalence, including
 WinVerifyTrust flags that change timestamp or lifetime-signing treatment.
@@ -109,9 +116,9 @@ fraction. Consequences pinned by fixtures:
 
 ## Evidence and maintenance
 
-42 committed deterministic test-only signed fixtures (36 single-signature PE
+49 committed deterministic test-only signed fixtures (43 single-signature PE
 files, 2 PE files with a nested signature and 4 inert RDP files) and 3 CRLs
-(`time-*`) back 61 portable cases and 47 named in-process CLI tests in
+(`time-*`) back 71 portable cases and 52 named in-process CLI tests in
 `tests/cli/validation_time.rs`. Paired cases isolate:
 
 - the lifetime-signing EKU: the same expired signer and valid RFC 3161 or
@@ -119,7 +126,9 @@ files, 2 PE files with a nested signature and 4 inert RDP files) and 3 CRLs
   signature and as an RDP signer;
 - issuer selection among rolled-over intermediates, and signing-time versus
   keyCertSign precedence in both embedded orders and in both positions on one
-  path;
+  path, and versus a wrongly signed issuer tried first;
+- a lifetime leaf issued after the timestamp, reported before an issuer left
+  out of the file, a missing intermediate CRL and a revoked leaf;
 - notAfter and notBefore at, and one second past, the validation time, and the
   leaf and intermediate boundaries described above;
 - the fractional notAfter boundary with two same-key issuers in both
@@ -132,9 +141,14 @@ files, 2 PE files with a nested signature and 4 inert RDP files) and 3 CRLs
   the timestamp (accepted) and one second after it (rejected);
 - revocation for a lifetime signer issued by an intermediate: good status with
   CRLs from the root and the intermediate, unknown status without the
-  intermediate's CRL, a revoked leaf reported before the signing-time check on
-  the same path, the signing-time rejection outranking a revoked issuer on
-  another path, and CRL freshness reported first with or without the EKU.
+  intermediate's CRL, a revoked leaf reported before an intermediate's
+  signing-time check on the same path, the signing-time rejection outranking a revoked issuer on
+  another path, and CRL freshness or a CRL missing on the TSA's chain reported
+  first with or without the EKU, as the TSA's error;
+- the details of each failure: both times on the signing-time error, and the
+  signer named by the path builder's own validity errors, including for a
+  lifetime intermediate issued after a timestamp equal to the validation
+  time.
 
 Whole-second and fractional boundary cases through an intermediate disable
 revocation explicitly; they predate the intermediate CRL fixtures. A native
@@ -162,7 +176,13 @@ intermediate. The RDP, nested and revocation cases were added afterwards and
 passed on first run; they pin behavior rather than reproduce a failure. The
 signing-time boundary pairs were added after a review showed that changing the
 comparison to `>=` passed the suite; both that mutation and `> at + 1` now
-fail `tests/cli/validation_time.rs`.
+fail `tests/cli/validation_time.rs`. The TIME-T008 cases pin behavior that
+already held, so the late-leaf and wrongly signed cases were checked against
+a mutation instead: moving the
+leaf's check after path building turns the late-leaf cases into
+`revocation_unknown`, `certificate_revoked` and `untrusted_root`, and ranking
+the late issuer below an invalid signature turns the wrongly signed case into
+`certificate_chain_invalid`.
 
 Maintenance: `cargo test --locked regenerate_time_fixtures -- --ignored`
 (also run by `regenerate_cli_fixtures`). Ordinary tests consume committed bytes.

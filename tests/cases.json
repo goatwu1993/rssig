@@ -45122,6 +45122,430 @@
       }
     },
     {
+      "id": "time-009-lifetime-leaf-late-revocation-unknown",
+      "input": "time-lifetime-leaf-late-intermediate.exe",
+      "decision": "TIME-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_not_yet_valid",
+                "stage": "certificate_chain",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000,
+                  "validation_time": 1800000000,
+                  "not_before": 1799996000,
+                  "required_eku": "1.3.6.1.5.5.7.3.3",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 lifetime-leaf-late-intermediate"
+                    },
+                    "not_before": 1799996000
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lifetime-signing certificate was not valid at the signing time"
+        }
+      }
+    },
+    {
+      "id": "time-009-lifetime-leaf-late-revoked",
+      "input": "time-lifetime-leaf-late-intermediate.exe",
+      "decision": "TIME-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/time-intermediate-revoked-leaf.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_not_yet_valid",
+                "stage": "certificate_chain",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000,
+                  "validation_time": 1800000000,
+                  "not_before": 1799996000,
+                  "required_eku": "1.3.6.1.5.5.7.3.3",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 lifetime-leaf-late-intermediate"
+                    },
+                    "not_before": 1799996000
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lifetime-signing certificate was not valid at the signing time"
+        }
+      }
+    },
+    {
+      "id": "time-009-lifetime-leaf-late-unknown-issuer",
+      "input": "time-lifetime-leaf-late-unknown-issuer.exe",
+      "decision": "TIME-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_not_yet_valid",
+                "stage": "certificate_chain",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000,
+                  "validation_time": 1800000000,
+                  "not_before": 1799996000,
+                  "required_eku": "1.3.6.1.5.5.7.3.3",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 lifetime-leaf-late-unknown-issuer"
+                    },
+                    "not_before": 1799996000
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lifetime-signing certificate was not valid at the signing time"
+        }
+      }
+    },
+    {
+      "id": "time-011-lifetime-wrongly-signed-issuer-late",
+      "input": "time-lifetime-wrongly-signed-intermediate-late.exe",
+      "decision": "TIME-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_not_yet_valid",
+                "stage": "certificate_chain",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000,
+                  "validation_time": 1800000000,
+                  "not_before": 1799996000,
+                  "required_eku": "1.3.6.1.5.5.7.3.3",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 intermediate"
+                    },
+                    "not_before": 1799996000
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lifetime-signing certificate was not valid at the signing time"
+        }
+      }
+    },
+    {
+      "id": "time-012-timestamp-before-not-before-tsa-crl-missing",
+      "input": "time-timestamp-before-not-before.exe",
+      "decision": "TIME-012",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-012-timestamp-before-not-before-crl-not-yet-valid",
+      "input": "time-timestamp-before-not-before.exe",
+      "decision": "TIME-012",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/bad-crl-not-yet-valid.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_not_yet_valid",
+                "stage": "revocation",
+                "details": {
+                  "validation_time": 1800000000,
+                  "required_eku": "1.3.6.1.5.5.7.3.8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-013-lifetime-not-valid-at-signing-details",
+      "input": "time-lifetime-intermediate-late.exe",
+      "decision": "TIME-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800001000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_not_yet_valid",
+                "stage": "certificate_chain",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000,
+                  "validation_time": 1800001000,
+                  "not_before": 1799996000,
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 intermediate"
+                    },
+                    "not_before": 1799996000
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lifetime-signing certificate was not valid at the signing time"
+        }
+      }
+    },
+    {
+      "id": "time-013-lifetime-builder-not-yet-valid-names-leaf",
+      "input": "time-lifetime-intermediate-late.exe",
+      "decision": "TIME-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1799995000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_not_yet_valid",
+                "stage": "certificate_chain",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000,
+                  "validation_time": 1799995000,
+                  "not_before": 1799996000,
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 lifetime-intermediate-late"
+                    },
+                    "not_before": 1799991000
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate in the path is not yet valid"
+        }
+      }
+    },
+    {
+      "id": "time-013-lifetime-tsa-crl-missing",
+      "input": "time-lifetime-before-not-before.exe",
+      "decision": "TIME-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-intermediate.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/lifetime_signing",
+          "/results/0/error/details/signing_time"
+        ]
+      }
+    },
+    {
+      "id": "time-013-lifetime-tsa-crl-not-yet-valid",
+      "input": "time-lifetime-before-not-before.exe",
+      "decision": "TIME-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/bad-crl-not-yet-valid.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "crl_not_yet_valid",
+                "stage": "revocation",
+                "details": {
+                  "validation_time": 1800000000,
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/lifetime_signing",
+          "/results/0/error/details/signing_time"
+        ]
+      }
+    },
+    {
       "id": "crl-002-root-crl-no-next-update",
       "input": "good-countersignature.exe",
       "decision": "CRL-002",

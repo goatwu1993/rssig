@@ -63,7 +63,7 @@ that.
 | Scope | Next ID | Last taken |
 |---|---|---|
 | `CRL` | `CRL-T129` | CRL-T128 docs: Correct the CRL- entries' sources and departures the decision audit found |
-| `TIME` | `TIME-T014` | TIME-T013 docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found |
+| `TIME` | `TIME-T015` | TIME-T014 fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time` |
 | `PATH` | `PATH-T056` | PATH-T055 docs: Correct the PATH- entries' sources and departures the decision audit found |
 | `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
@@ -961,23 +961,14 @@ that.
 - [ ] **TIME-T004** refactor: Attach the claimed `TIME-` cases. The cases claimed under
   `TIME` `attach` (the pre-TIME-T001 time cases and every format's
   expired-with-timestamp copy) name their TIME entries.
-- [ ] **TIME-T011** docs: Remove the stale `lifetime_signing` default from docs/validation-time.md.
-  Line 85 still says the field "defaults to `false` when reading older reports";
-  TIME-T009 made it required (found in APPX-T003's review).
 - [ ] **TIME-T007** test: Add lifetime-signing fixtures for the formats without one.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
-- [ ] **TIME-T008** docs: Extend and narrow `TIME-` entries for the TIME-T002 rules not yet pinned.
-  Kept as decisions in the PR #43 reviews (TIME-T002, PR #96) and stated in no entry yet.
-  Extend TIME-009: the leaf's lifetime notBefore check runs before path building, so it precedes
-  `untrusted_root`, an unknown issuer and unknown revocation status of the signer's path.
-  Extend TIME-011: an issuer rejected as issued after signing also hides a wrongly signed issuer on
-  another candidate path. Narrow TIME-010 to intermediates, since the leaf check runs before path
-  building. Extend TIME-013: webpki's own validity errors name the leaf in `details.certificate`
-  while `not_before` and `not_after` belong to the certificate that failed; on "not valid at the
-  signing time", `validation_time` is the validation time and `signing_time` the instant that
-  failed; store-wide CRL presence and freshness errors carry no `lifetime_signing`
-  (`time-012-lifetime-before-not-before-crl-expired`). The candidate-path rules are PATH-025 and PATH-035.
+- [ ] **TIME-T014** fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time`.
+  `path_error` adds `lifetime_signing` to every error it reports for a lifetime signer, and
+  `signing_time` when a timestamp established one (TIME-013), but the `ambiguous_issuer_keys`
+  rejection after path selection (`TrustStore::verify_with_policy`) carries `certificate`,
+  `required_eku` and `reason` and neither of them. Found in the TIME-T008 review (PR #267).
 
 - [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
   Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft
