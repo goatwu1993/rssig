@@ -231,7 +231,7 @@ impl Case {
                             .to_der()
                             .unwrap(),
                     },
-                    issuer_name: super::super::ComparableName::new(
+                    issuer_name: super::super::CanonicalName::new(
                         certificate.tbs_certificate.issuer.to_der().unwrap(),
                     ),
                 }
@@ -544,7 +544,7 @@ fn runs_split_at_a_predicted_difference_and_at_two_crls_of_one_issuer_name() {
                 index,
                 names_issuer: true,
                 issuer_spki: Vec::new(),
-                issuer_name: super::super::ComparableName::new(Vec::new()),
+                issuer_name: super::super::CanonicalName::new(Vec::new()),
             })
             .collect()
     };
@@ -621,7 +621,7 @@ fn a_certificate_a_crl_of_its_issuers_encoding_lists_as_revoked_is_caught() {
         },
     );
     // Re-encode the CRL's issuer as a PrintableString: the same name under
-    // RFC 5280 comparison, other bytes for webpki.
+    // CRL-041's comparison, other bytes for webpki.
     case.crls[0] = reissued_printable(&case.crls[0], &key(2));
     let message = case.confirm(false).expect("the cross-check catches it");
     assert!(message.contains("lists as revoked"), "{message}");

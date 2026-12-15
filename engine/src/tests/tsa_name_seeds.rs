@@ -223,6 +223,22 @@ fn edge_seeds() -> Vec<(&'static str, Vec<u8>)> {
             "oversized-alt-name",
             [field(dns("a")), subject, alt_name(&vec![dns("a"); 16_385])].concat(),
         ),
+        // CRL-T127 (review round 8): a directoryName holding a BMPString of
+        // odd length (no Unicode text) in an RDN whose SET OF is written out
+        // of DER order, against a subject of the same bytes: such a name
+        // compares by its bytes as x509-cert writes them back, so it still
+        // matches the subject it holds, which the matcher reads re-encoded.
+        ("directory-name-malformed-out-of-order", {
+            let name = seq(&[tlv(
+                0x31,
+                &[
+                    seq(&[oid(&[85, 4, 3]), tlv(0x1e, &[0, b'A', 0])]),
+                    seq(&[oid(&[85, 4, 10]), tlv(0x0c, b"b")]),
+                ]
+                .concat(),
+            )]);
+            [field(tlv(0xa4, &name)), name].concat()
+        }),
         // No GeneralName, against the empty Name and a one-entry
         // subjectAltName: built like the input on which the fuzzer found the
         // target's own harness panicking, before subjectAltName values were
@@ -370,6 +386,7 @@ fn the_tsa_006_fixtures_are_seeds() {
         ("tsa-good-san.exe", Verdict::Match),
         ("tsa-name-mismatch.exe", Verdict::Mismatch),
         ("tsa-name-universal-mismatch.exe", Verdict::Mismatch),
+        ("tsa-name-non-ascii-space.exe", Verdict::Mismatch),
         ("tsa-san-mismatch.exe", Verdict::Mismatch),
         ("tsa-tsa.exe", Verdict::Mismatch),
     ];
@@ -478,6 +495,17 @@ fn the_edge_seeds_reach_each_kind_of_name() {
         (
             "oversized-alt-name",
             &[(Input, Malformed), (NameAsAltName, Match)],
+        ),
+        // A name compared by its bytes, as x509-cert writes them back, matches
+        // the subject it holds whichever way its SET OF is written (CRL-T127).
+        (
+            "directory-name-malformed-out-of-order",
+            &[
+                (Input, Match),
+                (NameAsSubject, Match),
+                (SwappedSubject, Match),
+                (NameAsAltName, Match),
+            ],
         ),
         // No GeneralName: malformed both ways, and its swap a mismatch
         // (`an_empty_tsa_field_is_malformed_in_the_target`).

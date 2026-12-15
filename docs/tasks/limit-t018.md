@@ -5,7 +5,7 @@ title and checkbox.
 
 Since CRL-T126, `listing_in_scope` and `authority_for` (`engine/src/trust.rs`)
 expand every nameRelativeToCRLIssuer point of a certificate, copying the
-issuer's name, and build a fresh `ComparableName` for each comparison, for
+issuer's name, and build a fresh `CanonicalName` for each comparison, for
 every CRL of the issuer with a named issuingDistributionPoint: twice per CRL,
 per certificate and per candidate path. Nothing caps the number of points or
 charges the work to the verification budget, and each pair of names is

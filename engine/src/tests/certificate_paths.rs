@@ -109,8 +109,14 @@ fn relative_name() -> Vec<u8> {
 
 /// A directoryName GeneralName: the PATH-T001 issuer's DN followed by `CN=sec10`.
 fn expanded_relative_name() -> Vec<u8> {
+    expanded_relative_name_with("sec10")
+}
+
+/// The issuer's name followed by an RDN of the commonName `last`, as a
+/// directoryName.
+fn expanded_relative_name_with(last: &str) -> Vec<u8> {
     let issuer = name("issuer").to_der().unwrap();
-    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, b"sec10")]);
+    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, last.as_bytes())]);
     let mut rdns = der::one(&issuer, 0x30).unwrap().body.to_vec();
     rdns.extend(tlv(0x31, &cn));
     tlv(0xa4, &tlv(0x30, &rdns))
@@ -1061,6 +1067,19 @@ fn generate(out: &mut Files) {
         "crl-root-printable-no-crl-sign.der",
         anchor.to_der().unwrap(),
     );
+    // CRL-053, CRL-T127: one whose name is the root's with a no-break space
+    // (U+00A0) after it and whose KeyUsage omits cRLSign: another name to
+    // OpenSSL's comparison, so another issuer, which restricts nothing.
+    let mut anchor = root.clone();
+    anchor.tbs_certificate.subject = name("root\u{a0}");
+    anchor.tbs_certificate.issuer = name("root\u{a0}");
+    extension(&mut anchor, "2.5.29.15", true, Some(tlv(3, &[2, 0x04])));
+    sign(&mut anchor, &root_key);
+    put(
+        out,
+        "crl-root-nbsp-no-crl-sign.der",
+        anchor.to_der().unwrap(),
+    );
     // CRL-T001: a leaf with its own serial that lists one CRL distribution point,
     // and issuer CRLs partitioned by issuingDistributionPoint.
     let mut scoped = certificate(
@@ -1170,6 +1189,15 @@ fn generate(out: &mut Files) {
         out,
         "crl-issuer-extension-oid-padded-other-issuer.crl",
         padded_revoked(NOW - 100, "CN=unrelated test root"),
+    );
+    // CRL-061 (CRL-T127, owner "4 A"): the same padded revoking CRL naming
+    // the signer's issuer with a no-break space (U+00A0) after it, which
+    // OpenSSL's comparison keeps apart: another issuer's, so refusing it
+    // leaves the signer's status alone.
+    put(
+        out,
+        "crl-issuer-extension-oid-padded-nbsp-issuer.crl",
+        padded_revoked(NOW - 100, &format!("{issuer_name}\u{a0}")),
     );
     // CRL-T118 (CRL-062): the padded revoking CRL of the root, which revokes the
     // issuer's certificate and is as new as the root's good CRL
@@ -1458,6 +1486,16 @@ fn generate(out: &mut Files) {
         let file = format!("crl-issuer-idp-{label}.crl");
         write_scoped_crl_revoking(out, &file, (&ca, &ca_key), scope, serials);
     }
+    // CRL-010, CRL-T127: a partition named as the `dirname` signer's point
+    // with a no-break space (U+00A0) after `sec10`, which OpenSSL's
+    // comparison keeps apart from it, revoking that signer.
+    write_scoped_crl_revoking(
+        out,
+        "crl-issuer-idp-dirname-nbsp-revoked.crl",
+        (&ca, &ca_key),
+        seq(&[full_name(&[expanded_relative_name_with("sec10\u{a0}")])]),
+        &[131],
+    );
     let mut alt = certificate(
         "publisher",
         ISSUER_ALT_SERIAL,
@@ -2145,6 +2183,25 @@ fn generate(out: &mut Files) {
     // names itself ("ROOT"), as such a CA writes it: CRL-008 still rejects,
     // and webpki, which pairs CRLs by exact bytes, has no failure to show.
     write_crl(out, &rollover_upper, &rollover_key, "rollover-upper");
+    // CRL-008, CRL-T127: a rollover certificate named "root" with a no-break
+    // space (U+00A0) after it, which OpenSSL's comparison keeps apart from
+    // "root": two issuers of two names on the path, each with its own CRL
+    // naming no key.
+    let rollover_nbsp = certificate("root\u{a0}", 150, &rollover_key, "root", &root_key, true);
+    write_pe(
+        out,
+        "good-path-rollover-subject-nbsp",
+        &certificate(
+            "publisher",
+            151,
+            &leaf_key,
+            "root\u{a0}",
+            &rollover_key,
+            false,
+        ),
+        core::slice::from_ref(&rollover_nbsp),
+    );
+    write_crl(out, &rollover_nbsp, &rollover_key, "rollover-nbsp");
     // CRL-T004: the same CRL with its issuer as a PrintableString. Its bytes
     // differ from the root CRL's issuer, but the two issuers on the path are
     // still one name, so CRL-008 still rejects the path.

@@ -34,6 +34,9 @@ pub(super) const FAULTS: &[&str] = &[
     "name-mismatch-bad-signature",
     // PATH-034: a directoryName written as a UniversalString of other text.
     "name-universal-mismatch",
+    // TSA-006 (CRL-T127): the subject's text with a no-break space (U+00A0)
+    // for its first space, which OpenSSL keeps as it is.
+    "name-non-ascii-space",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -128,6 +131,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "name-mismatch",
     "name-mismatch-bad-signature",
     "name-universal-mismatch",
+    "name-non-ascii-space",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -329,7 +333,7 @@ fn artifact(fault: &str) -> Vec<u8> {
                 0x31,
                 &seq(&[oid(&[85, 4, 3]), tlv(0x13, b"RSSIG TEST TSA")]),
             )]);
-            // The case tests RFC 5280 name comparison only while the bytes
+            // The case tests name comparison (CRL-041's) only while the bytes
             // differ from the subject's.
             assert_ne!(
                 name,
@@ -353,6 +357,21 @@ fn artifact(fault: &str) -> Vec<u8> {
                         "rssig other TSA"
                     }),
                 ),
+            ),
+        )),
+        // CRL-T127: the subject's CN as a UTF8String with U+00A0 for its
+        // first space, which OpenSSL keeps as it is (TSA-006).
+        "name-non-ascii-space" => info.push(tlv(
+            0xa0,
+            &tlv(
+                0xa4,
+                &seq(&[tlv(
+                    0x31,
+                    &seq(&[
+                        oid(&[85, 4, 3]),
+                        tlv(0x0c, "rssig\u{a0}test TSA".as_bytes()),
+                    ]),
+                )]),
             ),
         )),
         "name-mismatch" | "name-mismatch-bad-signature" => info.push(tlv(
@@ -891,17 +910,33 @@ mod tsa_name {
     #[test]
     fn a_directory_name_matches_the_subject() {
         check(&directory_name("CN=rssig test TSA"), &certificate(None)).unwrap();
-        // By RFC 5280 name comparison: case does not count, nor does the
-        // string type (the subject's CN is a UTF8String).
+        // By OpenSSL's name comparison: ASCII case does not count, nor does
+        // the string type (the subject's CN is a UTF8String).
         check(&directory_name("CN=RSSIG Test tsa"), &certificate(None)).unwrap();
         check(&common_name(0x13, "RSSIG TEST TSA"), &certificate(None)).unwrap();
         check(&common_name(0x0c, "rssig test TSA"), &certificate(None)).unwrap();
-        // Beyond OpenSSL, as TSA-006 records: non-ASCII case and white space.
+        // Not beyond it (CRL-T127): a non-ASCII letter's case and a
+        // non-ASCII space count, in the subject and in a subjectAltName.
         let cert = with_alt_name_value(
             certificate(None),
             seq(&[common_name(0x0c, "rssig\u{a0}TSA \u{c9}"), tlv(0x82, b"x")]),
         );
-        check(&common_name(0x0c, "rssig TSA \u{e9}"), &cert).unwrap();
+        check(&common_name(0x0c, "RSSIG\u{a0}tsa \u{c9}"), &cert).unwrap();
+        for other in ["rssig TSA \u{c9}", "rssig\u{a0}TSA \u{e9}"] {
+            assert_eq!(
+                reason(check(&common_name(0x0c, other), &cert)).as_deref(),
+                MISMATCH,
+                "{other}"
+            );
+        }
+        assert_eq!(
+            reason(check(
+                &common_name(0x0c, "rssig\u{a0}test TSA"),
+                &certificate(None)
+            ))
+            .as_deref(),
+            MISMATCH
+        );
         assert_eq!(
             reason(check(
                 &directory_name("CN=rssig other TSA"),

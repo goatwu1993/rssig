@@ -229,17 +229,17 @@ ignored. Inspection keeps both fields' framed DER without authenticating or
 interpreting it.
 
 A directoryName matches that certificate's subject, or a directoryName in its
-subjectAltName, by RFC 5280 name comparison (the comparison
-[CRL-041](crl.md#crl-041-a-crls-issuer-name-matches-by-rfc-5280-name-comparison)
+subjectAltName, by OpenSSL's name comparison (the comparison
+[CRL-041](crl.md#crl-041-a-crls-issuer-name-matches-by-openssls-name-comparison)
 defines for a CRL's issuer), not by encoded bytes: the field is the TSA's own
 claim about itself, inside the content the TSA signed, so it authorizes
 nothing, and RFC 3161 asks only that it "correspond to" a subject name, which
-OpenSSL also decides by canonical comparison (`X509_NAME_cmp`); byte equality
-would reject names OpenSSL accepts and gain nothing. The comparison is
-CRL-041's, not OpenSSL's exactly: it folds the case of non-ASCII letters and
-treats non-ASCII white space (U+00A0, U+3000 and the like) as space, which
-OpenSSL does not, so it matches a few names OpenSSL would not (CRL-041 names
-the case difference, `engine/src/trust/names.rs` the white space).
+OpenSSL decides by the same comparison (`X509_NAME_cmp`); byte equality
+would reject names OpenSSL accepts and gain nothing. ASCII case and ASCII
+white space are folded and a non-ASCII letter's case and a non-ASCII space
+(U+00A0, U+3000 and the like) are not, as in OpenSSL, so a name that differs
+from the subject only there is a mismatch
+(`tsa-006-directory-name-with-a-non-ascii-space-is-rejected`; CRL-T127).
 
 Any other GeneralName matches a subjectAltName entry whose DER is the same (a
 dNSName in another case does not match), as OpenSSL's `GENERAL_NAME_cmp`
@@ -281,7 +281,9 @@ built, so integrity-only mode checks it too.
   conversation, TSA-T004, option B); owner, 2026-12-10 (Claude conversation,
   relayed by the parent session, PATH-T006, "1 A"): the `tsa` directoryName
   and the subject may write a name value as a UniversalString, which compares
-  as text (PATH-034, CRL-041)
+  as text (PATH-034, CRL-041); owner, 2026-12-15 (Claude conversation,
+  CRL-T127, "1 A", PR #293): the directoryName comparison folds ASCII only,
+  as OpenSSL's does, where it folded Unicode case and white space before
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines
@@ -298,8 +300,11 @@ built, so integrity-only mode checks it too.
     looks for the GeneralName in every subjectAltName extension through
     `ts_find_name` (`:594-602`) and `GENERAL_NAME_cmp`
     (`crypto/x509/v3_genn.c:115-153`: `X509_NAME_cmp` for a directoryName,
-    `ASN1_STRING_cmp`, exact bytes, for an rfc822Name, dNSName or URI). rssig
-    follows it, with CRL-041's name comparison for a directoryName. (`TS_VFY_TSA_NAME`, `:369-373`, is a different check: the
+    `ASN1_STRING_cmp`, exact bytes, for an rfc822Name, dNSName or URI;
+    `ts_check_signer_name` calls `X509_name_cmp`, `:574`, which
+    `include/openssl/x509.h.in:312` defines as `X509_NAME_cmp`). rssig
+    follows it, with CRL-041's name comparison, OpenSSL's, for a
+    directoryName. (`TS_VFY_TSA_NAME`, `:369-373`, is a different check: the
     signer against a name the caller expects.)
   - Bouncy Castle has no equivalent: `TimeStampTokenInfo.getTsa`
     (`pkix/src/main/java/org/bouncycastle/tsp/TimeStampTokenInfo.java:96-99`)

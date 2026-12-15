@@ -217,7 +217,7 @@ pub(crate) fn verify_timestamp(
 /// TSA-006: the TSTInfo `tsa` field (`[0] EXPLICIT GeneralName`) must name
 /// the certificate that verified the token (RFC 3161 section 2.4.2). A
 /// directoryName matches the subject or a directoryName in the
-/// subjectAltName by RFC 5280 name comparison (CRL-041's); any other
+/// subjectAltName by OpenSSL's name comparison (CRL-041's); any other
 /// GeneralName matches a subjectAltName entry with the same DER. This is
 /// OpenSSL's `ts_check_signer_name`. The field must decode as a GeneralName,
 /// and each subjectAltName searched as GeneralNames, with the decoder PATH-013
@@ -240,14 +240,19 @@ pub(crate) fn check_tsa_name(
         "TSTInfo tsa holds more than one GeneralName"
     );
     let wanted = general_name(name).context("TSTInfo tsa is not a GeneralName")?;
-    // The wanted Name is prepared once, however many names it meets.
-    let wanted = wanted.map(|name| trust::ComparableName::new(name.into()));
+    // The wanted Name is prepared once, however many names it meets, in the
+    // encoding the certificate's names are compared in (`name_der`), so a
+    // name compared by its bytes matches itself whichever order its SET OF
+    // is written in (CRL-T127).
+    let wanted = wanted.map(trust::CanonicalName::written_back);
     // Each comparison prepares the other name and may compare the wanted one
     // in full: charge both.
-    let compare = |wanted: &trust::ComparableName, other: &[u8]| -> Result<bool> {
+    let compare = |wanted: &trust::CanonicalName, other: &[u8]| -> Result<bool> {
         budget.decoded_bytes.charge(wanted.der().len())?;
         budget.decoded_bytes.charge(other.len())?;
-        Ok(wanted.matches(&trust::ComparableName::new(other.into())))
+        // The subject is already in that encoding; a subjectAltName's
+        // directoryName is as written, so it is written back too.
+        Ok(wanted.matches(&trust::CanonicalName::written_back(other)))
     };
     if let Some(wanted) = &wanted
         && compare(

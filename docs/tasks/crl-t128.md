@@ -247,6 +247,7 @@ Pinned sources: OpenSSL 3a3f1356, bc-java e03fee0b. Where an entry cites OpenSSL
   3. Re-cite at the pinned commits.
   4. The owner's Decided choice (PR #79/#82) rested on the claimed Bouncy Castle agreement, so re-confirm it with the owner.
 - **Ask-first?** Correcting the record alone is not ask-first. Any change to the rule, including narrowing it to ASCII folding, changes a Decided acceptance entry, so it is ask-first under Pre-1.0 item 1.
+- **Done in CRL-T127 (PR #293):** the owner answered "1 A" (2026-12-15): CRL-041 folds ASCII only, as both references do; fixes 1 to 4 are in its entry, which also records that the JDK's `X509CRLSelector` folds Unicode for selection and Bouncy Castle then sets such a CRL aside (`processCRLB1`). Nothing of F10 is left for this task.
 
 #### F11. CRL-053 (and CRL-015, outside this scope): Bouncy Castle's default is described the wrong way round
 - **Status / Pins:** Observed / acceptance
@@ -336,7 +337,7 @@ The CRL-058 and CRL-061 departures, and those of CRL-043, CRL-044 and CRL-053, a
 ### Could not check
 
 - **BoringSSL** (CRL-035, CRL-037, CRL-041, CRL-042, CRL-043, CRL-044): its line citations could not be checked, because no BoringSSL clone is available locally. BoringSSL is not a pinned authority in any case.
-- **CRL-041:** whether the JDK's `X509CRLSelector` and `X500Principal` canonical form (believed to apply `toUpperCase(Locale.US).toLowerCase(Locale.US)` and NFKD) lets Bouncy Castle select a CRL whose issuer differs in non-ASCII case. The JDK is outside the pinned references and was not available at a commit.
+- **CRL-041:** checked in CRL-T127 (PR #293): the JDK's `X509CRLSelector` does select such a CRL (OpenJDK 25 GA `AVA.toRFC2253CanonicalString`), and Bouncy Castle's `processCRLB1` then sets it aside; CRL-041's Sources cite both.
 - **CRL-052, CRL-015, CRL-061:** the OpenSSL 3.0.13 command-line results they report. These came from runs, and this audit runs nothing.
 - **CRL-056 and CRL-057:** a rule-by-rule comparison of the reader with OpenSSL and Bouncy Castle. That is CRL-T096's work; only the version and extensions rules were checked (F12).
 - **CRL-037:** the RFC 6761, 6762, 7686, 8375 and 9476 and ICANN statements were not fetched. This is a retrieval entry, and the statements were judged only as stated.

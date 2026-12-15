@@ -69,9 +69,10 @@ pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 pub(crate) use loading::RefusedCrl;
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;
-/// RFC 5280 name comparison: CRL-041 matches a CRL's issuer with it, and
-/// TSA-006 a timestamp's `tsa` name.
-pub(crate) use names::{CanonicalName, ComparableName, NameKey};
+/// OpenSSL's name comparison: the path builder finds an issuer with it
+/// (PATH-037), CRL-041 matches a CRL's issuer, and TSA-006 a timestamp's
+/// `tsa` name.
+pub(crate) use names::{CanonicalName, NameKey};
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
 pub(crate) use policy::PolicyInputs;
 use policy::{PolicyCert, PolicyFailure};
@@ -205,12 +206,14 @@ pub(crate) fn note_body_in(
     bytes: &[u8],
     issuer: &[u8],
 ) -> bool {
-    let wanted = ComparableName::new(issuer.to_vec());
+    let wanted = CanonicalName::new(issuer.to_vec());
     let mut more = true;
     loading::refused_crls_each(
         bytes,
         held,
-        &|name| ComparableName::new(name.to_vec()).matches(&wanted),
+        // The claimed issuer as written, compared in the encoding the request's
+        // issuer has (`name_der`), as a loaded CRL's is (CRL-T127).
+        &|name| CanonicalName::written_back(name).matches(&wanted),
         &mut |read| {
             more = note_refused_in(
                 markers,
@@ -436,7 +439,7 @@ impl TrustStore {
             Vec::new()
         };
         let crls = if revocation {
-            self.applicable_crls(&roots, leaf, certificates)?
+            self.applicable_crls(&roots, certificates)?
         } else {
             Vec::new()
         };
@@ -588,8 +591,8 @@ impl TrustStore {
         Ok(())
     }
 
-    /// The loaded CRLs whose issuer could be on a chain from `leaf` through
-    /// `certificates`.
+    /// The loaded CRLs whose issuer could be on a chain through
+    /// `certificates` to one of `roots`.
     ///
     /// Only a CRL whose issuer could be on the chain is decoded in full; the
     /// issuer is read from the top-level fields first and compared
@@ -597,36 +600,30 @@ impl TrustStore {
     /// decoding, so raw and re-encoded bytes can differ). One whose issuer
     /// cannot be read that way is decoded and judged. A CRL is chosen by its
     /// issuer against a certificate's issuer field (CRL-041), which since
-    /// PATH-037 need not be its issuer's subject in bytes, and CRL-041's
-    /// comparison is not transitive across a UniversalString (PATH-034), so
-    /// the names a CRL may match are each root's and certificate's subject
-    /// and each certificate's issuer, the signer's included
-    /// (`crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject`).
+    /// PATH-037 need not be its issuer's subject in bytes; but a path links a
+    /// certificate to an issuer whose subject matches that field under the
+    /// same comparison, which is an equivalence
+    /// (`a_canonical_key_is_equal_exactly_when_names_match`), so a CRL that
+    /// matches the field matches the issuer's subject too, and the names a
+    /// CRL may match are each root's and certificate's subject.
     ///
     /// Within the prefilter each name is prepared at most once; a CRL that
     /// passes it has its issuer prepared again when it is loaded (CRL-T033).
     fn applicable_crls(
         &self,
         roots: &[DecodedCertificate],
-        leaf: &DecodedCertificate,
         certificates: &[DecodedCertificate],
     ) -> Result<Vec<LoadedCrl>> {
         let mut issuer_names = Vec::new();
         for root in roots {
-            issuer_names.push(ComparableName::new(
+            issuer_names.push(CanonicalName::new(
                 crate::universal_string::name_der(&root.tbs_certificate.subject)
                     .map_err(crate::compat_error)?,
             ));
         }
         for certificate in certificates {
-            issuer_names.push(ComparableName::new(
+            issuer_names.push(CanonicalName::new(
                 crate::universal_string::name_der(&certificate.tbs_certificate.subject)
-                    .map_err(crate::compat_error)?,
-            ));
-        }
-        for certificate in core::iter::once(leaf).chain(certificates) {
-            issuer_names.push(ComparableName::new(
-                crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
                     .map_err(crate::compat_error)?,
             ));
         }
@@ -1489,8 +1486,10 @@ impl PathEvaluator<'_, '_> {
         // constraints: those make another anchor to the builder, not another
         // key (CRL-053). Names
         // compare as a CRL's issuer does (CRL-041), so a root that spells
-        // the name another way is the same issuer of the same CRLs.
-        let name = ComparableName::new(
+        // the name in another string type, ASCII case or ASCII spacing is the
+        // same issuer of the same CRLs, and one that differs beyond ASCII is
+        // another (CRL-T127).
+        let name = CanonicalName::new(
             crate::universal_string::name_der(&first.tbs_certificate.subject)
                 .map_err(|_| PathRejection::Unreadable)?,
         );
@@ -1501,7 +1500,7 @@ impl PathEvaluator<'_, '_> {
                 continue;
             }
             let same_name = crate::universal_string::name_der(&root.tbs_certificate.subject)
-                .is_ok_and(|der| name.matches(&ComparableName::new(der)));
+                .is_ok_and(|der| name.matches(&CanonicalName::new(der)));
             if let (true, Some(permission)) = (same_name, self.anchor_crl_sign.get(index)) {
                 anchor_key.restrict_crl_sign_by(*permission, root);
             }
@@ -1559,7 +1558,7 @@ impl PathEvaluator<'_, '_> {
                         index: *index,
                         names_issuer,
                         issuer_spki: issuer.spki.clone(),
-                        issuer_name: ComparableName::new(
+                        issuer_name: CanonicalName::new(
                             crate::universal_string::name_der(&cert.tbs_certificate.issuer)
                                 .map_err(|_| PathRejection::Unreadable)?,
                         ),
@@ -1783,8 +1782,8 @@ struct LoadedCrl {
     /// algorithm adapter accepts.
     algorithm_accepted: bool,
     signature: ::der::asn1::BitString,
-    /// The issuer, prepared once for RFC 5280 comparison (CRL-041).
-    issuer: ComparableName,
+    /// The issuer, prepared once for comparison (CRL-041).
+    issuer: CanonicalName,
     /// The authorityKeyIdentifier keyIdentifier; `Err` when malformed.
     authority_key: core::result::Result<Option<Vec<u8>>, ()>,
     /// The authorityKeyIdentifier's authorityCertIssuer (its directoryNames)
@@ -1884,7 +1883,7 @@ impl LoadedCrl {
             .map(|tbs| tbs.full.to_vec())
             .context("CRL lacks tbsCertList")?;
         let tbs = crl.tbs_cert_list;
-        let issuer = ComparableName::new(
+        let issuer = CanonicalName::new(
             crate::universal_string::name_der(&tbs.issuer).map_err(crate::compat_error)?,
         );
         let aki = tbs
@@ -1906,7 +1905,7 @@ impl LoadedCrl {
                     .flatten()
                     .filter_map(|name| match name {
                         GeneralName::DirectoryName(name) => {
-                            name.to_der().ok().map(ComparableName::new)
+                            name.to_der().ok().map(CanonicalName::new)
                         }
                         _ => None,
                     })
@@ -1961,21 +1960,21 @@ impl LoadedCrl {
 /// The certificate an authorityKeyIdentifier names: the directoryNames of its
 /// issuer (any may be the one) and its serial, each when present.
 struct AuthorityCert {
-    issuers: Vec<ComparableName>,
+    issuers: Vec<CanonicalName>,
     serial: Option<Vec<u8>>,
 }
 
 /// A certificate of an issuer: its issuer name and serial number.
 #[derive(Clone)]
 struct CertificateName {
-    issuer: ComparableName,
+    issuer: CanonicalName,
     serial: Vec<u8>,
 }
 
 impl CertificateName {
     fn of(cert: &Certificate) -> Result<Self> {
         Ok(Self {
-            issuer: ComparableName::new(
+            issuer: CanonicalName::new(
                 crate::universal_string::name_der(&cert.tbs_certificate.issuer)
                     .map_err(crate::compat_error)?,
             ),
@@ -2105,11 +2104,11 @@ impl IssuerKey {
 /// top-level fields without decoding it in full, and compared re-encoded as
 /// the chain's names are. One whose issuer cannot be read is kept, to be
 /// decoded and judged.
-fn crl_may_apply(bytes: &[u8], issuer_names: &[ComparableName]) -> bool {
+fn crl_may_apply(bytes: &[u8], issuer_names: &[CanonicalName]) -> bool {
     crate::der::tbs_issuer(bytes, 0x02, 1)
         .and_then(|raw| crate::universal_string::name_from_der(raw).ok())
         .and_then(|name| crate::universal_string::name_der(&name).ok())
-        .map(ComparableName::new)
+        .map(CanonicalName::new)
         .is_none_or(|issuer| issuer_names.iter().any(|name| name.matches(&issuer)))
 }
 
@@ -2601,7 +2600,7 @@ struct ChosenCrl {
     /// certificates have issuers of one name to it whenever CRL-041 cannot
     /// tell the names apart, which includes every pair the path builder takes
     /// as one name (PATH-037; CRL-T035).
-    issuer_name: ComparableName,
+    issuer_name: CanonicalName,
 }
 
 /// Whether the accepted path has two issuers of one name with different
@@ -2747,7 +2746,7 @@ fn evaluate_crls(
     // Prepared at most once per certificate per candidate path, when a CRL's
     // issuer differs in bytes (CRL-T033).
     let issuer_name =
-        ComparableName::new(crate::universal_string::name_der(&cert.tbs_certificate.issuer).ok()?);
+        CanonicalName::new(crate::universal_string::name_der(&cert.tbs_certificate.issuer).ok()?);
     let serial = cert.tbs_certificate.serial_number.as_bytes();
     let lists_points = has_extension(cert, "2.5.29.31");
     let points_unreadable = cert
@@ -3103,7 +3102,7 @@ fn evaluate_crls(
         unjudged_listing
             || refused.iter().any(|body| {
                 body.could_count(0, now)
-                    && ComparableName::new(body.issuer.clone()).matches(&issuer_name)
+                    && CanonicalName::new(body.issuer.clone()).matches(&issuer_name)
             })
     };
     let discounted: Vec<(usize, u64)> = if !counting_listings.is_empty()
@@ -3172,7 +3171,7 @@ fn evaluate_crls(
         (Outcome::Good(_), Some((_, decided)))
             if refused.iter().any(|body| {
                 body.could_count(decided, now)
-                    && ComparableName::new(body.issuer.clone()).matches(&issuer_name)
+                    && CanonicalName::new(body.issuer.clone()).matches(&issuer_name)
             }) =>
         {
             released = false;
@@ -3738,7 +3737,7 @@ fn listing_in_scope(
 /// OpenSSL's `GENERAL_NAME_cmp` and Bouncy Castle's `GeneralName.equals`
 /// compare it (a URI byte for byte).
 enum PointName {
-    Directory(ComparableName),
+    Directory(CanonicalName),
     Other(Vec<u8>),
 }
 
@@ -3769,15 +3768,15 @@ impl PointName {
 /// Nothing in an extension was read as a UniversalString (PATH-034), so a
 /// value tagged as its placeholder stays what it is, and matches only its
 /// own bytes.
-fn comparable(name: &x509_cert::name::Name) -> ComparableName {
-    ComparableName::new(name.to_der().unwrap_or_default())
+fn comparable(name: &x509_cert::name::Name) -> CanonicalName {
+    CanonicalName::new(name.to_der().unwrap_or_default())
 }
 
 /// A certificate's or CRL's issuer, whose UniversalString values the reader
 /// holds as placeholders (PATH-034), restored as `evaluate_crls` restores
 /// them, as a name CRL-041 compares.
-fn read_name(name: &x509_cert::name::Name) -> ComparableName {
-    ComparableName::new(crate::universal_string::name_der(name).unwrap_or_default())
+fn read_name(name: &x509_cert::name::Name) -> CanonicalName {
+    CanonicalName::new(crate::universal_string::name_der(name).unwrap_or_default())
 }
 
 /// The names of a distribution point name: a fullName's GeneralNames, or a
@@ -3801,7 +3800,7 @@ fn point_names(
                     .to_der()
                     .ok()
             });
-            vec![PointName::Directory(ComparableName::new(
+            vec![PointName::Directory(CanonicalName::new(
                 expanded.unwrap_or_default(),
             ))]
         }
@@ -3827,7 +3826,7 @@ fn scope_matches(
     point: &x509_cert::ext::pkix::crl::dp::DistributionPoint,
     scope: &[PointName],
     cert: &Certificate,
-    crl_issuer: &ComparableName,
+    crl_issuer: &CanonicalName,
 ) -> bool {
     use x509_cert::ext::pkix::name::GeneralName;
     let base = match &point.crl_issuer {
@@ -4916,10 +4915,10 @@ mod revocation_reporting {
             .to_der()
             .unwrap();
         assert_eq!(reencoded, sorted);
-        assert!(crl_may_apply(&crl, &[ComparableName::new(sorted)]));
+        assert!(crl_may_apply(&crl, &[CanonicalName::new(sorted)]));
         assert!(!crl_may_apply(
             &crl,
-            &[ComparableName::new(b"other".to_vec())]
+            &[CanonicalName::new(b"other".to_vec())]
         ));
     }
 
@@ -6998,7 +6997,7 @@ mod revocation_reporting {
     fn a_name_that_could_not_be_encoded_matches_nothing() {
         // CRL-T126 review, round 5: names that failed to encode are held as
         // no bytes; two of them must not match each other.
-        let failed = || PointName::Directory(ComparableName::new(Vec::new()));
+        let failed = || PointName::Directory(CanonicalName::new(Vec::new()));
         assert!(!failed().matches(&failed()));
         let issuer = signer(include_bytes!("../../tests/fixtures/good-path-basic.exe"))
             .tbs_certificate
@@ -7021,8 +7020,8 @@ mod revocation_reporting {
             "../../tests/fixtures/good-universal-names.exe"
         ));
         assert!(
-            ComparableName::new(crate::universal_string::name_der(&crl.issuer).unwrap()).matches(
-                &ComparableName::new(
+            CanonicalName::new(crate::universal_string::name_der(&crl.issuer).unwrap()).matches(
+                &CanonicalName::new(
                     crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap()
                 )
             )
@@ -7261,8 +7260,7 @@ mod revocation_reporting {
     fn a_failed_crl_naming_another_certificate_by_issuer_and_serial_is_set_aside() {
         use core::str::FromStr;
         use x509_cert::name::Name;
-        let name =
-            |text: &str| ComparableName::new(Name::from_str(text).unwrap().to_der().unwrap());
+        let name = |text: &str| CanonicalName::new(Name::from_str(text).unwrap().to_der().unwrap());
         let issuer = IssuerKey {
             spki: Vec::new(),
             key_id: Some(vec![1]),
@@ -7276,7 +7274,7 @@ mod revocation_reporting {
             key_usage_malformed: None,
             key_usage_omits: false,
         };
-        let names = |issuer: Option<ComparableName>, serial: Option<Vec<u8>>| AuthorityCert {
+        let names = |issuer: Option<CanonicalName>, serial: Option<Vec<u8>>| AuthorityCert {
             issuers: issuer.into_iter().collect(),
             serial,
         };
@@ -7356,8 +7354,8 @@ mod path_policies {
 
     /// CRL-T035: CRL-008 takes two certificates' issuers as one name
     /// whenever CRL-041 could match one CRL to both, which includes every
-    /// pair the path builder links (PATH-037): ASCII case, and non-ASCII
-    /// case too, since CRL-041 folds it; another text is another name.
+    /// pair the path builder links (PATH-037): ASCII case and white space; a
+    /// non-ASCII letter's case (CRL-T127) or another text is another name.
     #[test]
     fn crl_008_compares_issuer_names_as_crl_041_matches_them() {
         let cn = |text: &str| {
@@ -7371,12 +7369,14 @@ mod path_policies {
             index,
             names_issuer: false,
             issuer_spki: alloc::vec![key],
-            issuer_name: ComparableName::new(cn(issuer)),
+            issuer_name: CanonicalName::new(cn(issuer)),
         };
         for (first, second, one_name) in [
             ("Zoë CA", "Zoë CA", true),
             ("rssig CA", "RSSIG  ca", true),
-            ("Zoë CA", "ZOË CA", true),
+            // A non-ASCII letter's case is another name (CRL-T127).
+            ("Zoë CA", "ZOË CA", false),
+            ("Zoë CA", "ZOë ca", true),
             ("rssig CA", "rssig CB", false),
         ] {
             let path = [chosen(0, 1, first), chosen(1, 2, second)];

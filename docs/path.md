@@ -1972,7 +1972,7 @@ does, in one boundary (`engine/src/universal_string.rs`):
   a certificate's (CRL-041) and a TSTInfo `tsa` directoryName against the TSA
   certificate's subject (TSA-006) take the UCS-4 text, and an RDN that holds one
   compares with the other name's RDN as OpenSSL's `asn1_string_canon` makes
-  names comparable (`x_name.c:403-460`): the text of both sides, whatever their
+  names comparable (`x_name.c:403-480`): the text of both sides, whatever their
   string type CRL-041 reads as text (a value it compares by its exact bytes, such
   as a PrintableString outside its character set, still does, where OpenSSL
   reads it as Latin-1: `a_malformed_narrow_string_facing_a_universal_string_compares_by_its_bytes`),
@@ -1980,10 +1980,10 @@ does, in one boundary (`engine/src/universal_string.rs`):
   owner's answer named. So a UniversalString matches a UTF8String of the same
   text, and not one that differs in the case of a non-ASCII letter or in a
   non-ASCII space, whichever side holds the UniversalString. Every other RDN
-  folds Unicode (CRL-041's departure from OpenSSL, which its entry records), so
-  the comparison of two names depends on whether either holds a UniversalString
-  and is symmetric but not transitive; PATH-T051 asks whether such an RDN folds
-  as CRL-041 does. A report names the attribute
+  folds the same way since CRL-T127 (owner, 2026-12-15, PR #293), so the
+  comparison is the same whatever string types two names hold, and
+  transitive; before it CRL-041 folded Unicode in every other RDN. A report
+  names the attribute
   `asn1_tag: universal_string`, writes its text as `value` and the content
   octets as `raw_value_hex`, and the name's `display` writes the value under
   its own tag (`2.5.4.3=#1c...`).
@@ -2077,7 +2077,6 @@ that check has no text for (APPX-T008 decides what that key becomes).
   `parsing_a_universal_string_name_holds_it_under_the_private_28_tag`
   (`engine/tests/parse.rs`),
   `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`,
-  `comparing_a_name_with_a_universal_string_prepares_each_rdn_once`,
   `a_malformed_narrow_string_facing_a_universal_string_compares_by_its_bytes`
   (`engine/src/trust/names.rs`), and
   `a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary`
@@ -2158,8 +2157,10 @@ is, so `Zoë` and `ZOË` are two names. Any other value, and a malformed one
 compares by its exact bytes. A name holding a BMPString or UTF8String that is
 no Unicode text (an odd length, a surrogate unit, bytes that are not UTF-8),
 which OpenSSL refuses to read, matches only a name of its own bytes, as does a
-name that does not decode
-(`a_name_with_a_value_that_is_no_unicode_text_matches_only_its_bytes_on_a_path`).
+name that does not decode: on a path the bytes the file writes, so the same
+name with its SET OF in another order is another name
+(`a_name_with_a_value_that_is_no_unicode_text_matches_only_its_bytes`,
+`a_name_with_a_malformed_value_matches_only_its_bytes_and_written_back_its_re_encoding`).
 The same comparison decides, on the path:
 
 - the loop check: a candidate with the same key and the same name, so
@@ -2187,8 +2188,9 @@ UTF8String) are now accepted, as PKITS expects
 - **Status:** Decided
 - **Decided by:** owner, PR #277 (2026-12-15, Claude conversation,
   PATH-T040 and PATH-T048, option B): find an issuer by OpenSSL's name comparison, ASCII
-  case and ASCII white space folded only, everywhere on the path; a later task
-  (CRL-T127) asks whether CRL-041 and TSA-006 compare names the same way. The
+  case and ASCII white space folded only, everywhere on the path; owner,
+  2026-12-15 (CRL-T127, "1 A", PR #293): CRL-041 and TSA-006 compare names
+  the same way, with the same code (`CanonicalName`). The
   question named the places the path compares names (roots, intermediates,
   the loop check and the self-issued test of policy processing), and the
   answer applies OpenSSL's rule to each. The RDP check following the same
@@ -2269,7 +2271,7 @@ UTF8String) are now accepted, as PKITS expects
   `a_search_prepares_each_distinct_name_once`
   (`engine/src/trust/rssig_path/tests.rs`),
   `each_issuer_name_fixture_spells_the_names_it_says`
-  (`engine/src/tests/issuer_names.rs`), `a_path_name_folds_ascii_only` and
+  (`engine/src/tests/issuer_names.rs`), `names_fold_ascii_only` and
   `a_canonical_key_is_equal_exactly_when_names_match`
   (`engine/src/trust/names.rs`),
   `a_certificate_whose_subject_matches_by_openssls_comparison_steers_the_path`
@@ -2283,20 +2285,18 @@ UTF8String) are now accepted, as PKITS expects
   bytes is compared with rssig's builder reading names by their bytes
   (`PredictedDifference::IssuerNameSpelling`), and the revocation
   cross-check predicts webpki's `UnknownIssuer` for each certificate from the
-  first one whose issuer is spelled otherwise up. CRL-041 folds Unicode case
-  for a CRL's issuer, so a CRL whose issuer differs from a certificate's
-  issuer field only in a non-ASCII letter's case is matched and decides the
-  certificate's status, including accepting where OpenSSL, which folds ASCII
-  only, has no CRL for it (CRL-041's rule, before this entry too); a path
-  whose names differ that way is not built. CRL-T127 asks whether CRL-041
-  folds as the path does. CRL-008 compares the
-  certificates' issuer names on the path as CRL-041 does, which takes every
-  pair this comparison links as one name (CRL-T035, done with this entry: a
-  signer's issuer field may now differ in bytes from its issuer's subject).
-  For the same reason the CRL prefilter keeps a CRL whose issuer matches a
-  certificate's issuer field, not only one matching a subject: CRL-041's
-  comparison is not transitive across a UniversalString (PATH-034)
-  (`crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject`).
+  first one whose issuer is spelled otherwise up. CRL-041 matches a CRL's
+  issuer by this comparison too (CRL-T127; before it CRL-041 folded Unicode
+  case, so a CRL could match a certificate's issuer field that no path
+  builder comparison would link). CRL-008 compares the certificates' issuer
+  names on the path as CRL-041 does, which takes every pair this comparison
+  links as one name (CRL-T035, done with this entry: a signer's issuer field
+  may now differ in bytes from its issuer's subject). The CRL prefilter keeps
+  a CRL whose issuer matches a root's or certificate's subject: the
+  comparison is an equivalence, so a CRL matching a certificate's issuer
+  field matches the subject of the issuer the path links it to (PR #277 kept
+  the issuer fields too while CRL-041's comparison was not transitive;
+  CRL-T127 dropped them).
   A search prepares (decodes) each distinct name once, however many
   path-build calls compare it (`a_search_prepares_each_distinct_name_once`),
   so the comparison adds work linear in the names, not in the calls.

@@ -1518,11 +1518,119 @@ fn crl_a_crl_without_next_update_revokes_unless_a_newer_crl_clears_it() {
     );
 }
 
-/// CRL-T004, CRL-041: a CRL whose issuer is the root's name in another string
-/// type, case or spacing is matched by RFC 5280 section 7.1 and authenticated
-/// by its signature, so the root's status is good.
+/// CRL-041, CRL-T127: a clean CRL of the intermediate's key naming the
+/// intermediate "Zoë intermediate" byte for byte decides its signer's status;
+/// one naming it in another case of a non-ASCII letter, or with a no-break
+/// space for its space, names another issuer, as OpenSSL and Bouncy Castle
+/// read it, so the status is unknown.
 #[test]
-fn crl_an_issuer_name_matches_by_rfc_5280_comparison() {
+fn crl_an_issuer_name_differing_only_beyond_ascii_matches_nothing() {
+    for (crl, good) in [
+        ("fixtures/crl-issuer-name-case-clean.crl", true),
+        ("fixtures/crl-issuer-name-unicode-case-clean.crl", false),
+        ("fixtures/crl-issuer-name-unicode-space-clean.crl", false),
+    ] {
+        let output = run_fixture(
+            "good-issuer-name-unicode.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--crl",
+                "fixtures/good.crl",
+                "--crl",
+                crl,
+                "--time",
+                T,
+            ],
+        );
+        if good {
+            assert_eq!(output.exit_code, 0, "{crl}");
+            let revocation = &output.json["results"][0]["signatures"][0]["trust"]["revocation"];
+            assert_eq!(revocation["status"], "good", "{crl}");
+        } else {
+            assert_eq!(output.exit_code, 1, "{crl}");
+            let error = &output.json["results"][0]["error"];
+            assert_eq!(error["code"], "revocation_unknown", "{crl}");
+            assert_eq!(error["stage"], "revocation", "{crl}");
+        }
+    }
+}
+
+/// CRL-T127: every comparison of names CRL-041's rule decides keeps apart two
+/// names that differ only beyond ASCII (here a trailing no-break space,
+/// U+00A0) or in a name holding a value that is no Unicode text, as
+/// OpenSSL's `X509_NAME_cmp` does: CRL-008's two path issuers, CRL-053's
+/// same-key root, CRL-010's partition scope, the authorityKeyIdentifier's
+/// authorityCertIssuer, and a malformed issuer in another ASCII case.
+#[test]
+fn crl_names_that_differ_beyond_ascii_are_other_issuers() {
+    let verify = |input: &str, roots: &[&str], crls: &[&str]| {
+        let mut args = vec!["verify", "--no-system-roots", "--time", T];
+        for root in roots {
+            args.extend(["--roots", root]);
+        }
+        for crl in crls {
+            args.extend(["--crl", crl]);
+        }
+        run_fixture(input, &args)
+    };
+    for (input, roots, crls) in [
+        (
+            "good-path-rollover-subject-nbsp.exe",
+            &["fixtures/path-root.der"][..],
+            &["fixtures/path-root.crl", "fixtures/path-rollover-nbsp.crl"][..],
+        ),
+        (
+            "good-path-basic.exe",
+            &[
+                "fixtures/path-root.der",
+                "fixtures/crl-root-nbsp-no-crl-sign.der",
+            ][..],
+            &["fixtures/path-root.crl", "fixtures/path-issuer.crl"][..],
+        ),
+        (
+            "crl-leaf-crl-dp-dirname.exe",
+            &["fixtures/path-root.der"][..],
+            &[
+                "fixtures/path-root.crl",
+                "fixtures/path-issuer.crl",
+                "fixtures/crl-issuer-idp-dirname-nbsp-revoked.crl",
+            ][..],
+        ),
+        (
+            "good-issuer-name-malformed-bmp.exe",
+            &["fixtures/root.der"][..],
+            &[
+                "fixtures/good.crl",
+                "fixtures/crl-issuer-name-malformed-bmp-case-revoking.crl",
+                "fixtures/crl-issuer-name-malformed-bmp-clean.crl",
+            ][..],
+        ),
+    ] {
+        let output = verify(input, roots, crls);
+        assert_eq!(output.exit_code, 0, "{input} {crls:?}");
+        assert_eq!(output.json["ok"], true, "{input}");
+    }
+    // The CRL that names the root's certificate under another name claims no
+    // issuer: alone it is set aside (status unknown), not forged.
+    let output = verify(
+        "good-countersignature.exe",
+        &["fixtures/root.der"],
+        &["fixtures/crl-root-forged-issuer-case-naming-nbsp-root-cert.crl"],
+    );
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "revocation_unknown");
+    assert!(error["details"].get("unusable_crl").is_none());
+}
+
+/// CRL-T004, CRL-041: a CRL whose issuer is the root's name in another string
+/// type, ASCII case or ASCII spacing is matched by CRL-041's comparison and
+/// authenticated by its signature, so the root's status is good.
+#[test]
+fn crl_an_issuer_name_matches_by_openssls_comparison() {
     for crl in [
         "fixtures/crl-root-issuer-printable.crl",
         "fixtures/crl-root-issuer-case-space.crl",

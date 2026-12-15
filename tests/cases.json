@@ -37635,6 +37635,49 @@
       }
     },
     {
+      "id": "crl-061-refused-body-naming-the-issuer-with-a-non-ascii-space-is-another-issuers",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-extension-oid-padded-nbsp-issuer.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "crl-061-a-body-the-retained-crl-cap-drops-leaves-status-unknown",
       "decision": "CRL-061",
       "input": "crl-leaf-crl-dp.exe",
@@ -47898,6 +47941,39 @@
       }
     },
     {
+      "id": "tsa-006-directory-name-with-a-non-ascii-space-is-rejected",
+      "input": "tsa-name-non-ascii-space.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "tsa-006-dns-name-in-the-subject-alt-name-verifies",
       "input": "tsa-good-san.exe",
       "decision": "TSA-006",
@@ -55168,6 +55244,45 @@
       }
     },
     {
+      "id": "crl-018-a-crl-claiming-no-issuer-by-another-spelling-does-not-stop-retrieval",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-018",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-forged-issuer-case-naming-nbsp-root-cert.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ],
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
       "input": "good-path-basic.exe",
       "decision": "CRL-053",
@@ -55242,6 +55357,42 @@
                   }
                 }
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-053",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/crl-root-nbsp-no-crl-sign.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
             }
           ]
         }
@@ -57158,6 +57309,42 @@
                 "code": "revocation_unknown",
                 "stage": "revocation"
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
+      "input": "crl-leaf-crl-dp-dirname.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-dirname-nbsp-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
             }
           ]
         }
@@ -65812,6 +65999,39 @@
       }
     },
     {
+      "id": "crl-043-forged-crl-naming-the-issuers-certificate-under-another-name-is-set-aside",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-043",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-forged-issuer-case-naming-nbsp-root-cert.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/unusable_crl"
+        ]
+      }
+    },
+    {
       "id": "crl-044-signed-crl-naming-another-serial-verifies",
       "input": "good-countersignature.exe",
       "decision": "CRL-044",
@@ -65876,6 +66096,40 @@
                   "reason": "ambiguous_issuer_keys"
                 }
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers",
+      "input": "good-path-rollover-subject-nbsp.exe",
+      "decision": "CRL-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover-nbsp.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
             }
           ]
         }
@@ -65975,7 +66229,7 @@
       }
     },
     {
-      "id": "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject",
+      "id": "crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-another-issuers",
       "input": "good-issuer-name-universal-subject.exe",
       "decision": "CRL-041",
       "command": [
@@ -65993,16 +66247,23 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_revoked",
-                "stage": "revocation"
-              }
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -66021,6 +66282,179 @@
         "fixtures/good.crl",
         "--crl",
         "fixtures/crl-issuer-name-case-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-crl-naming-the-issuer-byte-for-byte-decides-good",
+      "input": "good-issuer-name-unicode.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-case-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-crl-naming-the-issuer-in-another-non-ascii-case-matches-nothing",
+      "input": "good-issuer-name-unicode.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-unicode-case-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-crl-naming-the-issuer-with-a-non-ascii-space-matches-nothing",
+      "input": "good-issuer-name-unicode.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-unicode-space-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-crl-naming-a-malformed-issuer-byte-for-byte-decides-good",
+      "input": "good-issuer-name-malformed-bmp.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-malformed-bmp-clean.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers",
+      "input": "good-issuer-name-malformed-bmp.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-malformed-bmp-case-revoking.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-malformed-bmp-clean.crl",
         "--time",
         "1800000000"
       ],

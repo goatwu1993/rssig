@@ -2731,6 +2731,67 @@ mod tests {
         assert_eq!(refused.issuer, issuer);
     }
     #[test]
+    fn a_body_naming_the_issuer_beyond_ascii_claims_another_issuer() {
+        // CRL-061, CRL-062 (CRL-T127, owner "4 A"): a body that does not
+        // load claims the certificate's issuer only when its name matches as
+        // CRL-041 compares names, OpenSSL's ASCII-only fold, so one whose
+        // issuer differs only in a non-ASCII space (U+00A0), which CRL-041
+        // folded before, is another issuer's and is not held against it, as a
+        // loaded CRL so named would not be; one in another ASCII case is.
+        use ::der::Encode;
+        use core::str::FromStr;
+        let cert = signer_with_points("a", 1);
+        for (name, claims) in [
+            ("CN=RSSIG TEST ROOT", true),
+            ("CN=rssig test\u{a0}root", false),
+            ("CN=rssig test root\u{a0}", false),
+        ] {
+            let store = store();
+            let budget = Budget::default();
+            let mut state = Retrieval::new(&store, &budget);
+            let named = x509_cert::name::Name::from_str(name)
+                .unwrap()
+                .to_der()
+                .unwrap();
+            let mut source = Scripted(vec![envelope_claiming(&named, "270115075820Z")], Vec::new());
+            ask(&mut state, "a", &cert, &mut source).unwrap();
+            assert_eq!(state.store.refused().len(), usize::from(claims), "{name}");
+        }
+    }
+    #[test]
+    fn a_body_naming_a_malformed_issuer_out_of_der_order_claims_it() {
+        // CRL-061 (CRL-T127, review round 8): an issuer holding a BMPString of
+        // odd length (no Unicode text) compares by its bytes as x509-cert
+        // writes them back, so a body that writes the issuer's own name with
+        // its SET OF out of DER order claims the issuer the request names
+        // re-encoded, as before CRL-T127; one naming it in another ASCII case
+        // elsewhere does not ("3 A").
+        let attribute =
+            |oid: &[u8], tag: u8, value: &[u8]| tlv(0x30, &[tlv(6, oid), tlv(tag, value)].concat());
+        let bad = attribute(&[0x55, 4, 3], 0x1e, &[0, b'A', 0]);
+        let name = |organization: &[u8]| {
+            let other = attribute(&[0x55, 4, 10], 0x0c, organization);
+            let written = tlv(0x30, &tlv(0x31, &[bad.clone(), other.clone()].concat()));
+            let sorted = tlv(0x30, &tlv(0x31, &[other, bad.clone()].concat()));
+            (written, sorted)
+        };
+        let (written, sorted) = name(b"b");
+        let issuer = crate::universal_string::name_der(
+            &crate::universal_string::name_from_der(&written).unwrap(),
+        )
+        .unwrap();
+        // The body writes the name the other way round from the request.
+        let body_name = if issuer == written { sorted } else { written };
+        assert_ne!(body_name, issuer);
+        let (upper, _) = name(b"B");
+        for (named, claims) in [(&body_name, 1), (&upper, 0)] {
+            let mut markers = Vec::new();
+            let body = envelope_claiming(named, "270115075820Z");
+            crate::trust::note_body_in(&mut markers, &|_| false, &body.bytes, &issuer);
+            assert_eq!(markers.len(), claims, "{named:02x?}");
+        }
+    }
+    #[test]
     fn a_marker_goes_when_the_same_crl_loads_from_another_body() {
         // CRL-061: a CRL that arrives framed so that the loader refuses it is
         // noted; when the same CRL then loads from another body what it said
