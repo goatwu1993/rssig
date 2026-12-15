@@ -62,18 +62,18 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T125` | CRL-T124 fix: Decide whose issuer a marker a source notes may name |
-| `TIME` | `TIME-T012` | TIME-T011 docs: Remove the stale `lifetime_signing` default from docs/validation-time.md |
-| `PATH` | `PATH-T053` | PATH-T052 fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision) |
-| `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
-| `CMS` | `CMS-T010` | CMS-T009 fix: Require an Authenticode SignedData's digestAlgorithms to hold exactly its signer's algorithm |
+| `CRL` | `CRL-T129` | CRL-T128 docs: Correct the CRL- entries' sources and departures the decision audit found |
+| `TIME` | `TIME-T014` | TIME-T013 docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found |
+| `PATH` | `PATH-T056` | PATH-T055 docs: Correct the PATH- entries' sources and departures the decision audit found |
+| `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
+| `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T019` | CLI-T018 test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
-| `PE` | `PE-T005` | PE-T004 fix: Decide skipped WIN_CERTIFICATE entries |
+| `PE` | `PE-T006` | PE-T005 fix: Reject a certificate table with two entries of the same revision and type (owner decision) |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
@@ -199,13 +199,16 @@ that.
   PKITS requires rejecting a name under a constraint form the application
   cannot process, so the directoryName, rfc822Name and URI rows agree.
   Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend` (the count) and `check_basic_constraints`; `engine/src/trust/rssig_path/names.rs`, `check_path`, `check_certificates`.
-- [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts.
+- [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
   PATH-011 reads no EKU from a configured root, so a code signature chaining to
   a root whose EKU lists only serverAuth verifies; Windows' chain engine is
   believed to treat a root's EKU as a restriction (not verified). Observe
-  Windows first, then decide; restricting rejects more, so it is the agent's
-  call. x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
+  Windows first, then decide. Restricting rejects more, but it changes the
+  rule of PATH-011 (Decided, acceptance: a root's EKU is not checked), so it
+  is ask-first (AGENTS.md "Pre-1.0 flow" item 1). x509-limbo `webpki::eku::root-has-eku` is a different question (a TLS
   rule that a root has no EKU at all).
+  PATH-T054's question says whether a configured root counts in its
+  chain-wide EKU rule, which may settle this one.
 - [ ] **PATH-T040** fix: Decide whether an issuer is found by RFC 5280 name comparison (owner decision).
   Both builders take a candidate as an issuer only when its subject equals the
   certificate's issuer octet for octet (PATH-002's search). NIST PKITS 4.3.3,
@@ -238,6 +241,8 @@ that.
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
 - [ ] **PATH-T051** fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision).
   PATH-034 compares an RDN that holds a UniversalString with the other name's RDN as OpenSSL's `asn1_string_canon` does, as the owner's answer said: both sides' text folded for ASCII case and ASCII white space only. CRL-041 folds Unicode case and Unicode white space for every other pair (RFC 5280 section 7.1, departing from OpenSSL), so a UTF8String "ZOË CA" matches "Zoë CA" but a UniversalString "ZOË CA" matches only the UTF8String "ZOË CA" (and the comparison of names is not transitive across such RDNs). Folding as CRL-041 does accepts more than OpenSSL: ask first. Pinned by `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`. Found in PATH-T006's review.
+  CRL-T127 may narrow CRL-041's fold to US-ASCII; its answer decides
+  whether this task's premise stands.
 - [ ] **PATH-T052** fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision).
   RFC 5280 section 4.1.2.8 permits both in a version 2 or 3 certificate; both
   builders refuse to read one (`trailing_data` after the extensions, as
@@ -248,6 +253,18 @@ that.
   Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; a change
   also adds PATH-T052 to the lists of later departures in the comments on
   `cert::Reading` and at the top of `engine/src/trust/differential.rs`.
+
+- [ ] **PATH-T054** fix: Decide whether an Authenticode chain with no EKU anywhere is accepted (owner decision).
+  Microsoft's Authenticode specification: "The signing certificate must
+  contain either the extended key usage (EKU) value for code signing, or the
+  entire certificate chain must contain no EKUs." PATH-007 (Decided,
+  acceptance, a written choice that cites no Microsoft document) rejects such
+  a chain (`path-007-bad-leaf-no-eku`), as OpenSSL's code-signing purpose
+  does. Following Microsoft accepts more, so it is ask-first. The question
+  says whether the configured root counts as part of "the entire certificate
+  chain", which PATH-T037 (a root's extendedKeyUsage) leaves open; that
+  answer may settle PATH-T037, which is otherwise not asked for 0.4.0. Found by the decision audit; detail in
+  [path-t055.md](docs/tasks/path-t055.md), F1.
 
 ### TIME
 
@@ -261,6 +278,24 @@ that.
   is reported over the expiry, and a webpki search limit reached after a
   fractional rejection is reported instead of it. Add fixtures and cases;
   restore the earlier result where it is the better diagnostic.
+
+- [ ] **TIME-T012** fix: Decide whether a timestamp keeps a signature valid after its signer certificate is revoked (owner decision).
+  Microsoft's Authenticode specification: "The timestamp extends the lifetime
+  of the signature when a signing certificate expires or is later revoked",
+  and a revocation dated after the timestamp leaves the signature valid.
+  TIME-007, and TIME-003 for a signer without the lifetime EKU, reject it and
+  record no departure. Accepting it accepts more, so it is ask-first. Found by
+  the decision audit; detail in [time-t013.md](docs/tasks/time-t013.md), F1.
+
+### TSA
+
+- [ ] **TSA-T012** fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision).
+  TSA-005 (Decided, acceptance) reads signingTime with the genTime profile,
+  which accepts GeneralizedTime with fractional seconds and in any year. RFC
+  5652 section 11.3 requires UTCTime from 1950 to 2049 and forbids fractional
+  seconds; OpenSSL and Bouncy Castle accept both. Rejecting them changes
+  TSA-005's rule, so it is ask-first. Found by the decision audit; detail in
+  [time-t013.md](docs/tasks/time-t013.md), F5.
 
 ### CRL
 
@@ -511,6 +546,35 @@ that.
   ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
   Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
+- [ ] **CRL-T126** fix: Match a partition CRL's scope by every distribution point name RFC 5280 matches (owner decision).
+  CRL-010 (Decided, acceptance; owner, PR #143) counts a partition's listing
+  only on a fullName URI the certificate lists, from a point without reasons
+  or cRLIssuer, and for a certificate that lists no distribution points
+  CRL-009 rejects a partition named after the issuer. RFC 5280 section 6.3.3
+  and both references match relative names, directoryName and the other
+  GeneralName forms, points with reasons, and a partition named after the
+  issuer. So a newer partition that lists the certificate is set aside when
+  rssig cannot match its name, and a full CRL that does not list it lets the
+  certificate verify, where OpenSSL rejects it. The change both rejects more
+  (a partition's listing counts) and accepts more (an issuer-named partition
+  can clear a certificate CRL-009 rejects today), and it changes Decided
+  rules, so it is ask-first; the question may take the two halves apart.
+  Found by the decision audit; detail in
+  [crl-t128.md](docs/tasks/crl-t128.md), F1 and F5.
+- [ ] **CRL-T127** fix: Fold only US-ASCII letter case when comparing CRL issuer names (owner decision).
+  CRL-041 (Decided, acceptance) folds Unicode case and credits Bouncy Castle,
+  but Bouncy Castle's `Strings.toLowerCase` folds US-ASCII only, as OpenSSL
+  does, so rssig matches names both references keep apart. RFC 5280 section
+  7.1, through RFC 4518, does fold Unicode, so narrowing departs from the RFC
+  to follow the references, and the question says so. First establish
+  whether Bouncy Castle's CRL selection through the JDK's `X509CRLSelector`
+  folds Unicode, which the audit could not check. Narrowing rejects more but
+  changes a Decided rule, so it is ask-first. PATH-T051 (owner decision)
+  folds UniversalString RDNs as CRL-041 folds the other string types; the
+  question says so, and a narrowing answer updates PATH-T051's entry in the
+  same PR. Found by the
+  decision audit; detail in [crl-t128.md](docs/tasks/crl-t128.md), F10.
+
 ### POLICY
 
 - [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
@@ -590,17 +654,61 @@ that.
   Microsoft documents the rule for PE only, so the other formats rest on the
   references. RDP excluded. After POLICY-T007. Detail and
   evidence in [cms-t008.md](docs/tasks/cms-t008.md).
-- [ ] **CMS-T009** fix: Require an Authenticode SignedData's digestAlgorithms to hold exactly its signer's algorithm.
+- [ ] **CMS-T009** fix: Require an Authenticode signature's digest algorithms to match its signer's.
   Microsoft's Authenticode specification: "digestAlgorithms must contain only
   one digestAlgorithmIdentifier structure and the structure must match the
   value set in the SignerInfo structure's digestAlgorithm field". CMS-007
   (Decided, acceptance) only requires the signer's algorithm to be listed. A
   rule beside CMS-007 rejects more and is the agent's call; one that changes
-  CMS-007's rule is ask-first. After CMS-T008, on which its rule rests: if
-  CMS-T008 is answered "no", it reduces to CMS-007 and finishes unchanged.
+  CMS-007's rule is ask-first. After CMS-T008, on which this half rests: if
+  CMS-T008 is answered "no", this half reduces to CMS-007 and changes
+  nothing, and the task is the second half below.
   Microsoft states it for PE only, and no reference is shown checking it, so
   the other formats need their reason recorded. Evidence in
   [cms-t008.md](docs/tasks/cms-t008.md#microsoft).
+  The same specification says SpcIndirectDataContent's digest algorithm
+  "must match the digestAlgorithm value specified in SignerInfo and the
+  parent PKCS #7 digestAlgorithms fields", and rssig never compares the two
+  (PE-001, CMS-007). Require it too, as a new entry beside CMS-007 and PE-001,
+  which rejects more and is the agent's call; one written into either rule
+  is ask-first. This half does not rest on CMS-T008 and stands whatever that
+  answer is. Found by the decision
+  audit; detail in [cms-t012.md](docs/tasks/cms-t012.md), F2.
+- [ ] **CMS-T010** fix: Require an Authenticode SignedData version of 1 (owner decision).
+  Microsoft's Authenticode specification sets SignedData's version: "This
+  field must be set to 1." CMS-010 (Decided, acceptance) also accepts 3, 4
+  and 5, the versions RFC 5652 derives from the content (`engine/src/cms.rs`).
+  Rejecting them changes CMS-010's rule, so it is ask-first; after CMS-T008,
+  which changes CMS-010 too. RDP's SignedData is not Authenticode's. Found by
+  the decision audit; detail in [cms-t012.md](docs/tasks/cms-t012.md), F1.
+- [ ] **CMS-T011** fix: Reject a CMS attribute in a place RFC 5652 forbids.
+  The audit reads rssig as accepting contentType, messageDigest or
+  signingTime among unsigned attributes and a countersignature among signed
+  ones. RFC 5652 sections 11.1 to 11.4 forbid each, and OpenSSL and Bouncy
+  Castle reject them. A new entry beside CMS-009 that rejects more is the
+  agent's call; one written into CMS-009's rule (Decided, acceptance) is
+  ask-first. A case
+  that fails first shows rssig accepts each. Found by the decision audit;
+  detail in [cms-t012.md](docs/tasks/cms-t012.md), F4.
+- [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
+  Sixteen findings, four of them tracked as CMS-T009, CMS-T010, CMS-T011 and
+  PE-T005: wrong "Decided by" labels, references described wrongly (CMS-009's
+  attribute limits, LIMIT-001's bounds), unrecorded departures (CMS-003,
+  CMS-008, CMS-011, the SpcSpOpusInfo profile) and drifted citations. No
+  verdict changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
+
+### PE
+
+- [ ] **PE-T005** fix: Reject a certificate table with two entries of the same revision and type (owner decision).
+  PE Format lets an entry hold any certificate type "as long as the entry has
+  the correct dwLength value, a unique wRevision value, and a unique
+  wCertificateType value". POLICY-002 says Microsoft documents no rule for
+  several certificate-table entries, and rssig verifies up to 64 revision 2.0
+  PKCS#7 entries; PE-004 quotes the sentence without its condition. Rejecting
+  them changes POLICY-002's rule, so it is ask-first; "unique" can be read
+  per field or per pair, and the question says so. After CMS-T008; beside
+  PE-T004 (skipped entries). Found by the decision audit; detail in
+  [cms-t012.md](docs/tasks/cms-t012.md), F3.
 
 ## P1 — Clean parse/verify interfaces
 
@@ -828,6 +936,15 @@ that.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2).
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
+- [ ] **CRL-T128** docs: Correct the CRL- entries' sources and departures the decision audit found.
+  Eighteen findings across CRL-001 to CRL-062, two of them tracked as
+  CRL-T126 and CRL-T127: references described wrongly (CRL-012, CRL-014,
+  CRL-015, CRL-024, CRL-053), unrecorded departures (CRL-009, CRL-021,
+  CRL-025, CRL-056), missing Sources, BoringSSL tiebreakers without a commit,
+  and drifted citations. No verdict changes. CRL-015's rejected option rested
+  on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
+  [crl-t128.md](docs/tasks/crl-t128.md).
+
 ### TIME
 
 - [ ] **TIME-T004** refactor: Attach the claimed `TIME-` cases. The cases claimed under
@@ -851,6 +968,14 @@ that.
   failed; store-wide CRL presence and freshness errors carry no `lifetime_signing`
   (`time-012-lifetime-before-not-before-crl-expired`). The candidate-path rules are PATH-T009.
 
+- [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
+  Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft
+  documents uncited (lifetime signing, the TSA EKU, the binding), choices
+  where the references differ left unrecorded (TIME-003, TSA-003, TSA-004,
+  TIME-004), and "written choice" where the RFC or Microsoft states the rule.
+  It also records that rssig revocation-checks the TSA chain, which
+  Windows does not by default. No verdict changes. Detail in [time-t013.md](docs/tasks/time-t013.md).
+
 ### PATH
 
 - [ ] **PATH-T004** refactor: Attach the claimed `PATH-` cases. Name existing
@@ -864,6 +989,15 @@ that.
   Rules kept in TIME-T002: equal-rank failures report the first encountered,
   and once any candidate lacked keyCertSign, a final unknown-issuer failure
   from another path is reported as `invalid_key_usage`.
+
+- [ ] **PATH-T055** docs: Correct the PATH- entries' sources and departures the decision audit found.
+  Eleven findings, one of them tracked as PATH-T054: departures from OpenSSL
+  or Bouncy Castle left unrecorded (PATH-002, 003, 005, 007, 008, 009, 011,
+  023, 029), PATH-014's false claim about OpenSSL, "written argument" where
+  the references agree, and drifted citations. It records the choice for a
+  signer that lists serverAuth beside codeSigning, which OpenSSL rejects and
+  Bouncy Castle accepts. No verdict changes. Detail in
+  [path-t055.md](docs/tasks/path-t055.md).
 
 ### TSA
 
@@ -896,8 +1030,11 @@ that.
   The OS store on Linux (Mozilla's bundle) and macOS is built for TLS and
   email; Windows keeps a per-root code-signing trust that rssig does not
   read, so the system roots trust more roots for code signing than Windows.
-  State it in docs/boundaries.md and docs/trust-loading.md; narrowing it
-  (macOS trust settings, root EKUs: PATH-T037) is an owner decision.
+  State it in docs/boundaries.md and docs/trust-loading.md. Narrowing it by
+  macOS trust settings rejects more and no Decided entry states it, so it is
+  the agent's call (AGENTS.md "Pre-1.0 flow" item 2), recorded as a `TRUST-`
+  entry; narrowing it by root EKUs is PATH-T037, an owner decision because
+  it changes PATH-011's rule, which PATH-T054's answer may settle.
 
 ### LIMIT
 
