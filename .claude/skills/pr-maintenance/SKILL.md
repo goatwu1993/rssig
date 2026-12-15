@@ -85,8 +85,20 @@ commits or the unedited PR template.
 - Merge when AGENTS.md "Pre-1.0 flow" allows: one commit on the latest main,
   checks green (the fuzz job may still be running), review finished, and no
   ask-first change unanswered. Review is finished when `/review-loop` has
-  run on the pushed commit and stopped; start it yourself after the first
-  push, without waiting to be asked.
+  run and stopped and the head that merges is the head the last round
+  reviewed whole, or the same commit by the test below, or any head pushed
+  after the twelfth round, the only case that merges unreviewed
+  (review-loop, "Stop"); start it yourself after the first push, without
+  waiting to be asked.
+- A push after the last round reopens the review for one more whole-PR
+  round, an extra round if it comes after the tenth, until two extra rounds
+  are spent; a push after the twelfth round reopens nothing (review-loop,
+  "Stop"). One round covers every push since the last round. Any push, a
+  rebase or a recommit included, reopens it unless both hold:
+  `git diff <reviewed-head>~ <reviewed-head> | git patch-id --verbatim` and
+  the same for `HEAD` print the same non-empty ID, and
+  `git log -1 --format=%B <head>` prints the same message for
+  `<reviewed-head>` and `HEAD`.
 - Squash, with the head you checked pinned (`expectedHeadSha`), the PR title
   as subject and the commit body as body; never GitHub's default message.
 - Then tell the owner in the conversation: the merge commit, the checks

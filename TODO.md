@@ -85,7 +85,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T051` | TEST-T050 test: Compile the Rust examples in README.md and docs/ |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
-| `DOC` | `DOC-T025` | DOC-T024 docs: Give a change pushed after the tenth review round one whole-PR round before merging |
+| `DOC` | `DOC-T026` | DOC-T025 docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision) |
 | `BUILD` | `BUILD-T031` | BUILD-T030 build: Stop posting the coverage report on pull requests |
 
 ## P0 — Verification correctness and bounded work
@@ -1276,8 +1276,8 @@ that.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
 - [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill).
   `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
-- [ ] **DOC-T024** docs: Give a change pushed after the tenth review round one whole-PR round before merging.
-  AGENTS.md "Pre-1.0 flow" item 3 caps `/review-loop` at ten rounds, so a fix or a rebase that changes the commit after the tenth round merges unreviewed, as PR #283's head did; the review-loop skill's "Stop" names this gap (found in PR #286's round 10). The owner answered on 2026-12-15, in the Claude conversation, in 0.4.0: each push after the tenth round gets one more whole-PR round, up to two extra rounds in all; after that only a real defect is fixed and the head merges. Change AGENTS.md item 3 and the skill's "Stop" to say so.
+- [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
+  From the tenth round's findings on, the review-loop skill's "Stop" fixes only a real defect, and a push after the twelfth round merges with no round. A push that carries the owner's answer to an ask-first question is no defect fix: whether it may be made from round ten on, and whether one made after round twelve may merge unreviewed, is the owner's call. Until then such a push, like any that changes the commit, gets an extra round while one remains (found in PR #300's round 8).
 
 ### BUILD
 
