@@ -70,7 +70,7 @@ that.
 | `ALG` | `ALG-T015` | ALG-T014 test: Pin that an RSA signature whose integer is not below the modulus fails |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T025` | LIMIT-T024 fix: Charge TSA name and refused-body name write-backs to the budget, and skip the needless ones |
-| `POLICY` | `POLICY-T013` | POLICY-T012 test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation` |
+| `POLICY` | `POLICY-T014` | POLICY-T013 test: Make POLICY-009's Note true: pin each index's check through `--integrity-only`, or narrow the Note to what is pinned |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
 | `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |

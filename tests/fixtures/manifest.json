@@ -410,7 +410,8 @@
         "policy-009-an-expired-signer-verifies-integrity-only",
         "policy-009-pe-integrity-only",
         "policy-007-trusted-pe",
-        "policy-008-a-revoking-crl-decides-nothing-without-revocation"
+        "policy-008-a-revoking-crl-decides-nothing-without-revocation",
+        "policy-010-a-repeated-input-gets-the-same-result-integrity-only"
       ]
     },
     {
@@ -932,7 +933,8 @@
       "cases": [
         "policy-001-all-rejects-a-bad-nested-signature",
         "policy-001-any-accepts-a-good-primary-beside-a-bad-nested-signature",
-        "policy-003-any-lists-every-signature-with-its-outcome"
+        "policy-003-any-lists-every-signature-with-its-outcome",
+        "policy-001-all-rejects-a-bad-nested-signature-integrity-only"
       ]
     },
     {
@@ -3154,7 +3156,8 @@
       "cases": [
         "rdp-eku",
         "rdp-eku-empty-store",
-        "rdp-eku-empty-store-with-revocation"
+        "rdp-eku-empty-store-with-revocation",
+        "policy-009-an-rdp-signer-without-the-rdp-eku-verifies-integrity-only"
       ]
     },
     {
@@ -4149,7 +4152,8 @@
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
         "alg-003-appx-block-algorithm",
-        "alg-003-appx-block-algorithm-allow-sha1"
+        "alg-003-appx-block-algorithm-allow-sha1",
+        "alg-003-appx-block-algorithm-integrity-only"
       ]
     },
     {
@@ -7980,7 +7984,8 @@
       "description": "Derived from good-pe64.exe by appending an unsigned opaque attribute with a 41-byte OID and NULL value, updating CMS and PE certificate framing. Signed content/signature remain unchanged. First OID byte changed to 0x80: noncanonical base-128 arc.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "cases": [
-        "cms-011-bad-long-attribute-oid"
+        "cms-011-bad-long-attribute-oid",
+        "cms-011-bad-long-attribute-oid-integrity-only"
       ]
     },
     {
@@ -8466,7 +8471,8 @@
       "description": "CMS-T001 CMS structure regression; exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_cms_structure_fixtures",
       "cases": [
-        "cms-008-bad-value-order"
+        "cms-008-bad-value-order",
+        "cms-008-bad-value-order-integrity-only"
       ]
     },
     {
@@ -8769,7 +8775,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_cms_attribute_multiplicity_fixtures",
       "paired_good": "good-cms-structure.exe",
       "cases": [
-        "cms-009-bad-content-type-duplicate"
+        "cms-009-bad-content-type-duplicate",
+        "cms-009-bad-content-type-duplicate-integrity-only"
       ]
     },
     {
@@ -8917,7 +8924,8 @@
       "description": "CMS-T002 candidate selection: identical CMS signer/content with duplicate, conflicting or missing certificates. Conflicts are root-signed deterministic public test certificates. Generator engine/src/tests/signer_selection.rs; Apache-2.0.",
       "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
       "cases": [
-        "cms-004-bad-signer-key-first"
+        "cms-004-bad-signer-key-first",
+        "cms-004-bad-signer-key-first-integrity-only"
       ]
     },
     {
@@ -9569,7 +9577,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-007-bad-ca-eku"
+        "path-007-bad-ca-eku",
+        "policy-009-a-ca-eku-without-code-signing-verifies-integrity-only"
       ]
     },
     {
@@ -9602,7 +9611,8 @@
       },
       "cases": [
         "path-033-leaf-name-oid-padded",
-        "path-033-parse-leaf-name-oid-padded"
+        "path-033-parse-leaf-name-oid-padded",
+        "path-033-leaf-name-oid-padded-integrity-only"
       ]
     },
     {
@@ -12934,7 +12944,8 @@
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "tsa-006-extensions"
+        "tsa-006-extensions",
+        "tsa-006-extensions-integrity-only"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -13285,7 +13296,8 @@
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "tsa-003-key-usage"
+        "tsa-003-key-usage",
+        "policy-009-a-tsa-key-usage-that-forbids-signing-verifies-integrity-only"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -13404,7 +13416,8 @@
         "policy-005-the-default-reports-no-critical-tsa-eku-requirement",
         "policy-005-the-critical-tsa-eku-policy-is-reported",
         "policy-005-integrity-only-reports-no-critical-tsa-eku-requirement",
-        "policy-005-the-critical-tsa-eku-policy-is-reported-without-revocation"
+        "policy-005-the-critical-tsa-eku-policy-is-reported-without-revocation",
+        "tsa-007-good-integrity-only"
       ]
     },
     {
@@ -13440,7 +13453,8 @@
       "cases": [
         "time-003-expired-timestamped",
         "time-004-expired-timestamped-at-validation-time",
-        "time-004-expired-timestamped-future"
+        "time-004-expired-timestamped-future",
+        "time-004-expired-timestamped-future-integrity-only"
       ]
     },
     {
@@ -16261,7 +16275,8 @@
       "cases": [
         "pe-008-all-rejects-two-good-entries",
         "pe-008-any-rejects-two-good-entries",
-        "pe-008-parse-rejects-two-good-entries"
+        "pe-008-parse-rejects-two-good-entries",
+        "pe-008-integrity-only-rejects-two-good-entries"
       ]
     },
     {
@@ -16406,7 +16421,8 @@
       "license": "Apache-2.0",
       "cases": [
         "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer",
-        "policy-002-any-binds-a-bundle-member-through-the-bundles-nested-signer"
+        "policy-002-any-binds-a-bundle-member-through-the-bundles-nested-signer",
+        "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer-integrity-only"
       ],
       "paired_good": "good.msixbundle"
     },
@@ -16571,7 +16587,8 @@
       "generator": "engine/src/tests/rsa_key_sizes.rs::regenerate_rsa_key_size_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "alg-007-rsa-signature-short"
+        "alg-007-rsa-signature-short",
+        "alg-007-rsa-signature-short-integrity-only"
       ]
     },
     {
@@ -17806,7 +17823,8 @@
       "generator": "engine/src/tests/universal_names.rs::regenerate_universal_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-034-embedded-universal-string-of-a-partial-character-is-refused"
+        "path-034-embedded-universal-string-of-a-partial-character-is-refused",
+        "path-034-embedded-universal-string-of-a-partial-character-is-refused-integrity-only"
       ]
     },
     {
@@ -17878,7 +17896,8 @@
       "license": "Apache-2.0",
       "cases": [
         "cms-017-all-rejects-a-pe-signature-with-two-signerinfos",
-        "cms-017-any-rejects-a-pe-signature-with-two-signerinfos"
+        "cms-017-any-rejects-a-pe-signature-with-two-signerinfos",
+        "cms-017-integrity-only-rejects-a-pe-signature-with-two-signerinfos"
       ]
     },
     {
@@ -18020,7 +18039,8 @@
       "cases": [
         "limit-003-the-65th-report-is-refused",
         "policy-001-any-keeps-a-resource-limit-fatal",
-        "policy-004-a-fatal-error-lists-no-outcome"
+        "policy-004-a-fatal-error-lists-no-outcome",
+        "limit-003-the-65th-report-is-refused-integrity-only"
       ]
     },
     {
@@ -18211,7 +18231,8 @@
       "license": "Apache-2.0",
       "cases": [
         "cms-018-all-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms",
-        "cms-018-any-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms"
+        "cms-018-any-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms",
+        "cms-018-integrity-only-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms"
       ]
     },
     {
