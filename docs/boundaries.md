@@ -47,8 +47,8 @@ at `cms`, and only an RFC 3161 token's SignedData keeps the derived version
 ([CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions)).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
-verifies completely, each primary signer (of each PE certificate-table entry,
-of each bundle member, of an RDP file) on its own, while a primary envelope that cannot be parsed or, in an Authenticode format, has a version other than 1 or holds more than one SignerInfo, a container error
+verifies completely, each primary signer (of each bundle member, of an RDP
+file) on its own, while a primary envelope that cannot be parsed or, in an Authenticode format, has a version other than 1 or holds more than one SignerInfo, a container error
 and an exhausted verification budget still fail it
 ([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)).
 A bundle member binds to the bundle through the signing certificates of
@@ -243,8 +243,12 @@ A security catalog is rejected as `unsupported_format` with
 `details.recognized_format: security_catalog`, and any other input of no supported format
 (a MOF file, plain text) as `unsupported_format` without a name
 ([CLI candidate rule `format-detection`](cli.md#candidate-rules)).
-A PE certificate table may hold only revision 2.0 PKCS#7 WIN_CERTIFICATE
-entries; for now a legacy revision 1.0 entry or another certificate type is
+A PE certificate table may hold one WIN_CERTIFICATE, a revision 2.0 PKCS#7
+entry: a second that repeats its revision and type is
+`duplicate_certificate_entry`
+([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry)), in EFI
+images too, though jsign and EDK2 read several entries there and sbsign writes
+them; for now a legacy revision 1.0 entry or another certificate type is
 rejected, although Microsoft's PE Format page allows any type and legacy
 revision 1.0, pending PE-T004.
 Nonzero data after the signature inside an entry is rejected, as Windows does

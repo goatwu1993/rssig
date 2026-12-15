@@ -597,7 +597,6 @@
       "cases": [
         "limit-003-64-reports-verify",
         "limit-003-the-65th-report-is-refused",
-        "limit-003-the-65th-certificate-entry-is-refused",
         "limit-004-depth-8-verifies",
         "limit-004-depth-9-is-malformed"
       ]
@@ -825,6 +824,14 @@
       ],
       "gap": ""
     },
+    "duplicate_certificate_entry": {
+      "cases": [
+        "pe-008-all-rejects-two-good-entries",
+        "pe-008-any-rejects-two-good-entries",
+        "pe-008-a-table-of-65-entries-stops-at-the-second"
+      ],
+      "gap": ""
+    },
     "malformed_cms": {
       "cases": [
         "msi-bad-empty-signature",
@@ -836,7 +843,6 @@
     "resource_limit_exceeded": {
       "cases": [
         "limit-003-the-65th-report-is-refused",
-        "limit-003-the-65th-certificate-entry-is-refused",
         "limit-005-input-over-the-limit"
       ],
       "gap": ""

@@ -216,13 +216,24 @@ pub(super) fn write(out: &mut Generated) {
             frame(&envelope(&id.cert, hash, &one.repeat(count), &[])).as_bytes(),
         );
     }
-    // POLICY-002: each signer of an RDP file must verify: a valid signer,
-    // then one whose signature value is changed.
+    // POLICY-002: each signer of an RDP file must verify, whatever its
+    // place: a valid signer and one whose signature value is changed, in
+    // either order, so a later signer is no alternative to a failing one.
     let mut bad = one.clone();
     *bad.last_mut().unwrap() ^= 1;
     out.put(
         "bad-rdp-good-then-bad-signers.rdp",
-        frame(&envelope(&id.cert, hash, &[one, bad].concat(), &[])).as_bytes(),
+        frame(&envelope(
+            &id.cert,
+            hash,
+            &[one.clone(), bad.clone()].concat(),
+            &[],
+        ))
+        .as_bytes(),
+    );
+    out.put(
+        "bad-rdp-bad-then-good-signers.rdp",
+        frame(&envelope(&id.cert, hash, &[bad, one].concat(), &[])).as_bytes(),
     );
     out.put("rdp-misnamed.bin", good.as_bytes());
     out.put("good-rdp-attributes.rdp", frame(&attrs).as_bytes());

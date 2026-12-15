@@ -750,11 +750,13 @@ fn countersigned_signature(nested: usize) -> Vec<u8> {
     signature(vec![attr(cms::NESTED, values)])
 }
 /// The `reports` fixtures are well-formed signatures that only the budget
-/// refuses: one countersigned signature alone (the 33rd of
-/// `limit-reports-65.exe`) and 32 in one entry (`limit-reports-64.exe`)
-/// verify trusted, each with its timestamp.
+/// refuses: one countersigned signature alone and 32 in one entry
+/// (`limit-reports-64.exe`) verify trusted, each with its timestamp, and
+/// the 33 in the one entry of `limit-reports-65.exe` verify too once the
+/// budget allows their 66 reports and 66 path searches.
 #[test]
 fn countersigned_signatures_verify_below_the_reports_budget() {
+    use crate::verify::budget::{Budget, Counter};
     let store = trust();
     for (nested, signatures) in [(0, 1), (31, 32)] {
         let file = attach(base_pe(true), &countersigned_signature(nested), true);
@@ -762,6 +764,25 @@ fn countersigned_signatures_verify_below_the_reports_budget() {
         assert_eq!(report.signatures.len(), signatures);
         assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
     }
+    let file = attach(base_pe(true), &countersigned_signature(32), true);
+    assert_eq!(
+        file,
+        include_bytes!("../../tests/fixtures/limit-reports-65.exe")
+    );
+    let budget = Budget {
+        reports: Counter::new("reports", 66),
+        path_searches: Counter::new("path_searches", 66),
+        ..Budget::default()
+    };
+    let report = crate::verify::verify_inner_budget(
+        &file,
+        &opts(Some(&store), false),
+        crate::format::Format::Pe,
+        &budget,
+    )
+    .unwrap();
+    assert_eq!(report.signatures.len(), 33);
+    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
 }
 #[test]
 fn rfc3161_and_legacy_timestamps_authenticate_time_and_extend_validity() {
@@ -1234,11 +1255,10 @@ const HAND_DERIVED: &[&str] = &[
     "good-rdp-independent-unsigned-change.rdp",
     "limit-depth-8.exe",
     "limit-depth-9-malformed.exe",
-    "limit-entries-65.exe",
     "limit-rdp-searches-32.rdp",
     "limit-rdp-searches-33.rdp",
     "limit-wide-64.exe",
-    "limit-wide-65.exe",
+    "pe-008-65-entries.exe",
 ];
 
 /// Each committed fixture a listed generator builds holds exactly what it
@@ -1347,11 +1367,12 @@ fn write_core_fixtures(out: &mut Generated) {
         "limit-reports-64.exe",
         &attach(base_pe(true), &countersigned_signature(31), true),
     );
-    // The 65th report in a second certificate-table entry: the budget is
-    // the file's, not an entry's.
+    // The 65th report is the 33rd signature's own: a PE has one
+    // certificate-table entry (PE-008) holding one SignerInfo (CMS-017), so
+    // every report is that primary's or its nested signatures'.
     write(
         "limit-reports-65.exe",
-        &signature_policy::pe_entries(&[countersigned_signature(31), countersigned_signature(0)]),
+        &attach(base_pe(true), &countersigned_signature(32), true),
     );
     let parsed = crate::parse::Pe::parse(&good).unwrap();
     let signatures = parsed.signatures().unwrap();

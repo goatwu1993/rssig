@@ -59,9 +59,10 @@ pub(super) struct Args {
     #[arg(long, conflicts_with = "integrity_only")]
     require_critical_tsa_eku: bool,
     /// Which signatures must verify: `all` (default) requires every primary
-    /// and nested signature; `any` requires each primary signature (each
-    /// signer of each certificate-table entry, each bundle member's) to verify
-    /// through itself or one of its nested signatures. A primary envelope
+    /// and nested signature; `any` requires each primary signature (the one
+    /// of an Authenticode file, each signer of an RDP file, each bundle
+    /// member's own) to verify through itself or one of its nested
+    /// signatures. A primary envelope
     /// that cannot be parsed, container errors, the nesting and resource
     /// limits, and errors with no code of their own still fail the file.
     /// Reported in output.

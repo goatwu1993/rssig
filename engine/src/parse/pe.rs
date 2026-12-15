@@ -18,6 +18,25 @@ pub struct PeOffsets {
     pub after_header: usize,
 }
 
+/// A WIN_CERTIFICATE whose wRevision and wCertificateType pair repeats an
+/// earlier entry's (PE-008): PE Format asks each entry for "a unique
+/// wRevision value, and a unique wCertificateType value". `index` is the
+/// repeating entry's zero-based position in the table.
+#[derive(Debug)]
+pub(crate) struct DuplicateEntry {
+    pub(crate) index: usize,
+}
+impl core::fmt::Display for DuplicateEntry {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "WIN_CERTIFICATE {} repeats an earlier entry's revision and type",
+            self.index
+        )
+    }
+}
+impl core::error::Error for DuplicateEntry {}
+
 /// A PE range or offset is out of bounds or violates the supported layout rules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeOffsetError;
@@ -105,6 +124,9 @@ impl<'a> Pe<'a> {
     }
 
     /// Extract embedded CMS DER objects, permitting only zero WIN_CERTIFICATE padding.
+    /// A table holds one entry: a second that repeats the first's revision and
+    /// type fails with `ErrorKind::DuplicateCertificateEntry` (PE-008), whose
+    /// index `Error::duplicate_certificate_entry` gives.
     /// CMS contents and signatures remain unverified; use `SignedData::parse` to inspect them.
     pub fn signatures(&self) -> core::result::Result<Vec<&'a [u8]>, Error> {
         self.signatures_inner()
@@ -228,16 +250,18 @@ impl<'a> Pe<'a> {
         })
     }
 
+    /// The payload of each WIN_CERTIFICATE, in table order. PE-004 frames
+    /// every entry and admits only revision 2.0 PKCS#7; an entry whose
+    /// (wRevision, wCertificateType) pair repeats an earlier one's is
+    /// PE-008's `DuplicateCertificateEntry`, found as soon as that entry is
+    /// framed, so a table yields at most one payload today.
     pub(crate) fn certificates(&self) -> Result<Vec<&'a [u8]>> {
-        self.certificates_bounded(|| Ok(()))
-    }
-
-    pub(crate) fn certificates_bounded(
-        &self,
-        mut charge: impl FnMut() -> Result<()>,
-    ) -> Result<Vec<&'a [u8]>> {
         let mut result = Vec::new();
+        let mut pairs = Vec::new();
         let mut at = self.cert_start;
+        // Each entry's position in the table, which `result.len()` stops
+        // being once an entry is ever skipped (PE-T004).
+        let mut index = 0;
         while at < self.cert_end {
             ensure!(self.cert_end - at >= 8, "truncated WIN_CERTIFICATE");
             let len = u32_at(self.data, at)?;
@@ -245,8 +269,9 @@ impl<'a> Pe<'a> {
                 len >= 8 && len <= self.cert_end - at,
                 "invalid WIN_CERTIFICATE length"
             );
+            let pair = (u16_at(self.data, at + 4)?, u16_at(self.data, at + 6)?);
             ensure!(
-                u16_at(self.data, at + 4)? == 0x200 && u16_at(self.data, at + 6)? == 2,
+                pair == (0x200, 2),
                 "unsupported WIN_CERTIFICATE revision/type"
             );
             let next = len
@@ -257,8 +282,16 @@ impl<'a> Pe<'a> {
                 next <= self.cert_end && self.data[at + len..next].iter().all(|b| *b == 0),
                 "invalid certificate padding"
             );
-            charge()?;
+            if pairs.contains(&pair) {
+                return Err(Error::new(
+                    ErrorKind::DuplicateCertificateEntry,
+                    DuplicateEntry { index }.into(),
+                )
+                .into());
+            }
+            pairs.push(pair);
             result.push(&self.data[at + 8..at + len]);
+            index += 1;
             at = next;
         }
         ensure!(!result.is_empty(), "empty certificate table");

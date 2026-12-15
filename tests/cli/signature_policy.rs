@@ -491,6 +491,17 @@ fn an_authenticode_signed_data_holds_one_signer_info() {
         (ErrorCode::InvalidSignature, Stage::Cms)
     );
     assert_eq!(error.signature_outcomes.map(|o| o.len()), Some(2));
+    // POLICY-002: in the other order the failing first signer decides, and
+    // the signer after it that would verify is not checked as an
+    // alternative (PE-008 left RDP the only file with several primaries).
+    let error = failure(&run_fixture("bad-rdp-bad-then-good-signers.rdp", &any));
+    assert_eq!(
+        (error.code, error.stage),
+        (ErrorCode::InvalidSignature, Stage::Cms)
+    );
+    let outcomes = error.signature_outcomes.unwrap();
+    assert_eq!(outcomes.len(), 1);
+    assert!(!outcomes[0].verified);
 }
 
 /// CMS-017: an MSIX/AppX package or bundle signature's SignedData holds one

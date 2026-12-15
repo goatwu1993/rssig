@@ -759,6 +759,52 @@ fn certificate_payload() {
     );
 }
 
+/// PE-008: a certificate table holds one WIN_CERTIFICATE. A second entry
+/// repeats the first's revision 2.0 PKCS#7 pair, so it is
+/// `duplicate_certificate_entry` at `certificate_table` with its index, a
+/// fatal table error under `--signatures all` and `any` alike: no
+/// signature is checked and no outcome is listed. It is found as soon as
+/// the table walk frames the second entry, so a table of 65 stops there and
+/// a payload defect (a nonzero byte after either entry's DER object) is
+/// never read; a second entry whose walk framing fails is PE-004's
+/// `invalid_certificate_table` first.
+#[test]
+fn a_second_certificate_table_entry_is_a_duplicate() {
+    for policy in ["all", "any"] {
+        let arguments = [TRUSTED, &["--signatures", policy]].concat();
+        for file in [
+            "pe-008-two-good-entries.exe",
+            "pe-008-efi-two-good-entries.exe",
+            "pe-008-65-entries.exe",
+            "pe-008-trailing-then-good-entries.exe",
+            "pe-008-good-then-trailing-entries.exe",
+        ] {
+            let output = run_fixture(file, &arguments);
+            expect_failure(
+                &output,
+                1,
+                "duplicate_certificate_entry",
+                "Duplicate certificate table entry",
+                Some("certificate_table"),
+                None,
+            );
+            let error = &output.json["results"][0]["error"];
+            assert_eq!(error["details"], json!({"entry": 1}), "{file} {policy}");
+            assert!(error.get("signature_outcomes").is_none(), "{file} {policy}");
+            assert!(error.get("signature_policy").is_none(), "{file} {policy}");
+        }
+        let output = run_fixture("pe-008-good-then-overlong-entries.exe", &arguments);
+        expect_failure(
+            &output,
+            1,
+            "invalid_certificate_table",
+            "Invalid certificate table",
+            Some("certificate_table"),
+            None,
+        );
+    }
+}
+
 #[test]
 fn rfc9457_invalid_arguments() {
     expect_command_error("good-pe64.exe", INVALID_TIME, "invalid");

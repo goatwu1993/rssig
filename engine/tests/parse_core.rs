@@ -5,6 +5,87 @@ use rssig_engine::parse::{ErrorKind, Pe, PeTrait, SignedData};
 
 const GOOD: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
 
+/// PE-008: `Pe::signatures()` reports a second entry repeating the first's
+/// revision and type as its own kind, with the entry's index, before any
+/// entry's payload is read; a second entry whose table framing fails is
+/// PE-004's framing error.
+#[test]
+fn a_repeated_entry_is_its_own_parser_error() {
+    for (bytes, kind, entry) in [
+        (
+            include_bytes!("../../tests/fixtures/pe-008-two-good-entries.exe").as_slice(),
+            ErrorKind::DuplicateCertificateEntry,
+            Some(1),
+        ),
+        (
+            include_bytes!("../../tests/fixtures/pe-008-65-entries.exe").as_slice(),
+            ErrorKind::DuplicateCertificateEntry,
+            Some(1),
+        ),
+        (
+            include_bytes!("../../tests/fixtures/pe-008-trailing-then-good-entries.exe").as_slice(),
+            ErrorKind::DuplicateCertificateEntry,
+            Some(1),
+        ),
+        (
+            include_bytes!("../../tests/fixtures/pe-008-good-then-trailing-entries.exe").as_slice(),
+            ErrorKind::DuplicateCertificateEntry,
+            Some(1),
+        ),
+        (
+            include_bytes!("../../tests/fixtures/pe-008-good-then-overlong-entries.exe").as_slice(),
+            ErrorKind::InvalidCertificateTable,
+            None,
+        ),
+    ] {
+        let error = Pe::parse(bytes).unwrap().signatures().unwrap_err();
+        assert_eq!(error.kind(), kind);
+        assert_eq!(error.duplicate_certificate_entry(), entry);
+    }
+}
+
+/// PE-004 refuses a second entry of another revision or type while the
+/// table walk frames it, so PE-008's comparison only ever meets revision 2.0
+/// PKCS#7 and a table stops at its second entry. LIMIT-003 dropped the
+/// entry budget on that premise; if PE-T004 admits or skips other entries,
+/// this fails and an entry bound must come back (docs/tasks/pe-t004.md).
+#[test]
+fn a_second_entry_of_another_revision_or_type_is_refused_in_the_walk() {
+    let two = include_bytes!("../../tests/fixtures/pe-008-two-good-entries.exe");
+    let pe = Pe::parse(two).unwrap();
+    let first = pe.signatures().unwrap_err();
+    assert_eq!(first.kind(), ErrorKind::DuplicateCertificateEntry);
+    // The second WIN_CERTIFICATE starts after the first, padded to 8 bytes.
+    let start = two.len() - (two.len() - 1024) / 2;
+    assert_eq!(two[start + 4..start + 8], [0, 2, 2, 0]);
+    for pair in [[0, 1, 2, 0], [0, 2, 1, 0]] {
+        let mut bytes = two.to_vec();
+        bytes[start + 4..start + 8].copy_from_slice(&pair);
+        let error = Pe::parse(&bytes).unwrap().signatures().unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidCertificateTable, "{pair:?}");
+        assert_eq!(error.duplicate_certificate_entry(), None, "{pair:?}");
+    }
+}
+
+/// PE-008 stops a table at its second entry: the walk returns before it
+/// frames a third, so `pe-008-65-entries.exe` with its third entry's length
+/// run past the table is still the repeat at entry 1. A walk that framed
+/// every entry first would report that framing error instead. LIMIT-003
+/// dropped the entry budget on this premise.
+#[test]
+fn the_walk_stops_at_the_second_entry() {
+    let table = include_bytes!("../../tests/fixtures/pe-008-65-entries.exe");
+    // 65 entries of one length, from offset 1024, each padded to 8 bytes.
+    let stride = (table.len() - 1024) / 65;
+    let third = 1024 + 2 * stride;
+    assert_eq!(table[third + 4..third + 8], [0, 2, 2, 0]);
+    let mut bytes = table.to_vec();
+    bytes[third..third + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let error = Pe::parse(&bytes).unwrap().signatures().unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::DuplicateCertificateEntry);
+    assert_eq!(error.duplicate_certificate_entry(), Some(1));
+}
+
 #[test]
 fn parser_errors_are_independent_of_verification() {
     for (bytes, kind) in [

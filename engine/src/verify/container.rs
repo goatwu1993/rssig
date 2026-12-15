@@ -29,17 +29,10 @@ impl<'a, 'p> Container<'a, 'p>
 where
     'a: 'p,
 {
-    #[cfg(all(test, feature = "appx"))]
     pub(super) fn signatures(&self) -> Result<Vec<Cow<'p, [u8]>>> {
-        self.signatures_budget(&super::budget::Budget::default())
-    }
-    pub(super) fn signatures_budget(
-        &self,
-        budget: &super::budget::Budget,
-    ) -> Result<Vec<Cow<'p, [u8]>>> {
         Ok(match self {
             Container::Pe(pe, _) => tagged(
-                pe.certificates_bounded(|| budget.certificate_entries.charge(1)),
+                pe.certificates(),
                 ErrorCode::InvalidCertificateTable,
                 Stage::CertificateTable,
             )?
@@ -58,8 +51,9 @@ where
     }
 }
 
-/// Validate each CMS frame immediately before verifying it, so later malformed
-/// entries cannot mask an earlier signature failure.
+/// Validate a CMS frame immediately before verifying it. For PE the table
+/// walk has already framed the one entry (PE-004, PE-008); its payload, one
+/// DER object and only zero bytes after it, is checked here.
 pub(super) fn cms_der(certificate: &[u8], format: Format) -> Result<&[u8]> {
     // Some signers count zero padding inside dwLength. Only permit zeroes
     // after one complete DER object, never arbitrary unsigned payloads.

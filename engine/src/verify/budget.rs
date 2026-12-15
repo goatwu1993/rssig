@@ -110,7 +110,6 @@ pub(crate) struct Budget<'a> {
     /// Caller-injected diagnostics for this verification; never affects charges.
     pub(crate) log: crate::log::Sink<'a>,
     pub(crate) cms_objects: Counter,
-    pub(crate) certificate_entries: Counter,
     pub(crate) cms_bytes: Counter,
     pub(crate) certificates: Counter,
     pub(crate) signers: Counter,
@@ -136,7 +135,6 @@ impl Default for Budget<'_> {
     fn default() -> Self {
         Self {
             log: crate::log::Sink::default(),
-            certificate_entries: Counter::new("certificate_entries", 64),
             cms_objects: Counter::new("cms_objects", 64),
             cms_bytes: Counter::new("cms_bytes", 64 * 1024 * 1024),
             certificates: Counter::new("certificates", 256),
@@ -161,11 +159,10 @@ impl<'a> Budget<'a> {
     /// Every counter, for the path differential's checks of the whole
     /// budget. Destructured, so a counter added later is not missed.
     #[cfg(feature = "path-differential")]
-    fn counters(&self) -> [&Counter; 15] {
+    fn counters(&self) -> [&Counter; 14] {
         let Self {
             log: _,
             cms_objects,
-            certificate_entries,
             cms_bytes,
             certificates,
             signers,
@@ -182,7 +179,6 @@ impl<'a> Budget<'a> {
         } = self;
         [
             cms_objects,
-            certificate_entries,
             cms_bytes,
             certificates,
             signers,
@@ -216,7 +212,6 @@ impl<'a> Budget<'a> {
         Self {
             log: crate::log::Sink::default(),
             cms_objects: unlimited("cms_objects"),
-            certificate_entries: unlimited("certificate_entries"),
             cms_bytes: unlimited("cms_bytes"),
             certificates: unlimited("certificates"),
             signers: unlimited("signers"),
@@ -362,7 +357,6 @@ mod tests {
         let Budget {
             log: _,
             cms_objects,
-            certificate_entries,
             cms_bytes,
             certificates,
             signers,
@@ -378,7 +372,6 @@ mod tests {
             crypto,
         } = Budget::default();
         for (counter, limit) in [
-            (certificate_entries, 64),
             (cms_objects, 64),
             (cms_bytes, 64 << 20),
             (certificates, 256),
@@ -637,19 +630,5 @@ mod tests {
             &budget,
             "reports",
         );
-    }
-
-    #[test]
-    fn bounded_table_collection_stops_before_allocating_more_entries() {
-        let bytes = include_bytes!("../../../tests/fixtures/limit-entries-65.exe");
-        let pe = crate::parse::Pe::parse(bytes).unwrap();
-        let budget = Budget::default();
-        assert!(
-            pe.certificates_bounded(|| budget.certificate_entries.charge(1))
-                .is_err()
-        );
-        assert_eq!(budget.certificate_entries.used.load(Ordering::Relaxed), 64);
-        // Ordinary parsing retains its separate structural contract.
-        assert_eq!(pe.signatures().unwrap().len(), 65);
     }
 }

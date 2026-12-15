@@ -73,7 +73,7 @@ that.
 | `POLICY` | `POLICY-T013` | POLICY-T012 test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation` |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
-| `PE` | `PE-T006` | PE-T005 fix: Reject a certificate table with two entries of the same revision and type (owner decision) |
+| `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
@@ -695,25 +695,12 @@ that.
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
   Sixteen findings, four tracked on their own (F2 done as CMS-018 in
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
-  CMS-T011 and PE-T005 open). The rest: wrong
+  F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
+  and PE-004's Sources; CMS-T011 open). The rest: wrong
   "Decided by" labels, references described wrongly (CMS-009's attribute
   limits, LIMIT-001's bounds), unrecorded departures (CMS-003, CMS-008,
   CMS-011, the SpcSpOpusInfo profile) and drifted citations. No verdict
   changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
-
-### PE
-
-- [ ] **PE-T005** fix: Reject a certificate table with two entries of the same revision and type (owner decision).
-  PE Format lets an entry hold any certificate type "as long as the entry has
-  the correct dwLength value, a unique wRevision value, and a unique
-  wCertificateType value". POLICY-002 says Microsoft documents no rule for
-  several certificate-table entries, and rssig verifies up to 64 revision 2.0
-  PKCS#7 entries; PE-004 quotes the sentence without its condition. Rejecting
-  them changes POLICY-002's rule, so it is ask-first; "unique" can be read
-  per field or per pair, and the question says so. CMS-T008 (PR #280) left
-  each entry one SignerInfo (CMS-017), so several entries are a PE file's
-  only several primaries; beside PE-T004 (skipped entries). Found by the decision audit; detail in
-  [cms-t012.md](docs/tasks/cms-t012.md), F3.
 
 ## P1 — Clean parse/verify interfaces
 
@@ -1144,7 +1131,7 @@ that.
   case or named unit-test only with the reason. Found while numbering the index (LIMIT-T005).
 - [ ] **LIMIT-T021** test: Pin the budget counters a small file reaches.
   [LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification):
-  only `reports`, `certificate_entries` and `path_searches` have cases;
+  only `reports` and `path_searches` have cases;
   `certificates`, `cms_objects`, `containers` and `report_certificates` are
   reached by a small file and pinned only with a zero allowance in unit tests:
   add a fixture and a case for each. `signers` (128) cannot be reached while
@@ -1402,6 +1389,18 @@ that.
 - [ ] **PE-T004** fix: Decide skipped WIN_CERTIFICATE entries. PE-004 rejects
   entries Microsoft's documents allow and osslsigncode and jsign skip. Detail
   in [pe-t004.md](docs/tasks/pe-t004.md).
+- [ ] **PE-T006** refactor: Return the one PE signature from `Pe::signatures()` and the verifier's container.
+  PE-008 (PE-T005) leaves a certificate table one entry, yet
+  `Pe::signatures()`, the internal `Pe::certificates()` and
+  `Container::signatures()` still return a list, and `verify_container_budget`
+  loops over it. Return one slice (`Pe::signature()`, as `Msi`, `Cab` and the
+  other formats do), with the library migration note; no verdict moves.
+- [ ] **PE-T007** docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005.
+  The index's Order puts Decided entries before Observed ones within a tier,
+  but PE-008 (Decided, tier 1, PR #294) took the next free number after
+  Observed PE-004 and PE-005. A reindex PR renumbers them, their cases and
+  fixtures with the owner's approval (AGENTS.md, "Pinned expectations" 8).
+  Found in PR #294's review.
 
 ### MSI
 
