@@ -315,7 +315,11 @@ fn pe(primary: Sig, nested: &[Sig]) -> Vec<u8> {
 /// A PE32+ whose certificate table holds one WIN_CERTIFICATE per payload, in
 /// order, each padded to 8 bytes as `attach` pads one.
 pub(super) fn pe_entries(payloads: &[Vec<u8>]) -> Vec<u8> {
-    let mut bytes = base_pe(true);
+    pe_entries_on(base_pe(true), payloads)
+}
+
+/// `pe_entries` on another PE32+ base, such as `efi_pe`.
+fn pe_entries_on(mut bytes: Vec<u8>, payloads: &[Vec<u8>]) -> Vec<u8> {
     let directory = 152 + 144;
     let start = bytes.len();
     for payload in payloads {
@@ -330,6 +334,23 @@ pub(super) fn pe_entries(payloads: &[Vec<u8>]) -> Vec<u8> {
     bytes[directory..directory + 4].copy_from_slice(&(start as u32).to_le_bytes());
     bytes[directory + 4..directory + 8].copy_from_slice(&(size as u32).to_le_bytes());
     bytes
+}
+
+/// `base_pe(true)` with the optional header's Subsystem (offset 68) set to
+/// IMAGE_SUBSYSTEM_EFI_APPLICATION (10), which the image digest covers, and
+/// the SHA-256 SpcIndirectDataContent over it (PE-008: EFI images included).
+fn efi_pe() -> Vec<u8> {
+    let mut bytes = base_pe(true);
+    bytes[152 + 68..152 + 70].copy_from_slice(&10u16.to_le_bytes());
+    bytes
+}
+fn efi_content(hash: crypto::Hash) -> Vec<u8> {
+    assert_eq!(
+        hash,
+        crypto::Hash::Sha256,
+        "efi_content builds SHA-256 only"
+    );
+    image_content(&efi_pe(), true, None)
 }
 
 /// Every policy fixture, generated in memory once per test run.
@@ -390,24 +411,44 @@ fn files() -> &'static Files {
             "cms-017-nested-two-signers.exe",
             pe_signed_by(&nested_two_signers),
         );
-        let entry = |sig: Sig| cms(&pe_content, sig, &[]);
-        let trailing = [entry(Sig::Good), vec![1]].concat();
-        for (name, entries) in [
-            (
-                "policy-good-then-malformed-entries.exe",
-                [entry(Sig::Good), entry(Sig::Malformed)],
-            ),
-            (
-                "policy-bad-then-good-entries.exe",
-                [entry(Sig::BadSignature), entry(Sig::Good)],
-            ),
-            (
-                "policy-good-then-trailing-entries.exe",
-                [entry(Sig::Good), trailing],
-            ),
-        ] {
-            put(&mut out, name, pe_entries(&entries));
-        }
+        // PE-008: a second WIN_CERTIFICATE repeats the first's revision and
+        // type, whatever either entry holds. A second entry whose table
+        // framing fails (here its dwLength runs past the table) is PE-004's
+        // first; a payload defect (a nonzero byte after the DER object of
+        // the first entry, or of the second) is read only after the
+        // comparison.
+        let good = || cms(&pe_content, Sig::Good, &[]);
+        let two = pe_entries(&[good(), good()]);
+        put(&mut out, "pe-008-two-good-entries.exe", two.clone());
+        // The same two entries in an EFI image: jsign and EDK2 read several
+        // entries there, but the owner kept PE-008 for every subsystem.
+        let efi = || cms(&efi_content, Sig::Good, &[]);
+        put(
+            &mut out,
+            "pe-008-efi-two-good-entries.exe",
+            pe_entries_on(efi_pe(), &[efi(), efi()]),
+        );
+        put(
+            &mut out,
+            "pe-008-trailing-then-good-entries.exe",
+            pe_entries(&[[good(), vec![1]].concat(), good()]),
+        );
+        put(
+            &mut out,
+            "pe-008-good-then-trailing-entries.exe",
+            pe_entries(&[good(), [good(), vec![1]].concat()]),
+        );
+        let mut overlong = two;
+        let second = base_pe(true).len() + ((8 + good().len() + 7) & !7);
+        let past = (overlong.len() - second + 8) as u32;
+        overlong[second..second + 4].copy_from_slice(&past.to_le_bytes());
+        put(&mut out, "pe-008-good-then-overlong-entries.exe", overlong);
+        // POLICY-001: the one entry holds a SignedData that does not parse.
+        put(
+            &mut out,
+            "policy-malformed-primary-envelope.exe",
+            attach(base_pe(true), &cms(&pe_content, Sig::Malformed, &[]), true),
+        );
         // The bundles read no other generator's files.
         let inputs = Files::new();
         let inputs = Generated::new(&inputs);
@@ -639,16 +680,36 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
         true,
     );
     crate::verify::verify_pe(&bytes, &sha1).unwrap();
+    // PE-008: an EFI image's one entry verifies, and two entries that would
+    // each verify fail the file, in an EFI image too.
+    let efi = attach(efi_pe(), &cms(&efi_content, Sig::Good, &[]), true);
+    crate::verify::verify_pe(&efi, &options).unwrap();
+    let efi_two = pe_entries_on(
+        efi_pe(),
+        &[
+            cms(&efi_content, Sig::Good, &[]),
+            cms(&efi_content, Sig::Good, &[]),
+        ],
+    );
+    let error = crate::verify::verify_pe(&efi_two, &options).unwrap_err();
+    assert_eq!(
+        (error.code, error.stage),
+        (
+            ErrorCode::DuplicateCertificateEntry,
+            Stage::CertificateTable
+        )
+    );
     let two = pe_entries(&[
         cms(&pe_content, Sig::Good, &[]),
         cms(&pe_content, Sig::Good, &[]),
     ]);
+    let error = crate::verify::verify_pe(&two, &options).unwrap_err();
     assert_eq!(
-        crate::verify::verify_pe(&two, &options)
-            .unwrap()
-            .signatures
-            .len(),
-        2
+        (error.code, error.stage),
+        (
+            ErrorCode::DuplicateCertificateEntry,
+            Stage::CertificateTable
+        )
     );
     assert_eq!(
         pe_entries(&[cms(&pe_content, Sig::Good, &[])]),

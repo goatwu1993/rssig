@@ -14,6 +14,21 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A PE file whose certificate table holds a second WIN_CERTIFICATE that
+  repeats the first's revision and type is now rejected as
+  `duplicate_certificate_entry` at `certificate_table`, with
+  `details.entry`, by `verify` under `--signatures all` and `any` and by
+  `parse`: a PE carries one
+  signature entry, as PE Format asks for "a unique wRevision value, and a
+  unique wCertificateType value"
+  ([PE-008](docs/pe-decisions.md#pe-008-a-certificate-table-holds-one-entry);
+  PE-T005). Such a file, an EFI image that sbsign signed twice among them,
+  was verified before when every entry verified, and `parse` listed each
+  entry's signature. The library adds
+  `ErrorCode::DuplicateCertificateEntry`,
+  `parse::ErrorKind::DuplicateCertificateEntry` and
+  `parse::Error::duplicate_certificate_entry()`, and the
+  `certificate_entries` verification budget is gone.
 - `rssig::cli::Host` gains `system_roots` and `Host::with_system_roots`, with
   the type `rssig::cli::SystemRootListing`: an embedder of the in-process CLI can
   replace the operating system's root listing (the roots found, as DER, and

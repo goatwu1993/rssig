@@ -2,15 +2,13 @@
 
 The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001 for the path search); this page describes the budget.
 
-Every public verification call creates one consumable budget. All PE certificate
-entries, CMS signers, nested signatures, RFC 3161 tokens, PKCS#9 countersigners,
-RDP signers, and embedded AppX bundle children share it. Parsed-container entry
+Every public verification call creates one consumable budget. All CMS signers,
+nested signatures, RFC 3161 tokens, PKCS#9 countersigners, RDP signers, and embedded AppX bundle children share it. Parsed-container entry
 points use the same limits. Each CLI input receives its own budget. Limits are
 fixed engine limits; there is no implicit bypass in integrity-only mode.
 
 | Resource (`details.resource`) | Allowance per verification |
 | --- | --- |
-| `certificate_entries` | 64 PE WIN_CERTIFICATE entries, checked before collecting each slice |
 | `cms_objects` | 64 SignedData envelopes, including RFC 3161 tokens |
 | `cms_bytes` | 64 MiB of submitted CMS DER and countersigner DER, including repeated/nested bytes |
 | `certificates` | 256 CertificateChoices decoded across envelopes, including inherited timestamp candidate copies |
@@ -86,24 +84,24 @@ before CMS verification; within a CMS object nested children are visited only
 after their parent signer verifies. Malformed deep children are never decoded
 past the depth limit.
 
-Evidence includes committed 64/65-report, 64/65-RDP-signer and 65-entry
-fixtures, plus depth-eight/depth-nine malformed-child fixtures. A signature is
-at most two reports, its own and its timestamp's, since an Authenticode
+Evidence includes committed 64/65-report and 64/65-RDP-signer fixtures, plus
+depth-eight/depth-nine malformed-child fixtures. A signature is at most two reports, its own and its timestamp's, since an Authenticode
 SignedData holds one SignerInfo (CMS-017): `limit-reports-64.exe` holds 32
 signatures, a primary and 31 nested ones, each with a PKCS#9
 countersignature, 64 reports and, trusted, 64 path searches, and verifies;
-`limit-reports-65.exe` holds the same 32 in one certificate-table entry and a
-33rd in a second, whose own report, charged before its path search, is
-refused as `reports`, so the budget is the file's, not an entry's
-(`the_65th_report_and_certificate_entry_are_refused`). The parser's 64
+`limit-reports-65.exe` holds 33 in its one certificate-table entry (PE-008),
+and the 33rd's own report, charged before its path search, is refused as
+`reports` (`the_65th_report_is_refused`). The parser's 64
 SignerInfos are reached through RDP, which keeps several signers:
 `limit-rdp-signers-64.rdp` verifies and `limit-rdp-signers-65.rdp` is
-`malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`). The PE
-files that once pinned both, `limit-wide-64.exe` (64 SignerInfos in one
-SignedData) and `limit-wide-65.exe` (63, then a second entry with two), now
-fail CMS-017 at their first SignedData. Before the aggregate budget
-(LIMIT-T002), the 63-signers-plus-two file was observed returning success
-with 65 reports. Named CLI tests assert successful boundaries, typed serialized failures
+`malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`). PE files
+pinned them before: `limit-wide-64.exe` (64 SignerInfos in one SignedData)
+now fails CMS-017 at its SignedData, and `limit-wide-65.exe` (63 SignerInfos
+in a first certificate-table entry, then a second entry with two) was removed
+by PR #294, since a second entry is now PE-008's
+`duplicate_certificate_entry`. Before the aggregate budget (LIMIT-T002), that
+removed 63-signers-plus-two file was observed returning success with 65
+reports. Named CLI tests assert successful boundaries, typed serialized failures
 and absence of partial reports. Focused unit tests exercise overflow, each work
 counter, inherited timestamp/nested/RDP budgets, bundle sharing, and crypto/path
 exhaustion. An RDP fixture whose CA admits serverAuth only covers a failed first

@@ -47,10 +47,10 @@ pub(super) fn verify_container_budget(
     untyped: Untyped,
 ) -> Result<VerificationBundle> {
     let mut walk = Walk::new(options.signatures, untyped);
-    for signature in container.signatures_budget(budget)? {
-        // Each signature the container embeds (for PE, each
-        // certificate-table entry, framed or not) is one primary: its
-        // SignedData holds one signer (CMS-017).
+    for signature in container.signatures()? {
+        // Each signature the container embeds is one primary: its
+        // SignedData holds one signer (CMS-017). A PE's certificate table
+        // holds one entry (PE-008), so each container embeds one today.
         walk.start_primary();
         match cms_der(&signature, format) {
             Ok(der) => verify_signature(
@@ -297,6 +297,7 @@ fn own_failure(code: ErrorCode) -> bool {
         | ErrorCode::UnsupportedFormat
         | ErrorCode::Unsigned
         | ErrorCode::InvalidCertificateTable
+        | ErrorCode::DuplicateCertificateEntry
         | ErrorCode::ResourceLimitExceeded
         | ErrorCode::ReadFailed
         | ErrorCode::Configuration
@@ -815,6 +816,7 @@ mod tests {
             ErrorCode::UnsupportedFormat,
             ErrorCode::Unsigned,
             ErrorCode::InvalidCertificateTable,
+            ErrorCode::DuplicateCertificateEntry,
             ErrorCode::ResourceLimitExceeded,
         ] {
             assert!(!own_failure(code), "{code:?}");

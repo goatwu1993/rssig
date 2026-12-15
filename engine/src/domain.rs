@@ -50,6 +50,7 @@ pub enum ErrorCode {
     UnsupportedFormat,
     Unsigned,
     InvalidCertificateTable,
+    DuplicateCertificateEntry,
     MalformedCms,
     ResourceLimitExceeded,
     UnsupportedAlgorithm,
@@ -107,6 +108,7 @@ impl ErrorCode {
             Self::UnsupportedFormat => "unsupported_format",
             Self::Unsigned => "unsigned",
             Self::InvalidCertificateTable => "invalid_certificate_table",
+            Self::DuplicateCertificateEntry => "duplicate_certificate_entry",
             Self::MalformedCms => "malformed_cms",
             Self::ResourceLimitExceeded => "resource_limit_exceeded",
             Self::UnsupportedAlgorithm => "unsupported_algorithm",
@@ -268,6 +270,7 @@ impl ErrorCode {
             Self::InvalidPe => "Invalid PE image",
             Self::Unsigned => "Missing embedded signature",
             Self::InvalidCertificateTable => "Invalid certificate table",
+            Self::DuplicateCertificateEntry => "Duplicate certificate table entry",
             Self::ResourceLimitExceeded => "Verification resource limit exceeded",
             Self::MalformedCms => "Malformed CMS data",
             Self::UnsupportedAlgorithm => "Unsupported algorithm",
@@ -448,7 +451,7 @@ impl VerificationError {
     /// which the repository check
     /// `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps true.
     pub(crate) fn from_internal(error: anyhow::Error, code: ErrorCode, stage: Stage) -> Self {
-        Self::from_chain(&error, code, stage, Vec::new(), None)
+        Self::from_chain(&error, code, stage, Vec::new(), None, None)
     }
 
     /// `causes` holds the messages of the entries above `error`. They come
@@ -457,13 +460,15 @@ impl VerificationError {
     /// the chain), or a parser error's own. The summary of the parser error
     /// that decides is not a cause, as when it is converted directly.
     /// `scope` is an unsupported RDP signscope parser error's `details.scope`,
-    /// added only when its own kind decides.
+    /// and `entry` a duplicate WIN_CERTIFICATE's `details.entry` (PE-008),
+    /// each added only when its own kind decides.
     fn from_chain(
         error: &anyhow::Error,
         code: ErrorCode,
         stage: Stage,
         mut causes: Vec<String>,
         scope: Option<&str>,
+        entry: Option<usize>,
     ) -> Self {
         if let Some(typed) = Self::typed_chain(error, &mut causes) {
             return typed;
@@ -474,7 +479,7 @@ impl VerificationError {
         if let Some(scope) = scope {
             result = result.detail("scope", scope);
         }
-        result
+        result.detail_if_some("entry", entry)
     }
 
     /// The typed layer of `error`, as `from_internal` reports it, or `None`
@@ -538,6 +543,10 @@ impl VerificationError {
             ErrorKind::InvalidCertificateTable => {
                 (ErrorCode::InvalidCertificateTable, Stage::CertificateTable)
             }
+            ErrorKind::DuplicateCertificateEntry => (
+                ErrorCode::DuplicateCertificateEntry,
+                Stage::CertificateTable,
+            ),
             ErrorKind::MalformedCms | ErrorKind::InspectionLimit => {
                 (ErrorCode::MalformedCms, Stage::Cms)
             }
@@ -545,7 +554,10 @@ impl VerificationError {
         let scope = (error.kind() == ErrorKind::UnsupportedRdpScope)
             .then(|| error.rdp_scope_entry())
             .flatten();
-        Self::from_chain(&error.inner, code, stage, causes, scope)
+        let entry = (error.kind() == ErrorKind::DuplicateCertificateEntry)
+            .then(|| error.duplicate_certificate_entry())
+            .flatten();
+        Self::from_chain(&error.inner, code, stage, causes, scope, entry)
     }
 }
 
@@ -2486,6 +2498,52 @@ mod tests {
             assert_eq!(error.details["scope"], "Bogus Setting");
             assert_eq!(error.details, direct.details);
         }
+    }
+
+    /// A duplicate WIN_CERTIFICATE (PE-008) below contexts or as another
+    /// error's `source()` still gives the error its `entry` detail, through
+    /// both conversions, as one at the root does; under a caller's default
+    /// the parser error's code and stage decide (CLI candidate rule
+    /// `typed-layer`).
+    #[test]
+    fn a_duplicate_entry_that_is_another_errors_source_keeps_its_entry() {
+        let entry = || crate::parse::pe::DuplicateEntry { index: 1 };
+        let direct = VerificationError::from(Error::new(
+            ErrorKind::DuplicateCertificateEntry,
+            anyhow::Error::from(entry()),
+        ));
+        assert_eq!(direct.details["entry"], 1);
+        let deep = || {
+            Error::new(
+                ErrorKind::DuplicateCertificateEntry,
+                anyhow::Error::new(Outer(entry())).context("table walk"),
+            )
+        };
+        let converted = VerificationError::from(deep());
+        let internal = VerificationError::from_internal(
+            anyhow::Error::new(Outer(deep())).context("certificate table"),
+            ErrorCode::InvalidCertificateTable,
+            Stage::CertificateTable,
+        );
+        for error in [converted, internal] {
+            assert_eq!(error.code, ErrorCode::DuplicateCertificateEntry);
+            assert_eq!(error.stage, Stage::CertificateTable);
+            assert_eq!(error.details, direct.details);
+        }
+    }
+
+    /// A duplicate WIN_CERTIFICATE in the chain of a parser error of another
+    /// kind, with no parser error of its own kind above it, gives no `entry`
+    /// detail: only the kind that decides adds its detail (PE-008).
+    #[test]
+    fn a_duplicate_entry_under_another_kind_adds_no_entry() {
+        let error = VerificationError::from(Error::new(
+            ErrorKind::InvalidCertificateTable,
+            anyhow::Error::new(Outer(crate::parse::pe::DuplicateEntry { index: 1 }))
+                .context("table walk"),
+        ));
+        assert_eq!(error.code, ErrorCode::InvalidCertificateTable);
+        assert!(!error.details.contains_key("entry"), "{:?}", error.details);
     }
 
     /// A parser error's `kind()` names the code it converts to, wherever the

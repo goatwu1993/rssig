@@ -211,7 +211,8 @@ These types borrow immutable input and have private fields. Parsing does not
 consult a clock, read files, load roots, perform cryptography, or fetch URLs.
 It does not produce trusted/valid flags. Parse failures use `parse::Error`,
 which implements `core::error::Error` and exposes an `ErrorKind` through
-`kind()`: `InvalidPe`, `Unsigned` (PE), `InvalidCertificateTable`, `MalformedCms`,
+`kind()`: `InvalidPe`, `Unsigned` (PE), `InvalidCertificateTable`,
+`DuplicateCertificateEntry`, `MalformedCms`,
 `InvalidCab`, `UnsignedCab`, `InvalidNavx`, `UnsignedNavx`, or `InspectionLimit`. The format-specific
 unsigned kinds preserve the original verification stage when converted.
 Its source chain retains diagnostic causes without depending on domain reports.
@@ -600,8 +601,10 @@ SignerInfo (`MalformedCms` with `details.signer_infos`, CMS-017; RDP's may
 hold several), a container or format error and an exhausted budget fail the file
 under both; a nested SignedData with more than one is that nested
 signature's own `MalformedCms`, as is a nested one of another version.
-Each PE certificate-table entry and
-each bundle member applies the policy on its own. A bundle member binds to the
+Each bundle member applies the policy on its own. A PE certificate table
+holds one entry: a second that repeats its revision and type is
+`DuplicateCertificateEntry` at `CertificateTable`, under both (PE-008). A
+bundle member binds to the
 bundle through a signing certificate verified on both sides (POLICY-002),
 compared by the SHA-256 of its re-encoded DER (its `certificate_sha256` unless it
 does not re-encode to itself, PATH-031): the one primary of each side under
@@ -704,6 +707,8 @@ error strings. Existing classifications retain their meanings:
 - `Unsigned` (PE), `UnsignedMsi`, `UnsignedCab`, `UnsignedNavx`, `UnsignedAppx`,
   `UnsignedPowershell`, `UnsignedWsh`, `UnsignedRdp`: missing signature.
 - `InvalidCertificateTable`: PE signature-table framing/padding.
+- `DuplicateCertificateEntry`: a PE WIN_CERTIFICATE whose revision and type
+  repeat an earlier entry's (PE-008).
 - `MalformedCms`: CMS/DER/signer/attribute/time structure.
 - `UnsupportedAppx`, `UnsupportedWsfXml`, `UnsupportedRdpScope`: explicit
   unsupported profile, adapter feature, or scope. RDP exposes the offending
@@ -746,6 +751,21 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A PE certificate table with a second entry is `DuplicateCertificateEntry`
+
+A PE whose certificate table held several revision 2.0 PKCS#7 entries was
+verified entry by entry, each a primary signature, and `Pe::signatures()`
+returned each entry's payload. A table now holds one entry: a second that
+repeats the first's revision and type is `ErrorCode::DuplicateCertificateEntry`
+at `Stage::CertificateTable`, with `details.entry` its zero-based index, under
+`All` and `Any` with no outcomes, and `Pe::signatures()` fails with
+`parse::ErrorKind::DuplicateCertificateEntry`, whose
+`parse::Error::duplicate_certificate_entry()` gives the same index
+([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry),
+PE-T005). Match both new variants where you match `ErrorCode` or `ErrorKind`.
+The `certificate_entries` budget is gone, so `resource_limit_exceeded` never
+names it.
 
 #### A timestamp whose TSA is revoked after its token's time for a reason RFC 3161 keeps verifies
 

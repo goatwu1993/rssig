@@ -82,6 +82,7 @@ Observed ones. A new entry takes the next free number.
 | [PE-005](#pe-005-only-bounded-pe32-and-pe32-headers-with-contiguous-sections-are-supported) | Only bounded PE32 and PE32+ headers with contiguous sections are supported | Observed | acceptance |
 | [PE-006](#pe-006-signed-pe32-and-pe32-images-verify) | Signed PE32 and PE32+ images verify | Decided | acceptance |
 | [PE-007](#pe-007-a-zero-size-certificate-table-entry-means-unsigned) | A zero-size certificate-table entry means unsigned | Decided | diagnostics |
+| [PE-008](#pe-008-a-certificate-table-holds-one-entry) | A certificate table holds one entry | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -290,9 +291,10 @@ bytes after its DER object. A breach of any of these is
 `invalid_certificate_table` at `certificate_table`. In verification, a payload
 that does not start with a DER object is a CMS envelope defect, `malformed_cms`
 at `cms` (CMS-015), not this rule; `parse` and `Pe::signatures()` report it as
-`invalid_certificate_table`, which PE-T004 may align. More than 64 entries
-exceed the entry budget, which is `resource_limit_exceeded` (`LIMIT-`), not this
-rule.
+`invalid_certificate_table`, which PE-T004 may align. A second entry whose
+length, revision/type and padding pass repeats the first's revision and type,
+which is PE-008's `duplicate_certificate_entry`, not this rule, whatever
+either entry's payload holds: the payload checks come after that comparison.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -315,8 +317,11 @@ rule.
     entries are walked by dwLength rounded up to 8 until the sum equals the
     table size, otherwise "either the attribute certificate table or the Size
     field is corrupted"; bCertificate is padded with zeros to a quadword.
-    Entries "can contain any certificate type", and revision 0x0100 is
-    "supported only for purposes of verifying legacy Authenticode signatures".
+    "Attribute certificate table entries can contain any certificate type, as
+    long as the entry has the correct dwLength value, a unique wRevision
+    value, and a unique wCertificateType value" (updated 2026-09-10, read
+    2026-12-15); revision 0x0100 is "supported only for purposes of verifying
+    legacy Authenticode signatures".
   - Microsoft Security Advisory
     [2915720](https://learn.microsoft.com/en-us/security-updates/securityadvisories/2014/2915720):
     with the opt-in `EnableCertPaddingCheck`, Windows "will no longer allow
@@ -334,9 +339,11 @@ rule.
   in `TODO.md` decides whether to keep that. The committed case pins only the
   nonzero bytes after the DER object, the part relic and Windows with
   `EnableCertPaddingCheck` also reject; it does not pin the revision 1.0 and
-  other-type rejection PE-T004 may reverse. No case yet pins the entry
-  framing (a length below 8 or past the table, a truncated entry, nonzero
-  padding between entries); PE-T003 adds it.
+  other-type rejection PE-T004 may reverse. Of the entry framing, only a
+  second entry whose length runs past the table is pinned
+  (`pe-008-an-entry-is-framed-before-it-is-compared`); a length below 8, a
+  truncated entry and nonzero padding between entries are not, and PE-T003
+  adds them.
 
 ### PE-005: Only bounded PE32 and PE32+ headers with contiguous sections are supported
 
@@ -397,6 +404,81 @@ it.
   truncated COFF header, an unsupported magic, NumberOfRvaAndSizes below 5, a
   bad SizeOfHeaders, a section gap or overlap, or a section running into the
   certificate table; PE-T003 in `TODO.md` adds that layout evidence.
+
+### PE-008: A certificate table holds one entry
+
+A WIN_CERTIFICATE whose (wRevision, wCertificateType) pair repeats an earlier
+entry's is `duplicate_certificate_entry` at `certificate_table`, with
+`details.entry` its zero-based index in the table. The table walk compares
+each entry once it is framed by PE-004's walk checks (a length of at least 8
+that fits the table, revision 2.0 PKCS#7, zero padding to the 8-byte boundary;
+an entry that fails one is PE-004's `invalid_certificate_table`), so a table
+fails at its second entry however many follow. PE-004's payload checks (one
+DER object, only zero bytes after it) and every signature check come after
+the walk, so a payload defect in either entry is reported as the repeat.
+PE-004 admits only revision 2.0 PKCS#7, so a PE file carries exactly one
+entry, holding one SignedData of one SignerInfo
+([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)):
+one primary signature. The error is a table defect, never a signature's own
+failure, so it fails the file under `--signatures all` and `any` alike, with no
+signature outcomes (POLICY-001). `parse` and `Pe::signatures()` report it the
+same way (`parse::ErrorKind::DuplicateCertificateEntry`). The rule holds in
+every subsystem, EFI images included.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #294 (PE-T005, 2026-12-15: one entry in every
+  PE, option A; "unique" is per (wRevision, wCertificateType) pair; a code of
+  its own, `duplicate_certificate_entry`)
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft
+    [PE Format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-attribute-certificate-table-image-only)
+    (updated 2026-09-10, read 2026-12-15): "Attribute certificate table
+    entries can contain any certificate type, as long as the entry has the
+    correct dwLength value, a unique wRevision value, and a unique
+    wCertificateType value." Microsoft, Authenticode PE (v1.0, 2008-03-21),
+    "Extracting and Verifying PKCS #7": "The Authenticode signature is in a
+    WIN_CERTIFICATE structure".
+  - "Unique" is read per pair: read per field, it would also forbid two
+    entries of different types that share a revision, which reads against
+    "can contain any certificate type". The two readings reject the same
+    tables while PE-004 admits one pair; they part only if PE-T004 admits or
+    skips other entries.
+  - osslsigncode 04c9aa7e `pe.c:609-631` (`pe_pkcs7_get_file`) verifies the
+    first revision 2.0 PKCS#7 entry and ignores the rest; `pe.c:411-442`
+    (`pe_append_pkcs7`) writes one entry.
+  - jsign cf5d2ce `PEFile.java:360-384` (`getCertificateTable`) reads only
+    the first entry of a non-EFI image (`:372-375`) and every entry of an EFI
+    image (subsystem 10 to 13, `isEFI`, `:238-243`); `setSignature`
+    (`:337-349`) writes one entry, or one per signature in an EFI image.
+    Commit bd6b69cb ("Support loading multiple signatures from EFI files")
+    added its test fixture `fbx64-signed-by-sbsign.efi`, a UEFI image signed
+    twice by sbsign, whose table holds two (0x0200, 2) entries
+    (`PEFileTest.java:246-251`).
+  - relic 02c54d58 `lib/authenticode/peverify.go:86-123` (`checkSignatures`)
+    verifies every entry and fails the file when one fails or their image
+    digests differ; `lib/authenticode/pesign.go:92-99` (`MakePatch`) writes
+    one entry.
+  - Tie-breaker for EFI images, EDK2 2e78864d
+    `SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.c:1911-1918`
+    walks every entry: "multiple signatures are allowed as per PE/COFF
+    Section 4.7".
+- **Note:** this departs from jsign and EDK2 for EFI images, and from what
+  rssig did before PR #294: a UEFI image that sbsign signed twice was then
+  verified, each entry a primary that had to verify (POLICY-002), and is now
+  rejected. The owner chose one entry in every PE (2026-12-15) over keeping
+  several entries in EFI images only (option B) and over keeping several
+  entries everywhere (option C). The cases pin two entries that would each
+  verify, under both policies and through `parse`, and in an EFI image
+  (Subsystem 10, `pe-008-any-rejects-two-good-entries-in-an-efi-image`); a
+  table of 65; an
+  overlong second entry, which PE-004's walk rejects before it is compared;
+  and a nonzero byte after the DER object of the first entry or of the
+  second, read only after the repeat is found.
+- **Unit tests:** `a_second_certificate_table_entry_is_a_duplicate` in
+  `tests/cli/pe.rs`; `each_policy_signature_fails_only_by_its_own_fault` in
+  `engine/src/tests/signature_policy.rs`;
+  `a_repeated_entry_is_its_own_parser_error` in `engine/tests/parse_core.rs`.
 
 ## Tier 2: availability
 

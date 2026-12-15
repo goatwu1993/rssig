@@ -44,6 +44,8 @@ pub enum ErrorKind {
     UnsignedNavx,
     /// Invalid WIN_CERTIFICATE framing or padding.
     InvalidCertificateTable,
+    /// A WIN_CERTIFICATE whose revision and type repeat an earlier entry's.
+    DuplicateCertificateEntry,
     /// Invalid CMS/PKCS#7 structure.
     MalformedCms,
     /// Shared recursive inspection depth or work budget exhausted.
@@ -109,6 +111,15 @@ impl Error {
         chain_entry::<super::rdp::UnsupportedScope>(&self.inner).map(|(_, e)| e.entry.as_str())
     }
 
+    /// The zero-based index of the WIN_CERTIFICATE whose revision and type
+    /// repeat an earlier entry's (PE-008), found in the chain as
+    /// `rdp_scope_entry` finds its entry. It caused this error only when
+    /// `kind()` is `DuplicateCertificateEntry`; verification reports it as
+    /// `details.entry`.
+    pub fn duplicate_certificate_entry(&self) -> Option<usize> {
+        chain_entry::<super::pe::DuplicateEntry>(&self.inner).map(|(_, e)| e.index)
+    }
+
     /// Stable classification; callers should not match diagnostic prose.
     /// It is the kind of the first parser error below this one in its chain,
     /// below contexts or as another error's `source()`, or else its own.
@@ -150,6 +161,7 @@ impl ErrorKind {
             Self::InvalidNavx => "invalid NAVX",
             Self::UnsignedNavx => "unsigned NAVX",
             Self::InvalidCertificateTable => "invalid certificate table",
+            Self::DuplicateCertificateEntry => "duplicate certificate table entry",
             Self::MalformedCms => "malformed CMS",
             Self::InspectionLimit => "inspection limit exceeded",
         }
@@ -249,6 +261,7 @@ mod tests {
         InvalidNavx => "invalid NAVX",
         UnsignedNavx => "unsigned NAVX",
         InvalidCertificateTable => "invalid certificate table",
+        DuplicateCertificateEntry => "duplicate certificate table entry",
         MalformedCms => "malformed CMS",
         InspectionLimit => "inspection limit exceeded",
     }
@@ -358,6 +371,34 @@ mod tests {
             let error = Error::new(ErrorKind::UnsupportedRdpScope, shape());
             assert_eq!(error.kind(), ErrorKind::UnsupportedRdpScope);
             assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
+        }
+    }
+
+    /// A duplicate WIN_CERTIFICATE (PE-008) is found as an unsupported scope
+    /// entry is: at the root, below contexts, as another error's source, and
+    /// inside a nested parser error that `Pe::signatures()`'s
+    /// `InvalidCertificateTable` wraps, whose kind then decides.
+    #[test]
+    fn a_duplicate_entry_that_is_another_errors_source_keeps_its_index() {
+        fn entry() -> super::super::pe::DuplicateEntry {
+            super::super::pe::DuplicateEntry { index: 1 }
+        }
+        let shapes: [fn() -> anyhow::Error; 3] = [
+            || anyhow::Error::new(entry()),
+            || anyhow::Error::new(Outer(entry())).context("table walk"),
+            || anyhow::Error::new(Outer(Outer(entry()))).context("outer context"),
+        ];
+        for shape in shapes {
+            let error = Error::new(ErrorKind::DuplicateCertificateEntry, shape());
+            assert_eq!(error.kind(), ErrorKind::DuplicateCertificateEntry);
+            assert_eq!(error.duplicate_certificate_entry(), Some(1));
+            let nested = Error::new(ErrorKind::DuplicateCertificateEntry, shape());
+            let wrapped = Error::new(
+                ErrorKind::InvalidCertificateTable,
+                anyhow::Error::new(Outer(nested)).context("certificate table"),
+            );
+            assert_eq!(wrapped.kind(), ErrorKind::DuplicateCertificateEntry);
+            assert_eq!(wrapped.duplicate_certificate_entry(), Some(1));
         }
     }
 

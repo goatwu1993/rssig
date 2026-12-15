@@ -8062,20 +8062,6 @@
       ]
     },
     {
-      "file": "limit-wide-65.exe",
-      "sha256": "3874bc0c57f9cebc140d6db068483b49dd2be5a5c11740a72fa6a343a8cfe044",
-      "bytes": 17000,
-      "description": "A first WIN_CERTIFICATE whose SignedData holds 63 identical valid SignerInfos, then a second holding two: CMS-017 rejects the first entry's SignedData (signer_infos 63) before any SignerInfo is checked.",
-      "provenance": {
-        "source": "good-pe64.exe",
-        "method": "Deterministically repeat existing signed SignerInfo DER or WIN_CERTIFICATE entries; re-encode enclosing DER lengths and excluded PE security-directory size only. No private keys or signing tools used.",
-        "license": "Apache-2.0"
-      },
-      "cases": [
-        "cms-017-rejects-the-first-of-two-entries-holding-63-signerinfos"
-      ]
-    },
-    {
       "file": "limit-rdp-searches-32.rdp",
       "sha256": "d4767df5caccad68950423a85b9d810d9c233b8844432ab1df06ac959ad6d612",
       "bytes": 8262,
@@ -8104,17 +8090,17 @@
       ]
     },
     {
-      "file": "limit-entries-65.exe",
+      "file": "pe-008-65-entries.exe",
       "sha256": "89cb48ef6cf42e2bc6b3c4dc728d4d794e7cb534a31df750734497fc9e51f5a3",
       "bytes": 75904,
-      "description": "65 valid certificate-table entries; certificate-entry collection budget exhausted before allocating entry 65.",
+      "description": "65 valid revision 2.0 PKCS#7 certificate-table entries: the second repeats the first's revision and type, so PE-008 rejects the table at entry 1 (duplicate_certificate_entry) before the rest are collected.",
       "provenance": {
         "source": "good-pe64.exe",
         "method": "Deterministically repeat existing signed SignerInfo DER or WIN_CERTIFICATE entries; re-encode enclosing DER lengths and excluded PE security-directory size only. No private keys or signing tools used.",
         "license": "Apache-2.0"
       },
       "cases": [
-        "limit-003-the-65th-certificate-entry-is-refused"
+        "pe-008-a-table-of-65-entries-stops-at-the-second"
       ]
     },
     {
@@ -16224,41 +16210,72 @@
       "paired_good": "good-nested.exe"
     },
     {
-      "file": "policy-good-then-malformed-entries.exe",
-      "sha256": "408155ff0bb5722d5f1c6047a9bcc6b83db3e5d543a6635f600f5d0f8c8bf5ab",
-      "bytes": 2208,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Two WIN_CERTIFICATE entries: a valid signature, then a SignedData that does not parse. Deterministic public test-only keys; never execute or install.",
+      "file": "pe-008-two-good-entries.exe",
+      "sha256": "b7dd59a7f61740017db77cd2b59164b51fdd94b66d7bdbfe5cbe6b7ebe364b8b",
+      "bytes": 3328,
+      "description": "PE-008 fixture. Two WIN_CERTIFICATE entries, each a revision 2.0 PKCS#7 signature that would verify alone: the second repeats the first's revision and type (duplicate_certificate_entry, details.entry 1). Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "pe-008-all-rejects-two-good-entries",
+        "pe-008-any-rejects-two-good-entries",
+        "pe-008-parse-rejects-two-good-entries"
+      ]
+    },
+    {
+      "file": "pe-008-efi-two-good-entries.exe",
+      "sha256": "e8673e341ee29e44366c968180a15a54344f180e1f2796efe7002514c6315c47",
+      "bytes": 3328,
+      "description": "PE-008 fixture. pe-008-two-good-entries.exe built on an image whose Subsystem is IMAGE_SUBSYSTEM_EFI_APPLICATION (10), each entry signed over that image: two WIN_CERTIFICATE entries that would each verify, the second repeating the first's revision and type (duplicate_certificate_entry, details.entry 1), as in every subsystem. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "pe-008-any-rejects-two-good-entries-in-an-efi-image"
+      ]
+    },
+    {
+      "file": "pe-008-trailing-then-good-entries.exe",
+      "sha256": "0756a9fc284dadd7b709a920dc2376034a77cf34306a43717f9b39d99d61a7fb",
+      "bytes": 3328,
+      "description": "PE-008 fixture. Two WIN_CERTIFICATE entries: a valid signature followed by one nonzero byte inside its dwLength (a PE-004 payload defect), then a valid signature. The table walk finds the repeat (duplicate_certificate_entry, details.entry 1) before any payload is read. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "pe-008-a-payload-defect-is-read-after-the-repeat"
+      ]
+    },
+    {
+      "file": "pe-008-good-then-trailing-entries.exe",
+      "sha256": "bc789fd92221f50cfb288143e84a85cdab43007680b7eb6b077fa3252cf18aa3",
+      "bytes": 3328,
+      "description": "PE-008 fixture. Two WIN_CERTIFICATE entries: a valid signature, then a valid signature followed by one nonzero byte inside its dwLength (a PE-004 payload defect). The table walk finds the repeat (duplicate_certificate_entry, details.entry 1) before any payload is read. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "pe-008-a-second-entrys-payload-defect-is-read-after-the-repeat"
+      ]
+    },
+    {
+      "file": "pe-008-good-then-overlong-entries.exe",
+      "sha256": "95ebcbf8c0df896bd24550dad2a34b7b525782308a75e7d07ec4f49ca8a01b68",
+      "bytes": 3328,
+      "description": "PE-008 fixture. pe-008-two-good-entries.exe with the second entry's dwLength running past the table: its own framing fails first (PE-004, invalid_certificate_table), before it is compared with the first. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "pe-008-an-entry-is-framed-before-it-is-compared"
+      ]
+    },
+    {
+      "file": "policy-malformed-primary-envelope.exe",
+      "sha256": "8fda61a8df0f6c463f9d24bf2ede36926edb9ee1cbb596060933f6d3f34e832a",
+      "bytes": 1056,
+      "description": "POLICY-001 signature-policy fixture. One WIN_CERTIFICATE entry holding a SignedData that does not parse (a version and nothing else). Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
         "policy-001-any-keeps-a-malformed-primary-envelope-fatal",
         "policy-001-all-rejects-a-malformed-primary-envelope"
-      ]
-    },
-    {
-      "file": "policy-bad-then-good-entries.exe",
-      "sha256": "4467e4f4d11f136710883dcf6d2add4377871b3f379b31412f30ebe78cd2623d",
-      "bytes": 3328,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Two WIN_CERTIFICATE entries: a signature with a changed signature value, then a valid signature. Deterministic public test-only keys; never execute or install.",
-      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
-      "license": "Apache-2.0",
-      "cases": [
-        "policy-002-any-requires-each-certificate-table-entry",
-        "policy-002-all-requires-each-certificate-table-entry",
-        "policy-004-any-reports-the-failing-entrys-primary"
-      ]
-    },
-    {
-      "file": "policy-good-then-trailing-entries.exe",
-      "sha256": "bc789fd92221f50cfb288143e84a85cdab43007680b7eb6b077fa3252cf18aa3",
-      "bytes": 3328,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Two WIN_CERTIFICATE entries: a valid signature, then a valid signature followed by one nonzero byte inside dwLength (invalid_certificate_table). Deterministic public test-only keys; never execute or install.",
-      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
-      "license": "Apache-2.0",
-      "cases": [
-        "policy-001-any-keeps-a-certificate-table-error-fatal",
-        "policy-001-all-rejects-a-certificate-table-error",
-        "policy-004-a-fatal-error-lists-no-outcome"
       ]
     },
     {
@@ -17728,6 +17745,18 @@
       ]
     },
     {
+      "file": "bad-rdp-bad-then-good-signers.rdp",
+      "sha256": "87f1000ea01970194c01d727c768d977a097d8bc648ac1bc95756235dcd6f8a3",
+      "bytes": 1682,
+      "description": "POLICY-002 fixture: bad-rdp-good-then-bad-signers.rdp's two SignerInfos in the other order, the signer with the changed signature value first: a later signer that verifies is no alternative to a failing one. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "policy-002-any-rejects-a-bad-rdp-signer-before-a-good-one",
+        "policy-002-all-rejects-a-bad-rdp-signer-before-a-good-one"
+      ]
+    },
+    {
       "file": "limit-reports-64.exe",
       "sha256": "11527da818a88c71df7b6949f7f001d864de33b9e33e93dd9290f21a1d0de47e",
       "bytes": 58656,
@@ -17740,14 +17769,15 @@
     },
     {
       "file": "limit-reports-65.exe",
-      "sha256": "de950f8c253e1cba27fe81c156e04edbd4c8cdd2fdfd6faead0d78994ed1be2c",
-      "bytes": 60464,
-      "description": "Budget fixture (`reports`): limit-reports-64.exe's 32 countersigned signatures (64 reports) in a first WIN_CERTIFICATE entry, then a second entry holding one more countersigned signature: its own report is the 65th, refused as reports before its path search, so the budget is the file's, not an entry's. Deterministic public test-only keys; never execute, open in a client or install.",
+      "sha256": "7f1f22b8f7de291c1e0da7497e43f9f31dc5eb8653bf03cc8cc726d4a9413786",
+      "bytes": 60456,
+      "description": "Budget fixture (`reports`): 33 countersigned signatures (a primary and 32 nested signatures, each with a PKCS#9 countersignature) in the one WIN_CERTIFICATE entry: the 33rd signature's own report is the 65th, refused as reports before its path search. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "license": "Apache-2.0",
       "cases": [
         "limit-003-the-65th-report-is-refused",
-        "policy-001-any-keeps-a-resource-limit-fatal"
+        "policy-001-any-keeps-a-resource-limit-fatal",
+        "policy-004-a-fatal-error-lists-no-outcome"
       ]
     },
     {

@@ -31,8 +31,9 @@ Correct each entry's Sources, "Decided by" and Notes as the findings below
 say, and record each departure in the entry that makes it. It changes no
 verdict and no rule. Four findings are behaviour changes tracked on their own
 and only cross-referenced here: F1 was carried out by CMS-T010 (CMS-010,
-PR #292), F2 was carried out by CMS-T009 (CMS-018, PR #291), F3 is PE-T005
-and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
+PR #292), F2 was carried out by CMS-T009 (CMS-018, PR #291), F3 was carried
+out by PE-T005 (PE-008, PR #294, which also corrected POLICY-002's and
+PE-004's Sources) and F4 is CMS-T011. Record F16's two departures (SpcSpOpusInfo
 not required; more than one unsigned attribute accepted) in an entry, or
 open a task to change them.
 
@@ -113,6 +114,10 @@ audit wrote it.
 
 ### F3. POLICY-002 says Microsoft documents no rule for several certificate-table entries; PE Format requires unique revision and type
 
+- **Finished:** by PE-T005 in PR #294, on the owner's answer of 2026-12-15:
+  one certificate-table entry in every PE, "unique" read per (wRevision,
+  wCertificateType) pair, and its own code `duplicate_certificate_entry`
+  (PE-008). The same PR corrected POLICY-002's and PE-004's Sources.
 - **Entries:** POLICY-002 (Decided, acceptance); PE-004 (Observed, acceptance).
 - **Checks:** 1 and 2.
 - **What is wrong:**

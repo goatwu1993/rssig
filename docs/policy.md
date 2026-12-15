@@ -126,16 +126,16 @@ The caller selects which must pass, `--signatures all|any` on the CLI and
   malformed nested SignedData, a weak or unsupported algorithm, a digest
   mismatch, an invalid signature or timestamp, an untrusted or revoked path)
   counts as failed, and the others are still checked. For a file with
-  several primaries (several PE certificate-table entries, or several
-  signers of an RDP file), POLICY-002 applies this to each primary on its
-  own, which rejects more.
+  several primaries (several signers of an RDP file), POLICY-002 applies
+  this to each primary on its own, which rejects more.
 
 Under both policies these fail the file and stop verification: a primary
 envelope that cannot be framed or parsed (`malformed_cms` at `cms`, where the
 nested signatures live) or, in an Authenticode format, that has a version
 other than 1 (`malformed_cms` at `cms`, CMS-010) or holds more than one
 SignerInfo (`malformed_cms` at `cms`, CMS-017), a container or format
-error, and an exhausted
+error (a PE certificate table with a second entry among them,
+`duplicate_certificate_entry` at `certificate_table`, PE-008), and an exhausted
 verification budget (`resource_limit_exceeded`, and the nesting limit). Each member of an
 MSIX/AppX bundle applies the policy to its own signatures, and every member
 must verify. Timestamps are not alternatives (TSA-004).
@@ -146,7 +146,8 @@ must verify. Timestamps are not alternatives (TSA-004).
   and RDP signers, and an Authenticode primary SignedData with more than one
   SignerInfo fails the file, CMS-017); owner, PR #292 (CMS-T010, 2026-12-15:
   an Authenticode primary SignedData whose version is not 1 fails the file,
-  CMS-010)
+  CMS-010); owner, PR #294 (PE-T005, 2026-12-15: a PE certificate table
+  holds one entry, PE-008, so several primaries come only from RDP signers)
 - **Pins:** acceptance
 - **Sources:**
   - No RFC defines nested Authenticode signatures, and OpenSSL and Bouncy
@@ -182,9 +183,11 @@ must verify. Timestamps are not alternatives (TSA-004).
 ### POLICY-002: Under `any`, each primary verifies on its own, and only a typed signature failure is set aside
 
 What POLICY-001 calls a primary is the SignerInfo of an envelope a format
-embeds: the one SignerInfo of each PE certificate-table entry and of every
-other Authenticode signature, whose SignedData holds one
+embeds: the one SignerInfo of every Authenticode signature, whose
+SignedData holds one
 ([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)),
+a PE file embedding one signature in the one entry of its certificate table
+([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry)),
 and each signer of an RDP file, which is not Authenticode, may have several
 and has no nested signatures. Each primary must verify
 through itself or its nested signatures; a later primary is not an
@@ -219,21 +222,29 @@ certificate also means the member and the bundle name the same Publisher.
   (POLICY-T007, 2026-12-15: an MSIX/AppX signature's primary SignedData
   holds one SignerInfo); owner, PR #280 (CMS-T008, 2026-12-15: every
   Authenticode SignedData holds one, CMS-017's rule, so only PE
-  certificate-table entries and RDP signers make several primaries)
+  certificate-table entries and RDP signers make several primaries); owner,
+  PR #294 (PE-T005, 2026-12-15: a PE certificate table holds one entry,
+  PE-008, so only RDP signers make several primaries)
 - **Pins:** acceptance
 - **Sources:**
-  - Microsoft documents no rule for several certificate-table entries; the
-    one SignerInfo of each entry's SignedData is CMS-017's. The
-    Windows-format references decide the rest, as
-    [PE-004](pe-decisions.md#pe-004-every-win_certificate-is-a-revision-20-pkcs7-entry-holding-one-der-object-and-zero-padding)
-    records them: osslsigncode `pe.c:609-631` and jsign
-    `PEFile.java:360-373` read only the first entry. relic 02c54d58
-    `lib/authenticode/peverify.go:91-107` walks every entry and fails the
-    file when any one fails `checkSignature` (`:146-158`, which verifies its
-    signature); read at that commit from GitHub, as no local clone was
-    present. Accepting a file through a later entry or signer when an
-    earlier one fails would accept what osslsigncode and jsign never verify
-    and relic rejects; requiring each rejects more and agrees with relic.
+  - A PE file's several primaries were its certificate-table entries until
+    PR #294: Microsoft's PE Format asks each entry for "a unique wRevision
+    value, and a unique wCertificateType value", and
+    [PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry),
+    which holds those sources, now rejects a second entry. So several
+    primaries come only from an RDP file's signers, the signers of one
+    SignedData, which is a CMS question: OpenSSL 3a3f1356 `CMS_verify`
+    requires every SignerInfo to verify unless the caller asks for a partial
+    result: it finds each one's certificate
+    (`crypto/cms/cms_smime.c:396-413`), verifies each one's certificate
+    (`:435-446`), its signature over the signed attributes (`:450-475`) and
+    its content digest (`:541-552`). Bouncy Castle e03fee0b
+    `CMSSignedData.verifySignatures` returns true only "if all verify",
+    returning false at the first SignerInformation that does not
+    (`pkix/src/main/java/org/bouncycastle/cms/CMSSignedData.java:516-544`).
+    Requiring each signer rejects more and agrees with both; accepting a
+    file through a later signer when an earlier one fails would accept what
+    both reject.
   - The path builder's own per-search limits (`MaximumPathBuildCallsExceeded`
     and the like, LIMIT-001) end one
     signature's path search and are its
@@ -299,6 +310,12 @@ certificate also means the member and the bundle name the same Publisher.
   SignedData, primary or nested, as `malformed_cms` at `cms`. The cases
   that pinned each SignerInfo of a PE envelope as a primary became
   CMS-017's, and two signers of an RDP file pin that rule here.
+  PR #294 (PE-T005) made a PE certificate table with a second entry
+  PE-008's `duplicate_certificate_entry`, fatal under both policies; before,
+  each entry was a primary that had to verify on its own. Its two cases
+  here (`policy-002-all-requires-each-certificate-table-entry` and
+  `policy-002-any-requires-each-certificate-table-entry`) were removed with
+  their fixture, and PE-008's cases pin two entries that would each verify.
 - **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
@@ -565,6 +582,17 @@ failed in file order.
     so no outcome can be listed for it; a fatal error is no signature's
     failure. Once a nested signature has verified, the primary's failure no
     longer decides the file, so the fatal error is reported.
+- **Note:** PR #294 (PE-T005) made a second PE certificate-table entry
+  PE-008's fatal `duplicate_certificate_entry`, so a PE file has one
+  primary. `policy-004-any-reports-the-failing-entrys-primary`, whose failing
+  primary was the first of two entries, was removed with its fixture; the
+  RDP case `policy-004-an-rdp-signer-failure-carries-the-outcomes` still pins
+  a failing primary's outcomes under `any`.
+  `policy-004-a-fatal-error-lists-no-outcome` read a second entry with a
+  nonzero byte after its DER object under `any`; it now reads
+  `limit-reports-65.exe` under `all`, whose `resource_limit_exceeded` comes
+  after 32 signatures verified, so it still pins a fatal error with no
+  outcomes, now one that follows checked signatures.
 - **Unit tests:** `a_fatal_error_after_a_failed_primary_reports_the_primary`
   and `a_fatal_error_after_a_verified_primary_is_the_files_error` in
   `engine/src/verify/authenticode.rs`;

@@ -29086,43 +29086,6 @@
       }
     },
     {
-      "id": "cms-017-rejects-the-first-of-two-entries-holding-63-signerinfos",
-      "decision": "CMS-017",
-      "input": "limit-wide-65.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "malformed_cms",
-                "stage": "cms",
-                "details": {
-                  "signer_infos": 63
-                }
-              }
-            }
-          ]
-        },
-        "json_absent": [
-          "/results/0/error/signature_policy",
-          "/results/0/error/signature_outcomes"
-        ]
-      }
-    },
-    {
       "id": "limit-003-64-reports-verify",
       "decision": "LIMIT-003",
       "input": "limit-reports-64.exe",
@@ -29243,42 +29206,6 @@
                 "stage": "cms",
                 "details": {
                   "resource": "path_searches",
-                  "limit": 64,
-                  "used": 64,
-                  "requested": 1
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "limit-003-the-65th-certificate-entry-is-refused",
-      "decision": "LIMIT-003",
-      "input": "limit-entries-65.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "certificate_entries",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -66500,7 +66427,7 @@
     {
       "id": "policy-001-any-keeps-a-malformed-primary-envelope-fatal",
       "decision": "POLICY-001",
-      "input": "policy-good-then-malformed-entries.exe",
+      "input": "policy-malformed-primary-envelope.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -66526,13 +66453,17 @@
               }
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
       }
     },
     {
       "id": "policy-001-all-rejects-a-malformed-primary-envelope",
       "decision": "POLICY-001",
-      "input": "policy-good-then-malformed-entries.exe",
+      "input": "policy-malformed-primary-envelope.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -66564,7 +66495,7 @@
     {
       "id": "policy-001-any-keeps-a-certificate-table-error-fatal",
       "decision": "POLICY-001",
-      "input": "policy-good-then-trailing-entries.exe",
+      "input": "bad-certificate-payload.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -66593,13 +66524,17 @@
               }
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
       }
     },
     {
       "id": "policy-001-all-rejects-a-certificate-table-error",
       "decision": "POLICY-001",
-      "input": "policy-good-then-trailing-entries.exe",
+      "input": "bad-certificate-payload.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -66666,7 +66601,11 @@
               }
             }
           ]
-        }
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
       }
     },
     {
@@ -66706,41 +66645,9 @@
       }
     },
     {
-      "id": "policy-002-any-requires-each-certificate-table-entry",
-      "decision": "POLICY-002",
-      "input": "policy-bad-then-good-entries.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "any"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_signature",
-                "stage": "cms"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "policy-002-all-requires-each-certificate-table-entry",
-      "decision": "POLICY-002",
-      "input": "policy-bad-then-good-entries.exe",
+      "id": "pe-008-all-rejects-two-good-entries",
+      "decision": "PE-008",
+      "input": "pe-008-two-good-entries.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -66761,8 +66668,269 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_signature",
-                "stage": "cms"
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-any-rejects-two-good-entries",
+      "decision": "PE-008",
+      "input": "pe-008-two-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-any-rejects-two-good-entries-in-an-efi-image",
+      "decision": "PE-008",
+      "input": "pe-008-efi-two-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-a-table-of-65-entries-stops-at-the-second",
+      "decision": "PE-008",
+      "input": "pe-008-65-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-an-entry-is-framed-before-it-is-compared",
+      "decision": "PE-008",
+      "input": "pe-008-good-then-overlong-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table",
+                "stage": "certificate_table"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pe-008-a-payload-defect-is-read-after-the-repeat",
+      "decision": "PE-008",
+      "input": "pe-008-trailing-then-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-a-second-entrys-payload-defect-is-read-after-the-repeat",
+      "decision": "PE-008",
+      "input": "pe-008-good-then-trailing-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-parse-rejects-two-good-entries",
+      "decision": "PE-008",
+      "input": "pe-008-two-good-entries.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
               }
             }
           ]
@@ -67946,51 +68114,9 @@
       }
     },
     {
-      "id": "policy-004-any-reports-the-failing-entrys-primary",
-      "decision": "POLICY-004",
-      "input": "policy-bad-then-good-entries.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/good.crl",
-        "--time",
-        "1800000000",
-        "--signatures",
-        "any"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_signature",
-                "stage": "cms",
-                "signature_outcomes": [
-                  {
-                    "nested_depth": 0,
-                    "verified": false,
-                    "error": {
-                      "code": "invalid_signature",
-                      "stage": "cms"
-                    }
-                  }
-                ]
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "policy-004-a-fatal-error-lists-no-outcome",
       "decision": "POLICY-004",
-      "input": "policy-good-then-trailing-entries.exe",
+      "input": "limit-reports-65.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -68001,7 +68127,7 @@
         "--time",
         "1800000000",
         "--signatures",
-        "any"
+        "all"
       ],
       "expect": {
         "exit_code": 1,
@@ -68011,7 +68137,7 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_certificate_table"
+                "code": "resource_limit_exceeded"
               }
             }
           ]
@@ -68108,6 +68234,79 @@
       "id": "policy-002-all-requires-each-signer-of-an-rdp-file",
       "decision": "POLICY-002",
       "input": "bad-rdp-good-then-bad-signers.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-any-rejects-a-bad-rdp-signer-before-a-good-one",
+      "decision": "POLICY-002",
+      "input": "bad-rdp-bad-then-good-signers.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_policy": "any",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-all-rejects-a-bad-rdp-signer-before-a-good-one",
+      "decision": "POLICY-002",
+      "input": "bad-rdp-bad-then-good-signers.rdp",
       "command": [
         "verify",
         "--no-system-roots",

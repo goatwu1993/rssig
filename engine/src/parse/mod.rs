@@ -27,7 +27,7 @@ mod error;
 pub(crate) mod markers;
 pub(crate) mod navx;
 mod nested;
-mod pe;
+pub(crate) mod pe;
 pub(crate) mod signer;
 
 pub use cab::Cab;

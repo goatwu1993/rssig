@@ -452,9 +452,8 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
 }
 
 /// Every counter of a budget, by field.
-const COUNTERS: [for<'b> fn(&'b Budget<'b>) -> &'b Counter; 15] = [
+const COUNTERS: [for<'b> fn(&'b Budget<'b>) -> &'b Counter; 14] = [
     |b| &b.cms_objects,
-    |b| &b.certificate_entries,
     |b| &b.cms_bytes,
     |b| &b.certificates,
     |b| &b.signers,

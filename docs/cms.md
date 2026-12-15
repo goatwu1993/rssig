@@ -713,6 +713,12 @@ CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
     more SignerInfos, and lets `any` set a nested violation aside as it sets
     aside any malformed nested SignedData (owner, PR #280). It replaces PR
     #269's `invalid_appx` at `appx` for an MSIX/AppX primary SignedData.
+- **Note:** PR #294 (PE-T005) removed
+  `cms-017-rejects-the-first-of-two-entries-holding-63-signerinfos` and its
+  fixture `limit-wide-65.exe`: a second certificate-table entry is now
+  PE-008's `duplicate_certificate_entry`, found before any SignedData is
+  read. `cms-017-rejects-a-pe-signature-with-64-signerinfos` still pins this
+  rule in a PE.
 - **Unit tests:** `an_authenticode_signed_data_holds_one_signer_info` and
   `an_msix_signed_data_holds_one_signer_info` in
   `tests/cli/signature_policy.rs`; `wide_signer_sets_meet_the_one_signer_rule_first`
