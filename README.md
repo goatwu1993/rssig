@@ -284,7 +284,9 @@ This is an initial verifier, not a Windows trust-policy replacement. It requires
 embedded certificates and either supplied CRLs or explicit `--fetch-crls`;
 AIA downloads and OCSP are not implemented. Signers with the lifetime-signing EKU
 are validated at the validation time rather than their timestamp; configured root
-validity and historical revocation are not evaluated at the signing time. See
+validity is not evaluated at the signing time, and revocation is, in part, only
+for a timestamped signer's own certificate revoked later for a reason that
+states no compromise (TIME-015). See
 [validation time](docs/validation-time.md) and the
 [time decisions](docs/time.md) for the recorded decisions. System
 root sets can differ from Windows publisher roots, and the native root loader follows its platform's trust settings. Use explicit

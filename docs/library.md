@@ -743,6 +743,29 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A timestamped signer revoked after its signing time for a reason that states no compromise verifies
+
+A CRL listing of a timestamped signer's own certificate no longer revokes it
+when every entry for it is dated after the signing time (its revocationDate,
+and its invalidityDate if present) and gives reasonCode affiliationChanged,
+superseded or cessationOfOperation, and every other CRL listing it that counts
+does too, each such CRL is usable, no entry is dated after its own CRL's
+thisUpdate, no CRL of the issuer that cannot be authenticated lists it, and
+no current body a source returned that did not load claims its issuer; such
+a file,
+which was
+`CertificateRevoked`, verifies
+([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid),
+TIME-T012). No reason, unspecified, a compromise reason, certificateHold or
+privilegeWithdrawn still revoke whatever the date, and so does any listing of
+an untimestamped signer, an intermediate or the TSA's chain.
+`RevocationReport` gains `revoked_after_signing: Vec<RevokedAfterSigning>`,
+each a `certificate_sha256`, `crl_sha256`, `revocation_time`, optional
+`invalidity_time` and `reason` (`DatedRevocationReason`), naming the listing
+discounted (TIME-016). It is
+omitted from JSON when empty and defaults to empty when absent, so a report
+serialized before it still deserializes. The test-only
+`RevocationCrosscheckCounts` gains `revoked_after_signing`.
 #### The binary says why it exits 2 after an output write failure, and `rssig::cli::run_process` is the process entry
 
 The `rssig` binary exited 2 with nothing on stderr when its output could not be

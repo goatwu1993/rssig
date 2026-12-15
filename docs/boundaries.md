@@ -235,8 +235,20 @@ Nonzero data after the signature inside an entry is rejected, as Windows does
 only with the opt-in `EnableCertPaddingCheck`
 ([PE-004](pe-decisions.md#pe-004-every-win_certificate-is-a-revision-20-pkcs7-entry-holding-one-der-object-and-zero-padding),
 PE-T004).
-Revocation of a timestamped signer is handled conservatively: an entry on a
-current CRL rejects it even if its revocation date is after the signing time.
+Revocation of a timestamped signer follows the signing time only in part: a
+current CRL's entry dated after the signing time does not revoke the signer's
+own certificate when its reasonCode is affiliationChanged, superseded or
+cessationOfOperation, every other current, covering listing of it qualifies
+too, each such CRL is usable, no entry is dated after its own CRL's
+thisUpdate, no CRL of its issuer that cannot be authenticated lists it, and no
+current CRL body that did not load claims its issuer;
+`trust.revocation.revoked_after_signing` then names it
+([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)).
+Any other reason, or none, revokes whatever the date, though Microsoft's
+Authenticode specification documents a signature timestamped before any
+revocation date as valid; an intermediate's or the TSA chain's entry revokes
+whatever its date and reason; reading the TSA chain's listings by RFC 3161
+section 4 is the open task TSA-T013.
 Signers with the lifetime-signing EKU are validated at the validation time, not
 the timestamp; see `docs/validation-time.md`.
 

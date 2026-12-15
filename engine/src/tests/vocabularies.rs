@@ -80,6 +80,7 @@ vocabularies! {
     (inspected_format, InspectedFormat: Pe, Cms, Cab, Navx),
     (crl_role, CrlRole: Supplied),
     (revocation_method, RevocationMethod: Crl),
+    (dated_revocation_reason, DatedRevocationReason: AffiliationChanged, Superseded, CessationOfOperation),
     (timestamp_kind, TimestampKind: Rfc3161, Pkcs9Countersignature),
     (inspection_child_kind, InspectionChildKind: Nested, Rfc3161, Pkcs9Countersignature),
     (appx_package_type, AppxPackageType: Application, Resource),

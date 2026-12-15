@@ -811,6 +811,12 @@ pub struct RevocationReport {
     /// when there is none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
+    /// Each certificate of the selected chain, the timestamped signer only,
+    /// whose CRL listing did not revoke it because it is dated after the
+    /// signing time for a reason that states no compromise (TIME-015,
+    /// TIME-016); left out when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revoked_after_signing: Vec<RevokedAfterSigning>,
 }
 /// A certificate whose revocation status a CRL without nextUpdate decided.
 /// Such a CRL claims no expiry, so it is current however old it is (CRL-002);
@@ -823,6 +829,63 @@ pub struct DecidedWithoutNextUpdate {
     pub certificate_sha256: String,
     /// SHA-256 of the deciding CRL's DER, as its report's `sha256`.
     pub crl_sha256: String,
+}
+/// A CRL listing that did not revoke a timestamped signer because it is
+/// dated after the signing time, for a reason that states the key was not
+/// compromised (TIME-015). The result names it so that accepting a listed
+/// certificate is never silent (TIME-016).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct RevokedAfterSigning {
+    /// SHA-256 of the certificate's DER, as its report's `sha256`.
+    pub certificate_sha256: String,
+    /// SHA-256 of the DER of the CRL whose listing was discounted, as its
+    /// report's `sha256`.
+    pub crl_sha256: String,
+    /// The listing's revocationDate, in seconds since the Unix epoch.
+    pub revocation_time: u64,
+    /// The listing's invalidityDate, in seconds since the Unix epoch, when
+    /// it has one: later than the signing time too (TIME-015).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalidity_time: Option<u64>,
+    /// The listing's reasonCode.
+    pub reason: DatedRevocationReason,
+}
+/// A reasonCode whose revocation counts only from its date (TIME-015).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum DatedRevocationReason {
+    /// affiliationChanged (3).
+    AffiliationChanged,
+    /// superseded (4).
+    Superseded,
+    /// cessationOfOperation (5).
+    CessationOfOperation,
+}
+impl DatedRevocationReason {
+    /// The reason of a reasonCode value, if it is one of these.
+    pub(crate) const fn of(code: u8) -> Option<Self> {
+        match code {
+            3 => Some(Self::AffiliationChanged),
+            4 => Some(Self::Superseded),
+            5 => Some(Self::CessationOfOperation),
+            _ => None,
+        }
+    }
+    /// The name the JSON result writes.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AffiliationChanged => "affiliation_changed",
+            Self::Superseded => "superseded",
+            Self::CessationOfOperation => "cessation_of_operation",
+        }
+    }
+}
+impl fmt::Display for DatedRevocationReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 /// How a revocation status was decided (LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -195,6 +195,7 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `InspectedFormat` | `format` of a `parse` result |
 | `CrlRole` | `trust.revocation.crls[].role` |
 | `RevocationMethod` | `trust.revocation.method` of a signature and of `timestamp_verification` |
+| `DatedRevocationReason` | `trust.revocation.revoked_after_signing[].reason` |
 | `TimestampKind` | `timestamp_verification.kind` |
 | `InspectionChildKind` | `inspection.signers[].children[].kind` |
 | `AppxPackageType` | `appx.bundle_packages[].package_type` |
@@ -271,6 +272,7 @@ not here or this row lists one it does not write.
 | `InspectedFormat` | `pe`, `cms`, `cab`, `navx` |
 | `CrlRole` | `supplied` |
 | `RevocationMethod` | `crl` |
+| `DatedRevocationReason` | `affiliation_changed`, `superseded`, `cessation_of_operation` |
 | `TimestampKind` | `rfc3161`, `pkcs9_countersignature` |
 | `InspectionChildKind` | `nested`, `rfc3161`, `pkcs9_countersignature` |
 | `AppxPackageType` | `application`, `resource` |
@@ -332,7 +334,8 @@ content octets.
 write `null` for a new member. A list is written as `[]` when empty, except a
 list documented as omitted when empty (`undecoded_extensions`,
 `unverified_certificate_choices`, `crl_retrieval.failures`,
-`trust.revocation.decided_without_next_update`); a new list may be
+`trust.revocation.decided_without_next_update`,
+`trust.revocation.revoked_after_signing`); a new list may be
 either, and its documentation says which.
 
 Reason: format-specific members are absent already (`rdp`, `appx`,
@@ -393,8 +396,8 @@ the two differ for a certificate that decodes and does not re-encode to
 itself, such as one that writes out `critical FALSE`. The
 `details.certificate_sha256` of the path errors and of CRL-054's
 `invalid_key_usage` is computed from the same bytes (PATH-T030). The revocation results'
-`affected_certificate`, `decided_without_next_update`'s `certificate_sha256`
-and certificate lists (`certificates_without_crl`,
+`affected_certificate`, `decided_without_next_update`'s and
+`revoked_after_signing`'s `certificate_sha256` and certificate lists (`certificates_without_crl`,
 `certificates_with_expired_crl`, `certificates_with_replaceable_crl`) and the
 CRL retrieval's `certificate_sha256` name it by the same bytes (CRL-T109). rssig keeps the DER of a value it does not
 understand rather than dropping it (AGENTS.md, "Architecture and
@@ -526,10 +529,12 @@ selected evidence gets its own member.
 | `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `trust.revocation.crls`: every CRL the trust store held, each with `role: "supplied"`, used or not |
 | `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
 | `trust.revocation.decided_without_next_update`: each certificate of the chain whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002); left out when none did | |
+| `trust.revocation.revoked_after_signing`: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it, with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016); left out when none was named | |
 | | every member of a `parse` report |
 
 Only `decided_without_next_update` names CRLs that decided a certificate's
-revocation status, and only those without nextUpdate; CRL-T002 adds a member
+revocation status, and only those without nextUpdate (`revoked_after_signing`
+names a CRL whose listing was discounted, TIME-016); CRL-T002 adds a member
 for every deciding CRL, and until then `revocation.crls` is the supplied set
 only.
 
@@ -548,7 +553,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`, `component`, key usage and OID names, `command`) were `String` in Rust, so their values were not typed | Fixed in LIB-T016: [vocabularies](#vocabularies) |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | Fixed in LIB-T017: [migration note](library.md#members-kept-only-for-historical-reports-are-removed) |
 | `AppxReport.kind` defaulted to `package` when absent, a reader for reports older than the field | Fixed in APPX-T003: [migration note](library.md#required-appxreportkind) |
-| `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate | CRL-T002 |
+| `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate (and `revoked_after_signing` for a listing discounted, TIME-016) | CRL-T002 |
 | The output `schema_version` was written as a literal in two places (`CommandReport::failure` and `CommandReport::new`) | Fixed in LIB-T017: one constant, `domain::SCHEMA_VERSION`, and `CommandReport::failure` is removed |
 | `details.certificate_sha256` of the path errors and of CRL-054's `invalid_key_usage` named a certificate by its re-encoding, which differs from the bytes in `chain` for a certificate that does not re-encode to itself | Fixed in PATH-T030 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

@@ -1530,7 +1530,7 @@ fn cli_conforms_to_committed_json_specification() {
     eprintln!(
         "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
          confirmed, {} predicted (no nextUpdate), {} predicted (issuer encoding), {} predicted \
-         (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} paths with a \
+         (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015), {} paths with a \
          certificate webpki cannot read (PATH-027), {} ambiguous-key rejections webpki cannot show",
         crosscheck(|c| c.paths),
         crosscheck(|c| c.confirmed),
@@ -1539,6 +1539,7 @@ fn cli_conforms_to_committed_json_specification() {
         crosscheck(|c| c.remove_from_crl),
         crosscheck(|c| c.issuer_name_spelling),
         crosscheck(|c| c.scope_name),
+        crosscheck(|c| c.revoked_after_signing),
         crosscheck(|c| c.unreadable_paths),
         crosscheck(|c| c.unconfirmed_rejections),
     );
@@ -1550,7 +1551,8 @@ fn cli_conforms_to_committed_json_specification() {
                 && crosscheck(|c| c.remove_from_crl) > 0
                 // PATH-037: `path-037-issuer-name-in-another-case-verifies`.
                 && crosscheck(|c| c.issuer_name_spelling) > 0
-                && crosscheck(|c| c.scope_name) > 0,
+                && crosscheck(|c| c.scope_name) > 0
+                && crosscheck(|c| c.revoked_after_signing) > 0,
             "the revocation cross-check confirmed or predicted too little over tests/cases.json: \
              {now:?} after {crosscheck_before:?}"
         );

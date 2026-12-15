@@ -89,6 +89,9 @@ struct Crl {
     revoked: Vec<u32>,
     /// Serials listed only with reasonCode removeFromCRL.
     released: Vec<u32>,
+    /// Serials listed only with reasonCode superseded, at `NOW - 200`
+    /// (TIME-015).
+    superseded: Vec<u32>,
     user_only: bool,
     /// An issuingDistributionPoint value in place of none (CRL-010).
     scope: Option<Vec<u8>>,
@@ -145,6 +148,15 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
                 extn_value: OctetString::new([0x0a, 1, 8]).unwrap(),
             }]),
         }))
+        .chain(content.superseded.iter().map(|&serial| RevokedCert {
+            serial_number: SerialNumber::from(serial),
+            revocation_date: at(NOW - 200),
+            crl_entry_extensions: Some(vec![Extension {
+                extn_id: ObjectIdentifier::new_unwrap("2.5.29.21"),
+                critical: false,
+                extn_value: OctetString::new([0x0a, 1, 4]).unwrap(),
+            }]),
+        }))
         .collect();
     let tbs = TbsCertList {
         version: Version::V2,
@@ -182,6 +194,8 @@ struct Case {
     /// The key recorded as the issuer's for the last certificate, in place of
     /// its issuer's own, to give rssig's data a pair webpki cannot confirm.
     last_issuer_spki: Option<Vec<u8>>,
+    /// The signing time of a timestamped signer (TIME-015).
+    signed_at: Option<u64>,
 }
 
 impl Case {
@@ -230,6 +244,7 @@ impl Case {
                 &path,
                 &roots,
                 NOW,
+                self.signed_at,
                 CODE_SIGNING,
                 &chosen,
                 &self.crls,
@@ -257,6 +272,7 @@ fn chain(signer_crl: Crl, ca_crl: Crl) -> Case {
         chosen: vec![0, 1],
         names_issuer: false,
         last_issuer_spki: None,
+        signed_at: None,
     }
 }
 
@@ -275,6 +291,7 @@ fn rollover(signer_crl: Crl, new_key_crl: Crl) -> Case {
         chosen: vec![0, 1],
         names_issuer: true,
         last_issuer_spki: None,
+        signed_at: None,
     }
 }
 
@@ -401,6 +418,7 @@ fn a_certificate_whose_crl_lacks_next_update_is_not_judged_with_another_crl_of_i
         chosen: vec![0, 1],
         names_issuer: false,
         last_issuer_spki: None,
+        signed_at: None,
     };
     assert_eq!(case.confirm(false), None);
 }
@@ -716,6 +734,7 @@ fn the_whole_path_check_fires_when_webpki_does_not_fail() {
         chosen: vec![0, 1],
         names_issuer: false,
         last_issuer_spki: Some(vec![0]),
+        signed_at: None,
     };
     let message = case.confirm(true).expect("the cross-check catches it");
     assert!(
@@ -1020,4 +1039,34 @@ fn a_ca_only_partition_is_no_predicted_difference_for_a_signer() {
     let message = case.confirm(false).expect("the cross-check catches it");
     assert!(message.contains(DISAGREES), "{message}");
     assert!(!message.contains("ScopeName"), "{message}");
+}
+
+/// TIME-015: a timestamped signer whose CRL lists it only after its signing
+/// time, for a reason that states no compromise, is a predicted difference
+/// (webpki revokes it) and the rest of the path is confirmed; the same CRL
+/// is caught when the signer has no signing time, when the signing time
+/// follows the revocation, and for a CA, which the rule does not cover.
+#[test]
+fn a_signer_revoked_after_its_signing_time_is_a_predicted_difference() {
+    let superseded = |serial| Crl {
+        superseded: vec![serial],
+        ..current()
+    };
+    let mut case = chain(superseded(30), current());
+    case.signed_at = Some(NOW - 300);
+    assert_eq!(case.confirm(false), None);
+    case.signed_at = None;
+    let message = case
+        .confirm(false)
+        .expect("an untimestamped signer is caught");
+    assert!(message.contains("CertRevoked"), "{message}");
+    case.signed_at = Some(NOW - 200);
+    let message = case
+        .confirm(false)
+        .expect("a revocation at the signing time is caught");
+    assert!(message.contains("CertRevoked"), "{message}");
+    let mut case = chain(current(), superseded(20));
+    case.signed_at = Some(NOW - 300);
+    let message = case.confirm(false).expect("a CA is caught");
+    assert!(message.contains("CertRevoked"), "{message}");
 }
