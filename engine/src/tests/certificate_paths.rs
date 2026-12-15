@@ -197,6 +197,47 @@ fn root_scope_forms() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+/// How a CRL-T113 fixture writes the length of a constructed element: a
+/// definite length padded with leading zeros (`84 00 00 hh ll`), or
+/// indefinite (`80`, ended by `00 00`). Neither is DER.
+#[derive(Clone, Copy)]
+enum Framing {
+    Padded,
+    Indefinite,
+}
+
+fn frame(tag: u8, body: &[u8], framing: Framing) -> Vec<u8> {
+    match framing {
+        Framing::Padded => {
+            let len = u16::try_from(body.len()).unwrap().to_be_bytes();
+            [&[tag, 0x84, 0, 0, len[0], len[1]][..], body].concat()
+        }
+        Framing::Indefinite => [&[tag, 0x80][..], body, &[0, 0]].concat(),
+    }
+}
+
+/// The three parts of a DER CRL and the fields of its tbsCertList.
+fn crl_parts(der: &[u8]) -> (Vec<crate::der::Node<'_>>, Vec<crate::der::Node<'_>>) {
+    let outer = crate::der::one(der, 0x30).unwrap().children().unwrap();
+    let tbs = outer[0].expect(0x30).unwrap().children().unwrap();
+    (outer, tbs)
+}
+
+/// `node` with every constructed element in it re-framed, its primitive
+/// elements as they are.
+fn reframe_all(node: &crate::der::Node<'_>, framing: Framing) -> Vec<u8> {
+    if node.tag & 0x20 == 0 {
+        return node.full.to_vec();
+    }
+    let children: Vec<u8> = node
+        .children()
+        .unwrap()
+        .iter()
+        .flat_map(|child| reframe_all(child, framing))
+        .collect();
+    frame(node.tag, &children, framing)
+}
+
 thread_local! {
     /// The bytes `key` has been called with on this thread, so
     /// `generated_keys` can tell which keys `files` uses.
@@ -267,6 +308,41 @@ fn extension(cert: &mut Certificate, oid: &str, critical: bool, value: Option<Ve
 /// certificate with a padded OID, which is no DER OID.
 fn is_refused_oid_fixture(name: &str) -> bool {
     name.ends_with(".exe") && name.contains("-oid-padded")
+}
+/// CRL-T113: a CRL fixture whose lengths are not DER's, which x509-cert
+/// refuses; its parts are read by [`ber_take`].
+fn is_non_der_crl_fixture(name: &str) -> bool {
+    name.starts_with("crl-issuer-revoked-")
+        && (name.contains("-indefinite") || name.contains("-length-padded"))
+}
+/// The first element of `input` (CRL-T113): its exact bytes, its content and
+/// what follows, with a length in any form and an indefinite one ended by
+/// `00 00`. Written apart from the engine's reader so that a fault in one is
+/// not the other's, for the fixtures this test reads and nothing else.
+fn ber_take(input: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    let (header, content) = match input[1] {
+        0x80 => {
+            let mut rest = &input[2..];
+            while !rest.starts_with(&[0, 0]) {
+                rest = ber_take(rest).2;
+            }
+            (2, input.len() - 2 - rest.len())
+        }
+        len if len & 0x80 == 0 => (2, usize::from(len)),
+        count => {
+            let count = usize::from(count & 0x7f);
+            let len = input[2..2 + count]
+                .iter()
+                .fold(0usize, |len, b| (len << 8) | usize::from(*b));
+            (2 + count, len)
+        }
+    };
+    let end = header + content + if input[1] == 0x80 { 2 } else { 0 };
+    (
+        &input[..end],
+        &input[header..header + content],
+        &input[end..],
+    )
 }
 /// An extension whose id is exactly the octets `id`, whatever they read as
 /// (ALG-T008): const-oid keeps the octets it is given and writes them back
@@ -988,6 +1064,99 @@ fn generate(out: &mut Files) {
             wrapped.join("\n")
         )
         .into_bytes(),
+    );
+    // CRL-T113 (CRL-061): the same revoking CRL with the length of its outer
+    // SEQUENCE padded (`30 84 00 00 hh ll`, no DER length): the loader refuses
+    // it for the length alone, and OpenSSL and Bouncy Castle read it. Its
+    // tbsCertList is untouched, so its signature verifies in both.
+    let (outer, _) = crl_parts(&revoking);
+    put(
+        out,
+        "crl-issuer-revoked-outer-length-padded.crl",
+        frame(
+            0x30,
+            &[outer[0].full, outer[1].full, outer[2].full].concat(),
+            Framing::Padded,
+        ),
+    );
+    // CRL-T113 (CRL-061): a CRL as BER writes it, the outer SEQUENCE, the
+    // tbsCertList, the revokedCertificates and the extensions all of
+    // indefinite length (each ended by `00 00`), signed over that tbsCertList
+    // as OpenSSL reads it (Bouncy Castle signs over its DER). The older one
+    // (thisUpdate NOW - 200) is superseded by a newer CRL of the issuer.
+    let indefinite = |der: &[u8]| {
+        let (outer, tbs) = crl_parts(der);
+        let tail = &tbs[tbs.len() - 2..];
+        assert_eq!(
+            (tail[0].tag, tail[1].tag),
+            (0x30, 0xa0),
+            "revoked, extensions"
+        );
+        let extensions = tail[1].expect(0xa0).unwrap().children().unwrap();
+        let rewritten = [
+            tbs[..tbs.len() - 2]
+                .iter()
+                .map(|n| n.full)
+                .collect::<Vec<_>>()
+                .concat(),
+            frame(0x30, tail[0].body, Framing::Indefinite),
+            frame(
+                0xa0,
+                &frame(0x30, extensions[0].body, Framing::Indefinite),
+                Framing::Indefinite,
+            ),
+        ]
+        .concat();
+        let tbs = frame(0x30, &rewritten, Framing::Indefinite);
+        let sig: Signature = ca_key.sign(&tbs);
+        let sig = tlv(0x03, &[&[0][..], sig.to_der().as_bytes()].concat());
+        frame(
+            0x30,
+            &[tbs, outer[1].full.to_vec(), sig].concat(),
+            Framing::Indefinite,
+        )
+    };
+    put(
+        out,
+        "crl-issuer-revoked-indefinite.crl",
+        indefinite(&revoking),
+    );
+    put(
+        out,
+        "crl-issuer-revoked-indefinite-older.crl",
+        indefinite(&crl_applicability::crl_full(
+            &issuer_name,
+            &ca_key,
+            NOW - 200,
+            Some(NOW + 1000),
+            None,
+            Vec::new(),
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 250),
+                crl_entry_extensions: None,
+            }]),
+        )),
+    );
+    // CRL-T113 (CRL-061): the revoking CRL whose issuer Name, the value the
+    // claim is compared by, is indefinite at every level (SEQUENCE, SET,
+    // SEQUENCE; `30 80 31 80 30 80 .. 00 00 00 00 00 00`), signed over its
+    // tbsCertList as written. Its issuer reads as the issuer's own.
+    let (outer, tbs) = crl_parts(&revoking);
+    let issuer_ber = reframe_all(&tbs[2], Framing::Indefinite);
+    let tbs_body = [
+        tbs[..2].iter().map(|n| n.full).collect::<Vec<_>>().concat(),
+        issuer_ber,
+        tbs[3..].iter().map(|n| n.full).collect::<Vec<_>>().concat(),
+    ]
+    .concat();
+    let tbs_der = tlv(0x30, &tbs_body);
+    let sig: Signature = ca_key.sign(&tbs_der);
+    let sig = tlv(0x03, &[&[0][..], sig.to_der().as_bytes()].concat());
+    put(
+        out,
+        "crl-issuer-revoked-issuer-indefinite.crl",
+        tlv(0x30, &[tbs_der, outer[1].full.to_vec(), sig].concat()),
     );
     // CRL-T114 (CRL-061): the revoking CRL again, revoked four seconds earlier
     // so that its DER is not a multiple of 3 octets long (the last base64
@@ -2261,13 +2430,27 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                 };
                 assert!(!blocks.is_empty(), "{name}: no CRL");
                 for block in blocks {
-                    let crl = CertificateList::from_der(&block).unwrap();
-                    let signer = signer_of(
-                        name,
-                        &crl.signature_algorithm.oid,
-                        &crl.tbs_cert_list.to_der().unwrap(),
-                        crl.signature.as_bytes().unwrap(),
-                    );
+                    let signer = if is_non_der_crl_fixture(name) {
+                        // The tbsCertList as written, which a signature over
+                        // BER lengths is over.
+                        let (_, body, _) = ber_take(&block);
+                        let (tbs, _, rest) = ber_take(body);
+                        let (algorithm, _, rest) = ber_take(rest);
+                        let (signature, _, rest) = ber_take(rest);
+                        assert!(rest.is_empty(), "{name}: three parts");
+                        let algorithm =
+                            x509_cert::spki::AlgorithmIdentifierOwned::from_der(algorithm).unwrap();
+                        let signature = BitString::from_der(signature).unwrap();
+                        signer_of(name, &algorithm.oid, tbs, signature.as_bytes().unwrap())
+                    } else {
+                        let crl = CertificateList::from_der(&block).unwrap();
+                        signer_of(
+                            name,
+                            &crl.signature_algorithm.oid,
+                            &crl.tbs_cert_list.to_der().unwrap(),
+                            crl.signature.as_bytes().unwrap(),
+                        )
+                    };
                     found
                         .insert(signer.unwrap_or_else(|| {
                             panic!("{name} is not signed by a key `key` built")
