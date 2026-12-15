@@ -40,9 +40,12 @@
 //! (`rssig_path::constraint_rules`; a leading period only where the signer or
 //! a candidate has a dNSName that could be compared with it), and a search
 //! with one is compared with
-//! the same prediction, whose search takes none of them. A search with no
-//! predicted difference is compared with rssig's builder's own result, as
-//! before. A second kind is in the
+//! the same prediction, whose search takes none of them. PATH-037's is a
+//! rule of the search too: a search that holds two names the same as
+//! OpenSSL compares names and not the same bytes
+//! (`rssig_path::spells_a_name_otherwise`) is predicted with names compared
+//! by their bytes. A search with no predicted difference is compared with
+//! rssig's builder's own result, as before. A second kind is in the
 //! report, not in a certificate (PATH-T044, `MalformedExtKeyUsagePurpose`):
 //! a `required_eku_not_found` report is compared as webpki's error can give
 //! it (`PredictedDifference::predicted_report`).
@@ -87,7 +90,7 @@ pub struct Counts {
     /// Searches with a predicted difference (`PredictedDifference`): a
     /// candidate read otherwise (PATH-027), or a signer, candidate or root
     /// that meets a name-constraint rule of rssig's search (PATH-023,
-    /// PATH-036), where webpki searched exactly as rssig's builder does with
+    /// PATH-036), or two names spelled otherwise (PATH-037), where webpki searched exactly as rssig's builder does with
     /// its predicted differences undone. A signer read otherwise has no
     /// search to compare (its reading is compared, in `signers`), so it is
     /// not counted here but in `predicted_signers`; a signer that only meets
@@ -203,7 +206,8 @@ const FIRST: &str = "rssig's builder";
 
 /// The prediction of webpki where a certificate has a predicted difference,
 /// as each message names it.
-const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-027)";
+const PREDICTION: &str =
+    "rssig's builder with its predicted differences undone (PATH-027, PATH-037)";
 
 /// A reading rssig's builder gives a certificate on purpose that webpki
 /// 0.103.16 cannot, with webpki's search predicted: rssig's builder with
@@ -251,6 +255,15 @@ pub(super) enum PredictedDifference {
     /// which rssig's search fails (`EndEntityNameConstraints`) and webpki
     /// ignores. Predicted as above; the signer reads alike in both.
     SignerNameConstraints,
+    /// PATH-037 (keyed on the search, not on a certificate): the search holds
+    /// two names that are the same as OpenSSL compares names and not the same
+    /// bytes (`rssig_path::spells_a_name_otherwise`), so rssig's builder may
+    /// find an issuer, or a root, by a name webpki compares by its bytes and
+    /// misses. Predicted: webpki's search is rssig's builder's with names
+    /// compared by their bytes (`cert::Reading::Webpki`), as with any
+    /// predicted difference, and must be exactly that. Found by
+    /// [`Self::of_search`], never by [`Self::of`].
+    IssuerNameSpelling,
 }
 
 impl PredictedDifference {
@@ -378,7 +391,8 @@ impl PredictedDifference {
     /// Every predicted difference of a search, each with the certificate
     /// that has it: the signer's, each candidate's and each configured
     /// root's, by reading ([`Self::of`]) and by name-constraint rule
-    /// ([`Self::of_constraints`]).
+    /// ([`Self::of_constraints`]), and the search's names when two are spelled
+    /// otherwise ([`Self::IssuerNameSpelling`]).
     fn of_search(
         signer: &[u8],
         candidates: &[CertificateDer<'_>],
@@ -395,6 +409,9 @@ impl PredictedDifference {
             add(candidate.as_ref(), Self::of(candidate.as_ref()));
         }
         found.extend(Self::of_constraints(signer, candidates, roots));
+        if super::rssig_path::spells_a_name_otherwise(signer, candidates, roots) {
+            found.push(("the search's names".into(), Self::IssuerNameSpelling));
+        }
         found
     }
 

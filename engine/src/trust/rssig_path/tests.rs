@@ -1115,6 +1115,21 @@ fn a_loop_of_names_and_keys_is_not_followed() {
     Chain::new(&leaf, &[&a_by_b, &b2, &a2], &root).accepts(&[0, 1, 2]);
 }
 
+/// PATH-037: the loop check compares names as an issuer is found, as
+/// OpenSSL compares them. `a` ("CA", key 4) names itself in another case as
+/// its issuer, and `b` ("ca", key 4, under the root) has its key and its name
+/// so compared: above `a`, `b` is a loop and is not followed, so the path is
+/// the signer's issuer found directly as `b`. Compared by bytes, `b` would
+/// be followed above `a` and the path would be both.
+#[test]
+fn a_loop_is_the_same_key_and_the_same_name_as_names_are_compared() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let a = Forged::ca("CA", 4, "ca", 4);
+    let b = Forged::ca("ca", 4, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "CA", 4);
+    Chain::new(&leaf, &[&a, &b], &root).accepts(&[1]);
+}
+
 /// root -> i6 -> ... -> i1 -> leaf, `depth` issuers.
 fn deep(depth: u8) -> Chain {
     let root = Forged::ca("root", 1, "root", 1);
@@ -1178,6 +1193,32 @@ fn hostile() -> Chain {
     let leaf = Forged::leaf("publisher", 3, "x", 20);
     let refs: Vec<&Forged> = issuers.iter().collect();
     Chain::new(&leaf, &refs, &root)
+}
+
+/// PATH-037: a search prepares (decodes) each distinct name once, however
+/// many path-build calls compare it. `hostile()` with the root's name and
+/// every issuer named in another case than it is written in the
+/// certificates it issued runs the search to its path-build limit, so every
+/// comparison is of names of other bytes; the names prepared stay within the
+/// distinct names of the chain (the signer's and each candidate's issuer and
+/// subject, the root's subject), and the differential's own reading of them.
+#[test]
+#[cfg(feature = "std")]
+fn a_search_prepares_each_distinct_name_once() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let issuers: Vec<Forged> = (0..12)
+        .map(|k| Forged::ca("x", 20 + k, "X", 20 + k))
+        .collect();
+    let leaf = Forged::leaf("publisher", 3, "X", 20);
+    let refs: Vec<&Forged> = issuers.iter().collect();
+    let chain = Chain::new(&leaf, &refs, &root);
+    crate::trust::names::PREPARED.with(|count| count.set(0));
+    chain.fails(PathError::MaximumPathBuildCallsExceeded);
+    let prepared = crate::trust::names::PREPARED.with(core::cell::Cell::get);
+    // Distinct names: "publisher", "X", "x" and "root"; twice for the
+    // differential's own check of the search (`spells_a_name_otherwise`).
+    assert!(prepared <= 8, "{prepared} names prepared");
+    assert!(prepared >= 3, "{prepared} names prepared");
 }
 
 /// PATH-032, PATH-T049: the search behind the fixture

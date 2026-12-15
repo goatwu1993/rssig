@@ -357,13 +357,14 @@ fn no_accepted_usage(report: CertificateReport) -> VerificationError {
 /// IDENTIFIER, so the builder finds each of them in it. That leaves the
 /// embedded certificates other than the signer that can be on a path: the
 /// builder takes an intermediate only when its subject is the issuer of the
-/// path's head, octet for octet, so one is a candidate when its subject is
-/// the signer's issuer or another candidate's. Names are compared
-/// re-encoded, which is the builder's comparison of the names the file holds
-/// or a coarser one: `TrustStore::verify` hands the builder the signer and
-/// certificates as the file holds them (PATH-032), and two names equal in the
-/// file are equal re-encoded, so a certificate the builder would take is
-/// never missed here, which this rests on.
+/// path's head as OpenSSL compares names (PATH-037), so one is a candidate
+/// when its subject is the signer's issuer or another candidate's under that
+/// comparison. Names are compared the same way here, re-encoded, which gives
+/// the builder's result for the names the file holds: `TrustStore::verify`
+/// hands the builder the signer and certificates as the file holds them
+/// (PATH-032), and re-encoding changes a name only by sorting a SET OF,
+/// which the comparison sorts anyway, so a certificate the builder would take
+/// is never missed here, which this rests on.
 /// A timestamp authority's certificate beside them is one only if its subject
 /// is on that issuer chain, which it usually is not. While no
 /// candidate carries an extKeyUsage, every usage builds the same paths with
@@ -377,11 +378,14 @@ fn usage_steers_the_path(
     use ::der::oid::AssociatedOid;
     use alloc::collections::{BTreeMap, BTreeSet};
     use x509_cert::ext::pkix::ExtendedKeyUsage;
-    // Names are compared re-encoded (see above). Each
-    // certificate is encoded and looked up once, so the work is linear in
-    // the certificates, and the encoded names are charged as decoded bytes.
-    // A name that does not re-encode counts as steering.
-    let mut by_subject: BTreeMap<Vec<u8>, Vec<&x509_cert::Certificate>> = BTreeMap::new();
+    // Names are compared re-encoded, as the builder compares them (see
+    // above), by their keys (`CanonicalName::key`). Each certificate is
+    // encoded, prepared and looked up once, so the work is linear in the
+    // certificates, and the encoded names are charged as decoded bytes. A
+    // name that does not re-encode counts as steering.
+    let key = |der: Vec<u8>| crate::trust::CanonicalName::new(der).key();
+    let mut by_subject: BTreeMap<crate::trust::NameKey, Vec<&x509_cert::Certificate>> =
+        BTreeMap::new();
     for certificate in certificates
         .iter()
         .filter(|certificate| *certificate != leaf)
@@ -391,14 +395,17 @@ fn usage_steers_the_path(
             return Ok(true);
         };
         budget.decoded_bytes.charge(subject.len())?;
-        by_subject.entry(subject).or_default().push(certificate);
+        by_subject
+            .entry(key(subject))
+            .or_default()
+            .push(certificate);
     }
     let Ok(issuer) = crate::universal_string::name_der(&leaf.tbs_certificate.issuer) else {
         return Ok(true);
     };
     budget.decoded_bytes.charge(issuer.len())?;
     let mut seen = BTreeSet::new();
-    let mut pending = vec![issuer];
+    let mut pending = vec![key(issuer)];
     while let Some(name) = pending.pop() {
         if !seen.insert(name.clone()) {
             continue;
@@ -418,7 +425,7 @@ fn usage_steers_the_path(
                 return Ok(true);
             };
             budget.decoded_bytes.charge(issuer.len())?;
-            pending.push(issuer);
+            pending.push(key(issuer));
         }
     }
     Ok(false)
@@ -1136,6 +1143,43 @@ mod tests {
             }
         }
     }
+    /// PATH-037: the builder finds an issuer as OpenSSL compares names, so a
+    /// CA whose subject is the signer's issuer spelled otherwise (here in
+    /// another case) can be on the path and steers it; one of another name
+    /// does not. The signer's signature is not checked here.
+    #[test]
+    fn a_certificate_whose_subject_matches_by_openssls_comparison_steers_the_path() {
+        use core::str::FromStr;
+        let retry = signers_certificates("good-rdp-eku-retry-ca.rdp");
+        let publisher = |c: &DecodedCertificate| {
+            c.tbs_certificate.subject.to_string() == "CN=rssig test RDP publisher"
+        };
+        for (issuer, steers) in [
+            ("CN=RSSIG Test RDP Server CA", true),
+            ("CN=rssig test RDP server CB", false),
+        ] {
+            let mut certificate: x509_cert::Certificate =
+                (**retry.iter().find(|c| publisher(c)).unwrap()).clone();
+            certificate.tbs_certificate.issuer = x509_cert::name::Name::from_str(issuer).unwrap();
+            let leaf = DecodedCertificate::from_certificate(certificate);
+            let certificates: Vec<_> = retry
+                .iter()
+                .map(|c| {
+                    if publisher(c) {
+                        leaf.clone()
+                    } else {
+                        c.clone()
+                    }
+                })
+                .collect();
+            assert_eq!(
+                usage_steers_the_path(&leaf, &certificates, &Budget::default()).unwrap(),
+                steers,
+                "{issuer}"
+            );
+        }
+    }
+
     /// Which embedded certificates can steer: a CA on the signer's path
     /// that carries an extKeyUsage does; a timestamp authority's certificate
     /// beside the signer's, which issues nothing on it, does not.

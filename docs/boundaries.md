@@ -158,8 +158,11 @@ its search past 100,000 steps, which every candidate path of one search
 shares (PATH-029). A certificatePolicies that names a policy twice is read as
 naming it once (PATH-T042). The policies a path validates for are not
 reported.
-A path's issuer is found by its subject name octet for octet, not by RFC 5280
-section 7.1 comparison (PATH-T040). A certificate is not read when its
+A path's issuer is found by its subject name as OpenSSL compares names:
+ASCII case and ASCII white space folded, string types compared as text, a SET
+OF in any order; a non-ASCII letter in another case is another name, where RFC
+5280 section 7.1 would fold it
+([PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names)). A certificate is not read when its
 validity begins before 1970 (PATH-T041) or it carries an issuerUniqueID or
 subjectUniqueID (PATH-T052). A certificate or CRL is not read when an OID in its
 algorithms, names or extension ids is no DER OID (a padded arc:

@@ -61,6 +61,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-034](#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read) | A name with a UniversalString is read as UCS-4 text and written as it was read | Decided | acceptance |
 | [PATH-035](#path-035-a-search-left-with-an-unknown-issuer-reports-a-candidate-path-that-lacked-keycertsign) | A search left with an unknown issuer reports a candidate path that lacked keyCertSign | Observed | diagnostics |
 | [PATH-036](#path-036-a-signer-that-carries-name-constraints-fails-the-path) | A signer that carries name constraints fails the path | Observed | acceptance |
+| [PATH-037](#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | An issuer is found by its name as OpenSSL compares names | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -518,8 +519,7 @@ only the test-only chain harness does, for NIST PKITS.
 - The path is the signer and its issuers, the certificate the anchor issued
   first; the configured root is the trust anchor, none of whose extensions is
   processed (PATH-011). A certificate is self-issued when its subject and
-  issuer are equal octet for octet re-encoded, as the path builder compares
-  names but for a SET OF out of DER order (PATH-T040, PATH-T048).
+  issuer are the same name as the path builder compares names (PATH-037).
 - A path whose explicit_policy is 0 while its valid_policy_tree is NULL
   fails (sections 6.1.3 (f) and 6.1.5): `certificate_chain_invalid` at
   `certificate_chain` with `details.reason` `no_valid_policy` (PATH-030).
@@ -744,10 +744,9 @@ failed (`openssl verify` accepts it).
   it written two ways is the smaller encoding whichever comes first
   (PATH-031), so a signer whose issuer signed only the larger copy fails
   though the file holds a copy that would verify; PATH-T047 tracks it.
-  The builder also compares names octet for octet on the bytes the file
-  holds, so a name whose SET OF is written out of DER order (which x509-cert
-  decodes and encodes sorted) does not match the same name sorted, as
-  OpenSSL's canonical comparison does; PATH-T048 tracks it.
+  A name whose SET OF is written out of DER order (which x509-cert decodes
+  and encodes sorted) matches the same name sorted, as the builder compares
+  names (PATH-037).
 
 ### PATH-014: A path certificate that repeats an extension fails the path
 
@@ -1905,10 +1904,7 @@ does, in one boundary (`engine/src/universal_string.rs`):
   bytes, so a value under 0xDC there does not refuse it, as before
   (`a_general_name_with_the_placeholder_tag_still_decodes`).
 
-What it leaves as it was: the path builder matches a certificate's issuer to
-its issuer's subject byte for byte (PATH-T040), so a chain written with
-UniversalStrings builds only to a root written the same way, though a CRL
-spelled with UTF8Strings applies to it; and a UniversalString in an extension
+What it leaves as it was: a UniversalString in an extension
 (a directoryName in subjectAltName, nameConstraints, authorityKeyIdentifier,
 cRLDistributionPoints or a CRL entry's certificateIssuer, or an ediPartyName)
 does not decode, so that extension is malformed as before (PATH-013; PATH-T050
@@ -1970,13 +1966,10 @@ that check has no text for (APPX-T008 decides what that key becomes).
   (`engine/src/trust/names.rs`), and
   `a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary`
   (`engine/src/tests/certificate_oids.rs`).
-- **Note:** A certificate that OpenSSL reads with a UniversalString in an
-  issuer or subject now verifies in rssig only where its issuer's subject
-  repeats the same bytes: chains written alike are built, and a root that
-  spells the name another way (UTF8String, say) is not matched
-  (`path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise`),
-  where OpenSSL's canonical name comparison would chain them (PATH-T040). The
-  decision this extends is CRL-041's: it matches a CRL's issuer, not a path.
+- **Note:** A chain written with UniversalStrings is found under a root
+  that spells the names another way (UTF8String, say) by the path's name
+  comparison (PATH-037), as OpenSSL chains them
+  (`path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise`).
 
 ### PATH-035: A search left with an unknown issuer reports a candidate path that lacked keyCertSign
 
@@ -2031,6 +2024,163 @@ outcomes reject; that a CA without keyCertSign rejects the path is PATH-008.
   narrow change of `good-path-cross-first.exe`, which verifies there, and
   `bad-path-cross-no-cert-sign-last.exe`, its certificates in the other
   order).
+
+### PATH-037: An issuer is found by its name as OpenSSL compares names
+
+rssig's path builder takes a configured root or a candidate as the issuer of
+a certificate when its subject and the certificate's issuer are the same name
+as OpenSSL's `X509_NAME_cmp` compares names, not only when they are the same
+bytes: the same RDNs in the same order, an RDN's attributes as a multiset (so a
+SET OF written out of DER order matches the same name sorted: PATH-T048), the
+same attribute types, and each value of a string type rssig reads as text
+(CRL-041's list: PrintableString, UTF8String, BMPString, UniversalString,
+TeletexString as Latin-1, VisibleString, IA5String) compared as that text
+with leading and trailing ASCII white space removed, inner runs of it written
+as one space, and ASCII letters lower-cased; any other byte is compared as it
+is, so `Zoë` and `ZOË` are two names. Any other value, and a malformed one
+(a PrintableString, VisibleString or IA5String outside its character set),
+compares by its exact bytes. A name holding a BMPString or UTF8String that is
+no Unicode text (an odd length, a surrogate unit, bytes that are not UTF-8),
+which OpenSSL refuses to read, matches only a name of its own bytes, as does a
+name that does not decode
+(`a_name_with_a_value_that_is_no_unicode_text_matches_only_its_bytes_on_a_path`).
+The same comparison decides, on the path:
+
+- the loop check: a candidate with the same key and the same name, so
+  compared, as a certificate already on the path is not tried;
+- whether a certificate is self-issued for policy processing (RFC 5280
+  section 6.1.4 (h) to (j); PATH-027), as OpenSSL decides `EXFLAG_SI`;
+- which embedded certificates can steer an RDP signer's path
+  (`usage_steers_the_path`, LIMIT-T007), which must find every certificate
+  the builder could take.
+
+A name found this way is still only a candidate: its signature must verify
+under the found key (PATH-002), so a name alone never makes a certificate an
+issuer. The report keeps every name as the file writes it (PATH-031).
+
+Before this entry the builder required the same bytes, as webpki 0.103.16
+does, so a valid path whose names differ only in case, white space or string
+type, or in the order of a SET OF, was `untrusted_root`. NIST PKITS 4.3.3,
+4.3.4 (white space), 4.3.5, 4.3.11 (case) and 4.3.10 (PrintableString to
+UTF8String) are now accepted, as PKITS expects
+([PKITS triage](pkits.md)).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #277 (2026-12-15, Claude conversation,
+  PATH-T040 and PATH-T048, option B): find an issuer by OpenSSL's name comparison, ASCII
+  case and ASCII white space folded only, everywhere on the path; a later task
+  (CRL-T127) asks whether CRL-041 and TSA-006 compare names the same way. The
+  question named the places the path compares names (roots, intermediates,
+  the loop check and the self-issued test of policy processing), and the
+  answer applies OpenSSL's rule to each. The RDP check following the same
+  comparison is the agent's (AGENTS.md "Pre-1.0 flow" item 2), needed so that
+  it finds every certificate the builder could take.
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 6.1.3 (a)(4) ([rfc/rfc5280.txt](rfc/rfc5280.txt)): "The
+    certificate issuer name is the working_issuer_name", and section 7.1:
+    "Conforming implementations MUST use the LDAP StringPrep profile
+    (including insignificant space handling), as specified in [RFC4518], as
+    the basis for comparison of distinguished name attributes encoded in
+    either PrintableString or UTF8String." rssig applies less than RFC 4518
+    (no Unicode case folding or normalization), as OpenSSL and Bouncy Castle
+    do, so it is stricter than the RFC there.
+  - OpenSSL 3a3f1356: `crypto/x509/x509_vfy.c:424-460`
+    (`get0_best_issuer_sk`) and `:505-507` (`check_issued`) take an issuer by
+    `ossl_x509_likely_issued`, which compares the names with `X509_NAME_cmp`
+    (`crypto/x509/v3_purp.c:1291-1294`); `crypto/x509/x509_cmp.c:293-326`
+    compares their canonical encodings octet for octet; `crypto/x509/x_name.c:316-401`
+    (`x509_name_canon`) makes it, each value of `ASN1_MASK_CANON` converted to
+    UTF-8 and folded by `asn1_string_canon` (`x_name.c:403-480`: leading and
+    trailing `ossl_isspace` removed, inner runs written as one space, ASCII
+    lower-cased, any byte with its high bit set copied as it is), and each SET
+    OF sorted as DER sorts it (`crypto/asn1/tasn_enc.c:405-460`, `qsort` at
+    `:453`). `v3_purp.c:780` sets `EXFLAG_SI` by the same comparison.
+  - Bouncy Castle e03fee0b (read, not run):
+    `RFC3280CertPathUtilities.java:1317-1321` chains names with
+    `X500Name.equals`, which compares the DER, each SET sorted
+    (`X500Name.java:265-290`, `ASN1Set.java:396-426`), then the style's
+    `areEqual`, which lower-cases US-ASCII letters only
+    (`core/src/main/java/org/bouncycastle/util/Strings.java:241-262`,
+    `toLowerCase`) and collapses runs of U+0020 only, not of tab to carriage
+    return as OpenSSL and rssig do (`IETFUtils.java:564-601`, `:620-640`,
+    `:672-697`), and matches the RDNs in reverse order or as a
+    multiset (`AbstractX500NameStyle.java:150-200`); its builder finds
+    candidates with the JDK's `X509CertSelector`
+    (`prov/.../CertPathValidatorUtilities.java:1253-1263`). On case the two
+    references agree, and rssig follows them. Bouncy Castle accepts more than
+    rssig in three ways: it matches RDNs in another order; it reads as text,
+    unchecked, four kinds of value rssig compares by their exact bytes as
+    malformed (a PrintableString outside its set,
+    `ASN1PrintableString.java:122`, `:230-232`; a VisibleString outside its
+    range, `ASN1VisibleString.java:95-98`, `:142-145`; a non-ASCII IA5String,
+    `ASN1IA5String.java:103-106`, `:171-174`; a BMPString with a surrogate
+    unit, `ASN1BMPString.java:94-131`, which refuses only an odd length at
+    `:102-105`), so such a value matches the same text in any type but
+    UniversalString, in another ASCII case or spacing (a UTF8String that is
+    not UTF-8 it refuses to read as text, `ASN1UTF8String.java:87-90`,
+    `util/Strings.java:52-61`, and so matches a name holding one only to a
+    name of the same DER, each SET sorted, `X500Name.java:279`, `:284-291`,
+    as rssig's path comparison does); and it reads every
+    string type but UniversalString as text (`IETFUtils.java:472-485`,
+    `valueToString`), so a NumericString, GeneralString, GraphicString or
+    VideotexString matches a PrintableString of the same text, or one that
+    differs in ASCII case or spacing, where OpenSSL and rssig compare those
+    types by their exact bytes.
+  - Where rssig departs from OpenSSL. A PrintableString, VisibleString or
+    IA5String outside its character set compares by its exact bytes, where
+    OpenSSL reads it as Latin-1 and folds it as text: rssig rejects more. A
+    BMPString of odd length or with a surrogate unit, or a UTF8String that is
+    not UTF-8, also compares by its exact bytes, where OpenSSL refuses the
+    name and with it the certificate (`crypto/asn1/a_mbstr.c:81-84`,
+    `:99-103`, `:128-131` with `type_str` at `:363-366`;
+    `crypto/x509/x_name.c:195-197`): rssig matches a name holding one only to
+    a name of the same bytes, folding nothing in it, and so accepts a path
+    OpenSSL refuses to read only where the names are byte for byte the same,
+    as before this entry; PATH-T057 decides whether to refuse it. An empty
+    RDN (`SET {}`, which RFC 5280's `SIZE (1..MAX)` forbids) is dropped from
+    OpenSSL's canonical form (`crypto/x509/x_name.c:316-372`), so to OpenSSL a
+    name holding one is the name without it; to rssig it is an RDN, so such a
+    name matches only a name with the same empty RDNs: rssig rejects more.
+- **Unit tests:** `names_that_do_not_encode_are_not_the_same`,
+  `a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued` and
+  `crl_008_compares_issuer_names_as_crl_041_matches_them`
+  (`engine/src/trust.rs`),
+  `a_loop_is_the_same_key_and_the_same_name_as_names_are_compared` and
+  `a_search_prepares_each_distinct_name_once`
+  (`engine/src/trust/rssig_path/tests.rs`),
+  `each_issuer_name_fixture_spells_the_names_it_says`
+  (`engine/src/tests/issuer_names.rs`), `a_path_name_folds_ascii_only` and
+  `a_canonical_key_is_equal_exactly_when_names_match`
+  (`engine/src/trust/names.rs`),
+  `a_certificate_whose_subject_matches_by_openssls_comparison_steers_the_path`
+  (`engine/src/rdp.rs`), `the_set_order_fixture_writes_one_name_two_ways`
+  (`engine/src/tests/issuer_names.rs`); the named tests
+  `an_issuer_spelled_otherwise_is_found_by_openssls_name_comparison` and
+  `an_issuer_name_openssl_does_not_compare_equal_is_not_found`
+  (`tests/cli/certificate_paths.rs`).
+- **Note:** The path differential's webpki compares names by their bytes:
+  a search that holds two names the same under this comparison and not in
+  bytes is compared with rssig's builder reading names by their bytes
+  (`PredictedDifference::IssuerNameSpelling`), and the revocation
+  cross-check predicts webpki's `UnknownIssuer` for each certificate from the
+  first one whose issuer is spelled otherwise up. CRL-041 folds Unicode case
+  for a CRL's issuer, so a CRL whose issuer differs from a certificate's
+  issuer field only in a non-ASCII letter's case is matched and decides the
+  certificate's status, including accepting where OpenSSL, which folds ASCII
+  only, has no CRL for it (CRL-041's rule, before this entry too); a path
+  whose names differ that way is not built. CRL-T127 asks whether CRL-041
+  folds as the path does. CRL-008 compares the
+  certificates' issuer names on the path as CRL-041 does, which takes every
+  pair this comparison links as one name (CRL-T035, done with this entry: a
+  signer's issuer field may now differ in bytes from its issuer's subject).
+  For the same reason the CRL prefilter keeps a CRL whose issuer matches a
+  certificate's issuer field, not only one matching a subject: CRL-041's
+  comparison is not transitive across a UniversalString (PATH-034)
+  (`crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject`).
+  A search prepares (decodes) each distinct name once, however many
+  path-build calls compare it (`a_search_prepares_each_distinct_name_once`),
+  so the comparison adds work linear in the names, not in the calls.
 
 ## Candidate rules
 

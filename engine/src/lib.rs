@@ -133,6 +133,10 @@ pub struct RevocationCrosscheckCounts {
     /// Certificates a removeFromCRL listing releases (CRL-016), which webpki
     /// revoked, as predicted.
     pub remove_from_crl: usize,
+    /// Certificates at or above one whose issuer is spelled otherwise than
+    /// the subject of the certificate above it (PATH-037), where webpki,
+    /// which finds an issuer by its exact bytes, found none, as predicted.
+    pub issuer_name_spelling: usize,
     /// Paths not compared because webpki cannot read one of their
     /// certificates (PATH-027, the path differential's predicted difference).
     pub unreadable_paths: usize,

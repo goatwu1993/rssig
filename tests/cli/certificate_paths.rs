@@ -2456,3 +2456,98 @@ fn a_universal_string_name_is_reported_under_its_own_tag() {
         assert!(!hex.contains("dc4800") && !hex.contains("dc3c00"), "{hex}");
     }
 }
+
+/// PATH-037: the signer's issuer, or the intermediate's, spelled otherwise
+/// than the subject above it in ways OpenSSL's name comparison makes equal
+/// (case, white space, PrintableString for UTF8String, a SET OF out of DER
+/// order: PATH-T048) is found, and the path verifies through the file's own
+/// intermediate to the configured root; the report keeps each name as the
+/// file writes it. With the CRLs, which spell the issuers as the
+/// certificates above write them, revocation is checked (CRL-041).
+#[test]
+fn an_issuer_spelled_otherwise_is_found_by_openssls_name_comparison() {
+    use rssig_engine::parse::{Pe, SignedData};
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    // The certificates as the file holds them: the signer, the intermediate.
+    let embedded = |name: &str| -> Vec<Vec<u8>> {
+        let file = std::fs::read(fixtures.join(name)).unwrap();
+        let pe = Pe::parse(&file).unwrap();
+        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        signed
+            .certificate_choices()
+            .iter()
+            .map(|choice| choice.as_der().to_vec())
+            .collect()
+    };
+    let root = std::fs::read(fixtures.join("root.der")).unwrap();
+    for (name, revocation) in [
+        ("good-issuer-name-case.exe", true),
+        ("good-root-name-case.exe", true),
+        ("good-issuer-name-spaces.exe", false),
+        ("good-issuer-name-printable.exe", false),
+        ("good-issuer-name-set-order.exe", false),
+    ] {
+        let mut arguments = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+        ];
+        if revocation {
+            arguments.extend([
+                "--crl",
+                "fixtures/good.crl",
+                "--crl",
+                "fixtures/good-intermediate.crl",
+            ]);
+        } else {
+            arguments.push("--no-revocation");
+        }
+        arguments.extend(["--time", "1800000000"]);
+        let output = run_fixture(name, &arguments);
+        expect_success(&output);
+        let signature = &output.json["results"][0]["signatures"][0];
+        assert_eq!(signature["chain_trusted"], true, "{name}");
+        assert_eq!(signature["revocation_checked"], revocation, "{name}");
+        let chain = signature["trust"]["chain"].as_array().unwrap();
+        assert_eq!(chain.len(), 3, "{name}");
+        let mut certificates = embedded(name);
+        assert_eq!(certificates.len(), 2, "{name}");
+        certificates.push(root.clone());
+        for (at, certificate) in certificates.iter().enumerate() {
+            assert_eq!(
+                chain[at]["der_hex"],
+                hex(certificate),
+                "{name}: certificate {at} is reported as the file holds it"
+            );
+        }
+    }
+}
+
+/// PATH-037: a name that differs in its text, or only in the case of a
+/// non-ASCII letter (OpenSSL folds ASCII case only), finds no issuer.
+#[test]
+fn an_issuer_name_openssl_does_not_compare_equal_is_not_found() {
+    for name in [
+        "bad-issuer-name-other-text.exe",
+        "bad-issuer-name-unicode-case.exe",
+    ] {
+        let output = run_fixture(
+            name,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+        );
+        assert_eq!(output.exit_code, 1, "{name}: {}", output.json);
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "untrusted_root", "{name}: {error}");
+        assert_eq!(error["stage"], "certificate_chain", "{name}: {error}");
+    }
+}

@@ -294,12 +294,12 @@ fn regenerate_noncanonical_certificate_fixtures() {
     regenerate("noncanonical_certificates::write");
 }
 
-/// PATH-032, PATH-T048: another difference that reaches the builder as bytes
+/// PATH-032, PATH-037: another difference that reaches the builder as bytes
 /// other than the re-encoding: a multi-valued RDN whose SET OF is not in DER
 /// order decodes (x509-cert's decoder does not refuse it) and encodes sorted.
-/// The builder compares names octet for octet on the bytes the file holds, so
-/// it does not match such a name to the same name sorted, as OpenSSL's
-/// canonical name comparison does.
+/// The builder compares names as OpenSSL does, which sorts a SET OF, so it
+/// matches such a name to the same name sorted
+/// (`good-issuer-name-set-order.exe`).
 #[test]
 fn a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted() {
     use ::der::{Decode, Encode};

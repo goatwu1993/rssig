@@ -12,8 +12,8 @@ The differential shows the builder is webpki's twin. Whether the two are
 right is asked of two independent corpora, each run through both builders:
 [x509-limbo](limbo.md) and [NIST PKITS](pkits.md) (PATH-T038). Neither run
 found a difference between the builders. PKITS found where both depart from
-RFC 5280: issuers found by exact names only (PATH-T040), no time before
-1970 (PATH-T041), and the departures already listed here (PATH-T034,
+RFC 5280: issuers found by exact names only (PATH-037 now finds them by
+OpenSSL's name comparison), no time before 1970 (PATH-T041), and the departures already listed here (PATH-T034,
 PATH-T036, PATH-T052). It found no path accepted that it rejects: with rssig's policy
 processing (PATH-027) and without the name forms rssig does not process, the
 results PKITS gives such an application are rssig's.
@@ -104,9 +104,9 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| A root or candidate is an issuer when its subject equals the certificate's issuer, octet for octet | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name) | `verify_cert.rs`, `build_chain_inner` (`public_values_eq`) |
+| A root or candidate is an issuer when its subject is the certificate's issuer as OpenSSL compares names (ASCII case and white space, string type, SET OF order); webpki compares octet for octet, a predicted difference (`IssuerNameSpelling`) | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name), [PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | `verify_cert.rs`, `build_chain_inner` (`public_values_eq`) |
 | Roots first, in configuration order, then candidates, in the order given, depth-first | [PATH-009](path.md#path-009-a-rejected-candidate-issuer-does-not-stop-path-building), [PATH-010](path.md#path-010-cross-signed-paths-lead-to-the-configured-root) | `verify_cert.rs`, `build_chain_inner` |
-| A candidate with the name and key of a certificate already on the path is not followed | [PATH-001](path.md#path-001-trust-comes-only-from-a-configured-root) | `verify_cert.rs`, `build_chain_inner` |
+| A candidate with the name (compared as PATH-037 compares names) and key of a certificate already on the path is not followed | [PATH-001](path.md#path-001-trust-comes-only-from-a-configured-root), [PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | `verify_cert.rs`, `build_chain_inner` |
 | Signatures are checked when a root completes the path, from the root down; the first algorithm whose identifier is the certificate's and whose key algorithm is the issuer key's decides | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name) | `verify_cert.rs`, `check_signed_chain`; `signed_data.rs`, `verify_signed_data` |
 | An algorithm no supported one has is `UnsupportedSignatureAlgorithmContext`; one for another key type `UnsupportedSignatureAlgorithmForPublicKeyContext` (the last tried); a key that does not read fails as it reads | [PATH-021](path.md#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | `signed_data.rs`, `verify_signed_data`, `verify_signature` |
 | Each path is offered to rssig's check; a rejection rejects that path only | [PATH-009](path.md#path-009-a-rejected-candidate-issuer-does-not-stop-path-building) | `verify_cert.rs`, `build_chain_inner` (`verify_path`) |

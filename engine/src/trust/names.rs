@@ -25,6 +25,12 @@
 //! that holds one compares with ASCII case and ASCII white space folded on
 //! both sides only, as OpenSSL does. Any other string type, a malformed value, and a
 //! PrintableString outside its character set compare by exact bytes.
+//!
+//! A path compares names as OpenSSL's `X509_NAME_cmp` does instead
+//! (`CanonicalName`, PATH-037): the same preparation of the same string types,
+//! with ASCII case and ASCII white space folded only, in every RDN; a name
+//! holding a BMPString or UTF8String that is no Unicode text, which OpenSSL
+//! refuses to read, matches only its own bytes.
 use ::der::{Encode, Tag, Tagged};
 use alloc::{string::String, vec::Vec};
 use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
@@ -41,7 +47,63 @@ use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 #[derive(Clone, Debug)]
 pub(crate) struct ComparableName {
     der: Vec<u8>,
+    /// Whether every RDN folds ASCII case and ASCII white space only
+    /// (`CanonicalName`); never true for a name compared under CRL-041.
+    ascii: bool,
     prepared: core::cell::OnceCell<Option<Prepared>>,
+}
+
+/// A DER-encoded name compared as OpenSSL's `X509_NAME_cmp` compares names
+/// (PATH-037): the RDNs in order, an RDN's attributes as a multiset, and each
+/// value of a string type `ComparableName` reads as text folded for ASCII case
+/// and ASCII white space only, in every RDN; other values by exact bytes.
+/// OpenSSL 3a3f1356 `crypto/x509/x509_cmp.c:293-326` compares the canonical
+/// encoding `crypto/x509/x_name.c:316-401` makes (`asn1_string_canon`,
+/// `x_name.c:403-480`, with each SET OF sorted, `crypto/asn1/tasn_enc.c:453`).
+/// A separate type from `ComparableName`, so a path name is never compared
+/// with a name folded otherwise.
+#[derive(Clone, Debug)]
+pub(crate) struct CanonicalName(ComparableName);
+
+impl CanonicalName {
+    pub(crate) fn new(der: Vec<u8>) -> Self {
+        Self(ComparableName::folding(der, true))
+    }
+
+    /// Whether the two are the same name as OpenSSL compares them.
+    pub(crate) fn matches(&self, other: &Self) -> bool {
+        self.0.matches(&other.0)
+    }
+
+    /// A key equal for two names exactly when they `match`: the prepared
+    /// RDNs of a name that decodes, else its bytes, which then match only
+    /// themselves. For a map of names as a path compares them
+    /// (`rdp::usage_steers_the_path`).
+    pub(crate) fn key(&self) -> NameKey {
+        match self.0.prepared() {
+            Some(prepared) => {
+                NameKey::Prepared(prepared.rdns.iter().map(|rdn| rdn.keys.clone()).collect())
+            }
+            None => NameKey::Bytes(self.0.der.clone()),
+        }
+    }
+}
+
+/// [`CanonicalName::key`]: the keys of each RDN in order, or the bytes of a
+/// name that does not decode. Two names that do not decode match only when
+/// their bytes do, and a name that decodes never has the bytes of one that
+/// does not, so the two kinds never stand for one name.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum NameKey {
+    Prepared(Vec<Vec<Key>>),
+    Bytes(Vec<u8>),
+}
+
+#[cfg(all(test, feature = "std"))]
+std::thread_local! {
+    /// Names prepared (decoded) on this thread: what a test bounds a
+    /// search's name work by (`a_search_prepares_each_distinct_name_once`).
+    pub(crate) static PREPARED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// A name's RDNs, each prepared (`Rdn`).
@@ -65,9 +127,9 @@ struct Rdn {
 }
 
 impl Rdn {
-    fn new(rdn: &RelativeDistinguishedName) -> Option<Self> {
+    fn new(rdn: &RelativeDistinguishedName, ascii: bool) -> Option<Self> {
         Some(Self {
-            keys: sorted_keys(rdn)?,
+            keys: sorted_keys(rdn, ascii)?,
             universal: universal(rdn),
             single: match rdn.0.as_slice() {
                 [only] => Some(only.clone()),
@@ -85,8 +147,9 @@ impl Rdn {
 
     /// Whether the two RDNs match: with ASCII-only folding of both when either
     /// holds a UniversalString (`ComparableName::matches`), else by `keys`.
-    fn matches(&self, other: &Self) -> bool {
-        if self.universal || other.universal {
+    /// RDNs of a `CanonicalName` (`ascii`) have keys folded so already.
+    fn matches(&self, other: &Self, ascii: bool) -> bool {
+        if !ascii && (self.universal || other.universal) {
             matches!((self.ascii(), other.ascii()), (Some(a), Some(b)) if a == b)
         } else {
             self.keys == other.keys
@@ -99,8 +162,13 @@ type Key = (Vec<u8>, Vec<u8>);
 
 impl ComparableName {
     pub(crate) fn new(der: Vec<u8>) -> Self {
+        Self::folding(der, false)
+    }
+
+    fn folding(der: Vec<u8>, ascii: bool) -> Self {
         Self {
             der,
+            ascii,
             prepared: core::cell::OnceCell::new(),
         }
     }
@@ -108,8 +176,14 @@ impl ComparableName {
     fn prepared(&self) -> Option<&Prepared> {
         self.prepared
             .get_or_init(|| {
+                #[cfg(all(test, feature = "std"))]
+                PREPARED.with(|count| count.set(count.get() + 1));
                 let name = crate::universal_string::name_from_der(&self.der).ok()?;
-                let rdns: Vec<Rdn> = name.0.iter().map(Rdn::new).collect::<Option<_>>()?;
+                let rdns: Vec<Rdn> = name
+                    .0
+                    .iter()
+                    .map(|rdn| Rdn::new(rdn, self.ascii))
+                    .collect::<Option<_>>()?;
                 Some(Prepared { rdns })
             })
             .as_ref()
@@ -130,11 +204,15 @@ impl ComparableName {
     /// names depends on whether either holds one, and `matches` is symmetric
     /// but not transitive across such names.
     pub(crate) fn matches(&self, other: &Self) -> bool {
+        debug_assert_eq!(self.ascii, other.ascii, "names folded two ways");
         self.der == other.der
             || match (self.prepared(), other.prepared()) {
                 (Some(a), Some(b)) => {
                     a.rdns.len() == b.rdns.len()
-                        && a.rdns.iter().zip(&b.rdns).all(|(x, y)| x.matches(y))
+                        && a.rdns
+                            .iter()
+                            .zip(&b.rdns)
+                            .all(|(x, y)| x.matches(y, self.ascii))
                 }
                 _ => false,
             }
@@ -148,12 +226,13 @@ fn universal(rdn: &RelativeDistinguishedName) -> bool {
         .any(|attribute| crate::universal_string::is_placeholder(attribute.value.tag()))
 }
 
-/// The keys of an RDN's attributes, sorted.
-fn sorted_keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
+/// The keys of an RDN's attributes, sorted, folded for ASCII only when
+/// `ascii`.
+fn sorted_keys(rdn: &RelativeDistinguishedName, ascii: bool) -> Option<Vec<Key>> {
     let mut keys: Vec<Key> = rdn
         .0
         .iter()
-        .map(|attribute| key(attribute, false))
+        .map(|attribute| key(attribute, ascii))
         .collect::<Option<_>>()?;
     keys.sort_unstable();
     Some(keys)
@@ -162,9 +241,18 @@ fn sorted_keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
 /// An attribute's type and value in a form that is equal exactly when the
 /// attributes match: a prepared value is marked 0, an exact encoding 1, so the
 /// two cannot collide.
+///
+/// For a path (`ascii_only`, `CanonicalName`), a BMPString or UTF8String that
+/// is no Unicode text has no key, so its whole name compares by its bytes:
+/// OpenSSL refuses such a name (`crypto/asn1/a_mbstr.c:81-84`, `:99-103`,
+/// `:128-131`; `crypto/x509/x_name.c:195-197`), so folding the name's other
+/// values would match names OpenSSL never reads (PATH-037; PATH-T057).
 fn key(attribute: &AttributeTypeAndValue, ascii_only: bool) -> Option<Key> {
     let value = match prepared(&attribute.value, ascii_only) {
         Some(text) => [&[0][..], text.as_bytes()].concat(),
+        None if ascii_only && matches!(attribute.value.tag(), Tag::Utf8String | Tag::BmpString) => {
+            return None;
+        }
         None => [&[1][..], &attribute.value.to_der().ok()?].concat(),
     };
     Some((attribute.oid.as_bytes().to_vec(), value))
@@ -539,6 +627,110 @@ mod tests {
         // Without the placeholder value the same two names match as text.
         assert!(names_match(&two("TSA", UNIVERSAL), &two("tsa", UNIVERSAL)));
         assert!(!names_match(&marked, &name(&[&[(CN, UTF8, "TSA")]])));
+    }
+
+    fn path_names_match(a: &[u8], b: &[u8]) -> bool {
+        super::CanonicalName::new(a.to_vec()).matches(&super::CanonicalName::new(b.to_vec()))
+    }
+
+    /// PATH-037: a path compares names as OpenSSL's `X509_NAME_cmp` does:
+    /// the string types CRL-041 reads as text, ASCII case and ASCII white
+    /// space folded, in every RDN; non-ASCII case and non-ASCII white space
+    /// left as they are, where CRL-041 folds them; a SET OF in any order.
+    #[test]
+    fn a_path_name_folds_ascii_only() {
+        let utf8 = name(&[&[(CN, UTF8, "rssig CA")]]);
+        for (other, path, crl) in [
+            (name(&[&[(CN, PRINTABLE, "RSSIG  ca")]]), true, true),
+            (name(&[&[(CN, UTF8, " rssig\tca ")]]), true, true),
+            (name(&[&[(CN, UTF8, "rssig CB")]]), false, false),
+        ] {
+            assert_eq!(path_names_match(&utf8, &other), path, "{other:02x?}");
+            assert_eq!(names_match(&utf8, &other), crl, "{other:02x?}");
+        }
+        // Non-ASCII case and a non-ASCII space (U+00A0).
+        for (a, b) in [("zoë", "ZOË"), ("a\u{a0}b", "a b")] {
+            let (a, b) = (name(&[&[(CN, UTF8, a)]]), name(&[&[(CN, UTF8, b)]]));
+            assert!(!path_names_match(&a, &b));
+            assert!(names_match(&a, &b));
+        }
+        // A UniversalString of the same text, ASCII-folded either way.
+        let universal = name_bytes(CN, UNIVERSAL, &[0, 0, 0, b'R', 0, 0, 0, b'A']);
+        assert!(path_names_match(&universal, &name(&[&[(CN, UTF8, "ra")]])));
+        // A multi-valued RDN in either order; RDNs only in order.
+        let set = |first, second| name(&[&[first, second]]);
+        assert!(path_names_match(
+            &set((CN, UTF8, "a"), (O, UTF8, "b")),
+            &set((O, PRINTABLE, "B"), (CN, UTF8, "A"))
+        ));
+        assert!(!path_names_match(
+            &name(&[&[(CN, UTF8, "a")], &[(O, UTF8, "b")]]),
+            &name(&[&[(O, UTF8, "b")], &[(CN, UTF8, "a")]])
+        ));
+    }
+
+    /// PATH-037: OpenSSL refuses a name holding a BMPString or UTF8String
+    /// value that is no Unicode text (an odd length, a surrogate unit, bytes
+    /// that are not UTF-8), so the path's comparison folds nothing in such a
+    /// name: it matches only a name of the same bytes, as before PATH-037,
+    /// and a name that differs elsewhere only in ASCII case is another name
+    /// (PATH-T057 asks whether to refuse it). CRL-041's comparison is
+    /// unchanged: it still compares only that value by its bytes.
+    #[test]
+    fn a_name_with_a_value_that_is_no_unicode_text_matches_only_its_bytes_on_a_path() {
+        let with = |value: Vec<u8>, other: &str| {
+            let rdn = |attribute: Vec<u8>| tlv(0x31, &attribute);
+            let attribute = |oid: &[u8], tag: u8, bytes: &[u8]| {
+                tlv(0x30, &[tlv(6, oid), tlv(tag, bytes)].concat())
+            };
+            tlv(
+                0x30,
+                &[
+                    rdn(attribute(O, UTF8, other.as_bytes())),
+                    rdn(attribute(CN, value[0], &value[1..])),
+                ]
+                .concat(),
+            )
+        };
+        for value in [
+            vec![BMP, 0xd8, 0x00],
+            vec![BMP, 0x00, 0x61, 0x62],
+            vec![UTF8, 0xff, 0x61],
+        ] {
+            let a = with(value.clone(), "rssig");
+            let b = with(value.clone(), "RSSIG");
+            assert!(path_names_match(&a, &a.clone()), "{value:02x?}");
+            assert!(!path_names_match(&a, &b), "{value:02x?}");
+            assert!(names_match(&a, &b), "{value:02x?}");
+        }
+    }
+
+    /// PATH-037: `CanonicalName::key` is equal for two names exactly when
+    /// they match, so a map keyed by it finds every name a path would take.
+    #[test]
+    fn a_canonical_key_is_equal_exactly_when_names_match() {
+        let names = [
+            name(&[&[(CN, UTF8, "rssig CA")]]),
+            name(&[&[(CN, PRINTABLE, "RSSIG CA")]]),
+            name(&[&[(CN, UTF8, "  rssig   ca ")]]),
+            name(&[&[(CN, UTF8, "rssig CB")]]),
+            name(&[&[(CN, UTF8, "zoë")]]),
+            name(&[&[(CN, UTF8, "ZOË")]]),
+            name_bytes(CN, BMP, &[0, b'r']),
+            name_bytes(CN, BMP, &[0, b'R']),
+            name_bytes(CN, BMP, &[0xd8, 0]),
+            vec![0x30, 0x00, 0x00],
+            vec![0x30, 0x00, 0x01],
+        ];
+        for a in &names {
+            for b in &names {
+                let (x, y) = (
+                    super::CanonicalName::new(a.clone()),
+                    super::CanonicalName::new(b.clone()),
+                );
+                assert_eq!(x.key() == y.key(), x.matches(&y), "{a:02x?} {b:02x?}");
+            }
+        }
     }
 
     #[test]

@@ -279,7 +279,10 @@ webpki rejects by design, is compared with the differential's prediction
 
 Corpus: pyca/cryptography `aaa284de8f1aba0dc35a2ba6e1807946b0e41413`
 `PKITS_data`, every file with its pinned digest. rssig with PATH-T039's
-policy processing (PATH-027), on main `9d28064`, with this harness. (The
+policy processing (PATH-027), on main `9d28064`, with this harness; the
+counts below are of the run of 2026-12-15 on PR #277's head (PATH-037),
+which moved 4.3.3, 4.3.4, 4.3.5, 4.3.10 and 4.3.11 from fail-closed to agree
+and changed no other row. (The
 triage of 2026-12-03 judged every row against PKITS's result for an
 application that processes policies, delta CRLs, every name form and every
 distribution point and CRL form, which is not rssig: it counted four
@@ -294,10 +297,10 @@ reason.)
 | --- | ---: |
 | Rows of the table | 249 |
 | Judged for rssig against PKITS's results | 206 |
-| rssig agrees with PKITS | 159 |
+| rssig agrees with PKITS | 164 |
 | of them, only because rssig lacks a capability | 46 |
 | rssig fail-open | 0 |
-| rssig fail-closed | 23 |
+| rssig fail-closed | 18 |
 | rssig rejects for another reason than PKITS names | 24 |
 | Judged against this harness's own reading, not PKITS's | 9 |
 | of them: agree, fail-open, fail-closed, other reason | 6, 0, 2, 1 |
@@ -312,7 +315,7 @@ reason.)
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4.1 Signature verification | 6 | 6 | 2 | 0 | 2 | 2 | 0 | 0 | 0 |
 | 4.2 Validity periods | 8 | 8 | 7 | 0 | 1 | 0 | 0 | 0 | 0 |
-| 4.3 Verifying name chaining | 11 | 11 | 5 | 0 | 6 | 0 | 0 | 0 | 0 |
+| 4.3 Verifying name chaining | 11 | 11 | 10 | 0 | 1 | 0 | 0 | 0 | 0 |
 | 4.4 Basic certificate revocation tests | 21 | 21 | 18 | 0 | 1 | 2 | 0 | 0 | 0 |
 | 4.5 Verifying paths with self-issued certificates | 8 | 8 | 0 | 0 | 4 | 4 | 0 | 0 | 0 |
 | 4.6 Verifying basic constraints | 17 | 17 | 10 | 0 | 4 | 3 | 0 | 0 | 0 |
@@ -326,15 +329,18 @@ reason.)
 | 4.14 Distribution points | 35 | 35 | 33 | 0 | 0 | 2 | 0 | 0 | 0 |
 | 4.15 Delta-CRLs | 10 | 1 | 1 | 0 | 0 | 0 | 9 | 0 | 0 |
 | 4.16 Private certificate extensions | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Total | 249 | 206 | 159 | 0 | 23 | 24 | 9 | 34 | 0 |
+| Total | 249 | 206 | 164 | 0 | 18 | 24 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
-differential compared 267 accepted and 310 rejected searches and 743 signer
-readings over the 249 rows, judged or not, and skipped none. 159 searches
-read a certificate with a critical policy extension, which rssig processes
-(PATH-027) and webpki 0.103.16 rejects: in each, webpki did exactly what
-rssig's builder with that reading undone predicts (a predicted
-difference). On every other search,
+differential compared 267 accepted and 295 rejected searches and 743 signer
+readings over the 249 rows, judged or not, and skipped none. 174 searches
+were compared with a prediction (a predicted difference): those that read a
+certificate with a critical policy extension, which rssig processes
+(PATH-027) and webpki 0.103.16 rejects, and since PATH-037 (2026-12-15) the
+15 of 4.3.3, 4.3.4, 4.3.5, 4.3.10 and 4.3.11, whose names are the same as
+OpenSSL compares names and not the same bytes, which webpki tells apart; in
+each, webpki did exactly what rssig's builder with that reading undone
+predicts. On every other search,
 of every file of the suite, as given and re-encoded, with and without
 rssig's check and its revocation verdicts, rssig's builder reads, searches,
 accepts and reports as webpki does.
@@ -352,7 +358,7 @@ PATH-003) and 4.9.6, 4.11.7, 4.12.7, 4.12.9 (a self-issued key rollover whose
 CRL rssig does not use, CRL-007), all of them rejections of valid paths, each
 listed below; on every other row of those sections the two agree.
 
-**What the agreement is worth.** 46 of the 159 agreeing rows agree only
+**What the agreement is worth.** 46 of the 164 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot
 process, as PKITS requires of such an application: 32 of 4.14 (a
 distribution point or CRL form, each accepting only the rejections that
@@ -360,8 +366,8 @@ form's absence produces), 13 of 4.13 (a name form; the 19 invalid rows there
 under such a form it would reject either way) and 4.15.1 (a delta CRL as an
 unprocessed critical extension). They are no evidence for name constraints
 beyond DNS, or for distribution points, indirect CRLs or delta CRLs. The
-other 113 are the suite's core: signatures, validity, name chaining by exact
-names, basicConstraints and path length, keyCertSign and cRLSign, DNS name
+other 118 are the suite's core: signatures, validity, name chaining (by
+OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS name
 constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
 with rssig's fixed inputs; 32 more rows agree with the inputs their tests
 set), and revocation by a complete CRL of the path's issuer key (revoked,
@@ -398,7 +404,6 @@ each row that the path decides.
 | --- | --- | --- | --- |
 | `4.1.4`, `4.1.5` | `certificate_chain_invalid:unsupported_signature_algorithm` | PATH-021, ALG-005 | The CA and the end entity have DSA keys and DSA with SHA-1 signatures, which rssig does not verify ([boundaries](boundaries.md)). Deliberate; PATH-021 says how the builder reports it, and [ALG-005](alg.md#alg-005-a-signature-is-rsa-pkcs1-v15-or-ecdsa-with-the-signers-own-digest-and-any-other-is-unsupported) which signature algorithms are supported. |
 | `4.2.3` | `invalid_certificate` | PATH-T041 | The end entity's notBefore is 1950-01-01 as a UTCTime. x509-cert does not decode a time before 1970, so the harness's decode fails (`invalid_certificate`), and both builders refuse it too (`BadDerTime`). No entry owns the rule: PATH-T041. |
-| `4.3.3`, `4.3.4`, `4.3.5`, `4.3.10`, `4.3.11` | `untrusted_root` | PATH-002, PATH-T040 | The issuer's name differs from the certificate's issuer field in white space (4.3.3, 4.3.4), in case (4.3.5, 4.3.11) or as PrintableString against UTF8String (4.3.10); RFC 5280 section 7.1 compares them equal. Both builders find an issuer by its name octet for octet, then by its key (PATH-002). A new finding: PATH-T040. |
 | `4.3.6` | `certificate_chain_invalid:trailing_data` | PATH-T052 | The CA and end entity carry issuerUniqueID and subjectUniqueID, which both builders refuse to read (`trailing_data` after the certificate's extensions, on the signer), as webpki does. |
 | `4.4.19` | `revocation_unknown` | CRL-042, CRL-T092 | The CA has one certificate for signing certificates and another, with another key, for signing CRLs. rssig authenticates a CRL under the path's issuer key only; a CRL of the same name whose authorityKeyIdentifier names another key is another issuer's and is set aside (CRL-042), so the end entity has no CRL. A new finding: CRL-T092. |
 | `4.5.1` | `revocation_unknown` | CRL-007, CRL-T092 | A key rollover: the end entity is issued under the CA's old key and the only CRL is signed by the new one. Each certificate uses its own key's CRL (CRL-007), so the end entity has none. CRL-T092. |
