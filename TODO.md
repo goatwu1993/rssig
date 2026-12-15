@@ -1223,8 +1223,6 @@ that.
 
 - [ ] **LIB-T026** fix: Write log messages without Rust `Debug` text of a code or a status.
   The `Logger` records `verification failed ({:?})` (`engine/src/verify/mod.rs`), `signature at nested depth {depth} set aside under `any` ({:?})` and `revocation status {:?}` (`engine/src/verify/authenticode.rs`) print an `ErrorCode` or `RevocationStatus` as its Rust name (`InvalidSignature`, `Good`) where the JSON result writes `invalid_signature` and `good`; `engine/tests/logging.rs` pins two. Found while doing LIB-T021, which changed results only.
-- [ ] **LIB-T031** fix: Keep a `serde_json::Value` detail from carrying `null`.
-  `DetailValue` (`engine/src/detail.rs`, LIB-T028, LIB-T030) still takes a `Value` or a `Map<String, Value>`, so `Value::Null` or a map holding one reaches the output; TEST-T039 sees it only where a case reaches it. Refuse or strip `null` at that conversion, with a test that fails on a planted one (found in LIB-T030, PR #231).
 - [ ] **LIB-T033** refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine.
   After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, splitting `trust.rs` (7,554 lines at `main` f2cab79, about 1,200 more with LIB-T032's guard), the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
 - [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).

@@ -200,6 +200,14 @@ described in full in the entries that follow, and each library change in
   marker; the domain types in the set keep it. A detail that may be
   absent goes through the new `CrlSourceError::detail_if_some` (LIB-T030; migration note in
   docs/library.md). No JSON output changes.
+- `VerificationError::detail` and `CrlSourceError::detail` drop a `null` inside
+  a `Value`, `Map` or `Vec<Value>` they are given (a `null` value leaves the
+  member out; an object member or array element that is `null` is dropped at any
+  depth, an array's later elements moving up; a container left empty stays), and
+  the engine drops one a source wrote into a `CrlSourceError`'s public `details`
+  when it reports the error, so neither `detail` call nor a source's `details`
+  carries `null` into a result (LIB-T031; migration note in docs/library.md). No
+  JSON output a case reaches changes.
 - A certificate's signature is verified over the tbsCertificate bytes the file
   holds, as OpenSSL does, not over the certificate decoded and encoded again.
   A signer or intermediate that writes out a DEFAULT DER leaves out (an

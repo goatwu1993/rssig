@@ -274,10 +274,15 @@ impl VerificationError {
             signature_outcomes: None,
         }
     }
-    /// Record `value` under `key` in `details`, replacing any value there.
+    /// Record `value` under `key` in `details`, replacing any value there,
+    /// unless it is `null`. JSON `null` is never recorded (LIB-T031): a
+    /// `Value` that is `null` leaves `details` unchanged (a value already
+    /// under `key` stays), and an object member or array element of the value
+    /// that is `null` is dropped, at any depth. An array's later elements move
+    /// up, and a container left empty stays (`[null]` is `[]`).
     ///
-    /// The value is a [`Value`] or converts to one infallibly and, at its top
-    /// level and apart from a `Value` the caller built, never to `null` ([`DetailValue`](crate::detail::DetailValue)): a string
+    /// The value is a [`Value`] or converts to one infallibly and, apart from
+    /// the `null`s of a `Value` the caller built, never to `null` ([`DetailValue`](crate::detail::DetailValue)): a string
     /// (`&str`, `String`, `Cow<str>`), a bool, an integer of 64 bits or fewer
     /// taken by value (not a float: NaN and infinity convert to `null`), a
     /// `Vec` or slice of these, a [`serde_json::Map`], a [`serde_json::Number`], or one of rssig's domain
@@ -302,7 +307,7 @@ impl VerificationError {
     ///     .detail("absent", None::<&str>);
     /// ```
     pub fn detail(mut self, key: &str, value: impl crate::detail::DetailValue) -> Self {
-        self.details.insert(key.into(), value.into());
+        crate::detail::record(&mut self.details, key.into(), value.into());
         self
     }
     /// Record `value` under `key` when it is present and leave `details`
