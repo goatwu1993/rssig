@@ -66,7 +66,7 @@ that.
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
 | `PATH` | `PATH-T053` | PATH-T052 fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
-| `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
+| `CMS` | `CMS-T010` | CMS-T009 fix: Require an Authenticode SignedData's digestAlgorithms to hold exactly its signer's algorithm |
 | `ALG` | `ALG-T010` | ALG-T009 fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
@@ -566,6 +566,29 @@ that.
   `webpki::forbidden-p192-leaf` not applicable because rssig verifies a
   signature only with RSA, P-256 or P-384; no case pins that for a signer's own
   key ([limbo triage](docs/limbo.md#fail-open)).
+
+### CMS
+
+- [ ] **CMS-T008** fix: Reject an Authenticode SignedData with more than one SignerInfo (owner decision).
+  Microsoft's Authenticode specification says "only one SignerInfo structure
+  is in signerInfos"; osslsigncode, NuGet (NU3009), LIEF and signify reject
+  more, while POLICY-002 and CMS-010 (both Decided, acceptance) verify up to
+  64 SignerInfos, each as a primary. Rejecting more changes their rules (and
+  narrows POLICY-001's), so it is ask-first. Every Authenticode format;
+  Microsoft documents the rule for PE only, so the other formats rest on the
+  references. RDP excluded. After POLICY-T007. Detail and
+  evidence in [cms-t008.md](docs/tasks/cms-t008.md).
+- [ ] **CMS-T009** fix: Require an Authenticode SignedData's digestAlgorithms to hold exactly its signer's algorithm.
+  Microsoft's Authenticode specification: "digestAlgorithms must contain only
+  one digestAlgorithmIdentifier structure and the structure must match the
+  value set in the SignerInfo structure's digestAlgorithm field". CMS-007
+  (Decided, acceptance) only requires the signer's algorithm to be listed. A
+  rule beside CMS-007 rejects more and is the agent's call; one that changes
+  CMS-007's rule is ask-first. After CMS-T008, on which its rule rests: if
+  CMS-T008 is answered "no", it reduces to CMS-007 and finishes unchanged.
+  Microsoft states it for PE only, and no reference is shown checking it, so
+  the other formats need their reason recorded. Evidence in
+  [cms-t008.md](docs/tasks/cms-t008.md#microsoft).
 
 ## P1 — Clean parse/verify interfaces
 

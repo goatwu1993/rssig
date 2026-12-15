@@ -9,7 +9,9 @@ scope only and records no owner answer: the session that takes an ask-first
 task asks it then, with the `owner-question` skill (owner, 2026-12-15).
 The owner chose, one by one on 2026-12-15, to name seven more tasks in the
 scope: POLICY-T006, TEST-T014, CLI-T018, CRL-T035, CRL-T034, DOC-T020 and
-POLICY-T007. The release
+POLICY-T007. The same day it added the follow-ups TEST-T047 (from TEST-T014),
+BUILD-T028 (from BUILD-T023) and DOC-T023 (from DOC-T018), and CMS-T008 and
+CMS-T009, which the multi-signer research for POLICY-T007 found. The release
 itself follows [docs/release.md](../release.md#release-checklist), as 0.3.0 did.
 
 ## Where 0.3.0 leaves rssig
@@ -55,7 +57,7 @@ Measured on `main` 96db899 (2026-12-15):
   PATH-T040 (5), PATH-T041 (1) and CRL-T092 (8).
 - **The 0.3.0 cycle** was about 95 merged PRs (#165 to #259) between
   2026-12-03 and 2026-12-15, many of them tasks found along the way. This
-  milestone names about 67 tasks that must finish, some of them small, and
+  milestone names about 73 tasks that must finish, some of them small, and
   leaves room for the same kind of found work.
 
 ## Goal
@@ -96,9 +98,9 @@ free. 0.4.0 adds no format, algorithm, network capability or option.
    rejects more is seen on real files. The checklist has no such step today:
    BUILD-T027 adds it, with the inputs and commands, so later releases repeat
    it the same way.
-6. Workstream D's guards (BUILD-T023, DOC-T018) and LIB-T032 are finished,
-   and BUILD-T008 and DOC-T017 are answered, and finished when the answer is
-   yes.
+6. Workstream D's guards (BUILD-T023, DOC-T018), their follow-ups
+   (BUILD-T028, DOC-T023) and LIB-T032 are finished, and BUILD-T008 and
+   DOC-T017 are answered, and finished when the answer is yes.
 7. Every other task a workstream below names is finished, or answered where
    this document says the answer is what counts: among them PATH-T009,
    TIME-T008, the reindexes of workstream A step 4, PATH-T016 and PATH-T042.
@@ -167,8 +169,8 @@ Gates exit criteria 3 and 7. Each task but LIB-T032, a guard test, decides
 its rule (CRL-T035 and
 PATH-T016 only implement an answer). A certificate, CRL or algorithm rule is
 compared with OpenSSL and Bouncy Castle ("Pinned expectations", rule 6);
-POLICY-T007, a Windows-format rule, follows Microsoft's documents first and
-then osslsigncode, jsign and relic (AGENTS.md). A task with triage rows runs
+POLICY-T007, CMS-T008 and CMS-T009, Windows-format rules, follow Microsoft's
+documents first and then osslsigncode, jsign and relic (AGENTS.md). A task with triage rows runs
 `make limbo` and `make pkits` and moves them.
 
 - **The agent's calls** (rejecting more): PATH-T032, PATH-T033, PATH-T034,
@@ -178,6 +180,17 @@ then osslsigncode, jsign and relic (AGENTS.md). A task with triage rows runs
   answered (PR #143) and only needs the rule stated in PATH-011 and its
   cases; CRL-T035 is answered too (PR #143, 2026-12-01: CRL-008 compares
   issuer names canonically, which rejects more) and only needs implementing.
+- **One signer per Authenticode signature**, which Microsoft's Authenticode
+  specification states ([cms-t008.md](cms-t008.md#evidence)): CMS-T008
+  rejects a SignedData with more than one SignerInfo in every Authenticode
+  format, after POLICY-T007, and is asked first because it changes the rules
+  of POLICY-002 and CMS-010. For exit criterion 7 its answer is what counts: a
+  "no" keeps today's rule and finishes the task;
+  CMS-T009, after CMS-T008, requires digestAlgorithms to hold exactly the
+  signer's algorithm, the agent's call unless it changes CMS-007's rule. Both
+  rest on Microsoft's PE specification, and the other formats need their
+  reason recorded; neither is a builder or CRL-reader rule, and they sit here
+  as Windows-format rules like POLICY-T007.
 - **Issuer names on the CRL side**, beside PATH-T040: CRL-T035 above, and
   CRL-T034 (how a fetched CRL is credited to a certificate whose issuer name
   matches only by RFC 5280 comparison). The session that takes CRL-T034 asks
@@ -231,6 +244,9 @@ Gates exit criterion 6, with LIB-T032.
 - **BUILD-T023** (`cargo doc` with `-D warnings`) and **DOC-T018** (every
   Markdown link and anchor checked) early: workstream A rewrites the decision
   documents, and a renamed heading breaks links silently today.
+- **BUILD-T028** (`cfg(test)` documentation under `-D warnings`) and
+  **DOC-T023** (the link check's assumptions confirmed against GitHub's
+  rendering), the follow-ups of those two guards.
 - **BUILD-T008**, the MSRV CI job (an owner decision: a CI change).
   [Release support](../release.md#supported-toolchain) says nothing catches a
   newer language feature in our own code; the release re-measures by hand.
@@ -283,7 +299,8 @@ TIME-T010, and the rest of P1 TEST and BUILD.
    diagnostics changes add and change cases in `tests/cases.json` too (the
    TDD workflow), so each of their PRs rebases over every renaming PR of A
    that merges first (`pr-maintenance`) and takes the new case IDs.
-   TEST-T046 waits for PATH-T019 in C as well as for A.
+   TEST-T046 waits for PATH-T019 in C as well as for A, and in B CMS-T008
+   waits for POLICY-T007 and CMS-T009 for CMS-T008.
 4. The WebView2 re-check, then BUILD-T027.
 
 ## Owner answers the milestone needs
@@ -295,8 +312,9 @@ None is recorded here; each is asked by the session that takes the task
   and any reindex of step 4 that
   changes the rule of a Decided entry that pins acceptance.
 - **B:** PATH-T036, PATH-T040 (its answer also decides PATH-T048), PATH-T041,
-  PATH-T052 and CRL-T092, each of which accepts more, and CRL-T034 if its
-  answer does.
+  PATH-T052 and CRL-T092, each of which accepts more, CRL-T034 if its
+  answer does, and CMS-T008, which rejects more but changes the rules of
+  POLICY-002 and CMS-010, Decided entries that pin acceptance.
 - **D:** BUILD-T008 (a CI change) and DOC-T017 (a repository setting).
 
 ## Risks
@@ -311,7 +329,7 @@ None is recorded here; each is asked by the session that takes the task
   sees new IDs
   and no new verdicts; the 0.4.0 changelog's "Migrating from 0.3" names the
   renames and removals under "cases schema".
-- **Size.** About 67 named tasks finish, fewer than 0.3.0's 95 merges. If the
+- **Size.** About 73 named tasks finish, fewer than 0.3.0's 95 merges. If the
   owner's answers take long, the work in A, B, C and D that needs no answer
   still finishes, and the release waits for the answers listed under
   [Owner answers the milestone needs](#owner-answers-the-milestone-needs), not
