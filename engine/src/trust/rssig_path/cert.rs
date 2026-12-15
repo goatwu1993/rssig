@@ -96,7 +96,7 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 ///
 /// Each predicted difference is a rule rssig decided against webpki's,
 /// named here with its entry and in the differential's
-/// `PredictedDifference`; a later one (PATH-T032 to PATH-T037, PATH-T040,
+/// `PredictedDifference`; a later one (PATH-T032, PATH-T034 to PATH-T037, PATH-T040,
 /// PATH-T041) adds its own and is undone in the same place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reading {
@@ -104,7 +104,8 @@ pub(crate) enum Reading {
     Rssig,
     /// Every predicted difference undone: a critical policy extension is
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
-    /// (PATH-027). Test builds only.
+    /// (PATH-027), and the search takes none of rssig's name-constraint rules
+    /// webpki lacks (`names.rs`, PATH-023, PATH-036). Test builds only.
     #[cfg(any(
         feature = "path-differential",
         all(feature = "revocation-crosscheck", debug_assertions)

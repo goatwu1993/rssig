@@ -22,15 +22,21 @@ The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
 webpki departs from RFC 5280: the switch changed no result. Each departure
 that a later task decides is marked in the code with that task's ID
-(PATH-T033, PATH-T034, PATH-T036), except the refusal of issuerUniqueID and
-subjectUniqueID (PATH-T052), which is not marked yet. One rule reads otherwise than webpki on
-purpose: a critical policy extension is let through (PATH-027), for rssig's
-check to process, where webpki rejects it (`UnsupportedCriticalExtension`),
-the path differential's one [predicted difference](glossary.md). Each such
-rule is a `Reading` of a certificate (`cert.rs`) and a variant of the
-differential's `PredictedDifference`; the test-only `Prediction` builder
-reads with each undone, and the path differential compares webpki with it
-wherever a certificate is read otherwise (`PredictedDifference::of`).
+(PATH-T034, PATH-T036), except the refusal of issuerUniqueID and
+subjectUniqueID (PATH-T052), which is not marked yet. Some rules depart
+from webpki on purpose, each a [predicted difference](glossary.md) of the
+path differential and a variant of its `PredictedDifference`. One reads a
+certificate otherwise: a critical policy extension is let through
+(PATH-027), for rssig's check to process, where webpki rejects it
+(`UnsupportedCriticalExtension`); it is a `Reading` of a certificate
+(`cert.rs`), told apart by `PredictedDifference::of`. The others are
+name-constraint rules of the search that webpki does not have (PATH-023,
+PATH-036): an empty subtree list or none, a dNSName constraint with a
+leading period, and a signer's constraints, taken under `Reading::Rssig`
+only (`names.rs`) and told apart by `PredictedDifference::of_constraints`
+for the signer, each candidate and each root. The test-only `Prediction`
+builder reads and searches with each undone, and the path differential
+compares webpki with it wherever a search meets one.
 webpki's source was consulted for its
 behaviour; the code was not adapted from it. The list of distrusted keys is
 webpki's data, copied (NOTICE).
@@ -43,8 +49,9 @@ webpki's data, copied (NOTICE).
    that does not read is rejected, its failure ranked, and the search goes
    on.
 2. From the signer, depth-first: a distrusted key, then the checks that need
-   no issuer (validity, basicConstraints and the path length, extKeyUsage),
-   then each configured root whose name is the certificate's issuer, in
+   no issuer (validity, basicConstraints and the path length, extKeyUsage,
+   and for the signer that it carries no nameConstraints, PATH-036), then
+   each configured root whose name is the certificate's issuer, in
    configuration order, then each candidate issuer, in the order given.
 3. When a root issues the top of the path, the root's key is checked against
    the distrusted list, the path's signatures are checked top down, then its
@@ -110,11 +117,14 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
 | A root's constraints apply to every certificate on the path; an issuer's to those below it; a self-issued one is not exempt (PATH-T036) | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `verify_cert.rs`, `check_signed_chain_name_constraints` |
-| Each subjectAltName name, then the subject as a directoryName, is checked against the permitted then the excluded subtrees; octets after the subtrees fail only once every name passes; an empty subtree list is no constraint (PATH-T033) | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `subject_name/mod.rs`, `check_name_constraints`, `check_presented_id_conforms_to_constraints` |
-| A dNSName is within a constraint that is a suffix on a label boundary, or with a leading period anything below it; an empty constraint matches all; a wildcard name matches an excluded subtree by its first label; a malformed name or constraint fails | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `dns_name.rs`, `presented_id_matches_reference_id`, `is_valid_dns_id` |
+| Each subjectAltName name, then the subject as a directoryName, is checked against the permitted then the excluded subtrees; octets after the subtrees fail only once every name passes | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `subject_name/mod.rs`, `check_name_constraints`, `check_presented_id_conforms_to_constraints` |
+| A dNSName is within a constraint that is a suffix on a label boundary; an empty constraint matches all; a wildcard name matches an excluded subtree by its first label; a malformed name or constraint fails | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `dns_name.rs`, `presented_id_matches_reference_id`, `is_valid_dns_id` |
 | An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `ip_address.rs`, `presented_id_matches_constraint` |
 | A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form (PATH-T036) | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
-| A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-subtree-with-a-minimum-or-maximum-fails-the-path) (PATH-T033) | `subject_name/mod.rs`, `general_subtree` |
+| A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | `subject_name/mod.rs`, `general_subtree` |
+| A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
+| A dNSName constraint with a leading period is malformed where a dNSName is compared with it (`MalformedNameConstraint`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as any name below it (`PredictedDifference::LeadingPeriodDnsConstraint`) |
+| A signer that carries nameConstraints fails after its issuer-independent checks, before any issuer is tried (`EndEntityNameConstraints`) | [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) | none: webpki ignores a signer's constraints (`PredictedDifference::SignerNameConstraints`) |
 
 ### Limits
 
@@ -142,7 +152,7 @@ Each is `Decisive::SearchLimit` when it decides.
 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| Every failure has webpki's rank; the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
+| Every failure has webpki's rank, but rssig's own two, which webpki has no error for (`EndEntityNameConstraints` 210, `EmptyNameConstraints` 50); the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
 | A rejection by rssig's check ranks as the failure it stands for (`ranked` and `failure` in `rssig_path/mod.rs`); one ranked as the final failure is the decisive rejection | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | (the seam's webpki adapter, test-only: `ranked` and `failure` in `webpki_path.rs`) |
-| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/webpki_path.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
+| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for, but rssig's own two, which webpki has no error for (`empty_name_constraints`, `end_entity_name_constraints`) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/webpki_path.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
 | A report names an OID's arcs as webpki prints them (each continuation octet shifts eight bits) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `verify_cert.rs`, `OidDecoder` |

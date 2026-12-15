@@ -669,6 +669,7 @@ fn generate(out: &mut Files) {
         "ca-eku-open-arc",
         "ca-ku",
         "ca-no-ku",
+        "ca-empty-subtrees",
     ] {
         let mut changed = ca.clone();
         match label {
@@ -711,6 +712,15 @@ fn generate(out: &mut Files) {
             // cRLSign but no keyCertSign: CRL checking must not mask the CA rule.
             "ca-ku" => extension(&mut changed, "2.5.29.15", true, Some(tlv(3, &[1, 2]))),
             "ca-no-ku" => extension(&mut changed, "2.5.29.15", true, None),
+            // PATH-023 (PATH-T033): a nameConstraints whose permitted and
+            // excluded lists are both present and empty, which RFC 5280's
+            // GeneralSubtrees (SIZE (1..MAX)) forbids.
+            "ca-empty-subtrees" => extension(
+                &mut changed,
+                "2.5.29.30",
+                true,
+                Some(seq(&[tlv(0xa0, &[]), tlv(0xa1, &[])])),
+            ),
             _ => unreachable!(),
         }
         sign(&mut changed, &root_key);
@@ -1881,6 +1891,51 @@ fn generate(out: &mut Files) {
     dns(&mut named, "app.allowed.invalid");
     sign(&mut named, &ca_key);
     write_pe(out, "good-path-root-name", &named, &[ca.clone()]);
+    // PATH-023 (PATH-T033): roots whose name constraints RFC 5280's syntax
+    // forbids, each of which would otherwise permit the signer of
+    // good-path-root-name.exe (app.allowed.invalid): an empty permitted list
+    // beside an excluded one that does not match, an empty excluded list
+    // beside a permitted one that matches, neither list, and a dNSName
+    // constraint with a leading period, which webpki, OpenSSL and Bouncy
+    // Castle read as the names below it.
+    for (label, value) in [
+        (
+            "root-empty-permitted",
+            seq(&[
+                tlv(0xa0, &[]),
+                tlv(0xa1, &seq(&[tlv(0x82, b"elsewhere.invalid")])),
+            ]),
+        ),
+        (
+            "root-empty-excluded",
+            seq(&[
+                tlv(0xa0, &seq(&[tlv(0x82, b"allowed.invalid")])),
+                tlv(0xa1, &[]),
+            ]),
+        ),
+        ("root-no-subtrees", tlv(0x30, &[])),
+        (
+            "root-leading-period",
+            seq(&[tlv(0xa0, &seq(&[tlv(0x82, b".allowed.invalid")]))]),
+        ),
+    ] {
+        let mut constrained = root.clone();
+        extension(&mut constrained, "2.5.29.30", true, Some(value));
+        sign(&mut constrained, &root_key);
+        write_cert(out, label, &constrained);
+    }
+    // PATH-036 (PATH-T033): the signer of good-path-root-name.exe with the
+    // root-constrained root's own constraints, which RFC 5280 allows in a CA
+    // certificate only.
+    let mut constrained_signer = named.clone();
+    constraints(&mut constrained_signer, "allowed.invalid", None);
+    sign(&mut constrained_signer, &ca_key);
+    write_pe(
+        out,
+        "bad-path-signer-name-constraints",
+        &constrained_signer,
+        &[ca.clone()],
+    );
     use ::der::EncodePem;
     let pem = [
         root_deny.to_pem(::der::pem::LineEnding::LF).unwrap(),
@@ -3460,4 +3515,66 @@ fn undecoded_extensions_are_listed_basic_constraints_first() {
         .map(|u| u.oid.as_str())
         .collect();
     assert_eq!(listed, ["2.5.29.19", "2.5.29.15", "2.5.29.37"]);
+}
+
+/// PATH-023 and PATH-036 (PATH-T033): each name-constraint case rests on one
+/// certificate that is a committed one with a nameConstraints added and
+/// nothing else changed, the value being exactly what the case names.
+#[test]
+fn the_name_constraint_cases_rest_on_one_added_extension() {
+    const NAME_CONSTRAINTS: &str = "2.5.29.30";
+    let without = |cert: &Certificate| {
+        let mut tbs = cert.tbs_certificate.clone();
+        tbs.extensions
+            .as_mut()
+            .unwrap()
+            .retain(|e| e.extn_id.to_string() != NAME_CONSTRAINTS);
+        tbs
+    };
+    let (root, issuer) = (
+        committed_certificate("path-root.der"),
+        committed_certificate("path-issuer.der"),
+    );
+    // The roots: path-root.der with one constraint each.
+    let dns = |name: &[u8]| seq(&[tlv(0x82, name)]);
+    for (file, value) in [
+        (
+            "path-root-empty-permitted.der",
+            seq(&[tlv(0xa0, &[]), tlv(0xa1, &dns(b"elsewhere.invalid"))]),
+        ),
+        (
+            "path-root-empty-excluded.der",
+            seq(&[tlv(0xa0, &dns(b"allowed.invalid")), tlv(0xa1, &[])]),
+        ),
+        ("path-root-no-subtrees.der", vec![0x30, 0x00]),
+        (
+            "path-root-leading-period.der",
+            seq(&[tlv(0xa0, &dns(b".allowed.invalid"))]),
+        ),
+    ] {
+        let changed = committed_certificate(file);
+        assert_eq!(without(&changed), root.tbs_certificate, "{file}");
+        assert_eq!(extension_value(&changed, NAME_CONSTRAINTS), value, "{file}");
+    }
+    // The intermediate: path-issuer.der with both lists present and empty.
+    let ca = embedded("bad-path-ca-empty-subtrees.exe", &root);
+    assert_eq!(without(&ca), issuer.tbs_certificate);
+    assert_eq!(
+        extension_value(&ca, NAME_CONSTRAINTS),
+        [0x30, 0x04, 0xa0, 0x00, 0xa1, 0x00]
+    );
+    // The signer: good-path-root-name.exe's with root-constrained's
+    // constraints (permitted dNSName allowed.invalid).
+    let signer = embedded("bad-path-signer-name-constraints.exe", &issuer);
+    assert_eq!(
+        without(&signer),
+        embedded("good-path-root-name.exe", &issuer).tbs_certificate
+    );
+    assert_eq!(
+        extension_value(&signer, NAME_CONSTRAINTS),
+        extension_value(
+            &committed_certificate("path-root-constrained.der"),
+            NAME_CONSTRAINTS
+        )
+    );
 }

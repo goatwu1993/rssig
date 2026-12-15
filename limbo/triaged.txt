@@ -49,13 +49,6 @@ crl::structure::crl-duplicate-revoked-serial 4
 rfc5280::aki::leaf-missing-aki 4
 rfc5280::aki::intermediate-missing-aki 4
 rfc5280::ski::intermediate-missing-ski 4
-rfc5280::nc::permitted-empty-sequence-excluded-nonempty 4
-rfc5280::nc::permitted-nonempty-excluded-empty-sequence 4
-rfc5280::nc::invalid-dnsname-leading-period 4
-rfc5280::nc::not-allowed-in-ee-noncritical 4
-rfc5280::nc::not-allowed-in-ee-critical 4
-webpki::nc::intermediate-permitted-excluded-subtrees-both-null 4
-webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences 4
 rfc5280::serial::zero 4
 rfc5280::san::noncritical-with-empty-subject 4
 rfc5280::san::underscore-dns 4

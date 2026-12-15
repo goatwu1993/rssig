@@ -1565,6 +1565,82 @@ fn bad_path_root_name() {
     );
 }
 
+/// A builder failure for `input` under `roots`: `certificate_chain_invalid`
+/// at `certificate_chain`, with `message` after the builder's prefix and
+/// `details.failure` `failure`.
+fn builder_failure(input: &str, roots: &str, message: &str, failure: &str) {
+    let output = run(input, roots);
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
+    assert_eq!(error["stage"], "certificate_chain", "{error}");
+    assert_eq!(
+        error["message"],
+        format!("certificate chain validation failed: {message}"),
+        "{error}"
+    );
+    assert_eq!(error["details"]["failure"], failure, "{error}");
+    assert!(output.json["results"][0].get("signatures").is_none());
+}
+
+/// PATH-023 (PATH-T033): a root whose nameConstraints has an empty subtree
+/// list, or none, fails every path through it, though its constraints would
+/// otherwise permit the signer (`good_path_root_name`).
+#[test]
+fn bad_path_root_empty_name_constraints() {
+    for root in [
+        "fixtures/path-root-empty-permitted.der",
+        "fixtures/path-root-empty-excluded.der",
+        "fixtures/path-root-no-subtrees.der",
+    ] {
+        builder_failure(
+            "good-path-root-name.exe",
+            root,
+            "a nameConstraints extension has no subtree list, or an empty one",
+            "empty_name_constraints",
+        );
+    }
+}
+
+/// PATH-023 (PATH-T033): a dNSName constraint with a leading period is no
+/// valid constraint, though webpki, OpenSSL and Bouncy Castle read
+/// `.allowed.invalid` as the names below it, which the signer's
+/// `app.allowed.invalid` is.
+#[test]
+fn bad_path_root_leading_period() {
+    builder_failure(
+        "good-path-root-name.exe",
+        "fixtures/path-root-leading-period.der",
+        "a dNSName name constraint is not a valid name",
+        "malformed_name_constraint",
+    );
+}
+
+/// PATH-023 (PATH-T033): an intermediate whose permitted and excluded lists
+/// are both empty fails the path (`good_path_basic` without them).
+#[test]
+fn bad_path_ca_empty_subtrees() {
+    builder_failure(
+        "bad-path-ca-empty-subtrees.exe",
+        "fixtures/path-root.der",
+        "a nameConstraints extension has no subtree list, or an empty one",
+        "empty_name_constraints",
+    );
+}
+
+/// PATH-036 (PATH-T033): a signer that carries nameConstraints fails, though
+/// they constrain no certificate and the root's permit it
+/// (`good_path_root_name`).
+#[test]
+fn bad_path_signer_name_constraints() {
+    builder_failure(
+        "bad-path-signer-name-constraints.exe",
+        "fixtures/path-root-constrained.der",
+        "the signer certificate, which is not a CA certificate, carries name constraints",
+        "end_entity_name_constraints",
+    );
+}
+
 #[test]
 fn good_path_root_selection() {
     selected(

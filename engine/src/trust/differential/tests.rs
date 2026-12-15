@@ -1232,3 +1232,134 @@ fn a_report_whose_message_does_not_list_its_purposes_is_not_predicted() {
         "the report has no message",
     );
 }
+
+/// PATH-023, PATH-036 (PATH-T033): a search in which the signer, a candidate
+/// or a root meets one of rssig's name-constraint rules that webpki 0.103.16
+/// does not have is compared with the prediction, which reads it as webpki
+/// does, and counted as predicted: webpki as it is matches it, and rssig's
+/// own builder in webpki's place, which keeps the rule, does not. Each
+/// certificate's kind is the rule it meets, and a certificate meeting none
+/// has none.
+#[test]
+fn a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction() {
+    let dns = forge::dns;
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let named = leaf.clone().with(forge::san(&[dns("a.example.com")]));
+    let constrained =
+        |cert: &Forged, permitted: Option<&[Vec<u8>]>, excluded: Option<&[Vec<u8>]>| {
+            cert.clone()
+                .with(forge::name_constraints(permitted, excluded))
+        };
+    let with_root = |signer: &Forged, candidate: &Forged, root: &Forged| Inputs {
+        signer: signer.der(),
+        candidates: vec![candidate.der()],
+        roots: vec![root.der()],
+    };
+    let leading = [dns(".example.com")];
+    for (inputs, kind) in [
+        (
+            with_root(&leaf, &ca, &constrained(&root, Some(&[]), None)),
+            PredictedDifference::EmptyNameConstraints,
+        ),
+        (
+            with_root(&leaf, &constrained(&ca, None, None), &root),
+            PredictedDifference::EmptyNameConstraints,
+        ),
+        (
+            with_root(&named, &ca, &constrained(&root, Some(&leading), None)),
+            PredictedDifference::LeadingPeriodDnsConstraint,
+        ),
+        (
+            with_root(&named, &constrained(&ca, None, Some(&leading)), &root),
+            PredictedDifference::LeadingPeriodDnsConstraint,
+        ),
+        (
+            with_root(
+                &constrained(&leaf, Some(&[dns("example.com")]), None),
+                &ca,
+                &root,
+            ),
+            PredictedDifference::SignerNameConstraints,
+        ),
+    ] {
+        let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+        let roots = [CertificateDer::from(inputs.roots[0].clone())];
+        let found = PredictedDifference::of_search(&inputs.signer, &candidates, &roots);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].1, kind);
+        #[cfg(feature = "std")]
+        let before = mine();
+        assert_eq!(
+            compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
+            (None, Some(Compared::Predicted)),
+            "{kind:?}"
+        );
+        // rssig's builder rejected, so the search counts as predicted and
+        // not as an accepted one.
+        #[cfg(feature = "std")]
+        {
+            assert_eq!(mine().predicted, before.predicted + 1);
+            assert_eq!(mine().predicted_accepted, before.predicted_accepted);
+        }
+        // The prediction is webpki's acceptance, not rssig's rejection.
+        assert!(
+            compare::<Rssig>(&inputs, &|_| Ok(()), &Budget::default()).is_some(),
+            "{kind:?}"
+        );
+    }
+    // Constraints RFC 5280 allows, on every certificate but the signer, have
+    // no predicted difference, and are compared with rssig's builder itself.
+    let allowed = with_root(
+        &named,
+        &constrained(&ca, Some(&[dns("example.com")]), None),
+        &constrained(&root, None, Some(&[dns("example.org")])),
+    );
+    let candidates = [CertificateDer::from(allowed.candidates[0].clone())];
+    let roots = [CertificateDer::from(allowed.roots[0].clone())];
+    assert!(PredictedDifference::of_search(&allowed.signer, &candidates, &roots).is_empty());
+    assert_eq!(
+        compared::<Webpki>(&allowed, &|_| Ok(()), &Budget::default()),
+        (None, Some(Compared::Accepted))
+    );
+    // A leading period no dNSName can be compared with, at a root or an
+    // intermediate, has none either: rssig's builder is compared itself,
+    // and accepts with webpki, the constraint never read. A name of another
+    // form does not count; a subjectAltName that does not read does, since
+    // the search may then compare one.
+    let ip = forge::san(&[forge::tlv(0x87, &[10, 1, 2, 3])]);
+    for (signer, inputs) in [
+        (
+            &leaf,
+            with_root(&leaf, &ca, &constrained(&root, Some(&leading), None)),
+        ),
+        (
+            &leaf,
+            with_root(&leaf, &constrained(&ca, None, Some(&leading)), &root),
+        ),
+    ] {
+        let unnamed = Inputs {
+            signer: signer.clone().with(ip.clone()).der(),
+            candidates: inputs.candidates.clone(),
+            roots: inputs.roots.clone(),
+        };
+        for inputs in [&inputs, &unnamed] {
+            let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+            let roots = [CertificateDer::from(inputs.roots[0].clone())];
+            assert!(PredictedDifference::of_search(&inputs.signer, &candidates, &roots).is_empty());
+            assert_eq!(
+                compared::<Webpki>(inputs, &|_| Ok(()), &Budget::default()),
+                (None, Some(Compared::Accepted))
+            );
+        }
+    }
+    let unreadable = leaf.clone().with(forge::san(&[forge::tlv(0x89, b"x")]));
+    let inputs = with_root(&unreadable, &ca, &constrained(&root, Some(&leading), None));
+    let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+    let roots = [CertificateDer::from(inputs.roots[0].clone())];
+    assert_eq!(
+        PredictedDifference::of_search(&inputs.signer, &candidates, &roots)[0].1,
+        PredictedDifference::LeadingPeriodDnsConstraint
+    );
+}

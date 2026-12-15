@@ -796,14 +796,17 @@ struct Compared {
     accepted: usize,
     rejected: usize,
     skipped: usize,
-    /// Searches that read a certificate with a critical policy extension,
-    /// which webpki rejects by design, compared with the prediction: a
-    /// predicted difference (PATH-027).
+    /// Searches with a predicted difference, compared with the prediction: a
+    /// certificate with a critical policy extension, which webpki rejects by
+    /// design (PATH-027), or a signer, candidate or root that meets a
+    /// name-constraint rule of rssig's search webpki lacks (PATH-023,
+    /// PATH-036).
     predicted: usize,
     /// Of `predicted`, the searches in which rssig's builder accepted.
     predicted_accepted: usize,
     /// Signers with a critical policy extension, read as predicted: no
-    /// search to compare (PATH-027).
+    /// search to compare (PATH-027). A signer that only meets a
+    /// name-constraint rule reads alike and is counted in `predicted`.
     predicted_signers: usize,
     /// Of `predicted_signers`, those whose search rssig's builder accepted.
     predicted_signers_accepted: usize,
@@ -1624,7 +1627,7 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Searches compared with the prediction where a certificate has a predicted difference (PATH-027) | {} |\n\
+         | Searches compared with the prediction where a certificate or root has a predicted difference (PATH-027, PATH-023, PATH-036) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\

@@ -124,8 +124,20 @@ authorityKeyIdentifier does not decode fails the path
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path));
 other extensions are not decoded, so a malformed one is unfamiliar (PATH-006).
 Paths are built by rssig's own path builder (PATH-T029), which matches
-webpki 0.103.16 exactly, its departures from RFC 5280 included; its rules,
-and the entries that own them, are in [path builder](path-builder.md).
+webpki 0.103.16, its departures from RFC 5280 included, except where rssig
+decided otherwise on purpose (the predicted differences: PATH-027, PATH-023,
+PATH-036); its rules, and the entries that own them, are in
+[path builder](path-builder.md). A root's or intermediate's nameConstraints
+with neither subtree list, or a list with no subtree, fails every path it
+is on, and a dNSName constraint with a leading period fails a path where a
+dNSName is compared with it
+([PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path));
+a signer that carries nameConstraints fails
+([PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path)).
+OpenSSL and webpki accept all three; Bouncy Castle refuses an empty subtree
+list in an intermediate, and in a root's constraints only when a caller
+gives them to its `TrustAnchor` or puts the root in the path, and accepts
+the rest.
 A leaf, intermediate, timestamp signer or RDP signer that marks critical an
 extension rssig does not process fails the path; rssig processes only
 basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints,

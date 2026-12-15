@@ -161,13 +161,13 @@ webpki accepts every case rssig accepts.
 | `rfc5280::aki::leaf-missing-aki` | 4 | PATH-T032. |
 | `rfc5280::aki::intermediate-missing-aki` | 4 | PATH-T032. |
 | `rfc5280::ski::intermediate-missing-ski` | 4 | PATH-T032. |
-| `rfc5280::nc::permitted-empty-sequence-excluded-nonempty` | 4 | PATH-T033. |
-| `rfc5280::nc::permitted-nonempty-excluded-empty-sequence` | 4 | PATH-T033. |
-| `rfc5280::nc::invalid-dnsname-leading-period` | 4 | PATH-T033. |
-| `rfc5280::nc::not-allowed-in-ee-noncritical` | 4 | PATH-T033. |
-| `rfc5280::nc::not-allowed-in-ee-critical` | 4 | PATH-T033. |
-| `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` | 4 | PATH-T033. |
-| `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences` | 4 | PATH-T033. |
+| `rfc5280::nc::permitted-empty-sequence-excluded-nonempty` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): an empty subtree list fails the path (`empty_name_constraints`). |
+| `rfc5280::nc::permitted-nonempty-excluded-empty-sequence` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033), as above. |
+| `rfc5280::nc::invalid-dnsname-leading-period` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): a dNSName constraint with a leading period is malformed where a dNSName is compared with it (`malformed_name_constraint`). |
+| `rfc5280::nc::not-allowed-in-ee-noncritical` | 1 | Fixed as [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) (PATH-T033): a signer that carries nameConstraints fails (`end_entity_name_constraints`). |
+| `rfc5280::nc::not-allowed-in-ee-critical` | 1 | Fixed as [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) (PATH-T033), as above. |
+| `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): a nameConstraints with neither subtree list fails the path (`empty_name_constraints`). |
+| `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033), as the empty lists above. |
 | `rfc5280::serial::zero` | 4 | PATH-T034. |
 | `rfc5280::san::noncritical-with-empty-subject` | 4 | PATH-T034. |
 | `rfc5280::san::underscore-dns` | 4 | PATH-T034. |
@@ -176,17 +176,16 @@ webpki accepts every case rssig accepts.
 | `webpki::forbidden-rsa-not-divisible-by-8-in-root` | 4 | ALG-T004. |
 | `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` | 4 | ALG-T004. |
 
-The two class-1 cases are from the 2026-11-29 run and are now correct
-rejects; the other 56 are this run's fail-open list: 19 in class 2, 18 in
-class 3 and 19 in class 4.
+The class-1 cases are correct rejects now: two since the 2026-11-29 run,
+and seven of this run's list since PATH-T033, which decided its name
+constraint rows (PATH-023, PATH-036). The other 49 of this run's 56 remain:
+19 in class 2, 18 in class 3 and 12 in class 4.
 
 None of the class-4 cases is judged a security-relevant fail-open for code
 signing: each is a certificate or CRL that breaks an issuance rule while its
 signatures, path and revocation listing are otherwise sound. The nearest are
 the CRL ones, where a CRL that breaks the profile is used as evidence of good
-status (CRL-T090, CRL-T091), and the empty name-constraint subtrees, which
-limbo reads as permitting nothing and rssig and webpki as no constraint
-(PATH-T033).
+status (CRL-T090, CRL-T091).
 
 ### Name-only outside bettertls
 

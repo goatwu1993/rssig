@@ -1368,6 +1368,59 @@ fn a_search_stops_after_its_name_constraint_comparisons() {
     }
 }
 
+/// PATH-023: a path that fails for constraints RFC 5280 forbids does not
+/// stop the search: the next candidate is tried, as after any rejected
+/// candidate (PATH-009). An empty subtree list fails before any subtree is
+/// compared, so it spends none of the search's comparison limit; a leading
+/// period fails at the first dNSName compared with it, having spent the
+/// comparisons up to it. Where the same subtrees are well formed, the
+/// comparisons they cost stop the search as before. Before
+/// PATH-T033 an empty permitted list beside 500 excluded subtrees was read as
+/// no permitted constraint, compared, and stopped this search, so a path
+/// through `plain` that it now accepts was rejected; the owner chose to
+/// accept it (2026-12-15, PR #275, "1 A").
+#[test]
+fn a_path_failed_for_forbidden_constraints_does_not_stop_the_search() {
+    let dns = forge::dns;
+    let bases: Vec<Vec<u8>> = (0..500)
+        .map(|i| dns(&alloc::format!("d{i}.example")))
+        .collect();
+    let names: Vec<Vec<u8>> = (0..500)
+        .map(|i| dns(&alloc::format!("n{i}.test")))
+        .collect();
+    let root = Forged::ca("root", 1, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2).with(forge::san(&names));
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let mut plain = ca.clone();
+    plain.serial = tlv(0x02, &[77]);
+    let forbidden = ca
+        .clone()
+        .with(forge::name_constraints(Some(&[]), Some(&bases)));
+    let budget = Budget::default();
+    match Chain::new(&leaf, &[&forbidden, &plain], &root).run_in(&budget, &|_| Ok(())) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+        other => panic!("expected the path through `plain`, got {other:?}"),
+    }
+    assert_eq!(budget.name_constraint_comparisons.used(), 0);
+    // A leading period early in the excluded list: one comparison, then the
+    // path fails.
+    let mut leading = vec![dns(".example")];
+    leading.extend(bases.iter().cloned());
+    let forbidden = ca
+        .clone()
+        .with(forge::name_constraints(None, Some(&leading)));
+    let budget = Budget::default();
+    match Chain::new(&leaf, &[&forbidden, &plain], &root).run_in(&budget, &|_| Ok(())) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+        other => panic!("expected the path through `plain`, got {other:?}"),
+    }
+    assert_eq!(budget.name_constraint_comparisons.used(), 1);
+    // Well formed, the same subtrees stop the search at the limit.
+    let costly = ca.with(forge::name_constraints(None, Some(&bases)));
+    Chain::new(&leaf, &[&costly, &plain], &root)
+        .fails(PathError::MaximumNameConstraintComparisonsExceeded);
+}
+
 /// A root with 500 DNS subtrees, an issuer, and a signer with `names` names.
 fn named(names: usize) -> (Forged, Forged, Forged) {
     let bases: Vec<Vec<u8>> = (0..500)
@@ -1579,10 +1632,24 @@ fn a_dns_name_must_be_within_the_permitted_and_outside_the_excluded() {
         .fails(PathError::NameConstraintViolation);
     constrained(Some(&permitted), None, &[dns("example.org")])
         .fails(PathError::NameConstraintViolation);
-    // A leading period: only names below it.
-    constrained(Some(&[dns(".example.com")]), None, &[dns("a.example.com")]).accepts(&[0]);
+    // A leading period is no dNSName constraint (PATH-023), permitted or
+    // excluded, wherever a dNSName is compared with it; webpki reads it as
+    // the names below it, so `.example.com` permitted `a.example.com` and
+    // did not exclude `example.com`.
+    constrained(Some(&[dns(".example.com")]), None, &[dns("a.example.com")])
+        .fails(PathError::MalformedNameConstraint);
     constrained(Some(&[dns(".example.com")]), None, &[dns("example.com")])
-        .fails(PathError::NameConstraintViolation);
+        .fails(PathError::MalformedNameConstraint);
+    constrained(None, Some(&[dns(".example.com")]), &[dns("example.com")])
+        .fails(PathError::MalformedNameConstraint);
+    // With no dNSName to compare, it is not read.
+    constrained(Some(&[dns(".example.com")]), None, &[]).accepts(&[0]);
+    constrained(
+        Some(&[dns(".example.com")]),
+        None,
+        &[tlv(0x87, &[10, 1, 2, 3])],
+    )
+    .accepts(&[0]);
     // An empty constraint matches every name.
     constrained(None, Some(&[dns("")]), &[dns("a.example")])
         .fails(PathError::NameConstraintViolation);
@@ -1775,10 +1842,12 @@ fn directory_names_uris_and_other_forms_are_not_processed() {
     );
     Chain::new(&leaf, &[&ca], &root.clone().with(with_maximum))
         .fails(PathError::TrailingData(Structure::GeneralName));
-    // An empty permitted or excluded list is no constraint (PATH-023,
-    // PATH-T033).
-    constrained(Some(&[]), None, &[forge::dns("example.org")]).accepts(&[0]);
-    constrained(None, Some(&[]), &[forge::dns("example.org")]).accepts(&[0]);
+    // An empty permitted or excluded list fails before any name is
+    // compared (PATH-023): `an_empty_subtree_list_or_none_fails_the_path`.
+    constrained(Some(&[]), None, &[forge::dns("example.org")])
+        .fails(PathError::EmptyNameConstraints);
+    constrained(None, Some(&[]), &[forge::dns("example.org")])
+        .fails(PathError::EmptyNameConstraints);
     constrained(Some(&[tlv(0x89, b"x")]), None, &[]).fails(PathError::BadDer);
     // Octets after the subtrees fail only once the names pass.
     let trailing = forge::extension(
@@ -1790,6 +1859,150 @@ fn directory_names_uris_and_other_forms_are_not_processed() {
         ]),
     );
     Chain::new(&leaf, &[&ca], &root.with(trailing)).fails(PathError::BadDer);
+}
+
+/// PATH-023 (PATH-T033): a nameConstraints with neither subtree list, or
+/// with a list that holds no subtree, fails every path it is on, at a root
+/// or an intermediate, before any name is compared. webpki 0.103.16 reads
+/// it as no constraint (the path differential's `EmptyNameConstraints`).
+#[test]
+fn an_empty_subtree_list_or_none_fails_the_path() {
+    let dns = forge::dns;
+    let (com, org) = ([dns("example.com")], [dns("example.org")]);
+    let empty = PathError::EmptyNameConstraints;
+    // At the root: x509-limbo's `permitted-empty-sequence-excluded-nonempty`,
+    // `permitted-nonempty-excluded-empty-sequence`, and both empty or absent.
+    constrained(Some(&[]), Some(&org), &[dns("example.com")]).fails(empty.clone());
+    constrained(Some(&com), Some(&[]), &[dns("example.com")]).fails(empty.clone());
+    constrained(Some(&[]), Some(&[]), &[dns("example.com")]).fails(empty.clone());
+    constrained(None, None, &[dns("example.com")]).fails(empty.clone());
+    constrained(None, None, &[]).fails(empty.clone());
+    // Before the names: one the other list excludes fails as empty.
+    constrained(Some(&[]), Some(&com), &[dns("example.com")]).fails(empty.clone());
+    // The same lists, each with a subtree, pass.
+    constrained(Some(&com), Some(&org), &[dns("example.com")]).accepts(&[0]);
+    // At an intermediate, on the paths through it only.
+    let (root, ca, leaf) = basic();
+    let empty_ca = ca
+        .clone()
+        .with(forge::name_constraints(Some(&[]), Some(&[])));
+    Chain::new(&leaf, &[&empty_ca], &root).fails(empty.clone());
+    let absent_ca = ca.clone().with(forge::name_constraints(None, None));
+    Chain::new(&leaf, &[&absent_ca], &root).fails(empty);
+    let mut plain = ca;
+    plain.serial = tlv(0x02, &[77]);
+    Chain::new(&leaf, &[&empty_ca, &plain], &root).accepts(&[1]);
+    // Octets after the subtrees fail it as they did: not as empty.
+    let trailing = forge::extension(
+        &forge::id_ce(30),
+        true,
+        &forge::seq(&[tlv(0xa0, &[]), vec![0x05, 0x00]]),
+    );
+    Chain::new(&leaf, &[&plain], &root.with(trailing)).fails(PathError::BadDer);
+}
+
+/// PATH-036 (PATH-T033): a signer that carries nameConstraints fails, critical
+/// or not and whatever they hold, before any issuer is tried. webpki 0.103.16
+/// ignores a signer's constraints (the path differential's
+/// `SignerNameConstraints`).
+#[test]
+fn a_signer_with_name_constraints_fails() {
+    let dns = forge::dns;
+    let added = |extension: Vec<u8>| {
+        signer_changed(move |leaf| leaf.extensions.as_mut().unwrap().push(extension))
+    };
+    let failure = PathError::EndEntityNameConstraints;
+    // x509-limbo's `not-allowed-in-ee-critical` and `-noncritical`.
+    added(forge::name_constraints(Some(&[dns("example.com")]), None)).fails(failure.clone());
+    added(forge::extension(
+        &forge::id_ce(30),
+        false,
+        &forge::seq(&[tlv(0xa0, &forge::seq(&[dns("example.com")]))]),
+    ))
+    .fails(failure.clone());
+    // Constraints that would permit everything, and ones RFC 5280 forbids.
+    added(forge::name_constraints(None, Some(&[dns("example.org")]))).fails(failure.clone());
+    added(forge::name_constraints(None, None)).fails(failure.clone());
+    // Before any issuer: with no root that issues the path, too.
+    let (_, ca, leaf) = basic();
+    let leaf = leaf.with(forge::name_constraints(Some(&[dns("example.com")]), None));
+    Chain::new(&leaf, &[&ca], &Forged::ca("other", 9, "other", 9)).fails(failure);
+    // A CA signer is refused as one first (PATH-003).
+    signer_changed(|leaf| {
+        leaf.extensions = Some(vec![
+            forge::basic_constraints(true, None),
+            forge::name_constraints(Some(&[dns("example.com")]), None),
+        ])
+    })
+    .fails(PathError::CaUsedAsEndEntity);
+    // An issuer's constraints are its own to carry (PATH-005).
+    ca_changed(|ca| {
+        ca.extensions
+            .as_mut()
+            .unwrap()
+            .push(forge::name_constraints(Some(&[dns("example.com")]), None))
+    })
+    .accepts(&[0]);
+}
+
+/// The failures rssig's builder gives and webpki 0.103.16 has no error for
+/// (PATH-023, PATH-036): each reported in words, as
+/// `certificate_chain_invalid` at `certificate_chain` with its
+/// `details.failure`, and ranked as the failures it is akin to.
+#[test]
+fn rssigs_own_failures_are_reported_in_words() {
+    for (error, words, failure) in [
+        (
+            PathError::EmptyNameConstraints,
+            "a nameConstraints extension has no subtree list, or an empty one",
+            "empty_name_constraints",
+        ),
+        (
+            PathError::EndEntityNameConstraints,
+            "the signer certificate, which is not a CA certificate, carries name constraints",
+            "end_entity_name_constraints",
+        ),
+    ] {
+        let report = serde_json::to_value(error.report()).unwrap();
+        assert_eq!(report["code"], "certificate_chain_invalid", "{error:?}");
+        assert_eq!(report["stage"], "certificate_chain", "{error:?}");
+        assert_eq!(
+            report["message"],
+            alloc::format!("certificate chain validation failed: {words}")
+        );
+        assert_eq!(report["details"], serde_json::json!({"failure": failure}));
+        assert!(!error.is_fatal() && !error.is_search_limit());
+    }
+    assert_eq!(
+        PathError::EmptyNameConstraints.rank(),
+        PathError::MalformedNameConstraint.rank()
+    );
+    assert_eq!(
+        PathError::EndEntityNameConstraints.rank(),
+        PathError::CaUsedAsEndEntity.rank()
+    );
+    // Ranked so: a path through an empty-constrained intermediate is
+    // reported over a candidate that does not read, and a name constraint
+    // violation over it.
+    let (root, ca, leaf) = basic();
+    let empty_ca = ca
+        .clone()
+        .with(forge::name_constraints(Some(&[]), Some(&[])));
+    let mut unreadable = ca.clone();
+    unreadable.trailing = vec![0];
+    Chain::new(&leaf, &[&unreadable, &empty_ca], &root).fails(PathError::EmptyNameConstraints);
+    let violating = ca.with(forge::name_constraints(
+        Some(&[forge::dns("example.com")]),
+        None,
+    ));
+    let mut violating = violating;
+    violating.serial = tlv(0x02, &[77]);
+    Chain::new(
+        &leaf.with(forge::san(&[forge::dns("example.org")])),
+        &[&empty_ca, &violating],
+        &root,
+    )
+    .fails(PathError::NameConstraintViolation);
 }
 
 #[test]

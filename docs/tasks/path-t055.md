@@ -282,7 +282,8 @@ Nothing was built or run.
   subtree's type is compared, and it accepts minimum 0 (`nc_minmax_valid`,
   `crypto/x509/v3_ncons.c:484-500`, called at `:527-529` and `:551-553`). Bouncy Castle
   parses the fields (`GeneralSubtree.java:62-89`) and never checks them in validation.
-  Only RFC 5280 and webpki are cited.
+  For the minimum and maximum, only RFC 5280 and webpki are cited (PATH-T033
+  cites OpenSSL and Bouncy Castle for the entry's other rules).
 - **PATH-029:** It cites OpenSSL's 1,000-node cap. Bouncy Castle e03fee0b also caps the
   tree, at 8,192 live nodes after each certificate
   (`CertPathValidatorUtilities.checkPolicyTreeSize`, `:440-454`, called from

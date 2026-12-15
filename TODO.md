@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T129` | CRL-T128 docs: Correct the CRL- entries' sources and departures the decision audit found |
 | `TIME` | `TIME-T015` | TIME-T014 fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time` |
-| `PATH` | `PATH-T056` | PATH-T055 docs: Correct the PATH- entries' sources and departures the decision audit found |
+| `PATH` | `PATH-T057` | PATH-T056 test: Compare rssig's own result in a search the path differential predicts |
 | `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
@@ -155,19 +155,6 @@ that.
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
   `rfc5280::aki::leaf-missing-aki`, `rfc5280::aki::intermediate-missing-aki`,
   `rfc5280::ski::intermediate-missing-ski` ([limbo triage](docs/limbo.md#fail-open)).
-- [ ] **PATH-T033** fix: Decide malformed and misplaced name constraints.
-  An empty permittedSubtrees or excludedSubtrees (limbo reads an empty
-  permitted list as permitting nothing; rssig and webpki as no constraint), a
-  DNS constraint with a leading period, and nameConstraints in an end-entity
-  certificate are all accepted. x509-limbo
-  `rfc5280::nc::permitted-empty-sequence-excluded-nonempty`,
-  `rfc5280::nc::permitted-nonempty-excluded-empty-sequence`,
-  `rfc5280::nc::invalid-dnsname-leading-period`,
-  `rfc5280::nc::not-allowed-in-ee-noncritical`,
-  `rfc5280::nc::not-allowed-in-ee-critical`,
-  `webpki::nc::intermediate-permitted-excluded-subtrees-both-null`,
-  `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences`
-  ([limbo triage](docs/limbo.md#fail-open)). Where: `engine/src/trust/rssig_path/names.rs`, `check_certificates`, `valid_dns`, `check_path`.
 - [ ] **PATH-T034** fix: Decide the RFC 5280 certificate rules webpki does not enforce on a signer or intermediate.
   A serial number of zero, a noncritical subjectAltName beside an empty
   subject, a dNSName with an underscore or holding an IP address, and a non-CA leaf asserting
@@ -997,6 +984,12 @@ that.
   signer that lists serverAuth beside codeSigning, which OpenSSL rejects and
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
+- [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
+  Where a search has a predicted difference (PATH-027, PATH-023, PATH-036),
+  `compare_predicted` compares webpki with the prediction only, so rssig's own
+  result there is compared with nothing, even when no predicted rule fired in
+  it. Record which predicted rules rssig's search hit, and require its result
+  to equal the prediction's when none did. Found in PR #275's review.
 
 ### TSA
 

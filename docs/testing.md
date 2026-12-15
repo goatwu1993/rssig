@@ -582,12 +582,32 @@ compared; as an accepted search, they take such a search only if rssig's
 builder accepted in it (`predicted_accepted`), and such a signer, whose
 reading is all the differential can compare, only if rssig's builder
 accepted its search (`predicted_signers_accepted`). A later predicted
-difference (PATH-T032 to PATH-T037, PATH-T040, PATH-T041, where one decides
+difference (PATH-T032, PATH-T034 to PATH-T037, PATH-T040, PATH-T041, where one decides
 that rssig reads otherwise than webpki) adds its own `PredictedDifference`
 variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
 same way (one that is only in a report is predicted from rssig's report, as below). The revocation
 cross-check skips an accepted path with such a certificate, which webpki
 cannot read.
+
+**The search's predicted differences (PATH-023, PATH-036, PATH-T033).** Three
+name-constraint rules of rssig's search are not webpki's: a nameConstraints
+with neither subtree list or an empty one fails the path, a dNSName
+constraint with a leading period is malformed where a dNSName is compared
+with it, and a signer that carries nameConstraints fails. They read no
+certificate otherwise, so `PredictedDifference::of` does not see them:
+`PredictedDifference::of_constraints` asks `rssig_path::constraint_rules`
+which rule, if any, the signer, each candidate and each configured root
+meets (`EmptyNameConstraints`, `LeadingPeriodDnsConstraint`,
+`SignerNameConstraints`), whether or not the search reaches it; a leading
+period counts only when the signer or a candidate has a dNSName that could
+be compared with it (`names::may_compare_dns`), so a chain with none, as
+most code-signing chains are, is still compared with rssig's builder. A search
+with one is compared with the same prediction, whose search takes none of
+the three (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
+`predicted` alike; the signer reads alike in both, so it has a search
+(`a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction`).
+rssig only rejects more paths under them, so the revocation cross-check, which
+judges accepted paths, needs no skip for them.
 
 **The report's predicted difference (PATH-026, PATH-T044).** webpki's error
 for `required_eku_not_found` holds only the arcs its decoder read, so its
