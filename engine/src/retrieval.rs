@@ -278,11 +278,13 @@ impl CrlSourceError {
         self.url = Some(url.into());
         self
     }
-    /// Add a detail. The value is a [`DetailValue`](crate::detail::DetailValue),
+    /// Add a detail, replacing any value under `key` unless the value is
+    /// `null`, which is never recorded. The value is a [`DetailValue`](crate::detail::DetailValue),
     /// as for `VerificationError::detail`: an `Option`, `()` or a float is a
     /// compile error, not a `null` written at run time. A value that may be
     /// absent goes through [`detail_if_some`](Self::detail_if_some)
-    /// (LIB-T030).
+    /// (LIB-T030). A `null` in a `Value` is dropped, as for
+    /// `VerificationError::detail` (LIB-T031): see there for what that leaves.
     ///
     /// ```compile_fail,E0277
     /// use rssig_engine::retrieval::{CrlSourceError, CrlSourceErrorKind};
@@ -293,7 +295,7 @@ impl CrlSourceError {
         key: impl Into<String>,
         value: impl crate::detail::DetailValue,
     ) -> Self {
-        self.details.insert(key.into(), value.into());
+        crate::detail::record(&mut self.details, key.into(), value.into());
         self
     }
     /// Record `value` under `key` when it is present and leave `details`
@@ -312,11 +314,15 @@ impl CrlSourceError {
     /// The verification error this failure is reported as. `details.url` is
     /// the engine's to set, from [`Self::with_url`] and only when that URL
     /// passes its screening, so a `url` detail of the source's is dropped.
-    /// The message and the other details are reported as given: a source
-    /// must not put a URL in them.
+    /// The message and the other details are reported as given, less any
+    /// `null` (LIB-T031): a source must not put a URL in them.
     fn into_error(self) -> VerificationError {
         let mut error = error(self.kind.code(), self.message);
-        error.details.extend(self.details);
+        // A source may have written `null` into the public map directly; it
+        // is dropped here, so none reaches a result (LIB-T031).
+        for (key, value) in self.details {
+            crate::detail::record(&mut error.details, key, value);
+        }
         error.details.remove("url");
         error
     }
@@ -1990,6 +1996,66 @@ mod tests {
         let error = error.into_error();
         assert!(!error.details.contains_key("absent"));
         assert!(!serde_json::to_string(&error).unwrap().contains("null"));
+    }
+    /// LIB-T031: a source can write `null` straight into the public `details`
+    /// map, which `detail` cannot see; the error the engine reports from it
+    /// carries none, so a source's `null` never reaches a result.
+    #[test]
+    fn a_source_error_details_null_never_reaches_the_reported_error() {
+        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, "x").detail("kept", 1u64);
+        error.details.insert("top".into(), serde_json::Value::Null);
+        error.details.insert(
+            "nested".into(),
+            serde_json::json!({"a": null, "b": [null, 2]}),
+        );
+        let error = error.into_error();
+        assert_eq!(error.details["kept"], serde_json::json!(1));
+        assert!(!error.details.contains_key("top"));
+        assert_eq!(error.details["nested"], serde_json::json!({"b": [2]}));
+        assert!(!serde_json::to_string(&error).unwrap().contains("null"));
+    }
+    /// LIB-T031, end to end: a source that plants `null` in a failure's
+    /// `details`, by `detail` and straight into the public map, leaves none in
+    /// the retrieval report the engine builds from it (the failure entries and
+    /// their serialized form).
+    #[test]
+    fn a_source_failure_carrying_null_details_leaves_none_in_the_report() {
+        struct PlantsNull;
+        impl CrlSource for PlantsNull {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, "down")
+                    .detail("viadetail", serde_json::json!({"a": null, "b": 1}));
+                error
+                    .details
+                    .insert("direct".into(), serde_json::Value::Null);
+                error.details.insert(
+                    "directnested".into(),
+                    serde_json::json!([null, {"c": null}]),
+                );
+                Err(error)
+            }
+        }
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        ask(
+            &mut state,
+            "a",
+            &signer_with_points("a", 2),
+            &mut PlantsNull,
+        )
+        .unwrap();
+        assert!(!state.report.failures.is_empty());
+        for failure in &state.report.failures {
+            assert_eq!(failure.details["viadetail"], serde_json::json!({"b": 1}));
+            assert!(!failure.details.contains_key("direct"));
+            assert_eq!(failure.details["directnested"], serde_json::json!([{}]));
+        }
+        assert!(
+            !serde_json::to_string(&state.report)
+                .unwrap()
+                .contains("null")
+        );
     }
     #[test]
     fn retrieval_cannot_bypass_integrity_trust_or_explicit_revocation() {

@@ -358,6 +358,91 @@ fn an_absent_detail_is_omitted_never_null() {
     assert!(!serde_json::to_string(&error).unwrap().contains("null"));
 }
 
+/// LIB-T031: a `Value` detail never carries `null`. `detail` is infallible, so
+/// it strips what the type check cannot see: a top-level `null` leaves the
+/// member out (as `detail_if_some(None)` does, and without replacing a member
+/// already there), and an object member or array element that is `null`, at any
+/// depth, is dropped. Planted through each accepted spelling of JSON
+/// (`Value`, `Map<String, Value>`, `Vec<Value>`, `&[Value]`) on both errors.
+#[test]
+fn a_value_detail_holding_null_is_stripped_never_written() {
+    use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
+    use serde_json::{Value, json};
+    let nested = || json!({"keep": 1, "gone": null, "deep": {"x": [1, null, {"y": null, "z": "z"}], "n": null}});
+    let stripped = json!({"keep": 1, "deep": {"x": [1, {"z": "z"}]}});
+    let Value::Object(map) = nested() else {
+        unreachable!()
+    };
+    let error = VerificationError::new(ErrorCode::InternalError, Stage::Input, "x")
+        .detail("kept", "before")
+        .detail("kept", Value::Null)
+        .detail("top", Value::Null)
+        .detail("object", nested())
+        .detail("map", map.clone())
+        .detail("vec", vec![nested(), Value::Null, json!(null)])
+        .detail("slice", [Value::Null, json!([null])].as_slice())
+        .detail("scalar", Value::from(2));
+    assert_eq!(
+        error.details["kept"], "before",
+        "a null does not replace a member"
+    );
+    assert!(!error.details.contains_key("top"));
+    assert_eq!(error.details["object"], stripped);
+    assert_eq!(error.details["map"], stripped);
+    assert_eq!(error.details["vec"], json!([stripped]));
+    assert_eq!(error.details["slice"], json!([[]]));
+    assert_eq!(error.details["scalar"], 2);
+    assert!(!serde_json::to_string(&error).unwrap().contains("null"));
+
+    #[cfg(feature = "retrieval")]
+    {
+        use rssig_engine::retrieval::{CrlSourceError, CrlSourceErrorKind};
+        let error = CrlSourceError::new(CrlSourceErrorKind::Failed, "x")
+            .detail("kept", "before")
+            .detail("kept", Value::Null)
+            .detail("top", Value::Null)
+            .detail("object", nested())
+            .detail("map", map)
+            .detail("vec", vec![nested(), Value::Null]);
+        assert_eq!(error.details["kept"], "before");
+        assert!(!error.details.contains_key("top"));
+        assert_eq!(error.details["object"], stripped);
+        assert_eq!(error.details["map"], stripped);
+        assert_eq!(error.details["vec"], json!([stripped]));
+    }
+}
+
+/// LIB-T031: stripping `null` takes no stack per level of nesting. `detail` is
+/// infallible, so a `Value` nested deeper than the stack allows (built by a
+/// caller, not parsed: the parser stops at 128) must not abort it. The value
+/// is never dropped because dropping a `Value` recurses, which is
+/// `serde_json`'s and the caller's own.
+#[test]
+fn stripping_null_from_a_deeply_nested_value_detail_does_not_recurse() {
+    use rssig_engine::domain::{ErrorCode, Stage, VerificationError};
+    use serde_json::Value;
+    let mut deep = Value::Array(vec![Value::Null]);
+    for _ in 0..1_000_000 {
+        deep = Value::Array(vec![deep, Value::Null]);
+    }
+    // Never dropped, not even while a failed assertion unwinds: that drop
+    // would overflow the stack and lose the message.
+    let error = std::mem::ManuallyDrop::new(
+        VerificationError::new(ErrorCode::InternalError, Stage::Input, "x").detail("deep", deep),
+    );
+    let mut depth = 0usize;
+    let mut at = &error.details["deep"];
+    while let Value::Array(items) = at {
+        match items.as_slice() {
+            [next] => at = next,
+            [] => break,
+            other => panic!("a null was kept: {} elements at depth {depth}", other.len()),
+        }
+        depth += 1;
+    }
+    assert_eq!(depth, 1_000_000);
+}
+
 /// LIB-T028: the exact set `detail` accepts, checked by whether each type
 /// implements `DetailValue`, which (unlike a `compile_fail` doctest on stable)
 /// cannot pass because of an unrelated compile error. Method resolution picks

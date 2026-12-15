@@ -356,7 +356,11 @@ absent value cannot become a `null` there (LIB-T028, LIB-T030,
 `an_absent_detail_is_omitted_never_null`, `an_absent_source_error_detail_is_omitted_never_null`, `detail_accepts_exactly_the_non_null_types`
 and the `compile_fail` examples on both `detail`s, the guard against a bound
 widened to `impl Into<Value>`; `detail_accepts_exactly_the_non_null_types`
-probes the accepted set both share); a `Value` built with `null` is still not seen. A `details` member
+probes the accepted set both share), and both strip a `null` inside a `Value`
+they are given, as the engine does to a source's public `details` (LIB-T031,
+`a_value_detail_holding_null_is_stripped_never_written`,
+`a_source_error_details_null_never_reaches_the_reported_error`,
+`a_source_failure_carrying_null_details_leaves_none_in_the_report`). A `details` member
 that no case reaches is not seen by either check; the [`absent-values`](cli.md) rule names the unit tests that keep the
 ones it lists (a `read_failed` error's
 `os_error`, a `crl`), and review keeps the rest. No such `null` is

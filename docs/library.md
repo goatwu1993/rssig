@@ -957,8 +957,8 @@ to `null`; record one as a string or integer, or convert it yourself with
 Record a value that may be absent with
 the new `detail_if_some(key, Option<impl DetailValue>)`, which leaves the
 member out for `None`; use `.detail("k", v)` inside `if let Some(v)`
-otherwise. A `Value`, `Map` or `Vec<Value>` is the caller's own JSON and is not
-inspected, so `Value::Null` inside one still writes `null`; the spec runner's null check (TEST-T039) is what sees that one.
+otherwise. A `Value`, `Map` or `Vec<Value>` is the caller's own JSON, which the type
+cannot see into (LIB-T031 below strips its `null`s).
 No caller in the repository
 passed an `Option`, a float or an array, and no JSON output changes.
 
@@ -990,7 +990,7 @@ still fail to serialize: the domain types' conversion to a detail
 whose conversion can fail is one of those domain types, so
 `CrlSourceError::detail` can still record the marker for one of them. The
 public `details` map of either error is still writable directly, as it was,
-and `Value::Null` is still a `Value`.
+and `Value::Null` is still a `Value` (LIB-T031 below drops the `null`s).
 
 Why the same trait (decided without asking, pre-1.0 item 2): a source then
 cannot write `null` by type, as a verifier cannot, and one conversion
@@ -1000,6 +1000,41 @@ that reached results unseen. Guards: the `compile_fail` example on
 `CrlSourceError::detail`, `an_absent_source_error_detail_is_omitted_never_null` (in
 `engine/src/retrieval.rs`) and `crl_source_error_detail_takes_a_detail_value`
 (in `engine/tests/library_stability.rs`).
+
+#### `detail` drops a `null` inside a `Value`
+
+`VerificationError::detail` and `CrlSourceError::detail` take a `Value`, a
+`serde_json::Map` or a `Vec` or slice of `Value`s as the caller's own JSON,
+which the type cannot check, so a `Value::Null`, or a map or array holding one,
+reached a result as `null` (LIB-T028 and LIB-T030 refused an `Option`, a float
+and `()` by type only). Both now drop every `null` when they record the value:
+a value that is `null` leaves `details` unchanged, as `detail_if_some(None)`
+does (it does not replace a member already there), and an object member or
+array element that is `null` is dropped at any depth, an array's later
+elements moving up and a container left empty staying (`[null]` is `[]`,
+`{"a": null}` is `{}`); the walk keeps its own stack, so no nesting depth can
+overflow the thread's while stripping (cloning, serializing and dropping a
+`Value` that deep still recurse, as for any `serde_json::Value`). The engine does the same to a `CrlSourceError`'s public
+`details` when it reports the error, so a source that wrote `null` straight
+into the map no longer reaches a result with it either. No value that a case
+reaches changes, so no JSON output changes. Read a detail's array by key or by
+what it holds, not by a position that counted a `null`. A `VerificationError`'s
+own public `details` is still writable directly, and a `null` written there is
+yours (the spec runner's null check, TEST-T039, sees it where a case reaches
+it).
+
+Why strip and not refuse (decided without asking, pre-1.0 item 2): `detail` is
+infallible and returns `Self`, so a refusal at run time would be a panic or a
+new error path for a diagnostic; a type refusal would drop `Value`, which a
+caller with nested JSON needs. Dropping a `null` is what the
+[absent-versus-null convention](compatibility.md#absent-versus-null) already
+says for a member. Guards:
+`a_value_detail_holding_null_is_stripped_never_written` (in
+`engine/tests/library_stability.rs`, both errors),
+`stripping_null_from_a_deeply_nested_value_detail_does_not_recurse` (the same
+file), `a_source_error_details_null_never_reaches_the_reported_error` and
+`a_source_failure_carrying_null_details_leaves_none_in_the_report` (end to
+end through retrieval; both in `engine/src/retrieval.rs`).
 
 #### A rejected path's `crl` detail records a serialization failure (and, before LIB-T030, so did `CrlSourceError::detail`)
 
