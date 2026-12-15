@@ -113,8 +113,8 @@
       "id": "sha1-policy",
       "claim": "Explicit SHA-1 opt-in",
       "cases": [
-        "cab-sha1-denied",
-        "cab-sha1-allowed"
+        "alg-001-cab-sha1-denied",
+        "alg-001-cab-sha1-allowed"
       ]
     },
     {
@@ -123,7 +123,7 @@
       "cases": [
         "rdp-rsa",
         "pe-006-pe64",
-        "bad-signature-digest-algorithm",
+        "alg-005-bad-signature-digest-algorithm",
         "cms-002-bad-signature-key-algorithm",
         "cms-001-bad-signer-public-key"
       ]
@@ -841,9 +841,9 @@
     },
     "unsupported_algorithm": {
       "cases": [
-        "unsupported-signature",
-        "unsupported-digest",
-        "bad-signature-digest-algorithm",
+        "alg-005-unsupported-signature",
+        "alg-004-unsupported-digest",
+        "alg-005-bad-signature-digest-algorithm",
         "cli-absent-values-unsupported-algorithm-without-a-decoded-oid",
         "cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc",
         "cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32",
@@ -853,9 +853,9 @@
     },
     "weak_algorithm": {
       "cases": [
-        "msi-good-sha1",
-        "msi-independent-signtool",
-        "cab-sha1-denied"
+        "alg-001-msi-good-sha1",
+        "alg-002-msi-independent-signtool",
+        "alg-001-cab-sha1-denied"
       ],
       "gap": ""
     },
@@ -1129,7 +1129,7 @@
     }
   },
   "independent_cases": [
-    "msi-independent-signtool",
+    "alg-002-msi-independent-signtool",
     "msi-independent-jsign",
     "cab-independent-jsign",
     "cab-independent-tampered",

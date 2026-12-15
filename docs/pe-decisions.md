@@ -210,7 +210,8 @@ is checked by PE-001 alone.
     with.
 - **Unit tests:** `validates_page_hashes_and_image_integrity` in
   `engine/src/tests.rs`.
-- **Note:** SHA-1 page hashes need `--allow-sha1`; that is an `ALG-` rule. The
+- **Note:** SHA-1 page hashes need `--allow-sha1`; that is [ALG-001](alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given)'s
+  opt-in, and no case pins it yet (ALG-T001). The
   owner decided the machine-type page size: Microsoft's page sizes per
   processor, relic and signify agree, AuthHashCalc agrees that the size is not
   a header field, and osslsigncode differs. signify maps only Itanium to 8192;

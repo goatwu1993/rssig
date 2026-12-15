@@ -1,40 +1,6 @@
 {
   "description": "Temporary: assigns every case in tests/cases.json that names no decision to exactly one decision index and one of its candidate rules (docs/decisions.md, 'Which index'). tests/spec.rs checks it. Remove a case from here when it gets a decision; delete the file when it is empty.",
   "claims": {
-    "ALG": {
-      "key-size": [
-        "msi-independent-signtool"
-      ],
-      "sha1": [
-        "cab-sha1-allowed",
-        "cab-sha1-denied",
-        "msi-good-sha1",
-        "msi-sha1-explicit-opt-in",
-        "navx-sha1-allowed",
-        "navx-sha1-denied",
-        "powershell-sha1-allowed",
-        "powershell-sha1-denied",
-        "psxml-sha1-allowed",
-        "psxml-sha1-denied",
-        "rdp-sha1-allowed",
-        "rdp-sha1-denied",
-        "wsh-good-sha1-js",
-        "wsh-good-sha1-js-allowed",
-        "wsh-good-sha1-vbs",
-        "wsh-good-sha1-vbs-allowed",
-        "wsh-good-sha1-wsf",
-        "wsh-good-sha1-wsf-allowed"
-      ],
-      "unsupported": [
-        "appx-block-algorithm",
-        "bad-signature-digest-algorithm",
-        "msi-bad-signature-digest-algorithm",
-        "msi-unsupported-digest",
-        "msi-unsupported-signature",
-        "unsupported-digest",
-        "unsupported-signature"
-      ]
-    },
     "APPX": {
       "hash": [
         "appx-block-hash",

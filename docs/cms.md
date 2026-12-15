@@ -91,8 +91,13 @@ PowerShell XML, WSH, RDP, and MSIX/AppX packages and bundle members.
 The SignerInfo signature algorithm must match the signer certificate's key
 type and the signer's digest algorithm. Supported RSA identifiers accept
 absent or NULL parameters; supported ECDSA identifiers require absent
-parameters. A mathematically valid signature under a mismatched or wrongly
-parameterized identifier is `invalid_signature` at `cms`.
+parameters. A mathematically valid signature under an identifier that does not
+fit the signer's key type, or that is wrongly parameterized, is
+`invalid_signature` at `cms`. An identifier outside
+the supported pairs, such as an ECDSA one that names another digest than the
+signer's, is `unsupported_algorithm` before the key is read (unless its
+parameters fail first, as the generic error ALG-005 describes)
+([ALG-005](alg.md#alg-005-a-signature-is-rsa-pkcs1-v15-or-ecdsa-with-the-signers-own-digest-and-any-other-is-unsupported)).
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #37 (CMS-T001)

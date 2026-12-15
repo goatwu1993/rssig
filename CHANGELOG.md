@@ -23,6 +23,11 @@ tracking"); a release renames that section to its version.
   deserializes, and `AppxKind` no longer implements `Default` (APPX-T003;
   [migration note](docs/library.md#required-appxreportkind)). Output is
   unchanged.
+- The `ALG-` index is numbered: ALG-001 to ALG-005 state the SHA-1 opt-in, the
+  RSA key-size minimum, the AppX block-map hash methods and the supported digest and
+  signature algorithms. The 26 cases it claimed are renamed `alg-<nnn>-…` and name
+  their entry, and one case is added (`alg-003-appx-block-algorithm-allow-sha1`); no
+  verdict moves (ALG-T002).
 - Cases of `tests/cases.json` that run `parse` and name a decision are renamed
   `<prefix>-<nnn>-parse-…` from `parse-<prefix>-<nnn>-…` (19 cases, CMS-016,
   TSA-005 and PATH-033; TEST-T044); no verdict moves. A case ID now starts with

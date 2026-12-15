@@ -2171,8 +2171,9 @@
       }
     },
     {
-      "id": "unsupported-signature",
+      "id": "alg-005-unsupported-signature",
       "input": "unsupported-signature-algorithm.exe",
+      "decision": "ALG-005",
       "command": [
         "verify",
         "--integrity-only",
@@ -2202,8 +2203,9 @@
       }
     },
     {
-      "id": "unsupported-digest",
+      "id": "alg-004-unsupported-digest",
       "input": "unsupported-digest-algorithm.exe",
+      "decision": "ALG-004",
       "command": [
         "verify",
         "--integrity-only",
@@ -2460,8 +2462,9 @@
       }
     },
     {
-      "id": "bad-signature-digest-algorithm",
+      "id": "alg-005-bad-signature-digest-algorithm",
       "input": "bad-signature-digest-algorithm.exe",
+      "decision": "ALG-005",
       "command": [
         "verify",
         "--integrity-only",
@@ -3751,8 +3754,9 @@
       }
     },
     {
-      "id": "msi-unsupported-signature",
+      "id": "alg-005-msi-unsupported-signature",
       "input": "msi-unsupported-signature-algorithm.msi",
+      "decision": "ALG-005",
       "command": [
         "verify",
         "--integrity-only",
@@ -3782,8 +3786,9 @@
       }
     },
     {
-      "id": "msi-unsupported-digest",
+      "id": "alg-004-msi-unsupported-digest",
       "input": "msi-unsupported-digest-algorithm.msi",
+      "decision": "ALG-004",
       "command": [
         "verify",
         "--integrity-only",
@@ -4010,8 +4015,9 @@
       }
     },
     {
-      "id": "msi-bad-signature-digest-algorithm",
+      "id": "alg-005-msi-bad-signature-digest-algorithm",
       "input": "msi-bad-signature-digest-algorithm.msi",
+      "decision": "ALG-005",
       "command": [
         "verify",
         "--integrity-only",
@@ -6429,8 +6435,9 @@
       }
     },
     {
-      "id": "msi-good-sha1",
+      "id": "alg-001-msi-good-sha1",
       "input": "msi-good-sha1.msi",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--integrity-only",
@@ -6602,8 +6609,9 @@
       }
     },
     {
-      "id": "msi-sha1-explicit-opt-in",
+      "id": "alg-001-msi-sha1-explicit-opt-in",
       "input": "msi-good-sha1.msi",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -6635,8 +6643,9 @@
       }
     },
     {
-      "id": "msi-independent-signtool",
+      "id": "alg-002-msi-independent-signtool",
       "input": "msi-independent-signtool.msi",
+      "decision": "ALG-002",
       "command": [
         "verify",
         "--integrity-only",
@@ -9193,8 +9202,9 @@
       }
     },
     {
-      "id": "cab-sha1-denied",
+      "id": "alg-001-cab-sha1-denied",
       "input": "legacy-cab-sha1.cab",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -9223,8 +9233,9 @@
       }
     },
     {
-      "id": "cab-sha1-allowed",
+      "id": "alg-001-cab-sha1-allowed",
       "input": "legacy-cab-sha1.cab",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -11136,8 +11147,9 @@
       }
     },
     {
-      "id": "powershell-sha1-denied",
+      "id": "alg-001-powershell-sha1-denied",
       "input": "legacy-powershell-sha1.ps1",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -11166,8 +11178,9 @@
       }
     },
     {
-      "id": "powershell-sha1-allowed",
+      "id": "alg-001-powershell-sha1-allowed",
       "input": "legacy-powershell-sha1.ps1",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -13350,8 +13363,9 @@
       }
     },
     {
-      "id": "rdp-sha1-denied",
+      "id": "alg-001-rdp-sha1-denied",
       "input": "legacy-rdp-sha1.rdp",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -13380,8 +13394,9 @@
       }
     },
     {
-      "id": "rdp-sha1-allowed",
+      "id": "alg-001-rdp-sha1-allowed",
       "input": "legacy-rdp-sha1.rdp",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -15284,8 +15299,9 @@
       }
     },
     {
-      "id": "psxml-sha1-denied",
+      "id": "alg-001-psxml-sha1-denied",
       "input": "legacy-psxml-sha1.ps1xml",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -15314,8 +15330,9 @@
       }
     },
     {
-      "id": "psxml-sha1-allowed",
+      "id": "alg-001-psxml-sha1-allowed",
       "input": "legacy-psxml-sha1.ps1xml",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -17488,8 +17505,9 @@
       }
     },
     {
-      "id": "appx-block-algorithm",
+      "id": "alg-003-appx-block-algorithm",
       "input": "bad-appx-block-algorithm.msix",
+      "decision": "ALG-003",
       "command": [
         "verify",
         "--no-system-roots",
@@ -17499,6 +17517,38 @@
         "fixtures/good.crl",
         "--time",
         "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "block_map",
+                "title": "Unsupported algorithm"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-003-appx-block-algorithm-allow-sha1",
+      "input": "bad-appx-block-algorithm.msix",
+      "decision": "ALG-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--allow-sha1"
       ],
       "expect": {
         "exit_code": 1,
@@ -23300,8 +23350,9 @@
       }
     },
     {
-      "id": "wsh-good-sha1-js",
+      "id": "alg-001-wsh-good-sha1-js",
       "input": "good-wsh-sha1.js",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -23330,8 +23381,9 @@
       }
     },
     {
-      "id": "wsh-good-sha1-js-allowed",
+      "id": "alg-001-wsh-good-sha1-js-allowed",
       "input": "good-wsh-sha1.js",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -23366,8 +23418,9 @@
       }
     },
     {
-      "id": "wsh-good-sha1-vbs",
+      "id": "alg-001-wsh-good-sha1-vbs",
       "input": "good-wsh-sha1.vbs",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -23396,8 +23449,9 @@
       }
     },
     {
-      "id": "wsh-good-sha1-vbs-allowed",
+      "id": "alg-001-wsh-good-sha1-vbs-allowed",
       "input": "good-wsh-sha1.vbs",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -23432,8 +23486,9 @@
       }
     },
     {
-      "id": "wsh-good-sha1-wsf",
+      "id": "alg-001-wsh-good-sha1-wsf",
       "input": "good-wsh-sha1.wsf",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -23462,8 +23517,9 @@
       }
     },
     {
-      "id": "wsh-good-sha1-wsf-allowed",
+      "id": "alg-001-wsh-good-sha1-wsf-allowed",
       "input": "good-wsh-sha1.wsf",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -25405,8 +25461,9 @@
       }
     },
     {
-      "id": "navx-sha1-denied",
+      "id": "alg-001-navx-sha1-denied",
       "input": "legacy-navx-sha1.navx",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
@@ -25435,8 +25492,9 @@
       }
     },
     {
-      "id": "navx-sha1-allowed",
+      "id": "alg-001-navx-sha1-allowed",
       "input": "legacy-navx-sha1.navx",
+      "decision": "ALG-001",
       "command": [
         "verify",
         "--no-system-roots",
