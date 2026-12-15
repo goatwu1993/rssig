@@ -16,8 +16,8 @@ pub(super) enum Sig {
     BadSignature,
     /// A SignedData envelope that does not parse: `malformed_cms` at `cms`.
     Malformed,
-    /// The test publisher with a SHA-1 image digest: `weak_algorithm` unless
-    /// SHA-1 is allowed. PE only.
+    /// A SHA-1 image digest, signed with SHA-1 by the RSA test publisher
+    /// (CMS-018): `weak_algorithm` unless SHA-1 is allowed. PE only.
     Sha1Content,
     /// A second certificate with the test publisher's subject and another key,
     /// issued by the test root: verifies, but is not the test publisher's
@@ -128,6 +128,10 @@ fn signature(
         crypto::Hash::Sha256
     };
     let content = content(hash);
+    if hash != crypto::Hash::Sha256 {
+        // CMS-018: the signer digests with the content's algorithm.
+        return signed_with_unsigned(hash, content, unsigned);
+    }
     let body = der::one(&content, 0x30).unwrap().body;
     let mut si = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
     if matches!(sig, Sig::BadSignature) {
@@ -204,9 +208,13 @@ pub(super) fn nested_two_signers(content: &[u8]) -> Vec<u8> {
     )
 }
 
-/// The CMS an AppX fixture fault starting with `policy-` signs `content`
-/// with, or `None` for any other fault.
+/// The CMS an AppX fixture fault starting with `policy-` (or, through
+/// `digest_algorithms::appx_cms`, `cms-018-`) signs `content` with, or `None`
+/// for any other fault.
 pub(super) fn appx_cms(fault: &str, content: &[u8]) -> Option<Vec<u8>> {
+    if let Some(cms) = digest_algorithms::appx_cms(fault, content) {
+        return Some(cms);
+    }
     if fault == "policy-embeds-other" {
         // The test publisher signs; the second certificate is only embedded.
         let body = der::one(content, 0x30).unwrap().body;
@@ -250,7 +258,7 @@ pub(super) fn appx_cms(fault: &str, content: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The SpcIndirectDataContent of `base_pe(true)` with a `hash` image digest.
-fn pe_content(hash: crypto::Hash) -> Vec<u8> {
+pub(super) fn pe_content(hash: crypto::Hash) -> Vec<u8> {
     let base = base_pe(true);
     match hash {
         crypto::Hash::Sha256 => image_content(&base, true, None),
@@ -296,7 +304,7 @@ fn plain_signers_pe(sigs: &[Sig]) -> Vec<u8> {
 }
 
 /// `base_pe(true)` signed by the SignedData `cms` builds over its content.
-fn pe_signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+pub(super) fn pe_signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     attach(base_pe(true), &cms(&pe_content(crypto::Hash::Sha256)), true)
 }
 

@@ -564,6 +564,13 @@ fn verify_signer<'a>(
         ErrorCode::InvalidSignature,
         Stage::Cms,
     )?;
+    // An Authenticode signature names one digest algorithm (CMS-018): the
+    // signer's alone in digestAlgorithms, and its content digest's.
+    tagged(
+        sd.authenticode_digest_algorithms(signer.hash, integrity.hash),
+        ErrorCode::InvalidSignature,
+        Stage::Cms,
+    )?;
     #[cfg(feature = "appx")]
     if let Some(report) = appx {
         tagged(

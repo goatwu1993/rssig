@@ -96,7 +96,9 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
   `psxml_sha1_denied`, `psxml_sha1_allowed`, `rdp_sha1_denied`,
   `rdp_sha1_allowed`, `wsh_good_sha1_js`, `wsh_good_sha1_js_allowed`,
   `wsh_good_sha1_vbs`, `wsh_good_sha1_vbs_allowed`, `wsh_good_sha1_wsf` and
-  `wsh_good_sha1_wsf_allowed` (each format's CLI test).
+  `wsh_good_sha1_wsf_allowed` (each format's CLI test);
+  `an_authenticode_signature_names_its_signers_digest_algorithm_alone`
+  (`tests/cli/cms_audit.rs`) for the PE image digest refused before CMS-018.
 - **Note:** The same opt-in gates three more SHA-1 uses. By the code, and
   pinned by no case (ALG-T001): PE page hashes are `weak_algorithm` at
   `page_hashes` (PE-002's note), but a SignerInfo digest outside RDP is the
@@ -105,8 +107,15 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
   `timestamp`) and a timestamp's messageImprint is `invalid_timestamp` at
   `timestamp` ("SHA-1 timestamp requires --allow-sha1"), neither of which has the code
   `docs/problems.md` gives a SHA-1 digest (`weak_algorithm`, "allow SHA-1 only
-  through the explicit `--allow-sha1` opt-in"): ALG-T010 decides their code. A PE image digest has no ALG case of its own: the
-  signature-policy cases of POLICY-001 pin it.
+  through the explicit `--allow-sha1` opt-in"): ALG-T010 decides their code. A PE image digest is pinned by the
+  signature-policy cases of POLICY-001 and by
+  `alg-001-refuses-a-sha1-image-digest-before-cms-018-compares-its-signer`,
+  which shows the refusal comes before CMS-018 compares the signer. With the
+  opt-in, an Authenticode signature over a SHA-1 content digest verifies only
+  when its signer digests with SHA-1 too
+  ([CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)),
+  so the SignerInfo message's advice to opt in cannot help an Authenticode
+  signer over a SHA-256, SHA-384 or SHA-512 content digest (ALG-T010).
 
 ### ALG-002: An RSA key below 2048 bits is `weak_algorithm`, even with `--allow-sha1`
 

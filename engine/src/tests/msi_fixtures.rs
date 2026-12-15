@@ -608,18 +608,11 @@ pub(super) fn write(out: &mut Generated) {
         ("sha1", crypto::Hash::Sha1),
     ] {
         let (digest, ex) = recipe(true, hash);
-        let content = content(&digest, hash);
-        let si = signer_info(
-            identity(),
-            der::one(&content, 0x30).unwrap().body,
-            Some(cms::INDIRECT),
-            vec![],
-            vec![],
-        );
+        // CMS-018: the signer digests with the content's algorithm.
         out.put(
             format!("msi-good-{name}.msi"),
             container(
-                Some(&signed_data(identity(), content, cms::INDIRECT, si)),
+                Some(&signed_with(hash, content(&digest, hash))),
                 Some(&ex),
                 cfb::Version::V3,
             ),

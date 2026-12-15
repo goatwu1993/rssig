@@ -58,6 +58,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-015](#cms-015-envelope-defects-are-malformed_cms-signerinfo-defects-invalid_signature) | Envelope defects are malformed_cms, SignerInfo defects invalid_signature | Observed | diagnostics |
 | [CMS-016](#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written) | Every OID of the envelope is a DER OID, read as it was written | Decided | acceptance |
 | [CMS-017](#cms-017-an-authenticode-signeddata-holds-one-signerinfo) | An Authenticode SignedData holds one SignerInfo | Decided | acceptance |
+| [CMS-018](#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers) | An Authenticode signature names one digest algorithm, its signer's | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -648,6 +649,123 @@ CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
   `set_aside_multi_signer_envelopes_are_bounded_by_cms_objects` in
   `engine/src/tests/signature_policy.rs`.
 
+### CMS-018: An Authenticode signature names one digest algorithm, its signer's
+
+In every Authenticode format (PE, MSI and MSP, CAB, PowerShell scripts and
+signed XML, WSH, NAVX and MSIX/AppX packages and bundles), a SignedData's
+digestAlgorithms holds exactly one AlgorithmIdentifier, the digest algorithm
+of its one SignerInfo (CMS-017), and the DigestInfo of its
+SpcIndirectDataContent, which digests the file, names that algorithm too. A
+SignedData whose digestAlgorithms lists another supported algorithm beside
+the signer's, or the signer's twice, or whose content digest algorithm is not
+the signer's, is `invalid_signature` at `cms`. Every entry of
+digestAlgorithms is read before this rule applies, so an unsupported one is
+ALG-004's `unsupported_algorithm`, and parameters other than absent or NULL
+`malformed_cms` ([cms-security.md](cms-security.md), row "Digest
+algorithms"). Algorithms are compared as algorithms: absent and NULL
+parameters name the same one. The check runs once the signer's signature has verified (CMS-001 to
+CMS-007) and before its timestamp and certificate path are checked; the file
+digest is compared before the signer, so a SHA-1 content digest without
+`--allow-sha1` is still `weak_algorithm` at the format's digest stage
+(ALG-001), and in MSIX/AppX, where SHA-1 is never a content digest,
+`unsupported_algorithm` (ALG-004). It applies to a primary signature and to each nested signature
+alike, and a signature that breaks it fails on its own: the file fails under
+`--signatures all`, and under `any` it passes only through another signature
+that verifies (POLICY-001, POLICY-002). CMS-007 still applies to
+every SignedData; RFC 3161 timestamp tokens and RDP signatures are not
+Authenticode signatures and keep CMS-007 alone, and a countersignature has no
+digestAlgorithms to check (CMS-007).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, 21 March 2008, read 2026-12-15), section "SignedData":
+    "Because Authenticode signatures support only one signer,
+    digestAlgorithms must contain only one digestAlgorithmIdentifier
+    structure and the structure must match the value set in the SignerInfo
+    structure's digestAlgorithm field. If not, the signature has been
+    tampered with."; section "SignerInfo": "The digestAlgorithm value in the
+    parent SignedData structure must match the digestAlgorithm value
+    assigned in signerInfo."; section "DigestInfo": "This field specifies
+    the digest algorithm that is used to hash the file. The value must match
+    the digestAlgorithm value specified in SignerInfo and the parent PKCS #7
+    digestAlgorithms fields." ([cms-t008.md](tasks/cms-t008.md#microsoft),
+    [cms-t012.md](tasks/cms-t012.md), F2).
+  - Microsoft,
+    [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
+    (updated 2026-04-20, read 2026-12-15): "When using SignTool to sign your
+    app package or bundle, the hash algorithm used in SignTool must be the
+    same algorithm you used to package your app." The packaging algorithm is
+    the block map's `HashMethod` (ALG-003), which rssig already requires to
+    be the content digest's (`engine/src/appx.rs`, `block_map`), so an
+    MSIX/AppX signer digesting with another algorithm than its content is
+    one Microsoft's tool does not make.
+  - **Departure from what Microsoft documents.** Microsoft states the rule
+    for PE, and for MSIX/AppX only its content-digest half. It documents
+    nothing on the digest algorithms of an MSI, MSP, CAB, PowerShell, WSH or
+    NAVX signature, or on digestAlgorithms in MSIX/AppX. rssig applies the
+    whole rule to every Authenticode format, as CMS-017 applies the
+    one-signer rule: each embeds the same Authenticode SignedData over its
+    own SpcIndirectDataContent, whose DigestInfo is the structure the PE
+    specification describes, and the producers write one algorithm in all
+    three places. osslsigncode 04c9aa7e signs with `options->md`
+    (`helpers.c:184`, `PKCS7_add_signature`, which lists that algorithm
+    alone) and digests the file with it (`helpers.c:759`), except for
+    MSIX/AppX, where it digests with the block map's algorithm
+    (`helpers.c:755-757`), the case the SignTool text above forbids
+    mismatching; jsign cf5d2ce builds the content and the signer with one
+    `digestAlgorithm` (`jsign-core/src/main/java/net/jsign/AuthenticodeSigner.java:391`
+    and `:297-313`); relic 02c54d58 names the signing hash in the DigestInfo
+    (`lib/authenticode/authenticode.go:36-44`) and in the SignerInfo and
+    digestAlgorithms (`authenticode.go:50`, `lib/pkcs7/builder.go:133`).
+  - **The Windows-format references reject less.** None compares the
+    algorithms of one signature. What a verifier accepts in digestAlgorithms
+    is CMS, so it is OpenSSL's and Bouncy Castle's behaviour, as CMS-007
+    records it (what an Authenticode signature holds there is the format's
+    profile, which the producers above write):
+    OpenSSL's PKCS#7 API digests the content with every listed algorithm and
+    looks the signer's up among them (`crypto/pkcs7/pk7_doit.c:265` and
+    `:1056-1125`), so a set beyond the signer's verifies, and Bouncy
+    Castle's in-memory `SignerInformation` digests with the signer's own
+    algorithm and never consults the set
+    (`cms/SignerInformation.java:381-435`). For the content digest, the
+    Windows-format references take the file digest's algorithm from the
+    DigestInfo alone: osslsigncode (`pe.c:241-259`,
+    `pkcs7_get_content_digest`, `helpers.c:353`); jsign
+    (`verify/FileIntegrityRule.java:49`), apart from the signer's
+    (`verify/SignatureVerifier.java:111`); and relic takes the file
+    digest's algorithm from the DigestInfo (`lib/authenticode/peverify.go:166`,
+    `msiverify.go:96`, `cabfile.go:72`, `powershell.go:231`) and the
+    signer's from the SignerInfo (`lib/pkcs7/verify.go:117`). rssig follows Microsoft and rejects more than all
+    three. Read at those commits from clones made outside the repository on
+    2026-12-15.
+  - **Compared as algorithms, not encodings.** Microsoft's "must match the
+    value set in the SignerInfo structure's digestAlgorithm field" is read
+    as the same algorithm: RFC 5754 section 2 says SHA-2 parameters may be
+    absent or NULL, and implementations must accept both (ALG-004 does), so
+    an AlgorithmIdentifier that writes them otherwise than the SignerInfo
+    names the same digest and nothing it covers differs. Requiring equal
+    encodings would reject more than any reference or producer gives a
+    reason for (decided without asking; case
+    `cms-018-accepts-digestalgorithms-without-parameters-beside-a-signer-with-null-parameters`).
+  - The code is CMS-007's, `invalid_signature` at `cms` for a signer whose
+    algorithm digestAlgorithms does not list, as the rule narrows that
+    relation between the signer and its envelope (decided without asking: a
+    diagnostics choice, AGENTS.md "Pre-1.0 flow" item 2).
+- **Unit tests:** `an_authenticode_signature_names_its_signers_digest_algorithm_alone`
+  in `tests/cli/cms_audit.rs`;
+  `each_cms_018_fixture_breaks_only_its_digest_algorithms` in
+  `engine/src/tests/digest_algorithms.rs`.
+- **Note:** added in PR #291 (CMS-T009), decided without asking as a rule
+  beside CMS-007 and PE-001 that only rejects more (AGENTS.md "Pre-1.0 flow"
+  item 2). Microsoft documents it for PE, and its content-digest half for
+  MSIX/AppX; the other formats rest on the written argument in Sources, which
+  neither Microsoft nor the references settle, so the entry is Observed
+  until the owner's 1.0 review (DOC-T012).
+
 ## Tier 3: result diagnostics
 
 ### CMS-014: An ambiguous signer reports the number of matching certificates
@@ -673,7 +791,13 @@ a SignerInfo field or its attributes (version, attribute order, a repeated
 single-instance attribute, malformed attribute OID) is `invalid_signature` at
 `cms`, although the library's standalone `Attributes::parse` reports the
 structural attribute defects (order, empty value SET, malformed OID) as
-`MalformedCms`.
+`MalformedCms`. A disagreement between the signer's digest algorithm and the
+rest of the SignedData is a SignerInfo defect, `invalid_signature` at `cms`,
+though the other side may be the wrong one: the signer's algorithm missing
+from digestAlgorithms (CMS-007), or, in an Authenticode signature, any other
+supported algorithm in digestAlgorithms, or an SpcIndirectDataContent
+DigestInfo of another supported algorithm (CMS-018); an unsupported one is
+ALG-004's `unsupported_algorithm` first.
 
 - **Status:** Observed
 - **Decided by:** —

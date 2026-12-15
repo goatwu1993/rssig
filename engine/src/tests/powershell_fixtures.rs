@@ -48,15 +48,8 @@ pub(super) fn content(body: &str, hash: crypto::Hash, fault: Option<&str>) -> Ve
     ])
 }
 pub(super) fn cms_for(body: &str, hash: crypto::Hash, fault: Option<&str>) -> Vec<u8> {
-    let content = content(body, hash, fault);
-    let si = signer_info(
-        identity(),
-        der::one(&content, 0x30).unwrap().body,
-        Some(cms::INDIRECT),
-        vec![],
-        vec![],
-    );
-    signed_data(identity(), content, cms::INDIRECT, si)
+    // CMS-018: the signer digests with the content's algorithm.
+    signed_with(hash, content(body, hash, fault))
 }
 pub(super) fn block(signature: &[u8]) -> String {
     let mut block = String::from("\r\n# SIG # Begin signature block\r\n");

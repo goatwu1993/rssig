@@ -743,6 +743,23 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An Authenticode signature names one digest algorithm, its signer's
+
+An Authenticode SignedData verified when its digestAlgorithms listed the
+signer's digest algorithm among others, and whatever algorithm its
+SpcIndirectDataContent digested the file with. In every Authenticode format
+(all but RDP) digestAlgorithms must now hold the signer's algorithm alone, and
+the content digest must use it too (an unsupported algorithm in either is
+still `UnsupportedAlgorithm`, ALG-004), as Microsoft's Authenticode specification
+requires for PE and rssig applies to every Authenticode format; otherwise the
+signature is `ErrorCode::InvalidSignature` at `Stage::Cms` (CMS-018,
+CMS-T009). A signature that breaks the rule, primary
+or nested, fails on its own: verification fails under `All`, and under `Any`
+the file passes only through another signature that verifies. The reported
+`digest_algorithm` of a signature that verifies is unchanged: it is the
+content digest's, now always the signer's too. RDP files, timestamp tokens and
+countersignatures are not Authenticode signatures and are unchanged.
+
 #### A timestamped signer revoked after its signing time for a reason that states no compromise verifies
 
 A CRL listing of a timestamped signer's own certificate no longer revokes it
@@ -766,6 +783,7 @@ discounted (TIME-016). It is
 omitted from JSON when empty and defaults to empty when absent, so a report
 serialized before it still deserializes. The test-only
 `RevocationCrosscheckCounts` gains `revoked_after_signing`.
+
 #### The binary says why it exits 2 after an output write failure, and `rssig::cli::run_process` is the process entry
 
 The `rssig` binary exited 2 with nothing on stderr when its output could not be

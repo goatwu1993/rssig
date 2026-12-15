@@ -7,6 +7,7 @@ mod certificate_paths;
 mod cms_audit;
 mod crl_applicability;
 mod crl_fetch_fixtures;
+mod digest_algorithms;
 mod fixture_faults;
 mod generated_fixtures;
 mod issuer_names;
@@ -189,6 +190,163 @@ fn signer_info(
     }
     seq(&parts)
 }
+/// The DER AlgorithmIdentifier of `hash`, with NULL parameters.
+fn hash_alg(hash: crypto::Hash) -> Vec<u8> {
+    let id = match hash {
+        crypto::Hash::Sha1 => vec![43, 14, 3, 2, 26],
+        crypto::Hash::Sha256 => vec![96, 134, 72, 1, 101, 3, 4, 2, 1],
+        crypto::Hash::Sha384 => vec![96, 134, 72, 1, 101, 3, 4, 2, 2],
+        crypto::Hash::Sha512 => vec![96, 134, 72, 1, 101, 3, 4, 2, 3],
+    };
+    seq(&[oid(&id), vec![5, 0]])
+}
+
+/// A second test publisher, an RSA key under the test root with the P-256
+/// publisher's subject, for SignerInfos whose digest is not SHA-256: the
+/// P-256 key signs with SHA-256 alone (`crypto::verify_spki`), and an
+/// Authenticode signer digests with the algorithm its content names
+/// (CMS-018).
+struct RsaPublisher {
+    key: rsa::RsaPrivateKey,
+    cert: Certificate,
+}
+fn rsa_publisher() -> &'static RsaPublisher {
+    static ID: OnceLock<RsaPublisher> = OnceLock::new();
+    ID.get_or_init(|| {
+        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(18);
+        let key = rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap();
+        let public = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(key.to_public_key());
+        let id = identity();
+        let mut builder = CertificateBuilder::new(
+            Profile::Leaf {
+                issuer: id.root.tbs_certificate.subject.clone(),
+                enable_key_agreement: false,
+                enable_key_encipherment: false,
+            },
+            SerialNumber::from(18u32),
+            Validity {
+                not_before: tm(NOW - 10000),
+                not_after: tm(NOW + 10000),
+            },
+            Name::from_str("CN=rssig test publisher").unwrap(),
+            SubjectPublicKeyInfoOwned::from_key(public).unwrap(),
+            &id.root_key,
+        )
+        .unwrap();
+        builder
+            .add_extension(&ExtendedKeyUsage(vec![
+                ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
+            ]))
+            .unwrap();
+        RsaPublisher {
+            key,
+            cert: builder.build::<p256::ecdsa::DerSignature>().unwrap(),
+        }
+    })
+}
+
+/// A SignerInfo like `signer_info`'s, with no other attributes, by the RSA
+/// publisher, digesting `content` and signing with `hash`.
+fn rsa_signer_info(hash: crypto::Hash, content: &[u8], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    use rsa::pkcs1v15::SigningKey as RsaSigner;
+    use signature::SignatureEncoding;
+    let id = rsa_publisher();
+    let mut attrs = [
+        attr(&[42, 134, 72, 134, 247, 13, 1, 9, 3], oid(cms::INDIRECT)),
+        attr(
+            &[42, 134, 72, 134, 247, 13, 1, 9, 4],
+            tlv(4, &hash.digest(content)),
+        ),
+    ];
+    attrs.sort();
+    let encoded = tlv(0x31, &attrs.concat());
+    let key = id.key.clone();
+    let (signature, suffix) = match hash {
+        crypto::Hash::Sha1 => (RsaSigner::<sha1::Sha1>::new(key).sign(&encoded).to_vec(), 5),
+        crypto::Hash::Sha256 => (
+            RsaSigner::<sha2::Sha256>::new(key).sign(&encoded).to_vec(),
+            11,
+        ),
+        crypto::Hash::Sha384 => (
+            RsaSigner::<sha2::Sha384>::new(key).sign(&encoded).to_vec(),
+            12,
+        ),
+        crypto::Hash::Sha512 => (
+            RsaSigner::<sha2::Sha512>::new(key).sign(&encoded).to_vec(),
+            13,
+        ),
+    };
+    let sid = seq(&[
+        crate::universal_string::name_der(&id.cert.tbs_certificate.issuer).unwrap(),
+        id.cert.tbs_certificate.serial_number.to_der().unwrap(),
+    ]);
+    let mut parts = vec![
+        vec![2, 1, 1],
+        sid,
+        hash_alg(hash),
+        tlv(0xa0, &attrs.concat()),
+        seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 1, suffix]), vec![5, 0]]),
+        tlv(4, &signature),
+    ];
+    if !unsigned.is_empty() {
+        parts.push(tlv(0xa1, &unsigned.concat()));
+    }
+    seq(&parts)
+}
+
+/// An Authenticode SignedData over `content`, an SpcIndirectDataContent
+/// whose DigestInfo names `hash`, by a test publisher that digests with
+/// `hash` too, as CMS-018 requires: for SHA-256 exactly the P-256
+/// publisher's `signed_data`, otherwise the RSA publisher's, with `hash`
+/// alone in digestAlgorithms.
+fn signed_with(hash: crypto::Hash, content: Vec<u8>) -> Vec<u8> {
+    signed_with_unsigned(hash, content, vec![])
+}
+
+/// `signed_with`, carrying `unsigned` in the SignerInfo.
+fn signed_with_unsigned(hash: crypto::Hash, content: Vec<u8>, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    let body = der::one(&content, 0x30).unwrap().body.to_vec();
+    if hash == crypto::Hash::Sha256 {
+        let si = signer_info(identity(), &body, Some(cms::INDIRECT), vec![], unsigned);
+        return signed_data(identity(), content, cms::INDIRECT, si);
+    }
+    let si = rsa_signer_info(hash, &body, unsigned);
+    let certificates = [
+        rsa_publisher().cert.to_der().unwrap(),
+        identity().root.to_der().unwrap(),
+    ]
+    .concat();
+    signed_data_parts(
+        &[hash_alg(hash)],
+        seq(&[oid(cms::INDIRECT), tlv(0xa0, &content)]),
+        certificates,
+        si,
+    )
+}
+
+/// A SignedData, version 1, with `digest_algorithms`, the ContentInfo `ci`,
+/// the concatenated `certificates` and the SignerInfos `signers`.
+fn signed_data_parts(
+    digest_algorithms: &[Vec<u8>],
+    ci: Vec<u8>,
+    certificates: Vec<u8>,
+    signers: Vec<u8>,
+) -> Vec<u8> {
+    seq(&[
+        oid(cms::SIGNED_DATA),
+        tlv(
+            0xa0,
+            &seq(&[
+                vec![2, 1, 1],
+                tlv(0x31, &digest_algorithms.concat()),
+                ci,
+                tlv(0xa0, &certificates),
+                tlv(0x31, &signers),
+            ]),
+        ),
+    ])
+}
 fn signed_data(id: &Identity, content: Vec<u8>, content_type: &[u8], signer: Vec<u8>) -> Vec<u8> {
     signed_data_extra(id, content, content_type, signer, vec![])
 }
@@ -206,19 +364,7 @@ fn signed_data_extra(
     ]
     .concat()
     .concat();
-    seq(&[
-        oid(cms::SIGNED_DATA),
-        tlv(
-            0xa0,
-            &seq(&[
-                vec![2, 1, 1],
-                tlv(0x31, &sha256_alg()),
-                ci,
-                tlv(0xa0, &certificates),
-                tlv(0x31, &signer),
-            ]),
-        ),
-    ])
+    signed_data_parts(&[sha256_alg()], ci, certificates, signer)
 }
 fn base_pe(plus: bool) -> Vec<u8> {
     let mut bytes = vec![0; 1024];
@@ -802,6 +948,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("psxml_fixtures::write", psxml_fixtures::write),
     ("rdp_fixtures::write", rdp_fixtures::write),
     ("wsh_fixtures::write", wsh_fixtures::write),
+    ("digest_algorithms::write", digest_algorithms::write),
     ("trust_loading::write", trust_loading::write),
     ("catalog_fixtures::write", catalog_fixtures::write),
     // Last but the seeds' generator, as they read committed jsign-signed
