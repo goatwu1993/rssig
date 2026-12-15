@@ -112,8 +112,7 @@
         "appxbundle-size",
         "appxbundle-stub",
         "appxbundle-unknown",
-        "appxbundle-version",
-        "appxbundle-identity-parser"
+        "appxbundle-version"
       ],
       "support": [
         "appx-appx-extension",
@@ -439,8 +438,6 @@
         "msi-bad-empty-signature"
       ],
       "extended": [
-        "msi-empty-extended-parser",
-        "msi-extended-parser",
         "msi-bad-empty-extended",
         "msi-bad-extended-digest",
         "msi-bad-extended-size",
@@ -681,7 +678,6 @@
       ],
       "hash": [
         "bad-rdp-independent-setting",
-        "rdp-bad-independent-setting-parser",
         "rdp-attributes-setting",
         "rdp-scope-order",
         "rdp-setting"
@@ -904,7 +900,6 @@
         "wsh-bad-xml-wsf"
       ],
       "support": [
-        "wsh-independent-jsign-vbs-parser",
         "wsh-good-bomless-unicode-wsf",
         "wsh-good-js",
         "wsh-good-jse",

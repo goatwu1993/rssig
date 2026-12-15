@@ -14,6 +14,11 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- `tests/cases.json` drops the five remaining cases that repeated another
+  case's input, command and expectation, and their twins keep every verdict:
+  `wsh-independent-jsign-vbs-parser`, `rdp-bad-independent-setting-parser`,
+  `msi-extended-parser`, `msi-empty-extended-parser` and
+  `appxbundle-identity-parser` (TEST-T047).
 - Cases of `tests/cases.json` that run `parse` and name a decision are renamed
   `<prefix>-<nnn>-parse-…` from `parse-<prefix>-<nnn>-…` (19 cases, CMS-016,
   TSA-005 and PATH-033; TEST-T044); no verdict moves. A case ID now starts with

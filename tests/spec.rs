@@ -3763,20 +3763,9 @@ fn specification_a_case_input_is_a_plain_fixture_file() {
     }
 }
 
-/// Repeats TEST-T047 still has to remove, as (kept, repeat) pairs.
-const TRACKED_REPEATS: [(&str, &str); 5] = [
-    (
-        "wsh-wsh-independent-jsign-vbs",
-        "wsh-independent-jsign-vbs-parser",
-    ),
-    (
-        "bad-rdp-independent-setting",
-        "rdp-bad-independent-setting-parser",
-    ),
-    ("msi-pe64", "msi-extended-parser"),
-    ("msi-bad-empty-extended", "msi-empty-extended-parser"),
-    ("appxbundle-name", "appxbundle-identity-parser"),
-];
+/// Pairs of repeated cases exempt from the guard below, as (kept, repeat)
+/// pairs. Empty: a new repeat is dropped or given its own decision, not listed.
+const TRACKED_REPEATS: [(&str, &str); 0] = [];
 
 /// Pairs of case IDs that repeat each other: the same input, command,
 /// expectation and decision (every field but `id`), so the second pins nothing

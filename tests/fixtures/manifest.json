@@ -1184,8 +1184,7 @@
         "msi::bad_empty_extended"
       ],
       "cases": [
-        "msi-bad-empty-extended",
-        "msi-empty-extended-parser"
+        "msi-bad-empty-extended"
       ]
     },
     {
@@ -1807,8 +1806,7 @@
         "msi-pe64",
         "msi-revoked",
         "msi-rfc9457-invalid-arguments",
-        "msi-unknown-root",
-        "msi-extended-parser"
+        "msi-unknown-root"
       ]
     },
     {
@@ -3618,8 +3616,7 @@
       "bytes": 3712,
       "description": "Paired with rdp-independent-nfedera.rdp; only the final character of the first scoped host changes from d to e; expected invalid_signature.",
       "cases": [
-        "bad-rdp-independent-setting",
-        "rdp-bad-independent-setting-parser"
+        "bad-rdp-independent-setting"
       ],
       "provenance": {
         "kind": "mutated_independently_signed",
@@ -4943,8 +4940,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-name",
-        "appxbundle-identity-parser"
+        "appxbundle-name"
       ]
     },
     {
@@ -7080,8 +7076,7 @@
       "bytes": 2341,
       "description": "Inert WSH fixture signed independently by jsign 7.6 with the public deterministic RSA-2048 test identity exported by export_msi_test_identity; no runtime signer dependency. Never execute.",
       "cases": [
-        "wsh-wsh-independent-jsign-vbs",
-        "wsh-independent-jsign-vbs-parser"
+        "wsh-wsh-independent-jsign-vbs"
       ],
       "provenance": {
         "source": "jsign 7.6 (https://github.com/ebourg/jsign/releases/tag/7.6), wsh-jsign input fixture, public test-only export_msi_test_identity; see docs/wsh.md",

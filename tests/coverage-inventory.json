@@ -1170,8 +1170,6 @@
     "navx-independent",
     "navx-independent-digest",
     "msp-independent-jsign",
-    "msp-independent-jsign-tampered",
-    "wsh-independent-jsign-vbs-parser",
-    "rdp-bad-independent-setting-parser"
+    "msp-independent-jsign-tampered"
   ]
 }

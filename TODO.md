@@ -687,17 +687,6 @@ that.
   expectations" rule 1, docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-- [ ] **TEST-T047** test: Remove the five remaining repeated cases. Each
-  repeats another case's input, command and expectation, and neither names a
-  `decision`: `wsh-independent-jsign-vbs-parser`,
-  `rdp-bad-independent-setting-parser`, `msi-extended-parser`,
-  `msi-empty-extended-parser` and `appxbundle-identity-parser`. Drop each or
-  make it pin something its twin does not. Delete the two `_parser` tests in
-  `tests/cli/text_parsing.rs` with the module (its `mod` in `tests/cli.rs`),
-  or make each check what its repurposed case pins; the other three cases
-  have no named test. Empty `TRACKED_REPEATS` in `tests/spec.rs`. Found by
-  TEST-T014's guard; before 0.4.0's numbering
-  ([build-t027.md](docs/tasks/build-t027.md)).
 
 ### BUILD
 
