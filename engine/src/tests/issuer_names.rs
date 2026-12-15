@@ -1,7 +1,9 @@
-//! PATH-037 fixtures: chains whose issuer names are spelled otherwise than
-//! the subject of the certificate that issued them, in ways RFC 5280 section
-//! 7.1 compares equal (PATH-T040), and a SET OF written out of DER order
-//! (PATH-T048).
+//! PATH-037 and CRL-041 fixtures: chains whose issuer names are spelled
+//! otherwise than the subject of the certificate that issued them, in ways
+//! OpenSSL's name comparison compares equal (PATH-T040) or, in the `bad-`
+//! files, apart; CRLs of an intermediate's key naming it otherwise or byte
+//! for byte, beside chains that spell its name either way (PATH-T040,
+//! CRL-T127); and a SET OF written out of DER order (PATH-T048).
 //!
 //! Each is `good-intermediate.exe`'s chain (root, intermediate, signer) with
 //! one name rewritten, the certificates and the SignerInfo's

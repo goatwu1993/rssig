@@ -228,20 +228,20 @@ Bouncy Castle. A task with triage rows runs
   for the owner's calls below.
 - **Issuer names on the CRL side**, beside PATH-T040: CRL-T035 above, and
   CRL-T034 (how a fetched CRL is credited to a certificate whose issuer name
-  matches only by RFC 5280 comparison). The session that takes CRL-T034 asks
+  matches only by CRL-041's comparison). The session that takes CRL-T034 asks
   first if its answer accepts more.
 - **The owner's calls** (accepting more, asked by the session that takes
-  each one): PATH-T036 (a self-issued
-  intermediate and RFC 5280's exemptions), PATH-T040 (RFC 5280 name
-  comparison when finding an issuer; its answer also decides PATH-T048),
-  PATH-T041 (validity before 1970), PATH-T052 (reading issuerUniqueID and
-  subjectUniqueID, PKITS 4.3.6) and CRL-T092 (a CRL signed
-  by another certified key of the issuer). For exit criterion 3 the answer is
-  what counts. A "yes" is implemented in 0.4.0 when its change is bounded, as
-  PATH-T036 and PATH-T040 look to be. PATH-T041 needs a time decoder that
-  x509-cert lacks, and CRL-T092 needs CRL issuer-key discovery: either one
-  that is answered "yes" may be tracked for after 0.4.0, and its triage row
-  then names the answer and the task.
+  each one): PATH-T036 (a self-issued intermediate and RFC 5280's
+  exemptions), PATH-T040 (finding an issuer by name comparison; answered in
+  PR #277 as PATH-037, which also decided PATH-T048), PATH-T041 (validity
+  before 1970), PATH-T052 (reading issuerUniqueID and subjectUniqueID, PKITS
+  4.3.6) and CRL-T092 (a CRL signed by another certified key of the issuer).
+  For exit criterion 3 the answer is what counts. A "yes" is implemented in
+  0.4.0 when its change is bounded, as PATH-T040's was and PATH-T036's looks
+  to be. PATH-T041 needs a time decoder that x509-cert lacks, and CRL-T092
+  needs CRL issuer-key discovery: either one that is answered "yes" may be
+  tracked for after 0.4.0, and its triage row then names the answer and the
+  task.
 - **LIB-T032** (exit criterion 6), the boundary test of what the builder
   and CRL reader may name, goes first in this workstream, so that its
   changes cannot widen that boundary unseen.
@@ -320,12 +320,12 @@ TIME-T010, and the rest of P1 TEST and BUILD.
   unless the owner decides otherwise.
 - **Questions not asked for 0.4.0**: PATH-T037 needs Windows observed first,
   which this project has no way to do (TEST-T013 is deferred); the remaining
-  encoding questions (PATH-T047, PATH-T050, PATH-T051), APPX-T007, APPX-T010,
+  encoding questions (PATH-T047, PATH-T050), APPX-T007, APPX-T010,
   INSPECT-T003 and the built-in source's transport (CRL-T087, CRL-T088).
-  Two answers in 0.4.0 touch them: PATH-T054's question says whether the
-  configured root counts in its chain-wide EKU rule, which may settle
-  PATH-T037, and CRL-T127's answer decides whether PATH-T051's premise (that
-  CRL-041 folds Unicode) stands. Neither task is otherwise asked for 0.4.0.
+  Two answers in 0.4.0 touched them: PATH-T054's (PR #290) counts the
+  configured root in its chain-wide EKU rule and leaves PATH-T037 open, so
+  PATH-T037 is still not asked for 0.4.0; CRL-T127's (PR #293) finished
+  PATH-T051, whose premise was that CRL-041 folds Unicode.
 - **P2 interoperability fixtures**: they widen evidence, and the gate does
   not need them.
 

@@ -621,7 +621,7 @@ fn write_crl_at(
 }
 
 /// `name` with every UTF8String value re-encoded as a PrintableString: the
-/// same name under RFC 5280 section 7.1, different bytes.
+/// same name as OpenSSL compares names (PATH-037), different bytes.
 fn printable_name(name: &Name) -> Name {
     use ::der::{Any, Tag, Tagged};
     let mut name = name.clone();
