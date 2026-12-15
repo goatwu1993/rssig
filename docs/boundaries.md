@@ -145,7 +145,7 @@ reported.
 A path's issuer is found by its subject name octet for octet, not by RFC 5280
 section 7.1 comparison (PATH-T040). A certificate is not read when its
 validity begins before 1970 (PATH-T041) or it carries an issuerUniqueID or
-subjectUniqueID (PATH-T034). A certificate or CRL is not read when an OID in its
+subjectUniqueID (PATH-T052). A certificate or CRL is not read when an OID in its
 algorithms, names or extension ids is no DER OID (a padded arc:
 [PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or

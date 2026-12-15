@@ -881,10 +881,10 @@ root that is not version 3 is read for its name and key alone (PATH-011).
     `version_3`, `signed_data`), matched against webpki 0.103.16 `cert.rs`
     (`Cert::from_input`, `version3`, `lenient_certificate_serial_number`) and
     `signed_data.rs` (`SignedData::from_der`).
-  - Departures from RFC 5280 that PATH-T034 decides: RFC 5280 section
-    4.1.2.8 permits the unique identifiers in a version 2 or 3 certificate,
-    and section 4.1.2.2 requires a positive serial, which the builder does
-    not check.
+  - Departures from RFC 5280 that PATH-T052 and PATH-T034 decide: RFC 5280
+    section 4.1.2.8 permits the unique identifiers in a version 2 or 3
+    certificate (PATH-T052), and section 4.1.2.2 requires a positive serial,
+    which the builder does not check (PATH-T034).
 - **Unit tests:** `the_signed_data_is_three_fields`, `only_version_3_is_read`,
   `the_serial_is_any_integer`, `the_two_signature_algorithms_must_be_equal`,
   `each_tbs_field_must_be_a_sequence`,
