@@ -172,7 +172,8 @@
       }
     },
     {
-      "id": "integrity-only",
+      "id": "policy-009-pe-integrity-only",
+      "decision": "POLICY-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -193,6 +194,242 @@
                 {
                   "chain_trusted": false,
                   "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-an-expired-signer-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800020000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-publisher-mismatch-fails-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-appx-publisher.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "appx_publisher_mismatch",
+                "stage": "appx"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-second-timestamp-fails-integrity-only",
+      "decision": "POLICY-009",
+      "input": "tsa-duplicate-rfc.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "multiple timestamps are unsupported"
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-tstinfo-outside-the-profile-fails-integrity-only",
+      "decision": "POLICY-009",
+      "input": "tsa-version.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "unsupported TSTInfo version"
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-countersignature-without-signing-time-fails-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-countersignature-signing-time-missing.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature lacks signingTime"
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-tsa-name-mismatch-fails-integrity-only",
+      "decision": "POLICY-009",
+      "input": "tsa-name-mismatch.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-wrong-tsa-eku-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-timestamp-eku.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-a-revoking-crl-decides-nothing-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "trust": {
+                    "revocation": {
+                      "status": "not_checked"
+                    }
+                  }
                 }
               ]
             }
@@ -3185,7 +3422,8 @@
       }
     },
     {
-      "id": "msi-integrity-only",
+      "id": "policy-009-msi-integrity-only",
+      "decision": "POLICY-009",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -9188,7 +9426,8 @@
       }
     },
     {
-      "id": "cab-integrity",
+      "id": "policy-009-cab-integrity-only",
+      "decision": "POLICY-009",
       "input": "good.cab",
       "command": [
         "verify",
@@ -11099,7 +11338,8 @@
       }
     },
     {
-      "id": "powershell-integrity",
+      "id": "policy-009-powershell-integrity-only",
+      "decision": "POLICY-009",
       "input": "good-powershell.ps1",
       "command": [
         "verify",
@@ -11131,7 +11371,8 @@
       }
     },
     {
-      "id": "powershell-no-revocation",
+      "id": "policy-008-powershell-without-revocation",
+      "decision": "POLICY-008",
       "input": "good-powershell.ps1",
       "command": [
         "verify",
@@ -13075,7 +13316,8 @@
       }
     },
     {
-      "id": "rdp-integrity",
+      "id": "policy-009-rdp-integrity-only",
+      "decision": "POLICY-009",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -13107,7 +13349,8 @@
       }
     },
     {
-      "id": "rdp-no-revocation",
+      "id": "policy-008-rdp-without-revocation",
+      "decision": "POLICY-008",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -15310,7 +15553,8 @@
       }
     },
     {
-      "id": "psxml-integrity",
+      "id": "policy-009-psxml-integrity-only",
+      "decision": "POLICY-009",
       "input": "good-psxml.ps1xml",
       "command": [
         "verify",
@@ -15342,7 +15586,8 @@
       }
     },
     {
-      "id": "psxml-no-revocation",
+      "id": "policy-008-psxml-without-revocation",
+      "decision": "POLICY-008",
       "input": "good-psxml.ps1xml",
       "command": [
         "verify",
@@ -16733,7 +16978,8 @@
       }
     },
     {
-      "id": "appx-integrity",
+      "id": "policy-009-appx-integrity-only",
+      "decision": "POLICY-009",
       "input": "good.msix",
       "command": [
         "verify",
@@ -16765,7 +17011,8 @@
       }
     },
     {
-      "id": "appx-no-revocation",
+      "id": "policy-008-appx-without-revocation",
+      "decision": "POLICY-008",
       "input": "good.msix",
       "command": [
         "verify",
@@ -19177,7 +19424,8 @@
       }
     },
     {
-      "id": "appxbundle-integrity",
+      "id": "policy-009-appxbundle-integrity-only",
+      "decision": "POLICY-009",
       "input": "good.appxbundle",
       "command": [
         "verify",
@@ -25118,7 +25366,8 @@
       }
     },
     {
-      "id": "wsh-integrity",
+      "id": "policy-009-wsh-integrity-only",
+      "decision": "POLICY-009",
       "input": "good-wsh.vbs",
       "command": [
         "verify",
@@ -25149,7 +25398,8 @@
       }
     },
     {
-      "id": "wsh-no-revocation",
+      "id": "policy-008-wsh-without-revocation",
+      "decision": "POLICY-008",
       "input": "good-wsh.vbs",
       "command": [
         "verify",
@@ -25508,7 +25758,8 @@
       }
     },
     {
-      "id": "navx-integrity",
+      "id": "policy-009-navx-integrity-only",
+      "decision": "POLICY-009",
       "input": "good.navx",
       "command": [
         "verify",
@@ -28590,7 +28841,8 @@
       }
     },
     {
-      "id": "policy-trusted",
+      "id": "policy-011-trusted-reports-path-and-revocation",
+      "decision": "POLICY-011",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -28622,7 +28874,8 @@
       }
     },
     {
-      "id": "policy-no-revocation",
+      "id": "policy-011-no-revocation-reports-the-path-alone",
+      "decision": "POLICY-011",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -28653,7 +28906,8 @@
       }
     },
     {
-      "id": "policy-integrity",
+      "id": "policy-011-integrity-only-reports-neither",
+      "decision": "POLICY-011",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -28681,7 +28935,8 @@
       }
     },
     {
-      "id": "policy-repeated-verification",
+      "id": "policy-010-a-repeated-input-gets-the-same-result",
+      "decision": "POLICY-010",
       "command": [
         "verify",
         "--no-system-roots",
@@ -28726,7 +28981,8 @@
       ]
     },
     {
-      "id": "policy-core-trusted-pe",
+      "id": "policy-007-trusted-pe",
+      "decision": "POLICY-007",
       "input": "good-pe64.exe",
       "command": [
         "verify",

@@ -21,11 +21,12 @@ accepts or reports for a file, so no decision index asks their question
 ([Which index](decisions.md#which-index)) and none is a numbered entry. They
 were decided without asking under [AGENTS.md, "Pre-1.0 flow"](../AGENTS.md#pre-10-flow)
 item 2 and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
-them. Which members reflect each verification mode is the `POLICY-` candidate
-rule `modes`, which POLICY-T002 numbers; the
-[state table](#verification-states) documents what that rule's cases pin,
-and its `require_critical_tsa_eku` and `allow_countersignature_content_type`
-rows what
+them. Which members reflect each verification mode is
+[POLICY-011](policy.md#policy-011-each-signature-reports-whether-its-path-and-its-revocation-were-checked);
+the [state table](#verification-states) documents what POLICY-011's cases,
+and the entries and claims listed under the table, pin; its
+`require_critical_tsa_eku` and `allow_countersignature_content_type` rows
+document what
 [POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)'s
 and [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)'s
 cases pin.
@@ -474,10 +475,13 @@ always `false` for an RDP signature
   writes `appx.code_integrity_catalog` with `signature_verified: false` in
   every mode, trusted included; it is orthogonal to the four states above.
 
-Cases pin most cells, each under its claim in `tests/decision-claims.json`:
+Cases pin most cells, each under its entry or its claim in
+`tests/decision-claims.json`:
 `parse-pe` pins `verification_performed` (`INSPECT-` claim `views`);
-`integrity-only` and `policy-no-revocation` pin `chain_trusted` and
-`revocation_checked` (`POLICY-` claim `modes`); `current-crl` pins `status`
+`policy-011-integrity-only-reports-neither`,
+`policy-011-no-revocation-reports-the-path-alone` and
+`policy-011-trusted-reports-path-and-revocation` pin `chain_trusted` and
+`revocation_checked` (POLICY-011); `current-crl` pins `status`
 `good` and `method` `crl` (`CRL-` claim `attach`);
 `time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
 `trust-006-good` pins `role` (TRUST-006); and `appx-catalog`

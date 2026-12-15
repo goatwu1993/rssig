@@ -496,32 +496,6 @@
         "path-bad-unrelated-repeated-issuer-fails-in-webpki"
       ]
     },
-    "POLICY": {
-      "modes": [
-        "appx-integrity",
-        "appx-no-revocation",
-        "appxbundle-integrity",
-        "cab-integrity",
-        "integrity-only",
-        "policy-integrity",
-        "policy-no-revocation",
-        "policy-trusted",
-        "msi-integrity-only",
-        "navx-integrity",
-        "powershell-integrity",
-        "powershell-no-revocation",
-        "psxml-integrity",
-        "psxml-no-revocation",
-        "rdp-integrity",
-        "rdp-no-revocation",
-        "wsh-integrity",
-        "wsh-no-revocation"
-      ],
-      "repeatable": [
-        "policy-repeated-verification",
-        "policy-core-trusted-pe"
-      ]
-    },
     "PS": {
       "hash": [
         "powershell-digest",
