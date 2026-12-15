@@ -7328,6 +7328,1301 @@ mod boundary_tests {
         // also hide webpki from this module's tests.
         assert_eq!(findings("mod webpki {}\n"), ["no shadow"]);
     }
+
+    // LIB-T032: what rssig's path builder and CRL reader may name outside
+    // `trust/`. The scans read the sources (comments, strings and the items a
+    // test-only `cfg` gates left out), so a new `crate::` path or external
+    // crate in the builder's or the reader's code fails the test until the
+    // lists below say so.
+
+    #[cfg(feature = "std")]
+    fn ident_char(c: char) -> bool {
+        c.is_alphanumeric() || c == '_'
+    }
+
+    /// `source` with its comments blanked, and the insides of its string and
+    /// character literals too when `strings`: as many characters, newlines
+    /// kept, so a character keeps its offset.
+    #[cfg(feature = "std")]
+    fn blanked(source: &str, strings: bool) -> alloc::string::String {
+        let chars: Vec<char> = source.chars().collect();
+        let mut out = alloc::string::String::new();
+        let mut i = 0;
+        while i < chars.len() {
+            let end = literal_or_comment_end(&chars, i);
+            if end == i || (!strings && chars[i] != '/') {
+                out.extend(&chars[i..end.max(i + 1)]);
+                i = end.max(i + 1);
+            } else {
+                out.extend(
+                    chars[i..end]
+                        .iter()
+                        .map(|&c| if c == '\n' { c } else { ' ' }),
+                );
+                i = end;
+            }
+        }
+        out
+    }
+
+    /// Where the comment or literal that starts at `chars[i]` ends: `i` when
+    /// none starts there.
+    #[cfg(feature = "std")]
+    fn literal_or_comment_end(chars: &[char], i: usize) -> usize {
+        let at = |k: usize| chars.get(k).copied();
+        // A raw string starts at its `r`, after an optional `b` or `c`.
+        let free = |k: usize| !k.checked_sub(1).is_some_and(|b| ident_char(chars[b]));
+        let raw = free(i) || (i > 0 && matches!(chars[i - 1], 'b' | 'c') && free(i - 1));
+        match (chars[i], at(i + 1)) {
+            ('/', Some('/')) => (i..chars.len())
+                .find(|&k| chars[k] == '\n')
+                .unwrap_or(chars.len()),
+            ('/', Some('*')) => {
+                let (mut k, mut depth) = (i, 0);
+                while k < chars.len() {
+                    match (chars[k], at(k + 1)) {
+                        ('/', Some('*')) => (depth, k) = (depth + 1, k + 2),
+                        ('*', Some('/')) => (depth, k) = (depth - 1, k + 2),
+                        _ => k += 1,
+                    }
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                k.min(chars.len())
+            }
+            ('"', _) => {
+                let mut k = i + 1;
+                while k < chars.len() && chars[k] != '"' {
+                    k += if chars[k] == '\\' { 2 } else { 1 };
+                }
+                (k + 1).min(chars.len())
+            }
+            ('r', _) if raw => {
+                let hashes = chars[i + 1..].iter().take_while(|&&c| c == '#').count();
+                if at(i + 1 + hashes) != Some('"') {
+                    return i;
+                }
+                let close: Vec<char> = core::iter::once('"')
+                    .chain(core::iter::repeat_n('#', hashes))
+                    .collect();
+                (i + 2 + hashes..chars.len())
+                    .find(|&k| chars[k..].starts_with(&close))
+                    .map_or(chars.len(), |k| k + close.len())
+            }
+            ('\'', Some('\\')) => (i + 3..chars.len())
+                .find(|&k| chars[k] == '\'')
+                .map_or(chars.len(), |k| k + 1),
+            ('\'', Some(c)) if c != '\'' && at(i + 2) == Some('\'') => i + 3,
+            _ => i,
+        }
+    }
+
+    /// Where the item or statement that starts at `text[from..]` ends: after
+    /// its closing brace (with an `else` branch, and a `;` right after it) or
+    /// at its first `;` outside brackets.
+    #[cfg(feature = "std")]
+    fn item_end(text: &[char], from: usize) -> usize {
+        let skip_whitespace = |mut at: usize| {
+            while at < text.len() && text[at].is_whitespace() {
+                at += 1;
+            }
+            at
+        };
+        let mut at = from;
+        // Attributes between the `cfg` and the item.
+        loop {
+            at = skip_whitespace(at);
+            if !text[at..].starts_with(&['#', '[']) {
+                break;
+            }
+            let mut depth = 0;
+            while at < text.len() {
+                depth += match text[at] {
+                    '[' => 1,
+                    ']' => -1,
+                    _ => 0,
+                };
+                at += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+        // A field, a variant or a match arm ends at its comma; what starts
+        // with an item keyword, a statement or a block does not.
+        let word_at = |k: usize| -> alloc::string::String {
+            text[k..].iter().take_while(|&&c| ident_char(c)).collect()
+        };
+        let mut first = word_at(at);
+        if first == "pub" {
+            at = skip_whitespace(at + 3);
+            if text.get(at) == Some(&'(') {
+                at = skip_whitespace(
+                    (at..text.len())
+                        .find(|&k| text[k] == ')')
+                        .map_or(text.len(), |k| k + 1),
+                );
+            }
+            first = word_at(at);
+        }
+        const STARTS: [&str; 17] = [
+            "async", "const", "enum", "extern", "fn", "for", "if", "impl", "let", "loop", "match",
+            "mod", "static", "struct", "trait", "type", "unsafe",
+        ];
+        let comma_ends = !STARTS.contains(&first.as_str())
+            && !["union", "use", "while", "macro_rules"].contains(&first.as_str())
+            && text.get(at) != Some(&'{');
+        let (mut braces, mut brackets) = (0i32, 0i32);
+        while at < text.len() {
+            match text[at] {
+                // The last parameter or field of a list the item sits in.
+                ')' | ']' if brackets == 0 => return at,
+                '(' | '[' => brackets += 1,
+                ')' | ']' => brackets -= 1,
+                '{' => braces += 1,
+                ',' if comma_ends && braces == 0 && brackets == 0 => return at + 1,
+                '}' if braces == 0 => return at,
+                '}' => {
+                    braces -= 1;
+                    if braces == 0 && brackets == 0 {
+                        at += 1;
+                        let next = skip_whitespace(at);
+                        let word = |k: usize| {
+                            text[k..].starts_with(&['e', 'l', 's', 'e'])
+                                && !text.get(k + 4).is_some_and(|&c| ident_char(c))
+                        };
+                        if word(next) {
+                            at = next + 4;
+                            continue;
+                        }
+                        while at < text.len() && text[at] == ' ' {
+                            at += 1;
+                        }
+                        return if text.get(at) == Some(&';') {
+                            at + 1
+                        } else {
+                            at
+                        };
+                    }
+                }
+                ';' if braces == 0 && brackets == 0 => return at + 1,
+                _ => {}
+            }
+            at += 1;
+        }
+        text.len()
+    }
+
+    /// `source` as a product build compiles it: blanked as above, and
+    /// without any item or statement that a `#[cfg(...)]`, wherever it
+    /// stands, limits to tests and the test-only features
+    /// (`test_only_attribute`).
+    #[cfg(feature = "std")]
+    fn production_text(source: &str) -> alloc::string::String {
+        let mut code: Vec<char> = blanked(source, true).chars().collect();
+        // The attributes are read with their strings.
+        let attributes: Vec<char> = blanked(source, false).chars().collect();
+        let mut i = 0;
+        while i < code.len() {
+            if !(code[i] == '#' && code.get(i + 1) == Some(&'[')) {
+                i += 1;
+                continue;
+            }
+            let mut depth = 0;
+            let mut end = i + 1;
+            while end < code.len() {
+                depth += match code[end] {
+                    '[' => 1,
+                    ']' => -1,
+                    _ => 0,
+                };
+                end += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            let attribute: alloc::string::String = attributes[i..end].iter().collect();
+            if !test_only_attribute(&alloc::format!("{attribute}\n")) {
+                i = end;
+                continue;
+            }
+            let item = item_end(&code, end);
+            for c in &mut code[i..item] {
+                if *c != '\n' {
+                    *c = ' ';
+                }
+            }
+            i = item;
+        }
+        code.into_iter().collect()
+    }
+
+    /// The elements of the use tree whose `{` is `chars[open]`, each as its
+    /// characters, and where the tree ends.
+    #[cfg(feature = "std")]
+    fn use_group(chars: &[char], open: usize) -> (Vec<Vec<char>>, usize) {
+        let (mut depth, mut elements, mut current) = (0, Vec::new(), Vec::new());
+        for (k, &c) in chars.iter().enumerate().skip(open) {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 {
+                elements.push(current);
+                return (elements, k + 1);
+            }
+            if c == ',' && depth == 1 {
+                elements.push(core::mem::take(&mut current));
+            } else if !(c == '{' && depth == 1) {
+                current.push(c);
+            }
+        }
+        panic!("a use tree without its closing brace");
+    }
+
+    /// Every path the use tree or path at `chars[*at..]` names, appended to
+    /// `found` after `segments`: one for a path, one for each element of a
+    /// tree, nested or not (`domain::{ErrorCode, Stage}` is `domain::ErrorCode`
+    /// and `domain::Stage`), `*` for a glob. `*at` is left after the path.
+    #[cfg(feature = "std")]
+    fn read_paths(
+        chars: &[char],
+        at: &mut usize,
+        mut segments: Vec<alloc::string::String>,
+        found: &mut alloc::collections::BTreeSet<alloc::string::String>,
+    ) {
+        loop {
+            while chars.get(*at).is_some_and(|c| c.is_whitespace()) {
+                *at += 1;
+            }
+            match chars.get(*at) {
+                Some('{') => {
+                    let (elements, end) = use_group(chars, *at);
+                    for element in elements {
+                        read_paths(&element, &mut 0, segments.clone(), found);
+                    }
+                    *at = end;
+                    return;
+                }
+                Some('*') => {
+                    segments.push("*".into());
+                    *at += 1;
+                }
+                _ => {
+                    let start = *at;
+                    while chars.get(*at).is_some_and(|&c| ident_char(c)) {
+                        *at += 1;
+                    }
+                    if *at > start {
+                        segments.push(chars[start..*at].iter().collect());
+                    }
+                }
+            }
+            if chars[*at..].starts_with(&[':', ':', '<']) || !chars[*at..].starts_with(&[':', ':'])
+            {
+                break;
+            }
+            *at += 2;
+        }
+        if segments.last().is_some_and(|last| last == "self") {
+            segments.pop();
+        }
+        if !segments.is_empty() {
+            found.insert(segments.join("::"));
+        }
+    }
+
+    /// The paths `text` writes that start with `prefix` (such as `crate::`),
+    /// without it, as [`read_paths`] reads them.
+    #[cfg(feature = "std")]
+    fn paths_after(
+        text: &str,
+        prefix: &str,
+    ) -> alloc::collections::BTreeSet<alloc::string::String> {
+        let chars: Vec<char> = text.chars().collect();
+        let needle: Vec<char> = prefix.chars().collect();
+        let mut found = alloc::collections::BTreeSet::new();
+        let mut i = 0;
+        while i < chars.len() {
+            let own = chars[i..].starts_with(&needle)
+                && !i.checked_sub(1).is_some_and(|b| ident_char(chars[b]));
+            if own {
+                i += needle.len();
+                read_paths(&chars, &mut i, Vec::new(), &mut found);
+            } else {
+                i += 1;
+            }
+        }
+        found
+    }
+
+    /// `text` with each `use` statement blanked, and the statements.
+    #[cfg(feature = "std")]
+    fn without_uses(text: &str) -> (alloc::string::String, Vec<alloc::string::String>) {
+        let mut chars: Vec<char> = text.chars().collect();
+        let mut uses = Vec::new();
+        let mut i = 0;
+        while i + 4 < chars.len() {
+            let keyword = chars[i..].starts_with(&['u', 's', 'e'])
+                && chars[i + 3].is_whitespace()
+                && !i
+                    .checked_sub(1)
+                    .is_some_and(|b| ident_char(chars[b]) || chars[b] == ':');
+            if !keyword {
+                i += 1;
+                continue;
+            }
+            let end = (i..chars.len())
+                .find(|&k| chars[k] == ';')
+                .expect("a use statement");
+            uses.push(chars[i + 3..end].iter().collect());
+            chars[i..=end].fill(' ');
+            i = end;
+        }
+        (chars.into_iter().collect(), uses)
+    }
+
+    /// The first name of every path `text` names, as a crate or a module
+    /// would be: in a use statement, after a leading `::`, or before `::`
+    /// where no path precedes it; not a `Type::` (uppercase), a primitive's
+    /// `u64::from`, `Self`, `crate`, `super`, `self`, a keyword, or a module
+    /// a `use` of `core`, `alloc`, `std`, `super`, `self` or `crate` brings
+    /// in (`use core::fmt;`, then `fmt::Formatter`).
+    #[cfg(feature = "std")]
+    fn path_roots(text: &str) -> alloc::collections::BTreeSet<alloc::string::String> {
+        const KEYWORDS: [&str; 24] = [
+            "as", "break", "const", "continue", "dyn", "else", "fn", "for", "if", "impl", "in",
+            "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "static",
+            "unsafe", "where", "while",
+        ];
+        let (code, uses) = without_uses(text);
+        let mut roots = alloc::collections::BTreeSet::new();
+        let mut bound = alloc::collections::BTreeSet::new();
+        let mut used = alloc::collections::BTreeSet::new();
+        // Roots written with a leading `::` are crates whatever else binds
+        // their name.
+        let mut rooted = alloc::collections::BTreeSet::new();
+        for statement in &uses {
+            // `use core::fmt as f;` binds `f`, and `use a::b;` binds `b`.
+            let words: Vec<&str> = statement
+                .split(|c: char| !ident_char(c))
+                .filter(|w| !w.is_empty())
+                .collect();
+            bound.extend(
+                words
+                    .windows(2)
+                    .filter(|pair| pair[0] == "as")
+                    .map(|pair| pair[1].to_owned()),
+            );
+            // The names it aliases: `b` in `b as c`, and the name before
+            // `self` in `a::{self as c}`.
+            let mut aliased: Vec<&str> = Vec::new();
+            for (k, word) in words.iter().enumerate() {
+                if *word == "as" && k >= 1 {
+                    aliased.push(words[k - 1]);
+                    if words[k - 1] == "self" && k >= 2 {
+                        aliased.push(words[k - 2]);
+                    }
+                }
+            }
+            let chars: Vec<char> = statement.trim().trim_start_matches("::").chars().collect();
+            let mut paths = alloc::collections::BTreeSet::new();
+            read_paths(&chars, &mut 0, Vec::new(), &mut paths);
+            for path in paths {
+                let mut segments = path.split("::");
+                let root = segments.next().unwrap();
+                roots.insert(root.to_owned());
+                used.insert(root.to_owned());
+                // `use a::b;` binds `b`, unless the statement aliases that
+                // name (`use a::b as c;`, `use a::{self as c};`).
+                bound.extend(
+                    segments
+                        .last()
+                        .filter(|last| !aliased.contains(last))
+                        .map(|last| (*last).to_owned()),
+                );
+            }
+        }
+        let chars: Vec<char> = code.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if !(chars[i].is_alphabetic() || chars[i] == '_')
+                || i.checked_sub(1)
+                    .is_some_and(|b| ident_char(chars[b]) || chars[b] == '\'')
+            {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < chars.len() && ident_char(chars[i]) {
+                i += 1;
+            }
+            let after = i + chars[i..].iter().take_while(|c| c.is_whitespace()).count();
+            if !chars[after..].starts_with(&[':', ':']) || chars.get(after + 2) == Some(&'<') {
+                continue;
+            }
+            // What stands right before the name: a path segment (`a::`,
+            // `<T>::`) makes it a middle one; a `::` after anything else (a
+            // space, `->`, `(`) starts a crate-root path.
+            let before = &chars[..start];
+            if before.ends_with(&[':', ':']) {
+                let beyond = &before[..before.len() - 2];
+                let arrow = beyond.ends_with(&['-', '>']) || beyond.ends_with(&['=', '>']);
+                if beyond
+                    .last()
+                    .is_some_and(|&c| ident_char(c) || (c == '>' && !arrow))
+                {
+                    continue;
+                }
+                rooted.insert(chars[start..i].iter().collect::<alloc::string::String>());
+            }
+            roots.insert(chars[start..i].iter().collect());
+        }
+        const PRIMITIVES: [&str; 17] = [
+            "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
+            "f32", "f64", "bool", "char", "str",
+        ];
+        roots.retain(|r| {
+            !["crate", "super", "self", "Self"].contains(&r.as_str())
+                && !r.starts_with(char::is_uppercase)
+                && !PRIMITIVES.contains(&r.as_str())
+                && !KEYWORDS.contains(&r.as_str())
+                && !["clippy", "rustdoc", "rustfmt", "rust_analyzer"].contains(&r.as_str())
+                && (!bound.contains(r) || used.contains(r) || rooted.contains(r))
+        });
+        roots
+    }
+
+    /// Whether `text` imports the crate root, `super` or `trust` itself as a
+    /// module (`use crate as c;`, `use super::{self as t};`,
+    /// `use crate::trust;`): what it then names through the alias is not
+    /// seen as a path from `crate` or `trust`.
+    #[cfg(feature = "std")]
+    fn imports_a_root_module(text: &str) -> bool {
+        let (_, uses) = without_uses(text);
+        uses.iter().any(|statement| {
+            let chars: Vec<char> = statement.trim().trim_start_matches("::").chars().collect();
+            let mut paths = alloc::collections::BTreeSet::new();
+            read_paths(&chars, &mut 0, Vec::new(), &mut paths);
+            paths.iter().any(|path| {
+                path == "crate::trust"
+                    || path
+                        .split("::")
+                        .all(|s| ["crate", "super", "self"].contains(&s))
+            })
+        })
+    }
+
+    /// How many `super` a path in `text` climbs, at most: `super::super::x`
+    /// is 2, as is `super::{super::x}`.
+    #[cfg(feature = "std")]
+    fn climb(text: &str) -> usize {
+        fn from(chars: &[char], mut at: usize) -> usize {
+            let mut count = 0;
+            loop {
+                while chars.get(at).is_some_and(|c| c.is_whitespace()) {
+                    at += 1;
+                }
+                if !chars[at..].starts_with(&['s', 'u', 'p', 'e', 'r'])
+                    || chars.get(at + 5).is_some_and(|&c| ident_char(c))
+                {
+                    return count;
+                }
+                count += 1;
+                at += 5;
+                while chars.get(at).is_some_and(|c| c.is_whitespace()) {
+                    at += 1;
+                }
+                if !chars[at..].starts_with(&[':', ':']) {
+                    return count;
+                }
+                at += 2;
+                while chars.get(at).is_some_and(|c| c.is_whitespace()) {
+                    at += 1;
+                }
+                if chars.get(at) == Some(&'{') {
+                    let (elements, _) = use_group(chars, at);
+                    return count + elements.iter().map(|e| from(e, 0)).max().unwrap_or(0);
+                }
+            }
+        }
+        let chars: Vec<char> = text.chars().collect();
+        (0..chars.len())
+            .filter(|&i| !i.checked_sub(1).is_some_and(|b| ident_char(chars[b])))
+            .map(|i| from(&chars, i))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Whether `text` brings the module `module` in under another name
+    /// (`use super::rssig_path as p;`).
+    #[cfg(feature = "std")]
+    fn aliases(text: &str, module: &str) -> bool {
+        text.match_indices(module).any(|(at, _)| {
+            let rest = text[at + module.len()..].trim_start();
+            // `m as p`, or `m::{self as p}`.
+            let tree = rest
+                .strip_prefix("::")
+                .and_then(|tree| tree.strip_prefix('{'))
+                .and_then(|tree| tree.split('}').next())
+                .is_some_and(|tree| tree.split(',').any(|e| e.trim().starts_with("self ")));
+            !text[..at].ends_with(ident_char) && (rest.starts_with("as ") || tree)
+        })
+    }
+
+    /// One unit of rssig's builder or reader: what its code names outside
+    /// `trust/` and, as external crates, anywhere.
+    #[cfg(feature = "std")]
+    struct Unit {
+        /// The unit's files under `src/trust` (a directory ends in `/`),
+        /// without its `tests.rs`, which a test-only declaration compiles.
+        files: &'static str,
+        /// Whether the unit declares a `tests` module, for tests only.
+        tests: bool,
+        /// Every path the code names that starts with `crate::`, outside
+        /// `trust`, without the `crate::`.
+        crate_paths: &'static [&'static str],
+        /// Every first name the code takes from `trust` itself by `super`:
+        /// a sibling module, or an item or an import of `trust.rs`.
+        trust_names: &'static [&'static str],
+        /// Every external crate it names (`core` and `alloc` included).
+        externals: &'static [&'static str],
+    }
+
+    /// The units (LIB-T032, the table in `docs/tasks/lib-t032.md`).
+    /// `rssig_path/` and `rssig_crl.rs` are the builder and the reader
+    /// themselves; `path.rs` is the seam they sit behind.
+    #[cfg(feature = "std")]
+    const UNITS: [Unit; 3] = [
+        Unit {
+            files: "rssig_path/",
+            tests: true,
+            crate_paths: &[
+                // The builder charges its work (LIMIT-T015).
+                "verify::budget::Budget",
+                "crypto::BudgetedAlgorithm",
+                // `error.rs` writes the path reports of the JSON contract
+                // (LIB-T021).
+                "domain::ErrorCode",
+                "domain::Stage",
+                "domain::VerificationError",
+                "domain::hex",
+                // A path error names an OID from its octets.
+                "oid::exact_oid",
+            ],
+            trust_names: &["not_after", "not_before", "path"],
+            externals: &["alloc", "anyhow", "core", "rustls_pki_types", "serde_json"],
+        },
+        Unit {
+            files: "rssig_crl.rs",
+            tests: true,
+            // The reader re-encodes the CRL and its stand-in copy.
+            crate_paths: &["universal_string::crl_der"],
+            trust_names: &["crl_reading", "rssig_path"],
+            externals: &["alloc", "der", "x509_cert"],
+        },
+        Unit {
+            files: "path.rs",
+            tests: false,
+            crate_paths: &["domain::VerificationError", "verify::budget::Budget"],
+            trust_names: &["DecodedCertificate", "ExtensionDefect", "policy"],
+            externals: &["alloc", "anyhow", "core", "rustls_pki_types"],
+        },
+    ];
+
+    /// What is wrong with `files` (name and text) of a unit, one line each:
+    /// a `crate::` path, a name taken from `trust` by `super` or an external
+    /// crate they name that the unit does not list, one it lists that they no
+    /// longer name, and a form the scans cannot read (a glob import, an
+    /// extern-crate item, an `include!`, an inline module, a `#[path]`
+    /// outside tests, a `super::` that climbs past `trust`).
+    #[cfg(feature = "std")]
+    fn unit_findings(
+        files: &[(alloc::string::String, alloc::string::String)],
+        listed: (&[&str], &[&str], &[&str]),
+        local_modules: &[&str],
+    ) -> Vec<alloc::string::String> {
+        use alloc::collections::BTreeSet;
+        let (crate_paths, trust_names, externals) = listed;
+        let mut findings = Vec::new();
+        let (mut named_paths, mut named_trust, mut named_roots) =
+            (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        for (name, source) in files {
+            let text = production_text(source);
+            // How deep the file's module is under `trust`: `super` climbs
+            // that many modules at most, and the last is `trust` itself.
+            let module = name.trim_end_matches(".rs");
+            let module = module.strip_suffix("/mod").unwrap_or(module);
+            let limit = module.split('/').count();
+            if climb(&text) > limit {
+                findings.push(alloc::format!("{name}: a `super::` that leaves trust"));
+            }
+            // What the file takes from `trust` by `super::`, whatever the
+            // spelling (`super::super::x`, `super::{super::x}`).
+            named_trust.extend(
+                paths_after(&text, "super::")
+                    .into_iter()
+                    .filter_map(|path| {
+                        let segments: Vec<&str> = path.split("::").collect();
+                        let up = segments.iter().take_while(|s| **s == "super").count();
+                        segments
+                            .get(limit - 1)
+                            .filter(|_| up == limit - 1)
+                            .map(|s| (*s).to_owned())
+                    }),
+            );
+            for (form, found) in [
+                ("a glob import of a crate or module", text.contains("::*")),
+                (
+                    "an extern-crate item",
+                    text.contains(concat!("extern ", "crate")),
+                ),
+                ("an include! macro", text.contains("include!")),
+                (
+                    "an import of the crate root, `super` or `trust` as a module",
+                    imports_a_root_module(&text),
+                ),
+                ("an inline module", untested_inline_modules(source)),
+                (
+                    "a #[path] attribute outside tests",
+                    path_attribute_outside_tests(source),
+                ),
+            ] {
+                if found {
+                    findings.push(alloc::format!("{name}: {form}"));
+                }
+            }
+            named_paths.extend(paths_after(&text, "crate::"));
+            named_roots.extend(path_roots(&text));
+        }
+        // `crate::trust::x` is a name taken from `trust` too.
+        named_trust.extend(named_paths.iter().filter_map(|path| {
+            let rest = path.strip_prefix("trust::")?;
+            Some(rest.split("::").next().unwrap().to_owned())
+        }));
+        named_paths.retain(|p| p.split("::").next() != Some("trust"));
+        named_roots.retain(|r| !local_modules.contains(&r.as_str()));
+        for (kind, named, listed) in [
+            ("crate path", &named_paths, crate_paths),
+            ("name from trust by super", &named_trust, trust_names),
+            ("external crate", &named_roots, externals),
+        ] {
+            for new in named.iter().filter(|n| !listed.contains(&n.as_str())) {
+                findings.push(alloc::format!("{kind} named, not listed: {new}"));
+            }
+            for stale in listed.iter().filter(|l| !named.contains(**l)) {
+                findings.push(alloc::format!("{kind} listed, not named: {stale}"));
+            }
+        }
+        findings
+    }
+
+    /// The `.rs` files of `unit`, as (path under `src/trust`, text).
+    #[cfg(feature = "std")]
+    fn unit_files(unit: &Unit) -> Vec<(alloc::string::String, alloc::string::String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/trust");
+        let mut found = Vec::new();
+        let mut pending = vec![root.join(unit.files)];
+        while let Some(path) = pending.pop() {
+            if path.is_dir() {
+                for entry in std::fs::read_dir(&path).unwrap() {
+                    let path = entry.unwrap().path();
+                    // The unit's own `tests.rs` or `tests/` is left out;
+                    // `declares_tests_for_tests_only` holds it to a
+                    // test-only declaration.
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    if !(path.parent() == Some(&root.join(unit.files))
+                        && (name == "tests" || name == "tests.rs"))
+                    {
+                        pending.push(path);
+                    }
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let name = path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let source = std::fs::read_to_string(&path)
+                    .unwrap()
+                    .replace("\r\n", "\n");
+                found.push((name, source));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    /// The names of `manifest`'s dependencies, with `-` as `_`, in the
+    /// `dependencies` tables, whatever form the key takes (`a = ...`,
+    /// `a.workspace = true`).
+    #[cfg(feature = "std")]
+    fn dependency_names(manifest: &str) -> Vec<alloc::string::String> {
+        let mut names = Vec::new();
+        let mut in_dependencies = false;
+        for line in manifest.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_dependencies = line.contains("dependencies");
+                // `[dependencies.name]`
+                if let Some((_, name)) = line.trim_matches(['[', ']']).split_once("dependencies.") {
+                    names.push(name.replace('-', "_"));
+                    in_dependencies = false;
+                }
+            } else if in_dependencies && !line.starts_with('#') && line.contains('=') {
+                let key: alloc::string::String = line
+                    .chars()
+                    .take_while(|c| !c.is_whitespace() && !matches!(c, '=' | '.'))
+                    .collect();
+                names.push(key.replace('-', "_"));
+            }
+        }
+        names
+    }
+
+    /// LIB-T032: the path builder (`rssig_path/`) and the CRL reader
+    /// (`rssig_crl.rs`), with the seam they sit behind (`path.rs`), name
+    /// outside `trust/` only the `crate::` paths, the names taken from
+    /// `trust` by `super` and the external crates of [`UNITS`]. A new one
+    /// fails here, so the dependency on the rest of the engine cannot grow
+    /// unseen (LIB-T033 narrows it, LIB-T034 asks whether it becomes a
+    /// package).
+    #[test]
+    #[cfg(feature = "std")]
+    fn the_path_builder_and_crl_reader_name_only_what_is_listed() {
+        let dependencies = dependency_names(include_str!("../Cargo.toml"));
+        assert!(
+            dependencies.iter().any(|d| d == "anyhow"),
+            "{dependencies:?}"
+        );
+        for unit in &UNITS {
+            let files = unit_files(unit);
+            assert!(!files.is_empty(), "{}", unit.files);
+            let main_name = if unit.files.ends_with('/') {
+                alloc::format!("{}mod.rs", unit.files)
+            } else {
+                unit.files.into()
+            };
+            let main = &files.iter().find(|(name, _)| *name == main_name).unwrap().1;
+            // The module's tests are compiled for tests only, so the scan
+            // may leave their file out.
+            if unit.tests {
+                assert!(declares_tests_for_tests_only(main), "{}", unit.files);
+            }
+            // A unit of one file has no child module but its tests, whose
+            // file the scan would not read.
+            let local: Vec<&str> = file_modules(main);
+            if !unit.files.ends_with('/') {
+                let allowed: &[&str] = if unit.tests { &["tests"] } else { &[] };
+                assert!(local.iter().all(|m| allowed.contains(m)), "{}", unit.files);
+            }
+            // A child module of the unit is not a crate: its name is not
+            // one a dependency has.
+            for module in &local {
+                assert!(
+                    !dependencies.iter().any(|d| d == module)
+                        && !["core", "alloc", "std"].contains(module),
+                    "{module} is a dependency's name"
+                );
+            }
+            let findings = unit_findings(
+                &files,
+                (unit.crate_paths, unit.trust_names, unit.externals),
+                &local,
+            );
+            assert_eq!(
+                findings,
+                Vec::<alloc::string::String>::new(),
+                "{}",
+                unit.files
+            );
+        }
+    }
+
+    /// What each test-only module (`TEST_ONLY`) names of rssig's builder and
+    /// reader outside tests: its reach into their internals (LIB-T032).
+    /// Each is declared under a cfg only tests and the test-only features
+    /// meet (`no_production_module_names_webpki`), so none of it is in a
+    /// product build.
+    #[cfg(feature = "std")]
+    const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
+        (
+            "crl_differential.rs",
+            &[
+                "rssig_crl::read",
+                "rssig_crl::reading",
+                "rssig_crl::verdict",
+                "rssig_crl::webpki_reading",
+            ],
+        ),
+        (
+            "crosscheck.rs",
+            &["rssig_crl::reading", "rssig_path::has_predicted_difference"],
+        ),
+        (
+            "differential.rs",
+            &[
+                "rssig_path::PathError",
+                "rssig_path::Prediction",
+                "rssig_path::Rssig",
+                "rssig_path::purpose_text",
+                "rssig_path::readings",
+            ],
+        ),
+        ("webpki_crl.rs", &[]),
+        (
+            "webpki_path.rs",
+            &[
+                "rssig_path::algorithm_oid",
+                "rssig_path::purpose_text",
+                "rssig_path::required_eku_message",
+            ],
+        ),
+    ];
+
+    /// Every item the differentials reach, the file of `src/trust` that
+    /// declares it and whether a product build compiles it. An item only a
+    /// test-only module needs is declared behind a cfg that only tests and
+    /// the test-only features meet, so a product build cannot name it.
+    #[cfg(feature = "std")]
+    const REACHED: [(&str, &str, bool); 12] = [
+        // The builder and the reader themselves.
+        ("rssig_path::PathError", "rssig_path/mod.rs", true),
+        ("rssig_path::Rssig", "rssig_path/mod.rs", true),
+        ("rssig_crl::read", "rssig_crl.rs", true),
+        ("rssig_crl::reading", "rssig_crl.rs", true),
+        ("rssig_crl::verdict", "rssig_crl.rs", true),
+        // Only the test-only modules read what these give.
+        ("rssig_crl::webpki_reading", "rssig_crl.rs", false),
+        ("rssig_path::Prediction", "rssig_path/mod.rs", false),
+        ("rssig_path::algorithm_oid", "rssig_path/mod.rs", false),
+        (
+            "rssig_path::has_predicted_difference",
+            "rssig_path/mod.rs",
+            false,
+        ),
+        ("rssig_path::purpose_text", "rssig_path/mod.rs", false),
+        ("rssig_path::readings", "rssig_path/mod.rs", false),
+        (
+            "rssig_path::required_eku_message",
+            "rssig_path/mod.rs",
+            false,
+        ),
+    ];
+
+    /// Whether `text` declares `name`: as a function or a struct, or in a
+    /// `use`.
+    #[cfg(feature = "std")]
+    fn declares(text: &str, name: &str) -> bool {
+        let word = |at: usize, in_text: &str| {
+            !in_text[..at].chars().next_back().is_some_and(ident_char)
+                && !in_text[at + name.len()..]
+                    .chars()
+                    .next()
+                    .is_some_and(ident_char)
+        };
+        let named = |in_text: &str| in_text.match_indices(name).any(|(at, _)| word(at, in_text));
+        let (code, uses) = without_uses(text);
+        uses.iter().any(|statement| named(statement))
+            || code.lines().any(|line| {
+                let item = without_visibility(line.trim_start());
+                ["fn ", "struct "].iter().any(|kind| {
+                    item.strip_prefix(kind).is_some_and(|rest| {
+                        rest.starts_with(name)
+                            && !rest[name.len()..].chars().next().is_some_and(ident_char)
+                    })
+                })
+            })
+    }
+
+    /// LIB-T032: the test-only modules reach into the builder and the reader
+    /// only as [`DIFFERENTIAL_REACH`] lists, and each item they reach is
+    /// where [`REACHED`] says and compiled in a product build only if it
+    /// says so.
+    #[test]
+    #[cfg(feature = "std")]
+    fn the_test_only_modules_reach_only_the_listed_builder_internals() {
+        use alloc::collections::BTreeSet;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/trust");
+        let read = |file: &str| {
+            std::fs::read_to_string(root.join(file))
+                .unwrap()
+                .replace("\r\n", "\n")
+        };
+        // Every test-only module is scanned.
+        assert_eq!(DIFFERENTIAL_REACH.len(), TEST_ONLY.len());
+        let mut reached = BTreeSet::new();
+        for (file, listed) in DIFFERENTIAL_REACH {
+            // The file is a test-only module.
+            assert!(
+                TEST_ONLY
+                    .iter()
+                    .any(|(module, _)| alloc::format!("{module}.rs") == file),
+                "{file}"
+            );
+            let text = production_text(&read(file));
+            let mut named = BTreeSet::new();
+            for module in ["rssig_path", "rssig_crl"] {
+                for path in paths_after(&text, &alloc::format!("{module}::")) {
+                    named.insert([module, path.split("::").next().unwrap()].join("::"));
+                }
+            }
+            let listed: BTreeSet<alloc::string::String> =
+                listed.iter().map(|item| (*item).into()).collect();
+            assert_eq!(named, listed, "{file}");
+            // A module brought in under another name hides what it names.
+            assert!(
+                !aliases(&text, "rssig_path") && !aliases(&text, "rssig_crl"),
+                "{file}"
+            );
+            reached.extend(named);
+        }
+        let rows: BTreeSet<alloc::string::String> =
+            REACHED.iter().map(|(item, _, _)| (*item).into()).collect();
+        assert_eq!(reached, rows);
+        for (item, home, product) in REACHED {
+            let name = item.split_once("::").unwrap().1;
+            let source = read(home);
+            assert!(declares(&blanked(&source, true), name), "{item} in {home}");
+            assert_eq!(declares(&production_text(&source), name), product, "{item}");
+        }
+        // The detector: a declaration is one, a call or a longer name is not.
+        for (text, name, expected) in [
+            ("pub(crate) fn readings(\n", "readings", true),
+            ("pub(crate) struct Prediction;\n", "Prediction", true),
+            (
+                "pub(crate) use error::{algorithm_oid, purpose_text};\n",
+                "purpose_text",
+                true,
+            ),
+            (
+                "fn readings_of() {}\nuse e::Prediction2;\nlet _ = readings(x);\n",
+                "readings",
+                false,
+            ),
+            (
+                "fn readings_of() {}\nuse e::Prediction2;\n",
+                "Prediction",
+                false,
+            ),
+        ] {
+            assert_eq!(declares(text, name), expected, "{text}");
+        }
+    }
+
+    /// The scans find what they must (LIB-T032): a new `crate::` path or
+    /// external crate, planted in the real sources, is a finding; a comment,
+    /// a string and an item only tests compile are not.
+    #[test]
+    #[cfg(feature = "std")]
+    fn the_boundary_scans_read_what_they_must() {
+        use alloc::collections::BTreeSet;
+        fn texts(set: &BTreeSet<alloc::string::String>) -> Vec<&str> {
+            set.iter().map(String::as_str).collect()
+        }
+        // What the scans leave out of the text, and what they keep.
+        let source = concat!(
+            "// chrono::Utc\n/* a::b /* c::d */ */\nfn a() { let _ = \"e::f\"; let _ = 'g'; }\n",
+            "fn b<'a>(x: &'a str) -> &'a str { x }\nconst R: &str = r#\"h::i \" j::k\"#;\n",
+        );
+        assert_eq!(
+            blanked(source, true).split_whitespace().collect::<Vec<_>>(),
+            [
+                "fn", "a()", "{", "let", "_", "=", ";", "let", "_", "=", ";", "}", "fn",
+                "b<'a>(x:", "&'a", "str)", "->", "&'a", "str", "{", "x", "}", "const", "R:",
+                "&str", "=", ";"
+            ]
+        );
+        assert_eq!(blanked(source, true).len(), source.len());
+        let with_strings = blanked("let a = \"x::y\"; // z\n", false);
+        assert!(with_strings.contains("x::y") && !with_strings.contains('z'));
+        // A raw byte string and a raw string with a prefix end where they do.
+        for prefix in ["br", "cr", "r"] {
+            let text = alloc::format!("const A: &[u8] = {prefix}#\"a\\\"#; use url::X;");
+            assert_eq!(texts(&path_roots(&text)), ["url"], "{prefix}");
+        }
+        // The items and statements a test-only `cfg` gates are left out,
+        // whatever follows the attribute and wherever it stands.
+        let gated = "use a::A;\n#[cfg(test)]\nuse ::der::Encode;\n#[cfg(any(\n    test,\n    feature = \"crl-differential\"\n))]\n/// doc\n#[allow(dead_code)]\npub(super) fn f(a: [u8; 4]) {\n    chrono::Utc::now();\n}\n#[cfg(feature = \"std\")]\nuse b::B;\nfn g() {\n    #[cfg(feature = \"crl-differential\")]\n    if x {\n        c::d();\n    }\n    #[cfg(test)]\n    let _ = e::f();\n    h::i();\n}\n#[cfg(not(test))]\nuse j::J;\n#[cfg(all(test, feature = \"std\"))]\nuse k::{K, L};\nuse m::M;\n";
+        let kept = production_text(gated);
+        for name in ["a::A", "b::B", "h::i", "j::J", "m::M"] {
+            assert!(kept.contains(name), "{name}: {kept}");
+        }
+        for name in ["der", "chrono", "c::d", "e::f", "k::"] {
+            assert!(!kept.contains(name), "{name}: {kept}");
+        }
+        let kept = production_text(
+            "fn f() {\n    #[cfg(test)] // note\n    let x = if a { 1 } else { url::x() };\n    #[cfg(test)] let _ = p::q();\n    keep::it();\n}\n#[cfg(test)] // note\nuse gone::G;\nuse stay::S;\n",
+        );
+        for name in ["keep::it", "stay::S"] {
+            assert!(kept.contains(name), "{name}: {kept}");
+        }
+        for name in ["url::", "p::q", "gone::G"] {
+            assert!(!kept.contains(name), "{name}: {kept}");
+        }
+        // A gated last parameter or field leaves what follows the list.
+        for text in [
+            "fn f(a: u8, #[cfg(test)] b: u8) {}\nuse keep::K;",
+            "struct S(u8, #[cfg(test)] u8);\nuse keep::K;",
+            "const A: [u8; 2] = [1, #[cfg(test)] 2];\nuse keep::K;",
+        ] {
+            assert!(production_text(text).contains("keep::K"), "{text}");
+        }
+        // A gated field, variant or match arm ends at its comma.
+        let kept = production_text(
+            "enum E { A, #[cfg(test)] B(u8), C(keep::U) }\nstruct S { a: u8, #[cfg(test)] pub(crate) b: u8, c: keep::V }\nfn f() { match x { A => 1, #[cfg(test)] B => { gone::g() }, C => keep::w() } }\n",
+        );
+        for name in ["keep::U", "keep::V", "keep::w"] {
+            assert!(kept.contains(name), "{name}: {kept}");
+        }
+        assert!(!kept.contains("gone"), "{kept}");
+        // Paths and use trees, a tree directly after the prefix and a
+        // nested one included, and a glob.
+        let paths = paths_after(
+            "use crate::domain::{ErrorCode as E,\n    Stage};\nuse crate::oid::exact_oid;\nfn f() { crate::domain::hex(x); crate::a::B::<T>::c; my_crate::y; }\nuse crate::{p::P, q::{Q, R}, s::*};\n",
+            "crate::",
+        );
+        assert_eq!(
+            texts(&paths),
+            [
+                "a::B",
+                "domain::ErrorCode",
+                "domain::Stage",
+                "domain::hex",
+                "oid::exact_oid",
+                "p::P",
+                "q::Q",
+                "q::R",
+                "s::*"
+            ]
+        );
+        // The names a path starts with, which are crates or modules.
+        let roots = path_roots(concat!(
+            "use alloc::{boxed::Box, vec::Vec};\nuse anyhow::{self, Result};\nuse ::der::Encode;\n",
+            "use serde_json;\nuse {core::time::Duration, rsa as r};\n",
+            "use super::path::X;\nuse crate::a::B;\n",
+            "fn f(_: ::x509_cert::Name) { let _ = u64::from(1u8); Self::A; Vec::<u8>::new();\n",
+            "    let _ = a.collect::<Vec<_>>(); <T as Tr>::Assoc::v(); chrono ::Utc::now(); p::q::r::s(); }",
+        ));
+        assert_eq!(
+            texts(&roots),
+            [
+                "alloc",
+                "anyhow",
+                "chrono",
+                "core",
+                "der",
+                "p",
+                "rsa",
+                "serde_json",
+                "x509_cert"
+            ]
+        );
+        // A path from the crate root after `->`, `=>` or a keyword, and one
+        // in a tree after `::`, is a root; a module a `use` brings in is not.
+        for text in [
+            "fn f() -> ::url::Url { 1 }",
+            "fn f() { match x { A => ::url::x(), } }",
+            "impl ::url::Tr for X {}",
+            "fn f<T: ::url::Tr>() {}",
+            "fn f(_: <T as ::url::Tr>::Out) {}",
+            "fn f() { loop { break ::url::x(); } }",
+            "fn f(_: &'a ::url::T) {}",
+            concat!("use :", ":{url::Url};"),
+        ] {
+            assert_eq!(texts(&path_roots(text)), ["url"], "{text}");
+        }
+        for (text, expected) in [
+            ("use core::fmt;\nfn f(_: fmt::Formatter) {}", &["core"][..]),
+            (
+                "use core::{slice, iter};\nfn f() { slice::from_ref(x); iter::once(y); }",
+                &["core"],
+            ),
+            ("use super::crl_reading;\nfn f() { crl_reading::X; }", &[]),
+            ("fn f(_: <T as Tr>::Out::V) {}", &[]),
+            ("use core::fmt as f;\nfn g(_: f::Formatter) {}", &["core"]),
+            (
+                "use x509_cert::ext::pkix;\nfn f(_: pkix::Foo) {}",
+                &["x509_cert"],
+            ),
+            (
+                "use anyhow::anyhow;\nfn f() { anyhow::anyhow!(\"x\"); }",
+                &["anyhow"],
+            ),
+            (
+                "use x509_cert::der as xder;\nfn f() -> der::Result<()> { xder::x() }",
+                &["der", "x509_cert"],
+            ),
+            ("use a::sha2;\nfn f() { ::sha2::X::new(); }", &["a", "sha2"]),
+            (
+                "use core::{fmt, ptr as p};\nfn f(_: fmt::Formatter, _: p::X) {}",
+                &["core"],
+            ),
+            ("use a::{b, c as d};\nfn f() { b::x(); d::y(); }", &["a"]),
+            (
+                "use super::{rssig_path as p, crl_reading};\nfn g() { crl_reading::X; p::Y; }",
+                &[],
+            ),
+            (
+                "use x509_cert::der::{self as d};\nfn f() -> der::Result<()> { der::x() }",
+                &["der", "x509_cert"],
+            ),
+            (
+                "#[allow(clippy::too_many_arguments)]\n#[rustfmt::skip]\nfn f() {}",
+                &[],
+            ),
+        ] {
+            assert_eq!(texts(&path_roots(text)), expected, "{text}");
+        }
+        assert_eq!(
+            dependency_names(
+                "[package]\nname = \"x\"\n[dependencies.foo-bar]\nversion = \"1\"\n[dev-dependencies]\nbaz.workspace = true\n# c = 1\nqux = { workspace = true }\n"
+            ),
+            ["foo_bar", "baz", "qux"]
+        );
+        // How far a path climbs, and a module under another name.
+        for (text, expected) in [
+            ("pub(super) fn f() {}", 1),
+            ("let _ = super::x;", 1),
+            ("let _ = super::super::x;", 2),
+            ("use super::{super::domain::X};", 2),
+            ("use super::{a, super::{b}};", 2),
+            ("use super::{a, b};", 1),
+            ("let supers = 1;", 0),
+        ] {
+            assert_eq!(climb(text), expected, "{text}");
+        }
+        for (text, expected) in [
+            ("use crate as c;", true),
+            ("use crate::trust as t;", true),
+            ("use crate::trust;", true),
+            ("use super::{self as t};", true),
+            ("use super::super as t;", true),
+            ("use crate::{self};", true),
+            ("use crate::domain::X;", false),
+            ("use super::path::X;", false),
+            ("use crate::trust::TrustStore;", false),
+            ("use self::x::Y;", false),
+        ] {
+            assert_eq!(imports_a_root_module(text), expected, "{text}");
+        }
+        assert!(aliases("use super::rssig_path as p;", "rssig_path"));
+        assert!(aliases("use super::rssig_path::{self as p};", "rssig_path"));
+        assert!(!aliases(
+            "use super::rssig_path::{a, selfish};",
+            "rssig_path"
+        ));
+        assert!(!aliases("use super::rssig_path::X;", "rssig_path"));
+        assert!(!aliases("use super::my_rssig_path as p;", "rssig_path"));
+        // The unit check, on the real sources with one violation planted
+        // each: a new `crate::` path, a new name from `trust`, a new crate
+        // (in a use and in a path), an unreadable form, a climb past `trust`;
+        // and the same in a test.
+        let unit = &UNITS[0];
+        let files = unit_files(unit);
+        let mod_rs = files
+            .iter()
+            .find(|(n, _)| n == "rssig_path/mod.rs")
+            .unwrap();
+        let local = file_modules(&mod_rs.1);
+        let listed = (unit.crate_paths, unit.trust_names, unit.externals);
+        let check_in = |file: &str, plant: &str| {
+            let mut planted = files.clone();
+            let target = planted.iter_mut().find(|(name, _)| name == file).unwrap();
+            target.1.push_str(plant);
+            unit_findings(&planted, listed, &local)
+        };
+        let check = |plant: &str| check_in("rssig_path/mod.rs", plant);
+        assert_eq!(unit_findings(&files, listed, &local), Vec::<String>::new());
+        for (plant, expected) in [
+            (
+                "fn f() { let _ = crate::report::DecodedCertificate::decode; }",
+                &["crate path named, not listed: report::DecodedCertificate::decode"][..],
+            ),
+            (
+                "use crate::{domain::Code, oid::exact_oid};",
+                &["crate path named, not listed: domain::Code"],
+            ),
+            (
+                "use super::DecodedCertificate;",
+                &["name from trust by super named, not listed: DecodedCertificate"],
+            ),
+            (
+                "use chrono::Utc;",
+                &["external crate named, not listed: chrono"],
+            ),
+            (
+                "fn f() -> u8 { ::url::x() }",
+                &["external crate named, not listed: url"],
+            ),
+            (
+                "#[derive(serde::Deserialize)]\nstruct S;",
+                &["external crate named, not listed: serde"],
+            ),
+            (
+                "use super::*;",
+                &[
+                    "rssig_path/mod.rs: a glob import of a crate or module",
+                    "name from trust by super named, not listed: *",
+                ],
+            ),
+            (
+                "use super::{super::domain::X};",
+                &["rssig_path/mod.rs: a `super::` that leaves trust"],
+            ),
+            (
+                "include!(\"x.rs\");",
+                &["rssig_path/mod.rs: an include! macro"],
+            ),
+            ("mod inner {}", &["rssig_path/mod.rs: an inline module"]),
+        ] {
+            assert_eq!(check(&alloc::format!("\n{plant}\n")), expected, "{plant}");
+        }
+        // A name taken from `trust` by its path, and by a tree in a file of
+        // the unit's own directory, is one too.
+        assert_eq!(
+            check("\nuse crate::trust::TrustStore;\nfn f() { crate::trust::policy::x(); }\n"),
+            [
+                "name from trust by super named, not listed: TrustStore",
+                "name from trust by super named, not listed: policy"
+            ]
+        );
+        assert_eq!(
+            check_in("rssig_path/cert.rs", "\nuse super::{super::unlisted::X};\n"),
+            ["name from trust by super named, not listed: unlisted"]
+        );
+        assert_eq!(
+            check_in("rssig_path/cert.rs", "\nuse super::{super::super::X};\n"),
+            ["rssig_path/cert.rs: a `super::` that leaves trust"]
+        );
+        assert_eq!(
+            check("\nuse crate as c;\nfn f() { c::report::X::y(); }\n"),
+            ["rssig_path/mod.rs: an import of the crate root, `super` or `trust` as a module"]
+        );
+        // `super::super` climbs to `trust` from the file of a nested module.
+        let nested = [(
+            "rssig_path/sub/mod.rs".to_owned(),
+            "use super::super::x;".to_owned(),
+        )];
+        let found = unit_findings(&nested, (&[], &["x"], &[]), &[]);
+        assert_eq!(found, Vec::<String>::new());
+        // What a test-only `cfg` gates, a comment and a string do not count.
+        assert_eq!(
+            check(
+                "\n#[cfg(test)]\nfn f() { chrono::Utc::now(); let _ = crate::report::X; let _ = super::Y; }\n// url::x\nconst S: &str = \"url::x\";\n"
+            ),
+            Vec::<String>::new()
+        );
+        // A listed entry no code names is stale.
+        let stale = unit_findings(&files, (&["domain::hex", "gone::X"], &[], &[]), &local);
+        assert!(
+            stale
+                .iter()
+                .any(|f| f == "crate path listed, not named: gone::X"),
+            "{stale:?}"
+        );
+    }
 }
 
 /// PATH-031, PATH-032: an accepted path's intermediate is reported from the
