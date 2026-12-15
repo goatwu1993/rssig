@@ -178,6 +178,15 @@ tracking"); a release renames that section to its version.
   deserializes, and `AppxKind` no longer implements `Default` (APPX-T003;
   [migration note](docs/library.md#required-appxreportkind)). Output is
   unchanged.
+- The `POLICY-` index is numbered: POLICY-007 to POLICY-011 state that verification is trusted
+  unless an option lowers it, that `--no-revocation` still builds the path and checks no revocation,
+  that `--integrity-only` checks, for the signatures the signature policy requires, what needs no
+  path and builds none, that verifying again gives the same result, and that each signature
+  reports its mode in `chain_trusted` and `revocation_checked`. The 20 cases it claimed are renamed `policy-<nnn>-…` and
+  name their entry (`integrity-only` becomes `policy-009-pe-integrity-only`, `policy-trusted`
+  becomes `policy-011-trusted-reports-path-and-revocation` and `policy-core-trusted-pe` becomes
+  `policy-007-trusted-pe`), and eight new `policy-008-…` and `policy-009-…` cases pin what
+  `--no-revocation` and `--integrity-only` still check and no longer check; no verdict moves (POLICY-T002).
 - The `LIMIT-` index is numbered: LIMIT-002 to LIMIT-010 state the 64-CRL store, the verification
   budget and its refusal, the depth of eight for nested signatures, the host's input,
   file-count, store and report limits, `parse`'s inspection budget, the uncharged format

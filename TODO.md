@@ -70,7 +70,7 @@ that.
 | `ALG` | `ALG-T014` | ALG-T013 fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T024` | LIMIT-T023 fix: Bound a system-root listing before the engine reads it |
-| `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
+| `POLICY` | `POLICY-T013` | POLICY-T012 test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation` |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
 | `PE` | `PE-T006` | PE-T005 fix: Reject a certificate table with two entries of the same revision and type (owner decision) |
@@ -1233,10 +1233,14 @@ that.
 
 ### POLICY
 
-- [ ] **POLICY-T002** refactor: Number the `POLICY-` index. Fill [docs/policy.md](docs/policy.md):
-  every format's integrity-only case and the library policy cases.
 - [ ] **POLICY-T006** test: Pin every cell of the verification-state table in cases.
   The cells [states](docs/compatibility.md#verification-states) names as pinned by no case yet. From DOC-T006.
+- [ ] **POLICY-T012** test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation`.
+  POLICY-008 holds in every format, but no case accepts a CAB, NAVX, MSP,
+  JScript, WSF, encoded WSH (`.jse`, `.vbe`) or MSIX/AppX bundle file under
+  `--no-revocation` (`cab-untrusted` rejects one; a bundle verifies only in
+  `a_bundle_members_signatures_report_the_mode`).
+  From POLICY-T002.
 
 ### CLI
 

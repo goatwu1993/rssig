@@ -65,7 +65,12 @@
       "sha256": "a0f1327264f2bf6eeb96bfb97bcee11497a012ff349a8ea7e22e68286ff14e63",
       "bytes": 3776,
       "description": "Timestamp token signed by a code-signing certificate instead of a TSA certificate.",
-      "generator": "engine/src/tests.rs::regenerate_core_fixtures"
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "cases": [
+        "tsa-003-wrong-tsa-eku",
+        "tsa-009-a-code-signing-only-eku-reports-tsa-eku-not-exclusive",
+        "policy-009-a-wrong-tsa-eku-verifies-integrity-only"
+      ]
     },
     {
       "file": "bad-timestamp-imprint.exe",
@@ -376,10 +381,10 @@
         "parse-pe",
         "parse-explicit-pe",
         "parse-mixed-inputs",
-        "policy-trusted",
-        "policy-no-revocation",
-        "policy-integrity",
-        "policy-repeated-verification",
+        "policy-011-trusted-reports-path-and-revocation",
+        "policy-011-no-revocation-reports-the-path-alone",
+        "policy-011-integrity-only-reports-neither",
+        "policy-010-a-repeated-input-gets-the-same-result",
         "limit-005-input-over-the-limit",
         "limit-007-report-over-the-limit",
         "limit-005-batch-input-over-the-limit",
@@ -401,7 +406,11 @@
         "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
         "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
         "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
-        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed",
+        "policy-009-an-expired-signer-verifies-integrity-only",
+        "policy-009-pe-integrity-only",
+        "policy-007-trusted-pe",
+        "policy-008-a-revoking-crl-decides-nothing-without-revocation"
       ]
     },
     {
@@ -542,7 +551,8 @@
         "crl-competing-crls-good-first-revoked",
         "crl-competing-crls-revoked-first-revoked",
         "crl-048-an-authentic-crl-from-a-source-revokes",
-        "crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked"
+        "crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked",
+        "policy-008-a-revoking-crl-decides-nothing-without-revocation"
       ]
     },
     {
@@ -1803,7 +1813,7 @@
         "msi-expired-crl",
         "msi-expired-without-timestamp",
         "msi-forged-crl",
-        "msi-integrity-only",
+        "policy-009-msi-integrity-only",
         "msi-missing-crl-policy",
         "msi-pe64",
         "msi-revoked",
@@ -2268,7 +2278,7 @@
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
         "cab-trusted",
-        "cab-integrity",
+        "policy-009-cab-integrity-only",
         "cab-revoked",
         "cab-untrusted",
         "inspect-parse-cab"
@@ -2888,8 +2898,8 @@
       "generator": "engine/src/tests/powershell_fixtures.rs::regenerate_powershell_fixtures",
       "cases": [
         "powershell-trusted",
-        "powershell-integrity",
-        "powershell-no-revocation",
+        "policy-009-powershell-integrity-only",
+        "policy-008-powershell-without-revocation",
         "powershell-revoked",
         "powershell-expired-crl",
         "powershell-untrusted",
@@ -3554,8 +3564,8 @@
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
         "rdp-trusted",
-        "rdp-integrity",
-        "rdp-no-revocation",
+        "policy-009-rdp-integrity-only",
+        "policy-008-rdp-without-revocation",
         "rdp-revoked",
         "rdp-expired-crl",
         "rdp-untrusted",
@@ -3971,8 +3981,8 @@
       "generator": "engine/src/tests/psxml_fixtures.rs::regenerate_psxml_fixtures",
       "cases": [
         "psxml-trusted",
-        "psxml-integrity",
-        "psxml-no-revocation",
+        "policy-009-psxml-integrity-only",
+        "policy-008-psxml-without-revocation",
         "psxml-revoked",
         "psxml-untrusted",
         "psxml-expired"
@@ -4180,7 +4190,7 @@
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
         "appx-bundle",
-        "appxbundle-integrity"
+        "policy-009-appxbundle-integrity-only"
       ]
     },
     {
@@ -4340,7 +4350,8 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher"
+        "appx-publisher",
+        "policy-009-a-publisher-mismatch-fails-integrity-only"
       ]
     },
     {
@@ -4713,8 +4724,8 @@
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
         "appx-trusted",
-        "appx-integrity",
-        "appx-no-revocation",
+        "policy-009-appx-integrity-only",
+        "policy-008-appx-without-revocation",
         "appx-revoked",
         "appx-untrusted",
         "appx-expired"
@@ -6914,8 +6925,8 @@
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "wsh-good-vbs",
-        "wsh-integrity",
-        "wsh-no-revocation",
+        "policy-009-wsh-integrity-only",
+        "policy-008-wsh-without-revocation",
         "wsh-revoked",
         "wsh-untrusted"
       ],
@@ -7496,7 +7507,7 @@
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
         "navx-good",
-        "navx-integrity",
+        "policy-009-navx-integrity-only",
         "navx-revoked",
         "navx-untrusted",
         "inspect-parse-navx"
@@ -8865,7 +8876,8 @@
       "paired_good": "good-countersignature.exe",
       "cases": [
         "tsa-010-bad-countersignature-signing-time-missing",
-        "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance"
+        "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance",
+        "policy-009-a-countersignature-without-signing-time-fails-integrity-only"
       ]
     },
     {
@@ -12658,7 +12670,8 @@
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "tsa-005-version"
+        "tsa-005-version",
+        "policy-009-a-tstinfo-outside-the-profile-fails-integrity-only"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -12973,7 +12986,8 @@
       "cases": [
         "tsa-006-directory-name-other-than-the-subject-is-rejected",
         "tsa-008-a-directory-name-mismatch-reports-the-name-and-the-certificate",
-        "tsa-008-a-name-mismatch-is-reported-before-any-path-is-built"
+        "tsa-008-a-name-mismatch-is-reported-before-any-path-is-built",
+        "policy-009-a-tsa-name-mismatch-fails-integrity-only"
       ],
       "paired_good": "tsa-good-name.exe"
     },
@@ -13010,7 +13024,8 @@
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "tsa-004-duplicate-rfc"
+        "tsa-004-duplicate-rfc",
+        "policy-009-a-second-timestamp-fails-integrity-only"
       ],
       "paired_good": "tsa-good.exe"
     },

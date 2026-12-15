@@ -515,9 +515,9 @@
       "id": "policy-modes",
       "claim": "Explicit reduced-policy JSON",
       "cases": [
-        "policy-trusted",
-        "policy-no-revocation",
-        "policy-integrity"
+        "policy-011-trusted-reports-path-and-revocation",
+        "policy-011-no-revocation-reports-the-path-alone",
+        "policy-011-integrity-only-reports-neither"
       ]
     },
     {

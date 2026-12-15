@@ -1880,7 +1880,7 @@ the shared code on the host using committed inert artifacts, fixed time, explici
 roots and local CRLs. `engine/tests/verification_core.rs` checks supported containers,
 both timestamp types, trusted and revoked chains, image/timestamp tampering,
 serialized trust/revocation flags, and disabled package dispatch. The portable
-`policy-core-trusted-pe` case and named CLI test check the same public verification options.
+`policy-007-trusted-pe` case and named CLI test check the same public verification options.
 Existing fixture bytes and manifest provenance are reused unchanged.
 
 This is bare-metal compilation plus host execution, not execution on a device.

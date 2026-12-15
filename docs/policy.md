@@ -1,13 +1,10 @@
 # Verification-mode decisions
 
 Numbered decisions that answer one question: **which checks does this
-verification mode run, and how does a result report the critical-TSA-EKU
-policy and the countersignature contentType allowance?** (POLICY-005 and POLICY-006; what they check and allow is TSA-003's and CMS-006's.) The entry format and the rule for placing a decision
-are in [Decision indexes](decisions.md#which-index). The index is numbered in
-part: the signature policy and how a result reports the critical-TSA-EKU
-policy (POLICY-005) and the countersignature contentType allowance
-(POLICY-006) have entries, and the verification modes are still
-candidate rules (POLICY-T002 in `TODO.md`).
+verification mode run, does verifying again give the same result, and how
+does a result report the critical-TSA-EKU policy and the countersignature
+contentType allowance?** (POLICY-005 and POLICY-006; what they check and allow is TSA-003's and CMS-006's.) The entry format and the rule for placing a decision
+are in [Decision indexes](decisions.md#which-index).
 
 ## Scope
 
@@ -18,15 +15,24 @@ repeatable verification.
 
 ## Boundaries
 
-- What each check decides is its own index. How one signature, primary or
-  nested, is checked is [CMS-013](cms.md#cms-013-a-nested-signature-is-verified-like-the-primary-one)
-  and the indexes it names; this index says which signatures must pass.
+- What each check decides is its own index: the path `PATH-`, validity and
+  signing time `TIME-`, revocation `CRL-`, the timestamp token `TSA-`, the
+  SignedData `CMS-`, and a format's digest its format index. How one
+  signature, primary or nested, is checked is [CMS-013](cms.md#cms-013-a-nested-signature-is-verified-like-the-primary-one)
+  and the indexes it names; this index says which signatures must pass, and
+  which of those checks a mode runs (POLICY-007 to POLICY-009).
 - Timestamps are not alternative signatures: how many a signer may carry is
   [TSA-004](tsa.md#tsa-004-a-signer-has-at-most-one-timestamp).
 - Whether a SignerInfo may repeat the nested-signature attribute is
   [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
   under either policy.
 - Budgets and the nesting depth are `LIMIT-`.
+- Whether the command line may leave revocation unchosen, or combine
+  `--integrity-only` with a trust input, is `CLI-` (an argument error); how a
+  supplied root or CRL is loaded, in every mode that reads one, is `TRUST-`.
+- How a batch reports every input it is given, a repeated one each time, is
+  `CLI-`; this index says a repeated verification gives the same result
+  (POLICY-010).
 - What a TSA certificate's EKU must hold, with or without the
   critical-TSA-EKU policy, is
   [TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request);
@@ -63,6 +69,12 @@ on the command line, until presets bundle them** (POLICY-T011).
 - [library.md](library.md)
 - [POLICY-T001](tasks/policy-t001.md): the owner's decision (PR #72), with
   Microsoft's documentation and the references.
+- The verification modes (POLICY-007 to POLICY-011) are no Windows-format
+  rule: they choose which of the checks of CMS, certificate paths and
+  revocation run, so their Sources compare OpenSSL 3a3f1356 and bc-java
+  e03fee0b, read from clones made outside the repository for POLICY-T002.
+  POLICY-007 also cites OpenJDK de43d6c5, not as a reference but for the
+  `PKIXParameters` default that Bouncy Castle's validator reads.
 
 ## Order
 
@@ -91,6 +103,11 @@ the next free number.
 | [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
 | [POLICY-005](#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical) | A result reports whether the TSA EKU had to be critical | Observed | diagnostics |
 | [POLICY-006](#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data) | A result reports whether a countersignature could carry contentType id-data | Observed | diagnostics |
+| [POLICY-007](#policy-007-without-an-option-verification-builds-a-path-to-a-configured-root-and-checks-revocation) | Without an option, verification builds a path to a configured root and checks revocation | Observed | acceptance |
+| [POLICY-008](#policy-008-revocation-disabled-verification-still-builds-the-path-and-checks-no-revocation) | Revocation-disabled verification still builds the path, and checks no revocation | Observed | acceptance |
+| [POLICY-009](#policy-009-integrity-only-verification-checks-what-needs-no-path-and-builds-none) | Integrity-only verification checks what needs no path, and builds none | Observed | acceptance |
+| [POLICY-010](#policy-010-verifying-again-gives-the-same-result) | Verifying again gives the same result | Observed | acceptance |
+| [POLICY-011](#policy-011-each-signature-reports-whether-its-path-and-its-revocation-were-checked) | Each signature reports whether its path and its revocation were checked | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -297,6 +314,210 @@ certificate also means the member and the bundle name the same Publisher.
   `any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports`
   in `tests/cli/signature_policy.rs`.
 
+### POLICY-007: Without an option, verification builds a path to a configured root and checks revocation
+
+Trusted verification is the default mode. It checks everything
+integrity-only verification checks (POLICY-009) and, for the signer of every
+signature it checks and the TSA of every timestamp, builds a certificate path to a root
+of the configured store, judged by the rules of `PATH-`, `TIME-` and `TSA-`,
+and checks revocation on it from CRLs, by the rules of `CRL-`. Only an option the
+caller names skips the path or revocation: `--no-revocation` (POLICY-008) or
+`--integrity-only` (POLICY-009). The other options that check less, each
+named too, are the signature policy `any` (POLICY-001) and the opt-ins
+`--allow-sha1` (ALG-001) and `--allow-countersignature-content-type`
+(CMS-006). In the library every constructor of
+`VerifyOptions` but `integrity_only` sets `trust`; `trusted` requires
+revocation, and `trusted_with_revocation` takes it as a `RevocationPolicy`
+the caller names. An empty store is not replaced by the system roots or by
+integrity-only verification, so no signature verifies against it. On the
+command line, trusted verification's revocation needs `--crl` or
+`--fetch-crls`; a command that chooses neither these nor `--no-revocation` or
+`--integrity-only` is an argument error (`CLI-`). Which roots the command
+line puts in the store is `TRUST-`'s.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - AGENTS.md, "Architecture and constraints": "Trust anchors must come
+    from the configured root store", "A mathematically valid signature alone
+    is not a trusted signature", and "Fail closed for malformed/unsupported
+    data and unknown revocation status. Any integrity-only or
+    revocation-disabled mode must be explicit and reflected in JSON."
+  - OpenSSL's `CMS_verify` verifies each signer's certificate path unless
+    the caller sets `CMS_NO_SIGNER_CERT_VERIFY`
+    (crypto/cms/cms_smime.c:416-447; `openssl cms -verify -noverify`,
+    apps/cms.c:282 and :512-513), but checks revocation only when the
+    caller sets `X509_V_FLAG_CRL_CHECK` or `X509_V_FLAG_OCSP_RESP_CHECK`
+    (crypto/x509/x509_vfy.c:1183-1192, `check_revocation` returns success
+    without either; `-crl_check` and `-crl_check_all`,
+    apps/include/opt.h:56-57): its default checks a path and no revocation. Bouncy Castle splits the two: `SignerInformation.verify`
+    builds no path (pkix/src/main/java/org/bouncycastle/cms/SignerInformation.java:647-665),
+    and a path is the caller's `CertPathValidator`, whose CRL revocation
+    checker runs when the parameters enable it
+    (prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathValidatorSpi.java:296-304),
+    a flag `PKIXExtendedParameters` takes from the Java `PKIXParameters` the
+    caller supplies (prov/src/main/java/org/bouncycastle/jcajce/PKIXExtendedParameters.java:74),
+    which is true unless the caller clears it (OpenJDK de43d6c5
+    `src/java.base/share/classes/java/security/cert/PKIXParameters.java:92`,
+    and :331-332: "When a `PKIXParameters` object is created, this flag is
+    set to true"). So Bouncy Castle's validator checks CRL revocation by
+    default and fails without a CRL ("No valid CRL found.",
+    prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1880-1887,
+    in `checkCRLs` at :1754, which `ProvCrlRevocationChecker.java:53`
+    calls), as rssig's default does; only
+    OpenSSL's default checks no revocation. The references differ, so the
+    entry rests on the written argument below.
+  - Written argument: each mode that checks less is the caller's explicit
+    choice, so a caller who names none gets every check, and a missing
+    revocation source is an error rather than a silent downgrade.
+- **Unit tests:** `constructors_require_explicit_time_and_keep_trust_and_revocation_enabled`
+  and `integrity_only_is_explicit_and_cannot_claim_revocation` in
+  `engine/tests/verification_policy.rs`;
+  `parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks` (an empty
+  store is `untrusted_root`) in `engine/tests/parse.rs`;
+  `core_checks_trust_revocation_and_integrity` in
+  `engine/tests/verification_core.rs`.
+
+### POLICY-008: Revocation-disabled verification still builds the path, and checks no revocation
+
+`--no-revocation` (`RevocationPolicy::Disabled`: `trust` set and
+`check_revocation` false) runs every check of trusted verification
+(POLICY-007) but revocation. The path of the signer and of each TSA to a
+configured root is built and judged by every `PATH-` and `TIME-` rule, so an
+untrusted root, or a signer expired at the time `TIME-` judges it (an
+untimestamped one at the validation time), still fails; no certificate's revocation
+is checked. A CRL given with `--crl` is still loaded, and a CRL that fails to
+load still fails the command (`TRUST-`), but it decides nothing: a CRL that
+revokes the signer leaves it verified. `--fetch-crls` cannot be combined with
+it (`CLI-`).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL's default path check is this mode: `X509_verify_cert` checks no
+    revocation without `X509_V_FLAG_CRL_CHECK`
+    (crypto/x509/x509_vfy.c:1183-1192). Bouncy Castle's is its validator
+    with revocation disabled, which then creates no revocation checker
+    (prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathValidatorSpi.java:296-304);
+    in both the rest of the path is judged as with revocation.
+  - The references agree on what such a run checks, not on whether a
+    verifier offers it or how: that is rssig's choice, so the entry is
+    Observed. Written choice: rssig offers the mode only as an option named
+    on the command line or in `VerifyOptions` (POLICY-007's argument), and
+    reports it (POLICY-011).
+- **Unit tests:** `a_crl_supplied_without_revocation_decides_nothing`,
+  `a_lowered_mode_refuses_the_options_of_another_mode` and, for an expired
+  path that still fails, `integrity_only_judges_no_certificate_time` in
+  `tests/cli/policy.rs`;
+  `constructors_require_explicit_time_and_keep_trust_and_revocation_enabled`
+  in `engine/tests/verification_policy.rs`.
+
+### POLICY-009: Integrity-only verification checks what needs no path, and builds none
+
+`--integrity-only` (`VerifyOptions::integrity_only`, or `trust: None`)
+checks, for every signature the signature policy requires (POLICY-001),
+what needs no certificate path: the format's structure and digests (an RDP
+file's signed settings), the SignedData and its signature (`CMS-`), the
+algorithms (`ALG-`), an MSIX/AppX signer's Publisher, and the checks of a
+timestamp token that need no path, such as its signature and imprint, its
+TSTInfo profile, that a signer has at most one, and its `tsa` name (`TSA-`:
+TSA-001, TSA-002, TSA-004, TSA-005, TSA-006, and TSA-010 for a
+countersignature's signingTime), and that its time is not after the
+validation time (TIME-004). An MSIX/AppX package's CodeIntegrity catalog is
+covered by the package's digest, but its own signature is verified in no
+mode ([verification states](compatibility.md#verification-states)). It builds no path for a signer or a TSA, so no
+`PATH-` or `CRL-` rule, and no `TIME-` rule on a certificate's validity,
+judges their certificates (PATH-006, PATH-013, PATH-014 and PATH-027 say so
+for their own rules, and the first three own the cases that pin it), and the
+TSA EKU, which TSA-003 judges on the TSA's path, is not checked. The command
+line refuses a trust input beside the option (`CLI-`), and the library, given
+no store, uses no root or CRL and ignores `check_revocation` and
+`require_critical_tsa_eku` (POLICY-005) without a store. The countersignature
+contentType allowance applies as in every mode (POLICY-006). A file whose
+bytes do not match a signature fails in this mode as in any other.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL makes the same split: with `CMS_NO_SIGNER_CERT_VERIFY`
+    (`-noverify`) `CMS_verify` skips the signer's path
+    (crypto/cms/cms_smime.c:416-447) and still verifies the signed
+    attributes' signature (:453) and the content digest (:540-553). Bouncy
+    Castle's `SignerInformation.verify` checks the signature without a path,
+    and also, when the verifier carries a certificate and the SignerInfo a
+    signingTime attribute, that the certificate is valid at that time
+    (pkix/src/main/java/org/bouncycastle/cms/SignerInformation.java:647-665).
+    rssig judges no certificate's time in this mode, so it accepts a signer
+    that Bouncy Castle's `verify` rejects for its validity: a check of one
+    certificate's dates outside a path to a root proves nothing about who
+    signed, which this mode does not claim (POLICY-011).
+  - Written argument: integrity-only verification reports what the file's
+    bytes prove, that they are the bytes its signatures cover, and nothing
+    about the signer (AGENTS.md: "A mathematically valid signature alone is
+    not a trusted signature").
+- **Unit tests:** `integrity_only_is_explicit_and_cannot_claim_revocation`
+  in `engine/tests/verification_policy.rs`;
+  `integrity_only_judges_no_certificate_time`,
+  `integrity_only_still_checks_the_appx_publisher` and
+  `a_lowered_mode_refuses_the_options_of_another_mode` in
+  `tests/cli/policy.rs`; `future_timestamp` (TIME-004) in `tests/cli/pe.rs`;
+  `tsa_name_mismatch_integrity_only` (TSA-006) in
+  `tests/cli/timestamp_structure.rs`.
+- **Note:** that each check still fails a file in this mode is pinned by
+  the cases of the index that owns the check and run under
+  `--integrity-only`, such as `pe-001-tampered-image`,
+  `cms-001-bad-cms`, `alg-004-unsupported-digest` and
+  `tsa-001-bad-imprint`, or, where that index runs it in no integrity-only
+  case, by this entry's cases: the MSIX/AppX Publisher, TSA-004, TSA-005,
+  TSA-006 (the `tsa` name) and TSA-010. That the TSA EKU is not checked is
+  pinned by `policy-009-a-wrong-tsa-eku-verifies-integrity-only` (the fixture
+  TSA-003 rejects in a run that builds the path, `tsa-003-wrong-tsa-eku`)
+  and by PATH-013's integrity-only TSA cases.
+
+### POLICY-010: Verifying again gives the same result
+
+A verification's result (the report a verification returns; a CLI result
+also names its input in `file` and `file_hex`) depends only on the file's
+bytes, the format it is
+verified as (detected from the bytes and the name's extension, or named with
+`verify_as`) and the options: the validation time, the mode, the signature
+policy, the opt-ins (`--allow-sha1`, `--allow-countersignature-content-type`,
+`--require-critical-tsa-eku`), and the configured roots and CRLs. Verifying the same
+bytes again as the same format under the same options gives the same result:
+later in the same batch, with the same `TrustStore`, after another
+verification failed, or from a parsed container (`verify_parsed_*`) instead
+of its bytes. The engine keeps no state between verifications, and each has a
+budget of its own (LIMIT-003). The host limits of a batch are not a
+verification's: a later copy of a file can still be refused before it is
+read, by the batch's input allowance (LIMIT-005), or after it is verified, by
+its report allowance (LIMIT-007). With `--fetch-crls` a result also depends on
+what the CRL source answers, which the `CRL-` entries govern.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Written argument: a verdict that depended on what was verified before
+    could accept a file only because another came first. Neither reference
+    states an equivalent rule.
+- **Unit tests:** `repeated_verification_has_identical_serialized_evidence`
+  and `a_trusted_batch_gives_a_repeated_input_the_same_result` in
+  `tests/cli/policy.rs`; `a_repeated_input_is_read_and_reported_each_time_it_is_named`
+  (an integrity-only batch, and the input allowance refusing the second copy)
+  in `tests/cli/input_files.rs`;
+  `verification_can_repeat_after_success_and_policy_failure` and
+  `reusable_package_adapters_recover_after_policy_failure` in
+  `engine/tests/library_stability.rs`;
+  `parsed_appx_is_reusable_and_byte_verifier_outputs_are_identical` and
+  `independent_package_hashing_is_reusable_without_trust_claims` (MSI and
+  MSP) in `engine/tests/parse_packages.rs`;
+  `parsing_does_not_claim_integrity_and_verification_reuses_the_parsed_pe`
+  and `parsed_cab_and_navx_preserve_all_fixture_reports_and_policy` in
+  `engine/tests/parse.rs`.
+
 ## Tier 3: result diagnostics
 
 ### POLICY-003: A result names the signature policy and every signature's outcome
@@ -410,9 +631,34 @@ the value is not id-data, or is not an OBJECT IDENTIFIER).
   in `engine/tests/verification_policy.rs`; `legacy_countersignature_content_type`
   in `tests/cli/cms_audit.rs`.
 
-## Candidate rules
+### POLICY-011: Each signature reports whether its path and its revocation were checked
 
-Unnumbered. `tests/decision-claims.json` assigns every unindexed case to one of these keys; numbering them is the task for this index in `TODO.md`.
+Every signature of a successful `verify` result, a bundle member's
+included, carries `chain_trusted`, `true` exactly when a path to a
+configured root was validated for it (trusted and revocation-disabled
+verification), and `revocation_checked`, `true` exactly when revocation on
+that path was checked as well (trusted verification). `trust` is present exactly when `chain_trusted` is `true`, and
+its `revocation.status` is `not_checked` under `--no-revocation`. These
+members tell the modes apart, as the
+[state table](compatibility.md#verification-states) shows. A library caller
+with a `Logger` is also warned, at `configuration`, when integrity-only or
+revocation-disabled verification starts.
 
-- `modes`: integrity-only and no-revocation modes are explicit and reflected in JSON, in every format.
-- `repeatable`: verifying again, or through another entry point, gives the same result.
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice, after AGENTS.md's "Any integrity-only or
+    revocation-disabled mode must be explicit and reflected in JSON": the
+    members are on each signature, though a run has one mode, so a reader
+    of one signature needs nothing else. Neither reference has an
+    equivalent; each returns a verdict, not a report.
+- **Unit tests:** `policy_modes_are_explicit_in_serialized_results`,
+  `a_bundle_members_signatures_report_the_mode` and
+  `a_crl_supplied_without_revocation_decides_nothing` in
+  `tests/cli/policy.rs`; `the_documented_verification_states_match_the_output`
+  in `tests/cli/compatibility.rs`; `integrity_only_is_explicit_and_cannot_claim_revocation`
+  in `engine/tests/verification_policy.rs`;
+  `logger_observes_success_without_changing_the_report` (integrity-only) and
+  `logger_reports_weakened_policies` (revocation disabled) in
+  `engine/tests/logging.rs`.
