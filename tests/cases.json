@@ -3116,6 +3116,62 @@
       }
     },
     {
+      "id": "alg-008-rsa-signature-plus-modulus",
+      "input": "alg-rsa-2052-signature-plus-modulus.exe",
+      "decision": "ALG-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/alg-rsa-2052-root.der",
+        "--crl",
+        "fixtures/alg-rsa-2052-root.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-008-rsa-signature-plus-modulus-integrity-only",
+      "decision": "ALG-008",
+      "input": "alg-rsa-2052-signature-plus-modulus.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-002-bad-signature-key-algorithm",
       "input": "bad-signature-key-algorithm.exe",
       "decision": "CMS-002",
