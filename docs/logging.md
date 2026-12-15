@@ -12,7 +12,7 @@ struct Lines(Mutex<Vec<String>>);
 impl Logger for Lines {
     fn enabled(&self, level: Level) -> bool { level >= Level::Info }
     fn log(&self, record: &Record<'_>) {
-        self.0.lock().unwrap().push(format!("{:?} {:?} {}", record.level, record.stage, record.message));
+        self.0.lock().unwrap().push(format!("{:?} {} {}", record.level, record.stage, record.message));
     }
 }
 
@@ -58,6 +58,52 @@ struct literal sets it; see the
 | `Debug` | `input`, `cms`, `timestamp`, `certificate_chain`, `revocation` | Detected format and size, CMS signer/certificate counts, digest match, timestamp, validated path length and revocation status, retrieval passes and response sizes |
 
 The CLI adds one `Debug`/`input` record naming each file before it is verified.
+
+A record names an error code, a stage, a revocation status and a
+certificate-policy failure as the JSON result writes them
+(`verification failed (invalid_signature): …`, `revocation status good`,
+`certificate policies: malformed_extension: extension 2.5.29.32 in "CN=Signer"`,
+the last by the error's `details.reason`, extension and certificate), never by
+Rust `Debug` text (`InvalidSignature`, `Good`). `ErrorCode`, `Stage` and
+`RevocationStatus` have `as_str` and `Display` for those names, so a sink
+writes `record.stage` the same way. A CRL body that named no URL is said to
+(`naming no URL`). Text a record quotes, Debug-escaped (see "Limits"), is the
+input's (a subject, a URL, a file name) or a message that may carry it (the
+error a CRL source gave, in `CRL evidence missing`); that message is also
+written in `crl_retrieval.failures`, where the JSON result's own check reads
+it. The spec runner runs every case in `tests/cases.json` without a logger, as
+pinned, and with one, on another thread so the differentials' per-thread
+counts stay the pinned runs' (LIB-T026). It fails a case whose output, CRL
+requests, certificates asked about or the problems its CRL source finds with
+the case differ, or one of whose records
+carries, outside its quotations (double-quoted text, and a single-quoted word,
+as a parser's message quotes the input's: `expected 'BlockMap' tag`):
+
+- a quotation that does not close (a record's own words carry no `"`; a `"`
+  written as a character, `'"'`, as an XML parser's message names a byte, is
+  no quotation);
+- a tuple or struct value (`Some(`, `Name { field: `), or `None`;
+- a name of `ErrorCode`, `RevocationStatus`, `DigestAlgorithm`,
+  `VerifiedFormat` or `DatedRevocationReason`, the result enums records
+  write (`InvalidSignature`, `Good`, `Sha256`, `PeAuthenticode`,
+  `Superseded`);
+- a `Stage` name (`Cms`, `CertificateChain`), but `Input`, `Certificate`,
+  `Timestamp` and `Revocation`, which are words an error message may start a
+  sentence with, only inside a sentence (`at stage Certificate`,
+  `(Timestamp)`);
+- a certificate-policy failure's name of two words or more (`NoValidPolicy`);
+- a name of an error enum whose `Debug` text messages once carried, of two
+  words or more, as the JSON result's own check finds them (LIB-T021);
+- a name of two words or more of any other result enum
+  (`RepeatedExtension`), but those of `RdpSignScope`, `OidName`,
+  `KeyUsageName` and `NameAttributeName`, which are words of the input or of
+  a specification that an error message may repeat (an RDP `signscope` names
+  `GatewayHostname`); no record writes their values.
+
+The run also fails when no case produces one of the five records LIB-T026
+rewrote: the failure that ended verification, a signature set aside under
+`any`, the revocation status, a path rejected for its certificate policies,
+and a CRL body with or without a URL.
 
 ## Limits
 

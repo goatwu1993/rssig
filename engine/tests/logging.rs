@@ -101,6 +101,20 @@ fn logger_reports_trusted_path_without_policy_warnings() {
         .unwrap();
     assert!(report.signatures[0].chain_trusted);
     assert!(capture.has(Level::Debug, Stage::CertificateChain, "certificate path"));
+    // LIB-T026: the status as the JSON result writes it, never `Good`.
+    let status = report.signatures[0]
+        .trust
+        .as_ref()
+        .unwrap()
+        .revocation
+        .status;
+    assert_eq!(status, rssig_engine::domain::RevocationStatus::Good);
+    assert_eq!(serde_json::to_value(status).unwrap(), "good");
+    assert!(capture.has(
+        Level::Debug,
+        Stage::CertificateChain,
+        "; revocation status good"
+    ));
     assert!(
         !capture
             .records()
@@ -144,6 +158,12 @@ fn logger_observes_failure_without_changing_the_error() {
         serde_json::to_value(&plain).unwrap()
     );
     assert!(capture.has(Level::Warn, logged.stage, &logged.message));
+    // LIB-T026: the code as the JSON result writes it, never `ImageDigestMismatch`.
+    assert!(capture.has(
+        Level::Warn,
+        logged.stage,
+        "verification failed (image_digest_mismatch): "
+    ));
     // No signer is announced for a file whose digest does not match.
     assert!(
         !capture
@@ -270,8 +290,8 @@ fn logging_keeps_verification_shareable_across_threads() {
 }
 
 /// POLICY-001 under a logger: the policy `any` is announced, and the primary
-/// failure it sets aside is logged with its stage, code and depth; under
-/// `all` neither appears.
+/// failure it sets aside is logged with its stage, code (as the JSON result
+/// writes it, LIB-T026) and depth; under `all` neither appears.
 #[test]
 fn the_signature_policy_any_and_each_set_aside_failure_are_logged() {
     use rssig_engine::verify::SignaturePolicy;
@@ -291,7 +311,7 @@ fn the_signature_policy_any_and_each_set_aside_failure_are_logged() {
             capture.has(
                 Level::Warn,
                 Stage::Cms,
-                "nested depth 0 set aside under `any` (InvalidSignature)"
+                "nested depth 0 set aside under `any` (invalid_signature)"
             ),
             logged
         );
@@ -315,7 +335,7 @@ fn a_malformed_nested_signature_set_aside_under_any_is_logged() {
     assert!(capture.has(
         Level::Warn,
         Stage::Cms,
-        "nested depth 1 set aside under `any` (MalformedCms)"
+        "nested depth 1 set aside under `any` (malformed_cms)"
     ));
 }
 

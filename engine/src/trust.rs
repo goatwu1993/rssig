@@ -1270,7 +1270,10 @@ impl PathEvaluator<'_, '_> {
                 let rejection = policy_rejection(&path_certificates, failure, at);
                 self.budget.log.debug(
                     Stage::CertificateChain,
-                    format_args!("candidate path rejected: certificate policies: {failure:?}"),
+                    format_args!(
+                        "candidate path rejected: certificate policies: {}",
+                        PolicyRejected(failure, at.map(|at| &path_certificates[at]))
+                    ),
                 );
                 Err(rejection)
             }
@@ -2277,6 +2280,26 @@ fn same_name<E>(
     }
 }
 
+/// A path's policy failure in a log record (LIB-T026): its reason and the
+/// extension the error names, then the certificate it names, by subject,
+/// as the other `candidate path rejected` records name a certificate:
+/// `malformed_extension: extension 2.5.29.32 in "CN=Signer"`.
+struct PolicyRejected<'a>(PolicyFailure, Option<&'a DecodedCertificate>);
+
+impl core::fmt::Display for PolicyRejected<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.0)?;
+        match self.1 {
+            Some(cert) => write!(
+                f,
+                " in {:?}",
+                crate::report::name_display(&cert.tbs_certificate.subject)
+            ),
+            None => Ok(()),
+        }
+    }
+}
+
 /// The rejection of a path whose policies fail with `failure`, naming the
 /// certificate at `at` in `path_certificates`. A policy extension that does
 /// not decode is PATH-013's rejection, as rssig's check judges it before
@@ -2308,30 +2331,23 @@ fn policy_error(
     failure: PolicyFailure,
     certificate: Option<&DecodedCertificate>,
 ) -> VerificationError {
-    let (reason, message) = match failure {
-        PolicyFailure::NoValidPolicy => (
-            "no_valid_policy",
-            String::from(
-                "certificate policies: the path's policy constraints leave no valid policy \
-                 where one is required",
-            ),
+    let reason = failure.reason();
+    let message = match failure {
+        PolicyFailure::NoValidPolicy => String::from(
+            "certificate policies: the path's policy constraints leave no valid policy \
+             where one is required",
         ),
-        PolicyFailure::AnyPolicyMapped { .. } => (
-            "any_policy_mapped",
-            String::from("certificate policies: a policyMappings maps anyPolicy"),
+        PolicyFailure::AnyPolicyMapped { .. } => {
+            String::from("certificate policies: a policyMappings maps anyPolicy")
+        }
+        PolicyFailure::TreeTooLarge => format!(
+            "certificate policies: the policy tree exceeds {} nodes or its search's {} steps",
+            policy::MAX_POLICY_NODES,
+            policy::MAX_POLICY_VISITS
         ),
-        PolicyFailure::TreeTooLarge => (
-            "policy_tree_limit",
-            format!(
-                "certificate policies: the policy tree exceeds {} nodes or its search's {} steps",
-                policy::MAX_POLICY_NODES,
-                policy::MAX_POLICY_VISITS
-            ),
-        ),
-        PolicyFailure::Malformed { extension, .. } => (
-            "malformed_extension",
-            format!("certificate extension {} does not decode", extension.oid()),
-        ),
+        PolicyFailure::Malformed { extension, .. } => {
+            format!("certificate extension {} does not decode", extension.oid())
+        }
     };
     let error = VerificationError::new(
         ErrorCode::CertificateChainInvalid,

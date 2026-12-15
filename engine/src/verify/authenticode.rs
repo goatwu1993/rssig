@@ -324,7 +324,7 @@ pub(crate) fn log_signer(
         log.debug(
             Stage::CertificateChain,
             format_args!(
-                "certificate path of {} certificate(s) validated at {}; revocation status {:?}",
+                "certificate path of {} certificate(s) validated at {}; revocation status {}",
                 trust.chain.len(),
                 trust.validation_time,
                 trust.revocation.status
@@ -513,7 +513,7 @@ fn set_aside(budget: &Budget, walk: &Walk, depth: usize) {
         budget.log.warn(
             error.stage,
             format_args!(
-                "signature at nested depth {depth} set aside under `any` ({:?}): {}",
+                "signature at nested depth {depth} set aside under `any` ({}): {}",
                 error.code, error.message
             ),
         );

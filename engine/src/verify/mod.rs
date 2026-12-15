@@ -130,7 +130,7 @@ impl<'a> VerifyOptions<'a> {
 /// impl Logger for Lines {
 ///     fn enabled(&self, level: Level) -> bool { level >= Level::Info }
 ///     fn log(&self, record: &Record<'_>) {
-///         self.0.lock().unwrap().push(format!("{:?} {}", record.stage, record.message));
+///         self.0.lock().unwrap().push(format!("{} {}", record.stage, record.message));
 ///     }
 /// }
 ///
@@ -246,7 +246,7 @@ pub(crate) fn logged(
         .inspect_err(|error| {
             log.warn(
                 error.stage,
-                format_args!("verification failed ({:?}): {}", error.code, error.message),
+                format_args!("verification failed ({}): {}", error.code, error.message),
             );
         })
 }

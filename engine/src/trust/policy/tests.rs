@@ -1,7 +1,11 @@
 //! The policy tree's steps, each against RFC 5280 section 6.1, with no
 //! fixture: certificates are only their policy extensions.
 use super::*;
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
@@ -1116,5 +1120,25 @@ fn the_intersection_deletes_a_subtree_with_its_node() {
     assert_eq!(
         kept,
         vec![vec![String::from(ANY)], vec![P1.into()], vec![P1.into()]]
+    );
+}
+
+/// LIB-T026: a log record names a failure by its `details.reason`, then the
+/// extension its error names, never by the enum's `Debug` text.
+#[test]
+fn a_failure_is_written_by_its_reason_and_extension() {
+    let written = |failure: PolicyFailure| failure.to_string();
+    assert_eq!(written(PolicyFailure::NoValidPolicy), "no_valid_policy");
+    assert_eq!(written(PolicyFailure::TreeTooLarge), "policy_tree_limit");
+    assert_eq!(
+        written(PolicyFailure::AnyPolicyMapped { index: 2 }),
+        "any_policy_mapped: extension 2.5.29.33"
+    );
+    assert_eq!(
+        written(PolicyFailure::Malformed {
+            index: 1,
+            extension: PolicyExtension::CertificatePolicies,
+        }),
+        "malformed_extension: extension 2.5.29.32"
     );
 }
