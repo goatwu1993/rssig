@@ -747,6 +747,25 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A timestamp whose TSA is revoked after its token's time for a reason RFC 3161 keeps verifies
+
+A CRL listing of a TSA's own certificate no longer revokes it when TIME-015
+would not revoke a timestamped signer listed alike, with the token's time (an
+RFC 3161 token's genTime, a PKCS#9 countersignature's signingTime) as the
+signing time: every entry for it is dated after that time and gives reasonCode
+unspecified, affiliationChanged, superseded or cessationOfOperation (RFC 3161
+section 4's reasons; a signer's unspecified listing still revokes), under all
+of TIME-015's conditions across CRLs. Such a file, which was `CertificateRevoked`
+with the TSA named, verifies ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid), TSA-T013). No reason,
+a compromise reason, certificateHold or privilegeWithdrawn still revoke the
+TSA whatever the date, and any listing of a TSA's intermediate still revokes.
+The listing discounted is named in the timestamp's `TimestampReport::trust`
+(`RevocationReport::revoked_after_signing`), as the signer's is in
+`SignatureReport::trust` (TIME-016). `DatedRevocationReason` gains
+`Unspecified` (`unspecified`), which only a TSA's listing carries; the enum
+is non-exhaustive, so downstream matches compile unchanged and a `_` arm now
+also receives `Unspecified`.
+
 #### An Authenticode signer without an extKeyUsage verifies on a chain free of EKUs
 
 An Authenticode signer (PE, MSI and the other Authenticode formats but
@@ -842,7 +861,8 @@ which was
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid),
 TIME-T012). No reason, unspecified, a compromise reason, certificateHold or
 privilegeWithdrawn still revoke whatever the date, and so does any listing of
-an untimestamped signer, an intermediate or the TSA's chain.
+an untimestamped signer or an intermediate (a TSA's own certificate is read
+alike since TIME-017, above).
 `RevocationReport` gains `revoked_after_signing: Vec<RevokedAfterSigning>`,
 each a `certificate_sha256`, `crl_sha256`, `revocation_time`, optional
 `invalidity_time` and `reason` (`DatedRevocationReason`), naming the listing

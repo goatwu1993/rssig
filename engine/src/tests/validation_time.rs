@@ -750,6 +750,43 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
     for (name, entry) in revoked_after_signing_listings() {
         crls.push((name, listing(&root.root, &root.root_key, Some(entry))));
     }
+    // TIME-017 (TSA-T013): a root CRL that lists nothing, and the CRLs of the
+    // TSA intermediate of `tsa-intermediate-not-after-fraction-rollover`,
+    // listing nothing or its TSA one second after the token's genTime.
+    crls.push(("time-root.crl", listing(&root.root, &root.root_key, None)));
+    let (_, tsa_intermediates) = tsa(&spec("tsa-intermediate-not-after-fraction-rollover"));
+    let tsa_intermediate = &tsa_intermediates[1];
+    let tsa_intermediate_key = SigningKey::from_bytes((&[64u8; 32]).into()).unwrap();
+    crls.push((
+        "time-tsa-intermediate.crl",
+        listing(tsa_intermediate, &tsa_intermediate_key, None),
+    ));
+    crls.push((
+        "time-tsa-intermediate-revoked-tsa-superseded-after.crl",
+        listing(
+            tsa_intermediate,
+            &tsa_intermediate_key,
+            Some(Listing::reason(
+                INTERMEDIATE_ISSUED_TSA_SERIAL,
+                TSA_INTERMEDIATE_STAMPED_AT + 1,
+                4,
+            )),
+        ),
+    ));
+    // Revocation dates are whole seconds: one in the fractional genTime's
+    // own second precedes it, so it revokes the TSA.
+    crls.push((
+        "time-tsa-intermediate-revoked-tsa-superseded-in-fraction-second.crl",
+        listing(
+            tsa_intermediate,
+            &tsa_intermediate_key,
+            Some(Listing::reason(
+                INTERMEDIATE_ISSUED_TSA_SERIAL,
+                TSA_INTERMEDIATE_STAMPED_AT,
+                4,
+            )),
+        ),
+    ));
     crls
 }
 
@@ -795,9 +832,20 @@ const INTERMEDIATE_SERIAL: u32 = 901;
 const FRACTION_STAMPED_AT: u64 = NOW - 3000;
 /// The serial of the ordinary test TSA, which the root issues.
 const TSA_SERIAL: u32 = 3;
+/// The whole second of the fractional genTime (`.5`) of
+/// `tsa-intermediate-not-after-fraction-rollover`.
+const TSA_INTERMEDIATE_STAMPED_AT: u64 = NOW - 2000;
+/// The serial of that file's TSA intermediate valid at its genTime (1921 +
+/// 10 * index), which the root issues.
+const VALID_TSA_INTERMEDIATE_SERIAL: u32 = 1931;
+/// The serial of that file's TSA, which the intermediate issues.
+const INTERMEDIATE_ISSUED_TSA_SERIAL: u32 = 903;
 
-/// TIME-015 (TIME-T012): each root CRL's name and the one entry it lists.
-/// "after" is one second after the signing time, "at" the signing time.
+/// TIME-015 (TIME-T012) and TIME-017 (TSA-T013): each root CRL's name and
+/// the one entry it lists. "after" is one second after the signing time of
+/// its file (a TSA's, its token's genTime), "at" that time; the TSA
+/// intermediate's entry is dated against its own file's genTime,
+/// `TSA_INTERMEDIATE_STAMPED_AT`.
 fn revoked_after_signing_listings() -> Vec<(&'static str, Listing)> {
     let after = STAMPED_AT + 1;
     vec![
@@ -869,9 +917,45 @@ fn revoked_after_signing_listings() -> Vec<(&'static str, Listing)> {
             "time-root-revoked-leaf-superseded-after-fraction-second.crl",
             Listing::reason(LEAF_SERIAL, FRACTION_STAMPED_AT + 1, 4),
         ),
+        // TIME-017 (TSA-T013): the ordinary test TSA, against the same
+        // signing time, which is its token's genTime.
         (
             "time-root-revoked-tsa-superseded-after.crl",
             Listing::reason(TSA_SERIAL, after, 4),
+        ),
+        (
+            "time-root-revoked-tsa-affiliation-changed-after.crl",
+            Listing::reason(TSA_SERIAL, after, 3),
+        ),
+        (
+            "time-root-revoked-tsa-cessation-after.crl",
+            Listing::reason(TSA_SERIAL, after, 5),
+        ),
+        (
+            "time-root-revoked-tsa-superseded-at-gen-time.crl",
+            Listing::reason(TSA_SERIAL, STAMPED_AT, 4),
+        ),
+        (
+            "time-root-revoked-tsa-no-reason-after.crl",
+            Listing::plain(TSA_SERIAL, after),
+        ),
+        (
+            "time-root-revoked-tsa-unspecified-after.crl",
+            Listing::reason(TSA_SERIAL, after, 0),
+        ),
+        (
+            "time-root-revoked-tsa-key-compromise-after.crl",
+            Listing::reason(TSA_SERIAL, after, 1),
+        ),
+        // The valid intermediate of `tsa-intermediate-not-after-fraction-rollover`,
+        // one second after its token's genTime.
+        (
+            "time-root-revoked-tsa-intermediate-superseded-after.crl",
+            Listing::reason(
+                VALID_TSA_INTERMEDIATE_SERIAL,
+                TSA_INTERMEDIATE_STAMPED_AT + 1,
+                4,
+            ),
         ),
         (
             "time-root-revoked-intermediate-superseded-after.crl",
@@ -1261,10 +1345,10 @@ fn time_committed_crls_are_signed_and_scoped() {
     assert_eq!(not_before_offset(&intermediates[1]), -9000);
 }
 
-/// TIME-015 (TIME-T012): each committed root CRL lists the one entry its
-/// name says, and the files the cases pair them with have the signing time
-/// and serials the entries are dated against, so a stale fixture fails here
-/// instead of passing for another reason.
+/// TIME-015 (TIME-T012) and TIME-017 (TSA-T013): each committed CRL lists
+/// the entry its name says, and the files the cases pair them with have the
+/// signing time and serials the entries are dated against, so a stale
+/// fixture fails here instead of passing for another reason.
 #[test]
 fn revoked_after_signing_crls_are_dated_against_their_files() {
     use ::der::Decode;
@@ -1354,7 +1438,139 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
             usize::from(entry.reason.is_some()) + usize::from(entry.invalid_at.is_some()),
             "{name}"
         );
+        assert_eq!(
+            entry_values(entries[0]),
+            (entry.reason, entry.invalid_at),
+            "{name}"
+        );
     }
+    // TIME-017 (TSA-T013): the files whose TSA the CRLs list are stamped by
+    // the ordinary test TSA, and the TSA intermediate file at the time and
+    // with the serials its CRLs are dated against.
+    for label in ["expired-timestamped", "counter-expired-timestamped"] {
+        assert!(spec(label).tsa_issuers.is_empty(), "{label}");
+    }
+    let rollover = spec("tsa-intermediate-not-after-fraction-rollover");
+    assert!(
+        matches!(rollover.stamp, Stamp::Rfc(at, Some("5")) if NOW as i64 + at == TSA_INTERMEDIATE_STAMPED_AT as i64)
+    );
+    assert!(matches!(rollover.issuers, Issuers::Root));
+    let (tsa, tsa_intermediates) = tsa(&rollover);
+    assert_eq!(
+        tsa.cert.tbs_certificate.serial_number,
+        SerialNumber::from(INTERMEDIATE_ISSUED_TSA_SERIAL)
+    );
+    let rollover_tsa = tsa.cert;
+    assert_eq!(
+        tsa_intermediates[1].tbs_certificate.serial_number,
+        SerialNumber::from(VALID_TSA_INTERMEDIATE_SERIAL)
+    );
+    // The first intermediate expired by the genTime, so the path is through
+    // the second.
+    assert!(
+        tsa_intermediates[0]
+            .tbs_certificate
+            .validity
+            .not_after
+            .to_unix_duration()
+            .as_secs()
+            <= TSA_INTERMEDIATE_STAMPED_AT
+    );
+    // The reject cases pin the revoked certificate by its SHA-256: the
+    // ordinary test TSA, and the TSA intermediate valid at the genTime.
+    let sha256 = |cert: &Certificate| {
+        crate::domain::hex(&crypto::Hash::Sha256.digest(&cert.to_der().unwrap()))
+    };
+    assert_eq!(
+        sha256(&tsa_identity().cert),
+        "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+    );
+    assert_eq!(
+        sha256(&tsa_intermediates[1]),
+        "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
+    );
+    assert_eq!(
+        sha256(&rollover_tsa),
+        "9c173110035fc0b766767149658f8a63e516df716eeee44b0f0325c900cc3ff9"
+    );
+    let tsa_intermediate = &tsa_intermediates[1];
+    for (name, issuer, listed) in [
+        ("time-root.crl", root, None),
+        ("time-tsa-intermediate.crl", tsa_intermediate, None),
+        (
+            "time-tsa-intermediate-revoked-tsa-superseded-after.crl",
+            tsa_intermediate,
+            Some((
+                INTERMEDIATE_ISSUED_TSA_SERIAL,
+                TSA_INTERMEDIATE_STAMPED_AT + 1,
+            )),
+        ),
+        (
+            "time-tsa-intermediate-revoked-tsa-superseded-in-fraction-second.crl",
+            tsa_intermediate,
+            Some((INTERMEDIATE_ISSUED_TSA_SERIAL, TSA_INTERMEDIATE_STAMPED_AT)),
+        ),
+    ] {
+        let crl = CertificateList::from_der(&fixture(name)).unwrap();
+        let tbs = &crl.tbs_cert_list;
+        assert_eq!(tbs.issuer, issuer.tbs_certificate.subject, "{name}");
+        crypto::verify_spki(
+            &issuer
+                .tbs_certificate
+                .subject_public_key_info
+                .to_der()
+                .unwrap(),
+            crypto::Hash::Sha256,
+            crl.signature_algorithm.oid.as_bytes(),
+            &tbs.to_der().unwrap(),
+            crl.signature.as_bytes().unwrap(),
+        )
+        .unwrap();
+        let entries: Vec<_> = tbs.revoked_certificates.iter().flatten().collect();
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| (
+                    entry.serial_number.clone(),
+                    entry.revocation_date.to_unix_duration().as_secs(),
+                    entry_values(entry),
+                    entry.crl_entry_extensions.iter().flatten().count()
+                ))
+                .collect::<Vec<_>>(),
+            listed
+                .map(|(serial, revoked_at)| (
+                    SerialNumber::from(serial),
+                    revoked_at,
+                    (Some(4), None),
+                    1
+                ))
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "{name}"
+        );
+    }
+}
+
+/// A CRL entry's reasonCode value and invalidityDate, as the fixtures
+/// encode them.
+fn entry_values(entry: &x509_cert::crl::RevokedCert) -> (Option<u8>, Option<u64>) {
+    use ::der::Decode;
+    let mut values = (None, None);
+    for extension in entry.crl_entry_extensions.iter().flatten() {
+        match extension.extn_id.to_string().as_str() {
+            "2.5.29.21" => match extension.extn_value.as_bytes() {
+                [0x0a, 1, code] => values.0 = Some(*code),
+                other => panic!("reasonCode {other:02x?}"),
+            },
+            "2.5.29.24" => {
+                let time = ::der::asn1::GeneralizedTime::from_der(extension.extn_value.as_bytes())
+                    .unwrap();
+                values.1 = Some(time.to_unix_duration().as_secs());
+            }
+            other => panic!("unexpected entry extension {other}"),
+        }
+    }
+    values
 }
 
 fn not_before_offset(cert: &Certificate) -> i64 {

@@ -272,7 +272,7 @@ not here or this row lists one it does not write.
 | `InspectedFormat` | `pe`, `cms`, `cab`, `navx` |
 | `CrlRole` | `supplied` |
 | `RevocationMethod` | `crl` |
-| `DatedRevocationReason` | `affiliation_changed`, `superseded`, `cessation_of_operation` |
+| `DatedRevocationReason` | `unspecified`, `affiliation_changed`, `superseded`, `cessation_of_operation` |
 | `TimestampKind` | `rfc3161`, `pkcs9_countersignature` |
 | `InspectionChildKind` | `nested`, `rfc3161`, `pkcs9_countersignature` |
 | `AppxPackageType` | `application`, `resource` |
@@ -529,7 +529,7 @@ selected evidence gets its own member.
 | `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `trust.revocation.crls`: every CRL the trust store held, each with `role: "supplied"`, used or not |
 | `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
 | `trust.revocation.decided_without_next_update`: each certificate of the chain whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002); left out when none did | |
-| `trust.revocation.revoked_after_signing`: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it, with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016); left out when none was named | |
+| `trust.revocation.revoked_after_signing`: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it (in `timestamp_verification.trust`, the TSA, against its token's time, for those reasons or unspecified, TIME-017), with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016); left out when none was named | |
 | | every member of a `parse` report |
 
 Only `decided_without_next_update` names CRLs that decided a certificate's

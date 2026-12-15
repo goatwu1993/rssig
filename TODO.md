@@ -63,7 +63,7 @@ that.
 | Scope | Next ID | Last taken |
 |---|---|---|
 | `CRL` | `CRL-T137` | CRL-T136 test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points |
-| `TIME` | `TIME-T016` | TIME-T015 test: Cross-check TIME-015's conditions across CRLs in the revocation cross-check |
+| `TIME` | `TIME-T017` | TIME-T016 fix: Decide whether a listing TIME-015 or TIME-017 discounts must be dated after genTime plus the token's accuracy (owner decision) |
 | `PATH` | `PATH-T067` | PATH-T066 fix: Give every signer-stage `invalid_eku` the same details |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
@@ -255,6 +255,14 @@ that.
 
 ### TIME
 
+- [ ] **TIME-T016** fix: Decide whether a listing TIME-015 or TIME-017 discounts must be dated after genTime plus the token's accuracy (owner decision).
+  Both compare the revocationDate with genTime alone; the TSTInfo accuracy
+  (RFC 3161 section 2.4.2) is parsed and dropped, so a token with genTime T
+  and accuracy one hour is kept valid beside a superseded listing at T+1,
+  though it may have been made after the revocation. Requiring a date after
+  T plus the accuracy rejects more and changes TIME-015's Decided rule, so
+  it is ask-first. Found by PR #295's review round 6.
+
 - [ ] **TIME-T015** test: Cross-check TIME-015's conditions across CRLs in the revocation cross-check.
   `RevokedAfterSigning` reads the chosen CRL alone, so a regression in
   TIME-015's conditions across CRLs passes it. Detail in
@@ -283,11 +291,6 @@ that.
   seconds; OpenSSL and Bouncy Castle accept both. Rejecting them changes
   TSA-005's rule, so it is ask-first. Found by the decision audit; detail in
   [time-t013.md](docs/tasks/time-t013.md), F5.
-
-- [ ] **TSA-T013** fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise.
-  Owner decision (PR #282, 2026-12-15): yes, as RFC 3161 section 4 item 1
-  states, in its own task after TIME-T012. Detail in
-  [tsa-t013.md](docs/tasks/tsa-t013.md).
 
 ### CRL
 

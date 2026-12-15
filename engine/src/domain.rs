@@ -922,10 +922,12 @@ pub struct RevocationReport {
     /// when there is none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
-    /// Each certificate of the selected chain, the timestamped signer only,
-    /// whose CRL listing did not revoke it because it is dated after the
-    /// signing time for a reason that states no compromise (TIME-015,
-    /// TIME-016); left out when there is none.
+    /// Each certificate of the selected chain, the timestamped signer only
+    /// (in a timestamp's report, the TSA, against its token's time,
+    /// TIME-017), whose CRL listing did not revoke it because it is dated
+    /// after the signing time for a reason that states no compromise (for a
+    /// TSA, RFC 3161's four, unspecified included) (TIME-015, TIME-016); left
+    /// out when there is none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revoked_after_signing: Vec<RevokedAfterSigning>,
 }
@@ -943,8 +945,10 @@ pub struct DecidedWithoutNextUpdate {
 }
 /// A CRL listing that did not revoke a timestamped signer because it is
 /// dated after the signing time, for a reason that states the key was not
-/// compromised (TIME-015). The result names it so that accepting a listed
-/// certificate is never silent (TIME-016).
+/// compromised (TIME-015), or a TSA's own certificate because it is dated
+/// after its token's time (TIME-017, in a timestamp's trust report). The
+/// result names it so that accepting a listed certificate is never silent
+/// (TIME-016).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RevokedAfterSigning {
@@ -962,11 +966,17 @@ pub struct RevokedAfterSigning {
     /// The listing's reasonCode.
     pub reason: DatedRevocationReason,
 }
-/// A reasonCode whose revocation counts only from its date (TIME-015).
+/// A reasonCode whose revocation counts only from its date: for a
+/// timestamped signer, affiliationChanged, superseded and
+/// cessationOfOperation (TIME-015); for a TSA's own certificate, unspecified
+/// too (TIME-017).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum DatedRevocationReason {
+    /// unspecified (0): read by date for a TSA's own certificate only
+    /// (TIME-017), as RFC 3161 section 4 item 1 keeps it.
+    Unspecified,
     /// affiliationChanged (3).
     AffiliationChanged,
     /// superseded (4).
@@ -978,15 +988,24 @@ impl DatedRevocationReason {
     /// The reason of a reasonCode value, if it is one of these.
     pub(crate) const fn of(code: u8) -> Option<Self> {
         match code {
+            0 => Some(Self::Unspecified),
             3 => Some(Self::AffiliationChanged),
             4 => Some(Self::Superseded),
             5 => Some(Self::CessationOfOperation),
             _ => None,
         }
     }
+    /// Whether a listing for this reason dated after the time is
+    /// discounted: unspecified only for a TSA's own certificate (TIME-017),
+    /// every other reason of this type for a timestamped signer too
+    /// (TIME-015).
+    pub(crate) const fn discounted(self, tsa: bool) -> bool {
+        tsa || !matches!(self, Self::Unspecified)
+    }
     /// The name the JSON result writes.
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Unspecified => "unspecified",
             Self::AffiliationChanged => "affiliation_changed",
             Self::Superseded => "superseded",
             Self::CessationOfOperation => "cessation_of_operation",

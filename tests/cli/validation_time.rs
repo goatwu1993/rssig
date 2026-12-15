@@ -938,6 +938,67 @@ fn time_tsa_chain_crl_errors_carry_no_lifetime_signing() {
     }
 }
 
+/// TIME-017 and TIME-016 (TSA-T013): a TSA whose CRL lists it after its
+/// token's genTime for superseded keeps the token valid, and the timestamp's
+/// trust report names the listing: the TSA, the CRL as that report's
+/// `revocation.crls` reports it, the revocationDate and the reason, typed in
+/// the library result too. The signer's report names nothing, and the same
+/// listing at the genTime revokes the TSA.
+#[test]
+fn time_017_a_tsa_revoked_after_its_token_time_is_valid_and_named() {
+    let output = run_file(
+        "expired-timestamped.exe",
+        &["time-root-revoked-tsa-superseded-after.crl"],
+    );
+    let signer = signature(&output);
+    let tsa = &signer["timestamp_verification"]["trust"];
+    let crls = &tsa["revocation"]["crls"];
+    assert_eq!(crls.as_array().unwrap().len(), 1);
+    assert_eq!(tsa["chain"][0]["subject"]["display"], "CN=rssig test TSA");
+    assert_eq!(
+        tsa["revocation"]["revoked_after_signing"],
+        json!([{
+            "certificate_sha256": tsa["chain"][0]["sha256"],
+            "crl_sha256": crls[0]["sha256"],
+            "revocation_time": 1_799_995_001u64,
+            "reason": "superseded",
+        }])
+    );
+    assert_eq!(
+        signer["timestamp_verification"]["signing_time"],
+        1_799_995_000u64
+    );
+    assert!(
+        signer["trust"]["revocation"]
+            .get("revoked_after_signing")
+            .is_none()
+    );
+    let typed = output.success().signatures[0]
+        .timestamp_verification
+        .as_ref()
+        .unwrap()
+        .trust
+        .as_ref()
+        .unwrap();
+    let named = &typed.revocation.revoked_after_signing;
+    assert_eq!(named.len(), 1);
+    assert_eq!(
+        named[0].reason,
+        rssig_engine::domain::DatedRevocationReason::Superseded
+    );
+    assert_eq!(named[0].revocation_time, 1_799_995_001);
+    assert_eq!(named[0].crl_sha256, crls[0]["sha256"].as_str().unwrap());
+    let at = run_file(
+        "expired-timestamped.exe",
+        &["time-root-revoked-tsa-superseded-at-gen-time.crl"],
+    );
+    revocation_failure(&at, "certificate_revoked", "Certificate revoked");
+    assert_eq!(
+        details(&at)["certificate"]["subject"]["display"],
+        "CN=rssig test TSA"
+    );
+}
+
 /// TIME-015 and TIME-016 (TIME-T012): a timestamped signer whose CRL lists it
 /// after the signing time for superseded verifies, and the trust report
 /// names the listing: the signer, the CRL as `revocation.crls` reports it,
@@ -967,8 +1028,7 @@ fn time_015_a_signer_revoked_after_signing_is_valid_and_named() {
         signer["timestamp_verification"]["signing_time"],
         1_799_995_000u64
     );
-    // The TSA's chain is judged at the validation time as before; its
-    // report names nothing.
+    // The TSA is not listed, so its report names nothing.
     assert!(
         signer["timestamp_verification"]["trust"]["revocation"]
             .get("revoked_after_signing")

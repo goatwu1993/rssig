@@ -1461,10 +1461,12 @@ exactly and a panic on any other (there is no allowlist):
   points, webpki finds any partition authoritative and confirms what rssig
   decides, so a wrong issuer-name match there (CRL-009) is caught by the
   spec cases only (CRL-T136).
-- `RevokedAfterSigning` (TIME-015): the chosen CRL lists the timestamped
-  signer (the path's first certificate, never a TSA's) only with entries
-  dated after its signing time, and not after the CRL's thisUpdate, for
-  affiliationChanged, superseded or cessationOfOperation, read from the CRL
+- `RevokedAfterSigning` (TIME-015, TIME-017): the chosen CRL lists the
+  timestamped signer, or the TSA (the path's first certificate), only with
+  entries dated after its signing time (a TSA's token's time), and not
+  after the CRL's thisUpdate, for
+  affiliationChanged, superseded or cessationOfOperation (for the TSA,
+  unspecified too), read from the CRL
   and the request's signing time. The prediction reads that CRL alone; the
   conditions across CRLs (every counting listing qualifies, each CRL usable,
   no unread listing) are not cross-checked (TIME-T015).
@@ -1479,8 +1481,8 @@ pair the CRLs: not on a path with a predicted difference or a CRL with an
 issuingDistributionPoint, which is counted as an unconfirmed rejection and not
 compared further. A certificate whose CRL matches
 its issuer only by RFC 5280 comparison must not be listed there, unless a
-removeFromCRL listing releases it or, for the timestamped signer, its
-listing is discounted (TIME-015). webpki reads no anchor's keyUsage, so the
+removeFromCRL listing releases it or, for the timestamped signer or the
+TSA, its listing is discounted (TIME-015, TIME-017). webpki reads no anchor's keyUsage, so the
 cRLSign bit of an issuer made the anchor of a lower run is not cross-checked. What was compared is
 counted (`RevocationCrosscheckCounts`): the spec run, `make limbo` and
 `make pkits` report the paths, the certificates confirmed, the certificates

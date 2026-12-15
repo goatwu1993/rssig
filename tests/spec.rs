@@ -1848,7 +1848,7 @@ fn cli_conforms_to_committed_json_specification() {
     eprintln!(
         "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
          confirmed, {} predicted (no nextUpdate), {} predicted (issuer encoding), {} predicted \
-         (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015), {} paths with a \
+         (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a \
          certificate webpki cannot read (PATH-027), {} ambiguous-key rejections webpki cannot show",
         crosscheck(|c| c.paths),
         crosscheck(|c| c.confirmed),

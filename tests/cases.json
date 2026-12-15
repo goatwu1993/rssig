@@ -51970,9 +51970,9 @@
       }
     },
     {
-      "id": "time-015-tsa-superseded-after-signing-revokes",
+      "id": "time-017-tsa-superseded-after-gen-time-stays-valid",
       "input": "time-expired-timestamped.exe",
-      "decision": "TIME-015",
+      "decision": "TIME-017",
       "command": [
         "verify",
         "--no-system-roots",
@@ -51980,6 +51980,322 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/time-root-revoked-tsa-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "trust": {
+                      "revocation": {
+                        "status": "good",
+                        "revoked_after_signing": [
+                          {
+                            "revocation_time": 1799995001,
+                            "reason": "superseded"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "timestamp": 1799995000
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-affiliation-changed-after-gen-time-stays-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-affiliation-changed-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "trust": {
+                      "revocation": {
+                        "status": "good",
+                        "revoked_after_signing": [
+                          {
+                            "revocation_time": 1799995001,
+                            "reason": "affiliation_changed"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-cessation-after-gen-time-stays-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-cessation-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "trust": {
+                      "revocation": {
+                        "status": "good",
+                        "revoked_after_signing": [
+                          {
+                            "revocation_time": 1799995001,
+                            "reason": "cessation_of_operation"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-unspecified-after-gen-time-stays-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-unspecified-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "trust": {
+                      "revocation": {
+                        "status": "good",
+                        "revoked_after_signing": [
+                          {
+                            "revocation_time": 1799995001,
+                            "reason": "unspecified"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-countersigned-tsa-superseded-after-signing-time-stays-valid",
+      "input": "time-counter-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "trust": {
+                      "revocation": {
+                        "revoked_after_signing": [
+                          {
+                            "reason": "superseded"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-signer-and-tsa-superseded-after-gen-time-stay-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "trust": {
+                      "revocation": {
+                        "status": "good",
+                        "revoked_after_signing": [
+                          {
+                            "reason": "superseded"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "revoked_after_signing": [
+                        {
+                          "reason": "superseded"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-intermediate-issued-tsa-superseded-after-gen-time-stays-valid",
+      "input": "time-tsa-intermediate-not-after-fraction-rollover.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root.crl",
+        "--crl",
+        "fixtures/time-tsa-intermediate-revoked-tsa-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "trust": {
+                      "revocation": {
+                        "status": "good",
+                        "revoked_after_signing": [
+                          {
+                            "revocation_time": 1799998001,
+                            "reason": "superseded"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-intermediate-superseded-after-gen-time-revokes",
+      "input": "time-tsa-intermediate-not-after-fraction-rollover.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-intermediate-superseded-after.crl",
+        "--crl",
+        "fixtures/time-tsa-intermediate.crl",
         "--time",
         "1800000000"
       ],
@@ -51992,7 +52308,215 @@
               "ok": false,
               "error": {
                 "code": "certificate_revoked",
-                "stage": "revocation"
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 TSA"
+                    }
+                  },
+                  "affected_certificate": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-intermediate-issued-tsa-superseded-in-fractional-gen-time-second-revokes",
+      "input": "time-tsa-intermediate-not-after-fraction-rollover.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root.crl",
+        "--crl",
+        "fixtures/time-tsa-intermediate-revoked-tsa-superseded-in-fraction-second.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 TSA"
+                    }
+                  },
+                  "affected_certificate": "9c173110035fc0b766767149658f8a63e516df716eeee44b0f0325c900cc3ff9"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-superseded-at-gen-time-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-superseded-at-gen-time.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  },
+                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-no-reason-after-gen-time-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-no-reason-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  },
+                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-key-compromise-after-gen-time-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-key-compromise-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  },
+                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-017-tsa-superseded-beside-key-compromise-after-gen-time-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-superseded-after.crl",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-key-compromise-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.8",
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=rssig test TSA"
+                    }
+                  },
+                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
               }
             }
           ]
