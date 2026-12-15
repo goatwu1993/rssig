@@ -1,0 +1,16 @@
+# LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision)
+
+Task detail for **LIB-T034** in [TODO.md](../../TODO.md), which keeps the ID,
+title and checkbox. It follows [LIB-T032](lib-t032.md) and
+[LIB-T033](lib-t033.md), whose evidence and refactors show what a split would
+cost, and is put to the owner with the `owner-question` skill then.
+
+A package changes AGENTS.md's two-package architecture and adds a third public
+API to version, document in [library migration notes](../library.md#migration-notes),
+package ([release](../release.md#packaged-crates)), fuzz, and run through limbo
+and PKITS. It is worth asking for only if a second consumer wants the builder,
+or a Cargo-enforced boundary is wanted over LIB-T032's boundary test. The
+builder must stay `no_std + alloc` ([release targets](../release.md#targets):
+`verify-core` is type-checked for `thumbv7em-none-eabi`).
+
+Until the owner answers, the workspace keeps its two packages.
