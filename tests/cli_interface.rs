@@ -271,3 +271,191 @@ fn single_writer_entry_point_captures_plain_command_diagnostics() {
     assert_eq!(cli::run(["rssig", "verify"], &mut output).unwrap(), 2);
     assert!(String::from_utf8(output).unwrap().starts_with("error:"));
 }
+
+/// A writer whose every write fails with a fixed kind and text, like `> /dev/full`.
+struct Failing(std::io::ErrorKind, &'static str);
+impl std::io::Write for Failing {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::new(self.0, self.1))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn unsigned_arguments() -> [std::ffi::OsString; 6] {
+    [
+        "rssig".into(),
+        "verify".into(),
+        "--integrity-only".into(),
+        "--time".into(),
+        "1800000000".into(),
+        fixture("unsigned.exe").into_os_string(),
+    ]
+}
+
+#[test]
+fn the_process_entry_says_on_stderr_why_it_exits_2_after_a_stdout_write_failure() {
+    let mut stderr = Vec::new();
+    let failing = Failing(std::io::ErrorKind::StorageFull, "No space left on device");
+    let exit = cli::run_process(unsigned_arguments(), failing, &mut stderr);
+    assert_eq!(exit, 2);
+    assert_eq!(
+        String::from_utf8(stderr).unwrap(),
+        "error: cannot write stdout: No space left on device\n"
+    );
+}
+
+#[test]
+fn the_process_entry_exits_2_without_panicking_when_stderr_keeps_failing() {
+    // The usage error goes to stderr, which fails; the line about that
+    // failure goes to the same writer and fails too, and is dropped. Two
+    // attempts, and exit 2 whatever the writer does.
+    struct Counting(usize);
+    impl std::io::Write for Counting {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            self.0 += 1;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "stderr closed",
+            ))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut stderr = Counting(0);
+    assert_eq!(
+        cli::run_process(["rssig", "verify"], Vec::new(), &mut stderr),
+        2
+    );
+    assert_eq!(stderr.0, 2);
+}
+
+#[test]
+fn the_process_entry_reports_a_stdout_failure_of_help_and_version() {
+    for arguments in [vec!["rssig", "--help"], vec!["rssig", "--version"]] {
+        let mut stderr = Vec::new();
+        let failing = Failing(std::io::ErrorKind::BrokenPipe, "sink closed");
+        assert_eq!(cli::run_process(arguments, failing, &mut stderr), 2);
+        assert_eq!(
+            String::from_utf8(stderr).unwrap(),
+            "error: cannot write stdout: sink closed\n"
+        );
+    }
+}
+
+#[test]
+fn the_process_entry_adds_nothing_when_the_output_is_written() {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run_process(unsigned_arguments(), &mut stdout, &mut stderr),
+        1
+    );
+    assert!(stderr.is_empty());
+    let json: Value = serde_json::from_slice(&stdout).unwrap();
+    assert_eq!(json["results"][0]["error"]["code"], "unsigned");
+    let mut stdout = Vec::new();
+    assert_eq!(
+        cli::run_process(["rssig", "--help"], &mut stdout, &mut stderr),
+        0
+    );
+    assert!(stderr.is_empty());
+    assert!(String::from_utf8(stdout).unwrap().contains("Usage:"));
+    assert_eq!(
+        cli::run_process(["rssig", "verify"], Vec::new(), &mut stderr),
+        2
+    );
+    assert!(String::from_utf8(stderr).unwrap().starts_with("error:"));
+}
+
+#[test]
+fn the_binary_calls_nothing_but_the_process_entry() {
+    // `main` is not called by tests, so this guard keeps it one call to
+    // `run_process` and no decision of its own: another entry point or a
+    // second path from an `io::Error` to an exit code would be untested.
+    let main =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).unwrap();
+    assert_eq!(main.matches("cli::").count(), 1, "{main}");
+    assert!(main.contains("rssig::cli::run_process("), "{main}");
+    for decision in [
+        "Err", "unwrap", "map_err", "is_err", "match ", "if ", "exit(",
+    ] {
+        assert!(!main.contains(decision), "`{decision}` in main:\n{main}");
+    }
+}
+
+#[test]
+fn the_process_entry_names_stdout_when_only_its_flush_fails() {
+    // A buffered stdout loses its data at the flush, which is why the CLI
+    // flushes (CLI-T003); that failure is named like a failed write.
+    struct FlushFails(Vec<u8>);
+    impl std::io::Write for FlushFails {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.write(buffer)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::other("flush refused"))
+        }
+    }
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run_process(["rssig", "--version"], FlushFails(Vec::new()), &mut stderr),
+        2
+    );
+    assert_eq!(
+        String::from_utf8(stderr).unwrap(),
+        "error: cannot write stdout: flush refused\n"
+    );
+}
+
+#[test]
+fn the_process_entry_names_stderr_when_its_first_write_fails_and_the_line_still_gets_through() {
+    // A usage error is written to stderr; the first write fails and the next
+    // succeeds, so the line about the failure is the whole of what stderr holds.
+    struct FailsOnce(Vec<u8>, bool);
+    impl std::io::Write for FailsOnce {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            if !std::mem::replace(&mut self.1, true) {
+                return Err(std::io::Error::other("first write refused"));
+            }
+            self.0.write(buffer)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut stderr = FailsOnce(Vec::new(), false);
+    assert_eq!(
+        cli::run_process(["rssig", "verify"], Vec::new(), &mut stderr),
+        2
+    );
+    assert_eq!(
+        String::from_utf8(stderr.0).unwrap(),
+        "error: cannot write stderr: first write refused\n"
+    );
+}
+
+#[test]
+fn the_process_entry_names_the_stream_for_a_zero_length_write() {
+    // `write_all` turns `Ok(0)` into `WriteZero` outside the wrapper.
+    struct Zero;
+    impl std::io::Write for Zero {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Ok(0)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run_process(["rssig", "--version"], Zero, &mut stderr),
+        2
+    );
+    assert_eq!(
+        String::from_utf8(stderr).unwrap(),
+        "error: cannot write stdout: failed to write whole buffer\n"
+    );
+}

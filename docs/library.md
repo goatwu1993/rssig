@@ -742,6 +742,23 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### The binary says why it exits 2 after an output write failure, and `rssig::cli::run_process` is the process entry
+
+The `rssig` binary exited 2 with nothing on stderr when its output could not be
+written or flushed (`rssig verify FILE > /dev/full`), which read as an argument
+error. It now writes `error: cannot write stdout: <error>` to stderr first, and
+`error: cannot write stderr: <error>` when stderr is the writer that failed
+(best effort: dropped when stderr fails again). A broken pipe (`rssig verify
+FILE | head -1`) is a write failure like a full disk and prints its line when
+the reader has closed before the write.
+The exit code is unchanged. The binary
+calls the new `rssig::cli::run_process(argv, stdout, stderr) -> u8`, which is
+`run_with_writers` with that mapping, so the mapping is tested in-process
+(CLI-T015). `run`, `run_with_writers`, `run_with_host` and
+`run_with_crl_source` are unchanged and still return the `io::Error`; an
+embedder that wants the binary's behavior calls `run_process`. Match the exit
+code, never the stderr line.
+
 #### An MSIX/AppX signature with more than one SignerInfo is `InvalidAppx`
 
 Each SignerInfo of an MSIX/AppX signature was a primary signature of its own,

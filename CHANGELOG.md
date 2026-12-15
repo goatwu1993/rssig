@@ -14,6 +14,10 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- The `rssig` binary says why it exits 2 when its output cannot be written or
+  flushed (`rssig verify FILE > /dev/full`, or into a pipe whose reader closed):
+  `error: cannot write stdout: <error>` on stderr, where it printed nothing. The exit code is unchanged. The new
+  `rssig::cli::run_process` is the entry point the binary calls (CLI-T015).
 - An MSIX/AppX package or bundle signature whose SignedData holds two to 64
   SignerInfos is now `invalid_appx` at `appx` under both `--signatures all`
   and `any`, with `details.signer_infos`, as Microsoft's Authenticode

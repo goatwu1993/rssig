@@ -51,7 +51,7 @@ clock depends on `rssig-engine` alone.
 | `cli/limits.rs` | Host limits: input, report and trust-file sizes, path counts, and the size of the loaded trust store. |
 | `crl` | `HttpCrlSource`, the default `CrlSource`: bounded public HTTP, its URL policy (`check_public_http_url`) and its own request, URL, byte and time limits (CRL-039). |
 | `roots` | `system_roots`, the default root source: OS enumeration through `rustls-native-certs`, validated by the engine. |
-| `main.rs` | The binary: `cli::run_with_writers` on the process streams. |
+| `main.rs` | The binary: `cli::run_process` on the process streams, which is `run_with_writers` with a writer failure turned into exit 2 and a line on stderr (CLI-T015). |
 
 Parsing is not an authenticated result. The verifier consumes immutable input and
 explicit policy, and embedded certificates remain untrusted chain candidates.

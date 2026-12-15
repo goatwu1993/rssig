@@ -121,6 +121,96 @@ where
     run_with_host(arguments, stdout, stderr, Host::new())
 }
 
+/// The process entry point, which the binary calls with the process streams:
+/// [`run_with_writers`], with a writer failure turned into exit code 2 and
+/// one line on `stderr` that says which stream failed and why, such as
+/// `error: cannot write stdout: No space left on device (os error 28)`.
+///
+/// Every other result is [`run_with_writers`]'s, unchanged. The line is
+/// best effort: when `stderr` is the writer that failed and fails again, it
+/// is dropped and the exit code stays 2. It adds no panic of its own and never exits the process.
+///
+/// ```
+/// let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+/// assert_eq!(rssig::cli::run_process(["rssig", "--version"], &mut stdout, &mut stderr), 0);
+/// assert!(stderr.is_empty());
+/// ```
+pub fn run_process<I, T, O, E>(arguments: I, stdout: O, mut stderr: E) -> u8
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+    O: Write,
+    E: Write,
+{
+    let failed = std::cell::Cell::new(None);
+    let outcome = run_with_writers(
+        arguments,
+        Watched {
+            inner: stdout,
+            name: "stdout",
+            failed: &failed,
+        },
+        Watched {
+            inner: &mut stderr,
+            name: "stderr",
+            failed: &failed,
+        },
+    );
+    match outcome {
+        Ok(code) => code,
+        Err(error) => {
+            // Best effort: with the failed writer being stderr itself, or
+            // stderr closed, the explanation has nowhere to go. The error
+            // comes from a write or flush (the one other source, a
+            // serialization error, cannot come from a `Value`), so a stream
+            // is named; "output" only keeps the line well formed.
+            let _ = writeln!(
+                stderr,
+                "error: cannot write {}: {error}",
+                failed.get().unwrap_or("output")
+            );
+            2
+        }
+    }
+}
+
+/// A writer that records its name in `failed` when a write or flush fails, so
+/// [`run_process`] can say which stream the returned `io::Error` came from.
+/// Any error from a write or flush names the stream (the last one wins), and
+/// so does a write that takes no byte of a non-empty buffer, which is the
+/// `WriteZero` failure `write_all` raises outside this wrapper. An interrupted
+/// write that `write_all` retries leaves a name that is read only if the run
+/// then fails, and the next failure names its own stream.
+struct Watched<'a, W> {
+    inner: W,
+    name: &'static str,
+    failed: &'a std::cell::Cell<Option<&'static str>>,
+}
+
+impl<W> Watched<'_, W> {
+    fn note<T>(&self, result: io::Result<T>) -> io::Result<T> {
+        if result.is_err() {
+            self.failed.set(Some(self.name));
+        }
+        result
+    }
+}
+
+impl<W: Write> Write for Watched<'_, W> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        let result = self.inner.write(buffer);
+        if matches!(result, Ok(0)) && !buffer.is_empty() {
+            self.failed.set(Some(self.name));
+        }
+        self.note(result)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let result = self.inner.flush();
+        self.note(result)
+    }
+}
+
 /// Execute with injected collaborators: a CRL source, a diagnostic logger, or both.
 ///
 /// The stream and exit-code contract of [`run_with_writers`] is unchanged: log

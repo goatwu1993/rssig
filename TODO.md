@@ -71,7 +71,7 @@ that.
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
-| `CLI` | `CLI-T019` | CLI-T018 test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr |
+| `CLI` | `CLI-T020` | CLI-T019 fix: Do not exit as written when stdout is closed |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
 | `PE` | `PE-T006` | PE-T005 fix: Reject a certificate table with two entries of the same revision and type (owner decision) |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
@@ -1179,8 +1179,13 @@ that.
 
 - [ ] **CLI-T018** test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr.
   Cases `rfc9457-invalid-arguments` and `msi-rfc9457-invalid-arguments` (with `pe::rfc9457_invalid_arguments`, `msi::rfc9457_invalid_arguments` and the manifest's `msi::rfc9457_invalid_arguments`) assert a plain usage error, not an RFC 9457 `invalid_arguments` problem, which LIB-T017 removed. From the review of PR #219.
-- [ ] **CLI-T015** fix: Say on stderr why the binary exits 2 after an output write failure.
-  `src/main.rs` maps the `io::Error` that `run_with_writers` returns (a failed write or flush, `> /dev/full`) to exit 2 with nothing on stderr, like an argument error. Needs a way to test it in-process, as `main` is not called by tests. From CLI-T003 review.
+- [ ] **CLI-T019** fix: Do not exit as written when stdout is closed.
+  With stdout closed (`rssig verify FILE >&-`) the binary exits 1 or 0 with no
+  output and no message: Rust's standard library treats `EBADF` on stdout as a
+  successful write, so no writer error is returned and `run_process` (CLI-T015)
+  has nothing to report, against the `output-stream` rule that no exit code
+  reads as written. Decide whether to detect a closed stdout at startup and
+  exit 2 with a line on stderr. From the CLI-T015 review (PR #279).
 - [ ] **CLI-T002** fix: Make remaining failure classifications precise. Audit
   generic anyhow conversions for unsupported structures, invalid certificates,
   root/CRL loading, timestamps, and exhausted limits. Preserve stable code/stage,

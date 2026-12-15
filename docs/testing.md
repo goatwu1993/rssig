@@ -149,7 +149,8 @@ need no roots, CRLs, or validation time because they perform no authentication;
 paired verification assertions use explicit options and a pinned time.
 
 The binary passes process arguments, stdout, and stderr to the public
-Clap-based `rssig::cli::run_with_writers` entry point. That function takes argv
+Clap-based `rssig::cli::run_process` entry point, a thin wrapper of
+`rssig::cli::run_with_writers`. That function takes argv
 including the program name and separate writers, returns an exit code, and never
 calls `process::exit`. `rssig::cli::run` remains a convenience entry point that
 captures both streams in one writer.
@@ -211,8 +212,10 @@ fields over prose. Commands, layout, coverage and CI are in
 | `engine/src/tests.rs`, `engine/src/tests/`, module unit tests | `rssig-engine` | Engine internals and the ignored fixture generators. |
 
 `rssig::cli::run` captures combined output;
-`run_with_writers` takes separate stdout/stderr sinks and is used by the
-process adapter and stream-contract tests. Neither exits the calling process.
+`run_with_writers` takes separate stdout/stderr sinks and is used by
+stream-contract tests; the binary calls `run_process`, which wraps it with the
+exit-2 mapping of a writer failure, so `main` needs no test of its own
+(`tests/cli_interface.rs` keeps it one call). Neither exits the calling process.
 Tests do not change the working directory and must not require another
 language or runtime.
 
