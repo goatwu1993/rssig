@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T050` | TEST-T049 test: Read doc tests as rustdoc does in the unsafe-scope check |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T025` | DOC-T024 docs: Give a change pushed after the tenth review round one whole-PR round before merging |
-| `BUILD` | `BUILD-T030` | BUILD-T029 build: Run the `rssig` binary's unit tests under the release profile in CI |
+| `BUILD` | `BUILD-T031` | BUILD-T030 build: Stop posting the coverage report on pull requests |
 
 ## P0 — Verification correctness and bounded work
 
