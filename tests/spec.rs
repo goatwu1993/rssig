@@ -14,15 +14,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Reads the IDs of every decision entry (AGENTS.md, "Pinned expectations")
-/// from the given documents: a level-three heading `### PREFIX-NNN: title`
+/// Reads every decision entry (AGENTS.md, "Pinned expectations") from the
+/// given documents, each ID with what it pins (`acceptance` or
+/// `diagnostics`): a level-three heading `### PREFIX-NNN: title`
 /// followed by `- **Status:**`, `- **Decided by:**` and `- **Pins:**` lines
 /// before the next heading. Status is `Decided` or `Observed`: a dropped entry
 /// leaves its index in a reindex instead of staying as a tombstone
 /// (docs/decisions.md, "IDs").
 fn parse_decisions(
     documents: impl IntoIterator<Item = (String, String)>,
-) -> Result<BTreeSet<String>, String> {
+) -> Result<BTreeMap<String, String>, String> {
     let is_id = |id: &str| {
         id.split_once('-').is_some_and(|(prefix, number)| {
             !prefix.is_empty()
@@ -31,7 +32,7 @@ fn parse_decisions(
                 && number.bytes().all(|b| b.is_ascii_digit())
         })
     };
-    let mut entries = BTreeSet::new();
+    let mut entries = BTreeMap::new();
     for (name, text) in documents {
         let mut lines = text.lines().peekable();
         while let Some(line) = lines.next() {
@@ -65,7 +66,7 @@ fn parse_decisions(
                     "{name}: {id} pins must be acceptance or diagnostics, got {pins:?}"
                 ));
             }
-            if !entries.insert(id.to_owned()) {
+            if entries.insert(id.to_owned(), pins).is_some() {
                 return Err(format!("{name}: duplicate decision {id}"));
             }
         }
@@ -73,9 +74,10 @@ fn parse_decisions(
     Ok(entries)
 }
 
-/// The decision entries of every Markdown document directly under `docs/`.
-fn committed_decisions() -> Result<&'static BTreeSet<String>, String> {
-    static INDEX: std::sync::OnceLock<Result<BTreeSet<String>, String>> =
+/// The decision entries of every Markdown document directly under `docs/`,
+/// each with what it pins.
+fn committed_decisions() -> Result<&'static BTreeMap<String, String>, String> {
+    static INDEX: std::sync::OnceLock<Result<BTreeMap<String, String>, String>> =
         std::sync::OnceLock::new();
     INDEX
         .get_or_init(|| {
@@ -116,7 +118,7 @@ impl Suite {
         let mut ids = HashSet::new();
         for case in &self.cases {
             if let Some(id) = &case.decision
-                && !committed_decisions()?.contains(id)
+                && !committed_decisions()?.contains_key(id)
             {
                 return Err(format!(
                     "case {} names decision {id}, which no index under docs/ defines",
@@ -1668,7 +1670,10 @@ fn case_decisions_name_committed_entries() {
         serde_json::from_slice(&std::fs::read(root.join("tests/cases.json")).unwrap()).unwrap();
     suite.validate().unwrap();
     let decisions = committed_decisions().unwrap();
-    assert!(decisions.contains("CRL-001"), "docs/crl.md is not indexed");
+    assert!(
+        decisions.contains_key("CRL-001"),
+        "docs/crl.md is not indexed"
+    );
     assert!(
         suite.cases.iter().any(|case| case.decision.is_some()),
         "no case names a decision"
@@ -1739,6 +1744,586 @@ fn undecided_cases_are_claimed_by_exactly_one_index() {
         .filter(|id| !suite.cases.iter().any(|case| &case.id == *id))
         .collect();
     assert!(unknown.is_empty(), "claims name unknown cases: {unknown:?}");
+}
+
+/// The indexes whose acceptance entries integrity-only verification runs
+/// (POLICY-009), besides the format indexes, which `docs/decisions.md` lists.
+/// `CLI-` judges an input before its format is known alike in every mode; a
+/// command it refuses (exit 2) judges no file, as LIMIT-006's refusal
+/// judges none.
+const INTEGRITY_ONLY_INDEXES: &[&str] = &["CMS", "ALG", "TSA", "LIMIT", "CLI"];
+
+/// The indexes whose entries integrity-only verification does not hold to
+/// running in this mode, each for the reason given. Every index
+/// `docs/decisions.md` lists is a format index, one of
+/// [`INTEGRITY_ONLY_INDEXES`] or one of these.
+const EXCLUDED_INDEXES: &[(&str, &str)] = &[
+    (
+        "PATH",
+        "it judges a certificate path, which this mode builds none of, but \
+         the reading of a certificate (PATH-033, PATH-034), which \
+         PATH_FREE_ENTRIES holds, and the EKU and KeyUsage of a signer and \
+         its CAs (PATH-007, PATH-008), which PATH_ENTRIES holds as \
+         unchecked",
+    ),
+    (
+        "CRL",
+        "it judges revocation on a path and CRL retrieval, which this mode \
+         runs none of",
+    ),
+    (
+        "TIME",
+        "it judges certificates on a path at an instant, but TIME-004, \
+         which PATH_FREE_ENTRIES holds",
+    ),
+    (
+        "TRUST",
+        "it loads roots and CRLs, which this mode takes none of",
+    ),
+    (
+        "POLICY",
+        "it states the modes themselves, but the signature policy \
+         (POLICY-001, POLICY-002) and repeated verification (POLICY-010), \
+         which PATH_FREE_ENTRIES holds",
+    ),
+    ("INSPECT", "it judges `parse`, which has no mode"),
+];
+
+/// Acceptance entries of [`EXCLUDED_INDEXES`] whose check needs no
+/// certificate path (POLICY-009): of `TIME-`, that a timestamp is not after
+/// the validation time; of `PATH-`, how an embedded certificate is read; of
+/// `POLICY-`, the signature policy and that verifying again gives the same
+/// result.
+const PATH_FREE_ENTRIES: &[&str] = &[
+    "TIME-004",
+    "PATH-033",
+    "PATH-034",
+    "POLICY-001",
+    "POLICY-002",
+    "POLICY-010",
+];
+
+/// Acceptance entries that judge the certificates of a signer's or a TSA's
+/// path, which integrity-only verification does not build (POLICY-009): it
+/// accepts what they reject, the TSA's EKU (TSA-003) and the EKU (PATH-007)
+/// and KeyUsage (PATH-008) of a signer and its CAs.
+const PATH_ENTRIES: &[&str] = &["TSA-003", "PATH-007", "PATH-008"];
+
+/// Acceptance entries of those indexes that judge no file under
+/// `--integrity-only`, each for the reason given.
+const UNREACHED_ENTRIES: &[(&str, &str)] = &[
+    (
+        "LIMIT-001",
+        "it bounds the path search, and this mode builds no path",
+    ),
+    (
+        "LIMIT-002",
+        "it bounds the CRL store, and this mode takes no CRL",
+    ),
+    (
+        "LIMIT-006",
+        "its file count refuses the command before any file is verified \
+         (exit 2, `limit-006-129-files`), and its store holds the roots and \
+         CRLs this mode takes none of",
+    ),
+    ("LIMIT-008", "it bounds `parse`, which has no mode"),
+];
+
+/// The acceptance entries of `indexes`, [`PATH_FREE_ENTRIES`] and
+/// [`PATH_ENTRIES`], but [`UNREACHED_ENTRIES`], that no case pins under
+/// `--integrity-only`. An entry that rejects a file is pinned by a run that
+/// rejects one too (exit 1 with an error code, the one the entry's other
+/// `verify` cases reject that input with, if any do); one that only accepts,
+/// by a run that verifies. The run is a case that names the entry, or a
+/// POLICY-009 case on an input the entry's own `verify` cases judge alike,
+/// with the same code. Each of [`PATH_ENTRIES`] is pinned instead by a
+/// POLICY-009 case that verifies an input the entry rejects. A `parse` case
+/// is no evidence, since `parse` can judge a file otherwise than `verify`.
+fn unpinned_under_integrity_only<'a>(
+    cases: &[Case],
+    decisions: &'a BTreeMap<String, String>,
+    indexes: &[&str],
+) -> Vec<&'a str> {
+    let integrity_only = |case: &Case| case.command.iter().any(|a| a == "--integrity-only");
+    let code = |case: &Case| {
+        case.expect
+            .json
+            .as_ref()
+            .and_then(|json| json.pointer("/results/0/error/code"))
+            .cloned()
+    };
+    // A file rejected with a code, not a refused command (exit 2).
+    let rejected = |case: &Case| case.expect.exit_code == 1 && code(case).is_some();
+    let verify = |case: &Case| case.command.first().is_some_and(|c| c == "verify");
+    let mut unpinned = Vec::new();
+    for (id, pins) in decisions {
+        let id = id.as_str();
+        let prefix = id.split_once('-').map_or(id, |(prefix, _)| prefix);
+        if pins != "acceptance"
+            || !(indexes.contains(&prefix)
+                || PATH_FREE_ENTRIES.contains(&id)
+                || PATH_ENTRIES.contains(&id))
+            || UNREACHED_ENTRIES.iter().any(|(entry, _)| *entry == id)
+        {
+            continue;
+        }
+        let path = PATH_ENTRIES.contains(&id);
+        let own: Vec<&Case> = cases
+            .iter()
+            .filter(|case| case.decision.as_deref() == Some(id) && verify(case))
+            .collect();
+        let rejects = own.iter().any(|case| rejected(case));
+        // The codes the entry's cases outside this mode reject an input with.
+        let codes = |input: &Option<String>| -> Vec<Value> {
+            own.iter()
+                .filter(|case| rejected(case) && !integrity_only(case) && case.input.is_some())
+                .filter(|case| &case.input == input)
+                .filter_map(|case| code(case))
+                .collect()
+        };
+        let pinned = cases.iter().filter(|run| integrity_only(run)).any(|run| {
+            match run.decision.as_deref() {
+                Some(d) if d == id && !path => {
+                    if rejects {
+                        let codes = codes(&run.input);
+                        rejected(run)
+                            && (codes.is_empty() || code(run).is_some_and(|c| codes.contains(&c)))
+                    } else {
+                        run.expect.exit_code == 0
+                    }
+                }
+                Some("POLICY-009") => own.iter().any(|case| {
+                    case.input.is_some()
+                        && case.input == run.input
+                        && if path {
+                            rejected(case) && run.expect.exit_code == 0
+                        } else if rejects {
+                            rejected(case) && rejected(run) && code(run) == code(case)
+                        } else {
+                            case.expect.exit_code == 0 && run.expect.exit_code == 0
+                        }
+                }),
+                _ => false,
+            }
+        });
+        if !pinned {
+            unpinned.push(id);
+        }
+    }
+    unpinned
+}
+
+/// POLICY-009's Note: every acceptance entry of a format index and of
+/// [`INTEGRITY_ONLY_INDEXES`], and each of [`PATH_FREE_ENTRIES`] and
+/// [`PATH_ENTRIES`], is pinned under `--integrity-only` as
+/// [`unpinned_under_integrity_only`] says, but
+/// [`UNREACHED_ENTRIES`]. A new entry of those indexes that runs in no
+/// integrity-only case fails here, and so does a new index that is neither
+/// held nor in [`EXCLUDED_INDEXES`].
+#[test]
+fn every_check_that_needs_no_path_is_pinned_under_integrity_only() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let suite: Suite =
+        serde_json::from_slice(&std::fs::read(root.join("tests/cases.json")).unwrap()).unwrap();
+    let index = std::fs::read_to_string(root.join("docs/decisions.md")).unwrap();
+    let listed: BTreeSet<&str> = index
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("| `")?
+                .split_once("-` | [")
+                .map(|(p, _)| p)
+        })
+        .collect();
+    let mut indexes = format_indexes(&index);
+    indexes.extend(INTEGRITY_ONLY_INDEXES);
+    let classified: BTreeSet<&str> = indexes
+        .iter()
+        .copied()
+        .chain(EXCLUDED_INDEXES.iter().map(|(prefix, _)| *prefix))
+        .collect();
+    assert_eq!(
+        classified.len(),
+        indexes.len() + EXCLUDED_INDEXES.len(),
+        "an index is classified twice"
+    );
+    assert_eq!(
+        classified, listed,
+        "every index docs/decisions.md lists is held or excluded, and only those"
+    );
+    let decisions = committed_decisions().unwrap();
+    for id in PATH_FREE_ENTRIES
+        .iter()
+        .chain(PATH_ENTRIES)
+        .chain(UNREACHED_ENTRIES.iter().map(|(id, _)| id))
+    {
+        assert_eq!(
+            decisions.get(*id).map(String::as_str),
+            Some("acceptance"),
+            "{id} is not an acceptance entry"
+        );
+    }
+    let unpinned = unpinned_under_integrity_only(&suite.cases, decisions, &indexes);
+    assert!(
+        unpinned.is_empty(),
+        "no integrity-only case pins these entries' checks (POLICY-009): {unpinned:?}"
+    );
+}
+
+/// A refused command (exit 2), a failure without an error code or one with
+/// another code than the entry's on the same input does not pin an entry's check under
+/// `--integrity-only`, by its own case or by a POLICY-009 case; a rejection
+/// with the entry's code does.
+#[test]
+fn integrity_only_pinning_needs_a_file_rejected_with_a_code() {
+    let case = |id: &str, decision: &str, input: &str, mode: &str, exit: u8, code: Option<&str>| {
+        let mut expect = serde_json::json!({ "exit_code": exit });
+        if let Some(code) = code {
+            expect["json"] = serde_json::json!({ "results": [{ "error": { "code": code } }] });
+        }
+        serde_json::from_value::<Case>(serde_json::json!({
+            "id": id,
+            "decision": decision,
+            "input": input,
+            "command": ["verify", mode],
+            "expect": expect,
+        }))
+        .unwrap()
+    };
+    let decisions = BTreeMap::from([("PE-900".to_owned(), "acceptance".to_owned())]);
+    let full = case(
+        "full",
+        "PE-900",
+        "bad.exe",
+        "--no-revocation",
+        1,
+        Some("invalid_pe"),
+    );
+    let pinned = |run: Case| {
+        unpinned_under_integrity_only(&[full.clone(), run], &decisions, &["PE"]).is_empty()
+    };
+    let own = |exit, code| case("io", "PE-900", "bad.exe", "--integrity-only", exit, code);
+    let policy = |exit, code| {
+        case(
+            "io",
+            "POLICY-009",
+            "bad.exe",
+            "--integrity-only",
+            exit,
+            code,
+        )
+    };
+    assert!(pinned(own(1, Some("invalid_pe"))));
+    assert!(!pinned(own(2, Some("invalid_pe"))));
+    assert!(!pinned(own(1, None)));
+    assert!(!pinned(own(1, Some("malformed_cms"))));
+    // Another input of the entry may fail another of its checks.
+    assert!(pinned(case(
+        "io",
+        "PE-900",
+        "other.exe",
+        "--integrity-only",
+        1,
+        Some("malformed_cms")
+    )));
+    assert!(pinned(policy(1, Some("invalid_pe"))));
+    assert!(!pinned(policy(1, Some("malformed_cms"))));
+    assert!(!pinned(policy(2, Some("invalid_pe"))));
+    // A `parse` case's code is not the one `verify` rejects the file with.
+    let mut parse = case(
+        "parse",
+        "PE-900",
+        "bad.exe",
+        "--format",
+        1,
+        Some("malformed_cms"),
+    );
+    parse.command[0] = "parse".into();
+    assert!(
+        !unpinned_under_integrity_only(
+            &[full.clone(), parse.clone(), own(1, Some("malformed_cms"))],
+            &decisions,
+            &["PE"]
+        )
+        .is_empty()
+    );
+    assert!(
+        !unpinned_under_integrity_only(
+            &[parse, policy(1, Some("malformed_cms"))],
+            &decisions,
+            &["PE"]
+        )
+        .is_empty()
+    );
+    // An entry that only accepts is pinned by a run that verifies.
+    let accepts = case("full", "PE-900", "good.exe", "--no-revocation", 0, None);
+    let only = |run: Case| {
+        unpinned_under_integrity_only(&[accepts.clone(), run], &decisions, &["PE"]).is_empty()
+    };
+    assert!(only(case(
+        "io",
+        "PE-900",
+        "good.exe",
+        "--integrity-only",
+        0,
+        None
+    )));
+    assert!(!only(case(
+        "io",
+        "POLICY-009",
+        "good.exe",
+        "--integrity-only",
+        1,
+        Some("invalid_pe")
+    )));
+    assert!(only(case(
+        "io",
+        "POLICY-009",
+        "good.exe",
+        "--integrity-only",
+        0,
+        None
+    )));
+    // A path entry is pinned by a POLICY-009 run that verifies an input the
+    // entry rejects, not one it accepts.
+    let path = BTreeMap::from([("PATH-007".to_owned(), "acceptance".to_owned())]);
+    let path_case =
+        |input: &str, exit, code| case("full", "PATH-007", input, "--no-revocation", exit, code);
+    let path_pinned = |cases: &[Case]| unpinned_under_integrity_only(cases, &path, &[]).is_empty();
+    let verified = |input: &str| case("io", "POLICY-009", input, "--integrity-only", 0, None);
+    assert!(path_pinned(&[
+        path_case("bad-eku.exe", 1, Some("invalid_eku")),
+        verified("bad-eku.exe")
+    ]));
+    assert!(!path_pinned(&[
+        path_case("bad-eku.exe", 1, Some("invalid_eku")),
+        path_case("good.exe", 0, None),
+        verified("good.exe")
+    ]));
+    let codeless = case("full", "PE-900", "bad.exe", "--no-revocation", 1, None);
+    assert!(
+        !unpinned_under_integrity_only(&[codeless, policy(1, None)], &decisions, &["PE"])
+            .is_empty()
+    );
+}
+
+/// Runs a `verify` case again under `--integrity-only`, without the trust
+/// options and CRL sources that mode refuses.
+fn run_integrity_only(case: &Case, parent: &Path, fixtures: &Path, prefix: &Path) -> CaseResult {
+    let mut run = case.clone();
+    let mut command = vec!["verify".to_owned(), "--integrity-only".to_owned()];
+    let mut args = case.command[1..].iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--roots" | "--crl" => {
+                args.next();
+            }
+            "--no-system-roots"
+            | "--no-revocation"
+            | "--fetch-crls"
+            | "--require-critical-tsa-eku" => {}
+            a if a.starts_with("--roots=") || a.starts_with("--crl=") => {}
+            _ => command.push(arg.clone()),
+        }
+    }
+    run.command = command;
+    run.crl_responses = None;
+    run.crl_response_pad_to = None;
+    run.crl_errors = None;
+    run.crl_certificate_responses = None;
+    run.crl_public_http_only = None;
+    execute(&run, parent, fixtures, prefix)
+}
+
+/// The format indexes, from the format row of `docs/decisions.md`.
+fn format_indexes(index: &str) -> Vec<&str> {
+    let row = index
+        .lines()
+        .find(|line| line.starts_with("| How is a file of this format parsed and hashed"))
+        .expect("docs/decisions.md names the format indexes");
+    let indexes: Vec<&str> = row
+        .split('|')
+        .nth(2)
+        .unwrap()
+        .split(',')
+        .map(|prefix| prefix.trim().trim_matches('`').trim_end_matches('-'))
+        .collect();
+    assert!(indexes.len() >= 8, "format indexes: {indexes:?}");
+    indexes
+}
+
+/// Cases of [`EXCLUDED_INDEXES`]' acceptance entries whose entry's check
+/// does not run under `--integrity-only`, though their file still fails
+/// there, with the same code, on another index's check.
+const REJECTED_ELSEWHERE: &[(&str, &str)] = &[(
+    "crl-011-fetch-invalid-nested-signature-requests-nothing",
+    "CRL-011 says nothing is fetched for an input that cannot verify; this \
+     file fails a nested signature's CMS check (CMS-001) in every mode",
+)];
+
+/// The entry this rule belongs to: its integrity-only cases pin the checks
+/// of other entries in this mode, and none of its own.
+const MODE_ENTRY: &str = "POLICY-009";
+
+/// What [`EXCLUDED_INDEXES`], [`UNREACHED_ENTRIES`] and [`PATH_ENTRIES`]
+/// claim: every `verify`
+/// case of an excluded acceptance entry that rejects a file, run under `--integrity-only` (again
+/// without its trust options, or as written if it already runs so), verifies
+/// it or fails it otherwise, unless the entry is one of
+/// [`PATH_FREE_ENTRIES`], which the integrity-only cases pin, or
+/// [`MODE_ENTRY`], or the case is one of [`REJECTED_ELSEWHERE`]. A new entry
+/// of an excluded index whose check needs no path and rejects a file fails
+/// here, and so does an entry wrongly listed as unreached. An entry that only
+/// accepts cannot be told apart this way, since a file verifies in this mode
+/// whether or not its check needs a path: such an entry is held by listing it
+/// in [`PATH_FREE_ENTRIES`] (POLICY-010).
+#[test]
+fn no_excluded_entry_rejects_a_file_alike_under_integrity_only() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let suite: Suite =
+        serde_json::from_slice(&std::fs::read(parent.join("cases.json")).unwrap()).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let prefix = Path::new(&suite.fixtures);
+    let decisions = committed_decisions().unwrap();
+    for (id, _) in REJECTED_ELSEWHERE {
+        assert!(
+            suite.cases.iter().any(|case| case.id == *id),
+            "{id} is not a case"
+        );
+    }
+    let code = |json: Option<&Value>| {
+        json.and_then(|j| j.pointer("/results/0/error/code"))
+            .cloned()
+    };
+    let (mut rerun, mut alike, mut refused) = (0, Vec::new(), Vec::new());
+    for case in &suite.cases {
+        let Some(id) = case.decision.as_deref() else {
+            continue;
+        };
+        let excluded = EXCLUDED_INDEXES
+            .iter()
+            .any(|(index, _)| id.split_once('-').is_some_and(|(p, _)| p == *index))
+            || UNREACHED_ENTRIES.iter().any(|(entry, _)| *entry == id)
+            || PATH_ENTRIES.contains(&id);
+        let expected = code(case.expect.json.as_ref());
+        if !excluded
+            || decisions.get(id).map(String::as_str) != Some("acceptance")
+            || PATH_FREE_ENTRIES.contains(&id)
+            || id == MODE_ENTRY
+            || REJECTED_ELSEWHERE
+                .iter()
+                .any(|(other, _)| *other == case.id)
+            || case.command.first().map(String::as_str) != Some("verify")
+            || case.expect.exit_code != 1
+            || expected.is_none()
+        {
+            continue;
+        }
+        // Its own integrity-only case already says how this mode judges it.
+        if case.command.iter().any(|a| a == "--integrity-only") {
+            alike.push(format!("{id} ({})", case.id));
+            continue;
+        }
+        let result = run_integrity_only(case, &parent, &fixtures, prefix);
+        rerun += 1;
+        if result.exit_code == 2 {
+            refused.push(case.id.as_str());
+        } else if result.exit_code == 1 && code(Some(&result.output)) == expected {
+            alike.push(format!("{id} ({})", case.id));
+        }
+    }
+    assert!(rerun > 100, "only {rerun} cases were run again");
+    assert!(
+        refused.is_empty(),
+        "an option left beside --integrity-only refused the command: {refused:?}"
+    );
+    assert!(
+        alike.is_empty(),
+        "these entries reject a file alike under --integrity-only, so their \
+         check needs no path: hold them in PATH_FREE_ENTRIES with an \
+         integrity-only case, or say why in REJECTED_ELSEWHERE: {alike:?}"
+    );
+}
+
+/// Candidate rules of the unnumbered format indexes that judge a
+/// certificate on a path, which integrity-only verification does not build:
+/// it accepts what they reject (POLICY-009).
+const FORMAT_PATH_CLAIMS: &[(&str, &str)] = &[("RDP", "eku")];
+
+/// POLICY-009's Note for the format indexes not yet numbered: every claimed
+/// `verify` case of their candidate rules (`tests/decision-claims.json`)
+/// that rejects a file still rejects it, with the same code, under
+/// `--integrity-only` (as written if it runs so, else again without its trust
+/// options), but those of [`FORMAT_PATH_CLAIMS`], whose file verifies there
+/// instead. Once an index is numbered its entries are held by
+/// [`every_check_that_needs_no_path_is_pinned_under_integrity_only`].
+#[test]
+fn every_claimed_format_rejection_holds_under_integrity_only() {
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let suite: Suite =
+        serde_json::from_slice(&std::fs::read(parent.join("cases.json")).unwrap()).unwrap();
+    let fixtures = parent.join(&suite.fixtures);
+    let prefix = Path::new(&suite.fixtures);
+    let claims: Value =
+        serde_json::from_slice(&std::fs::read(parent.join("decision-claims.json")).unwrap())
+            .unwrap();
+    let index = std::fs::read_to_string(parent.join("../docs/decisions.md")).unwrap();
+    let formats = format_indexes(&index);
+    let code = |json: Option<&Value>| {
+        json.and_then(|j| j.pointer("/results/0/error/code"))
+            .cloned()
+    };
+    for (format, key) in FORMAT_PATH_CLAIMS {
+        assert!(
+            claims["claims"][format][key].is_array(),
+            "{format}/{key} is not a claimed candidate rule"
+        );
+    }
+    let (mut checked, mut differ) = (0, Vec::new());
+    for format in formats {
+        let Some(keys) = claims["claims"][format].as_object() else {
+            continue;
+        };
+        for (key, ids) in keys {
+            let path = FORMAT_PATH_CLAIMS.contains(&(format, key.as_str()));
+            for id in ids.as_array().unwrap() {
+                let case = suite.cases.iter().find(|c| c.id == *id).unwrap();
+                let expected = code(case.expect.json.as_ref());
+                if case.command.first().map(String::as_str) != Some("verify")
+                    || case.expect.exit_code != 1
+                    || expected.is_none()
+                    || case.input.is_none()
+                {
+                    continue;
+                }
+                checked += 1;
+                let io = case.command.iter().any(|a| a == "--integrity-only");
+                if io && !path {
+                    continue;
+                }
+                let result = run_integrity_only(case, &parent, &fixtures, prefix);
+                let alike = result.exit_code == 1 && code(Some(&result.output)) == expected;
+                // A path rule's file verifies; any other check's fails alike.
+                let holds = if path {
+                    !io && result.exit_code == 0
+                } else {
+                    alike
+                };
+                if !holds {
+                    differ.push(format!("{format}/{key} ({})", case.id));
+                }
+            }
+        }
+    }
+    assert!(
+        checked > 100,
+        "only {checked} claimed rejections were checked"
+    );
+    assert!(
+        differ.is_empty(),
+        "these claimed format checks do not reject alike under --integrity-only \
+         (or, for a path rule, verify): \
+         {differ:?}"
+    );
 }
 
 #[test]
@@ -3883,7 +4468,10 @@ fn decision_index_rejects_malformed_entries() {
     };
     let parse = |text: String| parse_decisions([("docs/x.md".to_owned(), text)]);
     assert!(parse(entry("Decided", "owner, PR #1", "acceptance")).is_ok());
-    assert!(parse(entry("Observed", "—", "diagnostics")).is_ok());
+    assert_eq!(
+        parse(entry("Observed", "—", "diagnostics")).unwrap()["CRL-001"],
+        "diagnostics"
+    );
     for (status, by, pins, error) in [
         ("Approved", "owner, PR #1", "acceptance", "status"),
         ("Decided", "—", "acceptance", "decided by"),

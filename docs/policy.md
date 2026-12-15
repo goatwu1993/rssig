@@ -447,8 +447,11 @@ covered by the package's digest, but its own signature is verified in no
 mode ([verification states](compatibility.md#verification-states)). It builds no path for a signer or a TSA, so no
 `PATH-` or `CRL-` rule, and no `TIME-` rule on a certificate's validity,
 judges their certificates (PATH-006, PATH-013, PATH-014 and PATH-027 say so
-for their own rules, and the first three own the cases that pin it), and the
-TSA EKU, which TSA-003 judges on the TSA's path, is not checked. The command
+for their own rules, and the first three own the cases that pin it), though
+an embedded certificate is still read by PATH-033 and PATH-034; neither the
+EKU and KeyUsage of a signer and its CAs (PATH-007, PATH-008, and an RDP
+signer's own EKU rule) nor the TSA's EKU and KeyUsage, which TSA-003 judges
+on the TSA's path, is checked. The command
 line refuses a trust input beside the option (`CLI-`), and the library, given
 no store, uses no root or CRL and ignores `check_revocation` and
 `require_critical_tsa_eku` (POLICY-005) without a store. The countersignature
@@ -482,17 +485,76 @@ bytes do not match a signature fails in this mode as in any other.
   `a_lowered_mode_refuses_the_options_of_another_mode` in
   `tests/cli/policy.rs`; `future_timestamp` (TIME-004) in `tests/cli/pe.rs`;
   `tsa_name_mismatch_integrity_only` (TSA-006) in
-  `tests/cli/timestamp_structure.rs`.
-- **Note:** that each check still fails a file in this mode is pinned by
-  the cases of the index that owns the check and run under
-  `--integrity-only`, such as `pe-001-tampered-image`,
-  `cms-001-bad-cms`, `alg-004-unsupported-digest` and
-  `tsa-001-bad-imprint`, or, where that index runs it in no integrity-only
-  case, by this entry's cases: the MSIX/AppX Publisher, TSA-004, TSA-005,
-  TSA-006 (the `tsa` name) and TSA-010. That the TSA EKU is not checked is
-  pinned by `policy-009-a-wrong-tsa-eku-verifies-integrity-only` (the fixture
-  TSA-003 rejects in a run that builds the path, `tsa-003-wrong-tsa-eku`)
-  and by PATH-013's integrity-only TSA cases.
+  `tests/cli/timestamp_structure.rs`;
+  `every_check_that_needs_no_path_is_pinned_under_integrity_only`,
+  `integrity_only_pinning_needs_a_file_rejected_with_a_code`,
+  `no_excluded_entry_rejects_a_file_alike_under_integrity_only` and
+  `every_claimed_format_rejection_holds_under_integrity_only` in
+  `tests/spec.rs`.
+- **Note:** that each entry's check still runs in this mode is pinned, for
+  every acceptance entry of a numbered format index (`PE-`), `CMS-`, `ALG-`,
+  `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
+  TIME-004, PATH-033, PATH-034, POLICY-001, POLICY-002 and POLICY-010, by
+  at least one integrity-only `verify` case. That is a case
+  the entry names, rejecting a file with an error code (the one the entry's
+  other `verify` cases reject that file with, if any do) where the entry
+  rejects one (such as `pe-001-tampered-image`, `cms-001-bad-cms`,
+  `alg-004-unsupported-digest`, `tsa-001-bad-imprint`,
+  `tsa-006-extensions-integrity-only`,
+  `time-004-expired-timestamped-future-integrity-only`,
+  `path-033-leaf-name-oid-padded-integrity-only` and
+  `limit-003-the-65th-report-is-refused-integrity-only`) and verifying where
+  it only accepts (`tsa-007-good-integrity-only` and
+  `policy-010-a-repeated-input-gets-the-same-result-integrity-only`), or one
+  of this entry's
+  cases on an input the entry's own cases judge alike: TSA-004, TSA-005,
+  TSA-006 (its `tsa` name) and TSA-010 fail here as there, and PE-006's
+  `good-pe64.exe` verifies in `policy-009-pe-integrity-only`. One case is
+  held per entry, so an entry holding several checks may be pinned in this
+  mode through one of them only. The rules this mode does not check are
+  pinned instead by this entry's cases verifying a file they reject: the
+  TSA's EKU and KeyUsage (TSA-003,
+  `policy-009-a-wrong-tsa-eku-verifies-integrity-only`,
+  `policy-009-a-tsa-key-usage-that-forbids-signing-verifies-integrity-only`
+  and PATH-013's integrity-only TSA cases), the EKU of a signer and its CA
+  (PATH-007, `policy-009-a-wrong-signer-eku-verifies-integrity-only` and
+  `policy-009-a-ca-eku-without-code-signing-verifies-integrity-only`; for an
+  RDP signer,
+  `policy-009-an-rdp-signer-without-the-rdp-eku-verifies-integrity-only`)
+  and the KeyUsage of a signer and its CA (PATH-008,
+  `policy-009-a-signer-key-usage-that-forbids-signing-verifies-integrity-only`
+  and
+  `policy-009-a-ca-key-usage-that-forbids-certificate-signing-verifies-integrity-only`).
+  Four `LIMIT-` entries judge no file in this mode: LIMIT-001 bounds the
+  path search, LIMIT-002 the CRL store, and LIMIT-008 `parse`, none of which
+  this mode runs; LIMIT-006 refuses a 129th file as a command error (exit 2,
+  `limit-006-129-files`), before any file is verified, and bounds a store of
+  roots and CRLs this mode takes none of. No diagnostics entry is held,
+  since those pin how a failure reads, not that the check runs, and no other
+  entry of `PATH-`, `CRL-`, `TIME-`, `TRUST-`, `POLICY-` or `INSPECT-`,
+  which judge a path, revocation and CRL retrieval, a certificate's time,
+  the trust inputs this mode refuses, the modes themselves, or `parse`. The unnumbered format indexes (`MSI-`,
+  `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-`) have candidate rules,
+  not entries: every claimed `verify` case of theirs that rejects a file
+  still rejects it with the same code in this mode, but those of RDP's
+  `eku`, an RDP signer's EKU judged on its path, whose files verify here;
+  once an index is numbered, its entries are held as above.
+  `every_check_that_needs_no_path_is_pinned_under_integrity_only` in
+  `tests/spec.rs` fails when an entry in that scope, or a new one, has no
+  such case, or when an index is added that it neither holds nor excludes;
+  `integrity_only_pinning_needs_a_file_rejected_with_a_code` shows what it
+  counts (only `verify` cases, since `parse` can judge a file otherwise);
+  `no_excluded_entry_rejects_a_file_alike_under_integrity_only` runs every
+  rejecting `verify` case of another excluded or unreached acceptance entry,
+  and of TSA-003, PATH-007 and PATH-008, under `--integrity-only` (again, or
+  as written if it already runs so) and fails when one still rejects its
+  file with the same code, but for one CRL-011 case, which fetches nothing
+  for a file whose nested signature fails CMS-001 in every mode (an excluded
+  entry that only accepts cannot be told apart so, since a file verifies in
+  this mode whether or not its check needs a path, and is held by being
+  listed, as POLICY-010 is); and
+  `every_claimed_format_rejection_holds_under_integrity_only` holds the
+  unnumbered format indexes' claimed rejections.
 
 ### POLICY-010: Verifying again gives the same result
 

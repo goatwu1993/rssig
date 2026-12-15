@@ -400,6 +400,174 @@
       }
     },
     {
+      "id": "policy-009-a-tsa-key-usage-that-forbids-signing-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "tsa-key-usage.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-wrong-signer-eku-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-signer-eku.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-ca-eku-without-code-signing-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-path-ca-eku.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-signer-key-usage-that-forbids-signing-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-signer-key-usage.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-a-ca-key-usage-that-forbids-certificate-signing-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-ca-key-usage.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-an-rdp-signer-without-the-rdp-eku-verifies-integrity-only",
+      "decision": "POLICY-009",
+      "input": "bad-rdp-eku.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "policy-008-a-revoking-crl-decides-nothing-without-revocation",
       "decision": "POLICY-008",
       "input": "good-pe64.exe",
@@ -2872,6 +3040,32 @@
         "fixtures/alg-rsa-2052-root.der",
         "--crl",
         "fixtures/alg-rsa-2052-root.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-007-rsa-signature-short-integrity-only",
+      "decision": "ALG-007",
+      "input": "alg-rsa-2052-signature-short.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -5741,6 +5935,32 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-009-bad-content-type-duplicate-integrity-only",
+      "decision": "CMS-009",
+      "input": "bad-cms-duplicate-content-type.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -18034,6 +18254,33 @@
       }
     },
     {
+      "id": "alg-003-appx-block-algorithm-integrity-only",
+      "decision": "ALG-003",
+      "input": "bad-appx-block-algorithm.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "block_map",
+                "title": "Unsupported algorithm"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "alg-003-appx-block-algorithm-allow-sha1",
       "input": "bad-appx-block-algorithm.msix",
       "decision": "ALG-003",
@@ -27450,6 +27697,35 @@
       }
     },
     {
+      "id": "cms-012-bad-rfc3161-certificate-choice-no-signer-integrity-only",
+      "decision": "CMS-012",
+      "input": "bad-rfc3161-certificate-choice-no-signer.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "signer certificate missing"
+        }
+      }
+    },
+    {
       "id": "rfc3161-fractional",
       "input": "good-rfc3161-fractional.exe",
       "command": [
@@ -28695,6 +28971,33 @@
       }
     },
     {
+      "id": "cms-011-bad-long-attribute-oid-integrity-only",
+      "decision": "CMS-011",
+      "input": "bad-long-attribute-oid.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "message": "CMS signature verification: invalid CMS attribute OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "parse-recursive-rfc3161",
       "input": "parse-rfc3161.der",
       "command": [
@@ -29086,6 +29389,48 @@
       ]
     },
     {
+      "id": "policy-010-a-repeated-input-gets-the-same-result-integrity-only",
+      "decision": "POLICY-010",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "validation_time": 1800000000,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "validation_time": 1800000000,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "inputs": [
+        "good-pe64.exe",
+        "good-pe64.exe"
+      ]
+    },
+    {
       "id": "policy-007-trusted-pe",
       "decision": "POLICY-007",
       "input": "good-pe64.exe",
@@ -29227,6 +29572,41 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "cms",
+                "details": {
+                  "resource": "reports",
+                  "limit": 64,
+                  "used": 64,
+                  "requested": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures"
+        ]
+      }
+    },
+    {
+      "id": "limit-003-the-65th-report-is-refused-integrity-only",
+      "decision": "LIMIT-003",
+      "input": "limit-reports-65.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -30293,6 +30673,32 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-008-bad-value-order-integrity-only",
+      "decision": "CMS-008",
+      "input": "bad-cms-value-order.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -31591,6 +31997,35 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "ambiguous_signer_certificate",
+                "stage": "cms",
+                "details": {
+                  "matching_certificates": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-004-bad-signer-key-first-integrity-only",
+      "decision": "CMS-004",
+      "input": "bad-cms-signer-key-first.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -36695,6 +37130,33 @@
       }
     },
     {
+      "id": "path-033-leaf-name-oid-padded-integrity-only",
+      "decision": "PATH-033",
+      "input": "bad-path-leaf-name-oid-padded.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "invalid embedded certificate: malformed OID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-033-ca-extension-oid-padded",
       "decision": "PATH-033",
       "input": "bad-path-ca-extension-oid-padded.exe",
@@ -37296,6 +37758,35 @@
         "--roots",
         "fixtures/universal-names-root.der",
         "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: unknown/unsupported ASN.1 DER tag: 0x1c"
+        }
+      }
+    },
+    {
+      "id": "path-034-embedded-universal-string-of-a-partial-character-is-refused-integrity-only",
+      "input": "bad-universal-names-length.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -44859,6 +45350,41 @@
       }
     },
     {
+      "id": "cms-017-integrity-only-rejects-a-pe-signature-with-two-signerinfos",
+      "decision": "CMS-017",
+      "input": "cms-017-two-signers.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
       "id": "cms-017-any-rejects-a-pe-signature-with-two-signerinfos",
       "decision": "CMS-017",
       "input": "cms-017-two-signers.exe",
@@ -45944,6 +46470,34 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-018-integrity-only-rejects-a-pe-signature-whose-digestalgorithms-lists-two-algorithms",
+      "decision": "CMS-018",
+      "input": "cms-018-two-digest-algorithms.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000",
         "--signatures",
@@ -47890,6 +48444,32 @@
       }
     },
     {
+      "id": "tsa-006-extensions-integrity-only",
+      "input": "tsa-extensions.exe",
+      "decision": "TSA-006",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "tsa-006-directory-name-equal-to-the-subject-verifies",
       "input": "tsa-good-name.exe",
       "decision": "TSA-006",
@@ -49374,6 +49954,41 @@
       }
     },
     {
+      "id": "tsa-007-good-integrity-only",
+      "decision": "TSA-007",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp_verification/trust"
+        ]
+      }
+    },
+    {
       "id": "tsa-007-good-optional",
       "input": "tsa-good-optional.exe",
       "decision": "TSA-007",
@@ -49903,6 +50518,36 @@
         "--roots",
         "fixtures/root.der",
         "--no-revocation",
+        "--time",
+        "1799994999"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "timestamp_in_future",
+                "stage": "timestamp",
+                "details": {
+                  "signing_time": 1799995000,
+                  "validation_time": 1799994999
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-004-expired-timestamped-future-integrity-only",
+      "decision": "TIME-004",
+      "input": "time-expired-timestamped.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1799994999"
       ],
@@ -66706,6 +67351,34 @@
       }
     },
     {
+      "id": "policy-001-all-rejects-a-bad-nested-signature-integrity-only",
+      "decision": "POLICY-001",
+      "input": "bad-nested-signature.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "policy-001-any-accepts-a-good-primary-beside-a-bad-nested-signature",
       "decision": "POLICY-001",
       "input": "bad-nested-signature.exe",
@@ -67286,6 +67959,41 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "details": {
+                  "entry": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
+      }
+    },
+    {
+      "id": "pe-008-integrity-only-rejects-two-good-entries",
+      "decision": "PE-008",
+      "input": "pe-008-two-good-entries.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000",
         "--signatures",
@@ -68004,6 +68712,37 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "appx_publisher_mismatch",
+                "stage": "appx",
+                "details": {
+                  "file_name": "neutral.appx"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer-integrity-only",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000",
         "--signatures",
