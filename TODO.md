@@ -67,7 +67,7 @@ that.
 | `PATH` | `PATH-T053` | PATH-T052 fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T010` | CMS-T009 fix: Require an Authenticode SignedData's digestAlgorithms to hold exactly its signer's algorithm |
-| `ALG` | `ALG-T010` | ALG-T009 fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold |
+| `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T004` | TRUST-T003 docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it |
 | `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
@@ -555,7 +555,8 @@ that.
   combinations. Cover malformed RSA/ECDSA encodings, weak and excessive key
   sizes, incompatible OIDs/parameters, and certificate/CRL algorithm mismatches.
   Keep SHA-1 content opt-in separate from unsupported SHA-1 chains; weak RSA must
-  remain rejected even with `--allow-sha1`.
+  remain rejected even with `--allow-sha1`. The paths the `ALG-` entries state but no case
+  pins are in [docs/tasks/alg-t001.md](docs/tasks/alg-t001.md).
 - [ ] **ALG-T004** fix: Decide whether an RSA key whose modulus size is not a multiple of 8 is acceptable.
   rssig's RustCrypto adapter accepts a 2052-bit key in a root and in a signer;
   webpki's own ring and aws-lc providers reject it. x509-limbo
@@ -565,7 +566,18 @@ that.
   The limbo triage judges `webpki::forbidden-dsa-leaf` and
   `webpki::forbidden-p192-leaf` not applicable because rssig verifies a
   signature only with RSA, P-256 or P-384; no case pins that for a signer's own
-  key ([limbo triage](docs/limbo.md#fail-open)).
+  key ([limbo triage](docs/limbo.md#fail-open)). Its outcome is `unsupported_algorithm`
+  for an unlisted identifier and `invalid_signature` for a listed one over a key of
+  another type (ALG-005).
+- [ ] **ALG-T010** fix: Report a SHA-1 SignerInfo digest and a SHA-1 timestamp imprint without `--allow-sha1` as `weak_algorithm`.
+  [ALG-001](docs/alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given)
+  states that a SHA-1 content digest is `weak_algorithm` unless the opt-in is given, and
+  `docs/problems.md` tells the caller to re-sign or opt in. A SHA-1 SignerInfo digest outside
+  RDP is the generic `invalid_signature` at `cms` (`invalid_timestamp` in a token's or
+  countersignature's SignerInfo; `cms.rs`), and a SHA-1 messageImprint is `invalid_timestamp`,
+  so the code is not the one a caller of every other SHA-1 digest matches. Decide the code and stage (a
+  diagnostics change the agent makes and tells), add fixtures and cases, and record it in
+  ALG-001. Found while numbering ALG (ALG-T002).
 
 ### CMS
 
@@ -978,8 +990,14 @@ that.
 
 ### ALG
 
-- [ ] **ALG-T002** refactor: Number the `ALG-` index. Fill [docs/alg.md](docs/alg.md):
-  unsupported algorithms and the SHA-1 opt-in in every format.
+- [ ] **ALG-T011** docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b.
+  The session that numbered the index (ALG-T002) could not read either source: its
+  network policy refused `git.openssl.org` and every GitHub repository but rssig's. So
+  the four entries cite no line of a reference. Read OpenSSL's `CMS_verify` and
+  `X509_verify_cert` (security level) and Bouncy Castle's `SignerInformation.verify` and
+  its digest and signature finders, add the lines to each entry's Sources, record where a
+  reference accepts what rssig rejects, and promote an entry to Decided where the
+  references agree with it ([docs/alg.md](docs/alg.md#sources)).
 
 ### POLICY
 

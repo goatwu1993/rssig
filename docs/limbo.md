@@ -153,7 +153,7 @@ webpki accepts every case rssig accepts.
 | `webpki::san::public-suffix-private-namespace-wildcard-san` | 3 | As above. |
 | `webpki::san::san-critical-with-nonempty-subject` | 3 | A CABF TLS rule; RFC 5280 section 4.2.1.6 says only that a CA SHOULD mark it noncritical then. |
 | `webpki::eku::ee-critical-eku` | 3 | A CABF TLS rule (7.1.2.7.6); RFC 5280 section 4.2.1.12 lets the issuer choose, RFC 3161 requires it critical in a timestamping certificate (which rssig's critical-TSA-EKU policy, `--require-critical-tsa-eku`, enforces: `tsa-003-strict-eku-noncritical`), and `path-007-good-ca-good-eku` accepts a code-signing leaf (`path-leaf.der`) with a critical EKU. |
-| `webpki::forbidden-weak-rsa-in-leaf` | 3 | The signer's own key is used only for its signature, which the harness does not verify; there an RSA key under 2048 bits is `weak_algorithm` (`msi-independent-signtool`). |
+| `webpki::forbidden-weak-rsa-in-leaf` | 3 | The signer's own key is used only for its signature, which the harness does not verify; there an RSA key under 2048 bits is `weak_algorithm` (`alg-002-msi-independent-signtool`, ALG-002). |
 | `webpki::forbidden-p192-leaf` | 3 | As above: rssig verifies a signature only with RSA, P-256 or P-384, so a P-192 signer fails. No case pins that for a signer's key: ALG-T005. |
 | `webpki::forbidden-dsa-leaf` | 3 | As above, for DSA: ALG-T005. |
 | `crl::crlnumber-missing` | 4 | CRL-T090. |

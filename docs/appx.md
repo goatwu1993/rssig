@@ -40,7 +40,9 @@ The SIP kind must match the manifest kind.
 
 SHA-256, SHA-384, and SHA-512 package/block-map digests are supported. The block-map
 algorithm must match the signed package DigestInfo algorithm. SHA-1 package/block
-hashes remain unsupported even with `--allow-sha1`. CMS signing algorithms retain
+hashes remain unsupported even with `--allow-sha1`
+([ALG-003](alg.md#alg-003-the-appx-block-map-hash-method-is-sha-256-sha-384-or-sha-512),
+[ALG-004](alg.md#alg-004-a-digest-is-sha-1-sha-256-sha-384-or-sha-512-and-any-other-is-unsupported)). CMS signing algorithms retain
 the shared RustCrypto limits; a legacy CMS digest still follows the explicit
 SHA-1 opt-in. Nested signatures and RFC 3161/PKCS#9 timestamps use the existing
 engine and fail if any selected verification fails.

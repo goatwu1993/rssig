@@ -14,7 +14,7 @@ section; a skeleton index has only the latter.
 | `PATH-` | [path.md](path.md) | Certificate-path rules: anchors, issuer identity, constraints, EKU and KeyUsage, path building |
 | `TSA-` | [tsa.md](tsa.md) | Timestamp tokens: whether an RFC 3161 token or countersignature can be trusted at all |
 | `CMS-` | [cms.md](cms.md) | CMS SignedData structure, signer identification and signature, nested signatures |
-| `ALG-` | [alg.md](alg.md) (skeleton) | Algorithm acceptance, SHA-1 opt-in |
+| `ALG-` | [alg.md](alg.md) | Algorithm acceptance, SHA-1 opt-in |
 | `TRUST-` | [trust.md](trust.md) (skeleton) | Loading roots and CRLs |
 | `LIMIT-` | [limit.md](limit.md) | Verification budgets, nesting depth, host input limits |
 | `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; how a result reports the critical-TSA-EKU policy |

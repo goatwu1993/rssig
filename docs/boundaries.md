@@ -18,7 +18,9 @@ An RFC 3161 token's optional tsa name must name its TSA certificate, and
 TSTInfo extensions are rejected
 ([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected)).
 SHA-1 image/CMS/timestamp digests
-require `--allow-sha1`; SHA-1 certificate/CRL chains are not supported.
+require `--allow-sha1` ([ALG-001](alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given)); SHA-1 certificate/CRL chains are not supported,
+and a signer's RSA key below 2048 bits is `weak_algorithm` with or without it
+([ALG-002](alg.md#alg-002-an-rsa-key-below-2048-bits-is-weak_algorithm-even-with---allow-sha1)).
 A TSA certificate needs an EKU holding only timeStamping; by default it need
 not be critical, a departure from RFC 3161 section 2.3 that matches TSA
 certificates Microsoft issued, and the `--require-critical-tsa-eku` policy
