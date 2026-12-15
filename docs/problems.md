@@ -78,7 +78,7 @@ unverified metadata and does not establish a trusted publisher. See the
 
 | Code / URI fragment | Title | HTTP status | Meaning and corrective action |
 | --- | --- | --- | --- |
-| <a id="invalid_appx"></a>`invalid_appx` | Invalid MSIX/AppX package | 422 | Supply a bounded single package with consistent ZIP records, footprint XML, and complete block-map coverage. A package or bundle signature whose primary SignedData holds two to 64 SignerInfos (`details.signer_infos`) is rejected ([POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)). |
+| <a id="invalid_appx"></a>`invalid_appx` | Invalid MSIX/AppX package | 422 | Supply a bounded single package with consistent ZIP records, footprint XML, and complete block-map coverage. |
 | <a id="unsupported_appx"></a>`unsupported_appx` | Unsupported MSIX/AppX package | 422 | Supply a supported package or embedded-package bundle; nested bundles and unsupported ZIP/compression profiles are rejected. See MSIX/AppX limits. |
 | <a id="appx_digest_mismatch"></a>`appx_digest_mismatch` | MSIX/AppX package digest mismatch | 422 | Signed package components differ; inspect `details.component` and digest evidence. |
 | <a id="block_hash_mismatch"></a>`block_hash_mismatch` | Block-map hash mismatch | 422 | A payload block differs from its signed block-map hash. |
@@ -97,7 +97,7 @@ unverified metadata and does not establish a trusted publisher. See the
 | <a id="unsigned"></a>`unsigned` | Missing embedded signature | 422 | Supply a file of a supported format (PE, MSI/MSP, CAB, NAVX, PowerShell, WSH, RDP or MSIX/AppX) that carries its signature; what counts as none is each format's `unsigned` rule. |
 | <a id="invalid_certificate_table"></a>`invalid_certificate_table` | Invalid certificate table | 422 | Replace the damaged or unsupported certificate table with a valid signed artifact. |
 | <a id="resource_limit_exceeded"></a>`resource_limit_exceeded` | Verification resource limit exceeded | 422 | Aggregate verification work exhausted; inspect `details.resource`, `limit`, `used`, and `requested`. No partial verdict is returned. See [verification budgets](verification-budgets.md) and [CLI host limits](host-limits.md). |
-| <a id="malformed_cms"></a>`malformed_cms` | Malformed CMS data | 422 | Supply a well-formed supported CMS signature. |
+| <a id="malformed_cms"></a>`malformed_cms` | Malformed CMS data | 422 | Supply a well-formed supported CMS signature. An Authenticode SignedData with more than one SignerInfo is malformed (`details.signer_infos`, [CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)). |
 | <a id="unsupported_algorithm"></a>`unsupported_algorithm` | Unsupported algorithm | 422 | Use a supported digest and signature algorithm. |
 | <a id="weak_algorithm"></a>`weak_algorithm` | Weak algorithm disallowed | 422 | Re-sign with SHA-256 or stronger; allow SHA-1 only through the explicit `--allow-sha1` opt-in. |
 | <a id="image_digest_mismatch"></a>`image_digest_mismatch` | PE image digest mismatch | 422 | The computed PE digest differs from the digest covered by the signature. Obtain the original signed image or re-sign the changed image. |

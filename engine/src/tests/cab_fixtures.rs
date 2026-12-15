@@ -49,8 +49,17 @@ fn attach(signature: &[u8]) -> Vec<u8> {
     b.resize(98 + len, 0);
     b
 }
+/// The CAB signed by the SignedData `cms` builds over its SHA-256 content.
+pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    attach(&cms(&content(crypto::Hash::Sha256)))
+}
 pub(super) fn write(out: &mut Generated) {
     let data = content(crypto::Hash::Sha256);
+    // CMS-017: a SignedData with two SignerInfos that would each verify.
+    out.put(
+        "cms-017-two-signers.cab",
+        signed_by(&signature_policy::two_signers),
+    );
     let signer = signer_info(
         identity(),
         der::one(&data, 0x30).unwrap().body,

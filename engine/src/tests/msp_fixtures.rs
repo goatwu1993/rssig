@@ -75,10 +75,28 @@ fn edit(bytes: &[u8], change: impl FnOnce(&mut cfb::CompoundFile<Cursor<Vec<u8>>
     change(&mut cf);
     cf.into_inner().into_inner()
 }
+/// The MSP around `cab` signed by the SignedData `cms` builds over its
+/// SHA-256 content, with the extended digest.
+pub(super) fn signed_by(cab: &[u8], cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let (digest, prehash) = recipe(cab, true);
+    let signature = cms(&msi_fixtures::content(&digest, crypto::Hash::Sha256));
+    edit(&container(cab, cfb::Version::V3), |cf| {
+        cf.create_stream(SIG)
+            .unwrap()
+            .write_all(&signature)
+            .unwrap();
+        cf.create_stream(EX).unwrap().write_all(&prehash).unwrap();
+    })
+}
 pub(super) fn write(out: &mut Generated) {
     let cab = out.read("unsigned.cab");
     let unsigned = container(&cab, cfb::Version::V3);
     out.put("msp-unsigned.msp", &unsigned);
+    // CMS-017: a SignedData with two SignerInfos that would each verify.
+    out.put(
+        "cms-017-two-signers.msp",
+        signed_by(&cab, &signature_policy::two_signers),
+    );
     for (name, extended, version) in [
         ("msp-good.msp", true, cfb::Version::V3),
         ("msp-good-legacy.msp", false, cfb::Version::V3),

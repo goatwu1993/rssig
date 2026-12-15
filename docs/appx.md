@@ -113,13 +113,12 @@ must share its signing certificate with one verified signature of the bundle.
 A certificate that only appears on a side, or whose signature failed there,
 never binds. Otherwise the result is `appx_publisher_mismatch`, whose details
 name the signing certificate of each side's primary under `all` and of each
-side's first verified signature under `any`. A package or bundle signature
-whose SignedData holds more than one SignerInfo (two to 64; more is
-`malformed_cms`, CMS-010) is `invalid_appx` under both policies, with
-`details.signer_infos`
-([POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)):
-Microsoft's Authenticode specification allows one signer. A nested
-SignedData's SignerInfos are still each checked on their own (CMS-T008). Every selected
+side's first verified signature under `any`. A package, bundle or nested
+signature whose SignedData holds more than one SignerInfo is `malformed_cms`
+at `cms`, with `details.signer_infos`, as in every Authenticode format
+([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)): fatal under both policies for the package's or
+bundle's own SignedData, and for a nested one that nested signature's own
+failure, which `--signatures any` sets aside. Every selected
 package signature and timestamp is verified with the same configured trust
 roots, CRLs, time, signature policy and algorithm options as the bundle.
 Bundle Version may differ from the per-package versions.
@@ -369,7 +368,7 @@ New stable error codes are:
 
 | Code | Stage | Meaning |
 | --- | --- | --- |
-| `invalid_appx` | `appx` or `block_map` | Malformed ZIP/footprint metadata, missing parts, bad framing, structural block-map mismatch, or a package or bundle signature whose primary SignedData holds two to 64 SignerInfos (`details.signer_infos`, at `appx`). |
+| `invalid_appx` | `appx` or `block_map` | Malformed ZIP/footprint metadata, missing parts, bad framing, or structural block-map mismatch. |
 | `unsupported_appx` | `appx` | Nested bundle or unsupported ZIP/package profile. |
 | `appx_digest_mismatch` | `package_digest` | Signed package components differ; `details.component` identifies the differing component where possible, and `details.digest` preserves expected/computed evidence. |
 | `block_hash_mismatch` | `block_map` | Payload differs from a signed block hash; details include file, zero-based block index, and digest evidence. |

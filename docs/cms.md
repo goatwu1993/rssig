@@ -57,6 +57,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-014](#cms-014-an-ambiguous-signer-reports-the-number-of-matching-certificates) | An ambiguous signer reports the number of matching certificates | Decided | diagnostics |
 | [CMS-015](#cms-015-envelope-defects-are-malformed_cms-signerinfo-defects-invalid_signature) | Envelope defects are malformed_cms, SignerInfo defects invalid_signature | Observed | diagnostics |
 | [CMS-016](#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written) | Every OID of the envelope is a DER OID, read as it was written | Decided | acceptance |
+| [CMS-017](#cms-017-an-authenticode-signeddata-holds-one-signerinfo) | An Authenticode SignedData holds one SignerInfo | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -374,13 +375,13 @@ SignedData and SignerInfo must use bounded, definite, minimal DER lengths,
 consume their input completely, use the supported tags and canonical INTEGER
 encodings, and carry a supported version: SignedData version 1, or 3, 4 or 5
 as the envelope indicates (version 1 for detached RDP), and SignerInfo
-version 1. A SignedData needs at least one and at most 64 SignerInfos.
+version 1. A SignedData needs at least one and at most 64 SignerInfos; an
+Authenticode one holds exactly one (CMS-017), so the cap is reached in an
+RDP signature, which may hold several.
 Anything else fails closed in every format: `malformed_cms` at `cms` for the
 envelope (truncated or trailing data, an unsupported SignedData version, an
 empty or oversized signer set), and `invalid_signature` at `cms` for a
-SignerInfo field such as its version (CMS-015). An MSIX/AppX signature's
-primary SignedData holds one SignerInfo: two to 64 are `invalid_appx` at
-`appx` (POLICY-002); CMS-T008 asks the same of every Authenticode one. Legacy version 1 is
+SignerInfo field such as its version (CMS-015). Legacy version 1 is
 deliberately supported: a well-formed SignedData with version 1, a version 1
 SignerInfo and correctly ordered unknown signed attributes verifies. rssig
 does not enforce RFC 5652's version-selection algorithm on a version 1
@@ -388,7 +389,9 @@ envelope, which would require version 3 for non-data content such as
 Authenticode's SpcIndirectDataContent.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #37 (CMS-T001)
+- **Decided by:** written choice, PR #37 (CMS-T001); owner, PR #280
+  (CMS-T008, 2026-12-15: the 64 cap stays the parser's bound, and an
+  Authenticode SignedData holds one SignerInfo, CMS-017)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 sections 5.1 and 5.3 (versions) and X.690 section 10 (DER).
@@ -402,7 +405,10 @@ Authenticode's SpcIndirectDataContent.
     an empty signer set. Neither reference enforces the version rules on
     verification.
 - **Note:** the 64-signer bound is a parser bound reported as
-  `malformed_cms`; budgets in general are `LIMIT-`.
+  `malformed_cms` ("invalid signer count"), in every format; budgets in
+  general are `LIMIT-`. RDP signatures pin it, at 64 and 65 signers.
+- **Unit tests:** `wide_signer_sets_meet_the_one_signer_rule_first` in
+  `tests/cli/budgets.rs`.
 
 ### CMS-011: Unknown attributes stay opaque, and their OIDs must be minimally encoded
 
@@ -569,6 +575,79 @@ one was an unsupported algorithm.
   (the table of OID octets for an AlgorithmIdentifier and a content type, and
   for each opaque choice tag) and `exact_oid`'s in `engine/src/oid.rs`.
 
+### CMS-017: An Authenticode SignedData holds one SignerInfo
+
+In every Authenticode format (PE, MSI and MSP, CAB, PowerShell scripts and
+signed XML, WSH, NAVX and MSIX/AppX packages and bundles), a SignedData holds
+exactly one SignerInfo: a primary signature's and each nested signature's
+(SpcNestedSignature) alike. One whose signerInfos holds two to 64 is
+`malformed_cms` at `cms` with `details.signer_infos`, the number it holds,
+found once the envelope parses and before any of its SignerInfos is checked;
+65 or more stays CMS-010's parser bound (`malformed_cms`, "invalid signer
+count"), and none CMS-010's empty signer set. A primary SignedData that holds
+more than one fails the file under `--signatures all` and `any`, with no
+outcomes, as a primary envelope that does not parse does (POLICY-001). A
+nested one is that nested signature's own failure: the file fails under
+`all`, and under `any` it is set aside, like any other malformed nested
+SignedData, and the file can pass through another signature (POLICY-002).
+An RDP signature is not Authenticode and keeps several signers (POLICY-002,
+CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #280 (CMS-T008, 2026-12-15: every Authenticode
+  format, `malformed_cms` at `cms`, nested signatures included and set aside
+  under `any`, the 64 cap kept); Microsoft documents (PE)
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, 21 March 2008, read 2026-12-15), section "SignedData":
+    "Because Authenticode supports only one signer, only one SignerInfo
+    structure is in signerInfos", and "For Authenticode signatures,
+    SignerInfos contains one SignerInfo structure."
+  - **Departure from what Microsoft documents.** Microsoft states the rule
+    for PE only. It documents nothing on the signer count of MSI, CAB,
+    PowerShell, WSH, NAVX or MSIX/AppX
+    ([cms-t008.md](tasks/cms-t008.md#microsoft)). rssig applies it to every
+    Authenticode format because each embeds the same Authenticode SignedData
+    over its own SpcIndirectDataContent, and the Windows-format references
+    disagree, so a tiebreaker decides (below).
+  - osslsigncode 04c9aa7e `osslsigncode.c:3242-3246` (`verify_signature`)
+    fails a signature unless `PKCS7_get0_signers` returns exactly one signer,
+    in every format. `signature_list_create` (`:3362-3411`) lists each
+    nested SignedData as a signature of its own, and `verify_signed_file`
+    (`:3319-3346`) passes a file when one of them verifies: a nested
+    SignedData with two signers fails on its own, as `any` sets it aside.
+    jsign cf5d2ce
+    `jsign-core/src/main/java/net/jsign/verify/SignatureVerifier.java:95`
+    verifies the first SignerInfo and ignores the rest; relic 02c54d58
+    `lib/pkcs7/verify.go:73-90` checks every SignerInfo's signature and keeps
+    the last for the chain and timestamp. Read at those commits from clones
+    made outside the repository.
+  - Tiebreakers, read on 2026-12-15 ([cms-t008.md](tasks/cms-t008.md#windows-format-references)):
+    NuGet.Client 7a84dac7 (Microsoft)
+    `src/NuGet.Core/NuGet.Packaging/Signing/Signatures/PrimarySignature.cs:57-60`
+    rejects a package signature with several SignerInfos (NU3009), LIEF
+    d04f3068 `src/PE/signature/Signature.cpp:255-269`, signify 60fa494a
+    `signify/authenticode/signed_data.py:80-86` and saferwall/pe 0e24b5cd
+    (`GetOnlySigner`) reject it; Microsoft's MSIX SDK 25a65f5c verifies every
+    signer in its OpenSSL build and the first in its Windows build, and Wine
+    wintrust 7a89cb87 `dlls/wintrust/softpub.c:918-933` verifies every
+    signer. Following Microsoft's PE text and osslsigncode rejects more than
+    jsign, relic, the MSIX SDK and Wine.
+  - The code is CMS-015's for an envelope defect, the same code as 65 or
+    more SignerInfos, and lets `any` set a nested violation aside as it sets
+    aside any malformed nested SignedData (owner, PR #280). It replaces PR
+    #269's `invalid_appx` at `appx` for an MSIX/AppX primary SignedData.
+- **Unit tests:** `an_authenticode_signed_data_holds_one_signer_info` and
+  `an_msix_signed_data_holds_one_signer_info` in
+  `tests/cli/signature_policy.rs`; `wide_signer_sets_meet_the_one_signer_rule_first`
+  in `tests/cli/budgets.rs`;
+  `each_signer_info_of_a_two_signer_fixture_verifies_alone`,
+  `the_signer_count_is_found_before_integrity_or_any_signer_info` and
+  `set_aside_multi_signer_envelopes_are_bounded_by_cms_objects` in
+  `engine/src/tests/signature_policy.rs`.
+
 ## Tier 3: result diagnostics
 
 ### CMS-014: An ambiguous signer reports the number of matching certificates
@@ -587,9 +666,9 @@ duplicates included.
 
 ### CMS-015: Envelope defects are malformed_cms, SignerInfo defects invalid_signature
 
-A defect in the SignedData envelope is `malformed_cms` at `cms`, except an
-MSIX/AppX signature's primary SignedData with two to 64 SignerInfos, which is
-`invalid_appx` at `appx` (POLICY-002); a defect in
+A defect in the SignedData envelope is `malformed_cms` at `cms`, an
+Authenticode SignedData with more than one SignerInfo included (CMS-017,
+with `details.signer_infos`); a defect in
 a SignerInfo field or its attributes (version, attribute order, a repeated
 single-instance attribute, malformed attribute OID) is `invalid_signature` at
 `cms`, although the library's standalone `Attributes::parse` reports the

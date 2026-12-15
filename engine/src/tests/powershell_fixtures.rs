@@ -69,10 +69,21 @@ pub(super) fn block(signature: &[u8]) -> String {
     block.push_str("# SIG # End signature block\r\n");
     block
 }
+/// The script `BODY` signed by the SignedData `cms` builds over its SHA-256
+/// content.
+pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let signature = cms(&content(BODY, crypto::Hash::Sha256, None));
+    format!("{BODY}{}", block(&signature)).into_bytes()
+}
 pub(super) fn write(out: &mut Generated) {
     let signature = cms_for(BODY, crypto::Hash::Sha256, None);
     let good = format!("{BODY}{}", block(&signature));
     out.put("good-powershell.ps1", good.as_bytes());
+    // CMS-017: a SignedData with two SignerInfos that would each verify.
+    out.put(
+        "cms-017-two-signers.ps1",
+        signed_by(&signature_policy::two_signers),
+    );
     out.put(
         "bad-powershell-payload-no-crlf.ps1",
         good.replace(

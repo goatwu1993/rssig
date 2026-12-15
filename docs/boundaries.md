@@ -26,16 +26,17 @@ not be critical, a departure from RFC 3161 section 2.3 that matches TSA
 certificates Microsoft issued, and the `--require-critical-tsa-eku` policy
 restores the RFC's requirement
 ([TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request)).
+An Authenticode SignedData, in every format but RDP, holds one SignerInfo,
+primary or nested; one with more is `malformed_cms` at `cms`
+([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each PE certificate-table entry,
-of each bundle member) on its own, while a primary envelope that cannot be parsed, a container error
+of each bundle member, of an RDP file) on its own, while a primary envelope that cannot be parsed or, in an Authenticode format, holds more than one SignerInfo, a container error
 and an exhausted verification budget still fail it
 ([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)).
 A bundle member binds to the bundle through the signing certificates of
-the one primary of each side under `all` (an MSIX/AppX package or bundle
-signature with more than one SignerInfo is `invalid_appx` under both
-policies), and under `any` through any signing certificate
+the one primary of each side under `all`, and under `any` through any signing certificate
 that verified on both sides
 ([POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)).
 Reports name the policy and list every checked signature's outcome

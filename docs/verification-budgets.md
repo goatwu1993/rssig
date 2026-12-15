@@ -64,7 +64,9 @@ first rejected charge’s original usage and requested amount, so later callback
 cannot alter the structured exhaustion evidence.
 
 Existing local structural caps remain in force: DER children are bounded, CMS
-has at most 64 SignerInfos per envelope, opaque certificate DER recursion is
+has at most 64 SignerInfos per envelope (an Authenticode one holds one,
+[CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo), so
+only an RDP signature reaches the cap), opaque certificate DER recursion is
 bounded, MSI storage depth is 64 with 100,000 entries and aggregate stream lengths
 bounded by input, ZIP has 4,096 entries with 64 MiB per entry and 256 MiB total,
 and AppX XML has 8 MiB and 100,000-node limits. Script/RDP encoding, signature,
@@ -82,10 +84,24 @@ before CMS verification; within a CMS object nested children are visited only
 after their parent signer verifies. Malformed deep children are never decoded
 past the depth limit.
 
-Evidence includes committed 64/65-signer and 65-entry fixtures made by repeating
-valid existing signed DER, plus depth-eight/depth-nine malformed-child fixtures.
-The 63-signers-plus-two case was observed returning success with 65 reports before
-the fix. Named CLI tests assert successful boundaries, typed serialized failures
+Evidence includes committed 64/65-report, 64/65-RDP-signer and 65-entry
+fixtures, plus depth-eight/depth-nine malformed-child fixtures. A signature is
+at most two reports, its own and its timestamp's, since an Authenticode
+SignedData holds one SignerInfo (CMS-017): `limit-reports-64.exe` holds 32
+signatures, a primary and 31 nested ones, each with a PKCS#9
+countersignature, 64 reports and, trusted, 64 path searches, and verifies;
+`limit-reports-65.exe` holds the same 32 in one certificate-table entry and a
+33rd in a second, whose own report, charged before its path search, is
+refused as `reports`, so the budget is the file's, not an entry's
+(`the_65th_report_and_certificate_entry_are_refused`). The parser's 64
+SignerInfos are reached through RDP, which keeps several signers:
+`limit-rdp-signers-64.rdp` verifies and `limit-rdp-signers-65.rdp` is
+`malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`). The PE
+files that once pinned both, `limit-wide-64.exe` (64 SignerInfos in one
+SignedData) and `limit-wide-65.exe` (63, then a second entry with two), now
+fail CMS-017 at their first SignedData. Before the aggregate budget
+(LIMIT-T002), the 63-signers-plus-two file was observed returning success
+with 65 reports. Named CLI tests assert successful boundaries, typed serialized failures
 and absence of partial reports. Focused unit tests exercise overflow, each work
 counter, inherited timestamp/nested/RDP budgets, bundle sharing, and crypto/path
 exhaustion. An RDP fixture whose CA admits serverAuth only covers a failed first

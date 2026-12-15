@@ -181,6 +181,15 @@ fn signed(out: &Generated, body: &str, style: Style, hash: crypto::Hash, fault: 
         &body[at..]
     )
 }
+/// The VBScript comment signed by the SignedData `cms` builds over its
+/// SHA-256 content.
+pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let (style, hash) = (Style::Vb, crypto::Hash::Sha256);
+    let body = body(style, false);
+    let at = position(&body, style);
+    let signature = cms(&content(&body, style, hash, ""));
+    format!("{}{}{}", &body[..at], block(style, &signature), &body[at..]).into_bytes()
+}
 pub(super) fn write(out: &mut Generated) {
     let h = crypto::Hash::Sha256;
     for style in [Style::Vb, Style::Js, Style::Wsf] {
@@ -188,6 +197,14 @@ pub(super) fn write(out: &mut Generated) {
         let basic = body(style, false);
         let good = signed(out, &basic, style, h, "");
         out.put(format!("good-wsh.{ext}"), good.as_bytes());
+        if matches!(style, Style::Vb) {
+            // CMS-017: a SignedData with two SignerInfos that would each
+            // verify.
+            out.put(
+                "cms-017-two-signers.vbs",
+                signed_by(&signature_policy::two_signers),
+            );
+        }
         out.put(format!("unsigned-wsh.{ext}"), basic.as_bytes());
         out.put(format!("wsh-jsign-input.{ext}"), basic.as_bytes());
         out.put(

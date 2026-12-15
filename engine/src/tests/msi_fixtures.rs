@@ -296,6 +296,13 @@ fn patch_directory(bytes: &[u8], name: &str, offset: usize, data: &[u8]) -> Vec<
     bytes
 }
 
+/// The MSI signed by the SignedData `cms` builds over its SHA-256 content,
+/// with the extended (MsiDigitalSignatureEx) digest.
+pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let (digest, prehash) = recipe(true, crypto::Hash::Sha256);
+    let signature = cms(&content(&digest, crypto::Hash::Sha256));
+    container(Some(&signature), Some(&prehash), cfb::Version::V3)
+}
 pub(super) fn write(out: &mut Generated) {
     let (digest, prehash) = recipe(true, crypto::Hash::Sha256);
     let package = content(&digest, crypto::Hash::Sha256);
@@ -309,6 +316,11 @@ pub(super) fn write(out: &mut Generated) {
             container(Some(&sig), Some(&prehash), cfb::Version::V3),
         );
     }
+    // CMS-017: a SignedData with two SignerInfos that would each verify.
+    out.put(
+        "cms-017-two-signers.msi",
+        signed_by(&signature_policy::two_signers),
+    );
     let good = out.read("msi-good-pe64.msi");
     out.put(
         "msi-bad-stream-content.msi",

@@ -37,13 +37,17 @@ tracking"); a release renames that section to its version.
   flushed (`rssig verify FILE > /dev/full`, or into a pipe whose reader closed):
   `error: cannot write stdout: <error>` on stderr, where it printed nothing. The exit code is unchanged. The new
   `rssig::cli::run_process` is the entry point the binary calls (CLI-T015).
-- An MSIX/AppX package or bundle signature whose SignedData holds two to 64
-  SignerInfos is now `invalid_appx` at `appx` under both `--signatures all`
-  and `any`, with `details.signer_infos`, as Microsoft's Authenticode
-  specification allows one signer (POLICY-002, POLICY-T007). Each SignerInfo
-  was a primary before, and under `all` a bundle member was bound to the
-  bundle by each side's first primary alone. Files signed once are
-  unchanged, and so are nested signatures and other formats (CMS-T008).
+- An Authenticode SignedData holds one SignerInfo, in every format but RDP:
+  one with two to 64 is now `malformed_cms` at `cms` with
+  `details.signer_infos` (CMS-017, CMS-T008), as Microsoft's Authenticode
+  specification allows one signer. A primary SignedData that holds more fails
+  the file under `--signatures all` and `any`, before any of its SignerInfos
+  is checked; a nested one fails under `all` and is set aside under `any`.
+  Each SignerInfo was a signature of its own before, and a file verified when
+  each did. This replaces PR #269's `invalid_appx` at `appx` for an MSIX/AppX
+  package or bundle signature (POLICY-T007), whose bundle member is still
+  bound to its bundle by each side's one primary. RDP keeps several signers,
+  and files signed once are unchanged.
 - rssig's path builder rejects name constraints RFC 5280 does not allow,
   which it accepted before (PATH-T033): a root's or intermediate's
   nameConstraints with neither subtree list, or with one that holds no

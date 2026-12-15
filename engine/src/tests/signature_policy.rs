@@ -161,6 +161,49 @@ pub(super) fn cms(
     signature(content, primary, unsigned)
 }
 
+/// CMS-017: one SignedData over `content`, an SpcIndirectDataContent, with a
+/// SignerInfo for each of `sigs`, in order, embedding the second
+/// certificate (B) beside the test publisher's (A).
+pub(super) fn signers(content: &[u8], sigs: &[Sig]) -> Vec<u8> {
+    let infos: Vec<u8> = sigs
+        .iter()
+        .flat_map(|sig| {
+            let signed = cms(&|_| content.to_vec(), *sig, &[]);
+            let envelope = der::one(&signed, 0x30).unwrap().children().unwrap();
+            let fields = der::one(envelope[1].body, 0x30)
+                .unwrap()
+                .children()
+                .unwrap();
+            fields.last().unwrap().body.to_vec()
+        })
+        .collect();
+    signed_data_extra(
+        identity(),
+        content.to_vec(),
+        cms::INDIRECT,
+        infos,
+        vec![other_signer().cert.to_der().unwrap()],
+    )
+}
+
+/// CMS-017: one SignedData with two SignerInfos, A's then B's, each of which
+/// verifies alone (`each_signer_info_of_a_two_signer_fixture_verifies_alone`):
+/// an Authenticode SignedData holds one. Every format's two-signer fixture is
+/// made with it.
+pub(super) fn two_signers(content: &[u8]) -> Vec<u8> {
+    signers(content, &[Sig::Good, Sig::OtherSigner])
+}
+
+/// CMS-017: A's signature over `content`, which verifies, carrying
+/// `two_signers(content)` as its one nested signature.
+pub(super) fn nested_two_signers(content: &[u8]) -> Vec<u8> {
+    signature(
+        &|_| content.to_vec(),
+        Sig::Good,
+        vec![attr(cms::NESTED, two_signers(content))],
+    )
+}
+
 /// The CMS an AppX fixture fault starting with `policy-` signs `content`
 /// with, or `None` for any other fault.
 pub(super) fn appx_cms(fault: &str, content: &[u8]) -> Option<Vec<u8>> {
@@ -176,40 +219,20 @@ pub(super) fn appx_cms(fault: &str, content: &[u8]) -> Option<Vec<u8>> {
             vec![other_signer().cert.to_der().unwrap()],
         ));
     }
-    // POLICY-002 (POLICY-T007): one SignedData with two SignerInfos, the
-    // test publisher's (A) then the second certificate's (B), each of which
-    // would verify on its own: an MSIX/AppX SignedData holds one. As the
-    // primary signature (`policy-two-signers`, `policy-bundle-two-signers`)
-    // or as the nested signature of A's primary (`policy-nested-two-signers`).
-    let two_signers = || {
-        let infos: Vec<u8> = [Sig::Good, Sig::OtherSigner]
-            .iter()
-            .flat_map(|sig| {
-                let signed = cms(&|_| content.to_vec(), *sig, &[]);
-                let envelope = der::one(&signed, 0x30).unwrap().children().unwrap();
-                let fields = der::one(envelope[1].body, 0x30)
-                    .unwrap()
-                    .children()
-                    .unwrap();
-                fields.last().unwrap().body.to_vec()
-            })
-            .collect();
-        signed_data_extra(
-            identity(),
-            content.to_vec(),
-            cms::INDIRECT,
-            infos,
-            vec![other_signer().cert.to_der().unwrap()],
-        )
-    };
     match fault {
-        "policy-two-signers" | "policy-bundle-two-signers" => return Some(two_signers()),
-        "policy-nested-two-signers" => {
-            return Some(signature(
-                &|_| content.to_vec(),
-                Sig::Good,
-                vec![attr(cms::NESTED, two_signers())],
-            ));
+        "policy-two-signers" | "policy-bundle-two-signers" => return Some(two_signers(content)),
+        "policy-nested-two-signers" => return Some(nested_two_signers(content)),
+        // A's or B's SignerInfo of `policy-two-signers`, alone; for a
+        // bundle's own signature, A's or B's of `policy-bundle-two-signers`
+        // alone, over a bundle whose member is A's (`-beside-a`, the
+        // fixture's content) or, for B to bind, B's.
+        "policy-alone-good" | "policy-bundle-alone-good" => {
+            return Some(signers(content, &[Sig::Good]));
+        }
+        "policy-alone-other"
+        | "policy-bundle-alone-other"
+        | "policy-bundle-alone-other-beside-a" => {
+            return Some(signers(content, &[Sig::OtherSigner]));
         }
         _ => {}
     }
@@ -249,13 +272,41 @@ fn pe_content(hash: crypto::Hash) -> Vec<u8> {
     }
 }
 
+/// `base_pe(true)` signed by one SignedData with a SignerInfo for each of
+/// `sigs`, in order, embedding the test publisher's certificate alone.
+fn plain_signers_pe(sigs: &[Sig]) -> Vec<u8> {
+    let infos: Vec<u8> = sigs
+        .iter()
+        .flat_map(|sig| {
+            let signed = cms(&pe_content, *sig, &[]);
+            let envelope = der::one(&signed, 0x30).unwrap().children().unwrap();
+            let fields = der::one(envelope[1].body, 0x30)
+                .unwrap()
+                .children()
+                .unwrap();
+            fields.last().unwrap().body.to_vec()
+        })
+        .collect();
+    let content = pe_content(crypto::Hash::Sha256);
+    attach(
+        base_pe(true),
+        &signed_data(identity(), content, cms::INDIRECT, infos),
+        true,
+    )
+}
+
+/// `base_pe(true)` signed by the SignedData `cms` builds over its content.
+fn pe_signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    attach(base_pe(true), &cms(&pe_content(crypto::Hash::Sha256)), true)
+}
+
 fn pe(primary: Sig, nested: &[Sig]) -> Vec<u8> {
     attach(base_pe(true), &cms(&pe_content, primary, nested), true)
 }
 
 /// A PE32+ whose certificate table holds one WIN_CERTIFICATE per payload, in
 /// order, each padded to 8 bytes as `attach` pads one.
-fn pe_entries(payloads: &[Vec<u8>]) -> Vec<u8> {
+pub(super) fn pe_entries(payloads: &[Vec<u8>]) -> Vec<u8> {
     let mut bytes = base_pe(true);
     let directory = 152 + 144;
     let start = bytes.len();
@@ -314,27 +365,22 @@ fn files() -> &'static Files {
         }
         // One SignedData with two SignerInfos: a valid one, then one whose
         // signature value is changed.
-        let signers: Vec<u8> = [Sig::Good, Sig::BadSignature]
-            .iter()
-            .flat_map(|sig| {
-                let signed = cms(&pe_content, *sig, &[]);
-                let envelope = der::one(&signed, 0x30).unwrap().children().unwrap();
-                let fields = der::one(envelope[1].body, 0x30)
-                    .unwrap()
-                    .children()
-                    .unwrap();
-                fields.last().unwrap().body.to_vec()
-            })
-            .collect();
-        let content = pe_content(crypto::Hash::Sha256);
         put(
             &mut out,
             "policy-good-then-bad-signers.exe",
-            attach(
-                base_pe(true),
-                &signed_data(identity(), content, cms::INDIRECT, signers),
-                true,
-            ),
+            plain_signers_pe(&[Sig::Good, Sig::BadSignature]),
+        );
+        // CMS-017: a PE signature, or its primary's nested signature, whose
+        // SignedData holds two SignerInfos that would each verify.
+        put(
+            &mut out,
+            "cms-017-two-signers.exe",
+            pe_signed_by(&two_signers),
+        );
+        put(
+            &mut out,
+            "cms-017-nested-two-signers.exe",
+            pe_signed_by(&nested_two_signers),
         );
         let entry = |sig: Sig| cms(&pe_content, sig, &[]);
         let trailing = [entry(Sig::Good), vec![1]].concat();
@@ -415,7 +461,7 @@ fn files() -> &'static Files {
                 appx_fixtures::bundle(&inputs, fault, crypto::Hash::Sha256),
             );
         }
-        // POLICY-002 (POLICY-T007): a package whose signature, or whose
+        // CMS-017 (first POLICY-T007's): a package whose signature, or whose
         // primary's nested signature, holds two SignerInfos.
         for (name, fault) in [
             ("policy-appx-two-signers.msix", "policy-two-signers"),
@@ -502,20 +548,23 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
     assert_eq!(run(3).unwrap().signatures.len(), 2);
 }
 
-/// POLICY-001: signers that `any` sets aside for a shared integrity failure
-/// are charged to the signer budget like those it checks. The nested
-/// SignedData holds two SignerInfos over a SHA-1 image digest, so its
-/// integrity check fails for both; room for two signers stops the second.
+/// POLICY-001: signers that `any` sets aside for an integrity failure are
+/// charged to the signer budget like those it checks. Two nested
+/// SignedData, each holding its one SignerInfo (CMS-017) over a SHA-1 image
+/// digest, fail their integrity check; room for two signers stops the
+/// second.
 #[test]
 fn set_aside_signers_are_charged_to_the_signer_budget() {
     use crate::verify::budget::{Budget, Counter};
     let sha1 = pe_content(crypto::Hash::Sha1);
     let body = der::one(&sha1, 0x30).unwrap().body;
-    let signers = [0, 1]
+    let nested: Vec<u8> = [0, 1]
         .iter()
-        .flat_map(|_| signer_info(identity(), body, Some(cms::INDIRECT), vec![], vec![]))
+        .flat_map(|_| {
+            let signer = signer_info(identity(), body, Some(cms::INDIRECT), vec![], vec![]);
+            signed_data(identity(), sha1.clone(), cms::INDIRECT, signer)
+        })
         .collect();
-    let nested = signed_data(identity(), sha1, cms::INDIRECT, signers);
     let primary = signature(&pe_content, Sig::Good, vec![attr(cms::NESTED, nested)]);
     let file = attach(base_pe(true), &primary, true);
     let options = VerifyOptions {
@@ -761,4 +810,259 @@ fn crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy() {
             .len(),
         1
     );
+}
+
+/// CMS-017: every two-signer fixture is its format's file signed by one
+/// SignedData holding A's SignerInfo then B's (`signers`, which concatenates
+/// the SignerInfo each would carry alone), and each of the two, alone in a
+/// SignedData of its own over the same content, verifies under the test
+/// root, so the count alone is what rejects the fixtures. Each builder here
+/// is the one its generator writes the fixture with, and the fixture is
+/// compared with its output. A bundle signed by B alone binds only a member
+/// signed by B, so B is also checked over the fixture's own content (A's
+/// member), where it verifies and the file fails only at the binding.
+#[test]
+fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
+    use crate::format::Format;
+    let store = trust();
+    let options = opts(Some(&store), false);
+    let committed =
+        |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    let cab = committed("unsigned.cab");
+    let inputs = Files::new();
+    let inputs = Generated::new(&inputs);
+    let with = |sigs: &[Sig]| {
+        let sigs = sigs.to_vec();
+        move |content: &[u8]| signers(content, &sigs)
+    };
+    type Build<'a> = Box<dyn Fn(&[Sig]) -> Vec<u8> + 'a>;
+    let formats: Vec<(&str, Format, Build)> = vec![
+        (
+            "cms-017-two-signers.exe",
+            Format::Pe,
+            Box::new(|s| pe_signed_by(&with(s))),
+        ),
+        (
+            "cms-017-two-signers.msi",
+            Format::Msi,
+            Box::new(|s| msi_fixtures::signed_by(&with(s))),
+        ),
+        (
+            "cms-017-two-signers.msp",
+            Format::Msi,
+            Box::new(|s| msp_fixtures::signed_by(&cab, &with(s))),
+        ),
+        (
+            "cms-017-two-signers.cab",
+            Format::Cab,
+            Box::new(|s| cab_fixtures::signed_by(&with(s))),
+        ),
+        (
+            "cms-017-two-signers.ps1",
+            Format::Powershell,
+            Box::new(|s| powershell_fixtures::signed_by(&with(s))),
+        ),
+        (
+            "cms-017-two-signers.ps1xml",
+            Format::PowershellXml,
+            Box::new(|s| psxml_fixtures::signed_by(&with(s))),
+        ),
+        (
+            "cms-017-two-signers.vbs",
+            Format::Wsh(crate::wsh::Kind::VbScript),
+            Box::new(|s| wsh_fixtures::signed_by(&with(s))),
+        ),
+        (
+            "cms-017-two-signers.navx",
+            Format::Navx,
+            Box::new(|s| navx_fixtures::signed_by(&with(s))),
+        ),
+        (
+            "policy-appx-two-signers.msix",
+            Format::Appx,
+            // The AppX recipe takes its signature by fault (`appx_cms`).
+            Box::new(|s| {
+                let fault = match s {
+                    [Sig::Good, Sig::OtherSigner] => "policy-two-signers",
+                    [Sig::Good] => "policy-alone-good",
+                    _ => "policy-alone-other",
+                };
+                appx_fixtures::package(&inputs, fault, crypto::Hash::Sha256)
+            }),
+        ),
+        (
+            "policy-appxbundle-bundle-two-signers.msixbundle",
+            Format::Appx,
+            Box::new(|s| {
+                let fault = match s {
+                    [Sig::Good, Sig::OtherSigner] => "policy-bundle-two-signers",
+                    [Sig::Good] => "policy-bundle-alone-good",
+                    _ => "policy-bundle-alone-other",
+                };
+                appx_fixtures::bundle(&inputs, fault, crypto::Hash::Sha256)
+            }),
+        ),
+    ];
+    for (name, format, build) in &formats {
+        assert_eq!(
+            build(&[Sig::Good, Sig::OtherSigner]),
+            committed(name),
+            "{name}"
+        );
+        for sig in [Sig::Good, Sig::OtherSigner] {
+            let report = crate::verify::verify_inner_budget(
+                &build(&[sig]),
+                &options,
+                *format,
+                &crate::verify::budget::Budget::default(),
+            )
+            .unwrap_or_else(|error| panic!("{name}: one SignerInfo alone: {error:#}"));
+            assert_eq!(report.signatures.len(), 1, "{name}");
+        }
+    }
+    let bundle = appx_fixtures::bundle(
+        &inputs,
+        "policy-bundle-alone-other-beside-a",
+        crypto::Hash::Sha256,
+    );
+    let error = crate::domain::VerificationError::from_internal(
+        crate::verify::verify_inner_budget(
+            &bundle,
+            &options,
+            Format::Appx,
+            &crate::verify::budget::Budget::default(),
+        )
+        .unwrap_err(),
+        ErrorCode::InvalidCertificate,
+        Stage::Certificate,
+    );
+    assert_eq!(error.code, ErrorCode::AppxPublisherMismatch);
+    // Named only by the binding, which runs after the bundle's signatures
+    // verified: B's certificate, so B's SignerInfo verified.
+    let b =
+        crate::domain::hex(&crypto::Hash::Sha256.digest(&other_signer().cert.to_der().unwrap()));
+    assert_eq!(error.details["bundle_certificate_sha256"], b.as_str());
+    // CMS-017 finds the count before either SignerInfo is checked: in
+    // `policy-good-then-bad-signers.exe` the first verifies alone and the
+    // second alone is `invalid_signature`, yet the file is `malformed_cms`.
+    assert_eq!(
+        plain_signers_pe(&[Sig::Good, Sig::BadSignature]),
+        committed("policy-good-then-bad-signers.exe")
+    );
+    let alone = |sig| crate::verify::verify_pe(&plain_signers_pe(&[sig]), &options);
+    assert_eq!(alone(Sig::Good).unwrap().signatures.len(), 1);
+    let error = alone(Sig::BadSignature).unwrap_err();
+    assert_eq!(
+        (error.code, error.stage),
+        (ErrorCode::InvalidSignature, Stage::Cms)
+    );
+    // The other two-signer fixtures carry one of those SignedData as it is:
+    // nested in A's signature, or as a bundle's member.
+    let appx_signature = |bytes: &[u8]| {
+        let appx = crate::parse::Appx::parse(bytes).unwrap();
+        let signature = appx.signature();
+        signature
+            .strip_prefix(b"PKCX")
+            .unwrap_or(signature)
+            .to_vec()
+    };
+    let contains = |haystack: &[u8], needle: &[u8]| {
+        haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+    };
+    let pe = two_signers(&pe_content(crypto::Hash::Sha256));
+    assert!(contains(&committed("cms-017-nested-two-signers.exe"), &pe));
+    let msix = committed("policy-appx-two-signers.msix");
+    let nested = appx_signature(&committed("policy-appx-nested-two-signers.msix"));
+    assert!(contains(&nested, &appx_signature(&msix)));
+    let member = committed("policy-appxbundle-member-two-signers.msixbundle");
+    let member = crate::parse::Appx::parse(&member).unwrap();
+    assert_eq!(member.bundle_packages().unwrap()[0].bytes, &msix[..]);
+}
+
+/// CMS-017: a nested SignedData that holds two SignerInfos and that `any`
+/// sets aside is charged to no signer or report, as a nested SignedData that
+/// does not parse is not: both are bounded by `cms_objects`, charged as
+/// each envelope is framed. Two such nested envelopes beside the primary
+/// need three; room for two stops the second.
+#[test]
+fn set_aside_multi_signer_envelopes_are_bounded_by_cms_objects() {
+    use crate::verify::budget::{Budget, Counter};
+    let content = pe_content(crypto::Hash::Sha256);
+    let nested: Vec<u8> = [0, 1].iter().flat_map(|_| two_signers(&content)).collect();
+    let primary = signature(&pe_content, Sig::Good, vec![attr(cms::NESTED, nested)]);
+    let file = attach(base_pe(true), &primary, true);
+    let options = VerifyOptions {
+        signatures: crate::verify::SignaturePolicy::Any,
+        ..VerifyOptions::integrity_only(NOW)
+    };
+    let run = |limit| {
+        let budget = Budget {
+            cms_objects: Counter::new("cms_objects", limit),
+            ..Budget::default()
+        };
+        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
+    };
+    let report = run(3).unwrap();
+    let outcomes: Vec<_> = report
+        .signature_outcomes
+        .iter()
+        .map(|o| (o.nested_depth, o.verified, o.error.as_ref().map(|e| e.code)))
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            (0, true, None),
+            (1, false, Some(ErrorCode::MalformedCms)),
+            (1, false, Some(ErrorCode::MalformedCms)),
+        ]
+    );
+    let error = crate::domain::VerificationError::from_internal(
+        run(2).unwrap_err(),
+        ErrorCode::InvalidCertificate,
+        Stage::Certificate,
+    );
+    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(error.details["resource"], "cms_objects");
+}
+
+/// CMS-017: the count is found once the envelope parses, before the
+/// signed content is bound to the file and before any SignerInfo is
+/// checked. Over a changed image, one SignerInfo fails the image digest, yet
+/// two are `malformed_cms`; and two whose first is the bad one are
+/// `malformed_cms`, not its `invalid_signature`, under both policies.
+#[test]
+fn the_signer_count_is_found_before_integrity_or_any_signer_info() {
+    let tamper = |mut file: Vec<u8>| {
+        // A byte of the hashed image, past the PE headers and before the
+        // certificate table.
+        file[600] ^= 1;
+        file
+    };
+    let store = trust();
+    for signatures in [
+        crate::verify::SignaturePolicy::All,
+        crate::verify::SignaturePolicy::Any,
+    ] {
+        let options = VerifyOptions {
+            signatures,
+            ..opts(Some(&store), false)
+        };
+        let one = crate::verify::verify_pe(&tamper(plain_signers_pe(&[Sig::Good])), &options)
+            .unwrap_err();
+        assert_eq!(one.code, ErrorCode::ImageDigestMismatch);
+        for file in [
+            tamper(plain_signers_pe(&[Sig::Good, Sig::Good])),
+            plain_signers_pe(&[Sig::BadSignature, Sig::Good]),
+        ] {
+            let error = crate::verify::verify_pe(&file, &options).unwrap_err();
+            assert_eq!(
+                (error.code, error.stage),
+                (ErrorCode::MalformedCms, Stage::Cms)
+            );
+            assert_eq!(error.details["signer_infos"], 2);
+            assert!(error.signature_outcomes.is_none());
+        }
+    }
 }
