@@ -148,6 +148,13 @@ to replace it, however old it is
 plain HTTP, so an old CRL of this shape replayed by an on-path attacker is
 current too; `trust.revocation.decided_without_next_update` names each
 certificate whose status such a CRL decided.
+A CRL that has other extensions but no cRLNumber is usable like one with it,
+as OpenSSL, Bouncy Castle and webpki use it, though RFC 5280 section 5.2.3
+requires its issuer to include the extension: rssig never uses the number's
+value, and it rejects every delta CRL, the one thing the number matches
+([CRL-063](crl.md#crl-063-a-crl-whose-extensions-leave-out-crlnumber-is-usable)). A CRL with no
+extensions at all (crlExtensions absent or empty), or a v1 CRL, is rejected, though OpenSSL and Bouncy Castle
+decode both the version and the crlExtensions as optional (CRL-T137).
 A leaf or intermediate whose basicConstraints, keyUsage, extKeyUsage,
 subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
 authorityKeyIdentifier does not decode fails the path

@@ -26,8 +26,9 @@
 //! 3. Each CRL extension (`types.rs`, `remember_extension`): an extension
 //!    whose extnID an earlier one has is rejected, as RepeatedExtension
 //!    (CRL-060; webpki does so only for the issuingDistributionPoint);
-//!    cRLNumber a nonnegative INTEGER of at most 20 octets whatever its
-//!    critical flag (CRL-052 is rssig's own rule, after this reader),
+//!    cRLNumber, if present (CRL-063), a nonnegative INTEGER of at most 20
+//!    octets whatever its critical flag (CRL-052 is rssig's own rule, after
+//!    this reader),
 //!    deltaCRLIndicator rejected, issuingDistributionPoint at most once,
 //!    authorityKeyIdentifier not read here, any other extension rejected if
 //!    critical.
@@ -417,7 +418,7 @@ fn tbs_cert_list<'a>(
     let mut point = None;
     let mut seen = Seen::default();
     // crlExtensions must be present and list at least one extension. A CRL
-    // without cRLNumber is admitted (CRL-T090).
+    // without cRLNumber is admitted (CRL-063).
     nested(tbs, CONTEXT_0, Fault::MalformedExtensions, |tagged| {
         let error = Fault::TrailingData(Structure::CertRevocationListExtension);
         nested(tagged, SEQUENCE, error.clone(), |list| {

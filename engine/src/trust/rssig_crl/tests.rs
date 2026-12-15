@@ -615,6 +615,11 @@ fn each_rule_reads_as_webpki_reads_it() {
             admitted.clone(),
         ),
         (
+            "no cRLNumber, an authorityKeyIdentifier alone (CRL-063)",
+            extended(&[&ce(35, None, &[0x30, 0x00])]).der(),
+            admitted.clone(),
+        ),
+        (
             "two cRLNumbers (CRL-060; webpki admits them)",
             extended(&[CRL_NUMBER, CRL_NUMBER]).der(),
             malformed("ExtensionValueInvalid"),

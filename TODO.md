@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T137` | CRL-T136 test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points |
+| `CRL` | `CRL-T138` | CRL-T137 fix: Decide whether a CRL with absent or empty crlExtensions, a v1 CRL included, is usable (owner decision) |
 | `TIME` | `TIME-T017` | TIME-T016 fix: Decide whether a listing TIME-015 or TIME-017 discounts must be dated after genTime plus the token's accuracy (owner decision) |
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
@@ -535,10 +535,12 @@ that.
   approval covers it.
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
-- [ ] **CRL-T090** fix: Decide whether a CRL without a cRLNumber is usable.
-  RFC 5280 section 5.2.3 requires it in every CRL; rssig and webpki use such a
-  CRL as evidence, including of good status. x509-limbo `crl::crlnumber-missing`
-  ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **CRL-T137** fix: Decide whether a CRL with absent or empty crlExtensions, a v1 CRL included, is usable (owner decision).
+  The reader rejects them, as webpki does: `malformed_extensions` if absent,
+  `unsupported_or_malformed` (`trailing_data`) if empty, a v1 CRL as
+  `unsupported_or_malformed` (`bad_der`) or `crl_version`. OpenSSL and Bouncy
+  Castle decode the version and crlExtensions as optional.
+  CRL-063 covers a CRL with other extensions only (PR #305 review).
 - [ ] **CRL-T091** fix: Decide whether a CRL that lists one serial number twice is usable.
   rssig and webpki use it. x509-limbo
   `crl::structure::crl-duplicate-revoked-serial` ([limbo triage](docs/limbo.md#fail-open)).
@@ -601,7 +603,8 @@ that.
   CRL or a source can decide. Accepts more. From CRL-T006.
 - [ ] **CRL-T079** feat: Add delta-CRL support following RFC 5280 section 6.3.3.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
-  preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry.
+  preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry,
+  including a delta over a base without cRLNumber, which CRL-063 admits as a full CRL.
 - [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
   It is `invalid_appx` today (an untyped check in `appx::block_map`), a
   container code, so under `any` it fails the file although it is that

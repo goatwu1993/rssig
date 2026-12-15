@@ -2136,6 +2136,88 @@ fn crl_060_a_crl_that_repeats_an_extension_is_unusable() {
     }
 }
 
+/// CRL-063: a CRL without cRLNumber is usable. The three fixtures are the
+/// root's own, current CRL whose one extension is an authorityKeyIdentifier
+/// naming the root, so the missing cRLNumber is all that sets them apart from
+/// a CRL that is plainly usable: alone, the one that leaves the signer out
+/// clears it, and the one that lists it revokes it definitely, so no source
+/// is offered to replace it (`certificates_with_replaceable_crl`, CRL-020);
+/// the newer one clears the older `revoked.crl`'s listing, which it could not
+/// if it were set aside (CRL-016).
+#[test]
+fn crl_063_a_crl_without_crl_number_is_usable() {
+    let aki = x509_cert::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.35");
+    for (file, listed) in [
+        ("crl-root-no-crl-number.crl", false),
+        ("crl-root-no-crl-number-revoked.crl", true),
+        ("crl-root-no-crl-number-newer.crl", false),
+    ] {
+        let tbs = fixture_crl(file).tbs_cert_list;
+        let ids: Vec<_> = tbs
+            .crl_extensions
+            .iter()
+            .flatten()
+            .map(|extension| (extension.extn_id, extension.critical))
+            .collect();
+        // The authorityKeyIdentifier alone: no cRLNumber.
+        assert_eq!(ids, [(aki, false)], "{file}");
+        assert_eq!(tbs.issuer.to_string(), "CN=rssig test root", "{file}");
+        let serials: Vec<_> = tbs
+            .revoked_certificates
+            .iter()
+            .flatten()
+            .map(|entry| entry.serial_number.as_bytes().to_vec())
+            .collect();
+        assert_eq!(
+            serials,
+            if listed { vec![vec![2]] } else { vec![] },
+            "{file}"
+        );
+    }
+    let good = run_alone("crl-root-no-crl-number.crl");
+    assert_eq!(good.exit_code, 0, "{:?}", good.json);
+    assert_eq!(good.json["results"][0]["ok"], true);
+    let revoked = run_alone("crl-root-no-crl-number-revoked.crl");
+    expect_failure(
+        &revoked,
+        1,
+        "certificate_revoked",
+        "Certificate revoked",
+        Some("revocation"),
+        None,
+    );
+    let details = &revoked.json["results"][0]["error"]["details"];
+    assert!(details.get("certificates_with_replaceable_crl").is_none());
+    assert_eq!(
+        details["crl"]["sha256"],
+        "535394f705eacb5a7cc51d0d31adf0b2d3bdb5bbc82a22e4ab145a9e84eeaf24"
+    );
+    // The newer CRL is newer than revoked.crl, which lists the signer.
+    let older = fixture_crl("revoked.crl").tbs_cert_list;
+    let newer = fixture_crl("crl-root-no-crl-number-newer.crl").tbs_cert_list;
+    assert!(
+        newer.this_update.to_unix_duration() > older.this_update.to_unix_duration(),
+        "the newer CRL must be newer than revoked.crl"
+    );
+    let cleared = run_fixture(
+        "good-countersignature.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/revoked.crl",
+            "--crl",
+            "fixtures/crl-root-no-crl-number-newer.crl",
+            "--time",
+            T,
+        ],
+    );
+    assert_eq!(cleared.exit_code, 0, "{:?}", cleared.json);
+    assert_eq!(cleared.json["results"][0]["ok"], true);
+}
+
 /// CRL-058 and CRL-059 (CRL-T103): the cases that use the fixtures named below rest on the
 /// preferred CRL being the larger encoding, so that a bytes-only order would
 /// choose the other, and on the two CRLs being as new as each other, so that
