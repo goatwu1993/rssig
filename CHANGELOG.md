@@ -14,6 +14,28 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A PEM root or CRL file whose `-----BEGIN` marker does not start its line
+  (spaces, tabs, a form feed or a bare CR before it, or a block begun on the
+  previous block's `-----END` line) is now refused with `invalid root
+  encoding` or `invalid CRL encoding` at that block, where it loaded;
+  OpenSSL loads no such block, and Bouncy Castle only one after a bare CR
+  (TRUST-006, TRUST-T005).
+- A PEM root or CRL block whose Base64 lines are of another width than 64
+  (76, 40, one line, or lines that differ), or that has spaces or tabs after
+  its `-----BEGIN` marker or anywhere on a Base64 line, now loads as the DER
+  it encodes, where it was refused with `invalid root encoding` or
+  `invalid CRL encoding`, as OpenSSL and Bouncy Castle both read it; so does
+  one line of spaces and tabs before a body of 64-column lines. Still
+  refused: a second line before the body, after such a line a line other
+  than the last that is not 64 bytes wide with its spaces or a last line
+  wider than 64, a BEGIN line of 254 bytes or more or a line starting
+  with as many bytes of whitespace (OpenSSL reads lines in 254-byte
+  pieces), an empty line inside the body, a form feed or vertical tab and
+  an indented `-----END` marker. A CR within a line counts as a space. These,
+  which loaded, are now refused, as OpenSSL refuses them: a file whose lines
+  end in a bare CR alone, a CR, an empty line or a line of a lone CR before
+  the `-----END` marker, and a `-----BEGIN` line ended by a bare CR with
+  Base64 after it (TRUST-009, TRUST-T005). A fetched CRL body is read by the same rule.
 - The verification budget no longer has a `signers` counter, so
   `details.resource` `signers` is gone from the documented values of
   `resource_limit_exceeded`. No result ever carried it: every signer checked

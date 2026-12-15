@@ -252,10 +252,10 @@ pub(crate) fn refused_crls(bytes: &[u8], held: &dyn Fn(&[u8]) -> bool) -> Vec<Re
     read
 }
 
-/// The octets of one `X509 CRL` PEM block (header to footer) whatever the
-/// width of its lines: the loader reads exactly 64 (RFC 7468), and a CRL
-/// wrapped at 76 (MIME), on one line or with RFC 1421 header lines is one a
-/// verifier may read, so its envelope is read all the same. So is one whose
+/// The octets of one `X509 CRL` PEM block (header to footer) whatever its
+/// lines: the loader refuses an empty line inside a body, a form feed and
+/// RFC 1421 header lines (TRUST-009), and a CRL so framed is one a verifier
+/// may read, so its envelope is read all the same. So is one whose
 /// base64 has bits set that no octet uses, which OpenSSL's and Bouncy
 /// Castle's decoders ignore and the loader refuses (CRL-061).
 #[cfg(feature = "retrieval")]
@@ -569,11 +569,12 @@ fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError
 }
 
 fn decode_input(bytes: &[u8], kind: Kind) -> Result<Vec<Vec<u8>>, TrustLoadError> {
-    let mut rest = bytes.trim_ascii();
-    if rest.is_empty() {
+    let input = bytes.trim_ascii_end();
+    let mut at = input.len() - input.trim_ascii_start().len();
+    if at == input.len() {
         return Err(TrustLoadError::new(kind, Code::EmptyInput, None, None));
     }
-    if !rest.starts_with(b"-----BEGIN") {
+    if !input[at..].starts_with(b"-----BEGIN") {
         // DER must be exact; only PEM permits surrounding ASCII whitespace.
         validate(bytes, kind, 1)?;
         return Ok(vec![bytes.to_vec()]);
@@ -586,28 +587,120 @@ fn decode_input(bytes: &[u8], kind: Kind) -> Result<Vec<Vec<u8>>, TrustLoadError
     let header = format!("-----BEGIN {label}-----");
     let footer = format!("-----END {label}-----");
     let mut pending = Vec::new();
-    while !rest.is_empty() {
+    while at < input.len() {
         let index = pending.len() + 1;
         let decoded = (|| -> anyhow::Result<_> {
+            let rest = &input[at..];
             ensure!(
                 rest.starts_with(header.as_bytes()),
                 "expected {label} PEM label; unexpected data"
             );
-            let end = rest
+            // A marker starts its line (TRUST-006): whitespace before it on
+            // that line, or an END marker, is not a block boundary. A line
+            // ends at LF (CRLF included); a bare CR ends none (TRUST-009).
+            ensure!(
+                at == 0 || input[at - 1] == b'\n',
+                "{label} PEM BEGIN marker does not start its line"
+            );
+            // The END marker is looked for after the BEGIN marker, never in
+            // the dashes that close it (TRUST-002).
+            let end = rest[header.len()..]
                 .windows(footer.len())
                 .position(|w| w == footer.as_bytes())
                 .ok_or_else(|| anyhow::anyhow!("unterminated {label} PEM block"))?
+                + header.len()
                 + footer.len();
-            let (_, decoded) = der::pem::decode_vec(&rest[..end])
+            let decoded = pem_body(&rest[..end], &header, &footer)
                 .map_err(|e| anyhow::anyhow!("invalid {label} PEM: {e}"))?;
-            rest = rest[end..].trim_ascii_start();
-            Ok(decoded)
+            Ok((decoded, end))
         })()
         .map_err(|e| TrustLoadError::new(kind, Code::InvalidEncoding, Some(index), Some(e)))?;
+        let (decoded, end) = decoded;
+        let after = &input[at + end..];
+        at = input.len() - after.trim_ascii_start().len();
         validate(&decoded, kind, index)?;
         pending.push(decoded);
     }
     Ok(pending)
+}
+
+/// OpenSSL reads a line in pieces of this many bytes (`BIO_gets` with its
+/// 255-byte buffer), and a piece of only spaces and tabs that starts a line
+/// is a blank line to it (TRUST-009).
+const OPENSSL_PIECE: usize = 254;
+
+/// The DER of one PEM block, `block` from the first byte of its BEGIN marker
+/// to the last of its END marker, which does not overlap it (TRUST-009):
+/// what OpenSSL and bc-java both read, and no more. A line ends at LF, and
+/// within a line a CR is whitespace as a space and a tab are (`blank`), so
+/// CRLF, CR CR LF and a CR inside a line read alike; a CR before the END
+/// marker, on its line, does not. The BEGIN marker's line holds nothing more
+/// but whitespace, and is shorter than OpenSSL's piece. One line of
+/// whitespace alone, or empty, may stand before the first Base64 line; with
+/// it, as OpenSSL reads such a body, every line but the last is 64 bytes
+/// wide and the last at most 64, counting whitespace before and among the
+/// characters but not after them. Without it, the
+/// Base64 lines are of any width, with whitespace anywhere among their
+/// characters. No line starts with a run of whitespace as long as
+/// OpenSSL's piece, no line after the first Base64 line is empty or blank,
+/// and the END marker starts its line. Anything else refuses the block: a
+/// second line before the body, a form feed or vertical tab, any other
+/// character. The Base64 is decoded as base64ct's padded, canonical
+/// alphabet, so a misplaced `=` and bits that no octet uses refuse it too.
+fn pem_body(block: &[u8], header: &str, footer: &str) -> anyhow::Result<Vec<u8>> {
+    use base64ct::{Base64, Encoding};
+    let blank = |b: &u8| matches!(b, b' ' | b'\t' | b'\r');
+    let all_blank = |line: &[u8]| line.iter().all(blank);
+    let inner = &block[header.len()..block.len() - footer.len()];
+    let raw: Vec<&[u8]> = inner.split(|&b| b == b'\n').collect();
+    // `raw` has the rest of the BEGIN marker's line first and what stands
+    // before the END marker on its line last, which must be empty: OpenSSL
+    // finds the END marker only at the start of a line.
+    let Some((before_end, ended)) = raw.split_last() else {
+        unreachable!("split yields one segment at least");
+    };
+    let Some((after_begin, body)) = ended.split_first() else {
+        anyhow::bail!("the BEGIN and END markers share a line");
+    };
+    ensure!(
+        before_end.is_empty(),
+        "the END marker does not start its line"
+    );
+    ensure!(
+        header.len() + after_begin.len() < OPENSSL_PIECE,
+        "a BEGIN marker line of {} bytes",
+        header.len() + after_begin.len()
+    );
+    ensure!(all_blank(after_begin), "text after the BEGIN marker");
+    for line in body {
+        ensure!(
+            line.iter().take_while(|b| blank(b)).count() < OPENSSL_PIECE,
+            "a line that starts with {OPENSSL_PIECE} bytes of whitespace or more"
+        );
+    }
+    let (spaced, body) = match body.split_first() {
+        Some((first, rest)) if all_blank(first) => (true, rest),
+        _ => (false, body),
+    };
+    let mut base64 = Vec::new();
+    for (index, line) in body.iter().enumerate() {
+        ensure!(!all_blank(line), "an empty line inside the body");
+        let line = if spaced {
+            let text = &line[..line.len() - line.iter().rev().take_while(|b| blank(b)).count()];
+            let last = index + 1 == body.len();
+            ensure!(
+                text.len() == 64 || (last && text.len() < 64),
+                "a line {} bytes wide after a blank line",
+                text.len()
+            );
+            text
+        } else {
+            line
+        };
+        base64.extend(line.iter().copied().filter(|b| !blank(b)));
+    }
+    let base64 = core::str::from_utf8(&base64)?;
+    Base64::decode_vec(base64).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 #[cfg(test)]
@@ -708,7 +801,7 @@ mod tests {
         const UNUSED_BITS: &[u8] =
             include_bytes!("../../../tests/fixtures/crl-issuer-revoked-trailing-bits.pem");
 
-        /// `base64` as PEM at the loader's 64 columns.
+        /// `base64` as PEM at 64 columns.
         fn pem_of(base64: &str) -> String {
             let lines: Vec<&str> = base64
                 .as_bytes()
@@ -846,6 +939,32 @@ mod tests {
         }
 
         #[test]
+        fn a_footer_in_the_header_is_no_block_and_does_not_panic() {
+            // TRUST-002: an END marker overlapping the dashes that close the
+            // BEGIN marker, with up to five dashes between them; a CRL source
+            // can send it, and `crl_issuers` reads every fetched body.
+            for dashes in 0..=5 {
+                let body = format!(
+                    "-----BEGIN X509 CRL-{}----END X509 CRL-----\n",
+                    "-".repeat(dashes)
+                );
+                assert!(crl_issuers(body.as_bytes()).is_empty(), "{body}");
+                assert!(
+                    refused_crls(body.as_bytes(), &|_| false).is_empty(),
+                    "{body}"
+                );
+                let error = crate::trust::TrustStore::default()
+                    .add_crl(body.as_bytes())
+                    .unwrap_err();
+                assert_eq!(
+                    (error.code(), error.entry_index()),
+                    (crate::trust::TrustLoadErrorCode::InvalidEncoding, Some(1)),
+                    "{body}"
+                );
+            }
+        }
+
+        #[test]
         fn a_refused_body_is_read_per_pem_block() {
             let pem =
                 |der: &[u8]| ::der::pem::encode_string("X509 CRL", LineEnding::LF, der).unwrap();
@@ -856,10 +975,11 @@ mod tests {
             // A header with no footer of its own does not hide the block after it.
             let stray = format!("-----BEGIN X509 CRL-----\nnot a block\n{}", pem(PADDED));
             assert_eq!(refused_crls(stray.as_bytes(), &|_| false).len(), 1);
-            // The loader reads PEM lines of exactly 64 characters; a CRL it would
-            // load wrapped at 64 but not at 76 (MIME), on one line, with CRLF or
-            // bare CR endings, or with RFC 1421 header lines, is read all the
-            // same, and it is the framing alone that the loader refuses.
+            // The loader reads Base64 lines of any width and CRLF endings,
+            // and refuses bare-CR endings, an empty line inside a body and
+            // RFC 1421 header lines (TRUST-009); a CRL it would load is read
+            // all the same in each framing, and it is the framing alone that
+            // the loader refuses.
             let base64 = ::der::pem::encode_string("X509 CRL", LineEnding::LF, GOOD)
                 .unwrap()
                 .lines()
@@ -880,11 +1000,13 @@ mod tests {
             // Each with whether the loader refuses it: the line endings
             // alone it reads, so those are read here as it reads them.
             for (body, refused) in [
-                (wrap(76, "\n", ""), true),
-                (wrap(40, "\n", ""), true),
-                (wrap(base64.len(), "\n", ""), true),
+                (wrap(76, "\n", ""), false),
+                (wrap(40, "\n", ""), false),
+                (wrap(base64.len(), "\n", ""), false),
                 (wrap(64, "\r\n", ""), false),
-                (wrap(64, "\r", ""), false),
+                (wrap(64, "\r", ""), true),
+                (wrap(64, "\n\n", ""), true),
+                (wrap(64, "\r\n\r\n", ""), true),
                 (wrap(64, "\n", "Proc-Type: 4,ENCRYPTED\n\n"), true),
                 (wrap(64, "\r", "Comment: a CRL\r\r"), true),
             ] {
@@ -1519,7 +1641,7 @@ mod tests {
         #[test]
         fn the_fixture_crls_with_lengths_that_are_not_der_are_read() {
             let want = refused_crls(
-                include_bytes!("../../../tests/fixtures/crl-issuer-revoked-wrapped-76.pem"),
+                include_bytes!("../../../tests/fixtures/crl-issuer-revoked-body-blank.pem"),
                 &|_| false,
             );
             assert_eq!(want.len(), 1);

@@ -2807,17 +2807,12 @@ mod tests {
         // which body came first.
         use ::der::Encode;
         let good = include_bytes!("../../tests/fixtures/good.crl");
+        // An empty line after the first Base64 line (TRUST-009).
         let wrapped = {
-            let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(good);
-            let lines: Vec<&str> = base64
-                .as_bytes()
-                .chunks(76)
-                .map(|line| core::str::from_utf8(line).unwrap())
-                .collect();
-            format!(
-                "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
-                lines.join("\n")
-            )
+            let pem =
+                ::der::pem::encode_string("X509 CRL", ::der::pem::LineEnding::LF, good).unwrap();
+            let second = pem.find('\n').unwrap() + 1 + 65;
+            [&pem[..second], "\n", &pem[second..]].concat()
         };
         let cert = signer_with_points("a", 1);
         let issuer = cert.tbs_certificate.issuer.to_der().unwrap();

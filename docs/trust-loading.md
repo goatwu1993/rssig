@@ -16,7 +16,8 @@ and failing entry, empty stdout. It does not emit a partial verification report.
 | DER | Exactly one certificate or CRL, with no prefix or trailing bytes. |
 | Root PEM | One or more complete `CERTIFICATE` blocks. |
 | CRL PEM | One or more complete `X509 CRL` blocks. |
-| PEM whitespace | ASCII whitespace is allowed before, between and after blocks. |
+| PEM whitespace | ASCII whitespace is allowed before, between and after blocks; a `-----BEGIN` marker starts its line (TRUST-006). |
+| PEM block body | Lines end at LF; within a line a CR is whitespace, as a space and a tab are. Base64 lines of any width, with spaces and tabs anywhere on them and after the `-----BEGIN` marker; one blank line before the body only before lines 64 bytes wide; no line starting with 254 bytes of whitespace or more, nor a BEGIN line as long. A second line before the body, an empty line inside it, a file of bare-CR line endings, a form feed or vertical tab, other characters and an indented `-----END` marker are refused (TRUST-009). |
 | Empty or whitespace-only input | Reject; never a successful empty load. |
 | Mixed valid/invalid blocks | Reject the entire input in either order. |
 | Wrong labels, preambles, comments, invalid Base64, unterminated blocks or trailing junk | Reject; no ignored input. |

@@ -270,24 +270,35 @@ fn bad_base64_text_around_blocks_and_bytes_after_der_are_refused() {
     }
 }
 
-/// TRUST-002 and TRUST-006 as they stand until TRUST-T005 decides them, for
-/// roots and CRLs: a body wrapped at 76 columns, whitespace after a
-/// `-----BEGIN` marker and on a body line, leading or trailing, are refused.
-/// (A space after an `-----END` marker loads:
-/// `a_space_after_an_end_marker_loads_the_block`.)
+/// TRUST-009 (TRUST-T005, owner "1 A"), for roots and CRLs: a
+/// body wrapped at 76 columns, at 40, on one line or in lines of differing
+/// widths, and spaces and tabs after a `-----BEGIN` marker, on a line of
+/// their own before the body or anywhere on a body line load, and the report
+/// is the DER run's. Each fixture is checked to be the good input with that
+/// one change, so it loads for the reason its case names.
 #[test]
-fn a_76_column_body_and_whitespace_after_begin_or_in_a_body_are_refused() {
-    for (kind, flag) in [("root", "--roots"), ("crl", "--crl")] {
+fn a_body_of_any_width_and_spaces_or_tabs_in_a_block_load_as_der_does() {
+    let baseline = loaded("fixtures/root.der", "fixtures/good.crl");
+    expect_success(&baseline);
+    let run = |kind: &str, file: &str| {
+        let file = format!("fixtures/{file}");
+        if kind == "root" {
+            loaded(&file, "fixtures/good.crl")
+        } else {
+            loaded("fixtures/root.der", &file)
+        }
+    };
+    for kind in ["root", "crl"] {
         let good = fixture_bytes(&format!("{kind}-bundle-good.pem"));
         let wide = fixture_bytes(&format!("{kind}-bundle-76.pem"));
         let lines = body_lines(&wide);
         assert_eq!(lines.concat(), body_lines(&good).concat());
         assert!(lines.len() > 1, "{kind}: one line is no width");
         assert!(lines[..lines.len() - 1].iter().all(|l| l.len() == 76));
-        refused(&format!("{kind}-bundle-76.pem"), flag, Some(1));
-    }
-    for (kind, flag) in [("root", "--roots"), ("crl", "--crl")] {
-        let good = fixture_bytes(&format!("{kind}-bundle-good.pem"));
+        assert_eq!(
+            run(kind, &format!("{kind}-bundle-76.pem")).json,
+            baseline.json
+        );
         let begin = good.iter().position(|&b| b == b'\n').unwrap();
         for (name, at) in [
             ("begin-space", begin),
@@ -300,38 +311,555 @@ fn a_76_column_body_and_whitespace_after_begin_or_in_a_body_are_refused() {
                 [&good[..at], b" ", &good[at..]].concat(),
                 "{file}"
             );
-            refused(&file, flag, Some(1));
+            assert_eq!(run(kind, &file).json, baseline.json, "{file}");
         }
+    }
+    let good = fixture_bytes("root-bundle-good.pem");
+    for (file, widths) in [
+        ("root-bundle-40.pem", vec![40]),
+        (
+            "root-bundle-one-line.pem",
+            vec![body_lines(&good).concat().len()],
+        ),
+        ("root-bundle-ragged.pem", vec![64, 50, 70, 13]),
+    ] {
+        let bytes = fixture_bytes(file);
+        let lines = body_lines(&bytes);
+        assert_eq!(lines.concat(), body_lines(&good).concat(), "{file}");
+        for (line, width) in lines[..lines.len() - 1].iter().zip(widths.iter().cycle()) {
+            assert_eq!(line.len(), *width, "{file}");
+        }
+        assert_eq!(run("root", file).json, baseline.json, "{file}");
+    }
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    for (file, at, text) in [
+        (
+            "root-bundle-body-inner-space.pem",
+            begin + 1 + 65 + 30,
+            b" \t".as_slice(),
+        ),
+        ("root-bundle-begin-blank.pem", begin + 1, b" \t\n"),
+    ] {
+        assert_eq!(
+            fixture_bytes(file),
+            [&good[..at], text, &good[at..]].concat(),
+            "{file}"
+        );
+        assert_eq!(run("root", file).json, baseline.json, "{file}");
     }
 }
 
-/// TRUST-006 as it stands until TRUST-T005 decides it: whitespace before a
-/// `-----BEGIN` marker on its line loads the block. The indented block is
-/// `root.der`, after `path-other-root.der`, which anchors nothing here, so a
-/// reader that skipped the indented block would leave the chain untrusted.
+/// TRUST-006 (TRUST-T005): a `-----BEGIN` marker starts its line. One with a
+/// space and a tab before it, first in the input or after a block, or on
+/// the line of the block before's `-----END` marker, refuses the input at
+/// its block. The indented block is `root.der`, after
+/// `path-other-root.der`, which anchors nothing here, so the refusal is not
+/// a chain that would have failed anyway.
 #[test]
-fn whitespace_before_a_begin_marker_loads_the_block() {
+fn a_begin_marker_that_does_not_start_its_line_is_refused() {
     let good = fixture_bytes("root-bundle-good.pem");
+    let other = fixture_bytes("path-other-root.der");
     let indented = fixture_bytes("root-bundle-indented.pem");
     let (first, rest) = indented.split_at(indented.len() - good.len() - 2);
     assert_eq!(rest, [b" \t".as_slice(), &good].concat());
     let (label, der) = x509_cert::der::pem::decode_vec(first).unwrap();
-    assert_eq!(
-        (label, der),
-        ("CERTIFICATE", fixture_bytes("path-other-root.der"))
-    );
+    assert_eq!((label, der), ("CERTIFICATE", other.clone()));
     let alone = loaded("fixtures/path-other-root.der", "fixtures/good.crl");
     assert_eq!(alone.exit_code, 1);
     assert_eq!(alone.json["results"][0]["error"]["code"], "untrusted_root");
-    let out = loaded("fixtures/root-bundle-indented.pem", "fixtures/good.crl");
-    expect_success(&out);
+    refused("root-bundle-indented.pem", "--roots", Some(2));
     assert_eq!(
-        out.json["results"][0]["signatures"][0]["chain_trusted"],
-        true
+        fixture_bytes("root-bundle-indented-first.pem"),
+        [b" \t".as_slice(), &good].concat()
+    );
+    refused("root-bundle-indented-first.pem", "--roots", Some(1));
+    let same_line = fixture_bytes("root-bundle-begin-after-end.pem");
+    let (first, rest) = same_line.split_at(same_line.len() - good.len() - 1);
+    assert_eq!(rest, [b" ".as_slice(), &good].concat());
+    assert_eq!(
+        x509_cert::der::pem::decode_vec(first).unwrap(),
+        ("CERTIFICATE", other)
+    );
+    refused("root-bundle-begin-after-end.pem", "--roots", Some(2));
+}
+
+/// TRUST-009 (TRUST-T005): an empty line inside a body, a form feed on a
+/// body line and a space before an `-----END` marker refuse the input.
+/// Each fixture is `root-bundle-good.pem` with that one insertion.
+#[test]
+fn a_blank_body_line_a_form_feed_and_an_indented_end_marker_are_refused() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    let second = begin + 1 + 65;
+    let end = good.len() - b"-----END CERTIFICATE-----\n".len();
+    for (file, at, text) in [
+        ("root-bundle-body-blank.pem", second, b"\n".as_slice()),
+        ("root-bundle-body-formfeed.pem", second - 1, b"\x0c"),
+        ("root-bundle-end-indented.pem", end, b" "),
+    ] {
+        assert_eq!(
+            fixture_bytes(file),
+            [&good[..at], text, &good[at..]].concat(),
+            "{file}"
+        );
+        refused(file, "--roots", Some(1));
+    }
+}
+
+/// TRUST-009: what OpenSSL refuses after a blank line before the body (it
+/// then reads lines 64 bytes wide only, counting the spaces and tabs before
+/// and among their characters, and no second such line) and a file of
+/// bare-CR line endings, one line to OpenSSL, refuse the input, though
+/// bc-java reads each. Each fixture is
+/// checked to be the form its case names.
+#[test]
+fn after_a_blank_line_only_a_64_column_body_loads_and_a_bare_cr_ends_no_line() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap() + 1;
+    let blank = |pem: &[u8]| {
+        let at = pem.iter().position(|&b| b == b'\n').unwrap() + 1;
+        [&pem[..at], b" \t\n", &pem[at..]].concat()
+    };
+    assert_eq!(fixture_bytes("root-bundle-begin-blank.pem"), blank(&good));
+    assert_eq!(
+        fixture_bytes("root-bundle-begin-blank-76.pem"),
+        blank(&fixture_bytes("root-bundle-76.pem"))
+    );
+    let second = begin + 65;
+    assert_eq!(
+        fixture_bytes("root-bundle-begin-blank-inner-space.pem"),
+        blank(&[&good[..second + 30], b" ", &good[second + 30..]].concat())
+    );
+    assert_eq!(
+        fixture_bytes("root-bundle-begin-two-blank.pem"),
+        [&good[..begin], b"\n\n", &good[begin..]].concat()
+    );
+    let cr: Vec<u8> = good
+        .iter()
+        .map(|&b| if b == b'\n' { b'\r' } else { b })
+        .collect();
+    assert_eq!(fixture_bytes("root-bundle-cr.pem"), cr);
+    for file in [
+        "root-bundle-begin-blank-76.pem",
+        "root-bundle-begin-blank-inner-space.pem",
+        "root-bundle-begin-two-blank.pem",
+        "root-bundle-cr.pem",
+    ] {
+        refused(file, "--roots", Some(1));
+    }
+}
+
+/// TRUST-009: OpenSSL's 254-byte pieces and its count of a line's width
+/// after a blank line. A CR before the END marker that ends no line, a
+/// BEGIN line of 254 bytes before a 76-column body and a Base64 line after
+/// 254 spaces are refused, as OpenSSL refuses them; 253 spaces before a
+/// line, and after a blank line lines of a space and 63 characters, or of
+/// 63 with a tab among them, load as the DER run does, as both references
+/// read them.
+#[test]
+fn openssl_pieces_and_widths_bound_what_loads() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap() + 1;
+    let second = begin + 65;
+    let end = good.len() - b"-----END CERTIFICATE-----\n".len();
+    assert_eq!(
+        fixture_bytes("root-bundle-cr-before-end.pem"),
+        [&good[..end], b"\r", &good[end..]].concat()
+    );
+    for (file, spaces) in [
+        ("root-bundle-body-lead-254.pem", 254),
+        ("root-bundle-body-lead-253.pem", 253),
+    ] {
+        assert_eq!(
+            fixture_bytes(file),
+            [
+                &good[..second],
+                " ".repeat(spaces).as_bytes(),
+                &good[second..]
+            ]
+            .concat(),
+            "{file}"
+        );
+    }
+    let long = fixture_bytes("root-bundle-begin-long.pem");
+    let line = long.iter().position(|&b| b == b'\n').unwrap();
+    assert_eq!(line, 254);
+    assert_eq!(
+        body_lines(&long).concat(),
+        body_lines(&fixture_bytes("root-bundle-76.pem")).concat()
+    );
+    for file in [
+        "root-bundle-cr-before-end.pem",
+        "root-bundle-begin-long.pem",
+        "root-bundle-body-lead-254.pem",
+    ] {
+        refused(file, "--roots", Some(1));
+    }
+    let baseline = loaded("fixtures/root.der", "fixtures/good.crl");
+    for file in [
+        "root-bundle-body-lead-253.pem",
+        "root-bundle-begin-blank-lead.pem",
+        "root-bundle-begin-blank-inner-tab.pem",
+    ] {
+        let bytes = fixture_bytes(file);
+        if file.contains("begin-blank") {
+            let text = std::str::from_utf8(&bytes).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines[1], "", "{file}");
+            let body = &lines[2..lines.len() - 1];
+            assert!(
+                body[..body.len() - 1].iter().all(|l| l.len() == 64),
+                "{file}"
+            );
+            assert!(
+                body[..body.len() - 1].iter().all(|l| l
+                    .chars()
+                    .filter(|c| !c.is_ascii_whitespace())
+                    .count()
+                    == 63),
+                "{file}"
+            );
+        }
+        assert_eq!(
+            loaded(&format!("fixtures/{file}"), "fixtures/good.crl").json,
+            baseline.json,
+            "{file}"
+        );
+    }
+}
+
+/// TRUST-009: a CR within a line is whitespace, as both references read it:
+/// Base64 lines ending in a bare CR between LF-ended markers, a CR inside a
+/// line and CR CR LF endings load as the DER run does. After a blank line a
+/// short line that is not the last refuses the input, as OpenSSL refuses it.
+#[test]
+fn a_cr_within_a_line_is_whitespace_and_a_short_line_after_a_blank_line_is_refused() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let text = |file: &str| String::from_utf8(fixture_bytes(file)).unwrap();
+    let strip = |s: String| s.replace('\r', "\n").replace("\n\n", "\n");
+    for file in [
+        "root-bundle-body-cr.pem",
+        "root-bundle-body-mid-cr.pem",
+        "root-bundle-crcrlf.pem",
+    ] {
+        assert!(text(file).contains('\r'), "{file}");
+        assert_eq!(
+            body_lines(strip(text(file)).as_bytes()).concat(),
+            body_lines(&good).concat(),
+            "{file}"
+        );
+        assert_eq!(
+            loaded(&format!("fixtures/{file}"), "fixtures/good.crl").json,
+            loaded("fixtures/root.der", "fixtures/good.crl").json,
+            "{file}"
+        );
+    }
+    let short = text("root-bundle-begin-blank-40.pem");
+    let lines: Vec<&str> = short.lines().collect();
+    assert_eq!(lines[1], " \t");
+    assert!(lines[2..lines.len() - 2].iter().all(|l| l.len() == 40));
+    refused("root-bundle-begin-blank-40.pem", "--roots", Some(1));
+}
+
+/// TRUST-009 and TRUST-006: forms OpenSSL refuses, some of which loaded
+/// before TRUST-T005, are refused: an empty line or a line of a lone CR
+/// before the END marker, a BEGIN line ended by a bare CR with Base64 after
+/// it, a line after 254 CRs, and a bare CR before a BEGIN marker, first or
+/// second. CRLF endings with an empty line before a 64-column body, and a
+/// BEGIN line of 253 bytes, load as the DER run does, as both references
+/// read them. Each fixture is checked to be the form its case names.
+#[test]
+fn what_openssl_refuses_around_markers_and_crs_is_refused() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    let second = begin + 1 + 65;
+    let end = good.len() - b"-----END CERTIFICATE-----\n".len();
+    let at = |at: usize, text: &[u8]| [&good[..at], text, &good[at..]].concat();
+    let crl = fixture_bytes("crl-bundle-good.pem");
+    let crl_end = crl.len() - b"-----END X509 CRL-----\n".len();
+    let mut begin_cr = good.clone();
+    begin_cr[begin] = b'\r';
+    let other = fixture_bytes("root-bundle-indented.pem");
+    let other = &other[..other.len() - good.len() - 2];
+    for (file, bytes, entry) in [
+        ("root-bundle-blank-before-end.pem", at(end, b"\n"), 1),
+        ("root-bundle-cr-line-before-end.pem", at(end, b"\r\n"), 1),
+        ("root-bundle-begin-cr.pem", begin_cr, 1),
+        (
+            "root-bundle-body-lead-254-cr.pem",
+            at(second, &[b'\r'; 254]),
+            1,
+        ),
+        ("root-bundle-cr-before-begin.pem", at(0, b"\r"), 1),
+        (
+            "root-bundle-cr-before-second-begin.pem",
+            [&other[..other.len() - 1], b"\r", &good].concat(),
+            2,
+        ),
+    ] {
+        assert_eq!(fixture_bytes(file), bytes, "{file}");
+        refused(file, "--roots", Some(entry));
+    }
+    assert_eq!(
+        fixture_bytes("crl-bundle-blank-before-end.pem"),
+        [&crl[..crl_end], b"\n", &crl[crl_end..]].concat()
+    );
+    refused("crl-bundle-blank-before-end.pem", "--crl", Some(1));
+    let crlf: Vec<u8> = good
+        .split_inclusive(|&b| b == b'\n')
+        .flat_map(|line| [&line[..line.len() - 1], b"\r\n"].concat())
+        .collect();
+    let crlf_begin = crlf.iter().position(|&b| b == b'\n').unwrap() + 1;
+    assert_eq!(
+        fixture_bytes("root-bundle-crlf-begin-blank.pem"),
+        [&crlf[..crlf_begin], b"\r\n", &crlf[crlf_begin..]].concat()
+    );
+    let long = fixture_bytes("root-bundle-begin-253.pem");
+    assert_eq!(long.iter().position(|&b| b == b'\n'), Some(253));
+    assert_eq!(long, at(begin, " ".repeat(253 - begin).as_bytes()));
+    let baseline = loaded("fixtures/root.der", "fixtures/good.crl");
+    for file in [
+        "root-bundle-crlf-begin-blank.pem",
+        "root-bundle-begin-253.pem",
+    ] {
+        assert_eq!(
+            loaded(&format!("fixtures/{file}"), "fixtures/good.crl").json,
+            baseline.json,
+            "{file}"
+        );
+    }
+}
+
+/// TRUST-009: text or a sixth dash after the BEGIN marker, and after a blank
+/// line a last line wider than 64, refuse the input, as OpenSSL refuses
+/// them; so does a line of 300 spaces before the body, which both
+/// references read (a departure that rejects more).
+#[test]
+fn text_after_begin_a_wide_last_line_and_a_long_blank_line_are_refused() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    let at = |at: usize, text: &[u8]| [&good[..at], text, &good[at..]].concat();
+    let blank300 = [" ".repeat(300).as_bytes(), b"\n"].concat();
+    for (file, bytes) in [
+        ("root-bundle-begin-text.pem", at(begin, b" text")),
+        ("root-bundle-begin-dash.pem", at(begin, b"-")),
+        ("root-bundle-begin-blank-300.pem", at(begin + 1, &blank300)),
+    ] {
+        assert_eq!(fixture_bytes(file), bytes, "{file}");
+    }
+    let wide = fixture_bytes("root-bundle-begin-blank-last-wide.pem");
+    let lines: Vec<&[u8]> = wide.split(|&b| b == b'\n').collect();
+    let body = &lines[2..lines.len() - 2];
+    assert_eq!(lines[1], b"");
+    assert!(body[..body.len() - 1].iter().all(|l| l.len() == 64));
+    assert!(body[body.len() - 1].len() > 64);
+    assert_eq!(body.concat(), body_lines(&good).concat().as_bytes());
+    for file in [
+        "root-bundle-begin-text.pem",
+        "root-bundle-begin-dash.pem",
+        "root-bundle-begin-blank-last-wide.pem",
+        "root-bundle-begin-blank-300.pem",
+    ] {
+        refused(file, "--roots", Some(1));
+    }
+}
+
+/// TRUST-009 and TRUST-006: a BEGIN line of 254 bytes counting the CR of
+/// its CRLF before a 76-column body, a Base64 line after 254 tabs, a line of
+/// a space and a tab inside the body, a vertical tab inside a Base64 line
+/// and a form feed before a BEGIN marker are refused, as OpenSSL refuses
+/// each; after a blank line, a tab after a 64-column line loads as the DER
+/// run does, as both references read it.
+#[test]
+fn crs_tabs_and_control_characters_at_the_edges_of_a_line() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    let second = begin + 1 + 65;
+    let at = |at: usize, text: &[u8]| [&good[..at], text, &good[at..]].concat();
+    let wide = fixture_bytes("root-bundle-76.pem");
+    let wide_end = wide.iter().position(|&b| b == b'\n').unwrap();
+    let long = [
+        &wide[..wide_end],
+        " ".repeat(253 - wide_end).as_bytes(),
+        b"\r",
+        &wide[wide_end..],
+    ]
+    .concat();
+    let blank = at(begin + 1, b" \t\n");
+    let trail = [&blank[..begin + 4 + 64], b"\t", &blank[begin + 4 + 64..]].concat();
+    for (file, bytes) in [
+        ("root-bundle-begin-253-crlf.pem", long),
+        (
+            "root-bundle-body-lead-254-tab.pem",
+            at(second, &[b'\t'; 254]),
+        ),
+        ("root-bundle-body-blank-space.pem", at(second, b" \t\n")),
+        ("root-bundle-body-vt.pem", at(second - 30, b"\x0b")),
+        ("root-bundle-ff-before-begin.pem", at(0, b"\x0c")),
+        ("root-bundle-begin-blank-trail-tab.pem", trail),
+    ] {
+        assert_eq!(fixture_bytes(file), bytes, "{file}");
+    }
+    for file in [
+        "root-bundle-begin-253-crlf.pem",
+        "root-bundle-body-lead-254-tab.pem",
+        "root-bundle-body-blank-space.pem",
+        "root-bundle-body-vt.pem",
+        "root-bundle-ff-before-begin.pem",
+    ] {
+        refused(file, "--roots", Some(1));
+    }
+    assert_eq!(
+        loaded(
+            "fixtures/root-bundle-begin-blank-trail-tab.pem",
+            "fixtures/good.crl"
+        )
+        .json,
+        loaded("fixtures/root.der", "fixtures/good.crl").json
     );
 }
 
-/// TRUST-006 as it stands until TRUST-T005 decides it: a space after the
+/// TRUST-009: after a blank line before the body, OpenSSL's bounds: a CR
+/// inside a 64-character line, a first line of 63, a short line before the
+/// last and an empty line before the END marker refuse the input; a space
+/// after a 64-column line loads as the DER run does. A form feed after the
+/// BEGIN marker is refused though both references read it (a departure that
+/// rejects more).
+#[test]
+fn widths_after_a_blank_line_and_a_control_byte_after_begin() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    let blanked = fixture_bytes("root-bundle-begin-blank.pem");
+    let first = begin + 4;
+    let end = blanked.len() - b"-----END CERTIFICATE-----\n".len();
+    let at = |bytes: &[u8], at: usize, text: &[u8]| [&bytes[..at], text, &bytes[at..]].concat();
+    for (file, bytes) in [
+        (
+            "root-bundle-begin-blank-inner-cr.pem",
+            at(&blanked, first + 30, b"\r"),
+        ),
+        (
+            "root-bundle-begin-blank-trail-space.pem",
+            at(&blanked, first + 64, b" "),
+        ),
+        (
+            "root-bundle-begin-blank-blank-end.pem",
+            at(&blanked, end, b"\n"),
+        ),
+        ("root-bundle-begin-ff.pem", at(&good, begin, b"\x0c")),
+    ] {
+        assert_eq!(fixture_bytes(file), bytes, "{file}");
+    }
+    let base64 = body_lines(&good).concat();
+    for (file, widths) in [
+        (
+            "root-bundle-begin-blank-63.pem",
+            vec![63, 64, 64, 64, 64, 64, 64, 37],
+        ),
+        (
+            "root-bundle-begin-blank-short-penult.pem",
+            vec![64, 64, 64, 64, 64, 64, 40, 60],
+        ),
+    ] {
+        let bytes = fixture_bytes(file);
+        let text = std::str::from_utf8(&bytes).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[1], " \t", "{file}");
+        let body = &lines[2..lines.len() - 1];
+        assert_eq!(
+            body.iter().map(|l| l.len()).collect::<Vec<_>>(),
+            widths,
+            "{file}"
+        );
+        assert_eq!(body.concat(), base64, "{file}");
+    }
+    for file in [
+        "root-bundle-begin-blank-inner-cr.pem",
+        "root-bundle-begin-blank-63.pem",
+        "root-bundle-begin-blank-short-penult.pem",
+        "root-bundle-begin-blank-blank-end.pem",
+        "root-bundle-begin-ff.pem",
+    ] {
+        refused(file, "--roots", Some(1));
+    }
+    assert_eq!(
+        loaded(
+            "fixtures/root-bundle-begin-blank-trail-space.pem",
+            "fixtures/good.crl"
+        )
+        .json,
+        loaded("fixtures/root.der", "fixtures/good.crl").json
+    );
+}
+
+/// TRUST-009: a form feed alone on the line before the body, and one after
+/// a 64-column line that follows a blank line, are refused, as bc-java
+/// refuses them. A vertical tab after the BEGIN marker, and a last Base64
+/// character with a bit set that no octet uses, are refused though both
+/// references read them (departures that reject more).
+#[test]
+fn control_bytes_around_a_blank_line_and_unused_base64_bits_are_refused() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let begin = good.iter().position(|&b| b == b'\n').unwrap();
+    let blanked = fixture_bytes("root-bundle-begin-blank.pem");
+    let at = |bytes: &[u8], at: usize, text: &[u8]| [&bytes[..at], text, &bytes[at..]].concat();
+    let pad = good.iter().position(|&b| b == b'=').unwrap();
+    let mut unused = good.clone();
+    assert_eq!(unused[pad - 1], b'I');
+    unused[pad - 1] = b'L';
+    for (file, bytes) in [
+        (
+            "root-bundle-begin-blank-ff.pem",
+            at(&good, begin + 1, b"\x0c\n"),
+        ),
+        (
+            "root-bundle-begin-blank-trail-ff.pem",
+            at(&blanked, begin + 4 + 64, b"\x0c"),
+        ),
+        ("root-bundle-begin-vt.pem", at(&good, begin, b"\x0b")),
+        ("root-bundle-unused-bits.pem", unused),
+    ] {
+        assert_eq!(fixture_bytes(file), bytes, "{file}");
+        refused(file, "--roots", Some(1));
+    }
+}
+
+/// TRUST-006: between blocks, a line of a form feed or of a tab is
+/// whitespace and both blocks load; a line of a vertical tab is not, and
+/// refuses the input at the second block, though both references read it.
+#[test]
+fn whitespace_between_blocks_is_ascii_whitespace_without_the_vertical_tab() {
+    let good = fixture_bytes("root-bundle-good.pem");
+    let indented = fixture_bytes("root-bundle-indented.pem");
+    let other = &indented[..indented.len() - good.len() - 2];
+    for (name, line) in [("vt", b"\x0b\n"), ("ff", b"\x0c\n"), ("tab", b"\t\n")] {
+        let file = format!("root-bundle-{name}-between.pem");
+        assert_eq!(
+            fixture_bytes(&file),
+            [other, line.as_slice(), &good].concat(),
+            "{file}"
+        );
+    }
+    refused("root-bundle-vt-between.pem", "--roots", Some(2));
+    for file in ["root-bundle-ff-between.pem", "root-bundle-tab-between.pem"] {
+        let out = loaded(&format!("fixtures/{file}"), "fixtures/good.crl");
+        expect_success(&out);
+        assert_eq!(
+            out.json["results"][0]["signatures"][0]["chain_trusted"], true,
+            "{file}"
+        );
+    }
+}
+
+/// TRUST-002: an END marker that overlaps the dashes closing the BEGIN
+/// marker is no block, and the input is refused, not a panic.
+#[test]
+fn an_end_marker_inside_the_begin_marker_is_refused() {
+    refused("root-bundle-overlap.pem", "--roots", Some(1));
+    refused("crl-bundle-overlap.pem", "--crl", Some(1));
+}
+
+/// TRUST-006: a space after the
 /// first block's `-----END` marker loads that block. The spaced block is the
 /// one the result needs: after it come `path-other-root.der`, which alone
 /// leaves the chain untrusted, and `path-issuer.crl`, which alone leaves the
