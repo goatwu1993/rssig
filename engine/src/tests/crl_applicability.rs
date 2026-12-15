@@ -67,6 +67,32 @@ fn crl_with_critical_crl_number(
     signed(crl.tbs_cert_list, &identity().root_key)
 }
 
+/// A fresh root CRL (CRL-063) whose only extension is an
+/// authorityKeyIdentifier naming the root's key `root_ski`: it has no
+/// cRLNumber, which RFC 5280 section 5.2.3 requires every CRL issuer to
+/// include. It is issued at `this_update` and lists `revoked`.
+fn crl_without_crl_number(
+    root_ski: &[u8],
+    this_update: u64,
+    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+) -> Vec<u8> {
+    let mut crl = <CertificateList as ::der::Decode>::from_der(&crl_full(
+        "CN=rssig test root",
+        &identity().root_key,
+        this_update,
+        Some(NOW + 1000),
+        Some(aki_value(root_ski)),
+        vec![],
+        revoked,
+    ))
+    .unwrap();
+    let extensions = crl.tbs_cert_list.crl_extensions.as_mut().unwrap();
+    let crl_number = ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20");
+    extensions.retain(|extension| extension.extn_id != crl_number);
+    assert_eq!(extensions.len(), 1);
+    signed(crl.tbs_cert_list, &identity().root_key)
+}
+
 /// A fresh root CRL revoking an unrelated serial through an entry that carries
 /// an unknown critical extension.
 fn crl_with_entry_extension() -> Vec<u8> {
@@ -736,6 +762,32 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(vec![x509_cert::crl::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 250),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        ),
+        // CRL-063: a fresh root CRL without cRLNumber, its only extension an
+        // authorityKeyIdentifier naming the root: usable, so alone it clears
+        // the test signer.
+        (
+            "crl-root-no-crl-number.crl",
+            crl_without_crl_number(&root_ski, NOW - 100, None),
+        ),
+        // The same issued 50 seconds later, newer than revoked.crl: as the
+        // newest usable CRL it clears that CRL's listing of the test signer.
+        (
+            "crl-root-no-crl-number-newer.crl",
+            crl_without_crl_number(&root_ski, NOW - 50, None),
+        ),
+        // The same listing the test signer (serial 2): alone it revokes.
+        (
+            "crl-root-no-crl-number-revoked.crl",
+            crl_without_crl_number(
+                &root_ski,
+                NOW - 100,
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
                 }]),
             ),

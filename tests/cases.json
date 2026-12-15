@@ -54800,6 +54800,98 @@
       }
     },
     {
+      "id": "crl-063-root-crl-without-crl-number-clears-the-signer",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-063",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-crl-number.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-063-root-crl-without-crl-number-listing-the-signer-revokes-alone",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-063",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-crl-number-revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "535394f705eacb5a7cc51d0d31adf0b2d3bdb5bbc82a22e4ab145a9e84eeaf24"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/certificates_with_replaceable_crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-063-newer-root-crl-without-crl-number-clears-an-older-listing",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-063",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--crl",
+        "fixtures/crl-root-no-crl-number-newer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-012-root-entry-critical-extension-crl-unsupported",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",

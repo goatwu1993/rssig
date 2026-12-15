@@ -14914,6 +14914,39 @@
       ]
     },
     {
+      "file": "crl-root-no-crl-number.crl",
+      "sha256": "6fc41b20bd4c6f689c734cdbe6e2c0ebcfa4b43b63dfa87f7ff2ac7392086afd",
+      "bytes": 205,
+      "description": "CRL-063: Correctly signed, fresh CRL from the test root with no entries; its only CRL extension is an authorityKeyIdentifier naming the root, so it has no cRLNumber, which RFC 5280 section 5.2.3 requires of the CRL issuer. Usable, as OpenSSL, Bouncy Castle and webpki use it, so alone it clears the test signer (CRL-063). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-063-root-crl-without-crl-number-clears-the-signer"
+      ]
+    },
+    {
+      "file": "crl-root-no-crl-number-revoked.crl",
+      "sha256": "535394f705eacb5a7cc51d0d31adf0b2d3bdb5bbc82a22e4ab145a9e84eeaf24",
+      "bytes": 229,
+      "description": "CRL-063: The same CRL without cRLNumber listing the test signer (serial 2): usable, so alone its listing revokes definitely. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-063-root-crl-without-crl-number-listing-the-signer-revokes-alone"
+      ]
+    },
+    {
+      "file": "crl-root-no-crl-number-newer.crl",
+      "sha256": "72c82debc09fe3bf893cd44bbc1802faacb077b7bbb825683a739aaacced8093",
+      "bytes": 205,
+      "description": "CRL-063: The same CRL without cRLNumber and without entries, issued 50 seconds later, so newer than revoked.crl: as the newest usable CRL it clears revoked.crl's listing of the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-063-newer-root-crl-without-crl-number-clears-an-older-listing"
+      ]
+    },
+    {
       "file": "crl-root-delta.crl",
       "sha256": "6e691c706d50b4995f563d251e24b5712abe2504aed52240d27620cd00622aaf",
       "bytes": 199,
