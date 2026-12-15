@@ -2117,7 +2117,8 @@ enum ExtensionDefect {
     Repeated(::der::asn1::ObjectIdentifier),
     /// PATH-013: the extension's value does not decode, with the words of
     /// the message that names it (PATH-028: for a policy extension that is
-    /// DER of its type, the RFC 5280 rule it breaks).
+    /// DER of its type, the RFC 5280 rule it breaks; PATH-038: for a
+    /// cRLDistributionPoints, a point with neither a name nor a CRL issuer).
     Malformed(::der::asn1::ObjectIdentifier, &'static str),
     /// PATH-006: the extension is critical and rssig does not process it.
     UnknownCritical(::der::asn1::ObjectIdentifier),
@@ -2195,9 +2196,11 @@ fn repeated_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifie
 /// PATH-013: the first extension of `cert` that rssig or its path builder decodes and
 /// whose value does not decode as that extension, with the words of the
 /// message that names it, from the one read that judged it: for a policy
-/// extension that is DER of its type, the RFC 5280 rule it breaks (PATH-028).
-/// OpenSSL and BoringSSL mark such a certificate invalid; an extension
-/// neither decodes is PATH-006's.
+/// extension that is DER of its type, the RFC 5280 rule it breaks (PATH-028);
+/// for a cRLDistributionPoints that decodes, a point with neither a name
+/// nor a CRL issuer (PATH-038). OpenSSL and BoringSSL mark a certificate invalid
+/// for an extension that does not decode, and OpenSSL for such a point too
+/// (`setup_dp`); an extension neither decodes is PATH-006's.
 fn malformed_extension(
     cert: &Certificate,
 ) -> Option<(::der::asn1::ObjectIdentifier, &'static str)> {
@@ -2224,7 +2227,14 @@ fn malformed_extension(
                 Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
             }
             NameConstraints::OID => as_type::<NameConstraints>(value),
-            CrlDistributionPoints::OID => as_type::<CrlDistributionPoints>(value),
+            CrlDistributionPoints::OID => Some(match CrlDistributionPoints::from_der(value) {
+                Err(_) => Some(policy::DOES_NOT_DECODE),
+                Ok(points) => points
+                    .0
+                    .iter()
+                    .any(names_no_crl)
+                    .then_some(NAMELESS_DISTRIBUTION_POINT),
+            }),
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
             AuthorityKeyIdentifier::OID => as_type::<AuthorityKeyIdentifier>(value),
             // PATH-028: the policy extensions, as policy processing reads them.
@@ -2236,6 +2246,24 @@ fn malformed_extension(
         .iter()
         .flatten()
         .find_map(|e| Some((e.extn_id, defect(e.extn_id, e.extn_value.as_bytes())??)))
+}
+
+/// PATH-038: the words of the message for a cRLDistributionPoints that holds
+/// a point [`names_no_crl`] finds.
+const NAMELESS_DISTRIBUTION_POINT: &str =
+    "has a distribution point with neither a distributionPoint nor a cRLIssuer name";
+
+/// PATH-038: whether `point` has no distributionPoint and no cRLIssuer that
+/// holds a name, which RFC 5280 section 4.2.1.13 forbids ("either
+/// distributionPoint or cRLIssuer MUST be present") and OpenSSL's `setup_dp`
+/// rejects (`dp->distpoint == NULL && sk_GENERAL_NAME_num(dp->CRLissuer) <=
+/// 0`), marking the certificate invalid.
+fn names_no_crl(point: &x509_cert::ext::pkix::crl::dp::DistributionPoint) -> bool {
+    point.distribution_point.is_none()
+        && point
+            .crl_issuer
+            .as_ref()
+            .is_none_or(|names| names.is_empty())
 }
 
 /// Whether a subjectAltName extension value decodes as GeneralNames: the one
@@ -3833,8 +3861,10 @@ fn point_names(
 ///   covers (6.3.3 (d)), never what it revokes;
 /// - a point without a name matches: with a cRLIssuer, as OpenSSL's
 ///   `idp_check_dp` matches no name; with neither field, which RFC 5280
-///   4.2.1.13 forbids (OpenSSL rejects such a certificate, `setup_dp`), as
-///   rssig's own fail-closed rule;
+///   4.2.1.13 forbids, as rssig's own fail-closed rule, though PATH-038
+///   fails such a certificate's path before its revocation is judged
+///   (OpenSSL rejects the certificate too, `setup_dp`), so no path reaches
+///   it;
 /// - otherwise one of its names, an issuer-relative one expanded under the
 ///   cRLIssuer's first directoryName or else the certificate's issuer,
 ///   matches one of `scope`.
@@ -7791,6 +7821,61 @@ mod malformed_extensions {
             malformed_extension(&with("2.5.29.36", &[0x30, 0x00])),
             Some(("2.5.29.36".parse().unwrap(), "is an empty SEQUENCE"))
         );
+        // PATH-038: a cRLDistributionPoints that decodes but holds a point
+        // with neither a distributionPoint nor a cRLIssuer that names
+        // something is found by the same read, whichever point it is; a
+        // point with either, or an empty fullName, passes.
+        let crldp = "2.5.29.31";
+        let nameless = Some((crldp.parse().unwrap(), NAMELESS_DISTRIBUTION_POINT));
+        let full_name = [0x30, 0x06, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00];
+        let crl_issuer = [0x30, 0x04, 0xa2, 0x02, 0x86, 0x00];
+        for (points, expected) in [
+            (&[0x30, 0x02, 0x30, 0x00][..], nameless),
+            (&[0x30, 0x04, 0x30, 0x02, 0xa2, 0x00][..], nameless),
+            (
+                &[0x30, 0x06, 0x30, 0x04, 0x81, 0x02, 0x06, 0x40][..],
+                nameless,
+            ),
+            (
+                &[&[0x30, 0x0c][..], &full_name, &[0x30, 0x02, 0xa2, 0x00]].concat(),
+                nameless,
+            ),
+            (&[&[0x30, 0x08][..], &full_name].concat(), None),
+            (&[&[0x30, 0x06][..], &crl_issuer].concat(), None),
+            // A name beside an empty cRLIssuer in one point is a name.
+            (
+                &[
+                    0x30, 0x0a, 0x30, 0x08, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00, 0xa2, 0x00,
+                ][..],
+                None,
+            ),
+            // A name with an empty reasons is not judged here.
+            (
+                &[
+                    0x30, 0x0b, 0x30, 0x09, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00, 0x81, 0x01, 0x00,
+                ][..],
+                None,
+            ),
+            (&[0x30, 0x06, 0x30, 0x04, 0xa0, 0x02, 0xa0, 0x00][..], None),
+        ] {
+            assert_eq!(
+                malformed_extension(&with(crldp, points)),
+                expected,
+                "{points:02x?}"
+            );
+        }
+        // Critical or not.
+        let mut critical = with(crldp, &[0x30, 0x02, 0x30, 0x00]);
+        for extension in critical.tbs_certificate.extensions.iter_mut().flatten() {
+            if extension.extn_id.to_string() == crldp {
+                extension.critical = true;
+            }
+        }
+        assert_eq!(malformed_extension(&critical), nameless);
+        assert_eq!(
+            extension_defect(&critical),
+            nameless.map(|(oid, words)| ExtensionDefect::Malformed(oid, words))
+        );
         // An extension neither decodes is PATH-006's, however malformed.
         for oid in ["1.3.6.1.5.5.7.1.1", "1.2.3.4.5"] {
             assert_eq!(malformed_extension(&with(oid, &malformed)), None, "{oid}");
@@ -7816,12 +7901,21 @@ mod malformed_extensions {
         ];
         short.extend([0x02; 4]);
         assert_eq!(malformed_extension(&with("2.5.29.35", &short)), None);
-        let reasons = |last: u8| [0x30, 0x07, 0x30, 0x05, 0x81, 0x03, 0x07, 0x00, last];
+        // Each point names a CRL too, which PATH-038 asks of it.
+        let reasons = |last: u8| {
+            [
+                0x30, 0x0d, 0x30, 0x0b, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00, 0x81, 0x03, 0x07, 0x00,
+                last,
+            ]
+        };
         assert_eq!(
             malformed_extension(&with("2.5.29.31", &reasons(0x80))),
             None
         );
-        let past = [0x30, 0x07, 0x30, 0x05, 0x81, 0x03, 0x06, 0x00, 0x40];
+        let past = [
+            0x30, 0x0d, 0x30, 0x0b, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00, 0x81, 0x03, 0x06, 0x00,
+            0x40,
+        ];
         assert_eq!(malformed_extension(&with("2.5.29.31", &past)), None);
         // x509-cert has no x400Address [3] choice, which OpenSSL reads
         // (PATH-T012).
@@ -8129,6 +8223,36 @@ mod malformed_extensions {
                 ("2.5.29.30", malformed)
             ])),
             Some(Repeated(oid("2.5.29.30")))
+        );
+        // PATH-038: a cRLDistributionPoints with a point that names no CRL
+        // is judged in the same read, by the certificate's extension order:
+        // before an extKeyUsage that does not decode after it, after one
+        // before it, and after a repeat wherever it sits.
+        let nameless: &[u8] = &[0x30, 0x02, 0x30, 0x00];
+        let nameless_point = Some(Malformed(oid("2.5.29.31"), NAMELESS_DISTRIBUTION_POINT));
+        assert_eq!(has(&issuer, "2.5.29.31"), 0);
+        assert_eq!(has(&issuer, "2.5.29.37"), 0);
+        assert_eq!(
+            extension_defect(&adding(&[
+                ("2.5.29.31", nameless),
+                ("2.5.29.37", malformed)
+            ])),
+            nameless_point
+        );
+        assert_eq!(
+            extension_defect(&adding(&[
+                ("2.5.29.37", malformed),
+                ("2.5.29.31", nameless)
+            ])),
+            Some(Malformed(oid("2.5.29.37"), policy::DOES_NOT_DECODE))
+        );
+        assert_eq!(
+            extension_defect(&adding(&[
+                ("2.5.29.31", nameless),
+                ("1.2.3.4.5", null),
+                ("1.2.3.4.5", null),
+            ])),
+            Some(Repeated(oid("1.2.3.4.5")))
         );
     }
 }

@@ -135,10 +135,6 @@ that.
 
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
-- [ ] **PATH-T060** fix: Reject a certificate whose distribution point has neither a distributionPoint nor a cRLIssuer.
-  RFC 5280 forbids such a point and OpenSSL rejects the certificate; rssig
-  accepts the path. Rejecting rejects more, so it is decided without asking.
-  Found in the CRL-T126 review; detail in [path-t060.md](docs/tasks/path-t060.md).
 - [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails

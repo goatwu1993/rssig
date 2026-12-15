@@ -2364,6 +2364,42 @@ fn a_certificate_policies_that_names_a_policy_twice_fails_the_path() {
     }
 }
 
+/// PATH-038 (PATH-T060): a cRLDistributionPoints whose point has neither a
+/// distributionPoint nor a cRLIssuer, or a cRLIssuer that holds no name,
+/// fails the path in the signer and in the intermediate, reported as an
+/// extension that does not decode and naming its certificate; the same
+/// certificate whose point holds a cRLIssuer alone verifies.
+#[test]
+fn bad_path_distribution_point_without_a_name() {
+    for who in ["leaf", "ca"] {
+        expect_success(&run(
+            &format!("good-path-{who}-crldp-crl-issuer-only.exe"),
+            "fixtures/path-root.der",
+        ));
+        for form in ["empty-point", "empty-crl-issuer"] {
+            let input = format!("bad-path-{who}-crldp-{form}.exe");
+            let output = run(&input, "fixtures/path-root.der");
+            let error = output.failure();
+            assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+            assert_eq!(error.stage, Stage::CertificateChain, "{input}");
+            assert_eq!(error.details["reason"], "malformed_extension", "{input}");
+            assert_eq!(error.details["extension"], "2.5.29.31", "{input}");
+            assert_eq!(
+                error.message,
+                "certificate extension 2.5.29.31 has a distribution point with neither a \
+                 distributionPoint nor a cRLIssuer name",
+                "{input}"
+            );
+            let named = if who == "leaf" {
+                error.details["certificate"]["sha256"].clone()
+            } else {
+                embedded_issuer(&input)["sha256"].clone()
+            };
+            assert_eq!(error.details["certificate_sha256"], named, "{input}");
+        }
+    }
+}
+
 /// PATH-T031: a TSA issued by an intermediate with a critical
 /// certificatePolicies, shaped like Microsoft Time-Stamp PCA 2010, verifies;
 /// one whose certificatePolicies, or its qualifier, does not decode fails,

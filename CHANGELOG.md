@@ -14,6 +14,19 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A signer or intermediate whose cRLDistributionPoints holds a point with
+  neither a distributionPoint nor a cRLIssuer, or with a cRLIssuer that holds
+  no name, which RFC 5280 section 4.2.1.13 forbids, now fails the path:
+  `certificate_chain_invalid` at `certificate_chain` with `details.reason`
+  `malformed_extension` and `details.extension` `2.5.29.31`, and the message
+  `certificate extension 2.5.29.31 has a distribution point with neither a
+  distributionPoint nor a cRLIssuer name`, as OpenSSL marks such a
+  certificate invalid. It verified before, with or without revocation; a
+  certificate that also fails for another reason now reports this where
+  PATH-013's order puts it, before revocation among others (see the
+  migration note)
+  ([PATH-038](docs/path.md#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path);
+  PATH-T060).
 - A signer or intermediate whose certificatePolicies names a policy twice,
   anyPolicy included, which RFC 5280 section 4.2.1.4 forbids, now fails the
   path: `certificate_chain_invalid` at `certificate_chain` with

@@ -166,6 +166,10 @@ subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
 authorityKeyIdentifier does not decode fails the path
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path));
 other extensions are not decoded, so a malformed one is unfamiliar (PATH-006).
+A leaf or intermediate whose cRLDistributionPoints holds a point with
+neither a distributionPoint nor a cRLIssuer that names something, which RFC
+5280 forbids and OpenSSL rejects, also fails the path
+([PATH-038](path.md#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path)).
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-027, PATH-023,

@@ -62,6 +62,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-035](#path-035-a-search-left-with-an-unknown-issuer-reports-a-candidate-path-that-lacked-keycertsign) | A search left with an unknown issuer reports a candidate path that lacked keyCertSign | Observed | diagnostics |
 | [PATH-036](#path-036-a-signer-that-carries-name-constraints-fails-the-path) | A signer that carries name constraints fails the path | Observed | acceptance |
 | [PATH-037](#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | An issuer is found by its name as OpenSSL compares names | Decided | acceptance |
+| [PATH-038](#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path) | A distribution point with neither a name nor a CRL issuer fails the path | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1446,6 +1447,97 @@ to carry.
 - **Note:** before PATH-T033 a signer's constraints were ignored, as webpki
   ignores them.
 
+### PATH-038: A distribution point with neither a name nor a CRL issuer fails the path
+
+A cRLDistributionPoints in the signer or an intermediate that decodes
+(PATH-013) but holds a DistributionPoint with no distributionPoint and no
+cRLIssuer, or with no distributionPoint and a cRLIssuer that holds no name,
+fails the path, critical or not, judged and reported as PATH-013 judges an
+extension that does not decode: the signer before any path is built, an
+intermediate in rssig's check, `certificate_chain_invalid` at
+`certificate_chain` with `details.reason` `malformed_extension`,
+`details.extension` `2.5.29.31` and `details.certificate_sha256` the
+certificate, and the message `certificate extension 2.5.29.31 has a
+distribution point with neither a distributionPoint nor a cRLIssuer name`
+(`path-038-bad-leaf-empty-point`, `path-038-bad-ca-empty-point`,
+`path-038-bad-leaf-point-with-an-empty-crl-issuer`,
+`path-038-bad-ca-point-with-an-empty-crl-issuer`). A point with a cRLIssuer
+alone verifies (`path-038-good-leaf-point-with-only-a-crl-issuer`,
+`path-038-good-ca-point-with-only-a-crl-issuer`).
+
+- It holds whether or not revocation is checked
+  (`path-038-bad-leaf-empty-point-without-revocation`), as OpenSSL marks
+  the certificate invalid whatever its CRL checking, and with revocation on
+  the path fails before its revocation is judged, as PATH-013's does: a
+  signer or an intermediate that a CRL lists as revoked is reported for this
+  rule (`path-038-bad-leaf-empty-point-revoked-reports-the-extension`,
+  `path-038-bad-ca-empty-point-revoked-reports-the-extension`; the same CRL
+  revokes the signer whose point holds a cRLIssuer alone,
+  `path-038-good-leaf-point-with-only-a-crl-issuer-under-a-crl-that-lists-it-is-revoked`).
+  So the scope rule CRL-010 gives such a point (it matches, counting the
+  listing, and never decides) is reached on no path.
+- Its place among an extension's defects is PATH-013's: a repeat
+  (PATH-014) is reported first, then the first extension, in the
+  certificate's order, that does not decode or breaks this rule or
+  PATH-028's, then an unknown critical extension (PATH-006).
+- Integrity-only verification builds no path, so the rule does not apply
+  there, as for PATH-013
+  (`path-038-good-integrity-only-leaf-empty-point`). A configured root is a
+  key (PATH-011) and is not judged
+  (`path-011-a-root-whose-distribution-point-names-no-crl-is-a-key`), where
+  OpenSSL rejects such a root too, as it judges a root's extensions for
+  PATH-013 (`ossl_x509_likely_issued` fails on it, `v3_purp.c:1297-1299`,
+  so it links nothing to it): that acceptance is PATH-011's rule, which
+  this entry leaves as it is.
+- An empty fullName or an empty reasons is not judged by this rule: the
+  point has a distributionPoint, which is all OpenSSL asks.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.2.1.13: "While each of these fields is optional, a
+    DistributionPoint MUST NOT consist of only the reasons field; either
+    distributionPoint or cRLIssuer MUST be present." Section 4.2.1.6 sizes
+    GeneralNames, the type of cRLIssuer, `SIZE (1..MAX)`.
+  - OpenSSL 3a3f1356 `crypto/x509/v3_purp.c:361-366` (`setup_dp`): a point
+    whose `distpoint` is NULL and whose `CRLissuer` holds no name
+    (`sk_GENERAL_NAME_num(dp->CRLissuer) <= 0`) raises
+    `X509_R_INVALID_DISTPOINT`; `setup_crldp` (`:380-392`) fails on the first
+    such point and `ossl_x509v3_cache_extensions` (`:817-819`) marks the
+    certificate `EXFLAG_INVALID`. An invalid certificate fails
+    `ossl_x509_likely_issued` (`:1297-1299`), so it is linked to no issuer,
+    and `X509_check_ca` (`:975-982`), so it is no CA: the signer and an
+    intermediate fail as for PATH-013's extensions.
+  - Bouncy Castle e03fee0b sets such a point aside and accepts the
+    certificate with a full CRL of its issuer, or with revocation off. For a
+    point with neither field, `getCRLIssuersFromDistributionPoint`
+    (`prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:704-714`,
+    reached from `getCompleteCRLs`, `:1109`) throws ("CRL issuer is omitted
+    from distribution point but no distributionPoint field present.")
+    before any CRL is read; for a cRLIssuer that holds no name, every CRL
+    fails `checkCRLIssuer` ("CRL issuer of CRL does not match CRL issuer of
+    distribution point.",
+    `core/src/main/java/org/bouncycastle/asn1/x509/PKIXCRLValidator.java:240-270`,
+    from `processCRLB1`, `RFC3280CertPathUtilities.java:226`). Either way
+    `checkCRLs` records the failure for that
+    point (`RFC3280CertPathUtilities.java:1815-1826`) and, the status still
+    open, checks the issuer's CRLs under the point it assumes, the issuer's
+    own name (`:1838-1860`).
+  - Written argument, a departure from Bouncy Castle that rejects more,
+    taken without asking (AGENTS.md, "Pre-1.0 flow" item 2; PATH-T060) and
+    left to the 1.0 gate (DOC-T012): RFC 5280 forbids the point, OpenSSL
+    rejects the certificate, and a point that names no CRL has no meaning
+    a verifier could give it; rssig fails closed on it wherever it is, as
+    PATH-013 fails an extension that does not decode.
+- **Unit tests:** `only_the_extensions_rssig_or_webpki_decode_are_judged`
+  and `a_repeat_of_any_extension_is_found_and_reported_first` (the order) in
+  `engine/src/trust.rs`; `bad_path_distribution_point_without_a_name`
+  in `tests/cli/certificate_paths.rs`.
+- **Note:** before PATH-T060 the certificate verified, and CRL-010 counted
+  every named partition's listing for it (a point without a name matched)
+  without letting any decide.
+
 ## Tier 2: availability
 
 ### PATH-009: A rejected candidate issuer does not stop path building
@@ -1507,7 +1599,10 @@ any root for the same anchor (CRL-015, CRL-053).
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
     optionally with constraints.
 - **Note:** the cases pin the rule at the validation time only; no case pins
-  a root re-issued after a lifetime signing time (PATH-T008).
+  a root re-issued after a lifetime signing time (PATH-T008). A root whose
+  cRLDistributionPoints holds a point that names no CRL anchors a path
+  (`path-011-a-root-whose-distribution-point-names-no-crl-is-a-key`, PATH-T060),
+  though OpenSSL rejects it, as PATH-038 says.
 
 ### PATH-020: Validity times are read in whole seconds from 1970
 

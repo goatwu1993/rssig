@@ -1957,6 +1957,54 @@ fn generate(out: &mut Files) {
         &non_ascii,
         core::slice::from_ref(&ca),
     );
+    // PATH-038: a cRLDistributionPoints whose one point has neither a
+    // distributionPoint nor a cRLIssuer (an empty SEQUENCE), or a cRLIssuer
+    // that holds no name, which RFC 5280 section 4.2.1.13 forbids, in the
+    // signer and in the intermediate; beside them the narrowly changed good
+    // point, a cRLIssuer alone naming the certificate's issuer, which the
+    // RFC allows. A full CRL of the issuer that revokes the signer (serial
+    // 120) shows that the signer's point is judged before its revocation.
+    write_crl_with(out, &ca, &ca_key, "issuer-revoked-leaf", false, Some(120));
+    // PATH-038 with PATH-011: a configured root is a key, so the root with
+    // an empty point still anchors `good-path-basic.exe`.
+    let mut root_empty_point = root.clone();
+    extension(
+        &mut root_empty_point,
+        "2.5.29.31",
+        false,
+        Some(seq(&[seq(&[])])),
+    );
+    sign(&mut root_empty_point, &root_key);
+    write_cert(out, "root-crldp-empty-point", &root_empty_point);
+    for (label, cert, issuer, issuer_key) in [
+        ("leaf", &leaf, "issuer", &ca_key),
+        ("ca", &ca, "root", &root_key),
+    ] {
+        let named = tlv(0xa2, &tlv(0xa4, &name(issuer).to_der().unwrap()));
+        for (form, good, point) in [
+            ("crl-issuer-only", true, seq(&[named])),
+            ("empty-point", false, seq(&[])),
+            ("empty-crl-issuer", false, seq(&[tlv(0xa2, &[])])),
+        ] {
+            let mut changed = cert.clone();
+            extension(&mut changed, "2.5.29.31", false, Some(seq(&[point])));
+            sign(&mut changed, issuer_key);
+            let (signer, chain) = if label == "leaf" {
+                (changed, ca.clone())
+            } else {
+                (leaf.clone(), changed)
+            };
+            write_pe(
+                out,
+                &format!(
+                    "{}-path-{label}-crldp-{form}",
+                    if good { "good" } else { "bad" }
+                ),
+                &signer,
+                &[chain],
+            );
+        }
+    }
     // PATH-014: a certificate that repeats an extension, the second instance
     // a copy of the first so that each one decodes.
     for (who, label, oid) in REPEATED_EXTENSIONS {
