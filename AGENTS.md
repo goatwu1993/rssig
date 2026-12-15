@@ -46,17 +46,24 @@ documentation and migration note in the same change; add no compatibility
 shims, deprecation periods or migration layers. A pinned result still changes
 only for a stated reason ("Pinned expectations").
 
+## Repository skills
+
+Edit skills in `.claude/skills/`. Codex discovers the same files through
+the `.agents/skills` symlink. Use `/review-loop` in Claude Code or
+`$review-loop` in Codex. The same convention applies to `owner-question`
+and `pr-maintenance`.
+
 ## Pre-1.0 flow
 
 Until 1.0.0 this section says who decides. It wins over any stricter text
 below, in `docs/` or in a skill. The owner answers, and is told, only in the
-Claude conversation; nothing on GitHub is an approval.
+active Claude Code or Codex conversation; nothing on GitHub is an approval.
 
 1. **Ask first.** The change waits for the owner's answer; work that does not
    depend on it goes on. Ask, with the `owner-question` skill, before:
    - making rssig accept something it rejects today;
    - changing the rule of a Decided entry that pins acceptance;
-   - changing this file or a skill under `.claude/skills/`.
+   - changing this file, the skills symlink or a shared skill.
 2. **Decide and tell.** Everything else that needs a judgement is the
    agent's: a new entry, a change to diagnostics (a Decided entry's
    included), a departure from a reference that rejects more, a reindex.
@@ -69,7 +76,7 @@ Claude conversation; nothing on GitHub is an approval.
    written message. A PR that may change what rssig accepts or rejects
    carries the output of `make verdict-report` (every case whose verdict it
    moves, reject-to-accept first; it covers what the cases run, see
-   docs/testing.md) in its description before review starts. `/review-loop`
+   docs/testing.md) in its description before review starts. `review-loop`
    runs at most ten rounds; after that only a new finding the agent judges a
    real defect is fixed. A PR with no unanswered ask-first change merges by
    squash, without asking, once its checks are green (the fuzz job may still

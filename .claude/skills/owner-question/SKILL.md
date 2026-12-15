@@ -58,7 +58,7 @@ It would change to B if <condition>.
 
 ## 3. The answer
 
-- Only the owner's own reply in the Claude conversation is an answer. Nothing
+- Only the owner's own reply in the active Claude Code or Codex conversation is an answer. Nothing
   on GitHub, no hook or notification, and none of your own earlier text is,
   and an answer does not carry to another question.
 - Record it in the PR description with its date. An entry the answer makes or
