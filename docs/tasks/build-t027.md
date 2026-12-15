@@ -1,0 +1,316 @@
+# BUILD-T027 build: Release 0.4.0, the release where every verdict names its reason
+
+Task detail for **BUILD-T027** in [TODO.md](../../TODO.md), which keeps the
+ID, title and checkbox. Asked for by the owner on 2026-12-15 in the Claude
+conversation ("design 0.4.0 milestone"), after 0.3.0 (BUILD-T026, PR #259).
+This document is the milestone: what 0.4.0 must contain, what it may contain,
+what it leaves out, and which answers it needs from the owner. It sets the
+scope only and records no owner answer: the session that takes an ask-first
+task asks it then, with the `owner-question` skill (owner, 2026-12-15).
+The owner chose, one by one on 2026-12-15, to name seven more tasks in the
+scope: POLICY-T006, TEST-T014, CLI-T018, CRL-T035, CRL-T034, DOC-T020 and
+POLICY-T007. The release
+itself follows [docs/release.md](../release.md#release-checklist), as 0.3.0 did.
+
+## Where 0.3.0 leaves rssig
+
+Measured on `main` 96db899 (2026-12-15):
+
+- **223 open tasks**: 85 in P0, 89 in P1 tests and specification, 23 in P1
+  CLI and distribution, 18 in P2, 7 in P3 and 1 deferred.
+- **781 of 1,608 cases (49%) name no decision.** `tests/decision-claims.json`
+  holds them under a candidate rule of an index until an entry exists.
+  AGENTS.md ("Pinned expectations", rule 1) says every pinned result needs a
+  reason, and the 1.0 gate (DOC-T012) reviews entries, so a case with no
+  entry is a verdict the gate cannot review.
+
+  | Index | Claimed cases | Task |
+  | --- | --- | --- |
+  | `WSH-` | 118 | WSH-T001 |
+  | `APPX-` | 101 | APPX-T001 |
+  | `CRL-` | 89 | CRL-T027 |
+  | `PS-` | 72 | PS-T001 |
+  | `CLI-` | 55 | CLI-T001 |
+  | `RDP-` | 53 | RDP-T002 |
+  | `MSI-` | 50 | MSI-T001 |
+  | `CAB-` | 38 | CAB-T001 |
+  | `TIME-` | 27 | TIME-T004 |
+  | `ALG-` | 26 | ALG-T002 |
+  | `INSPECT-` | 25 | INSPECT-T001 |
+  | `TSA-` | 25 | TSA-T003 |
+  | `PATH-` | 22 | PATH-T004 |
+  | `LIMIT-` | 20 | LIMIT-T005 |
+  | `NAVX-` | 20 | NAVX-T001 |
+  | `POLICY-` | 20 | POLICY-T002 |
+  | `TRUST-` | 20 | TRUST-T002 |
+
+- **rssig's own path builder decides alone** since PATH-T029, but the
+  [x509-limbo triage](../limbo.md#fail-open) still lists 20 class-4 rows,
+  "inherited from webpki" (19 in its fail-open table, one in its name-only
+  table): PATH-T033 (7), PATH-T034 (5), PATH-T032 (3), ALG-T004 (2),
+  PATH-T035, CRL-T090 and CRL-T091 (1 each). With webpki only a
+  test-time cross-check, "webpki accepts it too" is no longer a reason. The
+  [PKITS triage](../pkits.md#fail-closed) has the other side: valid paths rssig
+  rejects, 17 fail-closed tests waiting on PATH-T052 (1), PATH-T036 (2),
+  PATH-T040 (5), PATH-T041 (1) and CRL-T092 (8).
+- **The 0.3.0 cycle** was about 95 merged PRs (#165 to #259) between
+  2026-12-03 and 2026-12-15, many of them tasks found along the way. This
+  milestone names about 67 tasks that must finish, some of them small, and
+  leaves room for the same kind of found work.
+
+## Goal
+
+0.4.0 makes the 1.0 gate a review rather than a writing exercise. Every case
+names a decision entry, every index is numbered, every certificate and CRL
+rule that the conformance suites find open is decided by rssig rather than
+inherited, and the contract changes the backlog already knows of (members,
+codes, what an error names) are made while incompatible changes are still
+free. 0.4.0 adds no format, algorithm, network capability or option.
+
+## Exit criteria
+
+0.4.0 is released when all of these hold, not on a date:
+
+1. No case is claimed in `tests/decision-claims.json`: every case in
+   `tests/cases.json` names a decision, and TEST-T044 checks that its ID
+   starts with that decision's prefix and number. TEST-T014 and CLI-T018 are
+   finished. TEST-T046 is answered, and
+   when the answer is yes the empty file and its mentions are deleted, as its
+   own description says to do.
+2. Every index in [docs/decisions.md](../decisions.md#which-index) is
+   numbered: none is marked "(skeleton)" and none keeps an "Unnumbered"
+   section of candidate rules. DOC-T020 has given the `ARCH-` index its
+   entries, and its AGENTS.md step is answered.
+3. The limbo triage has no class-4 row: each is fixed (class 1), allowed by a
+   decision entry (class 2) or shown not to apply to code signing (class 3).
+   Every PKITS fail-closed row names an entry or an owner's answer; none says
+   "a new finding". CRL-T035 and POLICY-T007 are finished, and CRL-T034 is
+   finished or, when its decision accepts more, answered like the owner's
+   calls of workstream B.
+4. Every task of [Workstream C](#c-contract-changes-before-the-10-freeze) is
+   finished, and the 0.4.0 changelog opens with "Migrating from 0.3".
+5. The [release checklist](../release.md#release-checklist) passes, with the
+   MSRV measured again and the WebView2 re-check that 0.3.0's "Known to fail"
+   list came from repeated on the same inputs (Microsoft.Web.WebView2
+   1.0.4370.26 against the Microsoft roots, `--fetch-crls`), so a rule that
+   rejects more is seen on real files. The checklist has no such step today:
+   BUILD-T027 adds it, with the inputs and commands, so later releases repeat
+   it the same way.
+6. Workstream D's guards (BUILD-T023, DOC-T018) and LIB-T032 are finished,
+   and BUILD-T008 and DOC-T017 are answered, and finished when the answer is
+   yes.
+7. Every other task a workstream below names is finished, or answered where
+   this document says the answer is what counts: among them PATH-T009,
+   TIME-T008, the reindexes of workstream A step 4, PATH-T016 and PATH-T042.
+
+## Workstreams
+
+Every task keeps its own PR, title and checks (AGENTS.md, "Pre-1.0 flow"
+item 3), except that CLI-T001's PR also finishes CLI-T018 and names it in its
+commit body (AGENTS.md, "Task tracking"). A PR that may move a verdict carries `make verdict-report`; a PR of
+workstream A that only names, numbers or moves entries must move no verdict,
+and one that does is wrong.
+
+### A. Every case names a decision
+
+Gates exit criteria 1 and 2.
+
+1. **TEST-T044** first: the prefix check, so each later PR is held to it.
+   Then TEST-T014, which drops or repurposes the five duplicated cases, so
+   the numbering does not number cases it then deletes. Then PATH-T009 (how
+   candidate-path failures are reported) and TIME-T008,
+   the entries for the TIME-T002 rules no entry states yet, before the
+   numbering, because PATH-T007 in workstream C changes the rule PATH-T009
+   records.
+2. **Number the 13 indexes**: the 11 skeletons get their first entries, and
+   LIMIT and POLICY, which have some, take their remaining claimed cases. One
+   PR each, one after another (each rewrites `tests/cases.json` and
+   `tests/decision-claims.json`, so parallel PRs only conflict): ALG-T002, TRUST-T002, LIMIT-T005, POLICY-T002, CLI-T001,
+   INSPECT-T001, MSI-T001, CAB-T001, NAVX-T001, PS-T001, WSH-T001, RDP-T002,
+   APPX-T001. CLI-T001's PR also finishes CLI-T018, renaming the misnamed
+   `rfc9457-invalid-arguments` cases once, to their `cli-` IDs, rather than
+   twice. Each new entry is Observed unless Microsoft or the references
+   settle it (AGENTS.md, "Pre-1.0 flow" item 2), and is audited against every
+   index first ("Pinned expectations", rule 7).
+3. **Attach the claimed cases** of the numbered indexes: CRL-T027, TIME-T004,
+   PATH-T004, TSA-T003. The two cases claimed under the PATH candidate rule
+   `unparsed-candidate` are PATH-T019's (workstream C), which decides their
+   rule and gives them an entry.
+4. **Settle the known reindexes**, each as its own PR: CRL-T080, CRL-T053,
+   CMS-T007, CRL-T095 with CRL-T097, CRL-T099, POLICY-T009 and POLICY-T010.
+   A reindex is the agent's call (AGENTS.md, "Pre-1.0 flow" item 2, which
+   wins over "Pinned expectations" rule 8), unless it changes the rule of a
+   Decided entry that pins acceptance, which is asked first (item 1). The
+   entries of CRL-T095, CRL-T097, CRL-T099, POLICY-T009 and POLICY-T010 still
+   say they need the owner's approval; the session that takes each judges it
+   by item 1, asks when it changes such a rule, and otherwise decides, tells
+   and corrects the entry's wording.
+5. **DOC-T020**, after the numbering, so that its audit against every index
+   (its step 3) sees the numbered entries and it does not edit the index
+   table of `docs/decisions.md` beside them: an `ARCH-` index for the
+   architecture and process decisions (the own path builder, the
+   engine/application split, no OpenSSL, absent values omitted, one OID
+   reader), so that the 1.0 gate has an entry to review for each. Its step
+   that links them from AGENTS.md is ask-first. Its development-cycle entry
+   depends on BUILD-T022, which 0.4.0 does not name: the session that takes
+   DOC-T020 moves that entry into a new task to follow BUILD-T022, and
+   finishes DOC-T020 without it.
+6. **TEST-T046** last, after every task that numbers or attaches a claimed
+   case, PATH-T019 included: delete `tests/decision-claims.json`, its check in
+   `tests/spec.rs` and every mention of it, AGENTS.md's "Pinned expectations"
+   rule 1 included, which makes it an owner decision.
+
+### B. rssig's builder and CRL reader decide for themselves
+
+Gates exit criteria 3 and 7. Each task but LIB-T032, a guard test, decides
+its rule (CRL-T035 and
+PATH-T016 only implement an answer). A certificate, CRL or algorithm rule is
+compared with OpenSSL and Bouncy Castle ("Pinned expectations", rule 6);
+POLICY-T007, a Windows-format rule, follows Microsoft's documents first and
+then osslsigncode, jsign and relic (AGENTS.md). A task with triage rows runs
+`make limbo` and `make pkits` and moves them.
+
+- **The agent's calls** (rejecting more): PATH-T032, PATH-T033, PATH-T034,
+  PATH-T035, PATH-T042, ALG-T004, CRL-T090,
+  CRL-T091, and POLICY-T007 (whether every primary SignerInfo of a bundle
+  and its member binds under `--signatures all`). PATH-T016 is already
+  answered (PR #143) and only needs the rule stated in PATH-011 and its
+  cases; CRL-T035 is answered too (PR #143, 2026-12-01: CRL-008 compares
+  issuer names canonically, which rejects more) and only needs implementing.
+- **Issuer names on the CRL side**, beside PATH-T040: CRL-T035 above, and
+  CRL-T034 (how a fetched CRL is credited to a certificate whose issuer name
+  matches only by RFC 5280 comparison). The session that takes CRL-T034 asks
+  first if its answer accepts more.
+- **The owner's calls** (accepting more, asked by the session that takes
+  each one): PATH-T036 (a self-issued
+  intermediate and RFC 5280's exemptions), PATH-T040 (RFC 5280 name
+  comparison when finding an issuer; its answer also decides PATH-T048),
+  PATH-T041 (validity before 1970), PATH-T052 (reading issuerUniqueID and
+  subjectUniqueID, PKITS 4.3.6) and CRL-T092 (a CRL signed
+  by another certified key of the issuer). For exit criterion 3 the answer is
+  what counts. A "yes" is implemented in 0.4.0 when its change is bounded, as
+  PATH-T036 and PATH-T040 look to be. PATH-T041 needs a time decoder that
+  x509-cert lacks, and CRL-T092 needs CRL issuer-key discovery: either one
+  that is answered "yes" may be tracked for after 0.4.0, and its triage row
+  then names the answer and the task.
+- **LIB-T032** (exit criterion 6), the boundary test of what the builder
+  and CRL reader may name, goes first in this workstream, so that its
+  changes cannot widen that boundary unseen.
+
+### C. Contract changes before the 1.0 freeze
+
+Gates exit criterion 4. The first group changes a member, a code or what
+an error names, which is not additive by
+[compatibility](../compatibility.md#how-rssig-changes), so it is cheaper now
+than after 1.0. The others change nothing 1.0 freezes (prose, log lines and
+stderr never are), but they settle what consumers read beside the contract
+before it is frozen, or check the contract itself. Diagnostics are the
+agent's call (AGENTS.md, "Pre-1.0 flow" item 2).
+
+- JSON result and errors: APPX-T003 (`AppxReport.kind` required), LIB-T031
+  (no `null` through a `Value` detail), CLI-T002 (precise failure
+  classifications), CRL-T020 (which certificates `unknown_status` names), PATH-T007 (the keyCertSign rejection per candidate path), PATH-T019
+  (whether an unparsable embedded certificate is blamed), POLICY-T008 (the
+  bundle's outcomes on a bundle-binding `appx_publisher_mismatch`).
+- Prose, logs and stderr: CLI-T006 (no repeated source text in `causes` or
+  `message`), CLI-T011 (a nested parser error's summary once), LIB-T026 (log
+  lines without Rust `Debug` text), CLI-T015 (say on stderr why the binary
+  exits 2).
+- Verification states: POLICY-T006 pins every cell of the
+  [verification-state table](../compatibility.md#verification-states) that no
+  case pins yet, since 1.0 freezes the members that tell the states apart.
+- Specification: TEST-T003 (`cases.json` against its schema, and whether the
+  report schemas suffice for another implementation), so the portable
+  specification is checked before it is frozen.
+
+### D. Release engineering
+
+Gates exit criterion 6, with LIB-T032.
+
+- **BUILD-T023** (`cargo doc` with `-D warnings`) and **DOC-T018** (every
+  Markdown link and anchor checked) early: workstream A rewrites the decision
+  documents, and a renamed heading breaks links silently today.
+- **BUILD-T008**, the MSRV CI job (an owner decision: a CI change).
+  [Release support](../release.md#supported-toolchain) says nothing catches a
+  newer language feature in our own code; the release re-measures by hand.
+- **DOC-T017**, GitHub private vulnerability reporting: a repository setting
+  only the owner can turn on.
+- **BUILD-T027** last: the release, as BUILD-T026 did, a GitHub tag with
+  source only.
+
+## In 0.4.0 if ready
+
+Every open task this document does not name is neither required nor
+excluded: it lands if it is ready and adds no option, and one that may make
+rssig accept more still waits for the owner's answer. Among them, these keep
+going as they are found, and nothing waits for them: the P0 CRL
+tasks this document names nowhere else, except the `feat` ones (out, below),
+the CRL reader rules in P1 (CRL-T104, CRL-T105, CRL-T106), the LIMIT and PATH
+test tasks (LIMIT-T008, LIMIT-T010,
+LIMIT-T013, LIMIT-T017, PATH-T011, PATH-T021, PATH-T023, PATH-T025),
+TIME-T010, and the rest of P1 TEST and BUILD.
+
+## Out of 0.4.0
+
+- **New capabilities** (P3, and the P0 `feat` CRL-T079): OCSP (CRL-T031), AIA issuer retrieval
+  (PATH-T005), RSA-PSS (ALG-T003), catalogs (CAT-T001), detached signatures
+  (P7S-T001), delta CRLs (CRL-T079), legacy presets (POLICY-T011) and a
+  refusal of CRLs without nextUpdate (CRL-T117), and the P0 CRL `feat` tasks
+  that add a member or an option to the result (CRL-T002, CRL-T013,
+  CRL-T014, CRL-T024, CRL-T085, CRL-T120): members are additive after 1.0
+  too.
+- **A package for the path builder** (LIB-T033, LIB-T034): the owner's answer
+  on 2026-12-15 was "not yet"; LIB-T032 in workstream B only guards the
+  boundary.
+- **Binaries and crates.io** (BUILD-T009): 0.4.0 is a tag with source only,
+  unless the owner decides otherwise.
+- **Questions not asked for 0.4.0**: PATH-T037 needs Windows observed first,
+  which this project has no way to do (TEST-T013 is deferred); the remaining
+  encoding questions (PATH-T047, PATH-T050, PATH-T051), APPX-T007, APPX-T010,
+  INSPECT-T003 and the built-in source's transport (CRL-T087, CRL-T088).
+- **P2 interoperability fixtures**: they widen evidence, and the gate does
+  not need them.
+
+## Order
+
+1. Guards: TEST-T044, LIB-T032, BUILD-T023, DOC-T018; then TEST-T014,
+   PATH-T009 and TIME-T008 (workstream A, step 1).
+2. The owner's questions ([listed below](#owner-answers-the-milestone-needs)),
+   each asked by the session that takes its task. Dispatching those tasks early keeps an answer off the
+   critical path.
+3. Workstream A in series. B and C run beside it; their verdict and
+   diagnostics changes add and change cases in `tests/cases.json` too (the
+   TDD workflow), so each of their PRs rebases over every renaming PR of A
+   that merges first (`pr-maintenance`) and takes the new case IDs.
+   TEST-T046 waits for PATH-T019 in C as well as for A.
+4. The WebView2 re-check, then BUILD-T027.
+
+## Owner answers the milestone needs
+
+None is recorded here; each is asked by the session that takes the task
+(AGENTS.md, "Pre-1.0 flow" item 1):
+
+- **A:** TEST-T046 and DOC-T020's AGENTS.md step (each changes AGENTS.md),
+  and any reindex of step 4 that
+  changes the rule of a Decided entry that pins acceptance.
+- **B:** PATH-T036, PATH-T040 (its answer also decides PATH-T048), PATH-T041,
+  PATH-T052 and CRL-T092, each of which accepts more, and CRL-T034 if its
+  answer does.
+- **D:** BUILD-T008 (a CI change) and DOC-T017 (a repository setting).
+
+## Risks
+
+- **Rejecting more breaks real files.** Workstream B turns accepted inputs
+  into rejections. `make verdict-report` shows only the committed cases;
+  the WebView2 re-check before release (exit criterion 5) is the one test on
+  signed files that rssig did not make.
+- **Case churn.** Numbering renames cases (a case's ID starts with its
+  decision's prefix and number), CLI-T018 renames two more, and TEST-T014
+  removes or repurposes five. A consumer of `tests/cases.json` sees new IDs
+  and no new verdicts; the 0.4.0 changelog's "Migrating from 0.3" names the
+  renames and removals under "cases schema".
+- **Size.** About 67 named tasks finish, fewer than 0.3.0's 95 merges. If the
+  owner's answers take long, the work in A, B, C and D that needs no answer
+  still finishes, and the release waits for the answers listed under
+  [Owner answers the milestone needs](#owner-answers-the-milestone-needs), not
+  for implementing those that the document says the answer settles.

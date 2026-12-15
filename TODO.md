@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T125` | CRL-T124 fix: Decide whose issuer a marker a source notes may name |
 | `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
-| `PATH` | `PATH-T052` | PATH-T051 fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision) |
+| `PATH` | `PATH-T053` | PATH-T052 fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
 | `ALG` | `ALG-T010` | ALG-T009 fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold |
@@ -83,10 +83,10 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T046` | TEST-T045 test: Make the `check_url` fuzz target assert what its doc comment and the product check promise |
+| `TEST` | `TEST-T047` | TEST-T046 test: Delete `tests/decision-claims.json` once every case names a decision (owner decision: it changes AGENTS.md) |
 | `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
 | `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
-| `BUILD` | `BUILD-T027` | BUILD-T026 build: Release 0.3.0, tagged on GitHub with source only |
+| `BUILD` | `BUILD-T028` | BUILD-T027 build: Release 0.4.0, the release where every verdict names its reason |
 
 ## P0 — Verification correctness and bounded work
 
@@ -176,9 +176,8 @@ that.
   `rfc5280::san::noncritical-with-empty-subject`, `rfc5280::san::underscore-dns`,
   `rfc5280::san::ip-in-dns` (an IP address as a dNSName),
   `rfc5280::leaf-ku-keycertsign` ([limbo triage](docs/limbo.md#fail-open)).
-  The other way round, a certificate with an issuerUniqueID or subjectUniqueID is
-  refused: NIST PKITS 4.3.6, a valid path, fails ([PKITS triage](docs/pkits.md#fail-closed)).
-  Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
+  The other way round, refusing a certificate with an issuerUniqueID or
+  subjectUniqueID, is PATH-T052. Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
 - [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
   PATH-007 requires the usage listed explicitly and says nothing of
   anyExtendedKeyUsage beside it; rssig and webpki accept. x509-limbo
@@ -239,6 +238,16 @@ that.
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
 - [ ] **PATH-T051** fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision).
   PATH-034 compares an RDN that holds a UniversalString with the other name's RDN as OpenSSL's `asn1_string_canon` does, as the owner's answer said: both sides' text folded for ASCII case and ASCII white space only. CRL-041 folds Unicode case and Unicode white space for every other pair (RFC 5280 section 7.1, departing from OpenSSL), so a UTF8String "ZOË CA" matches "Zoë CA" but a UniversalString "ZOË CA" matches only the UTF8String "ZOË CA" (and the comparison of names is not transitive across such RDNs). Folding as CRL-041 does accepts more than OpenSSL: ask first. Pinned by `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`. Found in PATH-T006's review.
+- [ ] **PATH-T052** fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision).
+  RFC 5280 section 4.1.2.8 permits both in a version 2 or 3 certificate; both
+  builders refuse to read one (`trailing_data` after the extensions, as
+  webpki does), so NIST PKITS 4.3.6, a valid path, fails
+  ([PKITS triage](docs/pkits.md#fail-closed)). Reading them accepts more: ask
+  first. Split from PATH-T034 for the 0.4.0 milestone
+  ([build-t027.md](docs/tasks/build-t027.md)).
+  Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; a change
+  also adds PATH-T052 to the lists of later departures in the comments on
+  `cert::Reading` and at the top of `engine/src/trust/differential.rs`.
 
 ### TIME
 
@@ -284,7 +293,7 @@ that.
   certificates on stuck paths too (forged or no-cRLSign CRL), so
   `--fetch-crls` asks about them in vain. Pinned on purpose by
   `a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides`;
-  covers the expired and replaceable lists too. Owner's decision. Whatever
+  covers the expired and replaceable lists too. Whatever
   is decided, make the stuck-path exclusion part of `unknown_status` (today
   its callers, `completable_first` and `revocation_failure`, must do it).
   Since CRL-T071 (PR #135) any configured root without cRLSign reaches it.
@@ -495,10 +504,12 @@ that.
   rssig and webpki use it. x509-limbo
   `crl::structure::crl-duplicate-revoked-serial` ([limbo triage](docs/limbo.md#fail-open)).
 - [ ] **CRL-T092** feat: Decide whether a CRL signed by another certified key of the certificate's issuer gives its status (owner decision).
-  rssig authenticates a CRL under the path's issuer key only, so nine NIST
-  PKITS tests of a separate CRL-signing key or a key rollover end without a
-  status ([PKITS triage](docs/pkits.md#fail-closed)). Using such a CRL accepts
-  more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
+  rssig authenticates a CRL under the path's issuer key only, so eight NIST
+  PKITS tests of a separate CRL-signing key or a key rollover that expect a
+  valid path fail ([fail-closed](docs/pkits.md#fail-closed)), and twelve
+  that expect a rejection are rejected for another reason
+  ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
+  Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
 ### POLICY
 
@@ -678,6 +689,12 @@ that.
   docs/decisions.md "Cases" says a case naming `"decision": "PREFIX-NNN"` has an ID starting `prefix-nnn-`; `tests/spec.rs` checks only that the decision exists, so a case can break the rule unnoticed (found in review of LIMIT-T016). Add the check and rename any case it flags.
 - [ ] **TEST-T045** test: Make the `check_url` fuzz target assert what its doc comment and the product check promise.
   `fuzz/fuzz_targets/check_url.rs` says an accepted URL has no credentials and asserts only the `http:` scheme and no NUL, while `checked_url` (src/crl.rs) refuses every control character, any user name or password, and any port but 80. Assert no control character and no credentials in an accepted URL (parse it with `url`). Found in the round 3 review of PR #251 (CRL-T114).
+- [ ] **TEST-T046** test: Delete `tests/decision-claims.json` once every case names a decision (owner decision: it changes AGENTS.md).
+  When the last numbering or attaching task leaves no case claimed, delete the
+  file, its check in `tests/spec.rs` and every mention: AGENTS.md "Pinned
+  expectations" rule 1, docs/glossary.md, docs/decisions.md,
+  docs/compatibility.md and the "Unnumbered" sections of the index documents.
+  Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
 
 ### BUILD
 
@@ -1022,6 +1039,11 @@ that.
 
 ### BUILD
 
+- [ ] **BUILD-T027** build: Release 0.4.0, the release where every verdict names its reason.
+  The milestone: every case names a decision, every index is numbered, the
+  limbo class-4 and PKITS fail-closed rows are decided, and the known contract
+  changes are made before the 1.0 freeze. Its exit criteria, workstreams and
+  the owner's answers it needs are in [build-t027.md](docs/tasks/build-t027.md).
 - [ ] **BUILD-T008** build: Add an MSRV CI job (owner decision). Build and test
   both packages and the engine's no_std `verify-core` build on the declared
   MSRV (1.89.0), the only check that catches a newer language feature in our
