@@ -29970,6 +29970,1248 @@
       }
     },
     {
+      "id": "cms-010-all-rejects-a-pe-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-pe-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-an-msi-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-an-msi-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-an-msp-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-an-msp-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.msp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-cab-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-cab-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-powershell-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-powershell-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-powershell-xml-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-powershell-xml-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.ps1xml",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-wsh-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-wsh-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.vbs",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-navx-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-navx-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-an-msix-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-an-msix-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v3.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-pe-signeddata-of-version-4-beside-a-v2-attribute-certificate",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v4.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-pe-signeddata-of-version-5-beside-an-other-certificate",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v5.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-pe-nested-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-nested-signeddata-v3.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "signature_policy": "all",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": true
+                  },
+                  {
+                    "nested_depth": 1,
+                    "verified": false,
+                    "parent": 0,
+                    "error": {
+                      "code": "malformed_cms",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/signer_infos",
+          "/results/0/error/signature_outcomes/1/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-sets-aside-a-pe-nested-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-nested-signeddata-v3.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "parent": 0,
+                  "error": {
+                    "code": "malformed_cms",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signature_outcomes/1/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-bundle-whose-signeddata-is-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-bundle-signeddata-v3.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos",
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-bundle-whose-signeddata-is-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-bundle-signeddata-v3.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos",
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-a-bundle-member-whose-signeddata-is-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-bundle-member-signeddata-v3.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-bundle-member-whose-signeddata-is-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-bundle-member-signeddata-v3.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-all-rejects-an-msix-nested-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-nested-signeddata-v3.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "signature_policy": "all",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": true
+                  },
+                  {
+                    "nested_depth": 1,
+                    "verified": false,
+                    "parent": 0,
+                    "error": {
+                      "code": "malformed_cms",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/signer_infos",
+          "/results/0/error/signature_outcomes/1/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-sets-aside-an-msix-nested-signeddata-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-nested-signeddata-v3.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": false,
+                  "parent": 0,
+                  "error": {
+                    "code": "malformed_cms",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signature_outcomes/1/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-pe-signeddata-of-version-4-beside-a-v2-attribute-certificate",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v4.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-any-rejects-a-pe-signeddata-of-version-5-beside-an-other-certificate",
+      "decision": "CMS-010",
+      "input": "cms-010-signeddata-v5.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/signer_infos"
+        ]
+      }
+    },
+    {
+      "id": "cms-010-accepts-a-timestamp-token-of-version-3",
+      "decision": "CMS-010",
+      "input": "cms-010-timestamp-token-v3.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1800000000,
+                  "chain_trusted": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-010-rejects-a-timestamp-token-of-version-9",
+      "decision": "CMS-010",
+      "input": "cms-010-timestamp-token-v9.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-004-bad-signer-key-first",
       "input": "bad-cms-signer-key-first.exe",
       "decision": "CMS-004",

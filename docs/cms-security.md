@@ -8,7 +8,7 @@ rules themselves, with their status and sources, are the numbered
 
 | Boundary | Decision | Profile notes |
 | --- | --- | --- |
-| SignedData version | [CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions) | Version 3 is ordinary attached non-data content, 4 a v2 attribute certificate, 5 another certificate or revocation choice, as the envelope indicates. Detached RDP requires version 1. |
+| SignedData version | [CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions) | An Authenticode SignedData, in every Authenticode format and nested or not, requires version 1, as Microsoft's Authenticode profile sets. An RFC 3161 token's SignedData takes version 1 or the one RFC 5652 derives from the envelope: 3 for attached non-data content, 4 beside a v2 attribute certificate, 5 beside another certificate or revocation choice. Detached RDP requires version 1. |
 | SignerInfo version and identity | [CMS-003](cms.md#cms-003-the-signer-certificate-is-matched-by-exact-issuer-and-serial), [CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions) | Includes countersignatures. Versions and serials use canonical nonnegative INTEGER encodings. |
 | Signed attribute sets | [CMS-008](cms.md#cms-008-signed-attributes-are-verified-exactly-as-encoded-in-canonical-order), [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo), [CMS-011](cms.md#cms-011-unknown-attributes-stay-opaque-and-their-oids-must-be-minimally-encoded) | A correctly signed out-of-order value SET is paired with its valid counterpart. Only the single-instance attributes of CMS-009 may not repeat. |
 | Signed bytes | [CMS-001](cms.md#cms-001-the-signers-signature-must-verify-with-the-signer-certificates-key), [CMS-008](cms.md#cms-008-signed-attributes-are-verified-exactly-as-encoded-in-canonical-order) | Only the implicit signed-attributes tag is replaced with the SET tag. Original lengths and bodies are retained; nothing is sorted or re-encoded. A focused test verifies the mathematics of every structure fixture independently of the verification checks. |
@@ -18,9 +18,11 @@ rules themselves, with their status and sources, are the numbered
 | Direct signatures | — | Only the detached RDP entry point permits omission of signed attributes. Authenticode and countersignatures require attributes. RDP-to-PE rejection fixtures and a focused countersigner test cover this separation; it belongs to a future `RDP-` entry. |
 | DER framing | [CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions), [CMS-011](cms.md#cms-011-unknown-attributes-stay-opaque-and-their-oids-must-be-minimally-encoded), [CMS-012](cms.md#cms-012-non-x509-certificatechoices-stay-opaque-and-cannot-supply-a-signer) | Unknown attribute payloads are opaque; the engine does not claim recursive validation of every unfamiliar ASN.1 schema. |
 
-Legacy version 1 is deliberately retained for the committed Authenticode and
-historical timestamp/opaque-certificate-choice corpus. This is a compatibility
-profile, not universal enforcement of the RFC 5652 version-selection algorithm.
+Version 1 is Authenticode's own profile (Microsoft's Authenticode PE
+specification: "This field must be set to 1"), and legacy version 1 is
+retained for historical timestamp tokens. This is a compatibility profile,
+not universal enforcement of the RFC 5652 version-selection algorithm, which
+an Authenticode SignedData does not follow.
 The envelope's unsigned collections are not normalized or claimed to be fully
 canonical DER SETs; canonical ordering is enforced on the signed attribute data.
 Opaque embedded certificate/revocation choices do not become trust anchors or

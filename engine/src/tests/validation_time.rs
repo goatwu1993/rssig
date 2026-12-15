@@ -1141,7 +1141,7 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
                 assert_eq!(time.unix_seconds(), at(offset), "{label}");
                 assert_eq!(time.fractional_seconds(), None, "{label}");
             } else {
-                let token = cms::SignedData::parse(value.full).unwrap();
+                let token = cms::SignedData::parse_timestamp_token(value.full).unwrap();
                 token.verify(token.signers[0], false).unwrap();
                 let info = crate::parse::TstInfo::parse(token.content.full).unwrap();
                 let Stamp::Rfc(offset, fraction) = spec.stamp else {

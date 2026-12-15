@@ -639,7 +639,9 @@ pub(super) fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u
         bundle[8 + index * (4 + hash.digest(b"").len())] ^= 1;
     }
     let content = content(hash, &bundle, false);
-    let mut cms = if let Some(cms) = signature_policy::appx_cms(fault, &content) {
+    let mut cms = if let Some(cms) = signature_policy::appx_cms(fault, &content)
+        .or_else(|| signed_data_version::appx_cms(out, fault, &content))
+    {
         cms
     } else if ["nested", "rfc3161", "countersignature", "timestamp-imprint"].contains(&fault) {
         let name = match fault {
@@ -705,6 +707,11 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         // A child signed as the `policy-` package fault after the prefix.
         f if f.starts_with("policy-child-") => {
             package(out, &f.replacen("policy-child-", "policy-", 1), hash)
+        }
+        // CMS-010: a member signed as the `cms-010-` package fault after the
+        // prefix.
+        f if f.starts_with("cms-010-child-") => {
+            package(out, &f.replacen("cms-010-child-", "cms-010-", 1), hash)
         }
         // POLICY-002: a bundle and a member whose only certificate verified
         // on both sides is the bundle's nested signer, the test publisher's
@@ -884,7 +891,9 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         digest_bundle.extend(hash.digest(bytes));
     }
     let signed_content = content(hash, &digest_bundle, fault != "sip");
-    let cms = if let Some(cms) = signature_policy::appx_cms(fault, &signed_content) {
+    let cms = if let Some(cms) = signature_policy::appx_cms(fault, &signed_content)
+        .or_else(|| signed_data_version::appx_cms(out, fault, &signed_content))
+    {
         cms
     } else if ["rfc3161", "countersignature"].contains(&fault) {
         let name = if fault == "rfc3161" {

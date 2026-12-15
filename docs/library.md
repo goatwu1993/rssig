@@ -594,11 +594,13 @@ signature must verify, and the first failure in file order is the error.
 `SignaturePolicy::Any` accepts a primary signature when it, or one of its
 nested signatures, verifies completely; each signature is still checked with
 every rule (CMS-013), so this never accepts a signature that fails on its own.
-A primary envelope that does not parse or holds more than one SignerInfo
-(`MalformedCms` with `details.signer_infos`, CMS-017; RDP's may hold
-several), a container or format error and an exhausted budget fail the file
+A primary envelope that does not parse, has an Authenticode SignedData
+version other than 1 (`MalformedCms`, CMS-010) or holds more than one
+SignerInfo (`MalformedCms` with `details.signer_infos`, CMS-017; RDP's may
+hold several), a container or format error and an exhausted budget fail the file
 under both; a nested SignedData with more than one is that nested
-signature's own `MalformedCms`. Each PE certificate-table entry and
+signature's own `MalformedCms`, as is a nested one of another version.
+Each PE certificate-table entry and
 each bundle member applies the policy on its own. A bundle member binds to the
 bundle through a signing certificate verified on both sides (POLICY-002),
 compared by the SHA-256 of its re-encoded DER (its `certificate_sha256` unless it
@@ -865,6 +867,19 @@ calls the new `rssig::cli::run_process(argv, stdout, stderr) -> u8`, which is
 `run_with_crl_source` are unchanged and still return the `io::Error`; an
 embedder that wants the binary's behavior calls `run_process`. Match the exit
 code, never the stderr line.
+
+#### An Authenticode SignedData of a version other than 1 is `MalformedCms`
+
+An Authenticode SignedData of version 3, or 4 or 5 beside the certificate or
+revocation choice RFC 5652 derives them from, verified; in every
+Authenticode format (all but RDP), primary or nested, it is now
+`ErrorCode::MalformedCms` at `Stage::Cms`, with no `details` of its own (a
+bundle member's keeps `details.bundle_package`), found before
+the SignerInfo count (CMS-010, CMS-T010), as Microsoft's Authenticode
+specification sets version 1. A primary SignedData fails verification under
+`All` and `Any` with no outcomes; a nested one is that nested signature's
+failure, which `Any` sets aside. RFC 3161 timestamp tokens and RDP files
+verify as before, and so does every file signed with version 1.
 
 #### An Authenticode SignedData with more than one SignerInfo is `MalformedCms`
 

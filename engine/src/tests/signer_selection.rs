@@ -123,7 +123,7 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
                 ]),
             ),
         ]);
-        let token = cms::SignedData::parse(&token_bytes).unwrap();
+        let token = cms::SignedData::parse_timestamp_token(&token_bytes).unwrap();
         let timestamp_result = token.verify(token.signers[0], false);
         // A direct detached signature exercises RDP's attribute-free path.
         let signature: Signature = id.key.sign(&content);

@@ -115,8 +115,9 @@ The caller selects which must pass, `--signatures all|any` on the CLI and
 
 Under both policies these fail the file and stop verification: a primary
 envelope that cannot be framed or parsed (`malformed_cms` at `cms`, where the
-nested signatures live) or, in an Authenticode format, that holds more than
-one SignerInfo (`malformed_cms` at `cms`, CMS-017), a container or format
+nested signatures live) or, in an Authenticode format, that has a version
+other than 1 (`malformed_cms` at `cms`, CMS-010) or holds more than one
+SignerInfo (`malformed_cms` at `cms`, CMS-017), a container or format
 error, and an exhausted
 verification budget (`resource_limit_exceeded`, and the nesting limit). Each member of an
 MSIX/AppX bundle applies the policy to its own signatures, and every member
@@ -126,7 +127,9 @@ must verify. Timestamps are not alternatives (TSA-004).
 - **Decided by:** owner, PR #72 (POLICY-T001); owner, PR #280 (CMS-T008,
   2026-12-15: several primaries come only from PE certificate-table entries
   and RDP signers, and an Authenticode primary SignedData with more than one
-  SignerInfo fails the file, CMS-017)
+  SignerInfo fails the file, CMS-017); owner, PR #292 (CMS-T010, 2026-12-15:
+  an Authenticode primary SignedData whose version is not 1 fails the file,
+  CMS-010)
 - **Pins:** acceptance
 - **Sources:**
   - No RFC defines nested Authenticode signatures, and OpenSSL and Bouncy

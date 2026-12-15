@@ -531,7 +531,11 @@ fn certificate_sets(bytes: &[u8]) -> Vec<Vec<Certificate>> {
         let attr = attr.children().unwrap();
         if attr[0].body != cms::COUNTERSIGN {
             for value in attr[1].children().unwrap() {
-                sets.push(plain(&cms::SignedData::parse(value.full).unwrap().certs));
+                sets.push(plain(
+                    &cms::SignedData::parse_timestamp_token(value.full)
+                        .unwrap()
+                        .certs,
+                ));
             }
         }
     }
@@ -772,7 +776,7 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
                 if attr[0].body == cms::COUNTERSIGN {
                     math(value, &sd.certs[2]);
                 } else {
-                    let token = cms::SignedData::parse(value.full).unwrap();
+                    let token = cms::SignedData::parse_timestamp_token(value.full).unwrap();
                     // Includes the TSTInfo messageDigest binding; malformed fields
                     // are deliberately signed, rather than signature corruptions,
                     // except in the one fault whose token must fail its own

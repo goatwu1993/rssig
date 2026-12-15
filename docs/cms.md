@@ -32,8 +32,8 @@ Observed ones. A new entry takes the next free number.
    the signer's key to the signed content, or accept a structure outside the
    supported profile.
 2. **Availability:** a broken rule would reject a well-formed signature.
-   No entry is in this tier at present; legacy version 1 support is part of
-   CMS-010.
+   No entry is in this tier at present; version 1, Authenticode's own and
+   a timestamp token's legacy version, is part of CMS-010.
 3. **Result diagnostics:** the error code, stage or details a consumer
    matches; both outcomes reject.
 
@@ -374,42 +374,114 @@ a second value fails as the timestamp does, `invalid_timestamp` at
 
 SignedData and SignerInfo must use bounded, definite, minimal DER lengths,
 consume their input completely, use the supported tags and canonical INTEGER
-encodings, and carry a supported version: SignedData version 1, or 3, 4 or 5
-as the envelope indicates (version 1 for detached RDP), and SignerInfo
-version 1. A SignedData needs at least one and at most 64 SignerInfos; an
-Authenticode one holds exactly one (CMS-017), so the cap is reached in an
-RDP signature, which may hold several.
+encodings, and carry a supported version. An Authenticode SignedData, in
+every Authenticode format (PE, MSI and MSP, CAB, PowerShell scripts and
+signed XML, WSH, NAVX and MSIX/AppX packages and bundles), primary and nested
+alike, has version 1. An RFC 3161 timestamp token's SignedData has version 1
+or the 3, 4 or 5 its content, CertificateChoices and revocation choices
+indicate, a detached RDP
+SignedData version 1, and every SignerInfo version 1. A SignedData needs at
+least one and at most 64 SignerInfos; an Authenticode one holds exactly one
+(CMS-017), so the cap is reached in an RDP signature, which may hold several.
 Anything else fails closed in every format: `malformed_cms` at `cms` for the
 envelope (truncated or trailing data, an unsupported SignedData version, an
 empty or oversized signer set), and `invalid_signature` at `cms` for a
-SignerInfo field such as its version (CMS-015). Legacy version 1 is
-deliberately supported: a well-formed SignedData with version 1, a version 1
-SignerInfo and correctly ordered unknown signed attributes verifies. rssig
-does not enforce RFC 5652's version-selection algorithm on a version 1
-envelope, which would require version 3 for non-data content such as
-Authenticode's SpcIndirectDataContent.
+SignerInfo field such as its version (CMS-015). Inside an RFC 3161
+timestamp token the same defects, an unsupported token version among them,
+are the timestamp's: `invalid_timestamp` at `timestamp`. An Authenticode SignedData of
+another version is found once the envelope is framed, before its digest
+algorithms are interpreted (so whatever they are) and before CMS-017's
+signer count, and carries no `details` of its own (a bundle member's failure keeps
+the bundle's `details.bundle_package`). A primary one fails the file under
+`--signatures all` and `any`, with no outcomes, as a primary envelope that
+does not parse does (POLICY-001); a nested one is that nested signature's own
+failure, which `any` sets aside (POLICY-002). Version 1 is Authenticode's
+profile, not RFC 5652's version-selection algorithm, which derives 3 for
+non-data content such as SpcIndirectDataContent (4 beside a version 2
+attribute certificate, 5 beside another certificate or revocation choice):
+rssig follows Microsoft for an Authenticode SignedData and accepts the
+derived version only in a timestamp token, beside legacy version 1. A
+well-formed SignedData with version 1, a version 1 SignerInfo and correctly
+ordered unknown signed attributes verifies.
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #37 (CMS-T001); owner, PR #280
   (CMS-T008, 2026-12-15: the 64 cap stays the parser's bound, and an
-  Authenticode SignedData holds one SignerInfo, CMS-017)
+  Authenticode SignedData holds one SignerInfo, CMS-017); owner, PR #292
+  (CMS-T010, 2026-12-15: version 1 in every Authenticode format, primary and
+  nested; `malformed_cms` at `cms`, before CMS-017's count, with no
+  `details`; a nested one set aside under `any`; RFC 3161 tokens and RDP
+  unchanged); Microsoft documents (PE)
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5652 sections 5.1 and 5.3 (versions) and X.690 section 10 (DER).
-  - RFC 5652 section 5.1 (version selection) and RFC 2315 (PKCS#7 version 1):
-    legacy version 1 is retained for the Authenticode and historical timestamp
-    corpus; this is a compatibility profile
-    ([cms-security.md](cms-security.md)).
+  - Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, 21 March 2008, read 2026-12-15), section "SignedData":
+    "The Authenticode profile of SignedData assigns the following values:
+    version — This field must be set to 1." Its "SignerInfo" section says the
+    same of a SignerInfo.
+  - **Departure from what Microsoft documents.** Microsoft states the
+    SignedData version for PE only and documents nothing on it for MSI, CAB,
+    PowerShell, WSH, NAVX or MSIX/AppX. rssig applies it to every
+    Authenticode format, as CMS-017 does the signer count, because each
+    embeds the same Authenticode SignedData over its own
+    SpcIndirectDataContent, and every Windows-format reference signs every
+    format with version 1 (below).
+  - **Departure from the Windows-format references' verifiers**, which
+    reject less: each signs with version 1 and checks no version when it
+    verifies. osslsigncode 04c9aa7e `helpers.c:171-176` (`pkcs7_create`) signs
+    with OpenSSL's `PKCS7_set_type(p7, NID_pkcs7_signed)`, version 1, and
+    reads a signature with `d2i_PKCS7` (`pe.c:624`, `msi.c:787`, `cab.c:343`,
+    `appx.c:525`) and `d2i_PKCS7_bio` (`script.c:414`), neither of
+    which checks a version. jsign cf5d2ce
+    `jsign-core/src/main/java/net/jsign/asn1/authenticode/AuthenticodeSignedData.java:31-35,53`
+    signs with `new ASN1Integer(1)); // version, must be 1` and says Windows
+    does not recognize version 3: "If the version is set to 3 as required by
+    RFC 2630 (and later revisions) when the content type is not id-data, the
+    signature is not recognized"; it verifies through Bouncy Castle's
+    `CMSSignedData` (`SignatureUtils.java:69,103`), which checks no version.
+    relic 02c54d58 `lib/pkcs7/builder.go:132` signs with `Version: 1`, and
+    `lib/pkcs7/structs.go:53` reads it with no check. rssig follows
+    Microsoft's text and jsign's report of Windows. Read at those commits
+    from clones made outside the repository.
+  - RFC 5652 section 5.1 (version selection), sections 5.1 and 5.3
+    (versions), RFC 2315 (PKCS#7 version 1) and X.690 section 10 (DER). A
+    generic CMS signer emits 3 for SpcIndirectDataContent, so a tool built on
+    one without Authenticode's profile signs with a version rssig rejects:
+    OpenSSL 3a3f1356 `crypto/cms/cms_sd.c:93-95` (`cms_sd_set_version`),
+    Bouncy Castle e03fee0b
+    `util/src/main/java/org/bouncycastle/asn1/cms/SignedData.java:223-226`
+    (`calculateVersion`; its constructor at `:122-128` takes an explicit
+    version "for example Microsoft Authenticode signatures pin version 1")
+    and .NET's `SignedCms` (dotnet/runtime 3031fbc4
+    `src/libraries/System.Security.Cryptography.Pkcs/src/System/Security/Cryptography/Pkcs/SignedCms.cs:475-496`).
+    No committed Authenticode or timestamp-token fixture had version 3, 4
+    or 5 before CMS-T010 (two parse-only CMS fixtures of another content
+    type, `parse-signer-views.der` and `parse-signer-bad-signature-tag.der`,
+    have version 3): every Authenticode envelope had version 1 but
+    `bad-cms-signeddata-version.exe` (version 9, already refused), and
+    `make verdict-report` moved no existing case.
   - [cms-security.md](cms-security.md), rows "SignedData version",
     "SignerInfo version and identity" and "DER framing".
   - OpenSSL `crypto/cms/cms_smime.c:391-394` (`CMS_R_NO_SIGNERS`) rejects
-    an empty signer set. Neither reference enforces the version rules on
-    verification.
+    an empty signer set. Neither OpenSSL nor Bouncy Castle enforces a
+    SignedData version on verification: OpenSSL's `cms_sd_set_version`
+    (`cms_sd.c:64-111`) sets one only while it signs (`:1404-1405`), and
+    Bouncy Castle's `SignedData` reads it as written
+    (`SignedData.java:256`). So the Authenticode, token and RDP version
+    rules reject more than both.
 - **Note:** the 64-signer bound is a parser bound reported as
   `malformed_cms` ("invalid signer count"), in every format; budgets in
   general are `LIMIT-`. RDP signatures pin it, at 64 and 65 signers.
 - **Unit tests:** `wide_signer_sets_meet_the_one_signer_rule_first` in
-  `tests/cli/budgets.rs`.
+  `tests/cli/budgets.rs`; `an_authenticode_signed_data_has_version_1` in
+  `tests/cli/cms_audit.rs`;
+  `an_authenticode_signed_data_version_other_than_1_is_malformed`,
+  `each_signed_data_version_fixture_verifies_at_version_1`,
+  `a_timestamp_token_keeps_the_version_rfc_5652_derives`,
+  `a_timestamp_token_takes_only_1_or_the_version_rfc_5652_derives` and
+  `the_version_is_checked_before_the_digest_algorithms` in
+  `engine/src/tests/signed_data_version.rs`.
 
 ### CMS-011: Unknown attributes stay opaque, and their OIDs must be minimally encoded
 
@@ -583,7 +655,8 @@ signed XML, WSH, NAVX and MSIX/AppX packages and bundles), a SignedData holds
 exactly one SignerInfo: a primary signature's and each nested signature's
 (SpcNestedSignature) alike. One whose signerInfos holds two to 64 is
 `malformed_cms` at `cms` with `details.signer_infos`, the number it holds,
-found once the envelope parses and before any of its SignerInfos is checked;
+found once the envelope parses with version 1 (CMS-010) and before any of
+its SignerInfos is checked;
 65 or more stays CMS-010's parser bound (`malformed_cms`, "invalid signer
 count"), and none CMS-010's empty signer set. A primary SignedData that holds
 more than one fails the file under `--signatures all` and `any`, with no

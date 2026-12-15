@@ -50,11 +50,38 @@ pub(crate) fn algorithm(node: Node<'_>) -> Result<Hash> {
 }
 
 impl<'a> SignedData<'a> {
+    /// An Authenticode SignedData (CMS-010, owner, CMS-T010): read as
+    /// `parse_timestamp_token` reads it, but only at version 1, as
+    /// Microsoft's Authenticode profile sets, never at the 3, 4 or 5 RFC 5652
+    /// derives from SpcIndirectDataContent and the certificate and revocation
+    /// choices. Every Authenticode signature, primary or nested, in every
+    /// format, is read with it (`verify_signature`); only an RFC 3161 token
+    /// takes another version.
     pub fn parse(bytes: &'a [u8]) -> Result<Self> {
+        Self::parse_versioned(bytes, true)
+    }
+
+    /// An RFC 3161 timestamp token's SignedData: attached, of version 1 or
+    /// of the version RFC 5652 derives from its content and its certificate
+    /// and revocation choices, 3, 4 beside a version 2 attribute
+    /// certificate, 5 beside an other certificate or revocation choice
+    /// (CMS-010). An
+    /// Authenticode SignedData takes only version 1 and is read with `parse`.
+    pub fn parse_timestamp_token(bytes: &'a [u8]) -> Result<Self> {
+        Self::parse_versioned(bytes, false)
+    }
+
+    /// `parse` when `authenticode` is set, else `parse_timestamp_token`. The
+    /// version is checked once the envelope is framed and before its digest
+    /// algorithms are interpreted, so an Authenticode SignedData of version 3
+    /// is `malformed_cms` as one of version 9 is, whatever its digest
+    /// algorithms (`the_version_is_checked_before_the_digest_algorithms`).
+    fn parse_versioned(bytes: &'a [u8], authenticode: bool) -> Result<Self> {
         let parsed = crate::parse::SignedData::parse_inner(bytes)?;
-        // Retain legacy PKCS#7 v1 envelopes, including existing timestamp and
-        // opaque certificate-choice fixtures. CMS envelopes use the version
-        // implied by their content and certificate/revocation choices.
+        ensure!(
+            !authenticode || parsed.version.body == [1],
+            "unsupported Authenticode SignedData version"
+        );
         let cms_version = if parsed.certificate_choices().iter().any(|c| c.tag() == 0xa3)
             || parsed
                 .revocation_choices_der()

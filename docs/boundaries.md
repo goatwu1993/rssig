@@ -40,10 +40,15 @@ Its digestAlgorithms names that SignerInfo's digest algorithm alone, and its
 signed content digests the file with the same algorithm; another supported
 algorithm in either is `invalid_signature` at `cms`
 ([CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)).
+It also has version 1, as Microsoft's Authenticode profile sets, not the 3,
+4 or 5 RFC 5652 derives from its content and its certificate and revocation
+choices; another version is `malformed_cms`
+at `cms`, and only an RFC 3161 token's SignedData keeps the derived version
+([CMS-010](cms.md#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions)).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each PE certificate-table entry,
-of each bundle member, of an RDP file) on its own, while a primary envelope that cannot be parsed or, in an Authenticode format, holds more than one SignerInfo, a container error
+of each bundle member, of an RDP file) on its own, while a primary envelope that cannot be parsed or, in an Authenticode format, has a version other than 1 or holds more than one SignerInfo, a container error
 and an exhausted verification budget still fail it
 ([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)).
 A bundle member binds to the bundle through the signing certificates of

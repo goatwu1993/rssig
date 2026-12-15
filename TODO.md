@@ -669,13 +669,6 @@ that.
 
 ### CMS
 
-- [ ] **CMS-T010** fix: Require an Authenticode SignedData version of 1 (owner decision).
-  Microsoft's Authenticode specification sets SignedData's version: "This
-  field must be set to 1." CMS-010 (Decided, acceptance) also accepts 3, 4
-  and 5, the versions RFC 5652 derives from the content (`engine/src/cms.rs`).
-  Rejecting them changes CMS-010's rule, so it is ask-first; CMS-T008
-  (PR #280) narrowed CMS-010 first. RDP's SignedData is not Authenticode's. Found by
-  the decision audit; detail in [cms-t012.md](docs/tasks/cms-t012.md), F1.
 - [ ] **CMS-T011** fix: Reject a CMS attribute in a place RFC 5652 forbids.
   The audit reads rssig as accepting contentType, messageDigest or
   signingTime among unsigned attributes and a countersignature among signed
@@ -687,7 +680,8 @@ that.
   detail in [cms-t012.md](docs/tasks/cms-t012.md), F4.
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
   Sixteen findings, four tracked on their own (F2 done as CMS-018 in
-  PR #291, CMS-T009; CMS-T010, CMS-T011 and PE-T005 open). The rest: wrong
+  PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
+  CMS-T011 and PE-T005 open). The rest: wrong
   "Decided by" labels, references described wrongly (CMS-009's attribute
   limits, LIMIT-001's bounds), unrecorded departures (CMS-003, CMS-008,
   CMS-011, the SpcSpOpusInfo profile) and drifted citations. No verdict
