@@ -2158,7 +2158,10 @@ fn path_policy_failure(
 /// `cert` as policy processing reads it: whether it is self-issued (its
 /// subject and issuer the same name as the path builder compares names, as
 /// OpenSSL's `X509_NAME_cmp` does: PATH-037, as OpenSSL sets `EXFLAG_SI`,
-/// `crypto/x509/v3_purp.c:780`), and its policy extensions' values.
+/// `crypto/x509/v3_purp.c:780`; compared re-encoded, which gives another
+/// verdict than the builder only for a name compared by its bytes whose
+/// subject and issuer write a SET OF in different orders: PATH-T058), and its
+/// policy extensions' values.
 /// The first of each is taken; a repeat fails the path before this is asked
 /// (PATH-014).
 fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {

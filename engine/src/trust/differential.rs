@@ -29,8 +29,8 @@
 //! is: a signer with one does not read, and a candidate with one is refused,
 //! ranked 130, before its name is compared. Which certificates have one is
 //! `PredictedDifference::of`; a later one (PATH-T032, PATH-T034 to
-//! PATH-T037, PATH-T040, PATH-T041) adds its variant there and its reading
-//! in `rssig_path` (`cert::Reading`), and plugs into the same prediction.
+//! PATH-T037, PATH-T041) adds its variant there and its reading in
+//! `rssig_path` (`cert::Reading`), and plugs into the same prediction.
 //! Three more are rules of rssig's search, not readings (PATH-023,
 //! PATH-036): a nameConstraints with an empty subtree list or none, a
 //! dNSName constraint with a leading period, and a signer that carries

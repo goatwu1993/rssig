@@ -1,0 +1,26 @@
+# PATH-T058 fix: Decide self-issued from the names as the file writes them
+
+Task detail for **PATH-T058** in [TODO.md](../../TODO.md), which keeps the ID,
+title and checkbox. Found in PR #277's post-merge review (code-review skill,
+high effort).
+
+`policy_cert` (`engine/src/trust.rs`) decides whether a certificate is
+self-issued for policy processing (RFC 5280 section 6.1.4 (h) to (j); PATH-027)
+by comparing its subject and issuer re-encoded (`universal_string::name_der`,
+which sorts a SET OF) with `CanonicalName`. The path builder compares the
+names as the file writes them (PATH-037). The two agree except for a name
+that `CanonicalName` compares by its bytes, one holding a BMPString or
+UTF8String value that is no Unicode text: with its subject and issuer written
+with a SET OF in different orders (so their bytes differ, at least one out of
+DER order), they are two names to the builder and one to policy processing, which then spares the certificate the explicit_policy,
+policy_mapping and inhibit_anyPolicy decrements and may let anyPolicy through.
+OpenSSL refuses such a name outright (PATH-T057). It predates PR #277, which
+kept the re-encoded comparison.
+
+Fix: compare the names as the file holds them (the tbsCertificate's raw
+issuer and subject), as `Search::same_name` does, so a certificate is
+self-issued exactly when the builder takes its issuer and subject as one name.
+That rejects more, so it is the agent's call (AGENTS.md "Pre-1.0 flow" item 2);
+pin it with a policy fixture of that shape whose verdict the exemption decides. PATH-T057's
+answer may make the case unreachable, which does not remove the need to
+compare as the builder does.
