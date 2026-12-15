@@ -44,6 +44,8 @@ Observed ones. A new entry takes the next free number.
 | [TIME-012](#time-012-crl-failures-on-the-tsas-chain-are-reported-before-the-signing-time-check) | CRL failures on the TSA's chain are reported before the signing-time check | Decided | diagnostics |
 | [TIME-013](#time-013-validity-failure-details-name-the-failing-certificate-or-the-signer) | Validity failure details name the failing certificate or the signer | Decided | diagnostics |
 | [TIME-014](#time-014-the-fractional-expiry-rejection-is-reported-last-on-its-path) | The fractional-expiry rejection is reported last on its path | Observed | diagnostics |
+| [TIME-015](#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid) | A signer revoked after its timestamp for a reason that states no compromise stays valid | Decided | acceptance |
+| [TIME-016](#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted) | An accepted result names the newest listing TIME-015 discounted | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -172,14 +174,129 @@ seconds.
 
 Lifetime signing changes only the validity time. A path through an
 intermediate needs that intermediate's CRL (otherwise `revocation_unknown`),
-and a revoked leaf is rejected even when another path would verify. Historical
-(signing-time) revocation status is not modeled.
+and a revoked leaf is rejected even when another path would verify.
+Revocation is judged with the CRLs current at the validation time; for any
+certificate but the timestamped signer's own, a current listing revokes
+whatever its revocationDate. The signer's own listing dated after the signing
+time is TIME-015.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #43; kept as a decision in TIME-T002
+- **Decided by:** written choice, PR #43; kept as a decision in TIME-T002;
+  narrowed by TIME-T012 (owner, 2026-12-15, PR #282) to leave the
+  timestamped signer's discounted listings to TIME-015
 - **Pins:** acceptance
 - **Sources:**
   - AGENTS.md, "Fail closed" for unknown revocation status; CRL-001.
+
+### TIME-015: A signer revoked after its timestamp for a reason that states no compromise stays valid
+
+A CRL listing of a timestamped signer's own certificate does not revoke it
+when every entry of that CRL for the certificate is dated after the signing
+time and gives a reason that states the key was not compromised:
+affiliationChanged (3), superseded (4) or cessationOfOperation (5). An entry
+is dated after the signing time when its revocationDate, and its
+invalidityDate if it has one, are both later than the signing time, and
+neither is later than the thisUpdate of the CRL that lists it (a CRL cannot
+attest a revocation it dates after its own issue); an entry at the signing
+time revokes. Revocation dates are whole seconds, so a
+fractional signing time compares as its whole second. An entry is read only
+for its revocationDate, one reasonCode and at most one invalidityDate, none
+of them critical; an entry with a repeated one, or with any other critical
+extension, revokes, and nothing in a CRL with a critical extension on any
+entry is discounted, as CRL-016 releases nothing from such a CRL. The listings are discounted only when every listing of the
+certificate that counts (in any current, covering, authenticated CRL,
+whatever its age) qualifies and each such CRL is itself usable; then those
+CRLs are read as not listing the certificate, and the deciding CRL is chosen
+as before (CRL-004, CRL-059) and clears it. Any other listing keeps them all
+counting, an older keyCompromise listing or one in a CRL the reader rejects
+included, so the certificate is revoked as before TIME-015; so is a listing
+rssig cannot read, in a CRL of the issuer's name that cannot be authenticated
+under this path's key (forged, of an unsupported algorithm, or signed by
+another of its keys or certificates, CRL-018) or in a current body a source returned that did not load (CRL-061), whatever its
+age, and so is an authenticated, current listing it would not discount in a
+CRL whose scope does not cover the certificate or cannot be read. When the
+listings are not discounted, the revocation names the newest
+listing that revokes, one TIME-015 would have discounted only when no other
+listing that counts, of any age at least the deciding CRL's, revokes. Every other
+listing revokes whatever its date: no reasonCode, unspecified,
+keyCompromise, cACompromise, aACompromise, certificateHold and
+privilegeWithdrawn. The rule holds for a
+signer with or without the lifetime EKU (with it, the certificate must still
+be valid at the validation time, TIME-001), for RFC 3161 and PKCS#9
+timestamps, and in the shared trust path, so for nested signatures and RDP
+signers too. An untimestamped signer, intermediates and the TSA's chain are
+judged as before: any current listing revokes them (TIME-007).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #282 (2026-12-15, in the Claude conversation,
+  TIME-T012): the reason-aware option. Microsoft documents a wider rule
+  (any revocation dated after the timestamp); rssig departs from it where the
+  CA does not state that the key was not compromised, and fails closed there.
+  The TSA chain's own rule is TSA-T013.
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft, *Windows Authenticode Portable Executable Signature Format*
+    v1.0 (March 21, 2008),
+    https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx,
+    Introduction: "The timestamp extends the lifetime of the signature when a
+    signing certificate expires or is later revoked." Timestamp Processing:
+    "timestamping an Authenticode signature extends the lifetime of the
+    signature indefinitely, as long as that signature was timestamped, both:
+    During the validity period of the signing certificate. Before the
+    certificate revocation date, if applicable." Timestamp Processing with
+    Lifetime Signing Semantics: "If a publisher revokes a code signing
+    certificate that contains the lifetime signer OID [...] WinVerifyTrust
+    reports the signature as valid if both of the following conditions are
+    met: The signature was timestamped before the revocation date. The
+    signing certificate is still within its validity period." The document
+    names no reason code.
+  - Microsoft, "Time Stamping Authenticode Signatures",
+    https://learn.microsoft.com/en-us/windows/win32/seccrypto/time-stamping-authenticode-signatures
+    (ms.date 2026-07-16): the countersignature "allows for signatures to be
+    verified even after the signing certificate has expired or been revoked."
+  - Microsoft, "CertGetCertificateChain function",
+    https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain
+    (ms.date 2024-07-19): with `CERT_CHAIN_TIMESTAMP_TIME`, the time stamp time
+    determines "whether the end certificate was time valid. [...] All other
+    certification authority (CA) and root certificates in the chain are
+    checked by using current time". So the rule covers the signer's own
+    certificate only. No Microsoft page read (WINTRUST_DATA,
+    CERT_REVOCATION_PARA, CERT_REVOCATION_STATUS, CertVerifyRevocation) makes
+    the reason code change the result; all were read on 2026-12-15.
+  - RFC 3161 section 1 and Appendix B step 6: "Should the certificate be
+    revoked, then the date/time of revocation shall be later than the
+    date/time indicated by the TSA." Section 4 item 1, for the TSA's own
+    certificate, keeps tokens made before the revocation valid only for
+    unspecified, affiliationChanged, superseded and cessationOfOperation.
+    RFC 5280 section 5.3.2: the invalidityDate "may be earlier than the
+    revocation date", so the earlier of the two is compared.
+  - Bouncy Castle `prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:853`
+    and `core/src/main/java/org/bouncycastle/asn1/x509/PKIXCRLValidator.java:344-352`
+    (`isRevocationEffective`): with the PKIX validity date set to the
+    signing time, an entry dated after it does not revoke unless its reason is
+    unspecified (or absent or unknown, `jce/provider/CertStatus.java:37-57`),
+    keyCompromise, cACompromise or aACompromise. It applies that to every
+    certificate on the path and also reads certificateHold and
+    privilegeWithdrawn by date; rssig keeps those two revoking and the rule to
+    the signer, as Microsoft documents. It ignores invalidityDate.
+  - OpenSSL cannot express the rule: `cert_crl` (`crypto/x509/x509_vfy.c:2327-2352`)
+    revokes on any entry but removeFromCRL, whatever its revocationDate and
+    reasonCode, and with the verification time set to the signing time a CRL
+    issued later is `X509_V_ERR_CRL_NOT_YET_VALID` (`:1568-1571`). The
+    references differ; the owner chose the reasons Bouncy Castle and RFC 3161
+    section 4 both read by date.
+  - CA/Browser Forum Code Signing Baseline Requirements v3.11.0, sections
+    4.9.1 and 4.9.6: for a key compromise the CA "SHALL set a historic date
+    as revocationDate if deemed appropriate", and software "should continue
+    to treat objects containing a timestamp dated before the revocation date
+    as valid". rssig does not rely on that backdating: a compromise reason,
+    or none, revokes whatever the date.
+- **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
+  and `a_listing_after_the_signing_time_clears_and_is_named`
+  (`engine/src/trust.rs`); `revoked_after_signing_crls_are_dated_against_their_files`
+  (`engine/src/tests/validation_time.rs`).
+- **Note:** the webpki revocation cross-check revokes on any entry, so such a
+  certificate is its predicted difference `RevokedAfterSigning`.
 
 ## Tier 2: availability
 
@@ -381,6 +498,33 @@ so is a path that only lacks a CRL. All outcomes reject.
   an RDP signer with two accepted usages whose other usage fails
   differently, a path that would also be rejected for ambiguous issuer keys
   after selection, and another path that only lacks a CRL.
+
+
+### TIME-016: An accepted result names the newest listing TIME-015 discounted
+
+When TIME-015 discounts the listings of the signer of the accepted path,
+the trust report's `revocation.revoked_after_signing` names one: the
+certificate's SHA-256, the SHA-256 of the CRL, and the first entry's
+`revocation_time` (its revocationDate), `invalidity_time` (its
+invalidityDate, left out when it has none) and `reason`
+(`affiliation_changed`, `superseded` or `cessation_of_operation`). It names
+the newest discounted listing at least as new as the deciding CRL, the
+smallest encoding of equally new ones (as CRL-059 names a revoking CRL), and
+a warning is logged for it. Another discounted listing as new as the deciding
+CRL is logged as discounted too; an older one did not decide and is logged as
+such ("do not decide"), as an ignored listing is. The member is left
+out when no listing is named.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument (decided without asking in TIME-T012, PR #282): a
+    verdict that rests on a revocation being dated after the timestamp must
+    say so, so a user can see the listing and its dates and reason, as
+    `decided_without_next_update` names a CRL without nextUpdate (CRL-002).
+  - No reference reports it: Bouncy Castle's `CertStatus` keeps no
+    revocation it does not count, and OpenSSL has no such rule.
 
 ## Candidate rules
 

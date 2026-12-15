@@ -14,6 +14,20 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A timestamped signer whose CRL lists it with a revocationDate (and
+  invalidityDate, if present) after the signing time and reasonCode
+  affiliationChanged, superseded or cessationOfOperation, every other
+  current, covering CRL listing it doing so too, each such CRL usable, no
+  entry dated after its own CRL's thisUpdate, no CRL of its issuer that
+  cannot be authenticated listing it, and no current CRL body that did not
+  load claiming its issuer, now verifies, where it was
+  `certificate_revoked`, as Microsoft's Authenticode specification
+  documents for a certificate revoked after the timestamp. Any other reason,
+  or none, still revokes whatever the date, and so does a listing of an
+  untimestamped signer, an intermediate or the TSA's chain. The trust report
+  names the listing discounted in `trust.revocation.revoked_after_signing`
+  (TIME-015, TIME-016, TIME-T012;
+  [migration note](docs/library.md#a-timestamped-signer-revoked-after-its-signing-time-for-a-reason-that-states-no-compromise-verifies)).
 - A certificate path's issuer is found by its name as OpenSSL's
   `X509_NAME_cmp` compares names, not only by the same bytes: names that
   differ in ASCII case, ASCII white space, string type (PrintableString,

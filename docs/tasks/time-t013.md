@@ -100,6 +100,10 @@ extracts:
     `PKIXCRLValidator.isRevocationEffective` (`core/.../asn1/x509/PKIXCRLValidator.java:344-352`),
     which treats a revocation as not yet effective before validDate, unless the reason is
     unspecified or a compromise. OpenSSL ignores revocationDate (`x509_vfy.c` `cert_crl`).
+- **Finished:** TIME-T012 (PR #282) asked the owner, who chose the reason-aware rule on
+  2026-12-15: TIME-015 accepts a signer revoked after the timestamp for affiliationChanged,
+  superseded or cessationOfOperation, and records the departure from Microsoft for every other
+  reason. TIME-007 now points to it.
 - **Severity:** high under the brief's definition: an acceptance rule contradicts its documented
   authority. The direction is fail-closed (rssig rejects files Windows and RFC 3161 accept), so
   this is not a fail-open risk.

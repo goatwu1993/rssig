@@ -937,3 +937,100 @@ fn time_tsa_chain_crl_errors_carry_no_lifetime_signing() {
         }
     }
 }
+
+/// TIME-015 and TIME-016 (TIME-T012): a timestamped signer whose CRL lists it
+/// after the signing time for superseded verifies, and the trust report
+/// names the listing: the signer, the CRL as `revocation.crls` reports it,
+/// the revocationDate and the reason, typed in the library result too. The
+/// TSA's report, a listing that revokes, and an ordinary success leave the
+/// member out.
+#[test]
+fn time_015_a_signer_revoked_after_signing_is_valid_and_named() {
+    let output = run_file(
+        "expired-timestamped.exe",
+        &["time-root-revoked-leaf-superseded-after.crl"],
+    );
+    let signer = signature(&output);
+    let trust = &signer["trust"];
+    let crls = &trust["revocation"]["crls"];
+    assert_eq!(crls.as_array().unwrap().len(), 1);
+    assert_eq!(
+        trust["revocation"]["revoked_after_signing"],
+        json!([{
+            "certificate_sha256": trust["chain"][0]["sha256"],
+            "crl_sha256": crls[0]["sha256"],
+            "revocation_time": 1_799_995_001u64,
+            "reason": "superseded",
+        }])
+    );
+    assert_eq!(
+        signer["timestamp_verification"]["signing_time"],
+        1_799_995_000u64
+    );
+    // The TSA's chain is judged at the validation time as before; its
+    // report names nothing.
+    assert!(
+        signer["timestamp_verification"]["trust"]["revocation"]
+            .get("revoked_after_signing")
+            .is_none()
+    );
+    // The typed report carries the same.
+    let revocation = &output.success().signatures[0]
+        .trust
+        .as_ref()
+        .unwrap()
+        .revocation;
+    assert_eq!(revocation.revoked_after_signing.len(), 1);
+    let named = &revocation.revoked_after_signing[0];
+    assert_eq!(
+        named.reason,
+        rssig_engine::domain::DatedRevocationReason::Superseded
+    );
+    assert_eq!(named.revocation_time, 1_799_995_001);
+    assert_eq!(named.crl_sha256, crls[0]["sha256"].as_str().unwrap());
+    // `invalidity_time` is left out without an invalidityDate, and written
+    // when the entry has one, in JSON and in the typed report.
+    assert!(
+        trust["revocation"]["revoked_after_signing"][0]
+            .get("invalidity_time")
+            .is_none()
+    );
+    assert_eq!(named.invalidity_time, None);
+    let invalid = run_file(
+        "expired-timestamped.exe",
+        &["time-root-revoked-leaf-superseded-after-invalid-after.crl"],
+    );
+    let listed = &signature(&invalid)["trust"]["revocation"]["revoked_after_signing"][0];
+    assert_eq!(listed["revocation_time"], 1_799_995_002u64);
+    assert_eq!(listed["invalidity_time"], 1_799_995_001u64);
+    assert_eq!(
+        invalid.success().signatures[0]
+            .trust
+            .as_ref()
+            .unwrap()
+            .revocation
+            .revoked_after_signing[0]
+            .invalidity_time,
+        Some(1_799_995_001)
+    );
+    // Without a listing, the member is left out (absent, not empty).
+    let good = run_file("expired-timestamped.exe", &["good.crl"]);
+    assert!(
+        signature(&good)["trust"]["revocation"]
+            .get("revoked_after_signing")
+            .is_none()
+    );
+    // The same listing of an untimestamped signer revokes.
+    let untimestamped = run_file(
+        "untimestamped.exe",
+        &["time-root-revoked-leaf-superseded-after.crl"],
+    );
+    expect_failure(
+        &untimestamped,
+        1,
+        "certificate_revoked",
+        "Certificate revoked",
+        Some("revocation"),
+        None,
+    );
+}

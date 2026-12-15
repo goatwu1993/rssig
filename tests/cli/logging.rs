@@ -300,3 +300,39 @@ fn cli_logger_records_a_candidate_path_rejected_for_a_repeated_extension() {
         "repeats extension 2.5.29.14"
     ));
 }
+
+/// TIME-016 (TIME-T012): a timestamped signer's listing dated after the
+/// signing time, for a reason that states no compromise, is logged when it
+/// is discounted, never dropped silently, and the result is good.
+#[test]
+fn time_016_a_listing_after_the_signing_time_is_logged() {
+    let (input, root, crl) = (
+        fixture("time-expired-timestamped.exe"),
+        fixture("root.der"),
+        fixture("time-root-revoked-leaf-superseded-after.crl"),
+    );
+    let args = [
+        "rssig",
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        &root,
+        "--crl",
+        &crl,
+        "--time",
+        "1800000000",
+        &input,
+    ];
+    let capture = Capture::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code =
+        cli::run_with_host(args, &mut out, &mut err, Host::new().with_logger(&capture)).unwrap();
+    assert_eq!(code, 0);
+    assert!(err.is_empty());
+    assert!(capture.has(
+        Level::Warn,
+        Stage::Revocation,
+        "after the signing time; a timestamped signer revoked later"
+    ));
+    assert!(!capture.has(Level::Warn, Stage::Revocation, "not counted"));
+}

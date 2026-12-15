@@ -12852,6 +12852,191 @@
       "paired_good": "good.crl"
     },
     {
+      "file": "time-root-revoked-intermediate-superseded-after.crl",
+      "sha256": "c881ad2362fe81acc3ade1f1d13ebceb09d41abf5f9ec8336b31e00e42436e62",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing only the root-issued intermediate (serial 901) of time-intermediate-not-after-exact.exe with revocationDate one second after its RFC 3161 signing time (1799998000) and reasonCode superseded. Expected certificate_revoked: intermediates are not covered by TIME-015. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-intermediate-superseded-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-affiliation-changed-after.crl",
+      "sha256": "2e07dc9103fa7aabd6c009a89d747e30efae3fbc667f623188ea03632135e33e",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' RFC 3161 and PKCS#9 signing time (1799995000) and reasonCode affiliationChanged. Expected success for those timestamped files (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-affiliation-changed-after-signing-stays-valid"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-certificate-hold-after.crl",
+      "sha256": "dd2262a5fe42940a857d9aa985d19beb8bcddc2b7725c9bcf9f54ad2c0432dc1",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and reasonCode certificateHold. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-certificate-hold-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-cessation-after.crl",
+      "sha256": "b3bb7c725d0ae11d41a6c0766a4e862a35b5f27ccdbdfaf8a1f0d325e17a0475",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and reasonCode cessationOfOperation. Expected success for the timestamped files (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-cessation-after-signing-stays-valid"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-key-compromise-after.crl",
+      "sha256": "a8746ea304929f3704e0920169b7f9d4239795f8cd646d98397f76f0f8b7b434",
+      "bytes": 225,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and reasonCode keyCompromise. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-key-compromise-after-signing-revokes",
+        "time-015-nested-key-compromise-after-signing-revokes",
+        "time-015-superseded-after-signing-beside-key-compromise-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-no-reason-after.crl",
+      "sha256": "68340bc370e4e1b5150c70cce7787e4623a57ab81f353be633fc4a44fdd79568",
+      "bytes": 210,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and no reasonCode. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-no-reason-after-signing-revokes",
+        "time-015-lifetime-no-reason-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-privilege-withdrawn-after.crl",
+      "sha256": "84a031015aab2f86e589099fbd711173897dcb7720eaed2de1d8350694c8b64a",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and reasonCode privilegeWithdrawn. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-privilege-withdrawn-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-after-invalid-after.crl",
+      "sha256": "0817ae61dd662704258bf9524bda443683429a8cd337e23c81d567a4c2d5cb02",
+      "bytes": 250,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with reasonCode superseded, invalidityDate one second after its files' signing time (1799995000) and revocationDate one second later. Expected success, reported with both times (TIME-016). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-016-a-discounted-listing-is-named-with-its-invalidity-date"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-after-invalid-at-signing.crl",
+      "sha256": "7861b5889a4b228427ed122d155fa390f5ff100389a8b59c04c9c4f139246b07",
+      "bytes": 250,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time, reasonCode superseded and invalidityDate equal to the signing time (1799995000). Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-superseded-after-signing-invalid-at-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-after.crl",
+      "sha256": "2e459dd671f84f684f8f97213dc092e323081ca845e7f906918c90766b1c576a",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and reasonCode superseded. Expected success for the timestamped files, certificate_revoked for time-untimestamped.exe (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-superseded-after-signing-stays-valid",
+        "time-015-countersigned-superseded-after-signing-stays-valid",
+        "time-015-lifetime-superseded-after-signing-stays-valid",
+        "time-015-nested-superseded-after-signing-stays-valid",
+        "time-015-rdp-superseded-after-signing-stays-valid",
+        "time-015-untimestamped-superseded-revokes",
+        "time-015-superseded-after-signing-beside-key-compromise-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-at-signing.crl",
+      "sha256": "19be2d57bc5ade177591e888b7030291b00a90cc14977db3ca78fbcf2b871f48",
+      "bytes": 223,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate equal to its files' signing time (1799995000) and reasonCode superseded. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-superseded-at-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-after-crl-this-update.crl",
+      "sha256": "568f812b6c4129fdefe35ba919c7cd15290ac9107fed0a4b4518eaf8b660ce3a",
+      "bytes": 223,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000 (thisUpdate 1799999900), listing TIME-T001 signer serial 902 with reasonCode superseded and revocationDate 1799999950, after the CRL's own thisUpdate. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-superseded-after-its-crl-this-update-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-unspecified-after.crl",
+      "sha256": "bd1a1c51538818ccda1d6518dc01a4dec02624f99312c13db922e15d1eae077a",
+      "bytes": 223,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate one second after its files' signing time (1799995000) and reasonCode unspecified. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-unspecified-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-superseded-after.crl",
+      "sha256": "234f30fe68e5f155475a366e92a4e185d19b1df3623f7cddc31a2cf409aaddea",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) with revocationDate one second after the RFC 3161 signing time of time-expired-timestamped.exe (1799995000) and reasonCode superseded. Expected certificate_revoked: the TSA chain is not covered by TIME-015. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-tsa-superseded-after-signing-revokes"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-after-fraction-second.crl",
+      "sha256": "2375c70c1f7ad6b35d7a626c96ccd250eef5c0cb35ebdeca3cbc57231148314e",
+      "bytes": 224,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate 1799997001, the second after the fractional RFC 3161 signing time 1799997000.5 of time-leaf-not-before-fraction-inside.exe, and reasonCode superseded. Expected success (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-fractional-signing-time-superseded-after-its-second-stays-valid"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-superseded-in-fraction-second.crl",
+      "sha256": "35151c00d483e892218b3525aedba20dc18b4b49a4ebbde17e98b6fba0345f02",
+      "bytes": 223,
+      "description": "TIME-T012: Correctly signed test-root CRL, valid at 1800000000, listing TIME-T001 signer serial 902 with revocationDate 1799997000, the whole second of the fractional RFC 3161 signing time 1799997000.5 of time-leaf-not-before-fraction-inside.exe, and reasonCode superseded. Expected certificate_revoked (TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-fractional-signing-time-superseded-in-its-second-revokes"
+      ]
+    },
+    {
       "file": "time-lifetime-leaf-not-before-exact.exe",
       "sha256": "efd6cf784b4781a0221ae8d9f14529707df08108d997fa0fcc4db7beea57f536",
       "bytes": 3792,

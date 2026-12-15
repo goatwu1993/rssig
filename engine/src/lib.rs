@@ -141,6 +141,10 @@ pub struct RevocationCrosscheckCounts {
     /// name webpki does not compare (CRL-010, CRL-009), where webpki found no
     /// authoritative CRL, as predicted.
     pub scope_name: usize,
+    /// Timestamped signers whose listings are dated after the signing time
+    /// for a reason that states no compromise (TIME-015), which webpki
+    /// revoked, as predicted.
+    pub revoked_after_signing: usize,
     /// Paths not compared because webpki cannot read one of their
     /// certificates (PATH-027, the path differential's predicted difference).
     pub unreadable_paths: usize,

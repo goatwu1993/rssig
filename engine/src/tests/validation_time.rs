@@ -717,17 +717,193 @@ fn artifact(spec: &Spec) -> Vec<u8> {
     attach(base, &signature, true)
 }
 
-/// CRLs for the rolled-over TIME-T001 intermediate (and one root CRL), so
-/// lifetime cases can run with revocation checked.
+/// CRLs for the rolled-over TIME-T001 intermediate (and root CRLs), so
+/// lifetime cases can run with revocation checked, and the root CRLs of
+/// TIME-015.
 fn crls() -> Vec<(&'static str, Vec<u8>)> {
-    use x509_cert::{
-        Version,
-        crl::{CertificateList, RevokedCert, TbsCertList},
-    };
     let rollover = spec("lifetime-intermediate-rollover");
     let (_, intermediates) = signer(&rollover);
     let root = identity();
     let crl = |issuer: &Certificate, key: &SigningKey, revoked: Option<u32>| {
+        listing(
+            issuer,
+            key,
+            revoked.map(|serial| Listing::plain(serial, NOW - 50)),
+        )
+    };
+    let intermediate = &intermediates[0];
+    let key = intermediate_key(&rollover, 0);
+    let mut crls = vec![
+        ("time-intermediate.crl", crl(intermediate, &key, None)),
+        (
+            "time-intermediate-revoked-leaf.crl",
+            crl(intermediate, &key, Some(LEAF_SERIAL)),
+        ),
+        // Revokes only the rolled-over intermediate that is valid at signing.
+        (
+            "time-root-revoked-intermediate.crl",
+            crl(&root.root, &root.root_key, Some(VALID_ROLLOVER_SERIAL)),
+        ),
+    ];
+    // TIME-015 (TIME-T012): root CRLs listing one certificate after or at
+    // its file's signing time, with each reason.
+    for (name, entry) in revoked_after_signing_listings() {
+        crls.push((name, listing(&root.root, &root.root_key, Some(entry))));
+    }
+    crls
+}
+
+/// One CRL entry a TIME-015 CRL lists: the serial, its revocationDate, and
+/// its reasonCode and invalidityDate entry extensions when present.
+struct Listing {
+    serial: u32,
+    revoked_at: u64,
+    reason: Option<u8>,
+    invalid_at: Option<u64>,
+}
+
+impl Listing {
+    fn plain(serial: u32, revoked_at: u64) -> Self {
+        Self {
+            serial,
+            revoked_at,
+            reason: None,
+            invalid_at: None,
+        }
+    }
+
+    fn reason(serial: u32, revoked_at: u64, reason: u8) -> Self {
+        Self {
+            reason: Some(reason),
+            ..Self::plain(serial, revoked_at)
+        }
+    }
+}
+
+/// The signing time of `expired-timestamped`, `lifetime-valid`,
+/// `counter-expired-timestamped`, `nested-expired-timestamped` and
+/// `rdp-expired-timestamped`, whose signer (serial 902) the root issues.
+const STAMPED_AT: u64 = NOW - 5000;
+/// The signing time of `intermediate-not-after-exact`, whose intermediate
+/// (serial 901) the root issues.
+const INTERMEDIATE_STAMPED_AT: u64 = NOW - 2000;
+/// The serial of the root-issued intermediate of `intermediate-not-after-exact`.
+const INTERMEDIATE_SERIAL: u32 = 901;
+/// The whole second of the fractional signing time (`.5`) of
+/// `leaf-not-before-fraction-inside`, whose signer (serial 902) the root
+/// issues.
+const FRACTION_STAMPED_AT: u64 = NOW - 3000;
+/// The serial of the ordinary test TSA, which the root issues.
+const TSA_SERIAL: u32 = 3;
+
+/// TIME-015 (TIME-T012): each root CRL's name and the one entry it lists.
+/// "after" is one second after the signing time, "at" the signing time.
+fn revoked_after_signing_listings() -> Vec<(&'static str, Listing)> {
+    let after = STAMPED_AT + 1;
+    vec![
+        (
+            "time-root-revoked-leaf-affiliation-changed-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 3),
+        ),
+        (
+            "time-root-revoked-leaf-superseded-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 4),
+        ),
+        (
+            "time-root-revoked-leaf-cessation-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 5),
+        ),
+        (
+            "time-root-revoked-leaf-superseded-at-signing.crl",
+            Listing::reason(LEAF_SERIAL, STAMPED_AT, 4),
+        ),
+        (
+            "time-root-revoked-leaf-superseded-after-invalid-at-signing.crl",
+            Listing {
+                invalid_at: Some(STAMPED_AT),
+                ..Listing::reason(LEAF_SERIAL, after, 4)
+            },
+        ),
+        // An invalidityDate after the signing time too, one second before
+        // the revocationDate: discounted, and reported.
+        (
+            "time-root-revoked-leaf-superseded-after-invalid-after.crl",
+            Listing {
+                invalid_at: Some(after),
+                ..Listing::reason(LEAF_SERIAL, after + 1, 4)
+            },
+        ),
+        // A revocationDate after the CRL's own thisUpdate (NOW - 100): the
+        // CRL cannot attest it, so it revokes.
+        (
+            "time-root-revoked-leaf-superseded-after-crl-this-update.crl",
+            Listing::reason(LEAF_SERIAL, NOW - 50, 4),
+        ),
+        (
+            "time-root-revoked-leaf-no-reason-after.crl",
+            Listing::plain(LEAF_SERIAL, after),
+        ),
+        (
+            "time-root-revoked-leaf-unspecified-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 0),
+        ),
+        (
+            "time-root-revoked-leaf-key-compromise-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 1),
+        ),
+        (
+            "time-root-revoked-leaf-certificate-hold-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 6),
+        ),
+        (
+            "time-root-revoked-leaf-privilege-withdrawn-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 9),
+        ),
+        // Revocation dates are whole seconds: one in the fractional signing
+        // time's own second precedes it, the next second follows it.
+        (
+            "time-root-revoked-leaf-superseded-in-fraction-second.crl",
+            Listing::reason(LEAF_SERIAL, FRACTION_STAMPED_AT, 4),
+        ),
+        (
+            "time-root-revoked-leaf-superseded-after-fraction-second.crl",
+            Listing::reason(LEAF_SERIAL, FRACTION_STAMPED_AT + 1, 4),
+        ),
+        (
+            "time-root-revoked-tsa-superseded-after.crl",
+            Listing::reason(TSA_SERIAL, after, 4),
+        ),
+        (
+            "time-root-revoked-intermediate-superseded-after.crl",
+            Listing::reason(INTERMEDIATE_SERIAL, INTERMEDIATE_STAMPED_AT + 1, 4),
+        ),
+    ]
+}
+
+/// A CRL of `issuer`, signed with `key`, current at `NOW`, listing `entry`.
+fn listing(issuer: &Certificate, key: &SigningKey, entry: Option<Listing>) -> Vec<u8> {
+    use x509_cert::{
+        Version,
+        crl::{CertificateList, RevokedCert, TbsCertList},
+    };
+    let extension = |id: &str, value: Vec<u8>| x509_cert::ext::Extension {
+        extn_id: ObjectIdentifier::new_unwrap(id),
+        critical: false,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    };
+    let entry_extensions = |entry: &Listing| {
+        let mut extensions = Vec::new();
+        if let Some(reason) = entry.reason {
+            extensions.push(extension("2.5.29.21", vec![0x0a, 1, reason]));
+        }
+        if let Some(at) = entry.invalid_at {
+            let time =
+                ::der::asn1::GeneralizedTime::from_unix_duration(Duration::from_secs(at)).unwrap();
+            extensions.push(extension("2.5.29.24", time.to_der().unwrap()));
+        }
+        (!extensions.is_empty()).then_some(extensions)
+    };
+    {
         let algorithm = issuer.signature_algorithm.clone();
         let tbs = TbsCertList {
             version: Version::V2,
@@ -735,11 +911,11 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
             issuer: issuer.tbs_certificate.subject.clone(),
             this_update: tm(NOW - 100),
             next_update: Some(tm(NOW + 1000)),
-            revoked_certificates: revoked.map(|serial| {
+            revoked_certificates: entry.map(|entry| {
                 vec![RevokedCert {
-                    serial_number: SerialNumber::from(serial),
-                    revocation_date: tm(NOW - 50),
-                    crl_entry_extensions: None,
+                    serial_number: SerialNumber::from(entry.serial),
+                    revocation_date: tm(entry.revoked_at),
+                    crl_entry_extensions: entry_extensions(&entry),
                 }]
             }),
             crl_extensions: Some(vec![x509_cert::ext::Extension {
@@ -756,21 +932,7 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
         }
         .to_der()
         .unwrap()
-    };
-    let intermediate = &intermediates[0];
-    let key = intermediate_key(&rollover, 0);
-    vec![
-        ("time-intermediate.crl", crl(intermediate, &key, None)),
-        (
-            "time-intermediate-revoked-leaf.crl",
-            crl(intermediate, &key, Some(LEAF_SERIAL)),
-        ),
-        // Revokes only the rolled-over intermediate that is valid at signing.
-        (
-            "time-root-revoked-intermediate.crl",
-            crl(&root.root, &root.root_key, Some(VALID_ROLLOVER_SERIAL)),
-        ),
-    ]
+    }
 }
 
 pub(super) fn write(out: &mut Generated) {
@@ -1097,6 +1259,102 @@ fn time_committed_crls_are_signed_and_scoped() {
         SerialNumber::from(VALID_ROLLOVER_SERIAL)
     );
     assert_eq!(not_before_offset(&intermediates[1]), -9000);
+}
+
+/// TIME-015 (TIME-T012): each committed root CRL lists the one entry its
+/// name says, and the files the cases pair them with have the signing time
+/// and serials the entries are dated against, so a stale fixture fails here
+/// instead of passing for another reason.
+#[test]
+fn revoked_after_signing_crls_are_dated_against_their_files() {
+    use ::der::Decode;
+    use x509_cert::crl::CertificateList;
+    for label in [
+        "expired-timestamped",
+        "lifetime-valid",
+        "counter-expired-timestamped",
+        "nested-expired-timestamped",
+        "rdp-expired-timestamped",
+    ] {
+        let spec = spec(label);
+        let at = match spec.stamp {
+            Stamp::Rfc(at, None) | Stamp::Counter(at) => at,
+            _ => panic!("{label} has a whole-second timestamp"),
+        };
+        assert_eq!(NOW as i64 + at, STAMPED_AT as i64, "{label}");
+        assert!(matches!(spec.issuers, Issuers::Root), "{label}");
+        let (identity, _) = signer(&spec);
+        assert_eq!(
+            identity.cert.tbs_certificate.serial_number,
+            SerialNumber::from(LEAF_SERIAL),
+            "{label}"
+        );
+    }
+    let fraction = spec("leaf-not-before-fraction-inside");
+    assert!(
+        matches!(fraction.stamp, Stamp::Rfc(at, Some("5")) if NOW as i64 + at == FRACTION_STAMPED_AT as i64)
+    );
+    assert!(matches!(fraction.issuers, Issuers::Root));
+    assert_eq!(
+        signer(&fraction).0.cert.tbs_certificate.serial_number,
+        SerialNumber::from(LEAF_SERIAL)
+    );
+    let untimestamped = spec("untimestamped");
+    assert!(matches!(untimestamped.stamp, Stamp::None));
+    assert!(matches!(untimestamped.issuers, Issuers::Root));
+    assert_eq!(
+        signer(&untimestamped).0.cert.tbs_certificate.serial_number,
+        SerialNumber::from(LEAF_SERIAL)
+    );
+    let exact = spec("intermediate-not-after-exact");
+    assert!(
+        matches!(exact.stamp, Stamp::Rfc(at, None) if NOW as i64 + at == INTERMEDIATE_STAMPED_AT as i64)
+    );
+    let (_, intermediates) = signer(&exact);
+    assert_eq!(intermediates.len(), 1);
+    assert_eq!(
+        intermediates[0].tbs_certificate.serial_number,
+        SerialNumber::from(INTERMEDIATE_SERIAL)
+    );
+    assert_eq!(
+        tsa_identity().cert.tbs_certificate.serial_number,
+        SerialNumber::from(TSA_SERIAL)
+    );
+    let root = &identity().root;
+    for (name, entry) in revoked_after_signing_listings() {
+        let crl = CertificateList::from_der(&fixture(name)).unwrap();
+        let tbs = &crl.tbs_cert_list;
+        assert_eq!(tbs.issuer, root.tbs_certificate.subject, "{name}");
+        crypto::verify_spki(
+            &root
+                .tbs_certificate
+                .subject_public_key_info
+                .to_der()
+                .unwrap(),
+            crypto::Hash::Sha256,
+            crl.signature_algorithm.oid.as_bytes(),
+            &tbs.to_der().unwrap(),
+            crl.signature.as_bytes().unwrap(),
+        )
+        .unwrap();
+        let entries: Vec<_> = tbs.revoked_certificates.iter().flatten().collect();
+        assert_eq!(entries.len(), 1, "{name}");
+        assert_eq!(
+            entries[0].serial_number,
+            SerialNumber::from(entry.serial),
+            "{name}"
+        );
+        assert_eq!(
+            entries[0].revocation_date.to_unix_duration().as_secs(),
+            entry.revoked_at,
+            "{name}"
+        );
+        assert_eq!(
+            entries[0].crl_entry_extensions.iter().flatten().count(),
+            usize::from(entry.reason.is_some()) + usize::from(entry.invalid_at.is_some()),
+            "{name}"
+        );
+    }
 }
 
 fn not_before_offset(cert: &Certificate) -> i64 {

@@ -55,7 +55,7 @@ mod webpki {}
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
     CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, OidReport, RevocationMethod,
-    RevocationReport, RevocationStatus, Stage, TrustReport, VerificationError,
+    RevocationReport, RevocationStatus, RevokedAfterSigning, Stage, TrustReport, VerificationError,
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
@@ -439,6 +439,14 @@ impl TrustStore {
             Vec::new()
         };
         let anchor_crl_sign = roots.iter().map(|root| RootCrlSign::of(root)).collect();
+        // TIME-015: a timestamped signer's own revocation is judged against
+        // its signing time; a TSA's chain is not (TSA-T013). Revocation
+        // dates are whole seconds, so the whole second of a fractional
+        // signing time compares exactly: a date is after `at.f` exactly when
+        // it is after `at`.
+        let signer_signed_at = signing_time
+            .filter(|_| eku != TIME_STAMPING)
+            .map(|at| at.seconds);
         let evaluator = PathEvaluator {
             signer: leaf,
             embedded: certificates,
@@ -449,6 +457,7 @@ impl TrustStore {
             now,
             revocation,
             lifetime_signed_at: requirements.lifetime_signed_at,
+            signer_signed_at,
             fractional_at: signing_time.and_then(SigningTime::fractional),
             policy_inputs,
             policy_steps: Default::default(),
@@ -510,6 +519,7 @@ impl TrustStore {
                 &path,
                 &self.roots,
                 requirements.validation_time,
+                signer_signed_at,
                 eku,
                 &state.chosen,
                 &crls,
@@ -534,8 +544,11 @@ impl TrustStore {
             lifetime_signing: requirements.lifetime_signing,
             chain: self.chain_report(leaf_report, &path, certificates)?,
             required_eku: OidReport::new(&requirements.eku_oid),
-            revocation: self
-                .revocation_report(revocation, state.decided_without_next_update(&crls))?,
+            revocation: self.revocation_report(
+                revocation,
+                state.decided_without_next_update(&crls),
+                state.revoked_after_signing(&crls),
+            )?,
         })
     }
 
@@ -665,6 +678,7 @@ impl TrustStore {
         &self,
         revocation: bool,
         decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
+        revoked_after_signing: Vec<RevokedAfterSigning>,
     ) -> Result<RevocationReport> {
         Ok(if revocation {
             RevocationReport {
@@ -676,6 +690,7 @@ impl TrustStore {
                     .map(|b| CrlReport::parse(b))
                     .collect::<Result<_>>()?,
                 decided_without_next_update,
+                revoked_after_signing,
             }
         } else {
             RevocationReport {
@@ -683,6 +698,7 @@ impl TrustStore {
                 method: None,
                 crls: vec![],
                 decided_without_next_update,
+                revoked_after_signing,
             }
         })
     }
@@ -974,6 +990,30 @@ impl PathState {
             .collect()
     }
 
+    /// Each certificate on the accepted path, the timestamped signer only,
+    /// whose listing TIME-015 discounted, with that CRL (TIME-016). It
+    /// hashes at most one loaded CRL per chain verification (the signer's
+    /// is the only certificate with a signing time), as
+    /// `decided_without_next_update` hashes the CRLs it names.
+    fn revoked_after_signing(&self, crls: &[LoadedCrl]) -> Vec<RevokedAfterSigning> {
+        self.outcomes
+            .iter()
+            .filter(|o| Some(o.path) == self.accepted_path)
+            .filter_map(|o| {
+                let discounted = o.revoked_after_signing?;
+                Some(RevokedAfterSigning {
+                    certificate_sha256: o.sha256.clone(),
+                    crl_sha256: crate::domain::hex(
+                        &crate::crypto::Hash::Sha256.digest(&crls[discounted.crl].bytes),
+                    ),
+                    revocation_time: discounted.entry.revoked_at,
+                    invalidity_time: discounted.entry.invalid_at,
+                    reason: crate::domain::DatedRevocationReason::of(discounted.entry.reason)?,
+                })
+            })
+            .collect()
+    }
+
     /// Once, for the accepted path only: a listing that did not count, or
     /// that removeFromCRL released, is never dropped silently.
     fn warn_ignored_listings(&self, budget: &Budget) {
@@ -990,6 +1030,31 @@ impl PathState {
                          only usable CRL (byte-identical copies count as one), which \
                          releases it; not revoked",
                         evidence.sha256
+                    ),
+                );
+            }
+            if let Some(discounted) = evidence.revoked_after_signing {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is listed with reasonCode {} and revocationDate {}, \
+                         after the signing time; a timestamped signer revoked later for a \
+                         reason that states no compromise is not revoked (TIME-015)",
+                        evidence.sha256,
+                        crate::domain::DatedRevocationReason::of(discounted.entry.reason)
+                            .map_or("?", crate::domain::DatedRevocationReason::as_str),
+                        discounted.entry.revoked_at
+                    ),
+                );
+            }
+            if evidence.other_discounted > 0 {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is also listed after the signing time, for a reason \
+                         that states no compromise, by {} other CRL(s) as new as the deciding \
+                         one; discounted alike (TIME-015)",
+                        evidence.sha256, evidence.other_discounted
                     ),
                 );
             }
@@ -1066,6 +1131,9 @@ struct PathEvaluator<'a, 'b> {
     now: u64,
     revocation: bool,
     lifetime_signed_at: Option<u64>,
+    /// The signing time of a timestamped signer that is not a TSA: its own
+    /// certificate's listings dated after it may not revoke (TIME-015).
+    signer_signed_at: Option<u64>,
     /// The whole second of a fractional signing time.
     fractional_at: Option<u64>,
     /// The policy inputs (PATH-027).
@@ -1100,6 +1168,7 @@ pub(crate) fn path_checks_hold_no_usage() {
             now: _,
             revocation: _,
             lifetime_signed_at: _,
+            signer_signed_at: _,
             fractional_at: _,
             policy_inputs: _,
             policy_steps: _,
@@ -1302,9 +1371,16 @@ impl PathEvaluator<'_, '_> {
                 Some(next) => IssuerKey::of(next, false).map_err(|_| PathRejection::Unreadable)?,
                 None => anchor_key.clone(),
             };
+            let position = if depth == 0 {
+                Position::Signer {
+                    signed_at: self.signer_signed_at,
+                }
+            } else {
+                Position::Ca
+            };
             let mut evidence = evaluate_crls(
                 cert,
-                depth == 0,
+                position,
                 &issuer,
                 self.crls,
                 self.refused,
@@ -2352,9 +2428,31 @@ struct CertificateEvidence {
     /// Whether the deciding CRL listed the certificate only with reasonCode
     /// removeFromCRL and released it (CRL-016).
     released: bool,
+    /// The listing TIME-015 discounted on a good status (TIME-016).
+    revoked_after_signing: Option<Discounted>,
+    /// Other CRLs, as new as the deciding one, whose listing TIME-015
+    /// discounted beside the named one.
+    other_discounted: usize,
     sha256: String,
     der: Vec<u8>,
     outcome: Outcome,
+}
+
+/// A listing of the timestamped signer that TIME-015 discounted: its CRL and
+/// its first entry.
+#[derive(Clone, Copy)]
+struct Discounted {
+    crl: usize,
+    entry: DiscountedEntry,
+}
+
+/// A CRL entry TIME-015 reads as dated after the signing time: its
+/// revocationDate, reasonCode and invalidityDate, if any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DiscountedEntry {
+    revoked_at: u64,
+    reason: u8,
+    invalid_at: Option<u64>,
 }
 
 enum Outcome {
@@ -2366,6 +2464,16 @@ enum Outcome {
     Missing(Option<(u8, VerificationError)>),
 }
 
+/// Where a certificate sits on a candidate path, for its CRL check.
+#[derive(Clone, Copy)]
+enum Position {
+    /// The signer, with its signing time when it is timestamped and not a
+    /// TSA: its own listings dated after it may not revoke (TIME-015).
+    Signer { signed_at: Option<u64> },
+    /// An intermediate CA.
+    Ca,
+}
+
 /// Choose the best CRL for `cert` among those of its issuer on this path, as
 /// OpenSSL's CRL scoring and Bouncy Castle's validity filtering do: a CRL
 /// that is forged for this key, from an issuer without cRLSign, unsupported,
@@ -2373,7 +2481,7 @@ enum Outcome {
 /// when none is usable does the most specific of their failures decide.
 fn evaluate_crls(
     cert: &DecodedCertificate,
-    end_entity: bool,
+    position: Position,
     issuer: &IssuerKey,
     crls: &[LoadedCrl],
     refused: &[RefusedCrl],
@@ -2384,6 +2492,10 @@ fn evaluate_crls(
     // are what `chain` names, what a source is asked about and what the
     // reports below hold, for a certificate that does not re-encode to itself
     // as for one that does (PATH-031, CRL-T109).
+    let (end_entity, signed_at) = match position {
+        Position::Signer { signed_at } => (true, signed_at),
+        Position::Ca => (false, None),
+    };
     let der = cert.der().to_vec();
     let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&der));
     // Prepared at most once per certificate per candidate path, when a CRL's
@@ -2407,6 +2519,20 @@ fn evaluate_crls(
     // covering), with its CRL's thisUpdate: compared with the deciding CRL
     // once it is known, whatever the order of the CRLs.
     let mut counting_listings: Vec<(usize, u64)> = Vec::new();
+    // CRLs whose current, covering listing of a timestamped signer is dated
+    // after the signing time for a reason that states no compromise
+    // (TIME-015): discounted after the loop only if every counting listing
+    // is one of them.
+    let mut qualifying: Vec<usize> = Vec::new();
+    // Whether a CRL claiming this issuer that could not be authenticated
+    // (forged, signed by another key of this issuer's name, or an algorithm
+    // the engine cannot verify) lists the serial:
+    // what it says is unknown, so TIME-015 discounts nothing beside it.
+    let mut unjudged_listing = false;
+    // Whether an authenticated, current CRL lists the serial with a listing
+    // TIME-015 would not discount, whether or not its scope covers the
+    // certificate or can be read: it keeps every listing counting.
+    let mut blocking_listing = false;
     // Authenticated CRLs that list the serial, whether or not they count:
     // one that does not is logged, never dropped silently.
     let mut listings: Vec<usize> = Vec::new();
@@ -2454,12 +2580,18 @@ fn evaluate_crls(
                         issuer,
                     ) =>
             {
+                // A CRL of this issuer's name that another of its keys or
+                // certificates signed (CRL-018) is not this path's, but what
+                // it lists of the serial cannot be read here: TIME-015
+                // discounts nothing beside it.
+                unjudged_listing |= !loose && crl.revoked.iter().any(|s| s.as_slice() == serial);
                 continue;
             }
             // Nor is a loosely named CRL that cannot be verified this
             // issuer's unsupported CRL.
             Ok(None) if loose => continue,
             Ok(Some(false)) => {
+                unjudged_listing |= crl.revoked.iter().any(|s| s.as_slice() == serial);
                 fail(index, FORGED, &|| {
                     with_crl(reported_revocation_error(
                         &sha256,
@@ -2470,6 +2602,7 @@ fn evaluate_crls(
             }
             // An algorithm the engine cannot verify: unsupported, not forged.
             Ok(None) => {
+                unjudged_listing |= crl.revoked.iter().any(|s| s.as_slice() == serial);
                 fail(index, UNUSABLE, &|| {
                     with_crl(
                         revocation_error(
@@ -2510,6 +2643,13 @@ fn evaluate_crls(
         let lists = crl.revoked.iter().any(|s| s.as_slice() == serial);
         if lists {
             listings.push(index);
+        }
+        if let (true, true, Some(at)) = (current, lists, signed_at) {
+            match listed_after_signing(&crl.tbs, serial, at) {
+                Some(_) if covers => qualifying.push(index),
+                Some(_) => {}
+                None => blocking_listing = true,
+            }
         }
         // Beside a usable CRL, any authenticated, current, covering listing
         // counts, whatever else is wrong with its CRL: rejecting is the safe
@@ -2699,6 +2839,39 @@ fn evaluate_crls(
             }),
         }
     }
+    // TIME-015: the timestamped signer's listings are discounted, and its
+    // CRLs read as not listing it, only when every listing that counts (any
+    // current, covering one, whatever its age) is dated after the signing
+    // time for a reason that states no compromise, and each such CRL is
+    // itself usable. Any other listing, an older keyCompromise one
+    // included, keeps them all counting, so the rule never accepts what a
+    // CRL the reader rejects, or another listing, would revoke. Nor does it
+    // discount anything beside a listing it cannot read: in a CRL of this
+    // issuer that could not be authenticated, or in a current body a source
+    // returned that did not load and claims this issuer, whatever its age
+    // (CRL-061 judges such a body only against the deciding CRL).
+    // So does an authenticated, current listing it would not discount in a
+    // CRL whose scope does not cover the certificate or cannot be read. The
+    // refused bodies are read last, and only when the rest allows it.
+    let unread_listing = || {
+        unjudged_listing
+            || refused.iter().any(|body| {
+                body.could_count(0, now)
+                    && ComparableName::new(body.issuer.clone()).matches(&issuer_name)
+            })
+    };
+    let discounted: Vec<(usize, u64)> = if !counting_listings.is_empty()
+        && !blocking_listing
+        && counting_listings
+            .iter()
+            .all(|(j, _)| qualifying.contains(j) && usable_crls.contains(j))
+        && !unread_listing()
+    {
+        authenticated_listing = None;
+        core::mem::take(&mut counting_listings)
+    } else {
+        Vec::new()
+    };
     let mut released = false;
     let outcome = match (usable, authenticated_listing) {
         // A current authoritative CRL makes the status known; a listing in
@@ -2719,12 +2892,21 @@ fn evaluate_crls(
             } else {
                 // The newest counting listing that revokes is named, if
                 // any: beside it, a removeFromCRL listing is not the cause.
+                // One TIME-015 would have discounted is named only when no
+                // other listing that counts here (at least as new as the
+                // deciding CRL) revokes: the other is the cause.
                 let revoking = counting_listings
                     .iter()
                     .filter(|&&(j, listed)| {
                         listed >= decided && lists_revoking(&crls[j].tbs, serial)
                     })
-                    .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(&crls[j].bytes)))
+                    .max_by_key(|&&(j, listed)| {
+                        (
+                            !qualifying.contains(&j),
+                            listed,
+                            core::cmp::Reverse(&crls[j].bytes),
+                        )
+                    })
                     .map_or(listing, |&(j, _)| j);
                 Outcome::Revoked(
                     reported_revocation_error(&sha256, RevocationFailure::Revoked)
@@ -2752,12 +2934,58 @@ fn evaluate_crls(
         }
         (outcome, _) => outcome,
     };
+    // TIME-016: on a good status, the newest listing TIME-015 discounted that
+    // is at least as new as the deciding CRL, the smallest encoding of
+    // equally new ones (as CRL-059 names a revoking CRL). An older one would
+    // not have counted anyway, and is logged as one that did not decide.
+    let revoked_after_signing = match (&outcome, usable, signed_at) {
+        (Outcome::Good(_), Some((_, decided)), Some(at)) => discounted
+            .iter()
+            .filter(|&&(_, listed)| listed >= decided)
+            .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(&crls[j].bytes)))
+            .and_then(|&(j, _)| {
+                listed_after_signing(&crls[j].tbs, serial, at)
+                    .map(|entry| Discounted { crl: j, entry })
+            }),
+        _ => None,
+    };
+    // The discounted listings as new as the deciding CRL, other than the one
+    // TIME-016 names: they would have decided, so they are logged as
+    // discounted, not as listings that do not decide. Byte-identical copies count
+    // as one.
+    let other_discounted: Vec<usize> = match (&outcome, usable) {
+        (Outcome::Good(_), Some((_, decided))) => {
+            let mut others: Vec<usize> = Vec::new();
+            for &(j, listed) in &discounted {
+                let named = revoked_after_signing
+                    .is_some_and(|named| crls[j].bytes == crls[named.crl].bytes);
+                if listed >= decided
+                    && !named
+                    && !others.iter().any(|&k| crls[k].bytes == crls[j].bytes)
+                {
+                    others.push(j);
+                }
+            }
+            others
+        }
+        _ => Vec::new(),
+    };
     // With a good status, no listing counted; the deciding CRL's own is
-    // reported apart when it released the certificate.
+    // reported apart when it released the certificate, and so are the
+    // listing TIME-016 names and the others discounted beside it. An older
+    // discounted listing did not decide, and is logged as such.
     let ignored_listings = match outcome {
         Outcome::Good(index) => listings
             .iter()
             .filter(|&&j| !(released && crls[j].bytes == crls[index].bytes))
+            .filter(|&&j| {
+                revoked_after_signing.is_none_or(|named| crls[j].bytes != crls[named.crl].bytes)
+            })
+            .filter(|&&j| {
+                !other_discounted
+                    .iter()
+                    .any(|&k| crls[k].bytes == crls[j].bytes)
+            })
             .count(),
         _ => 0,
     };
@@ -2766,6 +2994,8 @@ fn evaluate_crls(
         path_viable: true,
         ignored_listings,
         released,
+        revoked_after_signing,
+        other_discounted: other_discounted.len(),
         sha256,
         der,
         outcome,
@@ -3594,6 +3824,92 @@ fn lists_revoking(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
         && !lists_releasing(tbs, serial)
 }
 
+/// The invalidityDate CRL entry extension (RFC 5280, 5.3.2).
+const INVALIDITY_DATE: ::der::asn1::ObjectIdentifier =
+    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.24");
+
+/// TIME-015: when the CRL lists `serial` and every entry for it is dated
+/// after `at`, a timestamped signer's signing time, with a reason in
+/// `DatedRevocationReason` (affiliationChanged, superseded and
+/// cessationOfOperation, each a statement that the key was not
+/// compromised), the first such entry: the report names the reason by the
+/// same type, so the rule and TIME-016 cannot drift apart. Every other
+/// reason, and none, revokes whatever the date.
+///
+/// An entry is dated after `at` when its revocationDate and its
+/// invalidityDate, if present, are both later than `at` and neither is later
+/// than the CRL's own thisUpdate. Anything that cannot be read as such
+/// (another reason, none, a value of another shape, a critical or repeated
+/// extension) is no such listing, so it revokes.
+fn listed_after_signing(
+    tbs: &x509_cert::crl::TbsCertList,
+    serial: &[u8],
+    at: u64,
+) -> Option<DiscountedEntry> {
+    use ::der::Decode;
+    // A critical extension on any entry may change how the CRL is read, so
+    // nothing in it is discounted, as CRL-016 releases nothing from such a
+    // CRL (`lists_releasing`) and OpenSSL fails it.
+    if tbs.revoked_certificates.iter().flatten().any(|entry| {
+        entry
+            .crl_entry_extensions
+            .iter()
+            .flatten()
+            .any(|extension| extension.critical)
+    }) {
+        return None;
+    }
+    let issued = tbs.this_update.to_unix_duration().as_secs();
+    let mut first = None;
+    for entry in tbs
+        .revoked_certificates
+        .iter()
+        .flatten()
+        .filter(|entry| entry.serial_number.as_bytes() == serial)
+    {
+        let mut reason = None;
+        let mut invalid_at = None;
+        for extension in entry.crl_entry_extensions.iter().flatten() {
+            // Read only what the rule needs, each once and not critical:
+            // anything else critical, or a repeated value, may change the
+            // entry's meaning, so the entry revokes.
+            if extension.critical {
+                return None;
+            }
+            if extension.extn_id == REASON_CODE {
+                match extension.extn_value.as_bytes() {
+                    [0x0a, 1, code] if reason.is_none() => reason = Some(*code),
+                    _ => return None,
+                }
+            } else if extension.extn_id == INVALIDITY_DATE {
+                if invalid_at.is_some() {
+                    return None;
+                }
+                let time =
+                    ::der::asn1::GeneralizedTime::from_der(extension.extn_value.as_bytes()).ok()?;
+                invalid_at = Some(time.to_unix_duration().as_secs());
+            }
+        }
+        let reason =
+            reason.filter(|&code| crate::domain::DatedRevocationReason::of(code).is_some())?;
+        let revoked_at = entry.revocation_date.to_unix_duration().as_secs();
+        if revoked_at <= at || invalid_at.is_some_and(|invalid| invalid <= at) {
+            return None;
+        }
+        // A CRL cannot attest a revocation it dates after its own issue: such
+        // an entry is inconsistent, so it revokes.
+        if revoked_at > issued || invalid_at.is_some_and(|invalid| invalid > issued) {
+            return None;
+        }
+        first.get_or_insert(DiscountedEntry {
+            revoked_at,
+            reason,
+            invalid_at,
+        });
+    }
+    first
+}
+
 fn has_extension(cert: &Certificate, oid: &str) -> bool {
     cert.tbs_certificate
         .extensions
@@ -3639,6 +3955,8 @@ mod revocation_reporting {
             path_viable: true,
             ignored_listings: 0,
             released: false,
+            revoked_after_signing: None,
+            other_discounted: 0,
             sha256: sha.into(),
             der,
             outcome,
@@ -4396,6 +4714,30 @@ mod revocation_reporting {
         crls: &[LoadedCrl],
         refused: &[RefusedCrl],
     ) -> Outcome {
+        evidence_signed_at(cert, crl_sign, crls, refused, None).outcome
+    }
+    /// The evidence for `cert` as an end entity, timestamped at `signed_at`
+    /// if given (TIME-015).
+    fn evidence_signed_at(
+        cert: &Certificate,
+        crl_sign: bool,
+        crls: &[LoadedCrl],
+        refused: &[RefusedCrl],
+        signed_at: Option<u64>,
+    ) -> CertificateEvidence {
+        evidence_verified(cert, crl_sign, crls, refused, signed_at, &mut |_, _| {
+            Ok(Some(true))
+        })
+    }
+    /// [`evidence_signed_at`] with each CRL's signature check given.
+    fn evidence_verified(
+        cert: &Certificate,
+        crl_sign: bool,
+        crls: &[LoadedCrl],
+        refused: &[RefusedCrl],
+        signed_at: Option<u64>,
+        verify: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
+    ) -> CertificateEvidence {
         let issuer = IssuerKey {
             spki: Vec::new(),
             key_id: None,
@@ -4407,11 +4749,431 @@ mod revocation_reporting {
             key_usage_omits: false,
         };
         let cert = DecodedCertificate::from_certificate(cert.clone());
-        evaluate_crls(&cert, true, &issuer, crls, refused, AT, &mut |_, _| {
-            Ok(Some(true))
-        })
+        evaluate_crls(
+            &cert,
+            Position::Signer { signed_at },
+            &issuer,
+            crls,
+            refused,
+            AT,
+            verify,
+        )
         .unwrap()
-        .outcome
+    }
+
+    /// A REVOKING CRL issued at `this_update` whose one entry, for the
+    /// signer, is dated `revoked_at` with these entry extensions.
+    fn listing(
+        this_update: u64,
+        revoked_at: u64,
+        extensions: Vec<x509_cert::ext::Extension>,
+    ) -> LoadedCrl {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.this_update = at(this_update);
+            let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+            entry.revocation_date = at(revoked_at);
+            entry.crl_entry_extensions = (!extensions.is_empty()).then_some(extensions);
+        })
+    }
+    fn reason(code: u8) -> x509_cert::ext::Extension {
+        crl_extension("2.5.29.21", false, &[0x0a, 1, code])
+    }
+    fn invalid_at(seconds: u64) -> x509_cert::ext::Extension {
+        let time = ::der::asn1::GeneralizedTime::from_unix_duration(
+            core::time::Duration::from_secs(seconds),
+        )
+        .unwrap();
+        crl_extension("2.5.29.24", false, &time.to_der().unwrap())
+    }
+
+    /// TIME-015: only affiliationChanged, superseded and cessationOfOperation
+    /// dated after the signing time set a listing aside; the revocationDate
+    /// and an invalidityDate must both be later; every entry for the serial
+    /// must qualify; a reasonCode of another shape revokes.
+    #[test]
+    fn listed_after_signing_reads_every_reason_and_both_dates() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let serial = cert.tbs_certificate.serial_number.as_bytes().to_vec();
+        let read = |crl: &LoadedCrl, signed: u64| listed_after_signing(&crl.tbs, &serial, signed);
+        for code in [0u8, 1, 2, 3, 4, 5, 6, 8, 9, 10] {
+            let crl = listing(AT - 50, AT - 60, vec![reason(code)]);
+            let expected = [3, 4, 5].contains(&code).then_some(DiscountedEntry {
+                revoked_at: AT - 60,
+                reason: code,
+                invalid_at: None,
+            });
+            assert_eq!(read(&crl, AT - 61), expected, "reasonCode {code}");
+            // At the signing time, and before it, every reason revokes.
+            assert_eq!(read(&crl, AT - 60), None, "reasonCode {code}");
+            assert_eq!(read(&crl, AT - 59), None, "reasonCode {code}");
+        }
+        // No reasonCode revokes whatever the date.
+        assert_eq!(read(&listing(AT - 50, AT - 60, vec![]), AT - 61), None);
+        // An invalidityDate at or before the signing time revokes; a later
+        // one does not.
+        for (invalid, expected) in [
+            (AT - 62, None),
+            (AT - 61, None),
+            (
+                AT - 60,
+                Some(DiscountedEntry {
+                    revoked_at: AT - 60,
+                    reason: 4,
+                    invalid_at: Some(AT - 60),
+                }),
+            ),
+        ] {
+            let crl = listing(AT - 50, AT - 60, vec![reason(4), invalid_at(invalid)]);
+            assert_eq!(read(&crl, AT - 61), expected, "invalidityDate {invalid}");
+        }
+        // A reasonCode of another shape is not read as superseded.
+        let long = crl_extension("2.5.29.21", false, &[0x0a, 2, 0, 4]);
+        let crl = edited(REVOKING, |crl| {
+            let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+            entry.revocation_date = at(AT - 60);
+            entry.crl_entry_extensions = Some(vec![long]);
+        });
+        assert_eq!(listed_after_signing(&crl.tbs, &serial, AT - 61), None);
+        // Two entries for the serial: both must qualify.
+        let twice = |second: u8| {
+            edited(REVOKING, |crl| {
+                let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+                entries[0].revocation_date = at(AT - 60);
+                entries[0].crl_entry_extensions = Some(vec![reason(4)]);
+                let mut other = entries[0].clone();
+                other.crl_entry_extensions = Some(vec![reason(second)]);
+                entries.push(other);
+            })
+        };
+        assert_eq!(
+            listed_after_signing(&twice(5).tbs, &serial, AT - 61).map(|e| e.reason),
+            Some(4)
+        );
+        assert_eq!(listed_after_signing(&twice(1).tbs, &serial, AT - 61), None);
+        // Another serial's entry is not read.
+        assert_eq!(listed_after_signing(&twice(5).tbs, &[0x7f], AT - 61), None);
+        // An entry is read only as the rule reads it, or it revokes: a
+        // repeated reasonCode (keyCompromise, then superseded), a repeated
+        // invalidityDate, a critical reasonCode, and another critical entry
+        // extension each revoke, though the reader admits the critical
+        // reasonCode (CRL-T067).
+        let read_with = |extensions: Vec<x509_cert::ext::Extension>| {
+            read(&listing(AT - 50, AT - 60, extensions), AT - 61)
+        };
+        assert_eq!(read_with(vec![reason(1), reason(4)]), None);
+        assert_eq!(read_with(vec![reason(4), reason(4)]), None);
+        assert_eq!(
+            read_with(vec![reason(4), invalid_at(AT - 62), invalid_at(AT - 60)]),
+            None
+        );
+        assert_eq!(
+            read_with(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 4])]),
+            None
+        );
+        assert_eq!(
+            read_with(vec![reason(4), crl_extension("1.2.3.4", true, &[5, 0])]),
+            None
+        );
+        // An entry dated after its own CRL's thisUpdate revokes, by its
+        // revocationDate or its invalidityDate; one at thisUpdate does not.
+        assert_eq!(
+            read(&listing(AT - 60, AT - 59, vec![reason(4)]), AT - 61),
+            None
+        );
+        assert!(read(&listing(AT - 60, AT - 60, vec![reason(4)]), AT - 61).is_some());
+        assert_eq!(
+            read(
+                &listing(AT - 60, AT - 60, vec![reason(4), invalid_at(AT - 59)]),
+                AT - 61
+            ),
+            None
+        );
+        // A critical extension on another serial's entry: nothing in that
+        // CRL is discounted, as CRL-016 releases nothing from it.
+        let beside_critical = edited(REVOKING, |crl| {
+            let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+            entries[0].revocation_date = at(AT - 60);
+            entries[0].crl_entry_extensions = Some(vec![reason(4)]);
+            let mut other = entries[0].clone();
+            other.serial_number = x509_cert::serial_number::SerialNumber::from(0x7f_u8);
+            other.crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 1])]);
+            entries.push(other);
+        });
+        assert_eq!(read(&beside_critical, AT - 61), None);
+        // A non-critical extension the rule does not read is left alone.
+        assert!(read_with(vec![reason(4), crl_extension("1.2.3.4", false, &[5, 0])]).is_some());
+    }
+
+    /// TIME-015 and TIME-016: a CRL whose listing is discounted decides the
+    /// status as one that does not list the certificate, and is named. Any
+    /// other listing that counts keeps every listing counting: a newer or an
+    /// older keyCompromise one, and one in a CRL that is not usable (a
+    /// repeated reasonCode, which the reader rejects, or another entry's
+    /// critical extension). Without a signing time the listing revokes.
+    #[test]
+    fn a_listing_after_the_signing_time_clears_and_is_named() {
+        let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
+        let signed = Some(AT - 61);
+        let after = || listing(AT - 50, AT - 60, vec![reason(4)]);
+        let evidence = evidence_signed_at(&cert, true, &[after()], &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Good(0)));
+        let discounted = evidence.revoked_after_signing.expect("named");
+        assert_eq!(
+            (
+                discounted.crl,
+                discounted.entry.revoked_at,
+                discounted.entry.reason
+            ),
+            (0, AT - 60, 4)
+        );
+        // Untimestamped, or a TSA: the same listing revokes.
+        let evidence = evidence_signed_at(&cert, true, &[after()], &[], None);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        assert!(evidence.revoked_after_signing.is_none());
+        // A newer CRL listing it for keyCompromise revokes, in either order.
+        let compromised = || listing(AT - 40, AT - 60, vec![reason(1)]);
+        for crls in [[after(), compromised()], [compromised(), after()]] {
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+            assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+            assert!(evidence.revoked_after_signing.is_none());
+        }
+        // An older keyCompromise listing keeps the newer CRL's listing
+        // counting, so it revokes, in either order, though CRL-004 would
+        // not count the older listing beside a newer CRL that left the
+        // certificate out.
+        let older = || listing(AT - 70, AT - 80, vec![reason(1)]);
+        for crls in [[after(), older()], [older(), after()]] {
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+            assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+            assert!(evidence.revoked_after_signing.is_none());
+        }
+        // A CRL the reader rejects for a repeated reasonCode (keyCompromise,
+        // then superseded) beside a usable CRL that leaves the certificate
+        // out still revokes, as before TIME-015 (CRL-T022), in either order.
+        let clear_at = |this_update: u64| {
+            edited(REVOKING, move |crl| {
+                crl.tbs_cert_list.this_update = at(this_update);
+                crl.tbs_cert_list.revoked_certificates = None;
+            })
+        };
+        let repeated = || listing(AT - 50, AT - 60, vec![reason(1), reason(4)]);
+        assert!(repeated().rejection().is_some());
+        for crls in [
+            [clear_at(AT - 50), repeated()],
+            [repeated(), clear_at(AT - 50)],
+        ] {
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+            assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        }
+        // A CRL whose own listing qualifies but that is not usable, for a
+        // critical cRLNumber (CRL-052), keeps it counting too.
+        let unusable = || {
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 50);
+                let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+                entry.revocation_date = at(AT - 60);
+                entry.crl_entry_extensions = Some(vec![reason(4)]);
+                // A critical cRLNumber, which CRL-052 makes unusable.
+                let extensions = crl
+                    .tbs_cert_list
+                    .crl_extensions
+                    .get_or_insert_with(Vec::new);
+                extensions.retain(|e| crate::oid::dotted(&e.extn_id) != "2.5.29.20");
+                extensions.push(crl_extension("2.5.29.20", true, &[0x02, 0x01, 0x05]));
+            })
+        };
+        assert!(unusable().rejection().is_some());
+        assert!(
+            listed_after_signing(
+                &unusable().tbs,
+                cert.tbs_certificate.serial_number.as_bytes(),
+                AT - 61
+            )
+            .is_some()
+        );
+        for crls in [
+            [clear_at(AT - 50), unusable()],
+            [unusable(), clear_at(AT - 50)],
+        ] {
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+            assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        }
+        // Beside an equally new aACompromise listing, the revocation names
+        // that CRL, not the one TIME-015 would have discounted, in either
+        // order, though the discounted one is the smaller encoding (CRL-059).
+        let compromised_alike = || listing(AT - 50, AT - 60, vec![reason(10)]);
+        assert!(after().bytes < compromised_alike().bytes);
+        for (crls, cause) in [
+            ([after(), compromised_alike()], 1),
+            ([compromised_alike(), after()], 0),
+        ] {
+            let Outcome::Revoked(error) =
+                evidence_signed_at(&cert, true, &crls, &[], signed).outcome
+            else {
+                panic!("revoked");
+            };
+            assert_eq!(error.details[CRL_INDEX].as_u64(), Some(cause));
+        }
+        // An authenticated, current keyCompromise listing in a CRL whose
+        // issuingDistributionPoint does not decode, so that its scope cannot
+        // be read and the listing does not count, still keeps the other
+        // listing counting, in either order.
+        let unscoped = || {
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 70);
+                let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+                entry.revocation_date = at(AT - 80);
+                entry.crl_entry_extensions = Some(vec![reason(1)]);
+                crl.tbs_cert_list
+                    .crl_extensions
+                    .get_or_insert_with(Vec::new)
+                    .push(crl_extension("2.5.29.28", true, &[0x30, 0x02, 0xff, 0x00]));
+            })
+        };
+        for crls in [[after(), unscoped()], [unscoped(), after()]] {
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+            assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        }
+        // A CRL of the issuer's name that another of its keys signed (its
+        // authorityKeyIdentifier names that key, so CRL-018 leaves it to that
+        // key's path) and that lists the signer for keyCompromise keeps the
+        // listing counting on this path, in either order.
+        let other_key = || {
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 70);
+                let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+                entry.revocation_date = at(AT - 80);
+                entry.crl_entry_extensions = Some(vec![reason(1)]);
+                crl.tbs_cert_list
+                    .crl_extensions
+                    .get_or_insert_with(Vec::new)
+                    .push(crl_extension(
+                        "2.5.29.35",
+                        false,
+                        &[0x30, 0x03, 0x80, 0x01, 0x02],
+                    ));
+            })
+        };
+        let issuer = IssuerKey {
+            spki: Vec::new(),
+            key_id: Some(vec![1]),
+            certificates: Vec::new(),
+            other_key_ids: Vec::new(),
+            undisprovable: false,
+            crl_sign: true,
+            key_usage_malformed: None,
+            key_usage_omits: false,
+        };
+        let decoded = DecodedCertificate::from_certificate(cert.clone());
+        let judged = |crls: &[LoadedCrl], other: usize| {
+            evaluate_crls(
+                &decoded,
+                Position::Signer { signed_at: signed },
+                &issuer,
+                crls,
+                &[],
+                AT,
+                &mut |j, _| Ok(Some(j != other)),
+            )
+            .unwrap()
+            .outcome
+        };
+        for (crls, other) in [([after(), other_key()], 1), ([other_key(), after()], 0)] {
+            assert!(matches!(judged(&crls, other), Outcome::Revoked(_)));
+        }
+        // Without its listing, the other key's CRL leaves the discount alone.
+        let other_clear = || {
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 70);
+                crl.tbs_cert_list.revoked_certificates = None;
+                crl.tbs_cert_list
+                    .crl_extensions
+                    .get_or_insert_with(Vec::new)
+                    .push(crl_extension(
+                        "2.5.29.35",
+                        false,
+                        &[0x30, 0x03, 0x80, 0x01, 0x02],
+                    ));
+            })
+        };
+        assert!(matches!(
+            judged(&[after(), other_clear()], 1),
+            Outcome::Good(0)
+        ));
+        // Nothing is discounted beside a listing rssig cannot read: an older
+        // CRL of the issuer that lists it and cannot be authenticated (an
+        // algorithm the engine cannot verify, or forged), or an older,
+        // current body a source returned that did not load and claims the
+        // issuer; the discounted listing then revokes, in either order.
+        for check in [None, Some(false)] {
+            for (crls, unread) in [([after(), older()], 1), ([older(), after()], 0)] {
+                let evidence = evidence_verified(&cert, true, &crls, &[], signed, &mut |j, _| {
+                    Ok(if j == unread { check } else { Some(true) })
+                });
+                assert!(matches!(evidence.outcome, Outcome::Revoked(_)), "{check:?}");
+            }
+        }
+        let issuer = after().tbs.issuer.to_der().unwrap();
+        let body = |this_update: u64, next_update: u64| RefusedCrl {
+            issuer: issuer.clone(),
+            this_update: Some(this_update),
+            next_update: Some(next_update),
+            blocks: None,
+        };
+        let evidence =
+            evidence_signed_at(&cert, true, &[after()], &[body(AT - 70, AT + 1000)], signed);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        // An expired body says nothing current, as CRL-061 reads it.
+        let evidence =
+            evidence_signed_at(&cert, true, &[after()], &[body(AT - 70, AT - 1)], signed);
+        assert!(matches!(evidence.outcome, Outcome::Good(0)));
+        // An older CRL of the issuer that cannot be authenticated and does
+        // not list the certificate leaves the discounted listing alone.
+        let evidence = evidence_verified(
+            &cert,
+            true,
+            &[after(), clear_at(AT - 70)],
+            &[],
+            signed,
+            &mut |j, _| Ok(if j == 1 { None } else { Some(true) }),
+        );
+        assert!(matches!(evidence.outcome, Outcome::Good(0)));
+        // A newer CRL that does not list it decides; the older discounted
+        // listing is not named.
+        let evidence = evidence_signed_at(&cert, true, &[after(), clear_at(AT - 40)], &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Good(1)));
+        assert!(evidence.revoked_after_signing.is_none());
+        // ... and is logged as a listing that did not decide; the named one
+        // is not.
+        assert_eq!(
+            (evidence.ignored_listings, evidence.other_discounted),
+            (1, 0)
+        );
+        let evidence = evidence_signed_at(&cert, true, &[after()], &[], signed);
+        assert_eq!(
+            (evidence.ignored_listings, evidence.other_discounted),
+            (0, 0)
+        );
+        // Two equally new CRLs whose listings are both discounted: the
+        // smaller encoding is named, the other is logged as discounted too,
+        // not as one that did not decide, in either order.
+        let cessation = || listing(AT - 50, AT - 60, vec![reason(5)]);
+        let smaller = if after().bytes < cessation().bytes {
+            4
+        } else {
+            5
+        };
+        for crls in [[after(), cessation()], [cessation(), after()]] {
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+            assert!(matches!(evidence.outcome, Outcome::Good(_)));
+            let named = evidence.revoked_after_signing.expect("named");
+            assert_eq!(named.entry.reason, smaller);
+            assert_eq!(
+                (evidence.ignored_listings, evidence.other_discounted),
+                (0, 1)
+            );
+        }
     }
     /// CRL-061: a body that did not load but claims the certificate's issuer
     /// leaves a status that a usable CRL decided unknown, unless the deciding
@@ -4671,9 +5433,17 @@ mod revocation_reporting {
         };
         let outcome = |bytes: &[u8]| {
             let crls = [LoadedCrl::load(bytes).unwrap()];
-            evaluate_crls(&cert, true, &issuer, &crls, &[], AT, &mut |_, _| Ok(None))
-                .unwrap()
-                .outcome
+            evaluate_crls(
+                &cert,
+                Position::Signer { signed_at: None },
+                &issuer,
+                &crls,
+                &[],
+                AT,
+                &mut |_, _| Ok(None),
+            )
+            .unwrap()
+            .outcome
         };
         let loose = outcome(include_bytes!(
             "../../tests/fixtures/crl-root-issuer-case-space.crl"
@@ -4970,9 +5740,15 @@ mod revocation_reporting {
             for order in orders(2) {
                 let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
                 let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
-                let outcome = evaluate_crls(&cert, true, &issuer, &crls, &[], AT, &mut |_, _| {
-                    Ok(Some(true))
-                })
+                let outcome = evaluate_crls(
+                    &cert,
+                    Position::Signer { signed_at: None },
+                    &issuer,
+                    &crls,
+                    &[],
+                    AT,
+                    &mut |_, _| Ok(Some(true)),
+                )
                 .unwrap()
                 .outcome;
                 match outcome {
@@ -9395,7 +10171,7 @@ mod reported_from_input_bytes {
             let reencoded = certificate.to_der().unwrap();
             let evidence = evaluate_crls(
                 certificate,
-                true,
+                Position::Signer { signed_at: None },
                 &issuer,
                 &[],
                 &[],
@@ -9479,6 +10255,7 @@ mod reported_from_input_bytes {
             now: 1_800_000_000,
             revocation: false,
             lifetime_signed_at: None,
+            signer_signed_at: None,
             fractional_at: None,
             policy_inputs: &PolicyInputs::RSSIG,
             policy_steps: Default::default(),

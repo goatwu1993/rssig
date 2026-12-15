@@ -63,9 +63,9 @@ that.
 | Scope | Next ID | Last taken |
 |---|---|---|
 | `CRL` | `CRL-T137` | CRL-T136 test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points |
-| `TIME` | `TIME-T015` | TIME-T014 fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time` |
+| `TIME` | `TIME-T016` | TIME-T015 test: Cross-check TIME-015's conditions across CRLs in the revocation cross-check |
 | `PATH` | `PATH-T061` | PATH-T060 fix: Reject a certificate whose distribution point has neither a distributionPoint nor a cRLIssuer |
-| `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
+| `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
@@ -264,6 +264,11 @@ that.
 
 ### TIME
 
+- [ ] **TIME-T015** test: Cross-check TIME-015's conditions across CRLs in the revocation cross-check.
+  `RevokedAfterSigning` reads the chosen CRL alone, so a regression in
+  TIME-015's conditions across CRLs passes it. Detail in
+  [time-t015.md](docs/tasks/time-t015.md).
+
 - [ ] **TIME-T010** test: Pin the fractional-expiry orderings TIME-014 leaves open.
   Since TIME-T005 the comparison runs inside path building, so three results
   may differ from before and no fixture reaches them: an RDP signer with two
@@ -278,14 +283,6 @@ that.
   candidate's validity failure"; found in the review of PR #268). Add fixtures
   and cases; restore the earlier result where it is the better diagnostic.
 
-- [ ] **TIME-T012** fix: Decide whether a timestamp keeps a signature valid after its signer certificate is revoked (owner decision).
-  Microsoft's Authenticode specification: "The timestamp extends the lifetime
-  of the signature when a signing certificate expires or is later revoked",
-  and a revocation dated after the timestamp leaves the signature valid.
-  TIME-007, and TIME-003 for a signer without the lifetime EKU, reject it and
-  record no departure. Accepting it accepts more, so it is ask-first. Found by
-  the decision audit; detail in [time-t013.md](docs/tasks/time-t013.md), F1.
-
 ### TSA
 
 - [ ] **TSA-T012** fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision).
@@ -295,6 +292,11 @@ that.
   seconds; OpenSSL and Bouncy Castle accept both. Rejecting them changes
   TSA-005's rule, so it is ask-first. Found by the decision audit; detail in
   [time-t013.md](docs/tasks/time-t013.md), F5.
+
+- [ ] **TSA-T013** fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise.
+  Owner decision (PR #282, 2026-12-15): yes, as RFC 3161 section 4 item 1
+  states, in its own task after TIME-T012. Detail in
+  [tsa-t013.md](docs/tasks/tsa-t013.md).
 
 ### CRL
 

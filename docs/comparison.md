@@ -318,8 +318,10 @@ Jsign or Relic. Important limits remain:
   extension coverage. A TLS-oriented path library requires explicit Authenticode
   decisions; current code adds leaf and intermediate KeyUsage checks.
 - Timestamp multiplicity, lifetime signing and time encodings are pinned
-  (TSA-T001 and TIME-T001); historical revocation needs clearer rules. Current CRLs conservatively reject a
-  revoked signer even when the recorded revocation date follows signing.
+  (TSA-T001 and TIME-T001). A signer revoked after its timestamp stays valid
+  only for affiliationChanged, superseded or cessationOfOperation (TIME-015);
+  any other reason, or none, rejects it, where Microsoft documents the
+  revocation date alone.
 - No automatic AIA/CRL fetching, OCSP, RSA-PSS, standalone catalog verification,
   or generic detached Authenticode input. Some PE layouts, script encodings,
   CAB variants, and bundle layouts are intentionally rejected.
@@ -343,7 +345,8 @@ expansion of this existing corpus rather than treating it as absent.
    from Jsign/Relic. Record expected behavior differences rather than assuming
    either tool is an oracle. Preserve offline, fixture-first Cargo tests.
 3. Make historical revocation rules explicit (lifetime-signing and duplicate
-   timestamp rules are documented). Improve reporting of which supplied CRLs actually validated paths.
+   timestamp rules are documented; a signer revoked after its timestamp is
+   TIME-015, and the TSA chain's revocation by RFC 3161 is TSA-T013). Improve reporting of which supplied CRLs actually validated paths.
 4. Add controlled retrieval, OCSP, RSA-PSS, catalog signatures/membership, or
    detached inputs only when each has evidence-backed demand and test coverage.
 

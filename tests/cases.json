@@ -47047,6 +47047,804 @@
       }
     },
     {
+      "id": "time-015-superseded-after-signing-stays-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1799995000,
+                  "trust": {
+                    "validation_time": 1799995000,
+                    "revocation": {
+                      "status": "good",
+                      "revoked_after_signing": [
+                        {
+                          "revocation_time": 1799995001,
+                          "reason": "superseded"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-cessation-after-signing-stays-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-cessation-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "revoked_after_signing": [
+                        {
+                          "revocation_time": 1799995001,
+                          "reason": "cessation_of_operation"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-affiliation-changed-after-signing-stays-valid",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-affiliation-changed-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "revoked_after_signing": [
+                        {
+                          "revocation_time": 1799995001,
+                          "reason": "affiliation_changed"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-countersigned-superseded-after-signing-stays-valid",
+      "input": "time-counter-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature"
+                  },
+                  "trust": {
+                    "revocation": {
+                      "revoked_after_signing": [
+                        {
+                          "reason": "superseded"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-lifetime-superseded-after-signing-stays-valid",
+      "input": "time-lifetime-valid.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "validation_time": 1800000000,
+                    "lifetime_signing": true,
+                    "revocation": {
+                      "revoked_after_signing": [
+                        {
+                          "reason": "superseded"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-nested-superseded-after-signing-stays-valid",
+      "input": "time-nested-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-rdp-superseded-after-signing-stays-valid",
+      "input": "time-rdp-expired-timestamped.rdp",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-superseded-at-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-at-signing.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-superseded-after-its-crl-this-update-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after-crl-this-update.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-016-a-discounted-listing-is-named-with-its-invalidity-date",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after-invalid-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "revoked_after_signing": [
+                        {
+                          "revocation_time": 1799995002,
+                          "invalidity_time": 1799995001,
+                          "reason": "superseded"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-superseded-after-signing-invalid-at-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after-invalid-at-signing.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-no-reason-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-no-reason-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-unspecified-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-unspecified-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-key-compromise-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-key-compromise-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-superseded-after-signing-beside-key-compromise-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-key-compromise-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-certificate-hold-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-certificate-hold-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-privilege-withdrawn-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-privilege-withdrawn-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-lifetime-no-reason-after-signing-revokes",
+      "input": "time-lifetime-valid.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-no-reason-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-nested-key-compromise-after-signing-revokes",
+      "input": "time-nested-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-key-compromise-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-untimestamped-superseded-revokes",
+      "input": "time-untimestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-tsa-superseded-after-signing-revokes",
+      "input": "time-expired-timestamped.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-tsa-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-intermediate-superseded-after-signing-revokes",
+      "input": "time-intermediate-not-after-exact.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-intermediate.crl",
+        "--crl",
+        "fixtures/time-root-revoked-intermediate-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-fractional-signing-time-superseded-after-its-second-stays-valid",
+      "input": "time-leaf-not-before-fraction-inside.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-after-fraction-second.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1799997000,
+                  "trust": {
+                    "revocation": {
+                      "revoked_after_signing": [
+                        {
+                          "revocation_time": 1799997001,
+                          "reason": "superseded"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-015-fractional-signing-time-superseded-in-its-second-revokes",
+      "input": "time-leaf-not-before-fraction-inside.exe",
+      "decision": "TIME-015",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-revoked-leaf-superseded-in-fraction-second.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-002-root-crl-no-next-update",
       "input": "good-countersignature.exe",
       "decision": "CRL-002",

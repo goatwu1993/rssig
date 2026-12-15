@@ -30,7 +30,9 @@
 //! are not charged, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::path::AcceptedPath;
-use super::{ChosenCrl, ComparableName, LoadedCrl, lists_releasing, webpki_crl};
+use super::{
+    ChosenCrl, ComparableName, LoadedCrl, listed_after_signing, lists_releasing, webpki_crl,
+};
 use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
 use alloc::vec::Vec;
@@ -84,6 +86,12 @@ pub(super) enum PredictedDifference {
     /// such URIs. Predicted: handed that CRL alone, webpki finds no
     /// authoritative CRL, `UnknownRevocationStatus`.
     ScopeName,
+    /// TIME-015: the chosen CRL lists the timestamped signer only with
+    /// entries dated after its signing time, for a reason that states no
+    /// compromise, which do not revoke it; webpki revokes on any entry.
+    /// Read from the CRL and the signing time the request carries.
+    /// Predicted: handed that CRL alone, webpki returns `CertRevoked`.
+    RevokedAfterSigning,
 }
 
 impl PredictedDifference {
@@ -93,6 +101,7 @@ impl PredictedDifference {
         at: &PathCertificate<'_>,
         crl: &LoadedCrl,
         parsed: Option<&webpki::OwnedCertRevocationList>,
+        signed_at: Option<u64>,
     ) -> Option<Self> {
         let Some(parsed) = parsed else {
             return Some(Self::WithoutNextUpdate);
@@ -114,6 +123,10 @@ impl PredictedDifference {
         if !webpki_authoritative(&crl.tbs, &at.certificate) {
             return scope_name_holds(&crl.tbs, &at.certificate).then_some(Self::ScopeName);
         }
+        if signed_at.is_some_and(|time| listed_after_signing(&crl.tbs, &at.serial, time).is_some())
+        {
+            return Some(Self::RevokedAfterSigning);
+        }
         lists_releasing(&crl.tbs, &at.serial).then_some(Self::RemoveFromCrl)
     }
 
@@ -122,7 +135,7 @@ impl PredictedDifference {
         match self {
             Self::WithoutNextUpdate => unreachable!("webpki is handed no CRL for it"),
             Self::IssuerEncoding | Self::ScopeName => webpki::Error::UnknownRevocationStatus,
-            Self::RemoveFromCrl => webpki::Error::CertRevoked,
+            Self::RemoveFromCrl | Self::RevokedAfterSigning => webpki::Error::CertRevoked,
             Self::IssuerNameSpelling => webpki::Error::UnknownIssuer,
         }
     }
@@ -149,8 +162,8 @@ fn spelled_from(certificates: &[PathCertificate<'_>], top: &[u8]) -> Option<usiz
 /// does not find authoritative either, and no prediction matches that in
 /// either branch: where this returns false, `scope_name_holds` checks the
 /// role and predicts nothing; where it returns true (a matching URI),
-/// `PredictedDifference::of` predicts nothing or `RemoveFromCrl`, which
-/// webpki's `UnknownRevocationStatus` fails. So the run fails as it should.
+/// `PredictedDifference::of` predicts nothing, `RevokedAfterSigning` or
+/// `RemoveFromCrl`, which webpki's `UnknownRevocationStatus` fails. So the run fails as it should.
 /// Authoritative here means:
 /// no issuingDistributionPoint, a certificate that lists no points, or a
 /// fullName URI of the issuingDistributionPoint equal byte for byte to a
@@ -426,6 +439,7 @@ pub(super) fn confirm(
     path: &AcceptedPath,
     roots: &[CertificateDer<'static>],
     validation_time: u64,
+    signer_signed_at: Option<u64>,
     eku: &'static [u8],
     chosen: &[ChosenCrl],
     crls: &[LoadedCrl],
@@ -489,13 +503,21 @@ pub(super) fn confirm(
         })
         .expect("the accepted path's anchor stands for a configured root");
     let spelled = spelled_from(&certificates, &top);
+    // Only the signer's own listing is judged against the signing time
+    // (TIME-015), and only for a timestamped signer that is not a TSA.
+    let signed_at = |position: usize| signer_signed_at.filter(|_| position == 0);
     let differences: Vec<Option<PredictedDifference>> = certificates
         .iter()
         .zip(chosen)
         .zip(&parsed)
         .enumerate()
         .map(|(position, ((at, choice), parsed))| {
-            let of = PredictedDifference::of(at, &crls[choice.index], parsed.as_ref());
+            let of = PredictedDifference::of(
+                at,
+                &crls[choice.index],
+                parsed.as_ref(),
+                signed_at(position),
+            );
             match of {
                 // No CRL is handed to webpki for it at all.
                 Some(PredictedDifference::WithoutNextUpdate) => of,
@@ -510,8 +532,13 @@ pub(super) fn confirm(
     // handed (no nextUpdate) or cannot match (the issuer's encoding), so the
     // listing is read from the CRL itself: rssig clears the certificate, so
     // the CRL must not list it unless a removeFromCRL listing releases it
-    // (CRL-016).
-    for ((at, choice), difference) in certificates.iter().zip(chosen).zip(&differences) {
+    // (CRL-016) or every listing is dated after the signing time (TIME-015).
+    for (position, ((at, choice), difference)) in certificates
+        .iter()
+        .zip(chosen)
+        .zip(&differences)
+        .enumerate()
+    {
         if matches!(
             difference,
             Some(
@@ -535,7 +562,10 @@ pub(super) fn confirm(
                 .flatten()
                 .any(|entry| entry.serial_number.as_bytes() == at.serial);
             assert!(
-                !listed || lists_releasing(tbs, &at.serial),
+                !listed
+                    || lists_releasing(tbs, &at.serial)
+                    || signed_at(position)
+                        .is_some_and(|time| listed_after_signing(tbs, &at.serial, time).is_some()),
                 "{DISAGREES}: rssig clears a certificate its chosen CRL ({difference:?}) lists \
                  as revoked",
             );
@@ -936,7 +966,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 9;
+    const FIELDS: usize = 10;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -949,6 +979,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
         ]: [usize; Self::FIELDS],
@@ -961,6 +992,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
         }
@@ -975,6 +1007,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
         } = self;
@@ -986,6 +1019,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
         ]
@@ -1000,6 +1034,7 @@ impl Counts {
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
             Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,
             Some(PredictedDifference::ScopeName) => &mut self.scope_name,
+            Some(PredictedDifference::RevokedAfterSigning) => &mut self.revoked_after_signing,
         }
     }
 }
