@@ -80,6 +80,17 @@ crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
 attribute-certificate issuingDistributionPoint, or one without a fullName
 point; a reasonCode RFC 5280 defines; and no unprocessed critical extension
 ([CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)).
+A partition's scope is matched as RFC 5280 section 6.3.3 matches it: by any
+name form, an issuer-relative name expanded, a point with reasons or with a
+cRLIssuer naming the CRL's issuer, and the issuer's name or an issuerAltName
+entry for any certificate
+([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches),
+[CRL-009](crl.md#crl-009-a-point-scoped-crl-for-a-certificate-that-lists-no-points-is-rejected-unless-it-names-the-issuer));
+a partition matched only through a point with reasons or a cRLIssuer counts
+its listing but never decides alone, and for a certificate whose
+issuerAltName rssig cannot read (such as one holding an x400Address or a
+UniversalString in a directoryName, PATH-T012, PATH-T050) every named partition's
+listing counts and none decides on that name.
 One rule is rssig's own: a CRL, or an entry, that repeats an extension is
 unusable
 ([CRL-060](crl.md#crl-060-a-crl-that-repeats-an-extension-is-unusable)).

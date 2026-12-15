@@ -76,6 +76,14 @@ pub(super) enum PredictedDifference {
     /// any status, so it cannot build it. Predicted: handed the
     /// certificate's CRL alone, webpki returns `UnknownIssuer`.
     IssuerNameSpelling,
+    /// CRL-010, CRL-009 (CRL-T126): the chosen CRL is a partition whose
+    /// scope rssig matches as RFC 5280 6.3.3 does, by a name that is not a
+    /// URI of a point without reasons or cRLIssuer, or by the issuer's name
+    /// or an issuerAltName entry, for a certificate that lists points. webpki
+    /// 0.103.16 (`IssuingDistributionPoint::authoritative_for`) matches only
+    /// such URIs. Predicted: handed that CRL alone, webpki finds no
+    /// authoritative CRL, `UnknownRevocationStatus`.
+    ScopeName,
 }
 
 impl PredictedDifference {
@@ -99,6 +107,13 @@ impl PredictedDifference {
         {
             return Some(Self::IssuerEncoding);
         }
+        // The reason is proved from the CRL and the certificate, apart from
+        // rssig's matcher: a partition webpki cannot match and this reading
+        // cannot either is no predicted difference, and webpki's
+        // `UnknownRevocationStatus` then fails the run.
+        if !webpki_authoritative(&crl.tbs, &at.certificate) {
+            return scope_name_holds(&crl.tbs, &at.certificate).then_some(Self::ScopeName);
+        }
         lists_releasing(&crl.tbs, &at.serial).then_some(Self::RemoveFromCrl)
     }
 
@@ -106,7 +121,7 @@ impl PredictedDifference {
     fn predicted(self) -> webpki::Error {
         match self {
             Self::WithoutNextUpdate => unreachable!("webpki is handed no CRL for it"),
-            Self::IssuerEncoding => webpki::Error::UnknownRevocationStatus,
+            Self::IssuerEncoding | Self::ScopeName => webpki::Error::UnknownRevocationStatus,
             Self::RemoveFromCrl => webpki::Error::CertRevoked,
             Self::IssuerNameSpelling => webpki::Error::UnknownIssuer,
         }
@@ -129,9 +144,220 @@ fn spelled_from(certificates: &[PathCertificate<'_>], top: &[u8]) -> Option<usiz
         })
 }
 
+/// Whether webpki 0.103.16 finds `tbs` authoritative for `cert`, its role
+/// flags not read. A CRL whose role leaves the certificate out is one webpki
+/// does not find authoritative either, and no prediction matches that in
+/// either branch: where this returns false, `scope_name_holds` checks the
+/// role and predicts nothing; where it returns true (a matching URI),
+/// `PredictedDifference::of` predicts nothing or `RemoveFromCrl`, which
+/// webpki's `UnknownRevocationStatus` fails. So the run fails as it should.
+/// Authoritative here means:
+/// no issuingDistributionPoint, a certificate that lists no points, or a
+/// fullName URI of the issuingDistributionPoint equal byte for byte to a
+/// fullName URI of a point without reasons or cRLIssuer
+/// (`IssuingDistributionPoint::authoritative_for`, src/crl/types.rs:590-648).
+fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
+    use ::der::Decode;
+    use x509_cert::ext::pkix::{
+        CrlDistributionPoints,
+        crl::dp::IssuingDistributionPoint,
+        name::{DistributionPointName, GeneralName},
+    };
+    let Some(idp) = tbs
+        .crl_extensions
+        .iter()
+        .flatten()
+        .find(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
+    else {
+        return true;
+    };
+    let Ok(Some((_, points))) = cert.tbs_certificate.get::<CrlDistributionPoints>() else {
+        return true;
+    };
+    let uris = |name: &Option<DistributionPointName>| -> Vec<Vec<u8>> {
+        match name {
+            Some(DistributionPointName::FullName(names)) => names
+                .iter()
+                .filter_map(|name| match name {
+                    GeneralName::UniformResourceIdentifier(uri) => Some(uri.as_bytes().to_vec()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let scope = IssuingDistributionPoint::from_der(idp.extn_value.as_bytes())
+        .map(|idp| uris(&idp.distribution_point))
+        .unwrap_or_default();
+    points
+        .0
+        .iter()
+        .filter(|point| point.reasons.is_none() && point.crl_issuer.is_none())
+        .flat_map(|point| uris(&point.distribution_point))
+        .any(|uri| scope.contains(&uri))
+}
+
+/// Whether `tbs`'s issuingDistributionPoint names `cert`'s scope by a name
+/// webpki does not compare (`ScopeName`), proved here apart from rssig's
+/// matcher by exact DER encodings, taking each point as RFC 5280 section
+/// 6.3.3 and rssig's `scope_matches` take it:
+/// - a partition whose onlyContainsUserCerts or onlyContainsCACerts leaves
+///   the certificate out (by its basicConstraints cA) covers it by no name;
+/// - a point with a cRLIssuer is this CRL's only when a directoryName in it
+///   is the CRL's issuer; its issuer-relative name expands under the first
+///   directoryName in it, a point without one under the certificate's
+///   issuer; a point without a name matches;
+/// - the partition is proved when one of its fullName names equals a name
+///   of a point that has a name and neither reasons nor a cRLIssuer; or,
+///   when no point matches it at all, when one equals the certificate's
+///   issuer or an entry of its issuerAltName (OpenSSL `idp_check_issuer`).
+///
+/// The certificate's and the CRL's issuer are compared with their
+/// UniversalString values restored (PATH-034), as rssig's `read_name`
+/// compares them; names from extensions as written. A name equal only under
+/// CRL-041's comparison is not proved here, so such a partition fails the
+/// run, or a point naming the CRL's issuer that way is taken as another
+/// issuer's (CRL-T134).
+fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
+    use ::der::{Decode, Encode};
+    use x509_cert::ext::pkix::{
+        CrlDistributionPoints, IssuerAltName,
+        crl::dp::IssuingDistributionPoint,
+        name::{DistributionPointName, GeneralName},
+    };
+    let Some(idp) = tbs
+        .crl_extensions
+        .iter()
+        .flatten()
+        .find(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
+    else {
+        return false;
+    };
+    let Ok(IssuingDistributionPoint {
+        distribution_point: Some(DistributionPointName::FullName(scope)),
+        only_contains_user_certs,
+        only_contains_ca_certs,
+        ..
+    }) = IssuingDistributionPoint::from_der(idp.extn_value.as_bytes())
+    else {
+        return false;
+    };
+    // A partition whose role flags leave the certificate out covers it by no
+    // name (webpki rejects it on its role too, with the same error, so the
+    // role is checked here rather than assumed from rssig's choice). A CA is
+    // a certificate whose basicConstraints asserts cA, as OpenSSL's
+    // `EXFLAG_CA` reads it; a signer that is one fails its path (PATH-003).
+    let ca = cert
+        .tbs_certificate
+        .get::<x509_cert::ext::pkix::BasicConstraints>()
+        .ok()
+        .flatten()
+        .is_some_and(|(_, constraints)| constraints.ca);
+    if only_contains_ca_certs && !ca || only_contains_user_certs && ca {
+        return false;
+    }
+    let scope: Vec<Vec<u8>> = scope.iter().filter_map(|name| name.to_der().ok()).collect();
+    let (Ok(issuer), Ok(crl_issuer)) = (
+        crate::universal_string::name_der(&cert.tbs_certificate.issuer),
+        crate::universal_string::name_der(&tbs.issuer),
+    ) else {
+        return false;
+    };
+    // A directoryName GeneralName holding the Name `name` (DER).
+    let directory = |name: &[u8]| {
+        ::der::asn1::AnyRef::new(
+            ::der::Tag::ContextSpecific {
+                constructed: true,
+                number: ::der::TagNumber::N4,
+            },
+            name,
+        )
+        .and_then(|any| any.to_der())
+        .ok()
+    };
+    // `base` (a Name, DER) with `rdn` appended, as a directoryName.
+    let expanded = |base: &[u8], rdn: &x509_cert::name::RelativeDistinguishedName| {
+        let body = [crate::der::one(base, 0x30).ok()?.body, &rdn.to_der().ok()?].concat();
+        let name = ::der::asn1::AnyRef::new(::der::Tag::Sequence, &body)
+            .ok()?
+            .to_der()
+            .ok()?;
+        directory(&name)
+    };
+    let names = |point: &DistributionPointName, base: &[u8]| -> Vec<Vec<u8>> {
+        match point {
+            DistributionPointName::FullName(names) => {
+                names.iter().filter_map(|name| name.to_der().ok()).collect()
+            }
+            DistributionPointName::NameRelativeToCRLIssuer(rdn) => {
+                expanded(base, rdn).into_iter().collect()
+            }
+        }
+    };
+    let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
+        Ok(Some((_, points))) => points.0,
+        _ => Vec::new(),
+    };
+    let named = |point: &x509_cert::ext::pkix::crl::dp::DistributionPoint| {
+        let base = match &point.crl_issuer {
+            None => issuer.clone(),
+            Some(names) => {
+                let directories: Vec<Vec<u8>> = names
+                    .iter()
+                    .filter_map(|name| match name {
+                        GeneralName::DirectoryName(name) => name.to_der().ok(),
+                        _ => None,
+                    })
+                    .collect();
+                if !directories.contains(&crl_issuer) {
+                    return false;
+                }
+                directories[0].clone()
+            }
+        };
+        point
+            .distribution_point
+            .as_ref()
+            .is_none_or(|name| names(name, &base).iter().any(|name| scope.contains(name)))
+    };
+    if points
+        .iter()
+        .filter(|point| {
+            point.reasons.is_none()
+                && point.crl_issuer.is_none()
+                && point.distribution_point.is_some()
+        })
+        .any(named)
+    {
+        return true;
+    }
+    if points.iter().any(named) {
+        return false;
+    }
+    let alternatives: Vec<Vec<u8>> = cert
+        .tbs_certificate
+        .get::<IssuerAltName>()
+        .ok()
+        .flatten()
+        .map(|(_, names)| {
+            names
+                .0
+                .iter()
+                .filter_map(|name| name.to_der().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    directory(&issuer)
+        .into_iter()
+        .chain(alternatives)
+        .any(|name| scope.contains(&name))
+}
+
 /// A certificate on the accepted path, as the cross-check needs it.
 struct PathCertificate<'a> {
     der: &'a CertificateDer<'a>,
+    /// The certificate decoded, for its distribution points (CRL-010).
+    certificate: x509_cert::Certificate,
     /// The issuer, in the exact bytes webpki compares with a CRL's issuer
     /// (the Name's contents, without its SEQUENCE header).
     issuer: Vec<u8>,
@@ -160,6 +386,7 @@ impl<'a> PathCertificate<'a> {
             .expect("a path certificate");
         Self {
             der,
+            certificate: certificate.clone(),
             issuer: webpki.issuer().to_vec(),
             subject: webpki.subject().to_vec(),
             issuer_name: crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
@@ -291,6 +518,7 @@ pub(super) fn confirm(
                 PredictedDifference::WithoutNextUpdate
                     | PredictedDifference::IssuerEncoding
                     | PredictedDifference::IssuerNameSpelling
+                    | PredictedDifference::ScopeName
             )
         ) {
             let tbs = &crls[choice.index].tbs;
@@ -708,7 +936,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 8;
+    const FIELDS: usize = 9;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -720,6 +948,7 @@ impl Counts {
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
+            scope_name,
             unreadable_paths,
             unconfirmed_rejections,
         ]: [usize; Self::FIELDS],
@@ -731,6 +960,7 @@ impl Counts {
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
+            scope_name,
             unreadable_paths,
             unconfirmed_rejections,
         }
@@ -744,6 +974,7 @@ impl Counts {
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
+            scope_name,
             unreadable_paths,
             unconfirmed_rejections,
         } = self;
@@ -754,6 +985,7 @@ impl Counts {
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
+            scope_name,
             unreadable_paths,
             unconfirmed_rejections,
         ]
@@ -767,6 +999,7 @@ impl Counts {
             Some(PredictedDifference::IssuerEncoding) => &mut self.issuer_encoding,
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
             Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,
+            Some(PredictedDifference::ScopeName) => &mut self.scope_name,
         }
     }
 }

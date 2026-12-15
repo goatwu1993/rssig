@@ -863,18 +863,113 @@ fn crl_any_matching_uri_among_several_names_or_points_is_authoritative() {
 }
 
 #[test]
-fn crl_non_uri_and_issuer_relative_names_never_match() {
-    // The same dNSName on both sides is not compared.
-    unknown(&run_path_crls(
+fn crl_a_partition_matched_by_any_name_form_decides_alone() {
+    // CRL-010 (owner, CRL-T126): the same dNSName on both sides.
+    revocation_good(&run_path_crls(
         "crl-leaf-crl-dp-dns.exe",
         &["crl-issuer-idp-dns.crl"],
     ));
     // The CRL names the directoryName that the signer's issuer-relative name
-    // expands to; relative names are not expanded.
-    let relative = "crl-leaf-crl-dp-relative.exe";
-    unknown(&run_path_crls(
-        relative,
-        &["crl-issuer-idp-relative-expanded.crl"],
+    // expands to, or that the signer names itself.
+    for signer in [
+        "crl-leaf-crl-dp-relative.exe",
+        "crl-leaf-crl-dp-dirname.exe",
+    ] {
+        revocation_good(&run_path_crls(
+            signer,
+            &["crl-issuer-idp-relative-expanded.crl"],
+        ));
+    }
+    // CRL-009 and CRL-010 (owner, CRL-T126): a partition named after the
+    // issuer decides for a certificate that lists no point and for one that
+    // does, and one named after an issuerAltName entry for its certificate,
+    // as OpenSSL's idp_check_issuer decides.
+    revocation_good(&run_path_crls(
+        "good-path-basic.exe",
+        &["crl-issuer-idp-issuer-name.crl"],
+    ));
+    revocation_good(&run_crl_dp(&["crl-issuer-idp-issuer-name.crl"]));
+    revocation_good(&run_path_crls(
+        "crl-leaf-issuer-alt.exe",
+        &["crl-issuer-idp-issuer-alt.crl"],
+    ));
+    // The issuerAltName partition is not the plain leaf's, which has none.
+    let output = run_path_crls("good-path-basic.exe", &["crl-issuer-idp-issuer-alt.crl"]);
+    revocation_failure(&output, "invalid_crl", "Invalid CRL");
+    assert_eq!(
+        output.json["results"][0]["error"]["details"]["reason"],
+        "distribution_point_scope"
+    );
+}
+
+/// The lower-case hex SHA-256 of a committed fixture, as the report names a CRL.
+fn partition_sha256(name: &str) -> String {
+    use sha2::Digest;
+    let bytes = std::fs::read(format!(
+        "{}/tests/fixtures/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+#[test]
+fn crl_a_partition_listing_counts_on_any_name_rfc_5280_matches() {
+    // CRL-010: each partition lists the signer and names its point in another
+    // form than a URI it lists from a plain point; beside the full CRL, which
+    // does not list it, the listing revokes in either order.
+    for (signer, partition) in [
+        (
+            "crl-leaf-crl-dp-dirname.exe",
+            "crl-issuer-idp-relative-expanded-revoked.crl",
+        ),
+        (
+            "crl-leaf-crl-dp-dirname.exe",
+            "crl-issuer-idp-relative-revoked.crl",
+        ),
+        (
+            "crl-leaf-crl-dp-relative.exe",
+            "crl-issuer-idp-relative-revoked.crl",
+        ),
+        (
+            "crl-leaf-crl-dp-relative.exe",
+            "crl-issuer-idp-relative-expanded-revoked.crl",
+        ),
+        ("crl-leaf-crl-dp-dns.exe", "crl-issuer-idp-dns-revoked.crl"),
+        (
+            "crl-leaf-crl-dp-reasons.exe",
+            "crl-issuer-idp-match-revoked-forms.crl",
+        ),
+        (
+            "crl-leaf-crl-dp-crl-issuer-self.exe",
+            "crl-issuer-idp-match-revoked-forms.crl",
+        ),
+        (
+            "good-path-basic.exe",
+            "crl-issuer-idp-issuer-name-revoked.crl",
+        ),
+        (
+            "crl-leaf-issuer-alt.exe",
+            "crl-issuer-idp-issuer-alt-revoked.crl",
+        ),
+    ] {
+        for crls in [
+            [partition, "path-issuer.crl"],
+            ["path-issuer.crl", partition],
+        ] {
+            let output = run_path_crls(signer, &crls);
+            revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+            let named = output.json["results"][0]["error"]["details"]["crl"]["sha256"].clone();
+            assert_eq!(named, partition_sha256(partition), "{signer} {crls:?}");
+        }
+    }
+    // A point whose cRLIssuer names another issuer is not this CRL's.
+    revocation_good(&run_path_crls(
+        "crl-leaf-crl-dp-crl-issuer.exe",
+        &["crl-issuer-idp-match-revoked-forms.crl", "path-issuer.crl"],
     ));
 }
 
@@ -898,11 +993,15 @@ fn crl_scoped_by_an_issuer_relative_name_is_rejected() {
 }
 
 #[test]
-fn crl_certificate_point_with_reasons_or_crl_issuer_never_matches() {
+fn crl_certificate_point_with_reasons_or_crl_issuer_never_decides() {
+    // A partition matched only through such a point covers some reasons, or
+    // is an indirect CRL's (RFC 5280 6.3.3 (b)(1), (d)): it never decides
+    // alone, even where its listing counts (CRL-010).
     // Each signer lists the URI that the partition CRL names.
     for signer in [
         "crl-leaf-crl-dp-reasons.exe",
         "crl-leaf-crl-dp-crl-issuer.exe",
+        "crl-leaf-crl-dp-crl-issuer-self.exe",
     ] {
         unknown(&run_path_crls(signer, &["crl-issuer-idp-match.crl"]));
     }

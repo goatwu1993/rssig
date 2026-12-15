@@ -133,8 +133,12 @@ every test fails.
 PKITS makes some results depend on what the application can process. rssig
 processes certificate policies (PATH-027, since PATH-T039), but no name
 constraint of the directoryName, rfc822Name or uniformResourceIdentifier form, no delta CRL,
-no distribution point named other than by a URI, and no reason-partitioned,
-indirect, role-only (standing alone) or attribute certificate CRL. The result
+and no reason-partitioned,
+indirect, role-only (standing alone) or attribute certificate CRL. It matches
+every distribution point name RFC 5280 matches (CRL-T126), so its reader's
+rejection of an issuingDistributionPoint that names its point relative to the
+issuer (CRL-056, CRL-T132), and a name x509-cert cannot decode (CRL-T130),
+are counted as disagreements, not as a missing capability. The result
 that applies to it is the one PKITS gives an application without each of
 those and with policy processing (`CAPABILITIES` in `pkits/src/main.rs`; the
 table writes both results, `<with>|<without>:<capability>`), or, where neither
@@ -163,13 +167,16 @@ harness's own reading:
   of being unable to process all aspects of the cRLDistributionPoints
   extension or issuingDistributionPoint extension, then the application must
   reject the path or provide a warning to the user that it is unable to
-  determine the status of the certificate." Every row of 4.14 but 4.14.10
-  needs one of the forms rssig does not process to determine the status
-  (checked on the certificates and CRLs), so each is invalid for rssig, its
-  status undetermined. 4.14.10 has a complete CRL without an
-  issuingDistributionPoint and keeps its result. The rule is that section's
-  own: the self-issued paths of 4.5 that name a distribution point by a
-  directoryName keep theirs.
+  determine the status of the certificate." rssig matches a distribution
+  point by every name RFC 5280 matches (CRL-010, since CRL-T126), so the rows
+  that need only that (4.14.1 to 4.14.9) keep their result; of those, 4.14.5
+  to 4.14.8 name their point relative to the issuer in the CRL's
+  issuingDistributionPoint, which rssig's reader rejects (CRL-056, CRL-T132),
+  and are judged and triaged against PKITS's result. Every other row of 4.14
+  but 4.14.10 needs a reason-partitioned, indirect, role-only or attribute
+  certificate CRL (checked on the certificates and CRLs), so each is invalid
+  for rssig, its status undetermined. 4.14.10 has a complete CRL without an
+  issuingDistributionPoint and keeps its result.
 - **Delta CRLs (4.15).** "Applications that can not process the
   deltaCRLIndicator extension should reject the path in the first test since
   the CRL issued by the intermediate CA includes a critical extension that the
@@ -282,7 +289,8 @@ Corpus: pyca/cryptography `aaa284de8f1aba0dc35a2ba6e1807946b0e41413`
 policy processing (PATH-027), on main `9d28064`, with this harness; the
 counts below are of the run of 2026-12-15 on PR #277's head (PATH-037),
 which moved 4.3.3, 4.3.4, 4.3.5, 4.3.10 and 4.3.11 from fail-closed to agree
-and changed no other row. (The
+and changed no other row, and of the run on PR #281's head (CRL-T126's
+distribution point names), which moved 4.5.3 and 4.14.1 to 4.14.9. (The
 triage of 2026-12-03 judged every row against PKITS's result for an
 application that processes policies, delta CRLs, every name form and every
 distribution point and CRL form, which is not rssig: it counted four
@@ -297,11 +305,11 @@ reason.)
 | --- | ---: |
 | Rows of the table | 249 |
 | Judged for rssig against PKITS's results | 206 |
-| rssig agrees with PKITS | 164 |
-| of them, only because rssig lacks a capability | 46 |
+| rssig agrees with PKITS | 161 |
+| of them, only because rssig lacks a capability | 37 |
 | rssig fail-open | 0 |
-| rssig fail-closed | 18 |
-| rssig rejects for another reason than PKITS names | 24 |
+| rssig fail-closed | 19 |
+| rssig rejects for another reason than PKITS names | 26 |
 | Judged against this harness's own reading, not PKITS's | 9 |
 | of them: agree, fail-open, fail-closed, other reason | 6, 0, 2, 1 |
 | Not judged: applies only with a capability rssig lacks | 0 |
@@ -317,7 +325,7 @@ reason.)
 | 4.2 Validity periods | 8 | 8 | 7 | 0 | 1 | 0 | 0 | 0 | 0 |
 | 4.3 Verifying name chaining | 11 | 11 | 10 | 0 | 1 | 0 | 0 | 0 | 0 |
 | 4.4 Basic certificate revocation tests | 21 | 21 | 18 | 0 | 1 | 2 | 0 | 0 | 0 |
-| 4.5 Verifying paths with self-issued certificates | 8 | 8 | 0 | 0 | 4 | 4 | 0 | 0 | 0 |
+| 4.5 Verifying paths with self-issued certificates | 8 | 8 | 1 | 0 | 3 | 4 | 0 | 0 | 0 |
 | 4.6 Verifying basic constraints | 17 | 17 | 10 | 0 | 4 | 3 | 0 | 0 | 0 |
 | 4.7 Key usage | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 4.8 Certificate policies | 35 | 16 | 13 | 0 | 1 | 2 | 0 | 19 | 0 |
@@ -326,10 +334,10 @@ reason.)
 | 4.11 Inhibit policy mapping | 11 | 11 | 6 | 0 | 1 | 4 | 0 | 0 | 0 |
 | 4.12 Inhibit any policy | 11 | 10 | 6 | 0 | 2 | 2 | 0 | 1 | 0 |
 | 4.13 Name constraints | 38 | 38 | 37 | 0 | 0 | 1 | 0 | 0 | 0 |
-| 4.14 Distribution points | 35 | 35 | 33 | 0 | 0 | 2 | 0 | 0 | 0 |
+| 4.14 Distribution points | 35 | 35 | 29 | 0 | 2 | 4 | 0 | 0 | 0 |
 | 4.15 Delta-CRLs | 10 | 1 | 1 | 0 | 0 | 0 | 9 | 0 | 0 |
 | 4.16 Private certificate extensions | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Total | 249 | 206 | 164 | 0 | 18 | 24 | 9 | 34 | 0 |
+| Total | 249 | 206 | 161 | 0 | 19 | 26 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
 differential compared 267 accepted and 295 rejected searches and 743 signer
@@ -358,20 +366,22 @@ PATH-003) and 4.9.6, 4.11.7, 4.12.7, 4.12.9 (a self-issued key rollover whose
 CRL rssig does not use, CRL-007), all of them rejections of valid paths, each
 listed below; on every other row of those sections the two agree.
 
-**What the agreement is worth.** 46 of the 164 agreeing rows agree only
+**What the agreement is worth.** 37 of the 161 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot
-process, as PKITS requires of such an application: 32 of 4.14 (a
-distribution point or CRL form, each accepting only the rejections that
-form's absence produces), 13 of 4.13 (a name form; the 19 invalid rows there
+process, as PKITS requires of such an application: 23 of 4.14 (a
+reason-partitioned, indirect, role-only or attribute certificate CRL, each
+accepting only the rejections that form's absence produces), 13 of 4.13 (a name form; the 19 invalid rows there
 under such a form it would reject either way) and 4.15.1 (a delta CRL as an
 unprocessed critical extension). They are no evidence for name constraints
-beyond DNS, or for distribution points, indirect CRLs or delta CRLs. The
-other 118 are the suite's core: signatures, validity, name chaining (by
+beyond DNS, or for reason partitions, indirect CRLs or delta CRLs. The
+other 124 are the suite's core: signatures, validity, name chaining (by
 OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS name
 constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
 with rssig's fixed inputs; 32 more rows agree with the inputs their tests
-set), and revocation by a complete CRL of the path's issuer key (revoked,
-missing, stale, bad signature, unknown critical extension, wrong issuer).
+set), revocation by a complete CRL of the path's issuer key (revoked,
+missing, stale, bad signature, unknown critical extension, wrong issuer),
+and partitions matched by a distribution point name (4.5.3, 4.14.1 to
+4.14.4, 4.14.9, since CRL-T126).
 
 One of those is weaker than its count: 4.6.16 exceeds its path length with a
 self-issued CA on the path, which both builders count against
@@ -407,8 +417,8 @@ each row that the path decides.
 | `4.3.6` | `certificate_chain_invalid:trailing_data` | PATH-T052 | The CA and end entity carry issuerUniqueID and subjectUniqueID, which both builders refuse to read (`trailing_data` after the certificate's extensions, on the signer), as webpki does. |
 | `4.4.19` | `revocation_unknown` | CRL-042, CRL-T092 | The CA has one certificate for signing certificates and another, with another key, for signing CRLs. rssig authenticates a CRL under the path's issuer key only; a CRL of the same name whose authorityKeyIdentifier names another key is another issuer's and is set aside (CRL-042), so the end entity has no CRL. A new finding: CRL-T092. |
 | `4.5.1` | `revocation_unknown` | CRL-007, CRL-T092 | A key rollover: the end entity is issued under the CA's old key and the only CRL is signed by the new one. Each certificate uses its own key's CRL (CRL-007), so the end entity has none. CRL-T092. |
-| `4.5.3` | `revocation_unknown` | CRL-010 | The self-issued CA certificate names its CRL by a directoryName distribution point, and the CRL's issuingDistributionPoint matches it. rssig matches a partition only by a fullName URI (CRL-010), so the CA has no CRL. Section 4.14's rule for an application that cannot process such a name covers only that section's tests. Deliberate. |
 | `4.5.4`, `4.5.6` | `invalid_crl:distribution_point_scope` | CRL-009, CRL-T092 | The only CRL under the key that issued the end entity is scoped to a distribution point, and the end entity lists none (CRL-009); the full CRL is signed by the CA's other key, which rssig does not use for it. CRL-T092. |
+| `4.14.5`, `4.14.7` | `invalid_crl:issuing_distribution_point` | CRL-056, CRL-T132 | The CRL's issuingDistributionPoint names its point relative to the issuer (`nameRelativeToCRLIssuer`), which rssig's CRL reader rejects as webpki does (CRL-056), so the end entity has no usable CRL. OpenSSL and Bouncy Castle expand the name and use the CRL. CRL-T132. |
 | `4.6.8`, `4.6.14`, `4.8.6.1`, `4.8.6.2` | `certificate_chain_invalid:ca_used_as_end_entity` | PATH-003 | The end entity is a CA certificate, and a CA certificate cannot sign (PATH-003). Deliberate: every PKITS path ends at the certificate rssig would take as the signer. (4.8.6.2 is judged with its initial policy set.) |
 | `4.9.6`, `4.11.7`, `4.12.7`, `4.12.9` | `revocation_unknown` | CRL-007, CRL-T092 | A self-issued key rollover in the path, which the policy rules let through (counted as Bouncy Castle and RFC 5280 section 6.1.4 (h) count it). The certificate below the self-issued one is issued under the CA's new key and the only CRL is signed by the old one (or the reverse), so it has no CRL of its own key (CRL-007), as in 4.5.1. CRL-T092. Before PATH-T039 each was rejected for its critical policy extension. |
 | `4.6.15`, `4.6.17` | `certificate_chain_invalid:invalid_signature` | PATH-T036 | A self-issued intermediate: rssig's builder, as webpki, counts it against pathLenConstraint, where RFC 5280 section 6.1.4 (l) exempts it. The search then reports the signature failure of the path without that certificate, which ranks higher. |
@@ -427,6 +437,7 @@ names (for rssig), so the row is no evidence for the rule it tests.
 | `4.5.5`, `4.5.7` | `invalid_crl:distribution_point_scope` | CRL-009, CRL-T092 | PKITS: revoked in the full CRL the CA's other key signs. rssig stops at the point-scoped CRL under the issuing key (CRL-009). CRL-T092. |
 | `4.5.8` | `certificate_chain_invalid:invalid_signature` | PATH-003, PATH-025 | PKITS: the end entity is signed by the CA's CRL-signing certificate, whose keyUsage has no keyCertSign. Both builders reject that certificate as an issuer because it is no CA (PATH-003), and the path through the CA's other certificate fails its signature; the search reports the signature failure, which ranks higher (PATH-025). |
 | `4.6.6`, `4.6.10`, `4.6.12`, `4.8.6.3`, `4.8.7`, `4.8.8`, `4.12.10`, `4.14.11`, `4.14.13` | `certificate_chain_invalid:ca_used_as_end_entity` | PATH-003 | PKITS: a path length, a policy the path does not keep (4.8.6.3 with its initial policy set, 4.8.7, 4.8.8, 4.12.10), or for rssig a role-only CRL (4.14.11, 4.14.13) it does not process, that the path breaks. The end entity is a CA certificate, which cannot sign (PATH-003), and that ranks first, so the rule PKITS tests is never reached. |
+| `4.14.6`, `4.14.8` | `invalid_crl:issuing_distribution_point` | CRL-056, CRL-T132 | PKITS: revoked in (4.14.6), or out of the scope of (4.14.8), a CRL whose issuingDistributionPoint names its point relative to the issuer, which rssig's CRL reader rejects (CRL-056). CRL-T132. |
 | `4.9.7`, `4.9.8`, `4.11.8`, `4.11.9`, `4.11.10`, `4.11.11`, `4.12.8` | `revocation_unknown` | CRL-007, CRL-T092 | PKITS: the policies of a path with a self-issued certificate leave no valid policy. With its CRLs the path has a certificate without a CRL of its own key, as in 4.12.7 (CRL-007), which rssig reports first: its policy check runs after revocation (PATH-027). Without CRLs the trust step reports another candidate's signature failure, which ranks above a policy rejection (PATH-025). CRL-T092. |
 | `4.13.19` | `certificate_chain_invalid:invalid_signature` | PATH-T036 | PKITS, for rssig: a name under a directoryName constraint, which an application that cannot process that form must reject. Both builders also apply the constraint to the self-issued intermediate, which RFC 5280 section 6.1.3 (b) exempts, and the search reports the signature failure of the path without that certificate, which ranks higher. |
 

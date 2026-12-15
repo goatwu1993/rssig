@@ -1436,6 +1436,21 @@ exactly and a panic on any other (there is no allowlist):
   which webpki revokes. Handed that CRL alone, webpki must return
   `CertRevoked`; the other certificates of such a path are checked as on
   any path (TEST-T033).
+- `IssuerNameSpelling` (PATH-037): the certificate, or one below it, has an
+  issuer written otherwise than the subject above it, which rssig's builder
+  matched as OpenSSL compares names. Handed the certificate's CRL alone,
+  webpki must return `UnknownIssuer`.
+- `ScopeName` (CRL-010, CRL-009, CRL-T126): the chosen CRL is a partition
+  that matches the certificate by a name webpki 0.103.16 does not compare
+  (anything but a URI of a point without reasons or cRLIssuer, or the
+  issuer's name or an issuerAltName entry for a certificate with points),
+  proved from the CRL and the certificate by exact encodings apart from
+  rssig's matcher, its role flags included (`scope_name_holds`). Handed that
+  CRL alone, webpki must return `UnknownRevocationStatus`; rssig clears the
+  certificate, so the CRL must not list it. For a certificate that lists no
+  points, webpki finds any partition authoritative and confirms what rssig
+  decides, so a wrong issuer-name match there (CRL-009) is caught by the
+  spec cases only (CRL-T136).
 
 A path with a certificate webpki cannot read by design (PATH-027) is not
 cross-checked. Whether the path holds issuers of one name with keys their

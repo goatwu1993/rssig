@@ -20,6 +20,11 @@ const MULTI_POINTS: [&str; 3] = [
 ];
 /// The point the `crl-ca-crl-dp` intermediate lists.
 const ISSUER_POINT: &str = "http://crl.invalid/sec10-issuer.crl";
+/// CRL-T126: the URI the `crl-leaf-issuer-alt` signer's issuerAltName holds;
+/// it lists no distribution point.
+const ISSUER_ALT_POINT: &str = "http://crl.invalid/sec10-issuer-alt.crl";
+/// CRL-T126: the serial of the `crl-leaf-issuer-alt` signer.
+const ISSUER_ALT_SERIAL: u32 = 133;
 /// The PATH-T001 issuer certificate's serial, revoked by
 /// `crl-path-root-revoked-issuer.crl`.
 const ISSUER_SERIAL: u32 = 110;
@@ -148,6 +153,34 @@ fn point_forms() -> Vec<(&'static str, u32, Vec<u8>)> {
             128,
             seq(&[seq(&[full_name(&[uri("https://crl.invalid/sec10-a.crl")])])]),
         ),
+        // CRL-T126: a directoryName, the one the `relative` signer's
+        // issuer-relative name expands to.
+        (
+            "dirname",
+            131,
+            seq(&[seq(&[full_name(&[expanded_relative_name()])])]),
+        ),
+        // CRL-T126: the issuer's own name, partitioned by reason
+        // (keyCompromise): the point matches a partition named after the
+        // issuer, which then covers that reason only.
+        (
+            "issuer-name-reasons",
+            134,
+            seq(&[seq(&[
+                full_name(&[issuer_directory_name()]),
+                tlv(0x81, &[6, 0x40]),
+            ])]),
+        ),
+        // CRL-T126: the listed URI, with a cRLIssuer that names the
+        // signer's own issuer, the issuer of its CRLs.
+        (
+            "crl-issuer-self",
+            132,
+            seq(&[seq(&[
+                full_name(&[uri(LISTED_POINT)]),
+                tlv(0xa2, &tlv(0xa4, &name("issuer").to_der().unwrap())),
+            ])]),
+        ),
         // A reason-partitioned point, then the listed URI as a plain point.
         (
             "mixed",
@@ -184,7 +217,78 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
             "relative-expanded",
             seq(&[full_name(&[expanded_relative_name()])]),
         ),
+        // CRL-T126: the issuer's own name as a directoryName, the point RFC
+        // 5280 6.3.3 assumes for a certificate that lists none.
+        ("issuer-name", seq(&[full_name(&[issuer_directory_name()])])),
+        // CRL-T126: the `crl-leaf-issuer-alt` signer's issuerAltName URI.
+        ("issuer-alt", seq(&[full_name(&[uri(ISSUER_ALT_POINT)])])),
+        // CRL-T126: the issuer's commonName as UCS-4 bytes, tagged 0xdc
+        // (PRIVATE 28), the tag that stands for a UniversalString only in a
+        // name rssig has read (PATH-034): not the issuer's name.
+        (
+            "issuer-name-private",
+            seq(&[full_name(&[issuer_private_name()])]),
+        ),
     ]
+}
+
+/// CRL-T126 issuer partitions that revoke signers, as (label, extension
+/// value, revoked serials). Each is `crl-issuer-idp-{label}.crl`: every
+/// serial it revokes is a signer whose point RFC 5280 6.3.3 matches with
+/// the partition's name, but for serial 126, whose point's cRLIssuer names
+/// another issuer.
+fn revoking_scope_forms() -> Vec<(&'static str, Vec<u8>, &'static [u32])> {
+    vec![
+        // The `relative` (124) and `dirname` (131) signers.
+        ("relative-revoked", seq(&[relative_name()]), &[124, 131]),
+        (
+            "relative-expanded-revoked",
+            seq(&[full_name(&[expanded_relative_name()])]),
+            &[124, 131],
+        ),
+        // The `dns` signer.
+        (
+            "dns-revoked",
+            seq(&[full_name(&[tlv(0x82, b"crl.invalid")])]),
+            &[123],
+        ),
+        // The listed URI: the `reasons` (125), `crl-issuer` (126) and
+        // `crl-issuer-self` (132) signers.
+        (
+            "match-revoked-forms",
+            seq(&[full_name(&[uri(LISTED_POINT)])]),
+            &[125, 126, 132],
+        ),
+        // The issuer's name: the plain PATH-T001 leaf (120), which lists no
+        // point.
+        (
+            "issuer-name-revoked",
+            seq(&[full_name(&[issuer_directory_name()])]),
+            &[120],
+        ),
+        // The `crl-leaf-issuer-alt` signer's issuerAltName URI.
+        (
+            "issuer-alt-revoked",
+            seq(&[full_name(&[uri(ISSUER_ALT_POINT)])]),
+            &[ISSUER_ALT_SERIAL],
+        ),
+    ]
+}
+
+/// A directoryName GeneralName holding `CN=` the PATH-T001 issuer's
+/// commonName in UCS-4 under the tag 0xdc (PRIVATE 28).
+fn issuer_private_name() -> Vec<u8> {
+    let ucs4: Vec<u8> = "SEC-06 issuer"
+        .chars()
+        .flat_map(|c| u32::from(c).to_be_bytes())
+        .collect();
+    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0xdc, &ucs4)]);
+    tlv(0xa4, &seq(&[tlv(0x31, &cn)]))
+}
+
+/// A directoryName GeneralName holding the PATH-T001 issuer's DN.
+fn issuer_directory_name() -> Vec<u8> {
+    tlv(0xa4, &name("issuer").to_der().unwrap())
 }
 
 /// CRL-T001 PATH-T001 root CRLs naming `ISSUER_POINT` with a role scope, as (label,
@@ -603,6 +707,39 @@ fn write_scoped_crl(
         None,
         scope.into_iter().collect(),
         entries,
+    );
+    put(out, file, crl);
+}
+/// An issuer CRL like `write_scoped_crl`'s, scoped by `scope` and revoking
+/// each of `serials`.
+fn write_scoped_crl_revoking(
+    out: &mut Files,
+    file: &str,
+    issuer: (&Certificate, &SigningKey),
+    scope: Vec<u8>,
+    serials: &[u32],
+) {
+    let scope = Extension {
+        extn_id: "2.5.29.28".parse().unwrap(),
+        critical: true,
+        extn_value: OctetString::new(scope).unwrap(),
+    };
+    let entries = serials
+        .iter()
+        .map(|serial| x509_cert::crl::RevokedCert {
+            serial_number: SerialNumber::from(*serial),
+            revocation_date: tm(NOW - 50),
+            crl_entry_extensions: None,
+        })
+        .collect();
+    let crl = crl_applicability::crl_full(
+        &issuer.0.tbs_certificate.subject.to_string(),
+        issuer.1,
+        NOW - 100,
+        Some(NOW + 1000),
+        None,
+        vec![scope],
+        Some(entries),
     );
     put(out, file, crl);
 }
@@ -1295,6 +1432,29 @@ fn generate(out: &mut Files) {
         let file = format!("crl-issuer-idp-{label}.crl");
         write_scoped_crl(out, &file, (&ca, &ca_key), Some(scope), None);
     }
+    // CRL-T126: partitions revoking signers that RFC 5280 6.3.3 matches with
+    // their names, and a signer that lists no point but names
+    // ISSUER_ALT_POINT in its issuerAltName.
+    for (label, scope, serials) in revoking_scope_forms() {
+        let file = format!("crl-issuer-idp-{label}.crl");
+        write_scoped_crl_revoking(out, &file, (&ca, &ca_key), scope, serials);
+    }
+    let mut alt = certificate(
+        "publisher",
+        ISSUER_ALT_SERIAL,
+        &leaf_key,
+        "issuer",
+        &ca_key,
+        false,
+    );
+    extension(
+        &mut alt,
+        "2.5.29.18",
+        false,
+        Some(seq(&[uri(ISSUER_ALT_POINT)])),
+    );
+    sign(&mut alt, &ca_key);
+    write_pe(out, "crl-leaf-issuer-alt", &alt, core::slice::from_ref(&ca));
     // CRL-T001: an intermediate that lists a distribution point, and PATH-T001 root
     // CRLs naming it with a CA-only or user-only scope.
     let mut pointed = ca.clone();
@@ -3173,6 +3333,31 @@ fn crl_distribution_point_forms_are_signed_and_encoded() {
             &[],
         );
     }
+    for (label, scope, serials) in revoking_scope_forms() {
+        assert_crl(
+            &format!("crl-issuer-idp-{label}.crl"),
+            &issuer,
+            Some(&scope),
+            serials,
+        );
+    }
+    // CRL-T126: the issuerAltName signer lists no point.
+    let alt = embedded("crl-leaf-issuer-alt.exe", &issuer);
+    assert_eq!(
+        extension_value(&alt, "2.5.29.18"),
+        seq(&[uri(ISSUER_ALT_POINT)])
+    );
+    assert!(
+        !alt.tbs_certificate
+            .extensions
+            .iter()
+            .flatten()
+            .any(|e| e.extn_id.to_string() == "2.5.29.31")
+    );
+    assert_eq!(
+        alt.tbs_certificate.serial_number,
+        SerialNumber::from(ISSUER_ALT_SERIAL)
+    );
     let pointed = embedded("crl-ca-crl-dp.exe", &root);
     assert_eq!(
         extension_value(&pointed, "2.5.29.31"),
@@ -3273,6 +3458,15 @@ fn crl_distribution_point_forms_decode_as_intended() {
     assert_eq!(points("relative"), [(NameForm::Relative, false, false)]);
     assert_eq!(points("reasons"), [(uris(&[LISTED_POINT]), true, false)]);
     assert_eq!(points("crl-issuer"), [(uris(&[LISTED_POINT]), false, true)]);
+    assert_eq!(points("dirname"), [(NameForm::Directory(2), false, false)]);
+    assert_eq!(
+        points("crl-issuer-self"),
+        [(uris(&[LISTED_POINT]), false, true)]
+    );
+    assert_eq!(
+        points("issuer-name-reasons"),
+        [(NameForm::Directory(1), true, false)]
+    );
     // Per CRL: its name, then onlyContainsUserCerts and onlyContainsCACerts.
     let scope = |file: &str| -> (NameForm, bool, bool) {
         use x509_cert::crl::CertificateList;
@@ -3317,11 +3511,36 @@ fn crl_distribution_point_forms_decode_as_intended() {
         (NameForm::Dns("crl.invalid".into()), false, false)
     );
     assert_eq!(issuer_scope("relative"), (NameForm::Relative, false, false));
-    // The issuer's single RDN followed by CN=sec10.
     assert_eq!(
-        issuer_scope("relative-expanded"),
-        (NameForm::Directory(2), false, false)
+        issuer_scope("relative-revoked"),
+        (NameForm::Relative, false, false)
     );
+    assert_eq!(
+        issuer_scope("dns-revoked"),
+        (NameForm::Dns("crl.invalid".into()), false, false)
+    );
+    assert_eq!(
+        issuer_scope("match-revoked-forms"),
+        (uris(&[LISTED_POINT]), false, false)
+    );
+    for label in ["issuer-alt", "issuer-alt-revoked"] {
+        assert_eq!(
+            issuer_scope(label),
+            (uris(&[ISSUER_ALT_POINT]), false, false)
+        );
+    }
+    // A commonName under a private tag is no name form `name_form` reads:
+    // its one RDN is checked by octets.
+    let private = committed("crl-issuer-idp-issuer-name-private.crl");
+    assert!(private.windows(3).any(|w| w == [0xdc, 0x34, 0x00]));
+    // The issuer's single RDN.
+    for label in ["issuer-name", "issuer-name-revoked"] {
+        assert_eq!(issuer_scope(label), (NameForm::Directory(1), false, false));
+    }
+    // The issuer's single RDN followed by CN=sec10.
+    for label in ["relative-expanded", "relative-expanded-revoked"] {
+        assert_eq!(issuer_scope(label), (NameForm::Directory(2), false, false));
+    }
     assert_eq!(
         scope("crl-path-root-idp-ca.crl"),
         (uris(&[ISSUER_POINT]), false, true)

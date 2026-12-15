@@ -60,6 +60,22 @@ tracking"); a release renames that section to its version.
   each `certificate_chain_invalid` at `certificate_chain`. Two new
   `details.failure` values: `empty_name_constraints` and
   `end_entity_name_constraints`.
+- A partition CRL's scope is matched as RFC 5280 section 6.3.3 matches it
+  (CRL-T126): a partition named by a directoryName, an issuer-relative name,
+  a dNSName or another name form, by a URI the certificate lists in a point
+  with reasons or with a cRLIssuer naming the CRL's issuer, or by the
+  issuer's name or an issuerAltName entry, now has its listing counted, so a
+  certificate it lists is `certificate_revoked` where it verified beside a
+  full CRL that does not list it. Such a partition matched through a point
+  without reasons or cRLIssuer, or by the issuer's name or an issuerAltName
+  entry when no point of the certificate matches it, also decides alone: a
+  certificate that was `revocation_unknown`, or `invalid_crl`
+  (`distribution_point_scope`) for a certificate that lists no points, now
+  verifies when the partition does not list it (CRL-009, CRL-010, CRL-021).
+  For a certificate whose issuerAltName rssig cannot read (such as one
+  holding an x400Address or a UniversalString in a directoryName, PATH-T012,
+  PATH-T050), every named partition's listing counts and none decides on its
+  issuerAltName.
 - `tests/cases.json` drops the five remaining cases that repeated another
   case's input, command and expectation, and their twins keep every verdict:
   `wsh-independent-jsign-vbs-parser`, `rdp-bad-independent-setting-parser`,

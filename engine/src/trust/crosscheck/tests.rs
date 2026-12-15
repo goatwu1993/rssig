@@ -90,6 +90,8 @@ struct Crl {
     /// Serials listed only with reasonCode removeFromCRL.
     released: Vec<u32>,
     user_only: bool,
+    /// An issuingDistributionPoint value in place of none (CRL-010).
+    scope: Option<Vec<u8>>,
 }
 
 /// A CRL of `issuer`, signed with `key`, current at [`NOW`] when it has a
@@ -113,6 +115,13 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
         let uri = tlv(0x86, b"http://crl.invalid/user.crl");
         let point = tlv(0xa0, &tlv(0xa0, &uri));
         let value = tlv(0x30, &[point, vec![0x81, 1, 0xff]].concat());
+        extensions.push(Extension {
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.28"),
+            critical: true,
+            extn_value: OctetString::new(value).unwrap(),
+        });
+    }
+    if let Some(value) = content.scope {
         extensions.push(Extension {
             extn_id: ObjectIdentifier::new_unwrap("2.5.29.28"),
             critical: true,
@@ -267,6 +276,51 @@ fn rollover(signer_crl: Crl, new_key_crl: Crl) -> Case {
         names_issuer: true,
         last_issuer_spki: None,
     }
+}
+
+/// `certificate` with a cRLDistributionPoints extension of value `points`
+/// added, signed again by `issuer_key`.
+fn with_points(
+    certificate: &CertificateDer<'_>,
+    points: Vec<u8>,
+    issuer_key: &SigningKey,
+) -> CertificateDer<'static> {
+    let mut certificate = Certificate::from_der(certificate).unwrap();
+    let tbs = &mut certificate.tbs_certificate;
+    tbs.extensions.get_or_insert_with(Vec::new).push(Extension {
+        extn_id: ObjectIdentifier::new_unwrap("2.5.29.31"),
+        critical: false,
+        extn_value: OctetString::new(points).unwrap(),
+    });
+    let signature: Signature = issuer_key.sign(&tbs.to_der().unwrap());
+    certificate.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    CertificateDer::from(certificate.to_der().unwrap())
+}
+
+/// A DER TLV with a one-octet length.
+fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+    [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat()
+}
+
+/// The chain with a signer that lists one point named by the directoryName
+/// `CN=CRL-T100 point`, and a signer CRL scoped to that name: a partition
+/// rssig matches as RFC 5280 does and webpki, which compares URIs only, does
+/// not (CRL-010).
+fn directory_scoped(revoked: Vec<u32>) -> Case {
+    let directory = tlv(0xa4, &name("point").to_der().unwrap());
+    let point = tlv(0xa0, &tlv(0xa0, &directory));
+    let mut case = chain(current(), current());
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x30, &point)), &key(2));
+    case.crls[0] = crl(
+        "CA",
+        &key(2),
+        Crl {
+            revoked,
+            scope: Some(tlv(0x30, &point)),
+            ..current()
+        },
+    );
+    case
 }
 
 fn current() -> Crl {
@@ -671,4 +725,299 @@ fn the_whole_path_check_fires_when_webpki_does_not_fail() {
     // The same path with one key throughout is not ambiguous.
     case.last_issuer_spki = None;
     assert_eq!(case.confirm(false), None);
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn a_partition_matched_by_a_name_webpki_does_not_compare_is_a_predicted_difference() {
+    let case = directory_scoped(Vec::new());
+    assert_eq!(
+        counted(&case, false),
+        crate::RevocationCrosscheckCounts {
+            paths: 1,
+            confirmed: 1,
+            scope_name: 1,
+            ..Default::default()
+        }
+    );
+}
+
+/// rssig clears a signer with a partition it matches by a directoryName, but
+/// the partition lists it: webpki finds no authoritative CRL either way, so
+/// the listing is read from the CRL itself.
+#[test]
+fn a_certificate_a_partition_matched_by_name_lists_as_revoked_is_caught() {
+    let message = directory_scoped(vec![30])
+        .confirm(false)
+        .expect("the cross-check catches it");
+    assert!(message.contains("lists as revoked"), "{message}");
+    assert!(message.contains("ScopeName"), "{message}");
+}
+
+/// rssig clears a signer with a partition for another point (a regression
+/// of its scope rule): webpki finds no authoritative CRL, and the
+/// `ScopeName` prediction must not cover it, as no name of the partition is
+/// the signer's (CRL-T126 review, round 5).
+#[test]
+fn a_partition_for_another_point_is_no_predicted_difference() {
+    let point = |uri: &[u8]| tlv(0xa0, &tlv(0xa0, &tlv(0x86, uri)));
+    let mut case = chain(current(), current());
+    case.signer = with_points(
+        &case.signer,
+        tlv(0x30, &tlv(0x30, &point(b"http://crl.invalid/mine.crl"))),
+        &key(2),
+    );
+    case.crls[0] = crl(
+        "CA",
+        &key(2),
+        Crl {
+            scope: Some(tlv(0x30, &point(b"http://crl.invalid/other.crl"))),
+            ..current()
+        },
+    );
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains(DISAGREES), "{message}");
+    assert!(message.contains("UnknownRevocationStatus"), "{message}");
+    assert!(!message.contains("ScopeName"), "{message}");
+}
+
+/// The signer's one point names http://crl.invalid/x.crl under a cRLIssuer
+/// of `crl_issuer`; the partition names that URI and the CA's own name.
+fn issuer_named_beside_point(crl_issuer: &str, with_name: bool) -> Case {
+    let uri = tlv(0x86, b"http://crl.invalid/x.crl");
+    let issuer_name = |value: &str| tlv(0xa4, &name(value).to_der().unwrap());
+    let point = [
+        if with_name {
+            tlv(0xa0, &tlv(0xa0, &uri))
+        } else {
+            Vec::new()
+        },
+        tlv(0xa2, &issuer_name(crl_issuer)),
+    ]
+    .concat();
+    let mut case = chain(current(), current());
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x30, &point)), &key(2));
+    let scope = tlv(0xa0, &tlv(0xa0, &[uri, issuer_name("CA")].concat()));
+    case.crls[0] = crl(
+        "CA",
+        &key(2),
+        Crl {
+            scope: Some(tlv(0x30, &scope)),
+            ..current()
+        },
+    );
+    case
+}
+
+/// A point whose cRLIssuer names another issuer is not this CRL's, so the
+/// partition named after the CA decides as rssig's `authority_for` decides
+/// (CRL-009, CRL-010), and the prediction holds (CRL-T126 review, round 6).
+#[cfg(feature = "std")]
+#[test]
+fn a_point_of_another_crl_issuer_leaves_the_issuer_name_predicted() {
+    let case = issuer_named_beside_point("Other", true);
+    assert_eq!(
+        counted(&case, false),
+        crate::RevocationCrosscheckCounts {
+            paths: 1,
+            confirmed: 1,
+            scope_name: 1,
+            ..Default::default()
+        }
+    );
+}
+
+/// A point without a name whose cRLIssuer is the CRL's issuer matches the
+/// partition, so the issuer's name does not decide: a partition rssig chose
+/// on it is no predicted difference.
+#[test]
+fn a_point_without_a_name_keeps_the_issuer_name_unpredicted() {
+    let message = issuer_named_beside_point("CA", false)
+        .confirm(false)
+        .expect("the cross-check catches it");
+    assert!(message.contains(DISAGREES), "{message}");
+    assert!(!message.contains("ScopeName"), "{message}");
+}
+
+/// `CN=CRL-T100 CA` with its value in UCS-4 under the tag that stands for a
+/// UniversalString once rssig has read a name (0xdc, PATH-034): the CA's
+/// name as the reader holds a UniversalString spelling of it.
+fn placeholder_ca() -> Name {
+    let ucs4: Vec<u8> = "CRL-T100 CA"
+        .chars()
+        .flat_map(|c| u32::from(c).to_be_bytes())
+        .collect();
+    let cn = tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(0xdc, &ucs4)].concat());
+    Name::from_der(&tlv(0x30, &tlv(0x31, &cn))).unwrap()
+}
+
+/// The signer, decoded, with `extensions` (OID, value) added; its signature
+/// is not checked by `scope_name_holds`.
+fn signer_with(extensions: &[(&str, Vec<u8>)]) -> Certificate {
+    let mut signer =
+        Certificate::from_der(&certificate("signer", 30, &key(3), "CA", &key(2), false)).unwrap();
+    for (oid, value) in extensions {
+        signer
+            .tbs_certificate
+            .extensions
+            .get_or_insert_with(Vec::new)
+            .push(Extension {
+                extn_id: ObjectIdentifier::new_unwrap(oid),
+                critical: false,
+                extn_value: OctetString::new(value.clone()).unwrap(),
+            });
+    }
+    signer
+}
+
+/// The CA's partition scoped to the fullName `names`, its issuer `issuer`.
+fn scoped(names: &[Vec<u8>], issuer: Name) -> TbsCertList {
+    let mut tbs = crl(
+        "CA",
+        &key(2),
+        Crl {
+            scope: Some(tlv(0x30, &tlv(0xa0, &tlv(0xa0, &names.concat())))),
+            ..current()
+        },
+    )
+    .tbs;
+    tbs.issuer = issuer;
+    tbs
+}
+
+/// The CRL-T126 review, round 7: the certificate's and the CRL's issuer are
+/// compared with their UniversalString values restored, as rssig's
+/// `read_name` compares them, and names from extensions as written.
+#[test]
+fn the_scope_proof_compares_issuers_restored_and_extension_names_as_written() {
+    let placeholder = placeholder_ca();
+    let as_written = tlv(0xa4, &placeholder.to_der().unwrap());
+    // Over-prediction: a partition naming the issuer under the placeholder
+    // tag, as written in the extension, is not the issuer's name.
+    let mut signer = signer_with(&[]);
+    signer.tbs_certificate.issuer = placeholder.clone();
+    let partition = scoped(std::slice::from_ref(&as_written), placeholder.clone());
+    assert!(!scope_name_holds(&partition, &signer));
+    // Under-prediction: a point without a name whose cRLIssuer holds the
+    // CRL's issuer under the placeholder tag, as written, is another
+    // issuer's point, so the issuerAltName partition is proved.
+    let uri = tlv(0x86, b"http://crl.invalid/alt.crl");
+    let point = tlv(0x30, &tlv(0x30, &tlv(0xa2, &as_written)));
+    let mut signer = signer_with(&[("2.5.29.18", tlv(0x30, &uri)), ("2.5.29.31", point)]);
+    signer.tbs_certificate.issuer = placeholder.clone();
+    let partition = scoped(&[uri], placeholder);
+    assert!(scope_name_holds(&partition, &signer));
+}
+
+/// The CRL-T126 review, round 7: an issuer-relative point with a cRLIssuer
+/// expands under the cRLIssuer's first directoryName, so a partition naming
+/// that expansion matches the point (which, with a cRLIssuer, keeps the
+/// issuer's name from deciding), not the expansion under the issuer.
+#[test]
+fn a_relative_point_with_a_crl_issuer_expands_under_its_first_directory_name() {
+    let other = name("Other").to_der().unwrap();
+    let ca = name("CA").to_der().unwrap();
+    let rdn = tlv(
+        0x31,
+        &tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(0x0c, b"sec10")].concat()),
+    );
+    let point = tlv(
+        0x30,
+        &tlv(
+            0x30,
+            &[
+                tlv(0xa0, &tlv(0xa1, &rdn[2..])),
+                tlv(0xa2, &[tlv(0xa4, &other), tlv(0xa4, &ca)].concat()),
+            ]
+            .concat(),
+        ),
+    );
+    let signer = signer_with(&[("2.5.29.31", point)]);
+    let other_expanded = {
+        let body = [crate::der::one(&other, 0x30).unwrap().body, &rdn].concat();
+        tlv(0xa4, &tlv(0x30, &body))
+    };
+    let partition = scoped(&[other_expanded, tlv(0xa4, &ca)], name("CA"));
+    assert!(!scope_name_holds(&partition, &signer));
+}
+
+/// The CRL-T126 review, round 8: rssig clears the CA with a partition that
+/// names the root but whose onlyContainsUserCerts leaves a CA out (a
+/// regression of `authority_for`'s role check). webpki rejects it on its role
+/// with the error `ScopeName` predicts, so the proof must check the role
+/// itself and make no prediction.
+#[test]
+fn a_partition_whose_role_excludes_the_certificate_is_no_predicted_difference() {
+    let root = tlv(0xa4, &name("root").to_der().unwrap());
+    let uri = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://crl.invalid/ca.crl")));
+    let mut case = chain(current(), current());
+    case.intermediates[0] =
+        with_points(&case.intermediates[0], tlv(0x30, &tlv(0x30, &uri)), &key(1));
+    case.crls[1] = crl(
+        "root",
+        &key(1),
+        Crl {
+            scope: Some(tlv(
+                0x30,
+                &[tlv(0xa0, &tlv(0xa0, &root)), vec![0x81, 1, 0xff]].concat(),
+            )),
+            ..current()
+        },
+    );
+    let ca = Certificate::from_der(&case.intermediates[0]).unwrap();
+    assert!(!scope_name_holds(&case.crls[1].tbs, &ca));
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains(DISAGREES), "{message}");
+    assert!(!message.contains("ScopeName"), "{message}");
+}
+
+/// The CRL-T126 review, round 8: a plain issuer-relative point expands under
+/// the certificate's issuer restored, as rssig's `scope_matches` expands it
+/// (`read_name`), so a partition naming the placeholder-tagged issuer with
+/// that RDN, as written, is not the point's.
+#[test]
+fn a_relative_point_expands_under_the_restored_issuer() {
+    let placeholder = placeholder_ca();
+    let rdn = tlv(
+        0x31,
+        &tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(0x0c, b"sec10")].concat()),
+    );
+    let point = tlv(0x30, &tlv(0x30, &tlv(0xa0, &tlv(0xa1, &rdn[2..]))));
+    let mut signer = signer_with(&[("2.5.29.31", point)]);
+    signer.tbs_certificate.issuer = placeholder.clone();
+    let written = placeholder.to_der().unwrap();
+    let body = [crate::der::one(&written, 0x30).unwrap().body, &rdn].concat();
+    let partition = scoped(&[tlv(0xa4, &tlv(0x30, &body))], placeholder);
+    assert!(!scope_name_holds(&partition, &signer));
+}
+
+/// The mirror of `a_partition_whose_role_excludes_the_certificate_is_no_predicted_difference`
+/// (CRL-T126 review, round 9): rssig clears the
+/// end-entity signer with a partition named after its issuer whose
+/// onlyContainsCACerts leaves it out.
+#[test]
+fn a_ca_only_partition_is_no_predicted_difference_for_a_signer() {
+    let ca = tlv(0xa4, &name("CA").to_der().unwrap());
+    let uri = tlv(
+        0xa0,
+        &tlv(0xa0, &tlv(0x86, b"http://crl.invalid/signer.crl")),
+    );
+    let mut case = chain(current(), current());
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x30, &uri)), &key(2));
+    case.crls[0] = crl(
+        "CA",
+        &key(2),
+        Crl {
+            scope: Some(tlv(
+                0x30,
+                &[tlv(0xa0, &tlv(0xa0, &ca)), vec![0x82, 1, 0xff]].concat(),
+            )),
+            ..current()
+        },
+    );
+    let signer = Certificate::from_der(&case.signer).unwrap();
+    assert!(!scope_name_holds(&case.crls[0].tbs, &signer));
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains(DISAGREES), "{message}");
+    assert!(!message.contains("ScopeName"), "{message}");
 }

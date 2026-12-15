@@ -9834,7 +9834,10 @@
         "crl-revoked-issuer-issuer-crl-first",
         "crl-fetch-no-listed-point-not-fetched",
         "crl-009-fetch-no-listed-point-role-excluded-scope-rejected",
-        "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate"
+        "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
+        "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
+        "crl-009-issuer-named-partition-alone-decides",
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
       ]
     },
     {
@@ -10368,7 +10371,18 @@
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
         "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
-        "crl-048-a-crl-of-another-issuer-is-never-evidence"
+        "crl-048-a-crl-of-another-issuer-is-never-evidence",
+        "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
+        "crl-010-directory-name-partition-listing-listed-first-revokes",
+        "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
+        "crl-010-relative-partition-listing-for-a-relative-point-revokes",
+        "crl-010-directory-name-partition-listing-for-a-relative-point-revokes",
+        "crl-010-dns-name-partition-listing-revokes",
+        "crl-010-partition-listing-for-a-reasons-point-revokes",
+        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
+        "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored",
+        "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
+        "crl-010-issuer-alt-name-partition-listing-revokes"
       ]
     },
     {
@@ -10818,10 +10832,10 @@
         "crl-dp-multi-second-point-matches",
         "crl-dp-multi-unlisted-point-unknown",
         "crl-dp-multi-full-crl",
-        "crl-dp-dns-name-unknown",
+        "crl-010-dns-name-partition-alone-decides",
         "crl-dp-dns-full-crl",
         "crl-dp-relative-idp-unsupported",
-        "crl-dp-relative-expanded-name-unknown",
+        "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
         "crl-dp-reasons-full-crl",
@@ -10862,7 +10876,24 @@
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
-        "limit-fetch-with-64-supplied-crls-asks-nothing"
+        "limit-fetch-with-64-supplied-crls-asks-nothing",
+        "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
+        "crl-010-directory-name-partition-listing-listed-first-revokes",
+        "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
+        "crl-010-relative-partition-listing-for-a-relative-point-revokes",
+        "crl-010-directory-name-partition-listing-for-a-relative-point-revokes",
+        "crl-010-dns-name-partition-listing-revokes",
+        "crl-010-partition-listing-for-a-reasons-point-revokes",
+        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
+        "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored",
+        "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
+        "crl-010-issuer-alt-name-partition-listing-revokes",
+        "crl-010-directory-name-partition-alone-decides",
+        "crl-009-issuer-named-partition-alone-decides",
+        "crl-009-issuer-alt-named-partition-alone-decides",
+        "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
+        "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide",
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
       ]
     },
     {
@@ -10937,10 +10968,10 @@
         "crl-dp-multi-second-point-matches",
         "crl-dp-multi-unlisted-point-unknown",
         "crl-dp-multi-full-crl",
-        "crl-dp-dns-name-unknown",
+        "crl-010-dns-name-partition-alone-decides",
         "crl-dp-dns-full-crl",
         "crl-dp-relative-idp-unsupported",
-        "crl-dp-relative-expanded-name-unknown",
+        "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
         "crl-dp-reasons-full-crl",
@@ -10993,7 +11024,24 @@
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
         "limit-fetch-with-64-supplied-crls-asks-nothing",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
-        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
+        "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
+        "crl-010-directory-name-partition-listing-listed-first-revokes",
+        "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
+        "crl-010-relative-partition-listing-for-a-relative-point-revokes",
+        "crl-010-directory-name-partition-listing-for-a-relative-point-revokes",
+        "crl-010-dns-name-partition-listing-revokes",
+        "crl-010-partition-listing-for-a-reasons-point-revokes",
+        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
+        "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored",
+        "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
+        "crl-010-issuer-alt-name-partition-listing-revokes",
+        "crl-010-directory-name-partition-alone-decides",
+        "crl-009-issuer-named-partition-alone-decides",
+        "crl-009-issuer-alt-named-partition-alone-decides",
+        "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
+        "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide",
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
       ]
     },
     {
@@ -13836,7 +13884,8 @@
         "crl-030-expired-partition-for-another-point-leaves-status-unknown",
         "crl-030-fetch-expired-partition-for-another-point-still-fetches",
         "crl-034-fetch-by-certificate-answer-requests-no-listed-point",
-        "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer"
+        "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer",
+        "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points"
       ]
     },
     {
@@ -14144,7 +14193,8 @@
         "crl-fetch-other-idp-fetched-revoked",
         "crl-fetch-other-idp-fetched-other-unknown",
         "crl-033-fetch-asks-each-certificate-without-crl",
-        "crl-033-fetch-mixed-point-requests-plain-uri"
+        "crl-033-fetch-mixed-point-requests-plain-uri",
+        "crl-026-fetch-dns-name-point-denied"
       ]
     },
     {
@@ -14230,9 +14280,10 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-dns-name-unknown",
+        "crl-010-dns-name-partition-alone-decides",
         "crl-dp-dns-full-crl",
-        "crl-026-fetch-dns-name-point-denied"
+        "crl-026-fetch-dns-name-point-denied",
+        "crl-010-dns-name-partition-listing-revokes"
       ]
     },
     {
@@ -14249,8 +14300,10 @@
       },
       "cases": [
         "crl-dp-relative-idp-unsupported",
-        "crl-dp-relative-expanded-name-unknown",
-        "crl-dp-relative-full-crl"
+        "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
+        "crl-dp-relative-full-crl",
+        "crl-010-relative-partition-listing-for-a-relative-point-revokes",
+        "crl-010-directory-name-partition-listing-for-a-relative-point-revokes"
       ]
     },
     {
@@ -14268,7 +14321,8 @@
       "cases": [
         "crl-dp-reasons-point-unknown",
         "crl-dp-reasons-full-crl",
-        "crl-026-fetch-reasons-point-denied"
+        "crl-026-fetch-reasons-point-denied",
+        "crl-010-partition-listing-for-a-reasons-point-revokes"
       ]
     },
     {
@@ -14286,7 +14340,8 @@
       "cases": [
         "crl-dp-crl-issuer-point-unknown",
         "crl-dp-crl-issuer-full-crl",
-        "crl-026-fetch-crl-issuer-point-denied"
+        "crl-026-fetch-crl-issuer-point-denied",
+        "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored"
       ]
     },
     {
@@ -14471,8 +14526,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-dns-name-unknown",
-        "crl-026-fetch-dns-name-point-denied"
+        "crl-010-dns-name-partition-alone-decides"
       ]
     },
     {
@@ -14664,7 +14718,7 @@
       "file": "crl-issuer-idp-relative-expanded.crl",
       "sha256": "7abe814aef630857f23d5be49d7c2ca4d0b2e7f2d248283680f75aafcc26429d",
       "bytes": 244,
-      "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is the directoryName CN=SEC-06 issuer, CN=sec10: what the crl-leaf-crl-dp-relative signer's issuer-relative name expands to under RFC 5280 6.3.3. Relative names are not expanded, so it is not authoritative. Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is the directoryName CN=SEC-06 issuer, CN=sec10: what the crl-leaf-crl-dp-relative signer's issuer-relative name expands to under RFC 5280 6.3.3. rssig expands relative names (CRL-010, CRL-T126), so it decides for that signer and for crl-leaf-crl-dp-dirname, which names the same directoryName. Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -14673,7 +14727,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-relative-expanded-name-unknown"
+        "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
+        "crl-010-directory-name-partition-alone-decides"
       ]
     },
     {
@@ -15984,7 +16039,7 @@
       "file": "good-issuer-name-universal-subject.exe",
       "sha256": "7066f740dd486c8c416131806464555c1465fd4ef1dd39ea4754f10c6bd98e37",
       "bytes": 2264,
-      "description": "PATH-037, CRL-041: good-intermediate.exe with the intermediate's subject the UniversalString \"Zoë intermediate\" (signed by the root key) and the signer's issuer the UTF8String of the same text (signed by the intermediate key), one name to the path. Revoked by crl-issuer-name-case-revoking.crl, which CRL-041 matches by Unicode case; verifies with crl-issuer-name-case-clean.crl alone. Deterministic public test keys.",
+      "description": "PATH-037, CRL-041: good-intermediate.exe with the intermediate's subject the UniversalString \"Zo\u00eb intermediate\" (signed by the root key) and the signer's issuer the UTF8String of the same text (signed by the intermediate key), one name to the path. Revoked by crl-issuer-name-case-revoking.crl, which CRL-041 matches by Unicode case; verifies with crl-issuer-name-case-clean.crl alone. Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -15996,7 +16051,7 @@
       "file": "crl-issuer-name-case-revoking.crl",
       "sha256": "af80a69f2d86a09ccb7bc41a3d797ded93c32d1d8e74a7207727135e69fab155",
       "bytes": 209,
-      "description": "PATH-037, CRL-041: a CRL of the intermediate key (the PATH-037 Zoë chain) naming its issuer \"ZOË INTERMEDIATE\" (UTF8String), thisUpdate 1800000000-100, listing the signer of good-issuer-name-universal-subject.exe. It matches the signer's issuer under CRL-041 (Unicode case) though not the intermediate's UniversalString subject under the path's ASCII fold, so it must not be dropped before CRL-041 chooses. Deterministic public test keys.",
+      "description": "PATH-037, CRL-041: a CRL of the intermediate key (the PATH-037 Zo\u00eb chain) naming its issuer \"ZO\u00cb INTERMEDIATE\" (UTF8String), thisUpdate 1800000000-100, listing the signer of good-issuer-name-universal-subject.exe. It matches the signer's issuer under CRL-041 (Unicode case) though not the intermediate's UniversalString subject under the path's ASCII fold, so it must not be dropped before CRL-041 chooses. Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -16007,7 +16062,7 @@
       "file": "crl-issuer-name-case-clean.crl",
       "sha256": "3e3d7eb6c7b416a3c38c9ad449ac9e65a7dfe01fc2fcf9593668aff29f4deb9c",
       "bytes": 187,
-      "description": "PATH-037, CRL-041: an older (thisUpdate 1800000000-1000), empty CRL of the same intermediate key naming its issuer \"Zoë intermediate\" (UTF8String). Deterministic public test keys.",
+      "description": "PATH-037, CRL-041: an older (thisUpdate 1800000000-1000), empty CRL of the same intermediate key naming its issuer \"Zo\u00eb intermediate\" (UTF8String). Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -16030,7 +16085,7 @@
       "file": "bad-issuer-name-unicode-case.exe",
       "sha256": "ce7e5d5b29d4a4f4a59a0d927fcec390a098b3dc8846c7e2a809a703a13fc221",
       "bytes": 2216,
-      "description": "PATH-037: good-intermediate.exe with the intermediate's subject \"Zoë intermediate\" (signed by the root key) and the signer's issuer \"ZOË INTERMEDIATE\" (signed by the intermediate key); OpenSSL's name comparison folds ASCII case only, so the path has no issuer. Deterministic public test keys.",
+      "description": "PATH-037: good-intermediate.exe with the intermediate's subject \"Zo\u00eb intermediate\" (signed by the root key) and the signer's issuer \"ZO\u00cb INTERMEDIATE\" (signed by the intermediate key); OpenSSL's name comparison folds ASCII case only, so the path has no issuer. Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -16271,6 +16326,225 @@
       "cases": [
         "cms-017-all-rejects-a-powershell-xml-signature-with-two-signerinfos",
         "cms-017-any-rejects-a-powershell-xml-signature-with-two-signerinfos"
+      ]
+    },
+    {
+      "file": "crl-leaf-crl-dp-dirname.exe",
+      "sha256": "156c76e9a4f6cc9c2aa937edc2edd403208d4251062db6def7120f7b8f22ecf4",
+      "bytes": 2264,
+      "description": "CRL-T126: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose one cRLDistributionPoints point names only the directoryName CN=SEC-06 issuer, CN=sec10, what the crl-leaf-crl-dp-relative signer's issuer-relative name expands to; serial 131. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
+        "crl-010-directory-name-partition-listing-listed-first-revokes",
+        "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
+        "crl-010-directory-name-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-leaf-crl-dp-crl-issuer-self.exe",
+      "sha256": "9799aa234c7515a4c54ef11a37c30372e72d7b2b9123175aa1ef1a67f2df5f46",
+      "bytes": 2280,
+      "description": "CRL-T126: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose one cRLDistributionPoints point names http://crl.invalid/sec10-a.crl with a cRLIssuer directoryName that is the PATH-T001 issuer itself, the issuer of its CRLs; serial 132. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes"
+      ]
+    },
+    {
+      "file": "crl-leaf-issuer-alt.exe",
+      "sha256": "28d94876d884af8c216f2a3d4b6e5a7da85b7e1695f88adbea41c8519b75b353",
+      "bytes": 2256,
+      "description": "CRL-T126: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) that lists no cRLDistributionPoints and whose issuerAltName holds the URI http://crl.invalid/sec10-issuer-alt.crl; serial 133. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-alt-name-partition-listing-revokes",
+        "crl-009-issuer-alt-named-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-relative-revoked.crl",
+      "sha256": "d1f55fb0840e0e8c6e819cf151a431d31ed8d1462afded3747f4e93f0602ca52",
+      "bytes": 263,
+      "description": "CRL-T126: As crl-issuer-idp-relative.crl (issuingDistributionPoint nameRelativeToCRLIssuer CN=sec10), but revoking serials 124 and 131, the crl-leaf-crl-dp-relative and crl-leaf-crl-dp-dirname signers, whose points RFC 5280 6.3.3 matches with its name once expanded. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
+        "crl-010-relative-partition-listing-for-a-relative-point-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-relative-expanded-revoked.crl",
+      "sha256": "2d07dcb4e2231879026297a0961975a1807e2aa9048998a4a3098b4fba93391b",
+      "bytes": 292,
+      "description": "CRL-T126: As crl-issuer-idp-relative-expanded.crl (fullName directoryName CN=SEC-06 issuer, CN=sec10), but revoking serials 124 and 131, the crl-leaf-crl-dp-relative and crl-leaf-crl-dp-dirname signers. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
+        "crl-010-directory-name-partition-listing-listed-first-revokes",
+        "crl-010-directory-name-partition-listing-for-a-relative-point-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-dns-revoked.crl",
+      "sha256": "5702d9ab9d60c9abc2ccf85c1676b73c935e4df1155da8b1796e9197f6f1ac0e",
+      "bytes": 237,
+      "description": "CRL-T126: As crl-issuer-idp-dns.crl (fullName dNSName crl.invalid), but revoking serial 123, the crl-leaf-crl-dp-dns signer, whose point names the same dNSName. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-dns-name-partition-listing-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-match-revoked-forms.crl",
+      "sha256": "b736068a4897099f3f69fcae4f403136bbd77525707d0942d2a2429653b53920",
+      "bytes": 303,
+      "description": "CRL-T126: As crl-issuer-idp-match.crl (fullName URI http://crl.invalid/sec10-a.crl), but revoking serials 125, 126 and 132: the crl-leaf-crl-dp-reasons signer (the URI with reasons), the crl-leaf-crl-dp-crl-issuer signer (the URI with a cRLIssuer naming another issuer, which does not match) and the crl-leaf-crl-dp-crl-issuer-self signer (the URI with a cRLIssuer naming this CRL's issuer). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-listing-for-a-reasons-point-revokes",
+        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
+        "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-name.crl",
+      "sha256": "fb99f120e6b8d0587f2ca8ec1f0ca2ed64e6bc99900fb747c813bba6c1aad10c",
+      "bytes": 229,
+      "description": "CRL-T126: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is the directoryName CN=SEC-06 issuer, the issuer's own name: the point RFC 5280 6.3.3 assumes for a certificate that lists none. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-009-issuer-named-partition-alone-decides",
+        "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
+        "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-name-revoked.crl",
+      "sha256": "4651d5de7799005302f8b73ca31ddcfde8c15f824eaa0d4290581646c5f27595",
+      "bytes": 253,
+      "description": "CRL-T126: As crl-issuer-idp-issuer-name.crl, but revoking serial 120, the plain PATH-T001 leaf of good-path-basic.exe, which lists no point. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-alt-revoked.crl",
+      "sha256": "c9f08a9ecccda52fb52a4a4746af3e1bee845fc8d349ebd16225e2cdf048f1ea",
+      "bytes": 268,
+      "description": "CRL-T126: Correctly signed, fresh CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is the URI http://crl.invalid/sec10-issuer-alt.crl, revoking serial 133, the crl-leaf-issuer-alt signer, whose issuerAltName holds that URI. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-alt-name-partition-listing-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-alt.crl",
+      "sha256": "caa3c0d3304c5c7ade3c9e885958820639dae7f1c2929a61047d67ee937e3480",
+      "bytes": 243,
+      "description": "CRL-T126: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is the URI http://crl.invalid/sec10-issuer-alt.crl, the crl-leaf-issuer-alt signer's issuerAltName: the point RFC 5280 6.3.3 assumes for a certificate that lists none, which OpenSSL matches with the issuerAltName too. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-009-issuer-alt-named-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-leaf-crl-dp-issuer-name-reasons.exe",
+      "sha256": "8b8080caf7cdf26d5217028c733e13ffd570956060a5577986183fe3f73a930f",
+      "bytes": 2256,
+      "description": "CRL-T126: Inert PE signed by a PATH-T001 leaf (issuer candidate: the PATH-T001 issuer) whose one cRLDistributionPoints point names the issuer's own name (directoryName CN=SEC-06 issuer) with reasons keyCompromise; serial 134. The point matches crl-issuer-idp-issuer-name.crl, which then covers keyCompromise only, so that CRL never decides alone for it, whatever the issuer-name fallback. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-name-private.crl",
+      "sha256": "0a9858057e1d2b3926c718c305d4350736f4a613e9417a3bf1ef0f8eab247f12",
+      "bytes": 270,
+      "description": "CRL-T126: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint fullName is a directoryName CN= the issuer's commonName as UCS-4 bytes under the tag 0xdc (PRIVATE 28), the tag that stands for a UniversalString only in a name rssig has read (PATH-034). It is not the issuer's name, so for good-path-basic.exe, which lists no point, it is a partition for another point (CRL-009). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
       ]
     }
   ]

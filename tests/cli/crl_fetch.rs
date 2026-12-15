@@ -495,7 +495,7 @@ fn crl_fetch_coverage_uses_the_verification_authority_rule() {
         Option<&'static str>,
     );
     #[rustfmt::skip]
-    let rows: [Row; 13] = [
+    let rows: [Row; 15] = [
         // Another partition's CRL has the issuer's name but is not authoritative.
         (LEAF, ["path-root.crl", "crl-issuer-idp-other.crl"], Some("crl-issuer-idp-match.crl"), &[LEAF_POINT], None),
         (LEAF, ["path-root.crl", "crl-issuer-idp-other.crl"], Some("crl-issuer-idp-match-revoked.crl"), &[LEAF_POINT], Some("certificate_revoked")),
@@ -509,13 +509,17 @@ fn crl_fetch_coverage_uses_the_verification_authority_rule() {
         (LEAF, ["path-root.crl", "crl-issuer-idp-match-user.crl"], None, &[], None),
         (LEAF, ["path-root.crl", "path-issuer.crl"], None, &[], None),
         (CA, ["crl-path-root-idp-ca.crl", "path-issuer.crl"], None, &[], None),
+        // So do partitions matched by another name form, or named after the
+        // issuer for a signer listing no point (CRL-010, CRL-009, CRL-T126).
+        ("crl-leaf-crl-dp-dns.exe", ["path-root.crl", "crl-issuer-idp-dns.crl"], None, &[], None),
+        (NO_POINT, ["path-root.crl", "crl-issuer-idp-issuer-name.crl"], None, &[], None),
         // A signer listing no point has nothing to fetch: the partition is reported, not skipped.
         (NO_POINT, ["path-root.crl", "crl-issuer-idp-match.crl"], None, &[], Some("invalid_crl")),
         // A listed point that discovery does not support is not fetched. Verification
         // decides, as without --fetch-crls; the point is listed in the report's failures.
         ("crl-leaf-crl-dp-reasons.exe", ["path-root.crl", "crl-issuer-idp-match.crl"], None, &[], Some("revocation_unknown")),
         ("crl-leaf-crl-dp-crl-issuer.exe", ["path-root.crl", "crl-issuer-idp-match.crl"], None, &[], Some("revocation_unknown")),
-        ("crl-leaf-crl-dp-dns.exe", ["path-root.crl", "crl-issuer-idp-dns.crl"], None, &[], Some("revocation_unknown")),
+        ("crl-leaf-crl-dp-dns.exe", ["path-root.crl", "crl-issuer-idp-other.crl"], None, &[], Some("revocation_unknown")),
     ];
     for (input, supplied, response, requests, error) in rows {
         let label = format!("{input} with {supplied:?}");
