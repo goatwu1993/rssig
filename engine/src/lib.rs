@@ -137,6 +137,10 @@ pub struct RevocationCrosscheckCounts {
     /// the subject of the certificate above it (PATH-037), where webpki,
     /// which finds an issuer by its exact bytes, found none, as predicted.
     pub issuer_name_spelling: usize,
+    /// Certificates decided by a partition whose scope rssig matches by a
+    /// name webpki does not compare (CRL-010, CRL-009), where webpki found no
+    /// authoritative CRL, as predicted.
+    pub scope_name: usize,
     /// Paths not compared because webpki cannot read one of their
     /// certificates (PATH-027, the path differential's predicted difference).
     pub unreadable_paths: usize,

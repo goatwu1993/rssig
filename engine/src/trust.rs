@@ -2559,13 +2559,14 @@ fn evaluate_crls(
             });
             continue;
         }
-        // webpki would treat a CRL scoped to a named distribution point as
-        // authoritative for a certificate that lists none, so such a
-        // partition could clear a certificate it does not cover.
-        // Replaceable: a certificate that lists no point is still asked
-        // about by certificate and issuer, and a full CRL from the source
-        // decides, as OpenSSL's store lookup would after a scope miss.
-        if !lists_points && names_distribution_point(&crl.tbs) {
+        // A CRL scoped to a named distribution point covers a certificate
+        // that lists none only when it names the certificate's issuer or one
+        // of its issuerAltName entries, the point RFC 5280 6.3.3 assumes
+        // (CRL-009, `authority_for`); any other is rejected rather than set
+        // aside. Replaceable: a certificate that lists no point is still
+        // asked about by certificate and issuer, and a full CRL from the
+        // source decides, as OpenSSL's store lookup would after a scope miss.
+        if !lists_points && names_distribution_point(&crl.tbs) && authority != Some(true) {
             fail(index, REPLACEABLE, &|| {
                 with_crl(
                     revocation_error(
@@ -3204,15 +3205,17 @@ fn reported_revocation_error(certificate: &str, failure: RevocationFailure) -> V
 
 /// Whether a revocation listed in this CRL applies to `cert`, as OpenSSL
 /// (`crl_crldp_check`) and Bouncy Castle (processCRLB2) decide which CRLs to
-/// read entries from:
+/// read entries from (CRL-010):
 /// - no issuingDistributionPoint: yes;
 /// - one that does not decode, or whose role flags exclude the certificate:
 ///   no (OpenSSL `IDP_INVALID`; Bouncy Castle skips the CRL);
 /// - one that admits the role and names no point: yes
 ///   (`crl->idp->distpoint == NULL` is in scope);
-/// - one that names a point: only on a positive match with a fullName URI
-///   the certificate lists. A certificate that lists none does not match. A
-///   name form that cannot be compared (relative, non-URI) is no match.
+/// - one that names a point: yes when one of its names matches a name of one
+///   of the certificate's points, as RFC 5280 section 6.3.3 (b)(2)(i) matches
+///   them (`scope_matches`), or names the certificate's issuer or one of its
+///   issuerAltName entries, the point section 6.3.3 assumes for a CRL no
+///   point lists (`names_issuer`).
 ///
 /// A certificate whose own points cannot be read fails closed: the listing
 /// counts, since a match cannot be ruled out.
@@ -3221,11 +3224,7 @@ fn listing_in_scope(
     cert: &Certificate,
     end_entity: bool,
 ) -> bool {
-    use x509_cert::ext::pkix::{
-        CrlDistributionPoints,
-        crl::dp::IssuingDistributionPoint,
-        name::{DistributionPointName, GeneralName},
-    };
+    use x509_cert::ext::pkix::{CrlDistributionPoints, crl::dp::IssuingDistributionPoint};
     let Some(idp) = tbs
         .crl_extensions
         .iter()
@@ -3244,46 +3243,198 @@ fn listing_in_scope(
         return true;
     };
     let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
-        Ok(None) => return false,
-        Ok(Some((_, points))) => points.0,
+        Ok(points) => points.map(|(_, points)| points.0).unwrap_or_default(),
         Err(_) => return true,
     };
-    let uris = |name: &DistributionPointName| -> Vec<Vec<u8>> {
-        match name {
-            DistributionPointName::FullName(names) => names
-                .iter()
-                .filter_map(|n| match n {
-                    GeneralName::UniformResourceIdentifier(uri) => Some(uri.as_bytes().to_vec()),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
-        }
-    };
-    let scope = uris(name);
+    let crl_issuer = read_name(&tbs.issuer);
+    let scope = point_names(name, crl_issuer.der());
     points
         .iter()
-        .filter(|p| p.reasons.is_none() && p.crl_issuer.is_none())
-        .filter_map(|p| p.distribution_point.as_ref())
-        .flat_map(uris)
-        .any(|uri| scope.contains(&uri))
+        .any(|point| scope_matches(point, &scope, cert, &crl_issuer))
+        // An issuerAltName that cannot be read fails closed: a match with
+        // it cannot be ruled out, so the listing counts.
+        || names_issuer(&scope, cert).unwrap_or(true)
 }
 
-/// Whether a CRL is authoritative for `cert`: no issuingDistributionPoint,
-/// or one whose role flags admit the certificate and that names a fullName
-/// URI the certificate lists (or the certificate lists none). This follows
-/// webpki 0.103's rule, kept from when webpki also checked revocation. `None` when
-/// the scope cannot be read (an undecodable issuingDistributionPoint, or one
-/// without a fullName), which the CRL reader rejects as unsupported.
+/// A name of a distribution point, as RFC 5280 section 6.3.3 compares it: a
+/// directoryName (an issuer-relative name expanded to one) compares as
+/// CRL-041 compares names, any other GeneralName by its DER encoding, as
+/// OpenSSL's `GENERAL_NAME_cmp` and Bouncy Castle's `GeneralName.equals`
+/// compare it (a URI byte for byte).
+enum PointName {
+    Directory(ComparableName),
+    Other(Vec<u8>),
+}
+
+impl PointName {
+    fn of(name: &x509_cert::ext::pkix::name::GeneralName) -> Option<Self> {
+        use x509_cert::ext::pkix::name::GeneralName;
+        match name {
+            GeneralName::DirectoryName(name) => Some(Self::Directory(comparable(name))),
+            other => other.to_der().ok().map(Self::Other),
+        }
+    }
+
+    /// A name that could not be encoded (`comparable`, `read_name`, an
+    /// expansion that failed) is held as no bytes and matches nothing, not
+    /// even another such name.
+    fn matches(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Directory(a), Self::Directory(b)) => !a.der().is_empty() && a.matches(b),
+            (Self::Other(a), Self::Other(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// `name`, read from an extension, as a name CRL-041 compares. A name that
+/// does not re-encode is held as no bytes, which `PointName::matches` and
+/// the cRLIssuer check let match nothing.
+/// Nothing in an extension was read as a UniversalString (PATH-034), so a
+/// value tagged as its placeholder stays what it is, and matches only its
+/// own bytes.
+fn comparable(name: &x509_cert::name::Name) -> ComparableName {
+    ComparableName::new(name.to_der().unwrap_or_default())
+}
+
+/// A certificate's or CRL's issuer, whose UniversalString values the reader
+/// holds as placeholders (PATH-034), restored as `evaluate_crls` restores
+/// them, as a name CRL-041 compares.
+fn read_name(name: &x509_cert::name::Name) -> ComparableName {
+    ComparableName::new(crate::universal_string::name_der(name).unwrap_or_default())
+}
+
+/// The names of a distribution point name: a fullName's GeneralNames, or a
+/// nameRelativeToCRLIssuer appended to `base`, the DER name of the CRL issuer
+/// it is relative to (OpenSSL `crldp_full_name` and the CRL's cached
+/// `dpname`; Bouncy Castle `checkDistributionPointName`). The RDN is appended
+/// to `base` as given, so an issuer's restored UniversalString (`read_name`)
+/// stays restored and nothing of the extension is.
+fn point_names(
+    name: &x509_cert::ext::pkix::name::DistributionPointName,
+    base: &[u8],
+) -> Vec<PointName> {
+    use x509_cert::ext::pkix::name::DistributionPointName;
+    match name {
+        DistributionPointName::FullName(names) => names.iter().filter_map(PointName::of).collect(),
+        DistributionPointName::NameRelativeToCRLIssuer(rdn) => {
+            let expanded = crate::der::one(base, 0x30).ok().and_then(|base| {
+                let body = [base.body, &rdn.to_der().ok()?].concat();
+                ::der::asn1::AnyRef::new(::der::Tag::Sequence, &body)
+                    .ok()?
+                    .to_der()
+                    .ok()
+            });
+            vec![PointName::Directory(ComparableName::new(
+                expanded.unwrap_or_default(),
+            ))]
+        }
+    }
+}
+
+/// Whether the certificate's `point` names the scope of a CRL of the
+/// certificate's issuer (CRL-010), as OpenSSL's `crl_crldp_check` matches it:
+/// - a point with a cRLIssuer is for this CRL only when a directoryName in
+///   it is the CRL's issuer (`crldp_check_crlissuer`); Bouncy Castle also
+///   asks for an indirect CRL, which rejects more and is left to the CRL's
+///   use, not to whether its listing counts;
+/// - its reasons do not keep it from matching: they narrow what the CRL
+///   covers (6.3.3 (d)), never what it revokes;
+/// - a point without a name matches: with a cRLIssuer, as OpenSSL's
+///   `idp_check_dp` matches no name; with neither field, which RFC 5280
+///   4.2.1.13 forbids (OpenSSL rejects such a certificate, `setup_dp`), as
+///   rssig's own fail-closed rule;
+/// - otherwise one of its names, an issuer-relative one expanded under the
+///   cRLIssuer's first directoryName or else the certificate's issuer,
+///   matches one of `scope`.
+fn scope_matches(
+    point: &x509_cert::ext::pkix::crl::dp::DistributionPoint,
+    scope: &[PointName],
+    cert: &Certificate,
+    crl_issuer: &ComparableName,
+) -> bool {
+    use x509_cert::ext::pkix::name::GeneralName;
+    let base = match &point.crl_issuer {
+        None => read_name(&cert.tbs_certificate.issuer),
+        Some(names) => {
+            let mut directories = names.iter().filter_map(|name| match name {
+                GeneralName::DirectoryName(name) => Some(name),
+                _ => None,
+            });
+            let Some(first) = directories.next() else {
+                return false;
+            };
+            if !core::iter::once(first)
+                .chain(directories)
+                .any(|name| !crl_issuer.der().is_empty() && comparable(name).matches(crl_issuer))
+            {
+                return false;
+            }
+            comparable(first)
+        }
+    };
+    let Some(name) = &point.distribution_point else {
+        return true;
+    };
+    point_names(name, base.der())
+        .iter()
+        .any(|name| scope.iter().any(|named| named.matches(name)))
+}
+
+/// Whether one of `scope` is the certificate's issuer or one of its
+/// issuerAltName entries: the point RFC 5280 section 6.3.3 assumes for a CRL
+/// of the issuer that no point of the certificate lists (OpenSSL
+/// `idp_check_issuer`; Bouncy Castle's fallback point names the issuer only).
+/// `None` when no name matches and the certificate's issuerAltName does
+/// not decode here (x509-cert reads no x400Address, for one), where OpenSSL
+/// may read it: whether one of its entries matches is not known.
+fn names_issuer(scope: &[PointName], cert: &Certificate) -> Option<bool> {
+    use x509_cert::ext::pkix::IssuerAltName;
+    let issuer = PointName::Directory(read_name(&cert.tbs_certificate.issuer));
+    if scope.iter().any(|named| named.matches(&issuer)) {
+        return Some(true);
+    }
+    let alternatives: Vec<PointName> = match cert.tbs_certificate.get::<IssuerAltName>() {
+        Ok(names) => names
+            .map(|(_, names)| names.0.iter().filter_map(PointName::of).collect())
+            .unwrap_or_default(),
+        Err(_) => return None,
+    };
+    Some(scope.iter().any(|named| {
+        alternatives
+            .iter()
+            .any(|alternative| named.matches(alternative))
+    }))
+}
+
+/// Whether a CRL is authoritative for `cert`, that is, whether it alone
+/// decides the certificate's status (CRL-010, CRL-009):
+/// - no issuingDistributionPoint: yes;
+/// - one whose role flags exclude the certificate: no;
+/// - one that names a fullName point: yes when one of its names matches a
+///   name of one of the certificate's points that carries neither reasons
+///   nor a cRLIssuer, by any name form RFC 5280 section 6.3.3 matches
+///   (`scope_matches`); or, when no point of the certificate matches it at
+///   all, names the certificate's issuer or one of its issuerAltName entries
+///   (`names_issuer`), whether or not the certificate lists points, as
+///   OpenSSL's `crl_crldp_check` decides. A point with
+///   reasons covers only those (6.3.3 (d)), and one with a cRLIssuer is an
+///   indirect CRL's, which Bouncy Castle and RFC 5280 6.3.3 (b)(1) ask to
+///   assert indirectCRL; neither makes a CRL decide alone.
+///
+/// `None` when the scope cannot be read: an undecodable
+/// issuingDistributionPoint, certificate points that cannot be read, or an
+/// issuingDistributionPoint without a fullName, which the CRL reader rejects
+/// as unsupported (CRL-025, CRL-056). A certificate that lists no point is
+/// authoritatively covered by a CRL whose issuingDistributionPoint names no
+/// point, as before; the reader rejects such a CRL in any case.
 fn authority_for(
     tbs: &x509_cert::crl::TbsCertList,
     cert: &Certificate,
     end_entity: bool,
 ) -> Option<bool> {
     use x509_cert::ext::pkix::{
-        CrlDistributionPoints,
-        crl::dp::IssuingDistributionPoint,
-        name::{DistributionPointName, GeneralName},
+        CrlDistributionPoints, crl::dp::IssuingDistributionPoint, name::DistributionPointName,
     };
     // By OID string: x509-cert 0.2 associates the wrong OID with this type.
     let Some(idp) = tbs
@@ -3299,37 +3450,40 @@ fn authority_for(
         return Some(false);
     }
     let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
-        Ok(None) => return Some(true),
-        Ok(Some((_, points))) => points.0,
+        Ok(points) => points.map(|(_, points)| points.0),
         // The certificate's points cannot be read (one unsupported name
         // fails the whole extension), so whether a point matches is not
         // known: never a silent mismatch.
         Err(_) => return None,
     };
-    let uris = |name: &Option<DistributionPointName>| -> Option<Vec<Vec<u8>>> {
-        match name {
-            Some(DistributionPointName::FullName(names)) => Some(
-                names
-                    .iter()
-                    .filter_map(|n| match n {
-                        GeneralName::UniformResourceIdentifier(uri) => {
-                            Some(uri.as_bytes().to_vec())
-                        }
-                        _ => None,
-                    })
-                    .collect(),
-            ),
-            _ => None,
-        }
+    let name = match (&idp.distribution_point, &points) {
+        (Some(name @ DistributionPointName::FullName(_)), _) => name,
+        (None, None) => return Some(true),
+        _ => return None,
     };
-    let scope = uris(&idp.distribution_point)?;
-    Some(
-        points
-            .iter()
-            .filter(|p| p.reasons.is_none() && p.crl_issuer.is_none())
-            .flat_map(|p| uris(&p.distribution_point).unwrap_or_default())
-            .any(|uri| scope.contains(&uri)),
-    )
+    let crl_issuer = read_name(&tbs.issuer);
+    let scope = point_names(name, crl_issuer.der());
+    let points = points.iter().flatten();
+    let matched = |point: &&x509_cert::ext::pkix::crl::dp::DistributionPoint| {
+        scope_matches(point, &scope, cert, &crl_issuer)
+    };
+    if points
+        .clone()
+        .filter(|p| p.reasons.is_none() && p.crl_issuer.is_none() && p.distribution_point.is_some())
+        .any(|point| matched(&point))
+    {
+        return Some(true);
+    }
+    // A point that matches with reasons or a cRLIssuer limits what the CRL
+    // covers, and the point RFC 5280 6.3.3 assumes for the issuer is only for
+    // a CRL that no point of the certificate names (OpenSSL reaches
+    // `idp_check_issuer` only when no point matched).
+    if points.clone().any(|point| matched(&point)) {
+        return Some(false);
+    }
+    // An issuerAltName that cannot be read fails closed: the CRL does not
+    // decide on it.
+    Some(names_issuer(&scope, cert).unwrap_or(false))
 }
 
 fn not_before(cert: &Certificate) -> Duration {
@@ -5400,13 +5554,402 @@ mod revocation_reporting {
         assert!(listing_in_scope(&full, &listed, true));
         assert!(listing_in_scope(&matching, &listed, true));
         assert!(!listing_in_scope(&other, &listed, true));
-        // A named partition whose name cannot be compared is no match.
+        // An issuer-relative name expanded is CN=SEC-06 issuer, CN=sec10,
+        // which no name of the signer's point is.
         assert!(!listing_in_scope(&relative, &listed, true));
-        // A certificate that lists no point is not in a named partition.
+        // A certificate that lists no point is in a partition named after
+        // its issuer only (`a_listing_counts_on_every_name_rfc_5280_matches`).
         assert!(!listing_in_scope(&matching, &plain, true));
         // A role-only partition admits its role and nothing else.
         assert!(listing_in_scope(&role_only, &plain, true));
         assert!(!listing_in_scope(&role_only, &plain, false));
+    }
+
+    #[test]
+    fn a_listing_counts_on_every_name_rfc_5280_matches() {
+        // CRL-010: the forms the spec cases run, and the ones they cannot.
+        let crl = |bytes: &[u8]| tbs(bytes);
+        let relative = crl(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-relative-revoked.crl"
+        ));
+        let expanded = crl(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-relative-expanded-revoked.crl"
+        ));
+        let issuer_named = crl(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-issuer-name-revoked.crl"
+        ));
+        let matching = crl(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-match-revoked-forms.crl"
+        ));
+        let dirname = signer(include_bytes!(
+            "../../tests/fixtures/crl-leaf-crl-dp-dirname.exe"
+        ));
+        let relative_point = signer(include_bytes!(
+            "../../tests/fixtures/crl-leaf-crl-dp-relative.exe"
+        ));
+        let plain = signer(include_bytes!("../../tests/fixtures/good-path-basic.exe"));
+        for (partition, cert) in [
+            (&relative, &dirname),
+            (&relative, &relative_point),
+            (&expanded, &dirname),
+            (&expanded, &relative_point),
+            (&issuer_named, &plain),
+            // A certificate that lists points is in a partition named after
+            // its issuer too (OpenSSL `idp_check_issuer`).
+            (&issuer_named, &dirname),
+        ] {
+            assert!(listing_in_scope(partition, cert, true));
+        }
+        // The role flags still decide first.
+        let mut ca_only = issuer_named.clone();
+        let idp = ca_only
+            .crl_extensions
+            .as_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|e| e.extn_id.to_string() == "2.5.29.28")
+            .unwrap();
+        let mut value = idp.extn_value.as_bytes().to_vec();
+        value.extend([0x82, 0x01, 0xff]);
+        value[1] += 3;
+        idp.extn_value = ::der::asn1::OctetString::new(value).unwrap();
+        assert!(!listing_in_scope(&ca_only, &plain, true));
+        assert!(listing_in_scope(&ca_only, &plain, false));
+        // A point's cRLIssuer: a directoryName naming the CRL's issuer
+        // matches, as does a point with only such a cRLIssuer and no name;
+        // one naming another issuer, or holding no directoryName, does not.
+        let with_points = |points: Vec<u8>| {
+            let mut cert = plain.clone();
+            cert.tbs_certificate
+                .extensions
+                .as_mut()
+                .unwrap()
+                .push(x509_cert::ext::Extension {
+                    extn_id: "2.5.29.31".parse().unwrap(),
+                    critical: false,
+                    extn_value: ::der::asn1::OctetString::new(points).unwrap(),
+                });
+            // Read, so that no match below rests on unreadable points
+            // failing closed.
+            assert!(matches!(
+                cert.tbs_certificate
+                    .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+                Ok(Some(_))
+            ));
+            cert
+        };
+        let seq = |body: &[u8]| [&[0x30, u8::try_from(body.len()).unwrap()][..], body].concat();
+        let ctx =
+            |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+        let issuer = plain.tbs_certificate.issuer.to_der().unwrap();
+        let other = <x509_cert::name::Name as core::str::FromStr>::from_str("CN=SEC-06 upper")
+            .unwrap()
+            .to_der()
+            .unwrap();
+        let uri = ctx(0x86, b"http://crl.invalid/sec10-a.crl");
+        let named_point = |crl_issuer: Vec<u8>| {
+            seq(&seq(
+                &[ctx(0xa0, &ctx(0xa0, &uri)), ctx(0xa2, &crl_issuer)].concat()
+            ))
+        };
+        assert!(listing_in_scope(
+            &matching,
+            &with_points(named_point(ctx(0xa4, &issuer))),
+            true
+        ));
+        // Another issuer first, then this one: any of its directoryNames.
+        assert!(listing_in_scope(
+            &matching,
+            &with_points(named_point(
+                [ctx(0xa4, &other), ctx(0xa4, &issuer)].concat()
+            )),
+            true
+        ));
+        assert!(!listing_in_scope(
+            &matching,
+            &with_points(named_point(ctx(0xa4, &other))),
+            true
+        ));
+        assert!(!listing_in_scope(
+            &matching,
+            &with_points(named_point(ctx(0x86, b"http://crl.invalid/sec10-a.crl"))),
+            true
+        ));
+        assert!(listing_in_scope(
+            &matching,
+            &with_points(seq(&seq(&ctx(0xa2, &ctx(0xa4, &issuer))))),
+            true
+        ));
+        // An issuer-relative point under a cRLIssuer expands under it: CN=sec10
+        // under the issuer is the expanded partition's name, under another
+        // issuer it is not (that point is not this CRL's in any case).
+        let rdn = [0x31, 0x0e, 0x30, 0x0c, 6, 3, 0x55, 4, 3, 0x0c, 5]
+            .iter()
+            .copied()
+            .chain(*b"sec10")
+            .collect::<Vec<u8>>();
+        let relative_under = |crl_issuer: &[u8]| {
+            with_points(seq(&seq(&[
+                ctx(0xa0, &ctx(0xa1, &rdn[2..])),
+                ctx(0xa2, &ctx(0xa4, crl_issuer)),
+            ]
+            .concat())))
+        };
+        assert!(listing_in_scope(&expanded, &relative_under(&issuer), true));
+        assert!(!listing_in_scope(&expanded, &relative_under(&other), true));
+        // An issuerAltName that does not decode here fails closed: the
+        // issuer's own name still matches, and any other named partition's
+        // listing counts, as a match with an entry cannot be ruled out; it
+        // never decides on it.
+        let mut broken_alt = plain.clone();
+        broken_alt
+            .tbs_certificate
+            .extensions
+            .as_mut()
+            .unwrap()
+            .push(x509_cert::ext::Extension {
+                extn_id: "2.5.29.18".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap(),
+            });
+        assert!(listing_in_scope(&issuer_named, &broken_alt, true));
+        assert!(listing_in_scope(&matching, &broken_alt, true));
+        assert_eq!(authority_for(&issuer_named, &broken_alt, true), Some(true));
+        assert_eq!(authority_for(&matching, &broken_alt, true), Some(false));
+    }
+
+    #[test]
+    fn a_partition_decides_on_a_plain_point_or_the_issuer_name() {
+        // CRL-010 and CRL-009 (owner, CRL-T126).
+        let fixture = |name: &str| {
+            std::fs::read(alloc::format!(
+                "{}/../tests/fixtures/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap()
+        };
+        let crl = |name: &str| tbs(&fixture(name));
+        let cert = |name: &str| signer(&fixture(name));
+        let decides =
+            |partition: &str, signer: &str| authority_for(&crl(partition), &cert(signer), true);
+        for (partition, signer) in [
+            ("crl-issuer-idp-dns.crl", "crl-leaf-crl-dp-dns.exe"),
+            (
+                "crl-issuer-idp-relative-expanded.crl",
+                "crl-leaf-crl-dp-dirname.exe",
+            ),
+            (
+                "crl-issuer-idp-relative-expanded.crl",
+                "crl-leaf-crl-dp-relative.exe",
+            ),
+            ("crl-issuer-idp-issuer-name.crl", "good-path-basic.exe"),
+            ("crl-issuer-idp-issuer-name.crl", "crl-leaf-crl-dp.exe"),
+            ("crl-issuer-idp-issuer-alt.crl", "crl-leaf-issuer-alt.exe"),
+        ] {
+            assert_eq!(
+                decides(partition, signer),
+                Some(true),
+                "{partition} {signer}"
+            );
+        }
+        // A point with reasons or a cRLIssuer, even one naming this CRL's
+        // issuer, never makes its partition decide; nor does another point,
+        // nor an issuerAltName partition for a certificate without one.
+        for (partition, signer) in [
+            ("crl-issuer-idp-match.crl", "crl-leaf-crl-dp-reasons.exe"),
+            ("crl-issuer-idp-match.crl", "crl-leaf-crl-dp-crl-issuer.exe"),
+            (
+                "crl-issuer-idp-match.crl",
+                "crl-leaf-crl-dp-crl-issuer-self.exe",
+            ),
+            ("crl-issuer-idp-other.crl", "crl-leaf-crl-dp.exe"),
+            ("crl-issuer-idp-issuer-alt.crl", "good-path-basic.exe"),
+        ] {
+            assert_eq!(
+                decides(partition, signer),
+                Some(false),
+                "{partition} {signer}"
+            );
+        }
+        // An issuer-relative partition the reader rejects has no scope here.
+        assert_eq!(
+            decides(
+                "crl-issuer-idp-relative.crl",
+                "crl-leaf-crl-dp-relative.exe"
+            ),
+            None
+        );
+        assert_eq!(
+            decides("crl-issuer-idp-relative.crl", "good-path-basic.exe"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_matched_point_keeps_the_issuer_name_from_deciding() {
+        // CRL-010, CRL-009 (CRL-T126 review): a point that matches the
+        // partition with reasons limits what it covers, so the issuer or
+        // issuerAltName point RFC 5280 6.3.3 assumes, which is only for a
+        // CRL no point names, does not make it decide (OpenSSL reaches
+        // `idp_check_issuer` only when no point matched). Its listing counts.
+        let issuer_named = tbs(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-issuer-name.crl"
+        ));
+        let reasons_point = signer(include_bytes!(
+            "../../tests/fixtures/crl-leaf-crl-dp-issuer-name-reasons.exe"
+        ));
+        assert_eq!(
+            authority_for(&issuer_named, &reasons_point, true),
+            Some(false)
+        );
+        assert!(listing_in_scope(&issuer_named, &reasons_point, true));
+        // The issuerAltName signer with a point naming its issuerAltName URI
+        // with reasons.
+        let alt_named = tbs(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-issuer-alt.crl"
+        ));
+        let alt = signer(include_bytes!(
+            "../../tests/fixtures/crl-leaf-issuer-alt.exe"
+        ));
+        assert_eq!(authority_for(&alt_named, &alt, true), Some(true));
+        let seq = |body: &[u8]| [&[0x30, u8::try_from(body.len()).unwrap()][..], body].concat();
+        let ctx =
+            |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+        let uri = ctx(0x86, b"http://crl.invalid/sec10-issuer-alt.crl");
+        let points = seq(&seq(&[
+            ctx(0xa0, &ctx(0xa0, &uri)),
+            alloc::vec![0x81, 2, 6, 0x40],
+        ]
+        .concat()));
+        let mut with_reasons = alt.clone();
+        with_reasons
+            .tbs_certificate
+            .extensions
+            .as_mut()
+            .unwrap()
+            .push(x509_cert::ext::Extension {
+                extn_id: "2.5.29.31".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(points).unwrap(),
+            });
+        assert!(matches!(
+            with_reasons
+                .tbs_certificate
+                .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+            Ok(Some(_))
+        ));
+        assert_eq!(authority_for(&alt_named, &with_reasons, true), Some(false));
+        assert!(listing_in_scope(&alt_named, &with_reasons, true));
+    }
+
+    #[test]
+    fn an_issuer_alt_name_x509_cert_cannot_read_fails_closed() {
+        // CRL-T126 review, round 2: an issuerAltName holding an x400Address,
+        // which x509-cert does not read and OpenSSL does, beside the URI the
+        // issuerAltName partition names. The signer lists another point.
+        let alt_named = tbs(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-issuer-alt-revoked.crl"
+        ));
+        let mut cert = signer(include_bytes!(
+            "../../tests/fixtures/crl-leaf-issuer-alt.exe"
+        ));
+        let ctx =
+            |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+        let uri = ctx(0x86, b"http://crl.invalid/sec10-issuer-alt.crl");
+        let alternatives = ctx(0x30, &[ctx(0xa3, &ctx(0x30, &[])), uri].concat());
+        let other = ctx(0x86, b"http://crl.invalid/sec10-b.crl");
+        let points = ctx(0x30, &ctx(0x30, &ctx(0xa0, &ctx(0xa0, &other))));
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions
+            .iter_mut()
+            .find(|e| e.extn_id.to_string() == "2.5.29.18")
+            .unwrap()
+            .extn_value = ::der::asn1::OctetString::new(alternatives).unwrap();
+        extensions.push(x509_cert::ext::Extension {
+            extn_id: "2.5.29.31".parse().unwrap(),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new(points).unwrap(),
+        });
+        assert!(
+            cert.tbs_certificate
+                .get::<x509_cert::ext::pkix::IssuerAltName>()
+                .is_err()
+        );
+        assert!(matches!(
+            cert.tbs_certificate
+                .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+            Ok(Some(_))
+        ));
+        assert!(listing_in_scope(&alt_named, &cert, true));
+        assert_eq!(authority_for(&alt_named, &cert, true), Some(false));
+    }
+
+    #[test]
+    fn a_partition_naming_the_issuer_in_a_private_tag_does_not_cover() {
+        // CRL-T126 review, round 2: the issuer's commonName as UCS-4 bytes
+        // under the tag that stands for a UniversalString once a name is read
+        // (0xdc), in the partition's own name: not the issuer's.
+        let partition = tbs(include_bytes!(
+            "../../tests/fixtures/crl-issuer-idp-issuer-name-private.crl"
+        ));
+        let plain = signer(include_bytes!("../../tests/fixtures/good-path-basic.exe"));
+        assert!(!listing_in_scope(&partition, &plain, true));
+        assert_eq!(authority_for(&partition, &plain, true), Some(false));
+    }
+
+    #[test]
+    fn a_name_that_could_not_be_encoded_matches_nothing() {
+        // CRL-T126 review, round 5: names that failed to encode are held as
+        // no bytes; two of them must not match each other.
+        let failed = || PointName::Directory(ComparableName::new(Vec::new()));
+        assert!(!failed().matches(&failed()));
+        let issuer = signer(include_bytes!("../../tests/fixtures/good-path-basic.exe"))
+            .tbs_certificate
+            .issuer;
+        assert!(!failed().matches(&PointName::Directory(read_name(&issuer))));
+        assert!(
+            PointName::Directory(read_name(&issuer))
+                .matches(&PointName::Directory(read_name(&issuer)))
+        );
+    }
+
+    #[test]
+    fn a_universal_string_issuer_matches_its_scope_names() {
+        // CRL-T126 review: the signer's issuer holds a UniversalString, kept
+        // as a placeholder once decoded (PATH-034); the CRL's issuer spells
+        // the same name in UTF8String. They match as `evaluate_crls` matches
+        // a CRL to the certificate, and so as a scope name.
+        let crl = tbs(include_bytes!("../../tests/fixtures/good-intermediate.crl"));
+        let universal = signer(include_bytes!(
+            "../../tests/fixtures/good-universal-names.exe"
+        ));
+        assert!(
+            ComparableName::new(crate::universal_string::name_der(&crl.issuer).unwrap()).matches(
+                &ComparableName::new(
+                    crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap()
+                )
+            )
+        );
+        assert_ne!(
+            crl.issuer.to_der().unwrap(),
+            universal.tbs_certificate.issuer.to_der().unwrap()
+        );
+        let scope = [PointName::Directory(read_name(&crl.issuer))];
+        assert_eq!(names_issuer(&scope, &universal), Some(true));
+        assert!(read_name(&crl.issuer).matches(&read_name(&universal.tbs_certificate.issuer)));
+        // The same name in an extension, its value tagged as the placeholder
+        // (0xdc, PRIVATE 28), was never read as a UniversalString: it is not
+        // the issuer's name (round 2 of the CRL-T126 review).
+        let mut placeholder = universal.tbs_certificate.issuer.to_der().unwrap();
+        assert!(placeholder.contains(&0xdc));
+        let restored =
+            crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap();
+        assert_ne!(placeholder, restored);
+        let as_extension_name =
+            <x509_cert::name::Name as ::der::Decode>::from_der(&placeholder).unwrap();
+        let scope = [PointName::Directory(comparable(&as_extension_name))];
+        assert_eq!(names_issuer(&scope, &universal), Some(false));
+        placeholder.clear();
     }
 
     #[test]

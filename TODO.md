@@ -62,14 +62,14 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T130` | CRL-T129 test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check |
+| `CRL` | `CRL-T137` | CRL-T136 test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points |
 | `TIME` | `TIME-T015` | TIME-T014 fix: Decide whether the ambiguous-issuer-keys error carries `lifetime_signing` and `signing_time` |
-| `PATH` | `PATH-T060` | PATH-T059 fix: Charge the path builder's name preparation to the budget |
+| `PATH` | `PATH-T061` | PATH-T060 fix: Reject a certificate whose distribution point has neither a distributionPoint nor a cRLIssuer |
 | `TSA` | `TSA-T013` | TSA-T012 fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision) |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T018` | LIMIT-T017 test: Pin the `crypto_operations` refusal inside a path search's signature checks |
+| `LIMIT` | `LIMIT-T019` | LIMIT-T018 fix: Bound the distribution point name matching of a CRL's scope |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T020` | CLI-T019 fix: Do not exit as written when stdout is closed |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -107,11 +107,19 @@ that.
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
 - [ ] **LIMIT-T017** test: Pin the `crypto_operations` refusal inside a path search's signature checks.
   A search's signature checks are charged to `crypto_operations` (1,024), less than 64 searches' worth of `MAX_SIGNATURE_CHECKS` (100), so a CLI input reaches that refusal before any other counter: `good-rdp-eku-retry-ca.rdp` with its SignerInfo repeated 8 times and 30 decoy CA certificates (the CA's subject and SKI, a bogus signature) ahead of the CMS certificate set fails `resource_limit_exceeded` (`crypto_operations`, used 1024) after 16 searches. No case or test pins it (found in review of LIMIT-T016).
+- [ ] **LIMIT-T018** fix: Bound the distribution point name matching of a CRL's scope.
+  CRL-010 expands and prepares every point name of a certificate for each
+  named CRL, twice per CRL and candidate path, uncapped and uncharged.
+  Found in the CRL-T126 review; detail in [limit-t018.md](docs/tasks/limit-t018.md).
 
 ### PATH
 
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
+- [ ] **PATH-T060** fix: Reject a certificate whose distribution point has neither a distributionPoint nor a cRLIssuer.
+  RFC 5280 forbids such a point and OpenSSL rejects the certificate; rssig
+  accepts the path. Rejecting rejects more, so it is decided without asking.
+  Found in the CRL-T126 review; detail in [path-t060.md](docs/tasks/path-t060.md).
 - [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
@@ -541,21 +549,6 @@ that.
   ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
   Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
-- [ ] **CRL-T126** fix: Match a partition CRL's scope by every distribution point name RFC 5280 matches (owner decision).
-  CRL-010 (Decided, acceptance; owner, PR #143) counts a partition's listing
-  only on a fullName URI the certificate lists, from a point without reasons
-  or cRLIssuer, and for a certificate that lists no distribution points
-  CRL-009 rejects a partition named after the issuer. RFC 5280 section 6.3.3
-  and both references match relative names, directoryName and the other
-  GeneralName forms, points with reasons, and a partition named after the
-  issuer. So a newer partition that lists the certificate is set aside when
-  rssig cannot match its name, and a full CRL that does not list it lets the
-  certificate verify, where OpenSSL rejects it. The change both rejects more
-  (a partition's listing counts) and accepts more (an issuer-named partition
-  can clear a certificate CRL-009 rejects today), and it changes Decided
-  rules, so it is ask-first; the question may take the two halves apart.
-  Found by the decision audit; detail in
-  [crl-t128.md](docs/tasks/crl-t128.md), F1 and F5.
 - [ ] **CRL-T127** fix: Fold only US-ASCII letter case in CRL issuer and TSA names (owner decision).
   CRL-041 (Decided, acceptance) folds Unicode case and credits Bouncy Castle,
   but Bouncy Castle's `Strings.toLowerCase` folds US-ASCII only, as OpenSSL
@@ -575,6 +568,46 @@ that.
   and TSA-006 fold the same way. TSA-006 folds Unicode too, so the question
   covers it, to be narrowed in the same change if the answer is yes. Its answer
   also decides PATH-T051; CRL-008 follows CRL-041's comparison (CRL-T035, PR #277).
+  CRL-010 now compares a partition's directoryName names the same way
+  (CRL-T126), so an answer changes which partitions decide too.
+- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
+  A name x509-cert cannot decode (an x400Address, a UniversalString) in a
+  partition's issuingDistributionPoint puts it out of scope, so its listing
+  does not count where OpenSSL's does. Found in CRL-T126; detail in
+  [crl-t130.md](docs/tasks/crl-t130.md).
+- [ ] **CRL-T131** docs: Record that a full CRL clears a certificate whose every distribution point carries reasons.
+  A full CRL clears a certificate whose only point carries reasons, as
+  Bouncy Castle does and OpenSSL does not; no entry records it. Found in
+  CRL-T126; detail in [crl-t131.md](docs/tasks/crl-t131.md).
+- [ ] **CRL-T132** fix: Use a partition whose issuingDistributionPoint names its point relative to the issuer (owner decision).
+  rssig's reader rejects it (CRL-056), so PKITS 4.14.5 to 4.14.8 disagree;
+  using it accepts more, so it is ask-first. Found in CRL-T126; detail in
+  [crl-t132.md](docs/tasks/crl-t132.md).
+- [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers.
+  Since CRL-T126 such a partition decides for every certificate of its issuer
+  that no point matches, but retrieval reverifies only after a full CRL
+  (`crl_issuers`), so it still asks the source about the issuer's other
+  certificates. Found in the CRL-T126 review.
+- [ ] **CRL-T134** test: Prove a partition matched only by CRL-041's comparison in the revocation cross-check.
+  `scope_name_holds` (`engine/src/trust/crosscheck.rs`) proves `ScopeName` by
+  exact encodings, so a partition CRL-010 lets decide on a directoryName that
+  differs only in case panics the cross-check, and a point whose cRLIssuer
+  names the CRL's issuer only under CRL-041 is taken as another issuer's, so
+  the issuer-name fallback is predicted where rssig must not decide (a
+  regression there goes uncaught). Compare such names as CRL-041 does there,
+  with a test for each direction. Found in the CRL-T126 review.
+- [ ] **CRL-T135** test: Prove a scoped CRL's scope in the cross-check's `IssuerNameSpelling` prediction.
+  It is chosen before the scope proof (`confirm`), and webpki, which stops
+  building the chain (`UnknownIssuer`), never judges the CRL, so a scope
+  regression on such a certificate is masked. Require webpki's or
+  `scope_name_holds`'s scope there for a CRL with an issuingDistributionPoint
+  (TEST-T041 covers `IssuerEncoding`). Found in the CRL-T126 review.
+- [ ] **CRL-T136** test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points.
+  webpki finds any partition authoritative for a certificate that lists no
+  points, so the cross-check confirms whatever rssig decides there; since
+  CRL-T126 a partition named after the issuer or an issuerAltName entry
+  decides for it, and a wrong match is caught by the spec cases only.
+  Require `scope_name_holds`-style proof there. Found in the CRL-T126 review.
 
 ### POLICY
 

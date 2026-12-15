@@ -204,10 +204,12 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // or issuingDistributionPoint extension, then the application must
     // reject the path or provide a warning to the user that it is unable to
     // determine the status of the certificate." rssig matches a
-    // distribution point only by a fullName URI (CRL-010), and uses no
+    // distribution point by every name RFC 5280 matches (CRL-010, CRL-T126),
+    // though its reader rejects a CRL whose issuingDistributionPoint names
+    // its point relative to the issuer (CRL-056), and uses no
     // reason-partitioned, indirect, role-only (alone) or attribute
     // certificate CRL (CRL-T006, CRL-025, CRL-013).
-    ("crl-distribution-point-names", false, "4.14"),
+    ("crl-distribution-point-names", true, "4.14"),
     ("reason-partitioned-crls", false, "4.14"),
     ("indirect-crls", false, "4.14"),
     ("role-only-crls", false, "4.14"),
@@ -232,12 +234,13 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
 /// `crl-unprocessable` accepts, on a row, only the keys of the capabilities
 /// that row lacks.
 const CAPABILITY_REJECTIONS: &[(&str, &[&str])] = &[
-    // rssig matches a partition only by a fullName URI (CRL-010): a CRL for
-    // a point named otherwise is not the certificate's, so no CRL decides
-    // (`revocation_unknown`); an issuingDistributionPoint that names its
-    // point relative to the issuer is a form it cannot use at all, and
-    // alone keeps its own error (CRL-012); and a CRL scoped to a point, for
-    // a certificate that lists none, is unusable (CRL-009).
+    // rssig has had this capability since CRL-T126 (CRL-010), so no row
+    // lacks it; the entry stays for the capability table. Without it, a CRL
+    // for a point named otherwise than by a URI is not the certificate's, so
+    // no CRL decides (`revocation_unknown`); an issuingDistributionPoint
+    // that names its point relative to the issuer is a form rssig cannot use
+    // at all, and alone keeps its own error (CRL-012); and a CRL scoped to a
+    // point, for a certificate that lists none, is unusable (CRL-009).
     (
         "crl-distribution-point-names",
         &[
@@ -1954,7 +1957,7 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} paths with a certificate webpki cannot \
          read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
@@ -1962,6 +1965,7 @@ fn crosscheck_since(
         delta(|c| c.issuer_encoding),
         delta(|c| c.remove_from_crl),
         delta(|c| c.issuer_name_spelling),
+        delta(|c| c.scope_name),
         delta(|c| c.unreadable_paths),
         delta(|c| c.unconfirmed_rejections),
     );

@@ -49578,8 +49578,9 @@
       }
     },
     {
-      "id": "crl-dp-dns-name-unknown",
+      "id": "crl-010-dns-name-partition-alone-decides",
       "input": "crl-leaf-crl-dp-dns.exe",
+      "decision": "CRL-010",
       "command": [
         "verify",
         "--no-system-roots",
@@ -49593,16 +49594,23 @@
         "fixtures/crl-issuer-idp-dns.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "revocation_unknown",
-                "stage": "revocation"
-              }
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
             }
           ]
         }
@@ -49691,8 +49699,9 @@
       }
     },
     {
-      "id": "crl-dp-relative-expanded-name-unknown",
+      "id": "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
       "input": "crl-leaf-crl-dp-relative.exe",
+      "decision": "CRL-010",
       "command": [
         "verify",
         "--no-system-roots",
@@ -49704,6 +49713,667 @@
         "fixtures/path-root.crl",
         "--crl",
         "fixtures/crl-issuer-idp-relative-expanded.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
+      "input": "crl-leaf-crl-dp-dirname.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-relative-expanded-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "2d07dcb4e2231879026297a0961975a1807e2aa9048998a4a3098b4fba93391b"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-directory-name-partition-listing-listed-first-revokes",
+      "input": "crl-leaf-crl-dp-dirname.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-relative-expanded-revoked.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "2d07dcb4e2231879026297a0961975a1807e2aa9048998a4a3098b4fba93391b"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
+      "input": "crl-leaf-crl-dp-dirname.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-relative-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "d1f55fb0840e0e8c6e819cf151a431d31ed8d1462afded3747f4e93f0602ca52"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-relative-partition-listing-for-a-relative-point-revokes",
+      "input": "crl-leaf-crl-dp-relative.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-relative-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "d1f55fb0840e0e8c6e819cf151a431d31ed8d1462afded3747f4e93f0602ca52"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-directory-name-partition-listing-for-a-relative-point-revokes",
+      "input": "crl-leaf-crl-dp-relative.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-relative-expanded-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "2d07dcb4e2231879026297a0961975a1807e2aa9048998a4a3098b4fba93391b"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-dns-name-partition-listing-revokes",
+      "input": "crl-leaf-crl-dp-dns.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-dns-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "5702d9ab9d60c9abc2ccf85c1676b73c935e4df1155da8b1796e9197f6f1ac0e"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-partition-listing-for-a-reasons-point-revokes",
+      "input": "crl-leaf-crl-dp-reasons.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-match-revoked-forms.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "b736068a4897099f3f69fcae4f403136bbd77525707d0942d2a2429653b53920"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
+      "input": "crl-leaf-crl-dp-crl-issuer-self.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-match-revoked-forms.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "b736068a4897099f3f69fcae4f403136bbd77525707d0942d2a2429653b53920"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored",
+      "input": "crl-leaf-crl-dp-crl-issuer.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-match-revoked-forms.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-name-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "4651d5de7799005302f8b73ca31ddcfde8c15f824eaa0d4290581646c5f27595"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-issuer-alt-name-partition-listing-revokes",
+      "input": "crl-leaf-issuer-alt.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-alt-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "c9f08a9ecccda52fb52a4a4746af3e1bee845fc8d349ebd16225e2cdf048f1ea"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-directory-name-partition-alone-decides",
+      "input": "crl-leaf-crl-dp-dirname.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-relative-expanded.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-009-issuer-named-partition-alone-decides",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-name.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-009-issuer-alt-named-partition-alone-decides",
+      "input": "crl-leaf-issuer-alt.exe",
+      "decision": "CRL-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-alt.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-name-private.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "distribution_point_scope"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
+      "input": "crl-leaf-crl-dp.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-name.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-issuer-named-partition-matched-through-a-reasons-point-does-not-decide",
+      "input": "crl-leaf-crl-dp-issuer-name-reasons.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-name.crl"
       ],
       "expect": {
         "exit_code": 1,
@@ -53651,7 +54321,7 @@
         "--crl",
         "fixtures/path-root.crl",
         "--crl",
-        "fixtures/crl-issuer-idp-dns.crl",
+        "fixtures/crl-issuer-idp-other.crl",
         "--fetch-crls"
       ],
       "expect": {

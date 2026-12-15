@@ -961,9 +961,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         }
         let listed = match listed_points(cert, false) {
             Ok(listed) => listed,
-            // A malformed extension: rssig's offline evaluation skips it (the
-            // rule kept from webpki 0.103, `authority_for`), so it is no
-            // evidence here, not a rejection.
+            // A malformed extension: no point of it is offered, so it is no
+            // evidence here, not a rejection; offline, rssig's evaluation
+            // fails closed on it (CRL-010: the partition is not set aside and
+            // its listing counts).
             Err(e) => {
                 self.skip(sha256, None, e, None);
                 Vec::new()

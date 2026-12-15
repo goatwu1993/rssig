@@ -2020,44 +2020,49 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
 
 /// The review of PR #166 (TEST-T038): a row of 4.14 that lacks a
 /// capability accepts only the rejections that capability's absence
-/// produces. 4.14.9 lacks only `crl-distribution-point-names`: its scope
-/// rejection agrees, and a rejection for an indirect, reason-partitioned or
-/// attribute certificate CRL does not, though all are "the status cannot be
-/// determined".
+/// produces. 4.14.15 lacks only `reason-partitioned-crls`: its rejection
+/// agrees, and a rejection for an indirect or attribute certificate CRL, or
+/// a status left unknown, does not, though all are "the status cannot be
+/// determined". Since CRL-T126 rssig has `crl-distribution-point-names`, so
+/// no committed row lacks two capabilities; one built for the test does.
 #[test]
 fn a_status_rssig_cannot_determine_agrees_only_for_the_capability_the_row_lacks() {
     let judge =
         |row: &Row, key: &str| classify(row, [&Verdict::Accept, &Verdict::Accept, &rejects(key)]);
-    let scope = committed("4.14.9");
-    assert_eq!(scope.reason.as_deref(), Some("crl-unprocessable"));
-    assert_eq!(scope.lacking, ["crl-distribution-point-names"]);
-    for key in [
-        "invalid_crl:distribution_point_scope",
-        "invalid_crl:issuing_distribution_point",
-        "revocation_unknown",
-    ] {
-        assert_eq!(judge(&scope, key), Class::Agree, "{key}");
-    }
-    for key in [
-        "invalid_crl:indirect_crl",
-        "invalid_crl:revocation_reasons_partitioning",
-        "invalid_crl:malformed_extensions",
-    ] {
-        assert_eq!(judge(&scope, key), Class::OtherReason, "{key}");
-    }
-    // A row that lacks two capabilities accepts the keys of both.
-    let both = committed("4.14.20");
+    let reasons = committed("4.14.15");
+    assert_eq!(reasons.reason.as_deref(), Some("crl-unprocessable"));
+    assert_eq!(reasons.lacking, ["reason-partitioned-crls"]);
     assert_eq!(
-        both.lacking,
-        ["crl-distribution-point-names", "reason-partitioned-crls"]
+        judge(&reasons, "invalid_crl:revocation_reasons_partitioning"),
+        Class::Agree
     );
     for key in [
+        "invalid_crl:indirect_crl",
+        "invalid_crl:malformed_extensions",
+        "revocation_unknown",
+    ] {
+        assert_eq!(judge(&reasons, key), Class::OtherReason, "{key}");
+    }
+    // A row that once lacked two capabilities lacks the one rssig still
+    // lacks.
+    assert_eq!(committed("4.14.20").lacking, ["reason-partitioned-crls"]);
+    // A row that lacks two capabilities accepts the keys of both.
+    let both = Row {
+        id: "4.99.1".into(),
+        lacking: vec!["indirect-crls".into(), "reason-partitioned-crls".into()],
+        ..committed("4.14.20")
+    };
+    for key in [
         "invalid_crl:revocation_reasons_partitioning",
+        "invalid_crl:indirect_crl",
         "revocation_unknown",
     ] {
         assert_eq!(judge(&both, key), Class::Agree, "{key}");
     }
-    assert_eq!(judge(&both, "invalid_crl:indirect_crl"), Class::OtherReason);
+    assert_eq!(
+        judge(&both, "invalid_crl:malformed_extensions"),
+        Class::OtherReason
+    );
     // Every committed row of the reason, against every key of the
     // capabilities it does not lack: none that is not its own agrees.
     let rows = table();
@@ -2065,7 +2070,7 @@ fn a_status_rssig_cannot_determine_agrees_only_for_the_capability_the_row_lacks(
         .iter()
         .filter(|r| r.reason.as_deref() == Some("crl-unprocessable"))
         .collect();
-    assert_eq!(unprocessable.len(), 34);
+    assert_eq!(unprocessable.len(), 25);
     for row in unprocessable {
         let own = reason_keys("crl-unprocessable", row);
         assert!(!own.is_empty(), "{}", row.id);
