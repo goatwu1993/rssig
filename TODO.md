@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T019` | LIMIT-T018 fix: Bound the distribution point name matching of a CRL's scope |
+| `LIMIT` | `LIMIT-T022` | LIMIT-T021 test: Pin the budget counters a small file reaches |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
 | `CLI` | `CLI-T020` | CLI-T019 fix: Do not exit as written when stdout is closed |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -102,7 +102,7 @@ that.
 - [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
   The comment in `Retrieval::request` and the "Combined trust evidence" row of
   `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
-  LIMIT-T004 a library store over it is verified as supplied and retrieval adds
+  LIMIT-T004 a library store over it, or over the 64 CRLs of LIMIT-002, is verified as supplied and retrieval adds
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
 - [ ] **LIMIT-T017** test: Pin the `crypto_operations` refusal inside a path search's signature checks.
@@ -1084,8 +1084,6 @@ that.
 
 ### LIMIT
 
-- [ ] **LIMIT-T005** refactor: Number the `LIMIT-` index. Fill [docs/limit.md](docs/limit.md);
-  number the `limit-*` cases.
 - [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case. LIMIT-T007
   makes one path search for an RDP usage failure no other usage can change;
   only engine unit tests pin it. A case needs a file that reaches it with one
@@ -1098,9 +1096,34 @@ that.
   review of PR #135).
 - [ ] **LIMIT-T006** test: Pin the CRL response-entry limit in a case. A
   scripted answer can now carry more than 64 bodies and failures
-  (`crl_response_entries`), which only a unit test pins; claim the case under a
-  candidate rule until LIMIT-T005 numbers the index. From TEST-T009. Pin the
+  (`crl_response_entries`), which only a unit test pins; the case names CRL-039,
+  which states the response bound (a retrieval limit stays `CRL-`,
+  [LIMIT index boundaries](docs/limit.md#boundaries)). From TEST-T009. Pin the
   failure's `message` and `detail` too (`not used: ...`, CRL-T060).
+- [ ] **LIMIT-T019** test: Pin in cases the limits of `parse`'s inspection budget.
+  [LIMIT-008](docs/limit.md#limit-008-parse-inspects-nested-cms-within-its-own-budget-of-depth-objects-bytes-and-nodes)
+  states 64 objects, 16 MiB, 65,536 DER nodes and 97 DER levels (the root and 96
+  below it) beside depth eight; only the depth has cases (unit tests pin the
+  defaults and the 97 levels). Add a `parse` case for each a small file reaches and
+  name the rest as unit-test only. Found while numbering the index (LIMIT-T005).
+- [ ] **LIMIT-T020** test: Pin the host limits that no case pins, and those nothing pins.
+  [LIMIT-006](docs/limit.md#limit-006-a-command-names-at-most-128-files-and-loads-a-bounded-store)
+  and [LIMIT-007](docs/limit.md#limit-007-a-result-is-kept-only-within-the-report-limits):
+  4,096 roots, 32 MiB of DER, the 32 MiB shared by the root and CRL file reads
+  (`trust_remaining`), the 8 MiB root file as accepted (only the refusal past
+  it is tested), 64 root and CRL files, a root
+  path of 4,097 bytes, `total_report_bytes`, `failure_report_bytes`, and the store
+  check after the system-root enumeration (`check_trust` in `src/cli/verify.rs`;
+  it needs the enumeration seam TRUST-T004 asks for). Each is a
+  case or named unit-test only with the reason. Found while numbering the index (LIMIT-T005).
+- [ ] **LIMIT-T021** test: Pin the budget counters a small file reaches.
+  [LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification):
+  only `reports`, `certificate_entries` and `path_searches` have cases;
+  `certificates`, `cms_objects`, `containers` and `report_certificates` are
+  reached by a small file and pinned only with a zero allowance in unit tests:
+  add a fixture and a case for each. `signers` (128) cannot be reached while
+  `reports` allows 64: decide whether to drop it or keep it as a backstop and
+  say so in the entry. Found in the review of LIMIT-T005.
 
 ### MSI
 

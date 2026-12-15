@@ -657,7 +657,8 @@
       }
     },
     {
-      "id": "limit-input-of-no-format",
+      "id": "limit-005-input-of-no-format-over-the-limit",
+      "decision": "LIMIT-005",
       "input": "not-pe.bin",
       "command": [
         "verify",
@@ -6939,7 +6940,8 @@
       }
     },
     {
-      "id": "msi-bad-nested-depth",
+      "id": "limit-004-msi-nested-depth-is-malformed",
+      "decision": "LIMIT-004",
       "input": "msi-bad-nested-depth.msi",
       "command": [
         "verify",
@@ -28404,7 +28406,8 @@
       }
     },
     {
-      "id": "parse-recursive-depth8",
+      "id": "limit-008-nested-depth-8-is-inspected",
+      "decision": "LIMIT-008",
       "input": "parse-nested-depth8.der",
       "command": [
         "parse",
@@ -28424,7 +28427,8 @@
       }
     },
     {
-      "id": "parse-recursive-depth9",
+      "id": "limit-008-nested-depth-9-is-refused",
+      "decision": "LIMIT-008",
       "input": "parse-nested-depth9.der",
       "command": [
         "parse",
@@ -28782,7 +28786,8 @@
       }
     },
     {
-      "id": "limit-reports-64",
+      "id": "limit-003-64-reports-verify",
+      "decision": "LIMIT-003",
       "input": "limit-reports-64.exe",
       "command": [
         "verify",
@@ -28807,7 +28812,8 @@
       }
     },
     {
-      "id": "limit-reports-65",
+      "id": "limit-003-the-65th-report-is-refused",
+      "decision": "LIMIT-003",
       "input": "limit-reports-65.exe",
       "command": [
         "verify",
@@ -28911,7 +28917,8 @@
       }
     },
     {
-      "id": "limit-entries-65",
+      "id": "limit-003-the-65th-certificate-entry-is-refused",
+      "decision": "LIMIT-003",
       "input": "limit-entries-65.exe",
       "command": [
         "verify",
@@ -28946,7 +28953,8 @@
       }
     },
     {
-      "id": "limit-depth-8",
+      "id": "limit-004-depth-8-verifies",
+      "decision": "LIMIT-004",
       "input": "limit-depth-8.exe",
       "command": [
         "verify",
@@ -28971,7 +28979,8 @@
       }
     },
     {
-      "id": "limit-depth-9-malformed",
+      "id": "limit-004-depth-9-is-malformed",
+      "decision": "LIMIT-004",
       "input": "limit-depth-9-malformed.exe",
       "command": [
         "verify",
@@ -29198,7 +29207,8 @@
       }
     },
     {
-      "id": "limit-input",
+      "id": "limit-005-input-over-the-limit",
+      "decision": "LIMIT-005",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -29229,7 +29239,8 @@
       }
     },
     {
-      "id": "limit-report",
+      "id": "limit-007-report-over-the-limit",
+      "decision": "LIMIT-007",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -29260,7 +29271,8 @@
       }
     },
     {
-      "id": "limit-batch-input",
+      "id": "limit-005-batch-input-over-the-limit",
+      "decision": "LIMIT-005",
       "inputs": [
         "good-pe64.exe",
         "good-pe64.exe"
@@ -29299,7 +29311,8 @@
       }
     },
     {
-      "id": "limit-parse-input",
+      "id": "limit-005-parse-input-over-the-limit",
+      "decision": "LIMIT-005",
       "input": "good-pe64.exe",
       "command": [
         "parse",
@@ -29329,7 +29342,8 @@
       }
     },
     {
-      "id": "limit-batch-count",
+      "id": "limit-006-129-files",
+      "decision": "LIMIT-006",
       "inputs": [
         "good-pe64.exe",
         "good-pe64.exe",
@@ -39723,7 +39737,8 @@
       }
     },
     {
-      "id": "limit-fetch-64-crls",
+      "id": "limit-002-64-fetched-crls-load",
+      "decision": "LIMIT-002",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "limit-fetch-64-crls.pem"
@@ -39957,7 +39972,8 @@
       }
     },
     {
-      "id": "limit-fetch-65-crls",
+      "id": "limit-002-65-fetched-crls-are-not-loaded",
+      "decision": "LIMIT-002",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "limit-fetch-65-crls.pem"
@@ -40007,7 +40023,8 @@
       }
     },
     {
-      "id": "limit-fetch-supplied-plus-bundle",
+      "id": "limit-002-64-fetched-beside-a-supplied-crl-are-not-loaded",
+      "decision": "LIMIT-002",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "limit-fetch-64-crls.pem"
@@ -40059,7 +40076,8 @@
       }
     },
     {
-      "id": "limit-fetch-with-64-supplied-crls-asks-nothing",
+      "id": "limit-002-a-store-of-64-crls-asks-nothing",
+      "decision": "LIMIT-002",
       "input": "crl-chain-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl",
@@ -40121,7 +40139,8 @@
       }
     },
     {
-      "id": "limit-supplied-64-crls",
+      "id": "limit-006-64-supplied-crls-load",
+      "decision": "LIMIT-006",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -40152,7 +40171,8 @@
       }
     },
     {
-      "id": "limit-supplied-65-crls",
+      "id": "limit-006-65-supplied-crls-are-refused",
+      "decision": "LIMIT-006",
       "input": "good-pe64.exe",
       "command": [
         "verify",

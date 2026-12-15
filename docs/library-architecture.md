@@ -34,7 +34,7 @@ the engine's public `retrieval` interface. Public paths change accordingly
 (pre-release, no compatibility layer): engine items are `rssig_engine::...`,
 re-exported by the application as `rssig::engine`. The behavior, JSON
 contracts, exit codes, fixtures and existing cases are unchanged. Two cases
-were added, `limit-supplied-64-crls` and `limit-supplied-65-crls`, to put the
+were added, `limit-006-64-supplied-crls-load` and `limit-006-65-supplied-crls-are-refused`, to put the
 CLI's bound on supplied CRLs (now in `cli/limits.rs`) into the specification. Tests run from the repository, where both packages read the one
 `tests/fixtures/` directory; the published crates exclude their tests, and
 `make package-check` (CI's `package` job) checks that each packaged crate

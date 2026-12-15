@@ -224,3 +224,44 @@ fn the_loaded_trust_store_is_bounded_before_verification() {
     let json: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
     assert_eq!(json["command"], "verify");
 }
+
+/// LIMIT-006: the roots and CRLs named on the command line are bounded
+/// before anything is read: 64 files together, none with a path over 4,096
+/// bytes. Both are configuration errors, plain stderr and exit 2.
+#[test]
+fn root_and_crl_file_counts_and_paths_are_checked_before_reads() {
+    let run = |extra: Vec<String>| {
+        let mut args = vec![
+            "rssig".to_owned(),
+            "verify".to_owned(),
+            "--no-system-roots".to_owned(),
+            "--no-revocation".to_owned(),
+            "--time".to_owned(),
+            "1800000000".to_owned(),
+        ];
+        args.extend(extra);
+        args.push("does-not-exist".to_owned());
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = rssig::cli::run_with_writers(args, &mut stdout, &mut stderr).unwrap();
+        assert!(stdout.is_empty());
+        (code, String::from_utf8(stderr).unwrap())
+    };
+    let mut files = Vec::new();
+    for i in 0..33 {
+        files.extend(["--roots".to_owned(), format!("no-root-{i}")]);
+        files.extend(["--crl".to_owned(), format!("no-crl-{i}")]);
+    }
+    let (code, stderr) = run(files[..130].to_vec());
+    assert_eq!(code, 2);
+    assert!(
+        stderr.contains("at most 64 root/CRL files are allowed"),
+        "{stderr}"
+    );
+    let (code, stderr) = run(vec!["--roots".to_owned(), "r".repeat(4097)]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("must not exceed 4096 bytes"), "{stderr}");
+    // At 64 the count passes and the first unreadable file is what fails.
+    let (code, stderr) = run(files[..128].to_vec());
+    assert_eq!(code, 2);
+    assert!(stderr.contains("no-root-0"), "{stderr}");
+}

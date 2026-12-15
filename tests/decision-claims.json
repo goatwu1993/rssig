@@ -369,34 +369,6 @@
         "parse-unknown-algorithm"
       ]
     },
-    "LIMIT": {
-      "budgets": [
-        "msi-bad-nested-depth",
-        "parse-recursive-depth8",
-        "parse-recursive-depth9",
-        "limit-depth-8",
-        "limit-depth-9-malformed",
-        "limit-entries-65",
-        "limit-reports-64",
-        "limit-reports-65"
-      ],
-      "crl-count": [
-        "limit-fetch-64-crls",
-        "limit-fetch-65-crls",
-        "limit-fetch-supplied-plus-bundle",
-        "limit-fetch-with-64-supplied-crls-asks-nothing",
-        "limit-supplied-64-crls",
-        "limit-supplied-65-crls"
-      ],
-      "host-input": [
-        "limit-batch-count",
-        "limit-batch-input",
-        "limit-input",
-        "limit-input-of-no-format",
-        "limit-parse-input",
-        "limit-report"
-      ]
-    },
     "MSI": {
       "embedded-signature": [
         "msi-bad-empty-signature"

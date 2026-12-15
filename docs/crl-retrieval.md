@@ -412,9 +412,9 @@ recorded for the listed points it left, with their URLs, as CRL-049 says);
 `used` counts previously retained CRLs and
 `requested` counts distinct CRLs the body would have added. Its artifact keeps
 its download provenance, and the verifier's result with the evidence held
-stands (`limit-fetch-65-crls`, `limit-fetch-supplied-plus-bundle`). Once the
+stands (LIMIT-002; `limit-002-65-fetched-crls-are-not-loaded`, `limit-002-64-fetched-beside-a-supplied-crl-are-not-loaded`). Once the
 store holds 64 CRLs, supplied ones included, a further certificate is not
-asked (`limit-fetch-with-64-supplied-crls-asks-nothing`).
+asked (`limit-002-a-store-of-64-crls-asks-nothing`).
 
 The built-in source's HTTP limits bound one verification, not a batch or a
 reused instance: the engine calls `CrlSource::begin_verification` first, so in

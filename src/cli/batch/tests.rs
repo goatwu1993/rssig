@@ -2,6 +2,12 @@
 //! so they may read the repository's docs.
 use super::*;
 
+/// LIMIT-007: a failure result's own reserve is 64 KiB of compact JSON.
+#[test]
+fn the_failure_reserve_is_64_kib() {
+    assert_eq!(FAILURE_REPORT_BYTES, 64 * 1024);
+}
+
 #[test]
 fn io_kind_names_cover_the_listed_kinds_and_the_catch_all() {
     let expected = [

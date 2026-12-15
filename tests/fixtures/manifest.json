@@ -380,11 +380,11 @@
         "policy-no-revocation",
         "policy-integrity",
         "policy-repeated-verification",
-        "limit-input",
-        "limit-report",
-        "limit-batch-input",
-        "limit-parse-input",
-        "limit-batch-count",
+        "limit-005-input-over-the-limit",
+        "limit-007-report-over-the-limit",
+        "limit-005-batch-input-over-the-limit",
+        "limit-005-parse-input-over-the-limit",
+        "limit-006-129-files",
         "crl-this-update-one-second-ahead",
         "crl-this-update-exact",
         "crl-next-update-one-second-left",
@@ -496,7 +496,7 @@
         "trust-008-malformed-root",
         "cli-mixed-results",
         "cli-unsupported-format-plain-text",
-        "limit-input-of-no-format"
+        "limit-005-input-of-no-format-over-the-limit"
       ]
     },
     {
@@ -1975,7 +1975,7 @@
         "msi::bad_nested_depth"
       ],
       "cases": [
-        "msi-bad-nested-depth"
+        "limit-004-msi-nested-depth-is-malformed"
       ]
     },
     {
@@ -8023,7 +8023,7 @@
       "description": "Deterministic structural CMS tree, nested depth 8; opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "cases": [
-        "parse-recursive-depth8"
+        "limit-008-nested-depth-8-is-inspected"
       ]
     },
     {
@@ -8033,7 +8033,7 @@
       "description": "Deterministic structural CMS tree, nested depth 9; opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "cases": [
-        "parse-recursive-depth9"
+        "limit-008-nested-depth-9-is-refused"
       ]
     },
     {
@@ -8103,7 +8103,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "limit-entries-65"
+        "limit-003-the-65th-certificate-entry-is-refused"
       ]
     },
     {
@@ -8117,7 +8117,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "limit-depth-8"
+        "limit-004-depth-8-verifies"
       ]
     },
     {
@@ -8131,7 +8131,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "limit-depth-9-malformed",
+        "limit-004-depth-9-is-malformed",
         "policy-001-any-keeps-the-nesting-limit-fatal"
       ]
     },
@@ -10876,7 +10876,7 @@
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
-        "limit-fetch-with-64-supplied-crls-asks-nothing",
+        "limit-002-a-store-of-64-crls-asks-nothing",
         "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
         "crl-010-directory-name-partition-listing-listed-first-revokes",
         "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
@@ -11022,7 +11022,7 @@
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
-        "limit-fetch-with-64-supplied-crls-asks-nothing",
+        "limit-002-a-store-of-64-crls-asks-nothing",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
         "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
@@ -11544,10 +11544,10 @@
         "kind": "synthetic"
       },
       "cases": [
-        "limit-fetch-64-crls",
-        "limit-fetch-supplied-plus-bundle",
-        "limit-fetch-with-64-supplied-crls-asks-nothing",
-        "limit-supplied-64-crls"
+        "limit-002-64-fetched-crls-load",
+        "limit-002-64-fetched-beside-a-supplied-crl-are-not-loaded",
+        "limit-002-a-store-of-64-crls-asks-nothing",
+        "limit-006-64-supplied-crls-load"
       ]
     },
     {
@@ -11561,8 +11561,8 @@
         "kind": "synthetic"
       },
       "cases": [
-        "limit-fetch-65-crls",
-        "limit-supplied-65-crls",
+        "limit-002-65-fetched-crls-are-not-loaded",
+        "limit-006-65-supplied-crls-are-refused",
         "crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left"
       ]
     },
@@ -13921,7 +13921,7 @@
         "crl-033-fetch-mixed-point-requests-plain-uri",
         "crl-030-fetch-expired-partition-for-another-point-still-fetches",
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
-        "limit-fetch-with-64-supplied-crls-asks-nothing",
+        "limit-002-a-store-of-64-crls-asks-nothing",
         "crl-061-refused-padded-body-beside-a-good-crl-leaves-status-unknown",
         "crl-061-refused-padded-body-after-a-good-crl-leaves-status-unknown",
         "crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown",
@@ -14419,7 +14419,7 @@
         "crl-047-fetch-source-abort-stops-requests",
         "crl-036-chain-unknown-names-missing-and-not-yet-valid-crl",
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
-        "limit-fetch-with-64-supplied-crls-asks-nothing"
+        "limit-002-a-store-of-64-crls-asks-nothing"
       ]
     },
     {
@@ -16289,7 +16289,7 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "limit-reports-64"
+        "limit-003-64-reports-verify"
       ]
     },
     {
@@ -16300,7 +16300,7 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "limit-reports-65",
+        "limit-003-the-65th-report-is-refused",
         "policy-001-any-keeps-a-resource-limit-fatal"
       ]
     },

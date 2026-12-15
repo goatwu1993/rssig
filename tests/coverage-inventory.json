@@ -593,22 +593,22 @@
       "id": "work-budgets",
       "claim": "Shared verification work and nesting limits",
       "cases": [
-        "limit-reports-64",
-        "limit-reports-65",
-        "limit-entries-65",
-        "limit-depth-8",
-        "limit-depth-9-malformed"
+        "limit-003-64-reports-verify",
+        "limit-003-the-65th-report-is-refused",
+        "limit-003-the-65th-certificate-entry-is-refused",
+        "limit-004-depth-8-verifies",
+        "limit-004-depth-9-is-malformed"
       ]
     },
     {
       "id": "host-budgets",
       "claim": "Input/batch/report limits",
       "cases": [
-        "limit-input",
-        "limit-report",
-        "limit-batch-input",
-        "limit-parse-input",
-        "limit-batch-count"
+        "limit-005-input-over-the-limit",
+        "limit-007-report-over-the-limit",
+        "limit-005-batch-input-over-the-limit",
+        "limit-005-parse-input-over-the-limit",
+        "limit-006-129-files"
       ]
     },
     {
@@ -833,9 +833,9 @@
     },
     "resource_limit_exceeded": {
       "cases": [
-        "limit-reports-65",
-        "limit-entries-65",
-        "limit-input"
+        "limit-003-the-65th-report-is-refused",
+        "limit-003-the-65th-certificate-entry-is-refused",
+        "limit-005-input-over-the-limit"
       ],
       "gap": ""
     },

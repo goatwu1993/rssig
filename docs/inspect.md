@@ -27,4 +27,4 @@ Unnumbered. `tests/decision-claims.json` assigns every unindexed case to one of 
 
 - `views`: inspection reports structure and preserves unfamiliar DER without verifying it.
 - `malformed`: malformed or unsigned input, including a malformed nested token, is reported with a typed error.
-- `recursion`: inspection recurses into nested signatures, timestamps and countersignatures and reports each; how deep it may go is `LIMIT-` `budgets`.
+- `recursion`: inspection recurses into nested signatures, timestamps and countersignatures and reports each; how deep it may go is [LIMIT-008](limit.md#limit-008-parse-inspects-nested-cms-within-its-own-budget-of-depth-objects-bytes-and-nodes).

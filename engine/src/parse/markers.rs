@@ -308,6 +308,12 @@ mod tests {
         }
     }
 
+    /// LIMIT-009: the bound its entry states.
+    #[test]
+    fn the_bound_on_reads_per_start_is_74() {
+        assert_eq!(MAX_READS_PER_START, 74);
+    }
+
     #[test]
     fn every_marker_together_and_the_bound_on_reads() {
         let all: Vec<u8> = (0..3)
