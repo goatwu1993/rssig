@@ -14,7 +14,7 @@
 //! - a verdict depends on the field and the certificate alone, so the same
 //!   input gives the same result twice;
 //! - matching is equality, so a name matches itself: "A directoryName
-//!   matches that certificate's subject [...] by RFC 5280 name comparison",
+//!   matches that certificate's subject [...] by OpenSSL's name comparison",
 //!   which CRL-041 defines as equality after string preparation (exact bytes
 //!   for any value it does not prepare), and "Any other GeneralName matches a
 //!   subjectAltName entry whose DER is the same". A field whose GeneralName

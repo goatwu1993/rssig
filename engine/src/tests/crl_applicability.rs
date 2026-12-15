@@ -531,7 +531,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         ),
         // CRL-T004: a fresh CRL under the root's name in another case, signed by
         // another key and naming no key: a CRL of another CA whose name is
-        // equal only under RFC 5280 comparison, set aside rather than forged.
+        // equal only under CRL-041's comparison, set aside rather than forged.
         (
             "crl-root-forged-issuer-case.crl",
             crl_full_named(
@@ -554,6 +554,22 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 NOW - 100,
                 Some(NOW + 1000),
                 Some(aki_value(&root_ski)),
+                vec![],
+                None,
+            ),
+        ),
+        // CRL-043, CRL-T127: the same, but naming the root's certificate by
+        // its issuer and serial, the issuer spelled with a no-break space
+        // (U+00A0), which OpenSSL's comparison keeps apart from the root's
+        // issuer: it claims no issuer, so it is set aside, not forged.
+        (
+            "crl-root-forged-issuer-case-naming-nbsp-root-cert.crl",
+            crl_full_named(
+                common_name(0x0c, "RSSIG TEST ROOT"),
+                &other_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                Some(aki_issuer_serial_for("CN=rssig test\u{a0}root", 1)),
                 vec![],
                 None,
             ),

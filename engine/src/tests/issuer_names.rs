@@ -79,7 +79,7 @@ pub(super) fn write(out: &mut Generated) {
     );
 
     // A non-ASCII letter in another case: OpenSSL folds ASCII case only, so
-    // the path finds no issuer (where CRL-041, for a CRL, folds Unicode).
+    // the path finds no issuer.
     out.put(
         "bad-issuer-name-unicode-case.exe",
         chain(
@@ -90,15 +90,12 @@ pub(super) fn write(out: &mut Generated) {
         ),
     );
 
-    // PATH-037, CRL-041 (review of PR #277): the intermediate's subject a
-    // UniversalString "Zoë intermediate", the signer's issuer the UTF8String
-    // of the same text (one name to the path, ASCII-folded). Two CRLs of the
-    // intermediate's key: a newer one naming its issuer "ZOË INTERMEDIATE",
-    // which CRL-041 matches to the signer's issuer (Unicode case), revoking
-    // the signer; and an older clean one naming "Zoë intermediate". The
-    // revoking CRL must reach CRL-041's choice: a prefilter that compared a
-    // CRL's issuer only with the certificates' subjects (ASCII-folded against
-    // the UniversalString) would drop it, and the clean one would decide.
+    // PATH-037, CRL-041: the intermediate's subject a UniversalString "Zoë
+    // intermediate", the signer's issuer the UTF8String of the same text (one
+    // name, ASCII-folded). Two CRLs of the intermediate's key: a newer one
+    // naming its issuer "ZOË INTERMEDIATE", another issuer's name to rssig,
+    // OpenSSL and Bouncy Castle (CRL-T127), revoking the signer; and an older
+    // clean one naming "Zoë intermediate", which decides.
     let signer_serial = {
         let signer = crate::oid::certificate_from_der(&embedded[0]).unwrap();
         signer.tbs_certificate.serial_number.clone()
@@ -125,7 +122,7 @@ pub(super) fn write(out: &mut Generated) {
             None,
             vec![],
             Some(vec![x509_cert::crl::RevokedCert {
-                serial_number: signer_serial,
+                serial_number: signer_serial.clone(),
                 revocation_date: tm(AT - 200),
                 crl_entry_extensions: None,
             }]),
@@ -143,6 +140,101 @@ pub(super) fn write(out: &mut Generated) {
             None,
         ),
     );
+
+    // CRL-041 (CRL-T127): a chain whose intermediate is the UTF8String
+    // "Zoë intermediate", spelled so in the signer's issuer too, and two
+    // clean CRLs of the intermediate's key whose issuer differs from that
+    // name only where OpenSSL and Bouncy Castle keep names apart: a
+    // non-ASCII letter's case, and a no-break space (U+00A0) for a space.
+    // `crl-issuer-name-case-clean.crl` names it byte for byte.
+    out.put(
+        "good-issuer-name-unicode.exe",
+        chain(
+            out,
+            &root_subject,
+            &utf8("Zoë intermediate"),
+            &utf8("Zoë intermediate"),
+        ),
+    );
+    for (file, issuer) in [
+        ("crl-issuer-name-unicode-case-clean.crl", "ZOË INTERMEDIATE"),
+        (
+            "crl-issuer-name-unicode-space-clean.crl",
+            "Zoë\u{a0}intermediate",
+        ),
+    ] {
+        out.put(
+            file,
+            super::crl_applicability::crl_full_named(
+                name_of(&utf8(issuer)),
+                &intermediate_key,
+                AT - 1_000,
+                Some(AT + 10_000),
+                None,
+                vec![],
+                None,
+            ),
+        );
+    }
+
+    // CRL-041 (CRL-T127): a chain whose intermediate's name holds a BMPString
+    // that is no Unicode text (a lone surrogate unit), the signer's issuer
+    // written in the same bytes; a newer CRL of the intermediate's key naming
+    // it with the commonName in another ASCII case, revoking the signer, and
+    // an older clean one naming it byte for byte. OpenSSL refuses to read such
+    // a name, and rssig compares it by its bytes only, so the revoking CRL
+    // names another issuer and the clean one decides.
+    let malformed = |common_name: &str| {
+        seq(&[
+            tlv(0x31, &seq(&[oid(ORGANIZATION), tlv(0x1e, &[0xd8, 0x00])])),
+            tlv(
+                0x31,
+                &seq(&[oid(COMMON_NAME), tlv(0x0c, common_name.as_bytes())]),
+            ),
+        ])
+    };
+    out.put(
+        "good-issuer-name-malformed-bmp.exe",
+        chain(
+            out,
+            &root_subject,
+            &malformed("rssig intermediate"),
+            &malformed("rssig intermediate"),
+        ),
+    );
+    for (file, common_name, this_update, revoked) in [
+        (
+            "crl-issuer-name-malformed-bmp-case-revoking.crl",
+            "RSSIG INTERMEDIATE",
+            AT - 100,
+            true,
+        ),
+        (
+            "crl-issuer-name-malformed-bmp-clean.crl",
+            "rssig intermediate",
+            AT - 1_000,
+            false,
+        ),
+    ] {
+        out.put(
+            file,
+            super::crl_applicability::crl_full_named(
+                name_of(&malformed(common_name)),
+                &intermediate_key,
+                this_update,
+                Some(AT + 10_000),
+                None,
+                vec![],
+                revoked.then(|| {
+                    vec![x509_cert::crl::RevokedCert {
+                        serial_number: signer_serial.clone(),
+                        revocation_date: tm(AT - 200),
+                        crl_entry_extensions: None,
+                    }]
+                }),
+            ),
+        );
+    }
 
     // PATH-T048: the intermediate's subject, one RDN of two attributes,
     // written out of DER order (the root signs those bytes), and the signer's
@@ -189,17 +281,15 @@ fn the_set_order_fixture_writes_one_name_two_ways() {
     assert_eq!(decoded.to_der().unwrap(), signer_issuer);
 }
 
-/// PATH-037: what each fixture's names are, so that a verdict that moves is
-/// the comparison's and not a generator fault. In each file the signer's
-/// issuer and the intermediate's subject differ in bytes; OpenSSL's
-/// comparison (`CanonicalName`) links them in the `good-` files and not in
-/// the `bad-` ones, while CRL-041's (`ComparableName`) also links the
-/// non-ASCII case of `bad-issuer-name-unicode-case.exe`, and neither links
-/// other text. `good-root-name-case.exe` spells the intermediate's issuer
-/// otherwise than the root's subject.
+/// PATH-037, CRL-041: what each fixture's names are, so that a verdict that
+/// moves is the comparison's and not a generator fault. In each file the
+/// signer's issuer and the intermediate's subject differ in bytes; the
+/// comparison (`CanonicalName`, OpenSSL's) links them in the `good-` files and
+/// not in the `bad-` ones. `good-root-name-case.exe` spells the
+/// intermediate's issuer otherwise than the root's subject.
 #[test]
 fn each_issuer_name_fixture_spells_the_names_it_says() {
-    use crate::trust::{CanonicalName, ComparableName};
+    use crate::trust::CanonicalName;
     let dir = generated_fixtures::fixtures_dir();
     let names = |file: &str| {
         let pe = std::fs::read(dir.join(file)).unwrap();
@@ -209,26 +299,26 @@ fn each_issuer_name_fixture_spells_the_names_it_says() {
         let (intermediate_issuer, intermediate_subject) = names_of(signed.certs[1].der());
         (signer_issuer, intermediate_issuer, intermediate_subject)
     };
+    let matched = |a: &[u8], b: &[u8]| {
+        CanonicalName::new(a.to_vec()).matches(&CanonicalName::new(b.to_vec()))
+    };
     let linked = |a: &[u8], b: &[u8]| {
         assert_ne!(a, b);
-        (
-            CanonicalName::new(a.to_vec()).matches(&CanonicalName::new(b.to_vec())),
-            ComparableName::new(a.to_vec()).matches(&ComparableName::new(b.to_vec())),
-        )
+        matched(a, b)
     };
-    for (file, path, crl) in [
-        ("good-issuer-name-case.exe", true, true),
-        ("good-issuer-name-spaces.exe", true, true),
-        ("good-issuer-name-printable.exe", true, true),
-        ("good-issuer-name-set-order.exe", true, true),
-        ("good-issuer-name-universal-subject.exe", true, true),
-        ("bad-issuer-name-unicode-case.exe", false, true),
-        ("bad-issuer-name-other-text.exe", false, false),
+    for (file, path) in [
+        ("good-issuer-name-case.exe", true),
+        ("good-issuer-name-spaces.exe", true),
+        ("good-issuer-name-printable.exe", true),
+        ("good-issuer-name-set-order.exe", true),
+        ("good-issuer-name-universal-subject.exe", true),
+        ("bad-issuer-name-unicode-case.exe", false),
+        ("bad-issuer-name-other-text.exe", false),
     ] {
         let (signer_issuer, _, intermediate_subject) = names(file);
         assert_eq!(
             linked(&signer_issuer, &intermediate_subject),
-            (path, crl),
+            path,
             "{file}"
         );
     }
@@ -237,14 +327,14 @@ fn each_issuer_name_fixture_spells_the_names_it_says() {
     let (signer_issuer, intermediate_issuer, intermediate_subject) =
         names("good-root-name-case.exe");
     assert_eq!(signer_issuer, intermediate_subject);
-    assert_eq!(linked(&intermediate_issuer, &root_subject), (true, true));
+    assert!(linked(&intermediate_issuer, &root_subject));
 
-    // The CRL prefilter's case (`crl-041-a-crl-matching-the-certificates-
-    // issuer-is-chosen-whatever-its-issuers-subject`) guards the prefilter
-    // only while the revoking CRL's issuer matches the signer's issuer field
-    // under CRL-041 and no subject on the chain (the intermediate's
-    // UniversalString subject, the root's), and the clean CRL's matches the
-    // intermediate's subject.
+    // CRL-T127: each CRL whose case says it names another issuer differs
+    // from the name it is set beside only where OpenSSL and Bouncy Castle
+    // keep names apart (a non-ASCII letter's case, a no-break space), so it
+    // would match under a Unicode fold and its case measures that alone; the
+    // clean CRLs it is set against name the signer's issuer as the
+    // comparison matches it.
     let crl_issuer = |file: &str| {
         let der = std::fs::read(dir.join(file)).unwrap();
         crate::universal_string::name_der(
@@ -252,15 +342,33 @@ fn each_issuer_name_fixture_spells_the_names_it_says() {
         )
         .unwrap()
     };
-    let crl = |a: &[u8], b: &[u8]| {
-        ComparableName::new(a.to_vec()).matches(&ComparableName::new(b.to_vec()))
+    let unicode_folded = |name: &[u8]| text_of(name).to_lowercase().replace('\u{a0}', " ");
+    let differs_beyond_ascii = |a: &[u8], b: &[u8]| {
+        assert!(!linked(a, b));
+        assert_eq!(unicode_folded(a), unicode_folded(b));
     };
+    let clean = crl_issuer("crl-issuer-name-case-clean.crl");
+    // `crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-
+    // another-issuers`: the revoking CRL names neither the signer's issuer
+    // nor any subject on the chain; the clean one names the signer's issuer.
     let (signer_issuer, _, intermediate_subject) = names("good-issuer-name-universal-subject.exe");
     let revoking = crl_issuer("crl-issuer-name-case-revoking.crl");
-    let clean = crl_issuer("crl-issuer-name-case-clean.crl");
-    assert!(crl(&revoking, &signer_issuer));
-    assert!(!crl(&revoking, &intermediate_subject));
-    assert!(!crl(&revoking, &root_subject));
-    assert!(crl(&clean, &intermediate_subject));
-    assert!(crl(&clean, &signer_issuer));
+    differs_beyond_ascii(&revoking, &signer_issuer);
+    assert!(!matched(&revoking, &intermediate_subject));
+    assert!(!matched(&revoking, &root_subject));
+    assert!(matched(&clean, &intermediate_subject));
+    assert!(matched(&clean, &signer_issuer));
+
+    // In `good-issuer-name-unicode.exe` the signer's issuer is the
+    // intermediate's subject byte for byte, and `crl-issuer-name-case-clean`
+    // names it so.
+    let (signer_issuer, _, intermediate_subject) = names("good-issuer-name-unicode.exe");
+    assert_eq!(signer_issuer, intermediate_subject);
+    assert_eq!(clean, signer_issuer);
+    for file in [
+        "crl-issuer-name-unicode-case-clean.crl",
+        "crl-issuer-name-unicode-space-clean.crl",
+    ] {
+        differs_beyond_ascii(&crl_issuer(file), &signer_issuer);
+    }
 }

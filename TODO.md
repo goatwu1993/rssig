@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T014` | ALG-T013 fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T024` | LIMIT-T023 fix: Bound a system-root listing before the engine reads it |
+| `LIMIT` | `LIMIT-T025` | LIMIT-T024 fix: Charge TSA name and refused-body name write-backs to the budget, and skip the needless ones |
 | `POLICY` | `POLICY-T013` | POLICY-T012 test: Pin revocation-disabled verification in every format no case accepts under `--no-revocation` |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -234,14 +234,10 @@ that.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
-- [ ] **PATH-T051** fix: Fold an RDN that holds a UniversalString as CRL-041 folds the other string types (owner decision).
-  PATH-034 compares an RDN that holds a UniversalString with the other name's RDN as OpenSSL's `asn1_string_canon` does, as the owner's answer said: both sides' text folded for ASCII case and ASCII white space only. CRL-041 folds Unicode case and Unicode white space for every other pair (RFC 5280 section 7.1, departing from OpenSSL), so a UTF8String "ZOË CA" matches "Zoë CA" but a UniversalString "ZOË CA" matches only the UTF8String "ZOË CA" (and the comparison of names is not transitive across such RDNs). Folding as CRL-041 does accepts more than OpenSSL: ask first. Pinned by `a_universal_string_name_matches_a_utf8_string_name_of_the_same_text`. Found in PATH-T006's review.
-  CRL-T127 may narrow CRL-041's fold to US-ASCII; its answer decides
-  whether this task's premise stands.
 - [ ] **PATH-T057** fix: Refuse a name whose BMPString or UTF8String value is no Unicode text, as OpenSSL does (owner decision).
-  OpenSSL refuses such a name and its certificate or CRL; rssig compares the
-  value by its bytes, so two byte-identical such names match. Changes CRL-041's
-  and PATH-037's rule: ask first. Detail in [path-t057.md](docs/tasks/path-t057.md).
+  OpenSSL refuses such a name and its certificate or CRL; rssig compares such a
+  name by its whole bytes (CRL-041, PATH-037, TSA-006; CRL-T127), so two
+  byte-identical such names match. Changes CRL-041's, PATH-037's and TSA-006's rule: ask first. Detail in [path-t057.md](docs/tasks/path-t057.md).
 - [ ] **PATH-T058** fix: Decide self-issued from the names as the file writes them.
   `policy_cert` compares the re-encoded subject and issuer (`engine/src/trust.rs`), the builder the
   file's bytes (PATH-037), so a subject and issuer with a value that is no Unicode text and a SET OF
@@ -554,27 +550,6 @@ that.
   ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
   Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
-- [ ] **CRL-T127** fix: Fold only US-ASCII letter case in CRL issuer and TSA names (owner decision).
-  CRL-041 (Decided, acceptance) folds Unicode case and credits Bouncy Castle,
-  but Bouncy Castle's `Strings.toLowerCase` folds US-ASCII only, as OpenSSL
-  does, so rssig matches names both references keep apart. RFC 5280 section
-  7.1, through RFC 4518, does fold Unicode, so narrowing departs from the RFC
-  to follow the references, and the question says so. First establish
-  whether Bouncy Castle's CRL selection through the JDK's `X509CRLSelector`
-  folds Unicode, which the audit could not check. Narrowing rejects more but
-  changes a Decided rule, so it is ask-first. PATH-T051 (owner decision)
-  folds UniversalString RDNs as CRL-041 folds the other string types; the
-  question says so, and a narrowing answer updates PATH-T051's entry in the
-  same PR. Found by the
-  decision audit; detail in [crl-t128.md](docs/tasks/crl-t128.md), F10.
-  The owner answered PATH-T040 B (2026-12-15, PR #277): a path's issuer is
-  found by OpenSSL's name comparison (PATH-037, `CanonicalName` in
-  `engine/src/trust/names.rs`), with this follow-up asking whether CRL-041
-  and TSA-006 fold the same way. TSA-006 folds Unicode too, so the question
-  covers it, to be narrowed in the same change if the answer is yes. Its answer
-  also decides PATH-T051; CRL-008 follows CRL-041's comparison (CRL-T035, PR #277).
-  CRL-010 now compares a partition's directoryName names the same way
-  (CRL-T126), so an answer changes which partitions decide too.
 - [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
   A name x509-cert cannot decode (an x400Address, a UniversalString) in a
   partition's issuingDistributionPoint puts it out of scope, so its listing
@@ -796,9 +771,9 @@ that.
   From the review of PR #196 (LIB-T022).
 - [ ] **TEST-T041** test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading.
   In `crosscheck.rs` a certificate decided by a CRL without nextUpdate, or one whose CRL matches its issuer only by
-  RFC 5280 comparison, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
+  CRL-041's comparison, not in bytes, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
   signature under the issuer's key, its expiry and its scope go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
-  predicted with rssig's own helpers (`lists_releasing`, `ComparableName::matches`, `names_issuer`), so a regression in
+  predicted with rssig's own helpers (`lists_releasing`, `CanonicalName::matches`, `names_issuer`), so a regression in
   one of those rules hides itself. Verify the signature with the adapter's algorithms, check expiry, and derive each
   prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
   check the scope (issuingDistributionPoint) of such a CRL, and that a run's `Accepted` or `Stopped` proves webpki
@@ -1093,6 +1068,17 @@ that.
   PATH-007's chain-wide rule, but leaves this open).
 
 ### LIMIT
+
+- [ ] **LIMIT-T024** fix: Charge TSA name and refused-body name write-backs to the budget, and skip the needless ones.
+  CRL-T127 (PR #293) puts a name read from bytes into x509-cert's encoding
+  (`CanonicalName::written_back`) before comparing it. `check_tsa_name`
+  (`engine/src/verify/timestamp.rs`) writes back the subject, which is already
+  `name_der` output, charges `decoded_bytes` once per compared name though each
+  is decoded twice and re-encoded once, and charges nothing for the `tsa`
+  name's own write-back; `note_body_in` (`engine/src/trust.rs`) writes back
+  every claimed issuer even when its bytes are the request's issuer's. Linear
+  work, so a constant-factor gap, not amplification. Found in PR #293's review
+  (round 10).
 
 - [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case. LIMIT-T007
   makes one path search for an RDP usage failure no other usage can change;

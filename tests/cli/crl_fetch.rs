@@ -160,6 +160,142 @@ fn crl_fetch_injected_bytes_are_authenticated_and_reported() {
     }
 }
 
+/// CRL-061 (CRL-T127, owner "4 A"): a body the loader refuses (an extension
+/// OID padded with 0x80), returned beside the issuer's good partition CRL,
+/// leaves the signer's status unknown when it names the issuer, and is
+/// another issuer's, leaving the status good, when it names the issuer with a
+/// no-break space (U+00A0), which CRL-041's comparison keeps apart.
+#[test]
+fn crl_061_a_refused_body_naming_the_issuer_beyond_ascii_is_another_issuers() {
+    struct Source(Vec<Vec<u8>>);
+    impl rssig_engine::retrieval::CrlSource for Source {
+        fn crls(
+            &mut self,
+            _request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            Ok(self.0.iter().fold(
+                rssig_engine::retrieval::CrlResponse::new(),
+                |response, bytes| {
+                    response.with_crl(rssig_engine::retrieval::SourcedCrl::new(bytes.clone()))
+                },
+            ))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    for (refused, good) in [
+        ("crl-issuer-extension-oid-padded-revoked.crl", false),
+        ("crl-issuer-extension-oid-padded-nbsp-issuer.crl", true),
+    ] {
+        let mut source = Source(vec![
+            std::fs::read(base.join(refused)).unwrap(),
+            std::fs::read(base.join("crl-issuer-idp-match.crl")).unwrap(),
+        ]);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = rssig::cli::run_with_crl_source(
+            [
+                "rssig".to_owned(),
+                "verify".to_owned(),
+                "--no-system-roots".to_owned(),
+                "--roots".to_owned(),
+                path("path-root.der"),
+                "--time".to_owned(),
+                "1800000000".to_owned(),
+                "--fetch-crls".to_owned(),
+                "--crl".to_owned(),
+                path("path-root.crl"),
+                "--crl".to_owned(),
+                path("crl-issuer-idp-other.crl"),
+                path("crl-leaf-crl-dp.exe"),
+            ],
+            &mut out,
+            &mut err,
+            &mut source,
+        )
+        .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        if good {
+            assert_eq!(code, 0, "{refused}: {report}");
+        } else {
+            assert_eq!(code, 1, "{refused}: {report}");
+            assert_eq!(
+                report["results"][0]["error"]["code"], "revocation_unknown",
+                "{refused}"
+            );
+        }
+    }
+}
+
+/// CRL-018, CRL-041 (CRL-T127, owner "5 A"): a supplied CRL whose signature
+/// fails and whose authorityKeyIdentifier names the root's certificate by an
+/// issuer spelled with a no-break space claims no issuer, so it is set aside,
+/// not forged: the source is asked and its good CRL decides, where a forged
+/// supplied CRL would stop retrieval (`invalid_crl_signature`).
+#[test]
+fn crl_fetch_a_crl_claiming_no_issuer_by_another_spelling_does_not_stop_retrieval() {
+    struct Source {
+        calls: usize,
+    }
+    impl rssig_engine::retrieval::CrlSource for Source {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            Ok(rssig_engine::retrieval::fetch_each(
+                request,
+                |url, _max_bytes| {
+                    assert_eq!(url, "http://crl.example.invalid/test.crl");
+                    self.calls += 1;
+                    Ok(rssig_engine::retrieval::SourcedCrl::new(
+                        std::fs::read(base.join("good.crl")).unwrap(),
+                    ))
+                },
+            ))
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let run = |supplied: &str| {
+        let mut source = Source { calls: 0 };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = rssig::cli::run_with_crl_source(
+            [
+                "rssig",
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                base.join("root.der").to_str().unwrap(),
+                "--time",
+                "1800000000",
+                "--crl",
+                base.join(supplied).to_str().unwrap(),
+                "--fetch-crls",
+                base.join("good-crl-discovery.exe").to_str().unwrap(),
+            ],
+            &mut out,
+            &mut err,
+            &mut source,
+        )
+        .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        (code, json, source.calls)
+    };
+    let (code, json, calls) = run("crl-root-forged-issuer-case-naming-nbsp-root-cert.crl");
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(calls, 1);
+    assert_eq!(
+        json["results"][0]["crl_retrieval"]["artifacts"][0]["url"],
+        "http://crl.example.invalid/test.crl"
+    );
+    // The same CRL naming the root's own key claims it: forged, nothing asked.
+    let (code, json, calls) = run("crl-root-forged-issuer-case-naming-root-key.crl");
+    assert_eq!(code, 1, "{json}");
+    assert_eq!(calls, 0);
+    assert_eq!(json["results"][0]["error"]["code"], "invalid_crl_signature");
+}
+
 #[test]
 fn crl_fetch_undecodable_response_reports_each_cause_once() {
     struct Source;
@@ -2610,11 +2746,13 @@ fn crl_062_a_later_over_cap_body_of_a_fetch_each_source_leaves_the_status_unknow
         "{retrieval}"
     );
     // The same response with the later body older than the good CRL, or of
-    // another issuer, leaves the status good: it only holds against a CRL it
-    // could supersede.
+    // another issuer (including one naming the issuer with a no-break space,
+    // U+00A0, which CRL-041 keeps apart: CRL-T127, owner "4 A"), leaves the
+    // status good: it only holds against a CRL it could supersede.
     for body in [
         "crl-issuer-extension-oid-padded-older.crl",
         "crl-issuer-extension-oid-padded-other-issuer.crl",
+        "crl-issuer-extension-oid-padded-nbsp-issuer.crl",
     ] {
         let (code, report) = run(body);
         assert_eq!(code, 0, "{body}: {report}");

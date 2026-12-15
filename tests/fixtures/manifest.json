@@ -10367,7 +10367,8 @@
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
         "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
         "crl-009-issuer-named-partition-alone-decides",
-        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
+        "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected",
+        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer"
       ]
     },
     {
@@ -10944,7 +10945,9 @@
         "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
         "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
-        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
+        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
+        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope"
       ]
     },
     {
@@ -11540,7 +11543,10 @@
         "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
         "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
-        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
+        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
+        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
+        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers"
       ]
     },
     {
@@ -11705,7 +11711,10 @@
         "path-007-good-leaf-app-policies-no-eku",
         "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
         "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
-        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
+        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
+        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
+        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers"
       ]
     },
     {
@@ -12944,7 +12953,7 @@
       "file": "tsa-good-name-case.exe",
       "sha256": "4f4cd597caeb890b45105b63fadcefe8d043517242284195d5013f746223c419",
       "bytes": 3792,
-      "description": "TSA-T004: the TSTInfo tsa field is a directoryName with the TSA certificate's subject CN in upper case and as a PrintableString (the certificate has a UTF8String): equal by RFC 5280 name comparison only. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "description": "TSA-T004: the TSTInfo tsa field is a directoryName with the TSA certificate's subject CN in upper case and as a PrintableString (the certificate has a UTF8String): equal by CRL-041's name comparison only. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -14767,7 +14776,7 @@
       "file": "crl-root-forged-issuer-case.crl",
       "sha256": "6f1a74e68ed83e70c1830fd16e2725b85edd718962aeb12a921b1b15980d6bfe",
       "bytes": 184,
-      "description": "CRL-T004: Fresh CRL whose issuer is the test root's name in upper case, signed by another key, with no authorityKeyIdentifier: a CRL of another CA whose name equals the root's only under RFC 5280 comparison. Set aside, not forged, so it neither forges a result nor stops retrieval. Deterministic public test keys.",
+      "description": "CRL-T004: Fresh CRL whose issuer is the test root's name in upper case, signed by another key, with no authorityKeyIdentifier: a CRL of another CA whose name equals the root's only under CRL-041's comparison. Set aside, not forged, so it neither forges a result nor stops retrieval. Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -15230,7 +15239,7 @@
       "file": "crl-root-printable-no-crl-sign.der",
       "sha256": "94fa55c0ad058cde0ffd88251b40f3f422ee9eed6f00c141febd91b03d694b43",
       "bytes": 386,
-      "description": "CRL-T071: Trust anchor with the PATH-T001 root's key and name, its commonName spelled as a PrintableString instead of a UTF8String, whose critical KeyUsage has keyCertSign but not cRLSign. The same issuer of the same CRLs under RFC 5280 name comparison (CRL-041), so beside path-root.der, which webpki ends the path at, it still forbids path-root.crl (CRL-053). Deterministic public test keys.",
+      "description": "CRL-T071: Trust anchor with the PATH-T001 root's key and name, its commonName spelled as a PrintableString instead of a UTF8String, whose critical KeyUsage has keyCertSign but not cRLSign. The same issuer of the same CRLs under CRL-041's name comparison, so beside path-root.der, which webpki ends the path at, it still forbids path-root.crl (CRL-053). Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -17302,7 +17311,7 @@
       "file": "fuzz-tsa-name-edge-directory-name-subject.tsaname",
       "sha256": "cdcff6aeb311b23bcd71761b65e5bca7f81ccf9b37891547ca4856b8af292a4f",
       "bytes": 58,
-      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a directoryName, CN as a PrintableString in another case (RSSIG Fuzz TSA), against a subject of the same CN as a lowercase UTF8String and no subjectAltName. Intended outcome: a match by RFC 5280 name comparison (TSA-006, CRL-041). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a directoryName, CN as a PrintableString in another case (RSSIG Fuzz TSA), against a subject of the same CN as a lowercase UTF8String and no subjectAltName. Intended outcome: a match by CRL-041's name comparison (TSA-006, CRL-041). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
       "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
       "license": "Apache-2.0"
     },
@@ -17310,7 +17319,7 @@
       "file": "fuzz-tsa-name-edge-directory-name-alt-name.tsaname",
       "sha256": "c27f358ed4ae43c3480350e4f568f62b314806dfaceb954bed58c3894f1674e5",
       "bytes": 133,
-      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a directoryName that is not the subject but matches, by RFC 5280 name comparison, the directoryName after a dNSName in the subjectAltName. Intended outcome: a match (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built: a directoryName that is not the subject but matches, by CRL-041's name comparison, the directoryName after a dNSName in the subjectAltName. Intended outcome: a match (TSA-006). Pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs, with the verdicts of the target's property calls.",
       "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
       "license": "Apache-2.0"
     },
@@ -17502,11 +17511,11 @@
       "file": "good-issuer-name-universal-subject.exe",
       "sha256": "7066f740dd486c8c416131806464555c1465fd4ef1dd39ea4754f10c6bd98e37",
       "bytes": 2264,
-      "description": "PATH-037, CRL-041: good-intermediate.exe with the intermediate's subject the UniversalString \"Zo\u00eb intermediate\" (signed by the root key) and the signer's issuer the UTF8String of the same text (signed by the intermediate key), one name to the path. Revoked by crl-issuer-name-case-revoking.crl, which CRL-041 matches by Unicode case; verifies with crl-issuer-name-case-clean.crl alone. Deterministic public test keys.",
+      "description": "PATH-037, CRL-041: good-intermediate.exe with the intermediate's subject the UniversalString \"Zo\u00eb intermediate\" (signed by the root key) and the signer's issuer the UTF8String of the same text (signed by the intermediate key), one name to the path. Verifies with crl-issuer-name-case-clean.crl, alone or beside crl-issuer-name-case-revoking.crl, which names another issuer (CRL-T127). Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject",
+        "crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-another-issuers",
         "crl-041-a-chain-whose-issuers-subject-is-a-universal-string-verifies-with-its-clean-crl"
       ]
     },
@@ -17514,23 +17523,24 @@
       "file": "crl-issuer-name-case-revoking.crl",
       "sha256": "af80a69f2d86a09ccb7bc41a3d797ded93c32d1d8e74a7207727135e69fab155",
       "bytes": 209,
-      "description": "PATH-037, CRL-041: a CRL of the intermediate key (the PATH-037 Zo\u00eb chain) naming its issuer \"ZO\u00cb INTERMEDIATE\" (UTF8String), thisUpdate 1800000000-100, listing the signer of good-issuer-name-universal-subject.exe. It matches the signer's issuer under CRL-041 (Unicode case) though not the intermediate's UniversalString subject under the path's ASCII fold, so it must not be dropped before CRL-041 chooses. Deterministic public test keys.",
+      "description": "PATH-037, CRL-041: a CRL of the intermediate key (the PATH-037 Zo\u00eb chain) naming its issuer \"ZO\u00cb INTERMEDIATE\" (UTF8String), thisUpdate 1800000000-100, listing the signer of good-issuer-name-universal-subject.exe. It differs from the signer's issuer only in a non-ASCII letter's case, so it names another issuer (CRL-041, CRL-T127, as OpenSSL and Bouncy Castle) and does not decide the signer's status. Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject"
+        "crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-another-issuers"
       ]
     },
     {
       "file": "crl-issuer-name-case-clean.crl",
       "sha256": "3e3d7eb6c7b416a3c38c9ad449ac9e65a7dfe01fc2fcf9593668aff29f4deb9c",
       "bytes": 187,
-      "description": "PATH-037, CRL-041: an older (thisUpdate 1800000000-1000), empty CRL of the same intermediate key naming its issuer \"Zo\u00eb intermediate\" (UTF8String). Deterministic public test keys.",
+      "description": "PATH-037, CRL-041: an older (thisUpdate 1800000000-1000), empty CRL of the intermediate key of the PATH-037 Zo\u00eb chain naming its issuer \"Zo\u00eb intermediate\" (UTF8String): the signer's issuer of good-issuer-name-universal-subject.exe as text, and of good-issuer-name-unicode.exe byte for byte. Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject",
-        "crl-041-a-chain-whose-issuers-subject-is-a-universal-string-verifies-with-its-clean-crl"
+        "crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-another-issuers",
+        "crl-041-a-chain-whose-issuers-subject-is-a-universal-string-verifies-with-its-clean-crl",
+        "crl-041-a-crl-naming-the-issuer-byte-for-byte-decides-good"
       ]
     },
     {
@@ -18118,7 +18128,8 @@
         "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
         "crl-010-directory-name-partition-listing-listed-first-revokes",
         "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
-        "crl-010-directory-name-partition-alone-decides"
+        "crl-010-directory-name-partition-alone-decides",
+        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope"
       ]
     },
     {
@@ -18320,6 +18331,195 @@
       "cases": [
         "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected"
       ]
+    },
+    {
+      "file": "good-issuer-name-unicode.exe",
+      "sha256": "3d60255f323267ac94f4cd86b88bfe6b3bbd349c3a2548f21850bca3dc4356b1",
+      "bytes": 2224,
+      "description": "CRL-041 (CRL-T127): good-intermediate.exe with the intermediate's subject and the signer's issuer both the UTF8String \"Zo\u00eb intermediate\", byte for byte, re-signed by the root and intermediate keys. With good.crl it verifies with crl-issuer-name-case-clean.crl, which names the intermediate byte for byte, and is revocation_unknown with crl-issuer-name-unicode-case-clean.crl or crl-issuer-name-unicode-space-clean.crl, which name another issuer. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-naming-the-issuer-byte-for-byte-decides-good",
+        "crl-041-a-crl-naming-the-issuer-in-another-non-ascii-case-matches-nothing",
+        "crl-041-a-crl-naming-the-issuer-with-a-non-ascii-space-matches-nothing"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-unicode-case-clean.crl",
+      "sha256": "7dd471304432255ff4065fc3f834e3457c6b086b01d684d4caf586dd6cfd6c8b",
+      "bytes": 186,
+      "description": "CRL-041 (CRL-T127): an empty CRL of the intermediate key of good-issuer-name-unicode.exe (thisUpdate 1800000000-1000) naming its issuer \"ZO\u00cb INTERMEDIATE\" (UTF8String): the intermediate's name in another case of a non-ASCII letter, which rssig, OpenSSL and Bouncy Castle keep apart, so it matches nothing. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-naming-the-issuer-in-another-non-ascii-case-matches-nothing"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-unicode-space-clean.crl",
+      "sha256": "70741e4719538aca4827a1b31192585d3f524e6a9b43fd8b110fd4fd2520e32e",
+      "bytes": 187,
+      "description": "CRL-041 (CRL-T127): an empty CRL of the intermediate key of good-issuer-name-unicode.exe (thisUpdate 1800000000-1000) naming its issuer \"Zo\u00eb\\u00a0intermediate\" (UTF8String, a no-break space for the space), which rssig, OpenSSL and Bouncy Castle keep apart from \"Zo\u00eb intermediate\", so it matches nothing. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-naming-the-issuer-with-a-non-ascii-space-matches-nothing"
+      ]
+    },
+    {
+      "file": "tsa-name-non-ascii-space.exe",
+      "sha256": "f2d60ce2edc1fd6c21de82cc52e037e1e6351cab0e3edde50d314459f78302c5",
+      "bytes": 3792,
+      "description": "TSA-006 (CRL-T127): the TSTInfo tsa field is a directoryName whose CN is the TSA subject's text \"rssig test TSA\" with a no-break space (U+00A0) for its first space, as a UTF8String; rssig, like OpenSSL's X509_NAME_cmp, keeps it apart from the subject, so the token is rejected with details.reason tsa_name_mismatch. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-with-a-non-ascii-space-is-rejected"
+      ]
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-name-non-ascii-space.exe.tsaname",
+      "sha256": "d2bd0e8031a0b0978e986b3e073776712fb9edb0ac5fbf6e71acf0a8e49d073a",
+      "bytes": 59,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-name-non-ascii-space.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-name-non-ascii-space.exe's own verification got (a mismatch).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "good-path-rollover-subject-nbsp.exe",
+      "sha256": "158e5d0ca2f4818c01a9644bf3d3076149f6fbc59154901f8756b64f23ebc4b3",
+      "bytes": 2200,
+      "description": "CRL-008 (CRL-T127): the PATH-T001 leaf (serial 151) issued under the rollover key by a rollover certificate (serial 150, signed by the root key) whose subject is \"SEC-06 root\" followed by a no-break space (U+00A0), which OpenSSL's name comparison keeps apart from the root's \"SEC-06 root\": two issuers of two names on the path, each with its own CRL naming no key, so it verifies with path-root.crl and path-rollover-nbsp.crl. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers"
+      ]
+    },
+    {
+      "file": "path-rollover-nbsp.crl",
+      "sha256": "5842324d61fc488d6bac763d15e1673f5b7042746be9e1003a319b8d5de9f8d4",
+      "bytes": 182,
+      "description": "CRL-008 (CRL-T127): an empty CRL of the rollover key naming its issuer \"SEC-06 root\" followed by a no-break space, as good-path-rollover-subject-nbsp.exe's rollover certificate names itself, with no authorityKeyIdentifier. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers"
+      ]
+    },
+    {
+      "file": "crl-root-nbsp-no-crl-sign.der",
+      "sha256": "126ffe095e5141342a81e6cc29cd2160fd9f69ab60b3b866cf85dabf2568243d",
+      "bytes": 390,
+      "description": "CRL-053 (CRL-T127): the PATH-T001 root's key re-issued under the name \"SEC-06 root\" followed by a no-break space (U+00A0), with a KeyUsage that omits cRLSign: another name to OpenSSL's comparison, so another issuer, which does not restrict the root's CRLs. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-dirname-nbsp-revoked.crl",
+      "sha256": "5f753b8ec25c1ceb9e131b19506cef37a0c171ca46a07227245d18e264c4ef8b",
+      "bytes": 272,
+      "description": "CRL-010 (CRL-T127): an issuer CRL partitioned by an issuingDistributionPoint naming the `dirname` signer's point (the issuer's name and CN=sec10) with a no-break space (U+00A0) after sec10, revoking that signer (serial 131). OpenSSL's comparison keeps the two names apart, so the partition is out of the signer's scope and path-issuer.crl decides. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope"
+      ]
+    },
+    {
+      "file": "crl-root-forged-issuer-case-naming-nbsp-root-cert.crl",
+      "sha256": "a11f0033fecd6afcf3094e9ea44735e327231b6bc434d4dc08aca1f2dacfab64",
+      "bytes": 231,
+      "description": "CRL-043 (CRL-T127): a fresh CRL under the root's name in another ASCII case, signed by another key, whose authorityKeyIdentifier names the root's certificate by issuer and serial (1), the issuer written \"rssig test\\u00a0root\" (a no-break space), which OpenSSL's comparison keeps apart from the root's issuer: it claims no issuer, so it is set aside as another CA's CRL, not forged. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-043-forged-crl-naming-the-issuers-certificate-under-another-name-is-set-aside",
+        "crl-018-a-crl-claiming-no-issuer-by-another-spelling-does-not-stop-retrieval"
+      ]
+    },
+    {
+      "file": "good-issuer-name-malformed-bmp.exe",
+      "sha256": "1769cbf55d13beda03eea9417013b7ac64d646bb7dfcc5154dfa7aa89db7b40e",
+      "bytes": 2264,
+      "description": "CRL-041 (CRL-T127): good-intermediate.exe with the intermediate's subject and the signer's issuer both O=<BMPString D800, a lone surrogate unit>, CN=rssig intermediate, byte for byte, re-signed by the root and intermediate keys. A name OpenSSL refuses to read; rssig compares it by its bytes only. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-naming-a-malformed-issuer-byte-for-byte-decides-good",
+        "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-malformed-bmp-case-revoking.crl",
+      "sha256": "0b068a35890650a9f3ebce517cad9ebe56fbc303095e907bc4c4286498e5debf",
+      "bytes": 226,
+      "description": "CRL-041 (CRL-T127): a CRL of the intermediate key of good-issuer-name-malformed-bmp.exe (thisUpdate 1800000000-100) naming its issuer O=<BMPString D800>, CN=RSSIG INTERMEDIATE, the signer's issuer in another ASCII case, listing the signer. A name holding a value that is no Unicode text matches only its own bytes, so it names another issuer. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-malformed-bmp-clean.crl",
+      "sha256": "3b5954c850ec0b37270b5e4a6ce51fef1cfdd9a6d3492b57d6312b2c419adb0c",
+      "bytes": 199,
+      "description": "CRL-041 (CRL-T127): an older (thisUpdate 1800000000-1000), empty CRL of the intermediate key of good-issuer-name-malformed-bmp.exe naming its issuer byte for byte. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-a-crl-naming-a-malformed-issuer-byte-for-byte-decides-good",
+        "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers"
+      ]
+    },
+    {
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "file": "crl-issuer-extension-oid-padded-nbsp-issuer.crl",
+      "sha256": "c85318414a7e6d37ce9f64ccf52cb827d3764b72b9c3ee91b55b63c9f10006cf",
+      "bytes": 221,
+      "description": "CRL-061 (CRL-T127): crl-issuer-extension-oid-padded-other-issuer.crl's padded revoking CRL (an extension OID padded with 0x80, which the loader refuses) naming the signer's issuer \"SEC-06 issuer\" followed by a no-break space (U+00A0), which CRL-041's comparison keeps apart from the issuer: a refused body of another issuer, which leaves the signer's status alone.",
+      "cases": [
+        "crl-061-refused-body-naming-the-issuer-with-a-non-ascii-space-is-another-issuers"
+      ]
+    },
+    {
+      "file": "fuzz-tsa-name-edge-directory-name-malformed-out-of-order.tsaname",
+      "sha256": "edd37194a3fb58f88749662295e3cabbc8a6e30ed933a206eaecc831a00a47e3",
+      "bytes": 56,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built (CRL-T127): a directoryName whose one RDN holds a BMPString of odd length (no Unicode text) before an organizationName, out of DER order, against a subject of the same bytes. Such a name compares by its bytes as x509-cert writes them back, so it matches the subject it holds. Intended outcome, pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs: a match, also as subject and swapped.",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
     }
   ]
 }

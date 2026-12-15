@@ -127,7 +127,7 @@ pub struct RevocationCrosscheckCounts {
     /// webpki cannot parse, read by webpki exactly as predicted.
     pub without_next_update: usize,
     /// Certificates decided by a CRL whose issuer matches theirs only under
-    /// RFC 5280 comparison (CRL-041), where webpki found no CRL, as
+    /// CRL-041's comparison, where webpki found no CRL, as
     /// predicted.
     pub issuer_encoding: usize,
     /// Certificates a removeFromCRL listing releases (CRL-016), which webpki

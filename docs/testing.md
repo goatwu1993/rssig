@@ -1440,7 +1440,8 @@ exactly and a panic on any other (there is no allowlist):
   predicts, and is handed no CRL for that certificate; the rest of the path is
   checked strictly.
 - `IssuerEncoding` (CRL-041): the CRL's issuer matches the certificate's only
-  by RFC 5280 comparison. Handed that CRL alone, webpki must return
+  by CRL-041's comparison (ASCII case, ASCII white space, string type), not
+  in bytes. Handed that CRL alone, webpki must return
   `UnknownRevocationStatus`.
 - `RemoveFromCrl` (CRL-016): a removeFromCRL listing releases the certificate,
   which webpki revokes. Handed that CRL alone, webpki must return
@@ -1480,7 +1481,7 @@ must fail on the whole path with `InvalidCrlSignatureForPublicKey`, where it can
 pair the CRLs: not on a path with a predicted difference or a CRL with an
 issuingDistributionPoint, which is counted as an unconfirmed rejection and not
 compared further. A certificate whose CRL matches
-its issuer only by RFC 5280 comparison must not be listed there, unless a
+its issuer only by CRL-041's comparison, not in bytes, must not be listed there, unless a
 removeFromCRL listing releases it or, for the timestamped signer or the
 TSA, its listing is discounted (TIME-015, TIME-017). webpki reads no anchor's keyUsage, so the
 cRLSign bit of an issuer made the anchor of a lower run is not cross-checked. What was compared is

@@ -14,6 +14,33 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A CRL's issuer (CRL-041), two path issuers' names (CRL-008), a partition
+  CRL's directoryName scope (CRL-010), configured roots of one key (CRL-053)
+  and a TSTInfo `tsa` directoryName (TSA-006) now compare as OpenSSL's
+  `X509_NAME_cmp` does, as a path's issuer is found (PATH-037): ASCII case and
+  ASCII white space fold, a non-ASCII letter's case and a non-ASCII space
+  (U+00A0, U+3000) do not, as in OpenSSL and Bouncy Castle (which also keeps
+  a tab or line break apart from a space, where OpenSSL and rssig fold it). A CRL that named
+  its issuer `ZOË CA` for a certificate issued by `Zoë CA` decided the
+  certificate's status; it is now another issuer's CRL, so without another CRL
+  the status is `revocation_unknown`, and a revoking one no longer revokes.
+  Such a `tsa` name is now `invalid_timestamp` (`tsa_name_mismatch`); two path
+  issuers named so are two names to CRL-008; a partition named so is out of
+  scope; a same-key root named so no longer restricts the key's CRLs; with
+  `--fetch-crls`, a body that does not load and names the issuer so is another
+  issuer's and no longer makes the status unknown (CRL-061, CRL-062); a CRL
+  whose authorityKeyIdentifier names the issuer's certificate under such a
+  spelling claims no issuer, so when its signature fails it is set aside
+  (`revocation_unknown`) rather than forged (`invalid_crl_signature`), and
+  with `--fetch-crls` the source is asked (CRL-018). A name
+  holding a malformed UTF8String or BMPString value now matches only a name of
+  the same bytes, once each SET OF is in DER order. The case
+  `crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject`
+  is now
+  `crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-another-issuers`
+  and verifies
+  ([CRL-041](docs/crl.md#crl-041-a-crls-issuer-name-matches-by-openssls-name-comparison);
+  CRL-T127, PATH-T051).
 - A PE file whose certificate table holds a second WIN_CERTIFICATE that
   repeats the first's revision and type is now rejected as
   `duplicate_certificate_entry` at `certificate_table`, with

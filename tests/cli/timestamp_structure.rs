@@ -339,6 +339,19 @@ fn tsa_good_name_case() {
     expect_tsa_name_match("tsa-good-name-case.exe");
 }
 
+/// TSA-006, CRL-T127: a `tsa` directoryName that differs from the TSA
+/// subject only in a no-break space (U+00A0) for a space names another TSA,
+/// as OpenSSL's `X509_NAME_cmp` folds ASCII white space only.
+#[test]
+fn tsa_name_with_a_non_ascii_space() {
+    let attribute = tlv_hex(
+        0x30,
+        &(tlv_hex(0x06, "550403") + &tlv_hex(0x0c, &hex("rssig\u{a0}test TSA".as_bytes()))),
+    );
+    let name = tlv_hex(0xa4, &tlv_hex(0x30, &tlv_hex(0x31, &attribute)));
+    expect_tsa_name_mismatch("tsa-name-non-ascii-space.exe", &name);
+}
+
 #[test]
 fn tsa_good_san() {
     expect_tsa_name_match("tsa-good-san.exe");

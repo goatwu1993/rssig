@@ -31,7 +31,7 @@
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::path::AcceptedPath;
 use super::{
-    ChosenCrl, ComparableName, LoadedCrl, SignedAt, listed_after_signing, lists_releasing,
+    CanonicalName, ChosenCrl, LoadedCrl, SignedAt, listed_after_signing, lists_releasing,
     webpki_crl,
 };
 use crate::RevocationCrosscheckCounts as Counts;
@@ -63,7 +63,7 @@ pub(super) enum PredictedDifference {
     /// with, and is handed none.
     WithoutNextUpdate,
     /// CRL-041: the chosen CRL's issuer is the certificate's issuer under
-    /// RFC 5280 comparison but not in the same bytes, which webpki compares.
+    /// CRL-041's comparison but not in the same bytes, which webpki compares.
     /// Predicted: handed that CRL alone, webpki finds no CRL for the
     /// certificate, `UnknownRevocationStatus`.
     IssuerEncoding,
@@ -115,7 +115,7 @@ impl PredictedDifference {
         if issuer != at.issuer
             && crl
                 .issuer
-                .matches(&ComparableName::new(at.issuer_name.clone()))
+                .matches(&CanonicalName::new(at.issuer_name.clone()))
         {
             return Some(Self::IssuerEncoding);
         }
@@ -380,7 +380,7 @@ struct PathCertificate<'a> {
     /// The subject, in the same form, which webpki compares with the issuer
     /// of the certificate below (PATH-037).
     subject: Vec<u8>,
-    /// The issuer as a DER Name, for RFC 5280 comparison (CRL-041).
+    /// The issuer as a DER Name, for CRL-041's comparison.
     issuer_name: Vec<u8>,
     serial: Vec<u8>,
     /// The tbsCertificate as signed, and the subjectPublicKey: what webpki
@@ -555,7 +555,7 @@ pub(super) fn confirm(
             assert!(
                 crls[choice.index]
                     .issuer
-                    .matches(&ComparableName::new(at.issuer_name.clone())),
+                    .matches(&CanonicalName::new(at.issuer_name.clone())),
                 "{DISAGREES}: rssig clears a certificate with a CRL ({difference:?}) of another \
                  issuer",
             );
