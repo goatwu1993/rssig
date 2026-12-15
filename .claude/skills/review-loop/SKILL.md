@@ -20,11 +20,18 @@ were findings already judged and raised again, and most were labelled nit
 by the reviewer. The worst miss changed what rssig accepts and was read as
 sound for six rounds.
 
+On 2026-12-15 PR #283's round 3 was given only the previous round's fixes,
+and the head that PR merged (a rebase onto a moved main that renamed its
+follow-up tasks, pushed after its last round) was never reviewed. The owner
+then ruled, in the Claude conversation: every round reviews the PR's one
+commit whole, and a fix is never reviewed alone. A fix is judged as part of
+the whole change, where its defects show.
+
 ## Who reviews
 
 Run each round with a reviewer that has not written the change (a subagent,
-given the diff, the task text, the ledger and the verdict report, not your
-own conclusions), at a strength chosen by what the PR touches:
+given what "Each round" step 1 lists, not your own conclusions), at a
+strength chosen by what the PR touches:
 
 - **Opus, high effort** when the PR touches trust, certificate path, CRL,
   revocation, timestamp, CMS or a format parser, or may move a verdict
@@ -46,19 +53,23 @@ revoked-to-good path) were all in PRs of the first kind.
    either the owner's recorded answer or a defect to fix before review.
 2. **Start the ledger:** a list in the PR description, under "Review
    ledger", of every finding judged so far with its judgement (fixed, tracked
-   as which task, or invalid and why) and the round, and the head commit
-   each round reviewed.
+   as which task, or invalid and why) and the round, and for each round the
+   head commit it reviewed whole: "reviewed `<head>`, whole PR".
 
 ## Each round
 
-1. Run /code-review on the PR. Round 1 covers the whole PR. From round 2 on,
-   review the whole PR and, separately, the fixes since the last round; a fix
-   is new code and is where most late defects were. The PR is one amended,
-   rebased commit, so take the fixes from the ledger's last reviewed head:
-   `git range-diff <old-head>~..<old-head> HEAD~..HEAD` (or `git diff
-   <old-head> HEAD` when main did not move).
-   Give the reviewer the ledger and the verdict report, and tell it not to
-   raise a finding the ledger already judges unless it has new evidence.
+1. Run /code-review on the PR. Every round, the last included, reviews the
+   whole PR: its one amended, rebased commit (pr-maintenance) against main,
+   `git diff origin/main...HEAD` after a fetch, and its message, `git log -1
+   --format=%B`, whose body is the squash-merge body (pr-maintenance). Never
+   review a fix alone: not the patch between two pushes, not a diff from an
+   earlier head, not a list of what changed since the last round. A round
+   given less than the whole commit is not a round.
+   Give the reviewer the whole-PR diff command, the commit message, the
+   task text (with no task, the owner's request), the PR description as
+   written (including the owner's answers, what was decided without asking,
+   the ledger and the verdict report), and tell it not to raise a finding
+   the ledger already judges unless it has new evidence.
 2. Judge every finding yourself against the code and the cited sources. The
    reviewer's severity is a hint, not a judgement. A finding the ledger
    already judges is not re-argued.
@@ -95,12 +106,29 @@ false (fix those at once).
 ## Stop
 
 When a round brings no new valid finding in code or tests, push the
-collected wording fixes and run one more round on them; stop when that round
-brings no new valid finding. Stop in any case after ten rounds (AGENTS.md,
-"Pre-1.0 flow"); after the tenth, fix only a new finding you judge a real
-defect, and track or drop the rest with a reason. Then report what was fixed,
-what is tracked and where, and what was judged invalid, why, and which test
-guards each reason.
+collected wording fixes, if any. If the PR changed after the head that
+round reviewed (collected wording fixes, a false statement fixed at once,
+or a rebase that changed the commit), run one more round on the whole PR,
+as "Each round" step 1 says, and stop when a round brings no new valid
+finding; otherwise stop there. A rebase leaves the commit unchanged when
+`git diff <reviewed-head>~ <reviewed-head> | git patch-id --verbatim` and
+the same for `HEAD` print the same non-empty ID (`--verbatim` needs git
+2.39 or later; older git prints nothing) and `git log -1 --format=%B <head>`
+prints the same message for both heads; `--verbatim`, not `--stable`, because
+`--stable` ignores whitespace. Any other rebase, such as one that resolved
+a conflict or renamed a task, changed the commit. This holds until the
+merge, within the ten rounds: such a change after the loop stopped reopens
+it for one more round while rounds remain. So, before the cap, the head
+that merges is identical, by patch ID and message, to a head a round
+reviewed whole; a change pushed after the tenth round is not yet reviewed
+by this skill (DOC-T024, which the owner approved on 2026-12-15).
+
+Stop in any case after ten rounds (AGENTS.md, "Pre-1.0 flow"); after the
+tenth, fix only a new finding you judge a real defect, and track or drop the
+rest with a reason.
+
+However the loop stops, report what was fixed, what is tracked and where,
+and what was judged invalid, why, and which test guards each reason.
 
 ## The rules for findings
 

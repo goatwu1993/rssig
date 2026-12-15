@@ -85,7 +85,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T048` | TEST-T047 test: Remove the five remaining repeated cases |
 | `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
-| `DOC` | `DOC-T024` | DOC-T023 test: Confirm against GitHub's rendering the link check's assumptions that no offline source settles |
+| `DOC` | `DOC-T025` | DOC-T024 docs: Give a change pushed after the tenth review round one whole-PR round before merging |
 | `BUILD` | `BUILD-T029` | BUILD-T028 build: Check the documentation of `cfg(test)` modules with `-D warnings` |
 
 ## P0 — Verification correctness and bounded work
@@ -1273,6 +1273,8 @@ that.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
 - [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill).
   `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
+- [ ] **DOC-T024** docs: Give a change pushed after the tenth review round one whole-PR round before merging.
+  AGENTS.md "Pre-1.0 flow" item 3 caps `/review-loop` at ten rounds, so a fix or a rebase that changes the commit after the tenth round merges unreviewed, as PR #283's head did; the review-loop skill's "Stop" names this gap (found in PR #286's round 10). The owner answered on 2026-12-15, in the Claude conversation, in 0.4.0: each push after the tenth round gets one more whole-PR round, up to two extra rounds in all; after that only a real defect is fixed and the head merges. Change AGENTS.md item 3 and the skill's "Stop" to say so.
 
 ### BUILD
 
