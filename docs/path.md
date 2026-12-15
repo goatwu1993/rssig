@@ -47,7 +47,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-from-1970) | Validity times are read in whole seconds from 1970 | Observed | acceptance |
 | [PATH-021](#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | An unsupported signature algorithm names the algorithm or the key | Observed | diagnostics |
 | [PATH-022](#path-022-only-dns-and-ip-name-constraints-are-processed) | Only DNS and IP name constraints are processed | Observed | acceptance |
-| [PATH-023](#path-023-a-subtree-with-a-minimum-or-maximum-fails-the-path) | A subtree with a minimum or maximum fails the path | Observed | acceptance |
+| [PATH-023](#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | A name constraint outside RFC 5280's syntax fails the path | Observed | acceptance |
 | [PATH-024](#path-024-a-path-holds-at-most-six-intermediates) | A path holds at most six intermediates | Observed | acceptance |
 | [PATH-025](#path-025-a-search-reports-its-most-specific-failure) | A search reports its most specific failure | Observed | diagnostics |
 | [PATH-026](#path-026-a-path-failure-is-reported-as-the-builders-error) | A path failure is reported as the builder's error | Observed | diagnostics |
@@ -60,6 +60,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-033](#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets) | A certificate or CRL is read only when every OID in it is a DER OID, and each is written from its octets | Decided | acceptance |
 | [PATH-034](#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read) | A name with a UniversalString is read as UCS-4 text and written as it was read | Decided | acceptance |
 | [PATH-035](#path-035-a-search-left-with-an-unknown-issuer-reports-a-candidate-path-that-lacked-keycertsign) | A search left with an unknown issuer reports a candidate path that lacked keyCertSign | Observed | diagnostics |
+| [PATH-036](#path-036-a-signer-that-carries-name-constraints-fails-the-path) | A signer that carries name constraints fails the path | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -166,7 +167,8 @@ The set is judged per extension, not per certificate role: a signer may mark
 nameConstraints critical, though RFC 5280 section 4.2.1.10 reserves it for a
 CA and nothing applies a signer's own constraints, as webpki, OpenSSL
 (`X509_supported_extension`) and Bouncy Castle (`wrapupCertF`) accept it in
-the end certificate.
+the end certificate. This entry lets the criticality through; PATH-036 then
+fails a signer that carries nameConstraints at all, critical or not.
 
 Every other extension is unfamiliar here, including those rssig decodes for
 another purpose: subjectKeyIdentifier and authorityKeyIdentifier, read only to
@@ -265,7 +267,7 @@ to keep another extension does not loosen it:
   - Followed since PATH-T039: OpenSSL and Bouncy Castle process the policy
     extensions, so they accept them critical; rssig now processes them
     (PATH-027) and accepts them too. webpki 0.103.16 still rejects them
-    critical, the path differential's one predicted difference
+    critical, a predicted difference of the path differential
     ([testing](testing.md#path-differential)). Not followed: OpenSSL also
     counts the Netscape certificate type, the RFC 3779 extensions, OCSP
     no-check and proxyCertInfo supported; rssig processes none of them.
@@ -972,12 +974,26 @@ form fails a constraint of the same form. Each failure is
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
   `directory_names_uris_and_other_forms_are_not_processed`.
 
-### PATH-023: A subtree with a minimum or maximum fails the path
+### PATH-023: A name constraint outside RFC 5280's syntax fails the path
 
-A GeneralSubtree of a name constraint that carries a minimum or a maximum
-fails the path (`certificate_chain_invalid` at `certificate_chain`,
-`details.failure` `trailing_data`, `details.structure` `general_name`). An empty permitted or excluded list is read as
-no constraint, which PATH-T033 decides.
+A nameConstraints on a path, a configured root's (PATH-005) or an
+intermediate's, fails every path it is on when RFC 5280's syntax does not
+allow it, each `certificate_chain_invalid` at `certificate_chain`:
+
+- a GeneralSubtree that carries a minimum or a maximum: `details.failure`
+  `trailing_data`, `details.structure` `general_name`;
+- a nameConstraints with neither permittedSubtrees nor excludedSubtrees, or
+  with either present and holding no subtree: `details.failure`
+  `empty_name_constraints`, judged before any name is compared with it, so
+  whatever names the path holds;
+- a dNSName subtree whose base starts with a period: `details.failure`
+  `malformed_name_constraint`, judged, as any other malformed dNSName
+  constraint is, where a dNSName is compared with it: a path with no
+  dNSName under it does not read it.
+
+A rejected intermediate rejects the paths through it only (PATH-009), and a
+root such constraints fail is still loaded: only the paths that end at it
+fail.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -986,12 +1002,99 @@ no constraint, which PATH-T033 decides.
   - RFC 5280 section 4.2.1.10: "Within this profile, the minimum and
     maximum fields are not used with any name forms, thus, the minimum MUST
     be zero, and maximum MUST be absent." A minimum of zero is DER's default
-    and so absent; the builder refuses any value written.
-  - rssig's path builder, `rssig_path/names.rs`, matched against webpki
-    0.103.16 `subject_name/mod.rs` (`general_subtree`).
-  - PATH-T033 decides the empty subtree list.
+    and so absent; the builder refuses any value written. "Conforming CAs
+    MUST NOT issue certificates where name constraints is an empty sequence.
+    That is, either the permittedSubtrees field or the excludedSubtrees MUST
+    be present." Its ASN.1 gives each list one subtree or more:
+    `GeneralSubtrees ::= SEQUENCE SIZE (1..MAX) OF GeneralSubtree`. A
+    leading period is the form of a URI or rfc822Name constraint ("When the
+    constraint begins with a period, it MAY be expanded with one or more
+    labels"), not of a dNSName one: "DNS name restrictions are expressed as
+    host.example.com. Any DNS name that can be constructed by simply adding
+    zero or more labels to the left-hand side of the name satisfies the name
+    constraint."
+  - Bouncy Castle e03fee0b refuses a list with no subtree when it reads the
+    extension (`core/src/main/java/org/bouncycastle/asn1/x509/NameConstraints.java:78-84`,
+    `createArray`: "sequence may not be empty"), which fails the path
+    ("Name constraints extension could not be decoded",
+    `prov/.../RFC3280CertPathUtilities.java:1489-1515`, `prepareNextCertG`,
+    for an intermediate; the constraints given to a `TrustAnchor` alike,
+    `:1435-1456`, which `prepareNameConstraintsFromTrustAnchor` takes from
+    `trust.getNameConstraints()` only, `PKIXCertPathValidatorSpi.java:186`;
+    it reads a root certificate's own nameConstraints only when the root is
+    also in the CertPath as a v3 certificate, `:354-372`, which its own path
+    builder produces only for a path the root's key does not sign, one that
+    fails anyway, so on every path it would otherwise accept it does not
+    read them). It reads a nameConstraints with
+    neither list as no constraint (`NameConstraints.java:33-57`), and a
+    dNSName constraint with a leading period as the names below it
+    (`core/.../PKIXNameConstraintValidator.java:1169-1175`, `withinDomain`;
+    `:1279-1286`: "a constraint may legitimately begin with a dot, which is
+    how this implementation spells 'subdomains only'").
+  - OpenSSL 3a3f1356 reads either list as an optional SEQUENCE OF
+    (`crypto/x509/v3_ncons.c:84-87`), so an empty one is an empty stack,
+    which `nc_match` (`:503-563`) reads as no constraint, and reads a
+    nameConstraints with neither list alike; `nc_dns` (`:629-655`) reads a
+    leading period as the names below it.
+  - The references differ on an empty list and agree in accepting the other
+    two, as webpki 0.103.16 does (`subject_name/mod.rs`, `dns_name.rs`).
+    Written argument for rejecting all three, a departure from the
+    references that rejects more, taken without asking (AGENTS.md,
+    "Pre-1.0 flow" item 2; PATH-T033) and left to the 1.0 gate (DOC-T012):
+    each is a
+    constraint whose meaning its issuer and a verifier can read differently,
+    and rssig would have to pick a reading. x509-limbo reads an empty
+    permitted list as permitting nothing, where OpenSSL and webpki read it
+    as no constraint; an excluded `.example.com`, read as the names below
+    it, does not exclude `example.com`, which an issuer who wrote it for
+    `example.com` and its subdomains meant it to. Failing the path takes no
+    reading, as AGENTS.md asks for malformed data; a conforming CA issues
+    none of them. A leading period is judged only where a dNSName is
+    compared, as webpki judges every other malformed dNSName constraint, so
+    a code-signing chain that holds no dNSName, as most do, is not failed by
+    a root it would not constrain. No constraint is judged when a root is
+    loaded: a store with one refused root refuses every root
+    (`TrustStore::from_system_roots`), which would make rssig unusable with
+    an OS store that held one.
+  - rssig's path builder, `rssig_path/names.rs` (`check_certificates`,
+    `dns_matches`), matched against webpki 0.103.16 `subject_name/mod.rs`
+    (`general_subtree`) for the minimum and maximum. For the other two webpki
+    reads otherwise on purpose: the path differential predicts webpki there
+    (`PredictedDifference::EmptyNameConstraints`,
+    `PredictedDifference::LeadingPeriodDnsConstraint`).
+  - x509-limbo: `rfc5280::nc::permitted-empty-sequence-excluded-nonempty`,
+    `rfc5280::nc::permitted-nonempty-excluded-empty-sequence`,
+    `rfc5280::nc::invalid-dnsname-leading-period`,
+    `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` and
+    `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences`
+    expect each to fail ([limbo triage](limbo.md#fail-open)).
 - **Unit tests:** `directory_names_uris_and_other_forms_are_not_processed`
-  (a minimum, a maximum, and an empty permitted or excluded list).
+  (a minimum, a maximum, and an empty permitted or excluded list),
+  `an_empty_subtree_list_or_none_fails_the_path`,
+  `a_path_failed_for_forbidden_constraints_does_not_stop_the_search` (the
+  owner question of PR #275),
+  `a_dns_name_must_be_within_the_permitted_and_outside_the_excluded` (a
+  leading period) and `rssigs_own_failures_are_reported_in_words` in
+  `engine/src/trust/rssig_path/tests.rs`;
+  `a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction` in
+  `engine/src/trust/differential/tests.rs`;
+  `bad_path_root_empty_name_constraints`, `bad_path_root_leading_period` and
+  `bad_path_ca_empty_subtrees` in `tests/cli/certificate_paths.rs`; and
+  `the_name_constraint_cases_rest_on_one_added_extension` in
+  `engine/src/tests/certificate_paths.rs`, which pins what each fixture
+  changes.
+- **Note:** before PATH-T033 an empty or absent subtree list was read as no
+  constraint and a dNSName constraint with a leading period as the names
+  below it, as webpki reads them.
+- **Owner decision (2026-12-15, PR #275, "1 A"):** a path these rules fail
+  does not stop the search: it fails before its subtrees cost their
+  comparisons (an empty list) or at the first dNSName compared (a leading
+  period), and the next candidate is tried (PATH-009). So a search that
+  before PATH-T033 stopped at the name-comparison limit on such a path
+  (`MaximumNameConstraintComparisonsExceeded`) may now accept a later
+  candidate whose path is valid on its own. The owner kept that rather than
+  make the failure end the search or charge the comparisons the old reading
+  spent (`a_path_failed_for_forbidden_constraints_does_not_stop_the_search`).
 
 ### PATH-028: A policy extension that does not decode fails the path
 
@@ -1123,6 +1226,60 @@ the shared count bounds the policy work they cost together.
   `the_trees_of_one_search_share_the_step_cap`
   (`engine/src/trust/policy/tests.rs`),
   `the_paths_of_one_search_share_the_policy_step_cap` (`engine/src/trust.rs`).
+
+### PATH-036: A signer that carries name constraints fails the path
+
+A signer certificate, which may not be a CA (PATH-003), that carries a
+nameConstraints extension fails before any issuer is tried, critical or
+not and whatever subtrees it holds: `certificate_chain_invalid` at
+`certificate_chain`, `details.failure` `end_entity_name_constraints`. A
+signer that is a CA fails as one first (PATH-003), and one whose
+nameConstraints does not decode fails as any extension that does not decode
+(PATH-013). An issuer's constraints are applied (PATH-005) and are its own
+to carry.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.2.1.10: "The name constraints extension, which MUST
+    be used only in a CA certificate, indicates a name space within which
+    all subject names in subsequent certificates in a certification path
+    MUST be located."
+  - OpenSSL 3a3f1356 applies a certificate's constraints to the
+    certificates below it only (`crypto/x509/x509_vfy.c:876-884`, `j > i`),
+    and its strict checks (`check_extensions`, `:677-745`, under
+    `X509_V_FLAG_X509_STRICT`) do not look for one in a certificate that is
+    not a CA. Bouncy Castle e03fee0b prepares name constraints for the
+    certificates above the leaf only
+    (`prov/.../PKIXCertPathValidatorSpi.java:354-372`, `prepareNextCertG`
+    when `i != n`) and counts the leaf's as processed among its critical
+    extensions (`:476`). Both accept such a signer, as webpki 0.103.16 does,
+    which ignores it.
+  - Written argument, a departure from the references that rejects more,
+    taken without asking (AGENTS.md, "Pre-1.0 flow" item 2; PATH-T033) and
+    left to the 1.0 gate (DOC-T012): the constraints of a signer constrain no
+    certificate, so accepting them trusts nothing more; but a signer that
+    carries them was issued outside RFC 5280's profile, and rssig fails
+    closed on a certificate RFC 5280 says a conforming CA does not issue
+    where the rule costs a conforming issuer nothing. It is judged before
+    any issuer, as the signer's other role rule (PATH-003) is, so the
+    failure names the signer whatever its chain.
+  - rssig's path builder, `rssig_path/names.rs` (`signer_constraints`,
+    called from `Search::extend` after the issuer-independent checks). The
+    path differential predicts webpki there
+    (`PredictedDifference::SignerNameConstraints`).
+  - x509-limbo: `rfc5280::nc::not-allowed-in-ee-noncritical` and
+    `rfc5280::nc::not-allowed-in-ee-critical` expect it to fail
+    ([limbo triage](limbo.md#fail-open)).
+- **Unit tests:** `a_signer_with_name_constraints_fails` and
+  `rssigs_own_failures_are_reported_in_words` in
+  `engine/src/trust/rssig_path/tests.rs`;
+  `a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction` in
+  `engine/src/trust/differential/tests.rs`;
+  `bad_path_signer_name_constraints` in `tests/cli/certificate_paths.rs`.
+- **Note:** before PATH-T033 a signer's constraints were ignored, as webpki
+  ignores them.
 
 ## Tier 2: availability
 
@@ -1319,11 +1476,13 @@ ranks, from highest: a validity failure (290); a distrusted key,
 revocation and unknown revocation status (270); a signature (260); unequal
 signature algorithms (250); an empty, then a non-matching, extKeyUsage (245,
 240); a name constraint (230); a path length (220); a CA as signer or an end
-entity as issuer (210); a path rejected for its policies (200); notBefore
-after notAfter (190); a non-prefix mask
-(180); an unsupported algorithm for the key, then at all (150, 140); an
-unsupported critical extension or version (130); the depth (61); a malformed
-DNS name, then name constraint (60, 50); trailing data (40); a repeated
+entity as issuer (210), and, rssig's own and not webpki's, a signer that
+carries name constraints (210, PATH-036); a path rejected for its policies
+(200); notBefore after notAfter (190); a non-prefix mask (180); an
+unsupported algorithm for the key, then at all (150, 140); an unsupported
+critical extension or version (130); the depth (61); a malformed DNS name,
+then name constraint (60, 50), and, rssig's own, a nameConstraints with an
+empty subtree list or none (50, PATH-023); trailing data (40); a repeated
 extension (30); a bad time (20); bad DER (10); and the search limits and an
 unknown issuer (0). A rejection by rssig's check ranks as the failure it
 stands for: `Unreadable` as bad DER, an intermediate's extensions (PATH-013,
@@ -1364,7 +1523,10 @@ entry lists them only.
   `engine/src/trust.rs`; `equally_ranked_expired_issuers_report_the_first` in
   `tests/cli/certificate_paths.rs` (the first of equal rank, in both
   embedded orders: fixtures `bad-path-ca-expired-earlier-first.exe` and
-  `bad-path-ca-expired-later-first.exe`).
+  `bad-path-ca-expired-later-first.exe`);
+  `rssigs_own_failures_are_reported_in_words` in
+  `engine/src/trust/rssig_path/tests.rs` (the ranks of rssig's own two
+  failures).
 
 ### PATH-026: A path failure is reported as the builder's error
 
@@ -1382,7 +1544,8 @@ not list the usage, or is empty, `invalid_eku`; and every other
 `certificate_chain_invalid` at `certificate_chain`. A failure of the last two
 codes carries `details.failure`, its name in snake case (the builder's
 failures, one each: `bad_der`, `bad_der_time`, `ca_used_as_end_entity`,
-`cert_distrusted`, `empty_eku_extension`, `end_entity_used_as_ca`,
+`cert_distrusted`, `empty_eku_extension`, `empty_name_constraints`
+(PATH-023), `end_entity_name_constraints` (PATH-036), `end_entity_used_as_ca`,
 `repeated_extension`, `invalid_cert_validity`,
 `invalid_network_mask_constraint`, `invalid_signature`, `malformed_dns_name`,
 `malformed_name_constraint`, `name_constraint_comparison_limit`,
@@ -1423,7 +1586,10 @@ read is refused when loaded (PATH-011, TRUST-003), with the same words as its ca
     `OidDecoder`, whose arcs it undoes: webpki shifts an arc eight bits per
     octet, not seven, and holds eight octets' arcs, so a purpose its decoder
     reads is an `oid` read to 56 bits, with a dropped open arc and a padded
-    one).
+    one). rssig's own two failures, `empty_name_constraints` (PATH-023) and
+    `end_entity_name_constraints` (PATH-036), have no webpki error to match:
+    their words, code, stage and details are pinned by
+    `rssigs_own_failures_are_reported_in_words`.
   - Written choice (PATH-T044): webpki's decoder drops an arc left open at
     the end, ignores a leading 0x80 octet and keeps an arc's low 56 bits, so
     reading a purpose as it does showed octets that are no OID (`2b 06 01 05
@@ -1447,6 +1613,8 @@ read is refused when loaded (PATH-011, TRUST-003), with the same words as its ca
     `UnsupportedSignatureAlgorithmContext` lists are not reported: both
     builders are given the same list.
 - **Unit tests:** `each_report_says_the_failure_in_words`,
+  `rssigs_own_failures_are_reported_in_words` (the two failures webpki has
+  no error for),
   `an_algorithm_is_reported_by_its_oid_and_octets`,
   `each_failure_is_reported_as_webpki_reports_its_error`,
   `the_oid_of_a_report_is_the_value_webpki_decoded`,

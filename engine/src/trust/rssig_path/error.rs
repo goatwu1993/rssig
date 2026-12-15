@@ -93,6 +93,13 @@ pub(crate) enum PathError {
     CertRevoked,
     /// An extKeyUsage with no purpose.
     EmptyEkuExtension,
+    /// A nameConstraints with neither subtree list, or with one that holds
+    /// no subtree (PATH-023). rssig's own: webpki 0.103.16 reads either as
+    /// no constraint.
+    EmptyNameConstraints,
+    /// A signer that carries nameConstraints (PATH-036). rssig's own:
+    /// webpki 0.103.16 ignores a signer's constraints.
+    EndEntityNameConstraints,
     /// An issuer whose basicConstraints is absent or does not say cA.
     EndEntityUsedAsCa,
     /// One of the extensions the builder reads occurs twice.
@@ -172,7 +179,9 @@ pub(crate) struct UnsupportedSignatureAlgorithmForPublicKeyContext {
 impl PathError {
     /// How specific a failure is: a search keeps the first failure of the
     /// highest rank across every candidate. webpki 0.103.16 `error.rs`,
-    /// `rank`, value for value.
+    /// `rank`, value for value, but for rssig's own failures, which webpki
+    /// has no error for (`EmptyNameConstraints`, `EndEntityNameConstraints`):
+    /// each takes the rank of the failure it is akin to.
     pub(crate) fn rank(&self) -> u32 {
         match self {
             Self::CertNotValidYet { .. } | Self::CertExpired { .. } => 290,
@@ -183,7 +192,10 @@ impl PathError {
             Self::RequiredEkuNotFoundContext(_) => 240,
             Self::NameConstraintViolation => 230,
             Self::PathLenConstraintViolated => 220,
-            Self::CaUsedAsEndEntity | Self::EndEntityUsedAsCa => 210,
+            // rssig's own, not webpki's: ranked as the role failures.
+            Self::CaUsedAsEndEntity | Self::EndEntityUsedAsCa | Self::EndEntityNameConstraints => {
+                210
+            }
             Self::PolicyRejected => 200,
             Self::InvalidCertValidity => 190,
             Self::InvalidNetworkMaskConstraint => 180,
@@ -192,7 +204,8 @@ impl PathError {
             Self::UnsupportedCriticalExtension | Self::UnsupportedCertVersion => 130,
             Self::MaximumPathDepthExceeded => 61,
             Self::MalformedDnsIdentifier => 60,
-            Self::MalformedNameConstraint => 50,
+            // rssig's own, not webpki's: ranked as a malformed constraint.
+            Self::MalformedNameConstraint | Self::EmptyNameConstraints => 50,
             Self::TrailingData(_) | Self::IntermediateExtensions => 40,
             Self::ExtensionValueInvalid => 30,
             Self::BadDerTime => 20,
@@ -241,6 +254,8 @@ impl PathError {
             Self::CertNotValidYet { .. } => "cert_not_valid_yet",
             Self::CertRevoked => "cert_revoked",
             Self::EmptyEkuExtension => "empty_eku_extension",
+            Self::EmptyNameConstraints => "empty_name_constraints",
+            Self::EndEntityNameConstraints => "end_entity_name_constraints",
             Self::EndEntityUsedAsCa => "end_entity_used_as_ca",
             Self::ExtensionValueInvalid => "repeated_extension",
             Self::InvalidCertValidity => "invalid_cert_validity",
@@ -283,6 +298,13 @@ impl PathError {
             Self::CertNotValidYet { .. } => "a certificate in the path is not yet valid".into(),
             Self::CertRevoked => "a certificate in the path is revoked".into(),
             Self::EmptyEkuExtension => "a certificate's extKeyUsage lists no purpose".into(),
+            Self::EmptyNameConstraints => {
+                "a nameConstraints extension has no subtree list, or an empty one".into()
+            }
+            Self::EndEntityNameConstraints => {
+                "the signer certificate, which is not a CA certificate, carries name constraints"
+                    .into()
+            }
             Self::EndEntityUsedAsCa => "an issuing certificate is not a CA certificate".into(),
             Self::ExtensionValueInvalid => {
                 "a certificate carries one of its extensions twice".into()

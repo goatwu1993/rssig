@@ -46,6 +46,7 @@ which rule was exercised, but are not stable consumer identifiers.
 | Cycles | `path-001-bad-cycle`, `path-001-bad-cycle-reversed`, `path-010-good-cycle-escape`, `path-010-good-cycle-escape-reversed` | The cryptographically valid A→B→A cycle terminates with untrusted_root in either order. Adding an anchored variant of A yields the direct trusted path in either order. |
 | Anchor profile | `path-011-good-root-expired`, `path-011-good-root-profile`, `crl-015-root-without-crl-sign-is-not-a-crl-issuer`, `crl-015-root-without-key-usage-issues-crls`, `crl-053-same-anchor-root-without-crl-sign-forbids-crls`, `crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order` | Configured anchors retain the treatment described below, separate from intermediate rules. One CRL rule reads an anchor's KeyUsage (CRL-015): a root whose KeyUsage is present and lacks cRLSign issues no usable CRL (`invalid_key_usage` at `revocation`), as an intermediate CRL issuer without cRLSign does; a root with no KeyUsage issues usable CRLs, unless another root for the same anchor forbids them (CRL-053). The root-profile anchor carries cRLSign so that only its path profile is tested. |
 | Anchor constraints and reporting | `path-005-good-root-name`, `path-005-bad-root-name`, `path-012-good-root-selection` | Apply anchor name constraints, and report the anchor whose constraints actually accepted the path when subject/key are identical. |
+| Name constraints RFC 5280 forbids | `path-023-bad-root-empty-permitted`, `path-023-bad-root-empty-excluded`, `path-023-bad-root-no-subtrees`, `path-023-bad-root-leading-period`, `path-023-bad-ca-empty-subtrees`, `path-036-bad-signer-name-constraints` | Reject a path under a root or intermediate whose nameConstraints has an empty subtree list or none (`empty_name_constraints`), or a dNSName constraint with a leading period where a dNSName is compared with it (`malformed_name_constraint`), though its constraints would otherwise permit the signer ([PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path)); reject a signer that carries nameConstraints (`end_entity_name_constraints`, [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path)). Each is the narrow change of a good case: the root or certificate with one nameConstraints added. |
 
 BasicConstraints, path-length, name-constraint, critical-extension and wrong-key
 failures use `certificate_chain_invalid` at `certificate_chain`. Missing anchored
@@ -98,9 +99,13 @@ interoperability evidence.
   by this corpus. Directory-name constraints are rejected; URI constraints are
   rejected when a URI SAN is present. Other unsupported name forms are rejected
   when the corresponding constrained form occurs. GeneralSubtree minimum and
-  maximum fields must be absent (PATH-023). These limits come from the
-  builder's `rssig_path/names.rs`, matched against webpki's
-  `subject_name/mod.rs`, not a claim of complete name-constraint support.
+  maximum fields must be absent, each subtree list must hold a subtree and
+  one of them must be present, and a dNSName constraint may not start with a
+  period (PATH-023); a signer may carry no name constraints (PATH-036).
+  These limits come from the builder's `rssig_path/names.rs`, matched
+  against webpki's `subject_name/mod.rs` but for those three, which webpki
+  accepts and rssig decided against, not a claim of complete name-constraint
+  support.
 - Only configured roots become anchors. The builder's anchor reading
   (`Anchor::read`, as webpki's `anchor_from_trusted_cert`) extracts
   subject, public key and name constraints from a certificate already trusted

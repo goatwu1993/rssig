@@ -10574,6 +10574,102 @@
       ]
     },
     {
+      "file": "path-root-empty-permitted.der",
+      "sha256": "584c2cab884fc9b8c5262c50ca753529660b4c8c899bf15f6f09ad90b609c5c4",
+      "bytes": 428,
+      "description": "PATH-T033 certificate witness/configured anchor: root-empty-permitted, path-root.der with one critical nameConstraints added: an empty permittedSubtrees beside an excluded dNSName elsewhere.invalid, which RFC 5280 section 4.2.1.10 forbids. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-root-name.exe: certificate_chain_invalid at certificate_chain, empty_name_constraints.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-023-bad-root-empty-permitted"
+      ]
+    },
+    {
+      "file": "path-root-empty-excluded.der",
+      "sha256": "e73ec05df72283566df535511def824842fd2be19a7bb5a0ba088412f68b5cd3",
+      "bytes": 424,
+      "description": "PATH-T033 certificate witness/configured anchor: root-empty-excluded, path-root.der with one critical nameConstraints added: a permitted dNSName allowed.invalid beside an empty excludedSubtrees, which RFC 5280 section 4.2.1.10 forbids. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-root-name.exe: certificate_chain_invalid at certificate_chain, empty_name_constraints.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-023-bad-root-empty-excluded"
+      ]
+    },
+    {
+      "file": "path-root-no-subtrees.der",
+      "sha256": "3d82d169db28073c4c020c830ffd2b66aae4359cb0eb5f749da4ada81e7c32f9",
+      "bytes": 401,
+      "description": "PATH-T033 certificate witness/configured anchor: root-no-subtrees, path-root.der with one critical nameConstraints added: an empty NameConstraints, with neither subtree list, which RFC 5280 section 4.2.1.10 forbids. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-root-name.exe: certificate_chain_invalid at certificate_chain, empty_name_constraints.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-023-bad-root-no-subtrees"
+      ]
+    },
+    {
+      "file": "path-root-leading-period.der",
+      "sha256": "b00b5a62c3eb97c3bf0a99b011d0a763765c81bd777e724f5729c0a342aadcef",
+      "bytes": 424,
+      "description": "PATH-T033 certificate witness/configured anchor: root-leading-period, path-root.der with one critical nameConstraints added: a permitted dNSName .allowed.invalid, a leading period, which RFC 5280 section 4.2.1.10 forbids. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-root-name.exe: certificate_chain_invalid at certificate_chain, malformed_name_constraint.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-023-bad-root-leading-period"
+      ]
+    },
+    {
+      "file": "bad-path-ca-empty-subtrees.exe",
+      "sha256": "83c677a6304c1b0165334aebed0a2e243e3c5d8a874e44c49aa30271c01ec1e2",
+      "bytes": 2216,
+      "description": "PATH-T033 signed inert PE; ca-empty-subtrees, the narrow change of good-path-basic.exe: the issuing CA carries a critical nameConstraints whose permittedSubtrees and excludedSubtrees are both present and empty (30 04 a0 00 a1 00), which RFC 5280 section 4.2.1.10 forbids. Image, CMS, and certificate signatures are valid. Expected outcome: certificate_chain_invalid at certificate_chain, empty_name_constraints.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-023-bad-ca-empty-subtrees"
+      ]
+    },
+    {
+      "file": "bad-path-signer-name-constraints.exe",
+      "sha256": "974ac0580aeae47be6c4405e1143c1f5426f8d621a24e9979a5bace64e2c5f93",
+      "bytes": 2272,
+      "description": "PATH-T033 signed inert PE; signer-name-constraints, the narrow change of good-path-root-name.exe: the signer, not a CA, carries the critical nameConstraints of path-root-constrained.der (permitted dNSName allowed.invalid), which RFC 5280 section 4.2.1.10 allows in a CA certificate only. Image, CMS, and certificate signatures are valid. Expected outcome under path-root-constrained.der: certificate_chain_invalid at certificate_chain, end_entity_name_constraints.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-036-bad-signer-name-constraints"
+      ]
+    },
+    {
       "file": "path-root-expired.der",
       "sha256": "6046e5b3cf820ab132f65da39c6153fdb73ee73e33c204de6db74bcdb2dd2319",
       "bytes": 389,

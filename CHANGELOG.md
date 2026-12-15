@@ -25,6 +25,18 @@ tracking"); a release renames that section to its version.
   was a primary before, and under `all` a bundle member was bound to the
   bundle by each side's first primary alone. Files signed once are
   unchanged, and so are nested signatures and other formats (CMS-T008).
+- rssig's path builder rejects name constraints RFC 5280 does not allow,
+  which it accepted before (PATH-T033): a root's or intermediate's
+  nameConstraints with neither subtree list, or with one that holds no
+  subtree (`empty_name_constraints`), and a dNSName constraint with a leading
+  period where a dNSName is compared with it (`malformed_name_constraint`),
+  fail the path ([PATH-023](docs/path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path)),
+  and a signer that carries nameConstraints fails
+  (`end_entity_name_constraints`,
+  [PATH-036](docs/path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path)),
+  each `certificate_chain_invalid` at `certificate_chain`. Two new
+  `details.failure` values: `empty_name_constraints` and
+  `end_entity_name_constraints`.
 - `tests/cases.json` drops the five remaining cases that repeated another
   case's input, command and expectation, and their twins keep every verdict:
   `wsh-independent-jsign-vbs-parser`, `rdp-bad-independent-setting-parser`,

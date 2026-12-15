@@ -7,9 +7,12 @@
 //!
 //! The builder is written for rssig, around RFC 5280 section 6.1 and
 //! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
-//! webpki departs from RFC 5280: every such place names the task that will
-//! decide it. Each rule, with the decision entry that owns it and the webpki
-//! source it was matched against, is listed in `docs/path-builder.md`.
+//! webpki departs from RFC 5280 (every such place names the task that will
+//! decide it), but for the rules rssig decided otherwise on purpose: the
+//! path differential's predicted differences (PATH-027, PATH-023,
+//! PATH-036), which `Reading::Webpki` undoes. Each rule, with the decision
+//! entry that owns it and the webpki source it was matched against, is
+//! listed in `docs/path-builder.md`.
 //!
 //! A search is depth-first from the signer. At each certificate it applies
 //! the checks that need no issuer (validity, basicConstraints and the path
@@ -124,7 +127,9 @@ impl PathBuilder for Rssig {
 /// Test-only: rssig's builder with every predicted difference from webpki
 /// 0.103.16 undone (`Reading::Webpki`): the path differential's prediction
 /// of what webpki does (`differential.rs`). It reads roots as rssig's
-/// builder does, since no predicted difference touches an anchor.
+/// builder does, since no predicted difference touches how an anchor is
+/// read; its search applies an anchor's name constraints as webpki does
+/// (PATH-023).
 #[cfg(feature = "path-differential")]
 pub(crate) struct Prediction;
 
@@ -182,6 +187,49 @@ pub(crate) fn readings(
         Cert::read(der).map(|_| ()),
         Cert::read_as(der, Reading::Webpki).map(|_| ()),
     )
+}
+
+/// Test-only: each certificate of a search under whose name-constraint rule
+/// webpki 0.103.16 lacks (PATH-023, PATH-036) rssig's search may fail where
+/// webpki's does not, with the failure: a search with one is one in which
+/// rssig's builder may differ from webpki by design, so the path
+/// differential compares webpki with `Prediction` there
+/// (`PredictedDifference::of_constraints`). The signer:
+/// `EndEntityNameConstraints` when it carries nameConstraints. A candidate
+/// or a configured root, read as an anchor is, for its name constraints
+/// only: the failure of `names::constraints_rule`, but a leading period
+/// (`MalformedNameConstraint`) only when the signer or a candidate has a
+/// dNSName that could be compared with it (`names::may_compare_dns`), so a
+/// search with none, as most code-signing chains are, is still compared with
+/// rssig's builder itself. A certificate that does not read has none.
+#[cfg(feature = "path-differential")]
+pub(crate) fn constraint_rules<'a>(
+    signer: &'a [u8],
+    candidates: &[&'a [u8]],
+    roots: &[&'a [u8]],
+) -> Vec<(&'a [u8], PathError)> {
+    let dns = core::iter::once(signer)
+        .chain(candidates.iter().copied())
+        .any(names::may_compare_dns);
+    let mut found = Vec::new();
+    if let Some(error) = Cert::read(signer)
+        .ok()
+        .and_then(|cert| names::signer_constraints(&cert, Reading::Rssig).err())
+    {
+        found.push((signer, error));
+    }
+    for der in candidates.iter().chain(roots).copied() {
+        let error = Anchor::read(der)
+            .ok()
+            .and_then(|anchor| anchor.name_constraints)
+            .and_then(names::constraints_rule);
+        match error {
+            Some(PathError::MalformedNameConstraint) if !dns => {}
+            Some(error) => found.push((der, error)),
+            None => {}
+        }
+    }
+    found
 }
 
 /// One search, reading candidates as `reading` does.
@@ -353,7 +401,9 @@ enum Role {
 }
 
 struct Search<'s, 'p> {
-    /// How each candidate issuer is read.
+    /// How each candidate issuer is read, and whether rssig's name-constraint
+    /// rules that webpki does not have are taken (`names.rs`, PATH-023,
+    /// PATH-036).
     reading: Reading,
     anchors: &'s [Anchor<'p>],
     candidates: &'p [CertificateDer<'static>],
@@ -383,6 +433,9 @@ impl<'p> Search<'_, 'p> {
             Role::Issuer
         };
         issuer_independent(head, self.time, role, sub_cas, self.usage)?;
+        if role == Role::Signer {
+            names::signer_constraints(head, self.reading)?;
+        }
         let mut error = PathError::UnknownIssuer;
         for index in 0..self.anchors.len() {
             match self.try_anchor(path, index) {
@@ -425,7 +478,12 @@ impl<'p> Search<'_, 'p> {
             verify_signature(self.algorithms, issuer_key, &cert.signed)?;
             issuer_key = cert.spki;
         }
-        names::check_path(&top_down, anchor.name_constraints, &mut self.limits)?;
+        names::check_path(
+            &top_down,
+            anchor.name_constraints,
+            &mut self.limits,
+            self.reading,
+        )?;
         let candidate = CandidatePath {
             intermediates: path
                 .issuers
