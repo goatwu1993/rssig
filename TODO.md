@@ -149,8 +149,7 @@ that.
 - [ ] **PATH-T007** fix: Report the keyCertSign rejection per candidate path. The agent decides and tells (AGENTS.md "Pre-1.0 flow" item 2: diagnostics, requests or a reindex; PR #143).
   `path_error` asks whether any candidate's rejection is `LacksCertSign`
   (once a shared flag), so a later unknown-issuer failure is reported as
-  `invalid_key_usage`. This changes a rule kept in
-  TIME-T002: PATH-T009 adds its entry first.
+  `invalid_key_usage`. This changes PATH-035's rule.
 - [ ] **PATH-T032** fix: Decide whether a path certificate without an authorityKeyIdentifier, or a CA without a subjectKeyIdentifier, fails the path.
   RFC 5280 sections 4.2.1.1 and 4.2.1.2 make both a CA's duty, and its path
   validation (section 6.1) needs neither; rssig and webpki accept. x509-limbo
@@ -276,8 +275,11 @@ that.
   after selection, and another path that only lacks a CRL (CRL-027). Also
   unpinned: a revocation on another path that fails a path check of its own
   is reported over the expiry, and a webpki search limit reached after a
-  fractional rejection is reported instead of it. Add fixtures and cases;
-  restore the earlier result where it is the better diagnostic.
+  fractional rejection is reported instead of it, and a CA issued after the
+  lifetime signing time tried before the fractional-expiry path is reported
+  over it (`path_error` returns for TIME-009 first; TIME-014 says "another
+  candidate's validity failure"; found in the review of PR #268). Add fixtures
+  and cases; restore the earlier result where it is the better diagnostic.
 
 - [ ] **TIME-T012** fix: Decide whether a timestamp keeps a signature valid after its signer certificate is revoked (owner decision).
   Microsoft's Authenticode specification: "The timestamp extends the lifetime
@@ -502,6 +504,15 @@ that.
   become unknown. That rejects more, but only because of the source's mistake; dropping markers not of the asked issuer
   would accept more than today for such a source, so it is the owner's call (owner decision). Found in the review of
   PR #256 (CRL-T118).
+- [ ] **CRL-T125** fix: Reconcile CRL-027 with a higher-ranked failure on another path that hides a revocation.
+  Decided CRL-027 says a revocation is reported over another path's failure, with a lifetime-signing validity failure
+  (TIME-011) the one exception. But `path_error` replaces the kept failure with the revocation only when the builder
+  kept a revocation or unknown status (PATH-025), or beside a path that failed only the fractional comparison
+  (TIME-014), so any other failure ranked above 270 wins: `crl-path-cross-expired-first.exe` with both roots,
+  `crl-path-root-revoked-issuer.crl`, `path-issuer.crl` and `path-other-root.crl` reports `certificate_expired` though
+  the issuer path is revoked. No case pins it. Narrow CRL-027's statement to the ranking (with that case), or report the
+  revocation as it says; a diagnostics change of a Decided entry, so the agent decides (AGENTS.md "Pre-1.0 flow" item
+  2). Found in the review of PR #268 (PATH-T009).
 - [ ] **CRL-T119** fix: Record the held failure of a response when the work budget ends the load of its bodies.
   `Retrieval::request` holds a failure naming no URL (`whole_request`) and a refused body naming none (`loaded.refused`)
   until the response is settled. When `load_all` ends the run on the work budget it records `loaded.refused` but drops
@@ -966,7 +977,7 @@ that.
   while `not_before` and `not_after` belong to the certificate that failed; on "not valid at the
   signing time", `validation_time` is the validation time and `signing_time` the instant that
   failed; store-wide CRL presence and freshness errors carry no `lifetime_signing`
-  (`time-012-lifetime-before-not-before-crl-expired`). The candidate-path rules are PATH-T009.
+  (`time-012-lifetime-before-not-before-crl-expired`). The candidate-path rules are PATH-025 and PATH-035.
 
 - [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
   Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft
@@ -985,10 +996,10 @@ that.
   [PATH-011](docs/path.md#path-011-configured-anchors-are-keys) accepts such a
   path, but its cases pin anchors at the validation time only; add a paired
   fixture.
-- [ ] **PATH-T009** docs: Add decision entries for how candidate-path failures are reported.
-  Rules kept in TIME-T002: equal-rank failures report the first encountered,
-  and once any candidate lacked keyCertSign, a final unknown-issuer failure
-  from another path is reported as `invalid_key_usage`.
+- [ ] **PATH-T053** docs: Narrow the claims that every chain error names the signer and the required EKU.
+  PATH-006, PATH-013, PATH-030, `docs/problems.md` and three comments say so;
+  TIME-009 and TIME-014 reports and the signer's own extension failure differ.
+  Detail in [path-t053.md](docs/tasks/path-t053.md).
 
 - [ ] **PATH-T055** docs: Correct the PATH- entries' sources and departures the decision audit found.
   Eleven findings, one of them tracked as PATH-T054: departures from OpenSSL

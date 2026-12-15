@@ -1332,6 +1332,61 @@ fn bad_path_ca_ku() {
     );
 }
 
+/// PATH-025: two issuers of one name and key, both expired, fail with
+/// validity errors of one rank; the search reports the one it tried first,
+/// whichever of the two is embedded first.
+#[test]
+fn equally_ranked_expired_issuers_report_the_first() {
+    for (input, not_after) in [
+        ("bad-path-ca-expired-earlier-first.exe", 1_799_999_998u64),
+        ("bad-path-ca-expired-later-first.exe", 1_799_999_999),
+    ] {
+        let output = run(input, "fixtures/path-root.der");
+        assert_eq!(output.exit_code, 1, "{input}: {}", output.json);
+        let error = output.failure();
+        assert_eq!(error.code, ErrorCode::CertificateExpired, "{input}");
+        assert_eq!(error.stage, Stage::CertificateChain, "{input}");
+        assert_eq!(error.details["not_after"], not_after, "{input}");
+        assert_eq!(
+            error.details["validation_time"], 1_800_000_000u64,
+            "{input}"
+        );
+    }
+}
+
+/// PATH-035: the cross path's CA lacks keyCertSign and the issuer the search
+/// follows finds no root (only the other root is configured), so the
+/// search's final failure is an unknown issuer; it is reported as the
+/// missing keyCertSign, in either embedded order, naming only the signer.
+/// The same file with keyCertSign on the cross certificate verifies
+/// (`good_path_cross_other_root`).
+#[test]
+fn path_without_key_cert_sign_beside_an_unknown_issuer_is_invalid_key_usage() {
+    for input in [
+        "crl-path-cross-no-cert-sign.exe",
+        "bad-path-cross-no-cert-sign-last.exe",
+    ] {
+        rejected(
+            input,
+            "fixtures/path-other-root.der",
+            ErrorCode::InvalidKeyUsage,
+            Stage::CertificateChain,
+            "intermediate certificate KeyUsage lacks keyCertSign",
+        );
+        let output = run(input, "fixtures/path-other-root.der");
+        let details = &output.failure().details;
+        let leaf = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/path-leaf.der"),
+        )
+        .unwrap();
+        let leaf_sha256 = format!("{:x}", Sha256::digest(&leaf));
+        assert_eq!(details["certificate"]["sha256"], leaf_sha256, "{input}");
+        for key in ["failure", "reason", "certificate_sha256"] {
+            assert!(!details.contains_key(key), "{input}: {key}");
+        }
+    }
+}
+
 #[test]
 fn good_path_pathlen() {
     selected(
