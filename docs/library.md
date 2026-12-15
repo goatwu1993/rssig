@@ -1414,6 +1414,14 @@ inside the crate. Drive the CLI through `run`, `run_with_writers` or
 deserializes (``missing field `lifetime_signing` ``). rssig always writes the
 field; re-run verification to produce a current report. Output is unchanged.
 
+#### Required `AppxReport.kind`
+
+`AppxReport.kind` no longer defaults to `package` when absent, and `AppxKind`
+no longer implements `Default`, so a `VerificationBundle` serialized before
+the field existed no longer deserializes (``missing field `kind` ``). rssig
+always writes the field; re-run verification to produce a current report.
+Output is unchanged.
+
 #### Engine and application packages
 
 The single `rssig` package is now two. Depend on `rssig-engine` for the

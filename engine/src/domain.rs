@@ -1156,11 +1156,10 @@ pub struct RdpCoverage {
     pub unsigned_settings: Vec<RdpSetting>,
     pub canonical_sha256: String,
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum AppxKind {
-    #[default]
     Package,
     Bundle,
 }
@@ -1307,7 +1306,6 @@ pub struct AppxBundlePackageReport {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct AppxReport {
-    #[serde(default)]
     pub kind: AppxKind,
     pub identity: AppxIdentity,
     pub block_map: AppxBlockMapReport,

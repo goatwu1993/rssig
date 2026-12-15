@@ -350,8 +350,8 @@ The optional `appx` domain object contains:
   including its own signature/certificate/trust/timestamp and AppX reports. It uses
   `kind: "package"` and omits `bundle_packages`.
 
-When deserializing older single-package reports, a missing `kind` defaults to
-`package`. New verification output always includes it.
+`kind` is required: a report without it does not deserialize, and every
+verification writes it ([migration note](library.md#required-appxreportkind)).
 
 Other formats omit `appx` entirely. The JSON remains one document per invocation.
 

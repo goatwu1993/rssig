@@ -546,10 +546,10 @@ mod tests {
             assert!(value["signatures"][0].get("image_digest").is_none());
             let roundtrip: VerificationBundle = serde_json::from_value(value.clone()).unwrap();
             assert_eq!(serde_json::to_value(roundtrip).unwrap(), value);
-            let mut legacy = value.clone();
-            legacy["appx"].as_object_mut().unwrap().remove("kind");
-            let legacy: VerificationBundle = serde_json::from_value(legacy).unwrap();
-            assert_eq!(legacy.appx.unwrap().kind, AppxKind::Package);
+            let mut without_kind = value.clone();
+            without_kind["appx"].as_object_mut().unwrap().remove("kind");
+            let err = serde_json::from_value::<VerificationBundle>(without_kind).unwrap_err();
+            assert!(err.to_string().contains("missing field `kind`"), "{err}");
         }
         let bytes = fixture("good-appx-catalog.msix");
         let report = crate::verify_appx(&bytes, &options).unwrap();

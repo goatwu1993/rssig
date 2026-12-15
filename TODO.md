@@ -63,7 +63,7 @@ that.
 | Scope | Next ID | Last taken |
 |---|---|---|
 | `CRL` | `CRL-T125` | CRL-T124 fix: Decide whose issuer a marker a source notes may name |
-| `TIME` | `TIME-T011` | TIME-T010 test: Pin the fractional-expiry orderings TIME-014 leaves open |
+| `TIME` | `TIME-T012` | TIME-T011 docs: Remove the stale `lifetime_signing` default from docs/validation-time.md |
 | `PATH` | `PATH-T053` | PATH-T052 fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision) |
 | `TSA` | `TSA-T012` | TSA-T011 fix: Read a TSTInfo policy as the DER OID it is |
 | `CMS` | `CMS-T008` | CMS-T007 refactor: Move CMS-006's countersignature contentType diagnostics to their own entry |
@@ -798,6 +798,9 @@ that.
 - [ ] **TIME-T004** refactor: Attach the claimed `TIME-` cases. The cases claimed under
   `TIME` `attach` (the pre-TIME-T001 time cases and every format's
   expired-with-timestamp copy) name their TIME entries.
+- [ ] **TIME-T011** docs: Remove the stale `lifetime_signing` default from docs/validation-time.md.
+  Line 85 still says the field "defaults to `false` when reading older reports";
+  TIME-T009 made it required (found in APPX-T003's review).
 - [ ] **TIME-T007** test: Add lifetime-signing fixtures for the formats without one.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
@@ -922,10 +925,6 @@ that.
 - [ ] **APPX-T001** refactor: Number the `APPX-` index. Fill
   [docs/appx-decisions.md](docs/appx-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
-- [ ] **APPX-T003** fix: Make `AppxReport.kind` required.
-  Its bare `#[serde(default)]` only reads reports written before the field, the
-  compatibility shim the release-status rule in AGENTS.md rules out, as
-  TIME-T009 removed for `lifetime_signing`; `engine/src/appx.rs` tests reading one.
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 - [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
