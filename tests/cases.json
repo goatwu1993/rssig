@@ -8356,7 +8356,7 @@
       }
     },
     {
-      "id": "parse-cms-016-digest-set-oid-short",
+      "id": "cms-016-parse-digest-set-oid-short",
       "input": "oid-digest-set-short.exe",
       "decision": "CMS-016",
       "command": [
@@ -8389,7 +8389,7 @@
       }
     },
     {
-      "id": "parse-cms-016-digest-set-oid-wide-arc",
+      "id": "cms-016-parse-digest-set-oid-wide-arc",
       "input": "oid-digest-set-wide-arc.exe",
       "decision": "CMS-016",
       "command": [
@@ -8422,7 +8422,7 @@
       }
     },
     {
-      "id": "parse-cms-016-digest-set-oid-non-minimal",
+      "id": "cms-016-parse-digest-set-oid-non-minimal",
       "input": "oid-digest-set-non-minimal.exe",
       "decision": "CMS-016",
       "command": [
@@ -8447,7 +8447,7 @@
       }
     },
     {
-      "id": "parse-cms-016-content-type-oid-short",
+      "id": "cms-016-parse-content-type-oid-short",
       "input": "oid-content-type-short.exe",
       "decision": "CMS-016",
       "command": [
@@ -8473,7 +8473,7 @@
       }
     },
     {
-      "id": "parse-cms-016-content-type-oid-non-minimal",
+      "id": "cms-016-parse-content-type-oid-non-minimal",
       "input": "oid-content-type-non-minimal.exe",
       "decision": "CMS-016",
       "command": [
@@ -8498,7 +8498,7 @@
       }
     },
     {
-      "id": "parse-cms-016-other-choice-oid-short",
+      "id": "cms-016-parse-other-choice-oid-short",
       "input": "oid-other-choice-short.exe",
       "decision": "CMS-016",
       "command": [
@@ -8534,7 +8534,7 @@
       }
     },
     {
-      "id": "parse-cms-016-other-choice-oid-non-minimal",
+      "id": "cms-016-parse-other-choice-oid-non-minimal",
       "input": "oid-other-choice-non-minimal.exe",
       "decision": "CMS-016",
       "command": [
@@ -8559,7 +8559,7 @@
       }
     },
     {
-      "id": "parse-cms-016-opaque-choice-oid-short",
+      "id": "cms-016-parse-opaque-choice-oid-short",
       "input": "oid-opaque-choice-short.exe",
       "decision": "CMS-016",
       "command": [
@@ -8595,7 +8595,7 @@
       }
     },
     {
-      "id": "parse-cms-016-opaque-choice-oid-non-minimal",
+      "id": "cms-016-parse-opaque-choice-oid-non-minimal",
       "input": "oid-opaque-choice-non-minimal.exe",
       "decision": "CMS-016",
       "command": [
@@ -8620,7 +8620,7 @@
       }
     },
     {
-      "id": "parse-cms-016-signer-digest-algorithm-oid-short",
+      "id": "cms-016-parse-signer-digest-algorithm-oid-short",
       "input": "bad-signer-digest-algorithm-oid-short.exe",
       "decision": "CMS-016",
       "command": [
@@ -8646,7 +8646,7 @@
       }
     },
     {
-      "id": "parse-cms-016-signer-digest-algorithm-oid-non-minimal",
+      "id": "cms-016-parse-signer-digest-algorithm-oid-non-minimal",
       "input": "bad-signer-digest-algorithm-oid-non-minimal.exe",
       "decision": "CMS-016",
       "command": [
@@ -35531,7 +35531,7 @@
       }
     },
     {
-      "id": "parse-path-033-leaf-name-oid-padded",
+      "id": "path-033-parse-leaf-name-oid-padded",
       "decision": "PATH-033",
       "input": "bad-path-leaf-name-oid-padded.exe",
       "command": [
@@ -40241,7 +40241,7 @@
       }
     },
     {
-      "id": "parse-tsa-005-policy-short-der-oid",
+      "id": "tsa-005-parse-policy-short-der-oid",
       "input": "tsa-good-policy-short.exe",
       "decision": "TSA-005",
       "command": [
@@ -40284,7 +40284,7 @@
       }
     },
     {
-      "id": "parse-tsa-005-policy-over-39-octets-der-oid",
+      "id": "tsa-005-parse-policy-over-39-octets-der-oid",
       "input": "tsa-good-policy-long.exe",
       "decision": "TSA-005",
       "command": [
@@ -40327,7 +40327,7 @@
       }
     },
     {
-      "id": "parse-tsa-005-policy-arc-past-u32-der-oid",
+      "id": "tsa-005-parse-policy-arc-past-u32-der-oid",
       "input": "tsa-good-policy-wide-arc.exe",
       "decision": "TSA-005",
       "command": [
@@ -40370,7 +40370,7 @@
       }
     },
     {
-      "id": "parse-tsa-005-policy-root-arc-two-der-oid",
+      "id": "tsa-005-parse-policy-root-arc-two-der-oid",
       "input": "tsa-good-policy-root-2.exe",
       "decision": "TSA-005",
       "command": [
@@ -40413,7 +40413,7 @@
       }
     },
     {
-      "id": "parse-tsa-005-policy-nonminimal",
+      "id": "tsa-005-parse-policy-nonminimal",
       "input": "tsa-policy-nonminimal.exe",
       "decision": "TSA-005",
       "command": [
@@ -40502,7 +40502,7 @@
       }
     },
     {
-      "id": "parse-cms-016-imprint-oid-short",
+      "id": "cms-016-parse-imprint-oid-short",
       "input": "tsa-imprint-oid-short.exe",
       "decision": "CMS-016",
       "command": [
@@ -40547,7 +40547,7 @@
       }
     },
     {
-      "id": "parse-cms-016-imprint-oid-non-minimal",
+      "id": "cms-016-parse-imprint-oid-non-minimal",
       "input": "tsa-imprint-oid-non-minimal.exe",
       "decision": "CMS-016",
       "command": [

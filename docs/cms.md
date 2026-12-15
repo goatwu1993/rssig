@@ -501,7 +501,7 @@ octets, not through `SignerInfo::parse` (ALG-T007): `2a 80 01` there is
 `unsupported_algorithm` with `details.oid_value_hex` and no `oid`, where `parse`
 fails the file as `malformed_cms`. Both reject; `parse` is the stricter reader
 (`cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc` pins the
-first, `parse-cms-016-signer-digest-algorithm-oid-non-minimal` the second).
+first, `cms-016-parse-signer-digest-algorithm-oid-non-minimal` the second).
 
 Inspection reads the rest the same way as verification, as `parse` and
 verification share the parser: `content_type`, `digest_algorithms[].oid` and
@@ -534,7 +534,7 @@ one was an unsupported algorithm.
   the class: a valid OID of any length or arc size in any of the four (an
   agent's reading, reported to the owner in the PR and pinned by
   `opaque_choice_oids_are_read_as_der_oids`). The two committed `verify` cases are the verdicts this entry moves from
-  reject to accept; `parse` moves too (`parse-cms-016-*-short`).
+  reject to accept; `parse` moves too (`cms-016-parse-*-short`).
 - **Pins:** acceptance
 - **Sources:**
   - X.690 8.19.2 (the subidentifier encoding) and RFC 5652 sections 5.1 and

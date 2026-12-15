@@ -146,7 +146,19 @@ jq -r '.cases[] | select(.decision == "CRL-001") | .id' tests/cases.json
 ```
 
 `tests/spec.rs` reads every entry in `docs/*.md`, checks its fields and that
-IDs are unique, and checks that every case's `decision` names an entry.
+IDs are unique, and checks that every case's `decision` names an entry and that
+its ID starts with that entry's lowercase prefix, its number and a hyphen
+(`crl-001-`, not `crl-0010-` or `parse-crl-001-`; TEST-T044).
+
+A case that runs a command other than `verify` on the fixture of a `verify`
+case of the same entry puts the command after the number, as in
+`cms-016-parse-content-type-oid-short` beside `cms-016-content-type-oid-short`.
+The rule keeps the decision first and admits no command prefix before it:
+decided without asking (TEST-T044), because a `parse-` prefix would make a
+case's ID start with something other than its entry, so a listing by ID would
+no longer group an entry's cases, and 8 of the 19 cases that had one would
+have collided with the `verify` case of the same name once the prefix was
+dropped.
 
 ## IDs
 

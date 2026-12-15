@@ -14,6 +14,11 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- Cases of `tests/cases.json` that run `parse` and name a decision are renamed
+  `<prefix>-<nnn>-parse-…` from `parse-<prefix>-<nnn>-…` (19 cases, CMS-016,
+  TSA-005 and PATH-033; TEST-T044); no verdict moves. A case ID now starts with
+  its decision's lowercase prefix and number, checked by `tests/spec.rs`.
+
 ## 0.3.0 — 2026-12-15
 
 The second tagged release (BUILD-T026): like 0.2.0, a GitHub tag with source

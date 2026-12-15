@@ -685,8 +685,6 @@ that.
   PATH-T038 (PR #166) could not reach csrc.nist.gov, so `pkits/corpus.sha256` and the PKITS document were not checked against NIST's PKITS_data.zip; do it from an environment that can reach it and record the result in docs/pkits.md (found in the audit of task reports, 2026-12-09).
 - [ ] **TEST-T043** test: Fail the file-permission test in CI instead of skipping it.
   `an_input_that_cannot_be_opened_for_lack_of_permission_is_read_failed` (tests/cli/input_files.rs) prints "skipped" and passes when the process can open a mode-000 file, resting on the comment that CI's runners are not root; a passing log cannot show it ran. Fail when it would skip under CI (found in the audit of task reports, 2026-12-09; from CLI-T003, PR #186).
-- [ ] **TEST-T044** test: Fail a case whose ID does not start with its decision's prefix and number.
-  docs/decisions.md "Cases" says a case naming `"decision": "PREFIX-NNN"` has an ID starting `prefix-nnn-`; `tests/spec.rs` checks only that the decision exists, so a case can break the rule unnoticed (found in review of LIMIT-T016). Add the check and rename any case it flags.
 - [ ] **TEST-T045** test: Make the `check_url` fuzz target assert what its doc comment and the product check promise.
   `fuzz/fuzz_targets/check_url.rs` says an accepted URL has no credentials and asserts only the `http:` scheme and no NUL, while `checked_url` (src/crl.rs) refuses every control character, any user name or password, and any port but 80. Assert no control character and no credentials in an accepted URL (parse it with `url`). Found in the round 3 review of PR #251 (CRL-T114).
 - [ ] **TEST-T046** test: Delete `tests/decision-claims.json` once every case names a decision (owner decision: it changes AGENTS.md).
