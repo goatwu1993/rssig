@@ -1118,3 +1118,44 @@ fn pe_certificate_range_must_end_at_eof() {
     assert_eq!(output.json["results"][0]["error"]["code"], "invalid_pe");
     assert_eq!(output.json["results"][0]["error"]["stage"], "pe");
 }
+
+/// ALG-006: an RSA key whose modulus is 2052 bits, not a multiple of 8,
+/// signs the file (the signer's key, read by `verify_spki`) and, as the
+/// root's key, the signer's certificate (`RustCryptoAlgorithm`) and the CRL
+/// (`verify_spki`, through `signed_by`).
+const RSA_2052_TRUSTED: &[&str] = &[
+    "verify",
+    "--no-system-roots",
+    "--roots",
+    "fixtures/alg-rsa-2052-root.der",
+    "--crl",
+    "fixtures/alg-rsa-2052-root.crl",
+    "--time",
+    "1800000000",
+];
+
+#[test]
+fn rsa_2052_signer_verifies() {
+    let output = run_fixture("alg-rsa-2052.exe", INTEGRITY);
+    expect_success(&output);
+    let signature = &output.json["results"][0]["signatures"][0];
+    assert_eq!(
+        signature["certificate"]["subject"]["common_names"],
+        json!(["rssig RSA-2052 test signer"])
+    );
+    assert_eq!(signature["chain_trusted"], false);
+}
+
+#[test]
+fn rsa_2052_root_and_signer_verify() {
+    let output = run_fixture("alg-rsa-2052.exe", RSA_2052_TRUSTED);
+    expect_success(&output);
+    let signature = &output.json["results"][0]["signatures"][0];
+    assert_eq!(signature["chain_trusted"], true);
+    assert_eq!(signature["revocation_checked"], true);
+    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    assert_eq!(
+        signature["trust"]["chain"][1]["subject"]["common_names"],
+        json!(["rssig RSA-2052 test root"])
+    );
+}

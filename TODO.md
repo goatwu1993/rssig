@@ -67,7 +67,7 @@ that.
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
-| `ALG` | `ALG-T012` | ALG-T011 docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b |
+| `ALG` | `ALG-T014` | ALG-T013 fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T024` | LIMIT-T023 fix: Bound a system-root listing before the engine reads it |
 | `POLICY` | `POLICY-T012` | POLICY-T011 feat: Add presets that bundle the legacy options for signatures of an era |
@@ -652,15 +652,17 @@ that.
 - [ ] **ALG-T001** test: Complete cryptographic algorithm invariant coverage. Inventory
   existing SHA-384/512 and P-384 cases before adding missing key/digest/signature
   combinations. Cover malformed RSA/ECDSA encodings, weak and excessive key
-  sizes, incompatible OIDs/parameters, and certificate/CRL algorithm mismatches.
+  sizes (the RSA maximum is ALG-T012's), incompatible OIDs/parameters, and certificate/CRL algorithm mismatches.
   Keep SHA-1 content opt-in separate from unsupported SHA-1 chains; weak RSA must
   remain rejected even with `--allow-sha1`. The paths the `ALG-` entries state but no case
   pins are in [docs/tasks/alg-t001.md](docs/tasks/alg-t001.md).
-- [ ] **ALG-T004** fix: Decide whether an RSA key whose modulus size is not a multiple of 8 is acceptable.
-  rssig's RustCrypto adapter accepts a 2052-bit key in a root and in a signer;
-  webpki's own ring and aws-lc providers reject it. x509-limbo
-  `webpki::forbidden-rsa-not-divisible-by-8-in-root`,
-  `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` ([limbo triage](docs/limbo.md#fail-open)).
+- [ ] **ALG-T012** fix: Decide the RSA modulus and public exponent limits rssig applies, and pin them (owner decision).
+  The `rsa` crate rejects a modulus over 4096 bits and an exponent outside 3 to 2^33 - 1,
+  where OpenSSL and Bouncy Castle read more; no entry decides these and no case pins them.
+  Detail in [alg-t012.md](docs/tasks/alg-t012.md).
+- [ ] **ALG-T013** fix: Give the rule that an RSA signature is one modulus long in octets an entry, and pin it with a case.
+  Only ALG-006's Note and a unit test record it; Bouncy Castle accepts a shorter encoding.
+  Detail in [alg-t013.md](docs/tasks/alg-t013.md).
 - [ ] **ALG-T005** test: Pin that a signer whose key is DSA or P-192 fails its signature.
   The limbo triage judges `webpki::forbidden-dsa-leaf` and
   `webpki::forbidden-p192-leaf` not applicable because rssig verifies a

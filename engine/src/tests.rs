@@ -20,6 +20,7 @@ mod path_limit_certificates;
 mod powershell_fixtures;
 mod psxml_fixtures;
 mod rdp_fixtures;
+mod rsa_key_sizes;
 mod signature_policy;
 mod signed_data_version;
 mod signer_selection;
@@ -922,6 +923,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("signer_selection::write", signer_selection::write),
     ("crl_applicability::write", crl_applicability::write),
     ("signature_policy::write", signature_policy::write),
+    ("rsa_key_sizes::write", rsa_key_sizes::write),
     (
         "rdp_fixtures::write_eku_retry_fixtures",
         rdp_fixtures::write_eku_retry_fixtures,
@@ -1167,6 +1169,7 @@ const OWNED_PREFIXES: &[(&str, &[&str])] = &[
     ("tsa_name_seeds::write", &[tsa_name_seeds::PREFIX]),
     ("validation_time::write", &["time-"]),
     ("signature_policy::write", &["policy-"]),
+    ("rsa_key_sizes::write", &["alg-rsa-"]),
     (
         "certificate_paths::write",
         &["path-", "good-path-", "bad-path-", "crl-path-"],

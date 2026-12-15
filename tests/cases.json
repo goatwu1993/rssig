@@ -2499,6 +2499,87 @@
       }
     },
     {
+      "id": "alg-006-rsa-2052-signer-integrity-only",
+      "input": "alg-rsa-2052.exe",
+      "decision": "ALG-006",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false,
+                  "digest_algorithm": "sha256",
+                  "certificate": {
+                    "subject": {
+                      "common_names": [
+                        "rssig RSA-2052 test signer"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-006-rsa-2052-root-and-signer",
+      "input": "alg-rsa-2052.exe",
+      "decision": "ALG-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/alg-rsa-2052-root.der",
+        "--crl",
+        "fixtures/alg-rsa-2052-root.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "digest_algorithm": "sha256",
+                  "certificate": {
+                    "subject": {
+                      "common_names": [
+                        "rssig RSA-2052 test signer"
+                      ]
+                    }
+                  },
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-002-bad-signature-key-algorithm",
       "input": "bad-signature-key-algorithm.exe",
       "decision": "CMS-002",

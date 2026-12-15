@@ -1,0 +1,283 @@
+//! ALG-006 fixtures: an RSA key whose modulus is 2052 bits, a length that is
+//! not a multiple of 8, as the root that signs the signer's certificate and
+//! the CRL and as the signer that signs the file (the x509-limbo cases
+//! `webpki::forbidden-rsa-not-divisible-by-8-in-root` and
+//! `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf`). Public
+//! deterministic test-only keys from fixed primes; never execute these files.
+use super::*;
+use rsa::pkcs1v15::{Signature as RsaSignature, SigningKey as RsaSigner};
+use rsa::traits::PublicKeyParts;
+use signature::{Keypair, SignatureEncoding};
+
+/// The modulus length of both keys: above ALG-002's 2048 and not a
+/// multiple of 8.
+const BITS: usize = 2052;
+
+/// The primes of the root's key, in hexadecimal: public test-only values,
+/// and the key's provenance. They were made once, when the fixtures were
+/// first built, by `rsa::RsaPrivateKey::new` (rsa 0.9.10) for 2052 bits from
+/// rand 0.8's `StdRng::seed_from_u64(2052)`, and are written out so that no
+/// key is generated in an ordinary test run (two 2052-bit keys take about
+/// 8 s in a debug build) and no later `rand` or `rsa` changes them.
+const ROOT_PRIMES: [&str; 2] = [
+    "373f617536d55d39ba91c137d3d731c7d95350b4dc475f1ab45a47e830929a4029e4cf5b0634e453ea36e28fae5f2feb8fb3bc25c14e432b50ec13fc1b253a19322f17e2f81572ffe464a5c27b49e8bf49be8ad8e9b940f5b7ed7362a5a69f18c1cb2368fc86b49ac4b0bddc9c66e0213e045d1f14a732ccdf9368eb89f76cb27",
+    "3fa55808830a6bb52f96d276cca886502937836951195d5efbf46f92dbbed3c9b1ab7dffa6be5e94efd00de002a0127c9b794fd6cc7e480c6adf406ddc2c421c5c8c1d26fd32778583917f4bd40bae37ae892e9bce950b2f0fa163792cf55f50bb9362ad8b65b395037b884ed01724750ba267d1d0c49d764d7cc37e07454ba1f",
+];
+
+/// The primes of the signer's key, made as [`ROOT_PRIMES`] were, from seed
+/// 2053.
+const SIGNER_PRIMES: [&str; 2] = [
+    "3b069bcdc11a2f55f65c73632391ccaef864b8c689f15af2a4839deb154ade7d9c6c99430ca2eb37d7a27f5d92b0a948a1d06d4ccbb14d98e87f02905e22603daa642879e1c5ed7d67facd730c5873e6e68dc8347dbe874d253ac295d0ea7e49cb35048710234e59fd38e1b454003ddb8d1491fcfa65bdf12682ba4988fed5149",
+    "33119d4764c06f2092da5b403bfbb86cb85137674282c4c79146e8c6d2bf5f0b18979860dee6c8f315aaa4c21250d42f600543e0b42075dcccf45d7bc2aae0320896d5095c2780c6959b368c3d820f02658961754c95077c9399bf06271abc516f4164c6b390d1664972793b967e9afbe83ae87c570d326090bd7ae176f3e0cab",
+];
+
+/// The RSA key of `primes`, with exponent 65537.
+fn private_key(primes: [&str; 2]) -> rsa::RsaPrivateKey {
+    let primes = primes
+        .iter()
+        .map(|hex| rsa::BigUint::parse_bytes(hex.as_bytes(), 16).unwrap())
+        .collect();
+    rsa::RsaPrivateKey::from_primes(primes, rsa::BigUint::from(65537u32)).unwrap()
+}
+
+/// The signing key of `primes`, checked to be [`BITS`] bits.
+fn key(primes: [&str; 2]) -> RsaSigner<sha2::Sha256> {
+    let private = private_key(primes);
+    assert_eq!(private.n().bits(), BITS);
+    RsaSigner::new(private)
+}
+
+fn validity() -> Validity {
+    Validity {
+        not_before: tm(NOW - 10000),
+        not_after: tm(NOW + 10000),
+    }
+}
+
+/// The root and its key, the signer's certificate and key, and the CRL.
+struct Chain {
+    root: Certificate,
+    signer_key: RsaSigner<sha2::Sha256>,
+    signer: Certificate,
+    crl: Vec<u8>,
+}
+
+fn chain() -> &'static Chain {
+    static CHAIN: OnceLock<Chain> = OnceLock::new();
+    CHAIN.get_or_init(|| {
+        let root_key = key(ROOT_PRIMES);
+        let root = CertificateBuilder::new(
+            Profile::Root,
+            SerialNumber::from(1u32),
+            validity(),
+            Name::from_str("CN=rssig RSA-2052 test root").unwrap(),
+            SubjectPublicKeyInfoOwned::from_key(root_key.verifying_key()).unwrap(),
+            &root_key,
+        )
+        .unwrap()
+        .build::<RsaSignature>()
+        .unwrap();
+        let signer_key = key(SIGNER_PRIMES);
+        let mut builder = CertificateBuilder::new(
+            Profile::Leaf {
+                issuer: root.tbs_certificate.subject.clone(),
+                enable_key_agreement: false,
+                enable_key_encipherment: false,
+            },
+            SerialNumber::from(2u32),
+            validity(),
+            Name::from_str("CN=rssig RSA-2052 test signer").unwrap(),
+            SubjectPublicKeyInfoOwned::from_key(signer_key.verifying_key()).unwrap(),
+            &root_key,
+        )
+        .unwrap();
+        builder
+            .add_extension(&ExtendedKeyUsage(vec![
+                ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
+            ]))
+            .unwrap();
+        let signer = builder.build::<RsaSignature>().unwrap();
+        let crl = crl(&root, &root_key);
+        Chain {
+            root,
+            signer_key,
+            signer,
+            crl,
+        }
+    })
+}
+
+/// A current CRL of `root` that lists nothing, signed with its key.
+fn crl(root: &Certificate, root_key: &RsaSigner<sha2::Sha256>) -> Vec<u8> {
+    use x509_cert::{
+        Version,
+        crl::{CertificateList, TbsCertList},
+    };
+    let algorithm = root.signature_algorithm.clone();
+    let tbs = TbsCertList {
+        version: Version::V2,
+        signature: algorithm.clone(),
+        issuer: root.tbs_certificate.subject.clone(),
+        this_update: tm(NOW - 100),
+        next_update: Some(tm(NOW + 1000)),
+        revoked_certificates: None,
+        crl_extensions: Some(vec![x509_cert::ext::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20"),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
+        }]),
+    };
+    let signature: RsaSignature = root_key.sign(&tbs.to_der().unwrap());
+    CertificateList {
+        tbs_cert_list: tbs,
+        signature_algorithm: algorithm,
+        signature: BitString::from_bytes(&signature.to_vec()).unwrap(),
+    }
+    .to_der()
+    .unwrap()
+}
+
+/// A PE image signed by the RSA-2052 signer, with SHA-256 and
+/// sha256WithRSAEncryption, carrying the signer's certificate.
+fn signed_pe() -> Vec<u8> {
+    let chain = chain();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let mut attrs = [
+        attr(&[42, 134, 72, 134, 247, 13, 1, 9, 3], oid(cms::INDIRECT)),
+        attr(
+            &[42, 134, 72, 134, 247, 13, 1, 9, 4],
+            tlv(
+                4,
+                &crypto::Hash::Sha256.digest(der::one(&content, 0x30).unwrap().body),
+            ),
+        ),
+    ];
+    attrs.sort();
+    let signature: RsaSignature = chain.signer_key.sign(&tlv(0x31, &attrs.concat()));
+    let sid = seq(&[
+        chain.signer.tbs_certificate.issuer.to_der().unwrap(),
+        chain.signer.tbs_certificate.serial_number.to_der().unwrap(),
+    ]);
+    let si = seq(&[
+        vec![2, 1, 1],
+        sid,
+        sha256_alg(),
+        tlv(0xa0, &attrs.concat()),
+        seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 1, 11]), vec![5, 0]]),
+        tlv(4, &signature.to_vec()),
+    ]);
+    let sd = seq(&[
+        oid(cms::SIGNED_DATA),
+        tlv(
+            0xa0,
+            &seq(&[
+                vec![2, 1, 1],
+                tlv(0x31, &sha256_alg()),
+                seq(&[oid(cms::INDIRECT), tlv(0xa0, &content)]),
+                tlv(0xa0, &chain.signer.to_der().unwrap()),
+                tlv(0x31, &si),
+            ]),
+        ),
+    ]);
+    attach(base, &sd, true)
+}
+
+/// Builds the ALG-006 fixtures.
+pub(super) fn write(out: &mut Generated) {
+    let chain = chain();
+    out.put("alg-rsa-2052.exe", signed_pe());
+    out.put("alg-rsa-2052-root.der", chain.root.to_der().unwrap());
+    out.put("alg-rsa-2052-root.crl", &chain.crl);
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_rsa_key_size_fixtures() {
+    regenerate("rsa_key_sizes::write");
+}
+
+/// Both keys are what the fixtures claim: 2052 bits, not a multiple of 8,
+/// with a modulus of 257 octets, so a regeneration with another size fails
+/// here.
+#[test]
+fn both_keys_are_2052_bits() {
+    let chain = chain();
+    for certificate in [&chain.root, &chain.signer] {
+        let spki = certificate
+            .tbs_certificate
+            .subject_public_key_info
+            .to_der()
+            .unwrap();
+        let key =
+            <rsa::RsaPublicKey as rsa::pkcs8::DecodePublicKey>::from_public_key_der(&spki).unwrap();
+        assert_eq!(key.n().bits(), 2052);
+        assert_ne!(key.n().bits() % 8, 0);
+        assert_eq!(key.size(), 257);
+    }
+}
+
+/// ALG-006: under a 2052-bit key a signature is one modulus long, 257
+/// octets (RFC 8017 section 8.2.2 step 1): that one verifies, and the same
+/// integer in another length fails for its length alone, written in 258
+/// octets (a leading zero added) or in 256 (a leading zero removed, as a
+/// signer that strips leading zero octets writes it), both where a signer's
+/// or CRL's signature is checked (`verify_spki`) and where a certificate's is
+/// (`RustCryptoAlgorithm`).
+#[test]
+fn a_2052_bit_signature_is_257_octets_and_no_other_length_verifies() {
+    let chain = chain();
+    let spki = chain
+        .signer
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
+        .unwrap();
+    let sha256_rsa = [42, 134, 72, 134, 247, 13, 1, 1, 11];
+    // The first message, counting up, whose signature starts with a zero
+    // octet, so that the shorter form is the same integer.
+    let (message, signature) = (0u32..)
+        .map(|n| {
+            let message = n.to_be_bytes();
+            (message, chain.signer_key.sign(&message).to_vec())
+        })
+        .find(|(_, signature)| signature[0] == 0)
+        .unwrap();
+    assert_eq!(signature.len(), 257);
+    let verify = |signature: &[u8]| {
+        crypto::verify_spki(
+            &spki,
+            crypto::Hash::Sha256,
+            &sha256_rsa,
+            &message,
+            signature,
+        )
+    };
+    verify(&signature).unwrap();
+    // The path builder's check of a certificate's signature reads the
+    // signature apart from `verify_spki`: the same lengths, through the
+    // sha256WithRSAEncryption algorithm of `ALGORITHMS`.
+    let rsa256 = crypto::ALGORITHMS
+        .iter()
+        .find(|a| {
+            a.signature_alg_id().as_ref()
+                == [6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 11, 5, 0].as_slice()
+        })
+        .unwrap();
+    let public = chain
+        .signer
+        .tbs_certificate
+        .subject_public_key_info
+        .subject_public_key
+        .raw_bytes();
+    let certificate_check = |signature: &[u8]| rsa256.verify_signature(public, &message, signature);
+    certificate_check(&signature).unwrap();
+    let mut longer = vec![0];
+    longer.extend_from_slice(&signature);
+    let shorter = &signature[1..];
+    assert_eq!(shorter.len(), 256);
+    for wrong in [&longer[..], shorter] {
+        assert!(verify(wrong).is_err(), "{} octets", wrong.len());
+        assert!(certificate_check(wrong).is_err(), "{} octets", wrong.len());
+    }
+}

@@ -26,6 +26,8 @@ webpki::aki::root-with-aki-ski-mismatch 2
 webpki::eku::root-has-eku 2
 rfc5280::pc::ica-noncritical-pc 2
 webpki::malformed-aia 2
+webpki::forbidden-rsa-not-divisible-by-8-in-root 2
+webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf 2
 pathlen::max-chain-depth-0-exhausted 3
 pathlen::max-chain-depth-1-exhausted 3
 webpki::cn::ipv4-hex-mismatch 3
@@ -54,8 +56,6 @@ rfc5280::san::noncritical-with-empty-subject 4
 rfc5280::san::underscore-dns 4
 rfc5280::leaf-ku-keycertsign 4
 webpki::eku::ee-anyeku 4
-webpki::forbidden-rsa-not-divisible-by-8-in-root 4
-webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf 4
 # Name-only outside bettertls.
 pathological::nc-dos-3 2
 rfc5280::san::ip-in-dns 4

@@ -26,14 +26,14 @@ Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and si
 - Microsoft, [BlockMap](https://learn.microsoft.com/en-us/uwp/schemas/blockmapschema/element-blockmap) (Microsoft Learn, UWP package block map schema, `ms.date` 2017-04-05, read 2026-12-15).
 - RFC 3370 section 3.2 (RSA PKCS #1 v1.5 in CMS), RFC 5754 sections 2 and 3.2 (SHA-2 and RSA with SHA-2 in CMS) and RFC 5758 section 3.2 (ECDSA with SHA-2).
 
-The SignTool page states no rule for verifying a SHA-1 file digest, no minimum RSA key size and no list of signature algorithms, so ALG-001, ALG-002, ALG-004 and ALG-005 are Observed: what rssig does, pinned so that a change shows. The BlockMap page lists the hash methods a block map may name, which settles ALG-003. The references the crypto rules owe a comparison with (OpenSSL 3a3f1356 and bc-java e03fee0b, [decisions.md](decisions.md#entry-format)) were not reachable from the session that numbered this index, so no entry cites a line of either; ALG-T011 does the comparison for ALG-001, ALG-002, ALG-004 and ALG-005.
+The SignTool page states no rule for verifying a SHA-1 file digest, no minimum RSA key size and no list of signature algorithms, so ALG-001, ALG-002, ALG-004 and ALG-005 are Observed: what rssig does, pinned so that a change shows. The BlockMap page lists the hash methods a block map may name, which settles ALG-003. The references the crypto rules owe a comparison with (OpenSSL 3a3f1356 and bc-java e03fee0b, [decisions.md](decisions.md#entry-format)) were not reachable from the session that numbered this index, so none of ALG-001 to ALG-005 cites a line of either; ALG-T011 does the comparison for ALG-001, ALG-002, ALG-004 and ALG-005. ALG-006 was compared with both when it was added.
 
 ## Order
 
 Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics; within a tier, Decided entries come before Observed ones. A new entry takes the next free number, whatever its tier.
 
 1. **Fail-open:** a broken rule would accept a digest or a key that is too weak: ALG-001, ALG-002.
-2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-005.
+2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-006.
 3. **Result diagnostics:** none yet. The code a rejected algorithm reports is part of each rule above, and its `details.oid` is CMS-016's.
 
 ## Index
@@ -45,6 +45,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 | [ALG-003](#alg-003-the-appx-block-map-hash-method-is-sha-256-sha-384-or-sha-512) | The AppX block map hash method is SHA-256, SHA-384 or SHA-512 | Digests | Decided | acceptance |
 | [ALG-004](#alg-004-a-digest-is-sha-1-sha-256-sha-384-or-sha-512-and-any-other-is-unsupported) | A digest is SHA-1, SHA-256, SHA-384 or SHA-512, and any other is unsupported | Digests | Observed | acceptance |
 | [ALG-005](#alg-005-a-signature-is-rsa-pkcs1-v15-or-ecdsa-with-the-signers-own-digest-and-any-other-is-unsupported) | A signature is RSA PKCS#1 v1.5 or ECDSA with the signer's own digest, and any other is unsupported | Signatures | Observed | acceptance |
+| [ALG-006](#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8) | An RSA key is accepted whether or not its modulus length is a multiple of 8 | Key size | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -122,8 +123,8 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
 A CMS signature made with an RSA key whose modulus is shorter than 2048 bits
 fails `weak_algorithm` at `cms` before the signature is checked, with
 `details.key_bits` (the key's) and `details.minimum_key_bits` (2048). The
-length is the modulus's bit length, not a multiple of 8 (a 2052-bit key is
-accepted: ALG-T004). It holds whatever the mode (`--integrity-only` checks no
+length is the modulus's bit length, which need not be a multiple of 8 (a
+2052-bit key is accepted: ALG-006). It holds whatever the mode (`--integrity-only` checks no
 trust, and the rule still applies) and with `--allow-sha1` (the case's run:
 the opt-in ALG-001 allows a digest, never a weaker key); the check does not
 read the option.
@@ -143,11 +144,13 @@ read the option.
   `details.key_bits` 1024 and `details.minimum_key_bits` 2048).
 - **Note:** The case is an unmodified jsign test resource,
   `msi-independent-signtool.msi` ([msi.md](msi.md)), signed with a 1024-bit
-  RSA key. The same minimum applies to a certificate's or CRL's signature, which
-  `RustCryptoAlgorithm::verify_signature` fails as an invalid signature, and
+  RSA key. The same minimum applies to a certificate's signature, which
+  `RustCryptoAlgorithm::verify_signature` fails as an invalid signature, and to
+  a CRL's, which `verify_spki` fails through `signed_by` (`engine/src/trust.rs`),
+  so the CRL's signature does not verify, and
   the limbo triage ([limbo.md](limbo.md#fail-open)) rests on the case above for
   `webpki::forbidden-weak-rsa-in-leaf`; no ALG case pins the certificate and CRL
-  side (ALG-T001, which lists excessive sizes too).
+  side (ALG-T001, which lists excessive sizes too; the RSA maximum is ALG-T012).
 
 ## Tier 2: availability
 
@@ -280,3 +283,126 @@ and CRL-003.
   `invalid_signature` if the identifier is listed and the key does not read as
   that type, or its parameters fail. No case pins any of them (ALG-T005,
   and ALG-T001 for the parameters).
+
+### ALG-006: An RSA key is accepted whether or not its modulus length is a multiple of 8
+
+An RSA key whose modulus has a bit length that is not a multiple of 8 is
+used as one whose length is: 2052 bits verifies as 2048 or 2056 bits would.
+It holds for every use of the key: a signer's key over its SignerInfo and a
+root's or intermediate's key over a CRL (`verify_spki`, for a CRL through
+`signed_by` in `engine/src/trust.rs`), and a root's or intermediate's key over
+a certificate (`RustCryptoAlgorithm::verify_signature`, in the path
+builder). The entry decides only the multiple of 8: the sizes rssig reads
+at all are ALG-002's minimum of 2048 bits and the `rsa` crate's maximum of
+4096 bits, which both decoders apply (`RsaPublicKey::MAX_SIZE`, rsa 0.9.10
+`src/key.rs:174`, checked at `:505-508`), so a larger key fails and is not
+this entry's (ALG-T012). The same decoders also require an odd modulus and an
+odd public exponent from 3 to 2^33 - 1 that is below the modulus
+(`src/key.rs:168-171`, checked at `:512-530`). The references share some of
+these: OpenSSL rejects an exponent not below the modulus
+(`crypto/rsa/rsa_ossl.c:716-719`), and Bouncy Castle an even exponent and an
+even modulus (`RSAKeyParameters.java:37-40`, `:60-63`). Two bounds are
+stricter than both: the upper one, as OpenSSL bounds the exponent at 64 bits
+only above a 3072-bit modulus (`include/openssl/rsa.h:51-56`,
+`crypto/rsa/rsa_ossl.c:722-727`) and Bouncy Castle not at all, and the lower
+one, as both read an exponent of 1. Both bounds are ALG-T012's too.
+
+- **Status:** Decided
+- **Decided by:** references agree (OpenSSL, Bouncy Castle), PR #285
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 8017 section 2 defines `k` as the "length in octets of the RSA modulus
+    n", and section 3.1 defines a valid RSA public key by its primes and its
+    exponent, with no rule on the modulus's bit length. Section 8.2.2 step 1:
+    "If the length of the signature S is not k octets, output "invalid
+    signature" and stop." RSASSA-PSS (sections 8.1.1 and 9.1.1) encodes into
+    "\ceil ((modBits - 1)/8) octets" and notes "the octet length of EM will be
+    one less than k if modBits - 1 is divisible by 8 and equal to k
+    otherwise": the standard expects a modulus whose length is not a multiple
+    of 8.
+  - RFC 3279 section 2.3.1: "The RSA public key MUST be encoded using the
+    ASN.1 type RSAPublicKey", whose `modulus` is an unconstrained INTEGER.
+    RFC 4055 section 1.2 adds no size rule, and its section 8 only asks
+    implementations to "support" key sizes ("Current implementations MUST
+    support 1024-bit RSA public key sizes"). RFC 5280 section 4.1.2.7 defers
+    the encoding of a public key to RFC 3279, RFC 4055 and RFC 4491 and states
+    no key size.
+  - OpenSSL 3a3f1356 accepts it. `crypto/rsa/rsa_ossl.c:711-727`
+    (`rsa_ossl_public_decrypt`, the verify operation) rejects a modulus over
+    `OPENSSL_RSA_MAX_MODULUS_BITS` (16384), an exponent not below the
+    modulus and, for a large modulus, an exponent over 64 bits; `:738` and
+    `:747` size the input by `BN_num_bytes(rsa->n)`. `crypto/rsa/rsa_sign.c:352`
+    requires the signature to be `RSA_size(rsa)` octets. Path validation
+    checks a key only against the security level
+    (`crypto/x509/x509_vfy.c:4322-4342`, `check_key_level`, from
+    `RSA_security_bits`, `crypto/rsa/rsa_lib.c:356-369`, which reads
+    `BN_num_bits`). Nothing tests the bit length modulo 8; the explicit key
+    check `ossl_rsa_sp800_56b_check_public`
+    (`crypto/rsa/rsa_sp800_56b_check.c:282-312`), which verification does
+    not call, requires an odd modulus and no multiple of 8 either.
+  - bc-java e03fee0b accepts it. `core/src/main/java/org/bouncycastle/crypto/params/RSAKeyParameters.java:46-96`
+    (`validate`) requires a positive, odd, composite modulus of at most
+    16384 bits with no small prime factor; `crypto/engines/RSACoreEngine.java:56-90`
+    sizes blocks as `(bitSize + 7) / 8`; `crypto/signers/RSADigestSigner.java:187-215`
+    (`verifySignature`) has no size check of its own.
+  - webpki 0.103.16 accepts both x509-limbo cases below with its own ring
+    0.17.14 and aws-lc-rs 1.20.0 providers, not only with rssig's algorithms
+    (measured 2026-12-15 with a scratch program, not committed), as their
+    sources say: ring rounds the modulus up to whole octets before its
+    2048-bit minimum (`src/rsa/public_modulus.rs:59-70`); aws-lc-rs checks
+    only the bit length against its range (`src/rsa/signature.rs:733`), and
+    AWS-LC (aws-lc-sys 0.48.0) only a modulus that is positive, odd and at
+    most 16384 bits (`aws-lc/crypto/fipsmodule/rsa/rsa.c:1090-1108`). So the
+    test-only crosscheck, which hands webpki rssig's `ALGORITHMS`, sees no
+    difference to predict.
+  - The rule x509-limbo cites is the CA/Browser Forum's TLS Baseline
+    Requirements (version 2.3.2, section 6.1.5): "For RSA key pairs the CA
+    SHALL: [...] Ensure that the modulus size, in bits, is evenly divisible
+    by 8." It is a duty of a CA issuing TLS server certificates, not a rule
+    for the party that verifies, and the Code Signing Baseline Requirements
+    (version 3.11.0, section 6.1.5) have no such rule: "If the Key is RSA,
+    then the modulus MUST be at least 3072 bits in length" for a code-signing
+    key, 4096 for a CA's. rssig enforces neither CA/Browser Forum minimum
+    (ALG-002).
+  - Microsoft documents no rule on an RSA modulus's bit length for
+    Authenticode verification. Context only, as this is the crypto layer:
+    [Microsoft Security Advisory 2661254](https://learn.microsoft.com/en-us/security-updates/securityadvisories/2012/2661254)
+    (published 2012-08-14, updated 2012-10-09, read 2026-12-15) says
+    "every certificate in the chain is inspected to ensure that it has an RSA
+    key length of at least 1024 bits" and states no other length rule; the
+    SignTool page (Sources above) states none.
+- **Unit tests:** `rsa_2052_signer_verifies`, `rsa_2052_root_and_signer_verify`
+  (`tests/cli/pe.rs`); `both_keys_are_2052_bits`
+  (`engine/src/tests/rsa_key_sizes.rs`: the fixtures' keys are 2052 bits, so a
+  regeneration at a multiple of 8 fails instead of letting the cases pass for
+  another reason) and
+  `a_2052_bit_signature_is_257_octets_and_no_other_length_verifies` (the same
+  file: the signature length, in the Note).
+- **Note:** The signature of such a key is one modulus long, rounded up to
+  whole octets (257 octets for 2052 bits), and the same integer in any other
+  length fails (the `rsa` crate, rsa 0.9.10 `src/pkcs1v15.rs:212`). That
+  length rule is no part of the Decided rule above and is not particular to a
+  modulus whose length is not a multiple of 8. It follows RFC 8017 section
+  8.2.2 step 1 and OpenSSL (`crypto/rsa/rsa_sign.c:352`, exactly
+  `RSA_size`). Bouncy Castle departs: it bounds only a longer input
+  (`RSACoreEngine.java:96-103`) and checks the length of the decoded block,
+  not of the signature (`crypto/encodings/PKCS1Encoding.java:391-394`), so it
+  accepts the 256-octet form of a 2052-bit key's signature, which rssig
+  rejects. Rejecting more than Bouncy Castle was decided without asking
+  (AGENTS.md "Pre-1.0 flow" item 2, PR #285), as rssig already did;
+  `a_2052_bit_signature_is_257_octets_and_no_other_length_verifies` pins it
+  for this key, where a signer's or CRL's signature and where a certificate's
+  is checked. The rule for every RSA key has no entry yet: ALG-T013.
+  The cases pin a root's key and a file signer's; an intermediate's, a
+  timestamp signer's and an RDP signer's are listed in
+  [alg-t001.md](tasks/alg-t001.md) (ALG-T001).
+  The x509-limbo cases `webpki::forbidden-rsa-not-divisible-by-8-in-root`
+  and `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` expect FAILURE
+  for the CA/Browser Forum rule above; rssig accepts both by this entry
+  ([limbo.md](limbo.md#fail-open), class 2). In the leaf case the 2052-bit
+  key signs nothing the harness verifies; the case
+  `alg-006-rsa-2052-signer-integrity-only` is the pin of such a key signing a
+  file. The cases' one fixture, `alg-rsa-2052.exe`, has both a 2052-bit
+  signer and a 2052-bit root; rejecting the length at either use fails a case
+  (checked by mutating each check in `engine/src/crypto.rs` while writing
+  this entry).
