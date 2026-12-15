@@ -18,6 +18,11 @@ tracking"); a release renames that section to its version.
   `<prefix>-<nnn>-parse-…` from `parse-<prefix>-<nnn>-…` (19 cases, CMS-016,
   TSA-005 and PATH-033; TEST-T044); no verdict moves. A case ID now starts with
   its decision's lowercase prefix and number, checked by `tests/spec.rs`.
+- `tests/cases.json` drops five cases that repeated another case's input,
+  command and expectation, and their twins keep every verdict:
+  `powershell-independent-jsign-parser`,
+  `powershell-independent-tampered-parser`, `rdp-independent-nfedera-parser`,
+  `psxml-independent-ascii-parser` and `appx-publisher-parser` (TEST-T014).
 
 ## 0.3.0 — 2026-12-15
 

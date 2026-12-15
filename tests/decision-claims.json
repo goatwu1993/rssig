@@ -70,8 +70,7 @@
         "appxbundle-different-signer",
         "appxbundle-publisher",
         "appxbundle-publisher-keyword-mismatch",
-        "appxbundle-publisher-keywords",
-        "appx-publisher-parser"
+        "appxbundle-publisher-keywords"
       ],
       "sip": [
         "appxbundle-sip"
@@ -591,7 +590,6 @@
     },
     "PS": {
       "hash": [
-        "powershell-independent-tampered-parser",
         "powershell-digest",
         "powershell-independent-tampered",
         "powershell-line-endings",
@@ -636,8 +634,6 @@
         "psxml-trailing"
       ],
       "support": [
-        "powershell-independent-jsign-parser",
-        "psxml-independent-ascii-parser",
         "powershell-binary-precedence",
         "powershell-data",
         "powershell-empty",
@@ -715,7 +711,6 @@
       ],
       "support": [
         "good-rdp-independent-unsigned-change",
-        "rdp-independent-nfedera-parser",
         "rdp-attributes",
         "rdp-independent-nfedera",
         "rdp-lf",

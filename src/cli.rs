@@ -272,4 +272,120 @@ mod tests {
             collect_path_options(subcommand, declared);
         }
     }
+
+    /// The options of `command`, built, and of every subcommand below it, at
+    /// any depth, that have a short form (or short alias) and take a value.
+    fn short_forms_taking_a_value(command: &clap::Command) -> Vec<String> {
+        fn walk(command: &clap::Command, found: &mut Vec<String>) {
+            for argument in command.get_arguments().filter(|a| !a.is_positional()) {
+                let has_short = argument.get_short().is_some()
+                    || argument
+                        .get_all_short_aliases()
+                        .is_some_and(|s| !s.is_empty());
+                // The built value range, not the action: a SetTrue flag given
+                // `num_args = 0..=1` takes a value its action does not.
+                let takes_value = argument
+                    .get_num_args()
+                    .expect("a built command sets num_args")
+                    .takes_values();
+                if has_short && takes_value {
+                    found.push(format!("{} {}", command.get_name(), argument.get_id()));
+                }
+            }
+            for subcommand in command.get_subcommands() {
+                walk(subcommand, found);
+            }
+        }
+        // Built, so Clap's own `-h` and `-V` are among the arguments walked.
+        let mut command = command.clone();
+        command.build();
+        let mut found = Vec::new();
+        walk(&command, &mut found);
+        found
+    }
+
+    #[test]
+    fn no_option_takes_a_value_in_a_short_form() {
+        // The specification's repeat guard (tests/spec.rs, `repeated_cases`)
+        // reads `--option=value` as `--option value` and splits no short form;
+        // that holds only while no short form takes a value (TEST-T014).
+        let found = short_forms_taking_a_value(&<super::Cli as clap::CommandFactory>::command());
+        assert!(found.is_empty(), "short forms that take a value: {found:?}");
+    }
+
+    /// The arguments of `command`, built, and of every subcommand below it,
+    /// positionals included, that may take a value starting with `-`, so that
+    /// a bare `--` can be a value instead of the end of options.
+    fn hyphen_values_allowed(command: &clap::Command) -> Vec<String> {
+        fn walk(command: &clap::Command, found: &mut Vec<String>) {
+            for argument in command.get_arguments() {
+                if argument.is_allow_hyphen_values_set() {
+                    found.push(format!("{} {}", command.get_name(), argument.get_id()));
+                }
+            }
+            for subcommand in command.get_subcommands() {
+                walk(subcommand, found);
+            }
+        }
+        let mut command = command.clone();
+        command.build();
+        let mut found = Vec::new();
+        walk(&command, &mut found);
+        found
+    }
+
+    #[test]
+    fn a_bare_double_dash_always_ends_the_options() {
+        // The repeat guard (tests/spec.rs, `repeated_cases`) and the runner's
+        // `classify` read every argument after `--` as a file name; that holds
+        // only while no argument takes a value starting with `-` (TEST-T014).
+        let found = hyphen_values_allowed(&<super::Cli as clap::CommandFactory>::command());
+        assert!(
+            found.is_empty(),
+            "arguments that allow hyphen values: {found:?}"
+        );
+        let x = clap::Arg::new("x").long("x").allow_hyphen_values(true);
+        let synthetic = clap::Command::new("t").subcommand(clap::Command::new("u").arg(x));
+        assert_eq!(hyphen_values_allowed(&synthetic), ["u x"]);
+        // A positional, and a command-level setting that only building copies
+        // onto the command's arguments.
+        let positional = clap::Arg::new("p").num_args(1..).allow_hyphen_values(true);
+        #[allow(deprecated)]
+        let command_level = clap::Command::new("w")
+            .allow_hyphen_values(true)
+            .arg(clap::Arg::new("v").long("v"));
+        let synthetic = clap::Command::new("t")
+            .subcommand(clap::Command::new("u").arg(positional))
+            .subcommand(command_level);
+        assert_eq!(hyphen_values_allowed(&synthetic), ["u p", "w v"]);
+    }
+
+    #[test]
+    fn a_short_flag_with_an_optional_value_takes_a_value() {
+        use clap::{Arg, ArgAction, Command};
+        let flag = |action, num_args: Option<clap::builder::ValueRange>| {
+            let arg = Arg::new("flag").short('f').long("flag").action(action);
+            Command::new("t").arg(match num_args {
+                Some(range) => arg.num_args(range).default_missing_value("true"),
+                None => arg,
+            })
+        };
+        // `--flag[=bool]`: a SetTrue flag that also takes an optional value.
+        let optional = flag(ArgAction::SetTrue, Some((0..=1).into()));
+        assert_eq!(short_forms_taking_a_value(&optional), ["t flag"]);
+        let valued = flag(ArgAction::Set, None);
+        assert_eq!(short_forms_taking_a_value(&valued), ["t flag"]);
+        // Clap's own `-h` and `-V`, and a plain switch, take none.
+        let switch = flag(ArgAction::SetTrue, None).version("1");
+        assert_eq!(short_forms_taking_a_value(&switch), Vec::<String>::new());
+        // Not vacuous: the walk sees Clap's own short forms.
+        let mut built = switch.clone();
+        built.build();
+        let shorts: Vec<char> = built.get_arguments().filter_map(Arg::get_short).collect();
+        assert!(shorts.contains(&'h') && shorts.contains(&'V'), "{shorts:?}");
+        // A subcommand's option, at any depth.
+        let nested = Command::new("t")
+            .subcommand(Command::new("u").subcommand(flag(ArgAction::Set, None).name("s")));
+        assert_eq!(short_forms_taking_a_value(&nested), ["s flag"]);
+    }
 }

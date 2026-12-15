@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T047` | TEST-T046 test: Delete `tests/decision-claims.json` once every case names a decision (owner decision: it changes AGENTS.md) |
+| `TEST` | `TEST-T048` | TEST-T047 test: Remove the five remaining repeated cases |
 | `LIB` | `LIB-T035` | LIB-T034 refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision) |
 | `DOC` | `DOC-T023` | DOC-T022 docs: Say that an on-path attacker can replay any still-current CRL, not only one without nextUpdate |
 | `BUILD` | `BUILD-T029` | BUILD-T028 build: Check the documentation of `cfg(test)` modules with `-D warnings` |
@@ -595,12 +595,6 @@ that.
   on representative sizes and adversarial bounded inputs. Track peak memory and
   repeated metadata conversion. Consider streaming/caching or batch parallelism
   with measured benefit, immutable input, bounded work, and deterministic results.
-- [ ] **TEST-T014** test: Remove the duplicated parser-boundary cases. Five
-  cases repeat another case's input, command and expectation exactly:
-  `powershell-independent-jsign-parser`, `powershell-independent-tampered-parser`,
-  `rdp-independent-nfedera-parser`, `psxml-independent-ascii-parser` and
-  `appx-publisher-parser` (found in the task reindex). Drop them or make each
-  pin what its named test checks.
 - [ ] **TEST-T016** test: Share the RFC 3161/PKCS#9 token builders across test modules.
   Share them across `engine/src/tests.rs` and `engine/src/tests/`
   `timestamp_structure.rs`, `validation_time.rs`, `rdp_fixtures.rs` and
@@ -693,6 +687,17 @@ that.
   expectations" rule 1, docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
+- [ ] **TEST-T047** test: Remove the five remaining repeated cases. Each
+  repeats another case's input, command and expectation, and neither names a
+  `decision`: `wsh-independent-jsign-vbs-parser`,
+  `rdp-bad-independent-setting-parser`, `msi-extended-parser`,
+  `msi-empty-extended-parser` and `appxbundle-identity-parser`. Drop each or
+  make it pin something its twin does not. Delete the two `_parser` tests in
+  `tests/cli/text_parsing.rs` with the module (its `mod` in `tests/cli.rs`),
+  or make each check what its repurposed case pins; the other three cases
+  have no named test. Empty `TRACKED_REPEATS` in `tests/spec.rs`. Found by
+  TEST-T014's guard; before 0.4.0's numbering
+  ([build-t027.md](docs/tasks/build-t027.md)).
 
 ### BUILD
 

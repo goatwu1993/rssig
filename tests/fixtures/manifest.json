@@ -2953,8 +2953,7 @@
       "bytes": 2135,
       "description": "Inert comment-only script independently signed by jsign 7.6 with the public deterministic RSA-2048 identity exported by export_msi_test_identity. Explicit integrity-only verification; Unicode and mixed body line endings are included in the signed content.",
       "cases": [
-        "powershell-independent-jsign",
-        "powershell-independent-jsign-parser"
+        "powershell-independent-jsign"
       ],
       "provenance": {
         "kind": "independently_signed",
@@ -3005,8 +3004,7 @@
       "bytes": 2135,
       "description": "Paired with powershell-independent-jsign.ps1: only t in test-only becomes T. Unchanged jsign CMS signature must yield script_digest_mismatch.",
       "cases": [
-        "powershell-independent-tampered",
-        "powershell-independent-tampered-parser"
+        "powershell-independent-tampered"
       ],
       "provenance": {
         "kind": "mutated_independently_signed",
@@ -3601,8 +3599,7 @@
       "bytes": 3712,
       "description": "Independent nfedera rdpsign output, UTF-16LE BOM, RSA-2048 public test-only identity; signs Full Address,Alternate Full Address,Server Port,RedirectClipboard; desktopwidth is unsigned.",
       "cases": [
-        "rdp-independent-nfedera",
-        "rdp-independent-nfedera-parser"
+        "rdp-independent-nfedera"
       ],
       "provenance": {
         "kind": "independently_signed",
@@ -4019,8 +4016,7 @@
       "bytes": 2317,
       "description": "Independently jsign 7.6-signed inert XML using public deterministic RSA-2048 test-only identity. Explicit integrity-only verification of psxml-independent-jsign-ascii.ps1xml.",
       "cases": [
-        "psxml-independent-ascii",
-        "psxml-independent-ascii-parser"
+        "psxml-independent-ascii"
       ],
       "provenance": {
         "tool": "jsign",
@@ -4344,8 +4340,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher",
-        "appx-publisher-parser"
+        "appx-publisher"
       ]
     },
     {
