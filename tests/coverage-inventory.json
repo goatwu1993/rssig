@@ -609,7 +609,11 @@
         "limit-007-report-over-the-limit",
         "limit-005-batch-input-over-the-limit",
         "limit-005-parse-input-over-the-limit",
-        "limit-006-129-files"
+        "limit-006-129-files",
+        "limit-006-64-root-and-crl-files-load",
+        "limit-006-65-root-and-crl-files-are-refused",
+        "limit-007-total-report-over-the-limit",
+        "limit-007-failure-over-the-reserve"
       ]
     },
     {

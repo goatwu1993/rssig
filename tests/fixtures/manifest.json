@@ -12998,6 +12998,18 @@
       "paired_good": "tsa-good-name.exe"
     },
     {
+      "file": "tsa-name-mismatch-oversized.exe",
+      "sha256": "34a0380909083e918b94e0bf5d0a989ea5f7e32b3d156b0dc7861b10e7fbda7d",
+      "bytes": 36568,
+      "description": "LIMIT-T020: tsa-name-mismatch.exe with a tsa directoryName whose one commonName is 32,768 bytes of 'x', which is not the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. The tsa_name_mismatch failure (TSA-006, TSA-008) carries that name in hex, over 64 KiB, so the CLI replaces it with resource_limit_exceeded, resource failure_report_bytes, keeping original_code invalid_timestamp and original_stage timestamp (LIMIT-007). Expected exit 1.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-007-failure-over-the-reserve"
+      ],
+      "paired_good": "tsa-good-name.exe"
+    },
+    {
       "file": "tsa-san-mismatch.exe",
       "sha256": "830e9ed1e44780ca2cad5087c4f6047283f66c1b9db55ee529392ee30eece8d2",
       "bytes": 3856,
@@ -17538,6 +17550,14 @@
       "sha256": "b41459b05dc5effd4c661f678d7700a3c8c5edd51e8c745a504fb9563a39833a",
       "bytes": 59,
       "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-name-mismatch.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-name-mismatch.exe's own verification got (tsa_name_mismatch).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-name-mismatch-oversized.exe.tsaname",
+      "sha256": "017e160aba44a861ae7d250b59d2e7a7446a164787c7cb38fbc79ca2f9c190d7",
+      "bytes": 32824,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-name-mismatch-oversized.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-name-mismatch-oversized.exe's own verification got (tsa_name_mismatch).",
       "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
       "license": "Apache-2.0"
     },

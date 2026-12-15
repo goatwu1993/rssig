@@ -29,6 +29,9 @@ pub(super) const FAULTS: &[&str] = &[
     // a dNSName that is not in its subjectAltName.
     "name-mismatch",
     "san-mismatch",
+    // LIMIT-007: name-mismatch with a directoryName of 32 KiB of text, whose
+    // hex in the failure's `tsa_name` is over the 64 KiB failure reserve.
+    "name-mismatch-oversized",
     // TSA-006 after TSA-002: name-mismatch whose TSA signature covers another
     // TSTInfo, so the token fails before its name is matched.
     "name-mismatch-bad-signature",
@@ -129,6 +132,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "accuracy-unknown",
     "tsa",
     "name-mismatch",
+    "name-mismatch-oversized",
     "name-mismatch-bad-signature",
     "name-universal-mismatch",
     "name-non-ascii-space",
@@ -382,6 +386,16 @@ fn artifact(fault: &str) -> Vec<u8> {
                     .unwrap()
                     .to_der()
                     .unwrap(),
+            ),
+        )),
+        "name-mismatch-oversized" => info.push(tlv(
+            0xa0,
+            &tlv(
+                0xa4,
+                &seq(&[tlv(
+                    0x31,
+                    &seq(&[oid(&[85, 4, 3]), tlv(0x0c, &[b'x'; 32 * 1024])]),
+                )]),
             ),
         )),
         "good-san" => info.push(tlv(0xa0, &tlv(0x82, TSA_DNS_NAME))),

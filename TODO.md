@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
 | `ALG` | `ALG-T015` | ALG-T014 test: Pin that an RSA signature whose integer is not below the modulus fails |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T025` | LIMIT-T024 fix: Charge TSA name and refused-body name write-backs to the budget, and skip the needless ones |
+| `LIMIT` | `LIMIT-T026` | LIMIT-T025 fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision) |
 | `POLICY` | `POLICY-T014` | POLICY-T013 test: Make POLICY-009's Note true: pin each index's check through `--integrity-only`, or narrow the Note to what is pinned |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
@@ -101,6 +101,16 @@ that.
   stalls the command before it fails. Bound the count and bytes before the
   engine reads them, or give the engine a cap and a set. Found in the review
   of PR #284 (TRUST-T004).
+- [ ] **LIMIT-T025** fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision).
+  Each path search charges `report_certificates` (4,096, LIMIT-003) with the
+  file's certificates and every configured root (`verify_with_policy`,
+  `engine/src/trust.rs`), so the 4,096-root store LIMIT-006 loads fails every
+  signed file (`a_command_loads_4096_roots_and_refuses_the_4097th`), and a store
+  of 100 roots, smaller than an OS store, fails `limit-reports-64.exe` with
+  `resource_limit_exceeded`, which verifies with one root
+  (`limit-003-64-reports-verify`). Decide how roots are charged, or bound the
+  store below the slots; charging them less accepts files refused today.
+  Found in LIMIT-T020.
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
 - [ ] **LIMIT-T013** test: Pin how many candidate paths one search offers rssig's check, and what each keeps.
   A candidate rejected as `ExtensionDefect`, `IssuedAfterSigning` or
@@ -1102,16 +1112,6 @@ that.
   below it) beside depth eight; only the depth has cases (unit tests pin the
   defaults and the 97 levels). Add a `parse` case for each a small file reaches and
   name the rest as unit-test only. Found while numbering the index (LIMIT-T005).
-- [ ] **LIMIT-T020** test: Pin the host limits that no case pins, and those nothing pins.
-  [LIMIT-006](docs/limit.md#limit-006-a-command-names-at-most-128-files-and-loads-a-bounded-store)
-  and [LIMIT-007](docs/limit.md#limit-007-a-result-is-kept-only-within-the-report-limits):
-  4,096 roots, 32 MiB of DER, the 32 MiB shared by the root and CRL file reads
-  (`trust_remaining`; the 8 MiB root file and the roots' share are pinned by
-  `repeats_still_spend_the_bytes_read`), 64 root and CRL files, a root
-  path of 4,097 bytes, `total_report_bytes`, `failure_report_bytes`, and the store
-  check after the system-root listing (`check_trust` in `src/cli/verify.rs`;
-  a test injects the listing through `Host::with_system_roots`). Each is a
-  case or named unit-test only with the reason. Found while numbering the index (LIMIT-T005).
 - [ ] **LIMIT-T021** test: Pin the budget counters a small file reaches.
   [LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification):
   only `reports` and `path_searches` have cases;
