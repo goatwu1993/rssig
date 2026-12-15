@@ -192,9 +192,9 @@ A path whose requireExplicitPolicy leaves no valid policy, or that maps
 anyPolicy, fails; so does one whose policy extension or qualifier does not
 decode (PATH-028), or whose policy tree would exceed 1,000 nodes or take
 its search past 100,000 steps, which every candidate path of one search
-shares (PATH-029). A certificatePolicies that names a policy twice is read as
-naming it once (PATH-T042). The policies a path validates for are not
-reported.
+shares (PATH-029). A certificatePolicies that names a policy twice fails the
+path as one that does not decode (PATH-028). The policies a path validates
+for are not reported.
 A path's issuer is found by its subject name as OpenSSL compares names:
 ASCII case and ASCII white space folded, string types compared as text, a SET
 OF in any order; a non-ASCII letter in another case is another name, where RFC

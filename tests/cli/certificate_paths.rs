@@ -2234,6 +2234,9 @@ fn each_policy_pair_differs_in_one_extension_of_one_certificate() {
         ("node-cap", "node-cap-exceeded"),
         ("require-explicit-critical", "empty-policy-constraints"),
         ("critical-policies", "critical-then-malformed-bc"),
+        ("two-policies", "repeated-policy"),
+        ("two-policies", "repeated-any-policy"),
+        ("leaf-two-policies", "leaf-repeated-policy"),
     ] {
         let named = |label: &str| {
             let good = format!("good-path-policy-{label}.exe");
@@ -2305,12 +2308,66 @@ fn a_policy_extension_that_does_not_decode_names_its_certificate() {
             embedded_issuer(input)["sha256"].clone()
         };
         assert_eq!(error.details["certificate_sha256"], named, "{input}");
+        assert_eq!(
+            error.message, "certificate extension 2.5.29.32 does not decode",
+            "{input}"
+        );
+    }
+    // A policyConstraints that DER reads, but empty, says so.
+    let output = run(
+        "bad-path-policy-empty-policy-constraints.exe",
+        "fixtures/path-root.der",
+    );
+    let error = output.failure();
+    assert_eq!(error.details["reason"], "malformed_extension");
+    assert_eq!(
+        error.message,
+        "certificate extension 2.5.29.36 is an empty SEQUENCE"
+    );
+}
+
+/// PATH-028 (PATH-T042): a certificatePolicies that names a policy twice,
+/// anyPolicy included, fails the path in the intermediate and in the signer,
+/// as one that does not decode; the same intermediate naming two policies
+/// verifies.
+#[test]
+fn a_certificate_policies_that_names_a_policy_twice_fails_the_path() {
+    expect_success(&run(
+        "good-path-policy-two-policies.exe",
+        "fixtures/path-root.der",
+    ));
+    expect_success(&run(
+        "good-path-policy-leaf-two-policies.exe",
+        "fixtures/path-root.der",
+    ));
+    for (input, in_signer) in [
+        ("bad-path-policy-repeated-policy.exe", false),
+        ("bad-path-policy-repeated-any-policy.exe", false),
+        ("bad-path-policy-leaf-repeated-policy.exe", true),
+    ] {
+        let output = run(input, "fixtures/path-root.der");
+        let error = output.failure();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+        assert_eq!(error.stage, Stage::CertificateChain, "{input}");
+        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+        assert_eq!(
+            error.message, "certificate extension 2.5.29.32 names a policy twice",
+            "{input}"
+        );
+        let named = if in_signer {
+            error.details["certificate"]["sha256"].clone()
+        } else {
+            embedded_issuer(input)["sha256"].clone()
+        };
+        assert_eq!(error.details["certificate_sha256"], named, "{input}");
     }
 }
 
 /// PATH-T031: a TSA issued by an intermediate with a critical
 /// certificatePolicies, shaped like Microsoft Time-Stamp PCA 2010, verifies;
-/// one whose certificatePolicies, or its qualifier, does not decode fails.
+/// one whose certificatePolicies, or its qualifier, does not decode fails,
+/// and so does one that names its policy twice (PATH-T042).
 #[test]
 fn a_tsa_intermediate_with_critical_certificate_policies_verifies() {
     let args = [
@@ -2339,15 +2396,32 @@ fn a_tsa_intermediate_with_critical_certificate_policies_verifies() {
         .unwrap()
         .clone();
     assert_eq!(policies["critical"], true, "{policies}");
-    for input in [
-        "time-tsa-ca-critical-policies-malformed.exe",
-        "time-tsa-ca-critical-policies-bad-qualifier.exe",
+    for (input, message) in [
+        (
+            "time-tsa-ca-critical-policies-malformed.exe",
+            "does not decode",
+        ),
+        (
+            "time-tsa-ca-critical-policies-bad-qualifier.exe",
+            "does not decode",
+        ),
+        // PATH-T042: the repeat fails the TSA's chain too.
+        (
+            "time-tsa-ca-critical-policies-repeated.exe",
+            "names a policy twice",
+        ),
     ] {
         let output = run_fixture(input, &args);
         let error = output.failure();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+        assert_eq!(error.stage, Stage::CertificateChain, "{input}");
         assert_eq!(error.details["reason"], "malformed_extension", "{input}");
         assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+        assert_eq!(
+            error.message,
+            format!("certificate extension 2.5.29.32 {message}"),
+            "{input}"
+        );
     }
 }
 

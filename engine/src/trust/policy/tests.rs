@@ -849,8 +849,6 @@ fn a_policy_extension_that_does_not_decode_fails_the_path() {
         // Another class, any form.
         other(&[tlv(0xa0, &[0x05])]),
         other(&[tlv(0x81, &[])]),
-        // Repeated policies are one.
-        policies(&[P1, P1]),
         cps(tlv(0x16, b"https://cps.invalid/")),
         notice(seq(&[])),
         notice(seq(core::slice::from_ref(&reference))),
@@ -975,12 +973,73 @@ fn a_policy_extension_that_does_not_decode_fails_the_path() {
         vec![0x30, 0x85, 0, 0, 0, 0, 1],
         vec![0x30, 0x82, 0x00, 0x80],
         vec![0x30, 0x81, 0x80],
+        // A policy named twice, anyPolicy included, with qualifiers or not,
+        // apart or together (RFC 5280 section 4.2.1.4; PATH-028).
+        policies(&[P1, P1]),
+        policies(&[ANY, ANY]),
+        policies(&[P1, ANY, P2, P1]),
+        seq(&[
+            seq(&[oid_tlv(P1)]),
+            seq(&[
+                oid_tlv(P1),
+                seq(&[seq(&[
+                    oid_tlv("1.3.6.1.5.5.7.2.1"),
+                    tlv(0x16, b"https://cps.invalid/"),
+                ])]),
+            ]),
+        ]),
     ];
     for value in &bad {
         assert_eq!(
             decodes(CERTIFICATE_POLICIES, value),
             Some(false),
             "{value:02x?}"
+        );
+    }
+    // The message names the rule a value that is DER of its type breaks,
+    // and that only for such a value (PATH-028); a value read decodes.
+    let twice = Some("names a policy twice");
+    let empty = Some("is an empty SEQUENCE");
+    let undecoded = Some(DOES_NOT_DECODE);
+    for (oid, value, words) in [
+        (CERTIFICATE_POLICIES, policies(&[P1, P1]), twice),
+        (CERTIFICATE_POLICIES, policies(&[ANY, P1, ANY]), twice),
+        (CERTIFICATE_POLICIES, policies(&[P1, P2]), None),
+        (CERTIFICATE_POLICIES, vec![0x30, 0x00], undecoded),
+        (
+            CERTIFICATE_POLICIES,
+            [policies(&[P1, P1]), vec![0]].concat(),
+            undecoded,
+        ),
+        (POLICY_CONSTRAINTS, constraints(None, None), empty),
+        (POLICY_CONSTRAINTS, constraints(Some(0), None), None),
+        (POLICY_CONSTRAINTS, seq(&[tlv(0x80, &[])]), undecoded),
+        (POLICY_MAPPINGS, mappings(&[(P1, P2)]), None),
+        (POLICY_MAPPINGS, seq(&[]), undecoded),
+        (INHIBIT_ANY_POLICY, skip(0), None),
+        (INHIBIT_ANY_POLICY, vec![], undecoded),
+    ] {
+        assert_eq!(defect(oid, &value), Some(words), "{value:02x?}");
+    }
+    assert_eq!(defect(&oid("2.5.29.15"), &[]), None);
+    // The repeat fails the path in an issuer and in the signer, whose
+    // certificatePolicies is processed (section 6.1.3 (d)), as OpenSSL
+    // 3a3f1356 marks either certificate's policies invalid
+    // (`pcy_cache.c:48-59`).
+    let repeated = Cert {
+        policies: Some(policies(&[P1, P1])),
+        ..Cert::default()
+    };
+    for (path, index) in [
+        (vec![repeated.clone(), Cert::default()], 0),
+        (vec![Cert::default(), repeated.clone()], 1),
+    ] {
+        assert_eq!(
+            rssig(&path),
+            Err(PolicyFailure::Malformed {
+                index,
+                extension: PolicyExtension::CertificatePolicies
+            })
         );
     }
     assert_eq!(

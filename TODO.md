@@ -222,14 +222,6 @@ that.
   it too (`BadDerTime`) ([PKITS triage](docs/pkits.md#fail-closed)). No entry
   owns the rule ([path builder](docs/path-builder.md#each-certificate)).
   Reading it accepts more: ask first.
-- [ ] **PATH-T042** fix: Decide whether a certificatePolicies that asserts a policy twice fails the path.
-  RFC 5280 section 4.2.1.4: "A certificate policy OID MUST NOT appear more
-  than once in a certificate policies extension." rssig reads the repeat as
-  one policy (PATH-027), as Bouncy Castle e03fee0b does; OpenSSL 3a3f1356
-  marks the certificate's policies invalid (`pcy_cache.c:48-61`), which fails
-  it under the policy check. Rejecting it rejects more, so it is the agent's
-  call, outside PATH-T039's owner decision. From PATH-T039.
-
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
