@@ -1361,9 +1361,9 @@ in every field but `id` (TEST-T014), reading `input` as a one-element
 `inputs` and a long option's `--option=value` as `--option value`, as the CLI
 reads an option that takes a value (no short form takes one, checked in
 `src/cli.rs`). A second case on the same input, command and expectation must
-differ from the first in its `decision` or be dropped. The pairs in its
-`TRACKED_REPEATS` are exempt while TEST-T047 drops or repurposes them, and the
-test also fails when a listed pair no longer repeats.
+differ from the first in its `decision` or be dropped. Its `TRACKED_REPEATS`
+list of exempt pairs is empty (TEST-T047), and the test also fails when a
+listed pair no longer repeats.
 
 Every test build in the repository also enables the engine's test-only
 `path-differential` and `crl-differential` features
