@@ -14,6 +14,13 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- An MSIX/AppX package or bundle signature whose SignedData holds two to 64
+  SignerInfos is now `invalid_appx` at `appx` under both `--signatures all`
+  and `any`, with `details.signer_infos`, as Microsoft's Authenticode
+  specification allows one signer (POLICY-002, POLICY-T007). Each SignerInfo
+  was a primary before, and under `all` a bundle member was bound to the
+  bundle by each side's first primary alone. Files signed once are
+  unchanged, and so are nested signatures and other formats (CMS-T008).
 - `tests/cases.json` drops the five remaining cases that repeated another
   case's input, command and expectation, and their twins keep every verdict:
   `wsh-independent-jsign-vbs-parser`, `rdp-bad-independent-setting-parser`,

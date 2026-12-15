@@ -373,6 +373,25 @@ fn verify_signature(
             return Ok(());
         }
     };
+    // An MSIX/AppX signature's primary SignedData holds one SignerInfo, as an
+    // Authenticode signature does (POLICY-002, owner, PR #269): two fail the
+    // file under both policies, before either is checked. A nested
+    // SignedData is CMS-T008's.
+    #[cfg(feature = "appx")]
+    if depth == 0 && matches!(container, Container::Appx(_)) && sd.signers.len() > 1 {
+        return walk.failed(
+            depth,
+            parent,
+            VerificationError::new(
+                ErrorCode::InvalidAppx,
+                Stage::Appx,
+                "MSIX/AppX signature holds more than one SignerInfo",
+            )
+            .detail("signer_infos", sd.signers.len())
+            .into(),
+            true,
+        );
+    }
     budget.log.debug(
         Stage::Cms,
         format_args!(

@@ -378,7 +378,9 @@ version 1. A SignedData needs at least one and at most 64 SignerInfos.
 Anything else fails closed in every format: `malformed_cms` at `cms` for the
 envelope (truncated or trailing data, an unsupported SignedData version, an
 empty or oversized signer set), and `invalid_signature` at `cms` for a
-SignerInfo field such as its version (CMS-015). Legacy version 1 is
+SignerInfo field such as its version (CMS-015). An MSIX/AppX signature's
+primary SignedData holds one SignerInfo: two to 64 are `invalid_appx` at
+`appx` (POLICY-002); CMS-T008 asks the same of every Authenticode one. Legacy version 1 is
 deliberately supported: a well-formed SignedData with version 1, a version 1
 SignerInfo and correctly ordered unknown signed attributes verifies. rssig
 does not enforce RFC 5652's version-selection algorithm on a version 1
@@ -585,7 +587,9 @@ duplicates included.
 
 ### CMS-015: Envelope defects are malformed_cms, SignerInfo defects invalid_signature
 
-A defect in the SignedData envelope is `malformed_cms` at `cms`; a defect in
+A defect in the SignedData envelope is `malformed_cms` at `cms`, except an
+MSIX/AppX signature's primary SignedData with two to 64 SignerInfos, which is
+`invalid_appx` at `appx` (POLICY-002); a defect in
 a SignerInfo field or its attributes (version, attribute order, a repeated
 single-instance attribute, malformed attribute OID) is `invalid_signature` at
 `cms`, although the library's standalone `Attributes::parse` reports the

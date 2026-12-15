@@ -57993,6 +57993,438 @@
       }
     },
     {
+      "id": "policy-002-all-rejects-an-msix-signature-with-two-signerinfos",
+      "decision": "POLICY-002",
+      "input": "policy-appx-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "policy-002-any-rejects-an-msix-signature-with-two-signerinfos",
+      "decision": "POLICY-002",
+      "input": "policy-appx-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "policy-002-all-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-member-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "details": {
+                  "bundle_package": "neutral.appx",
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "policy-002-all-rejects-a-bundle-whose-signature-has-two-signerinfos",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-bundle-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "policy-002-all-checks-each-signerinfo-of-an-msix-nested-signature-on-its-own",
+      "decision": "POLICY-002",
+      "input": "policy-appx-nested-two-signers.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "all",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                },
+                {
+                  "nested_depth": 1
+                },
+                {
+                  "nested_depth": 1
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": true,
+                  "parent": 0
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": true,
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-any-rejects-a-bundle-member-whose-signature-has-two-signerinfos",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-member-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "details": {
+                  "bundle_package": "neutral.appx",
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "policy-002-any-rejects-a-bundle-whose-signature-has-two-signerinfos",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-bundle-two-signers.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "details": {
+                  "signer_infos": 2
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_policy",
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "policy-002-all-binds-a-bundle-member-through-the-primary-beside-the-bundles-nested-signer",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-nested-signer-beside-primary.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0
+                },
+                {
+                  "nested_depth": 1
+                }
+              ],
+              "signature_policy": "all",
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "verified": true,
+                  "parent": 0
+                }
+              ],
+              "appx": {
+                "bundle_packages": [
+                  {
+                    "file_name": "neutral.appx",
+                    "verification": {
+                      "signature_policy": "all",
+                      "signatures": [
+                        {
+                          "nested_depth": 0
+                        }
+                      ],
+                      "signature_outcomes": [
+                        {
+                          "nested_depth": 0,
+                          "verified": true
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-002-all-binds-a-bundle-member-whose-nested-signer-the-bundle-lacks",
+      "decision": "POLICY-002",
+      "input": "policy-appxbundle-member-nested-signer-beside-primary.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ],
+              "signature_policy": "all",
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                }
+              ],
+              "appx": {
+                "bundle_packages": [
+                  {
+                    "file_name": "neutral.appx",
+                    "verification": {
+                      "signature_policy": "all",
+                      "signatures": [
+                        {
+                          "nested_depth": 0
+                        },
+                        {
+                          "nested_depth": 1
+                        }
+                      ],
+                      "signature_outcomes": [
+                        {
+                          "nested_depth": 0,
+                          "verified": true
+                        },
+                        {
+                          "nested_depth": 1,
+                          "verified": true,
+                          "parent": 0
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "policy-003-the-report-names-the-default-policy",
       "decision": "POLICY-003",
       "input": "good-nested.exe",

@@ -358,6 +358,159 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
     assert_eq!(all.details["bundle_package"], "neutral.appx");
 }
 
+/// POLICY-002 (POLICY-T007, owner, PR #269): an MSIX/AppX signature's
+/// primary SignedData holds one SignerInfo, under both policies; one with two
+/// fails the file as `invalid_appx` at `appx`, a fatal error with no
+/// outcomes, though each of its SignerInfos verifies on its own (A, then B,
+/// as the nested fixture shows). A nested SignedData is CMS-T008's: each of
+/// its SignerInfos is still a nested signature checked on its own.
+#[test]
+fn an_msix_signed_data_holds_one_signer_info() {
+    // How many SignerInfos the package's primary SignedData holds, and the
+    // bundle's own and its member's for a bundle.
+    let signer_infos = |appx: &rssig_engine::parse::Appx| {
+        let cms = appx.signature();
+        let cms = cms.strip_prefix(b"PKCX").unwrap_or(cms);
+        rssig_engine::parse::SignedData::parse(cms)
+            .unwrap()
+            .signer_infos()
+            .len()
+    };
+    let read = |input: &str| {
+        std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(input),
+        )
+        .unwrap()
+    };
+    let any = with(TRUSTED_CRL, &["--signatures", "any"]);
+    for (input, bundle_infos, member_infos, member) in [
+        ("policy-appx-two-signers.msix", 2, None, false),
+        (
+            "policy-appxbundle-bundle-two-signers.msixbundle",
+            2,
+            Some(1),
+            false,
+        ),
+        (
+            "policy-appxbundle-member-two-signers.msixbundle",
+            1,
+            Some(2),
+            true,
+        ),
+    ] {
+        let bytes = read(input);
+        let appx = rssig_engine::parse::Appx::parse(&bytes).unwrap();
+        assert_eq!(signer_infos(&appx), bundle_infos, "{input}");
+        if let Some(member_infos) = member_infos {
+            let packages = appx.bundle_packages().unwrap();
+            let child = rssig_engine::parse::Appx::parse(packages[0].bytes).unwrap();
+            assert_eq!(signer_infos(&child), member_infos, "{input}");
+        }
+        for arguments in [TRUSTED_CRL, &any[..]] {
+            let output = run_fixture(input, arguments);
+            let error = failure(&output);
+            assert_eq!(
+                (error.code, error.stage),
+                (ErrorCode::InvalidAppx, Stage::Appx),
+                "{input}"
+            );
+            assert!(error.signature_policy.is_none(), "{input}");
+            assert_eq!(error.details["signer_infos"], 2, "{input}");
+            assert_eq!(
+                error.details.get("bundle_package").and_then(|v| v.as_str()),
+                member.then_some("neutral.appx"),
+                "{input}"
+            );
+        }
+    }
+    // The same two SignerInfos, A then B, as the nested signature of A's
+    // primary: the primary holds one, and the nested two each verify.
+    let input = "policy-appx-nested-two-signers.msix";
+    let bytes = read(input);
+    assert_eq!(
+        signer_infos(&rssig_engine::parse::Appx::parse(&bytes).unwrap()),
+        1
+    );
+    for arguments in [TRUSTED_CRL, &any[..]] {
+        let output = run_fixture(input, arguments);
+        expect_success(&output);
+        let result = output.success();
+        let outcomes = result
+            .signature_outcomes
+            .iter()
+            .map(|o| (o.nested_depth, o.parent, o.verified))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            outcomes,
+            [(0, None, true), (1, Some(0), true), (1, Some(0), true)]
+        );
+        assert_ne!(
+            result.signatures[1].certificate_sha256,
+            result.signatures[2].certificate_sha256
+        );
+    }
+}
+
+/// POLICY-002: under `all` only the primaries bind, one on each side: a
+/// nested signature by B beside A's primary, on either side, binds nothing
+/// and stops nothing.
+#[test]
+fn only_the_primaries_bind_under_all() {
+    let any = with(TRUSTED_CRL, &["--signatures", "any"]);
+    let a = run_fixture("good.msixbundle", &any).success().signatures[0]
+        .certificate_sha256
+        .clone();
+    let signatures = |bundle: &rssig_engine::domain::VerificationBundle| {
+        let member = &bundle
+            .appx
+            .as_ref()
+            .unwrap()
+            .bundle_packages
+            .as_ref()
+            .unwrap()[0];
+        let list = |signatures: &[rssig_engine::domain::SignatureReport]| {
+            signatures
+                .iter()
+                .map(|s| (s.nested_depth, s.certificate_sha256.clone()))
+                .collect::<Vec<_>>()
+        };
+        (
+            list(&bundle.signatures),
+            list(&member.verification.signatures),
+        )
+    };
+    let mut seen = Vec::new();
+    for (input, nested_in_bundle) in [
+        (
+            "policy-appxbundle-nested-signer-beside-primary.msixbundle",
+            true,
+        ),
+        (
+            "policy-appxbundle-member-nested-signer-beside-primary.msixbundle",
+            false,
+        ),
+    ] {
+        let output = run_fixture(input, TRUSTED_CRL);
+        expect_success(&output);
+        let (bundle, member) = signatures(output.success());
+        let (nested_side, plain_side) = if nested_in_bundle {
+            (&bundle, &member)
+        } else {
+            (&member, &bundle)
+        };
+        assert_eq!(plain_side, &[(0, a.clone())], "{input}");
+        assert_eq!(nested_side.len(), 2, "{input}");
+        assert_eq!(nested_side[0], (0, a.clone()), "{input}");
+        assert_eq!(nested_side[1].0, 1, "{input}");
+        assert_ne!(nested_side[1].1, a, "{input}");
+        seen.push(nested_side[1].1.clone());
+    }
+    // B, the second certificate, on both.
+    assert_eq!(seen[0], seen[1]);
+}
+
 #[test]
 fn an_unknown_signature_policy_is_an_argument_error() {
     expect_command_error(
