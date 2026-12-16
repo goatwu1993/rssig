@@ -4,6 +4,7 @@ pub(super) fn write(out: &mut Generated) {
     write_long_oid(out);
     write_recursive_views(out);
     write_nested_depth(out);
+    write_inspection_limits(out);
     let alg = seq(&[oid(&[96, 134, 72, 1, 101, 3, 4, 2, 1]), vec![5, 0]]);
     let sigalg = seq(&[oid(&[42, 3, 5]), seq(&[])]);
     let attr = seq(&[oid(&[42, 3, 4]), tlv(0x31, &tlv(4, b"opaque"))]);
@@ -155,5 +156,108 @@ fn write_nested_depth(out: &mut Generated) {
         if depth >= 8 {
             out.put(format!("parse-nested-depth{depth}.der"), &bytes);
         }
+    }
+}
+
+/// A structural SignerInfo (opaque identifier, algorithms and signature)
+/// with these unsigned attributes, if any.
+fn limit_signer(unsigned: &[Vec<u8>]) -> Vec<u8> {
+    let alg = seq(&[oid(&[42, 3, 4])]);
+    let mut fields = vec![
+        vec![2, 1, 1],
+        tlv(0x80, &[7]),
+        alg.clone(),
+        alg,
+        tlv(4, &[9]),
+    ];
+    if !unsigned.is_empty() {
+        fields.push(tlv(0xa1, &unsigned.concat()));
+    }
+    seq(&fields)
+}
+
+/// A structural CMS SignedData holding these SignerInfos and, if given,
+/// these opaque revocation choices (`[1]`, which `parse` reads as DER only).
+fn limit_envelope(signers: &[Vec<u8>], revocations: Option<&[u8]>) -> Vec<u8> {
+    let alg = seq(&[oid(&[42, 3, 4])]);
+    let mut fields = vec![vec![2, 1, 1], tlv(0x31, &alg), seq(&[oid(&[42, 3, 4])])];
+    if let Some(revocations) = revocations {
+        fields.push(tlv(0xa1, revocations));
+    }
+    fields.push(tlv(0x31, &signers.concat()));
+    seq(&[oid(cms::SIGNED_DATA), tlv(0xa0, &seq(&fields))])
+}
+
+/// An unsigned attribute of an OID `parse` does not inspect, holding these
+/// values as they are.
+fn opaque_attribute(values: &[u8]) -> Vec<u8> {
+    seq(&[oid(&[42, 3, 6]), tlv(0x31, values)])
+}
+
+/// The DER nodes in `bytes` and the levels of the deepest, the root's
+/// included: what `parse`'s scan of one object counts.
+fn der_nodes_and_levels(bytes: &[u8]) -> (usize, usize) {
+    let node = der::one(bytes, bytes[0]).unwrap();
+    let (mut nodes, mut levels) = (1, 0);
+    if node.tag & 0x20 != 0 {
+        let mut rest = node.body;
+        while !rest.is_empty() {
+            let child = der::take(&mut rest).unwrap();
+            let (n, l) = der_nodes_and_levels(child.full);
+            nodes += n;
+            levels = levels.max(l);
+        }
+    }
+    (nodes, 1 + levels)
+}
+
+/// LIMIT-008: files at and one past `parse`'s inspection limits that a small
+/// file reaches: 64 objects, 65,536 DER nodes and 97 DER levels.
+/// `engine/tests/parse_nested.rs` checks each against the inspector at
+/// chosen limits: `only_the_parse_command_uses_the_cms_inspector` keeps the
+/// inspection budget's types, its limits among them, out of the rest of
+/// `engine/src`, so the counts here are the generator's own.
+fn write_inspection_limits(out: &mut Generated) {
+    // Objects: the envelope is one, and each of its SignerInfos one more.
+    for signers in [63, 64] {
+        let bytes = limit_envelope(&vec![limit_signer(&[]); signers], None);
+        out.put(format!("parse-limit-objects-{}.der", signers + 1), bytes);
+    }
+    // DER nodes: every object's scan counts every node in it, so the filler
+    // in the depth-eight signer is counted by the 18 objects that hold it (an
+    // envelope and its signer at each depth from zero to eight), and the
+    // revocation choices of the outer envelope by that envelope alone.
+    let nodes = |filler: usize, revocations: usize| {
+        let count = |bytes: &[u8]| der_nodes_and_levels(bytes).0;
+        let mut signer = limit_signer(&[opaque_attribute(&[5, 0].repeat(filler))]);
+        let mut bytes = limit_envelope(core::slice::from_ref(&signer), None);
+        let mut scanned = count(&signer) + count(&bytes);
+        for depth in (0..8).rev() {
+            signer = limit_signer(&[seq(&[oid(cms::NESTED), tlv(0x31, &bytes)])]);
+            let outer = (depth == 0).then(|| [5, 0].repeat(revocations));
+            bytes = limit_envelope(core::slice::from_ref(&signer), outer.as_deref());
+            scanned += count(&signer) + count(&bytes);
+        }
+        (bytes, scanned)
+    };
+    let base = nodes(1, 0).1;
+    let filler = 1 + (65536 - base) / 18;
+    let revocations = (65536 - base) % 18;
+    for extra in [0, 1] {
+        let (bytes, scanned) = nodes(filler, revocations + extra);
+        assert_eq!(scanned, 65536 + extra);
+        out.put(format!("parse-limit-der-nodes-{scanned}.der"), bytes);
+    }
+    // DER levels: an unsigned attribute value of SEQUENCEs, each in the last,
+    // in the envelope, whose own scan goes deepest; the value starts at the
+    // envelope's ninth level.
+    for levels in [97, 98] {
+        let mut value = vec![0x30, 0x00];
+        for _ in 1..levels - 8 {
+            value = seq(&[value]);
+        }
+        let bytes = limit_envelope(&[limit_signer(&[opaque_attribute(&value)])], None);
+        assert_eq!(der_nodes_and_levels(&bytes).1, levels);
+        out.put(format!("parse-limit-der-levels-{levels}.der"), bytes);
     }
 }

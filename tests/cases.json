@@ -30164,6 +30164,145 @@
             {
               "error": {
                 "code": "malformed_cms",
+                "message": "CMS inspection work/depth limit exceeded",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-008-64-objects-are-inspected",
+      "decision": "LIMIT-008",
+      "input": "parse-limit-objects-64.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "verification_performed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-008-the-65th-object-is-refused",
+      "decision": "LIMIT-008",
+      "input": "parse-limit-objects-65.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "malformed_cms",
+                "message": "CMS inspection work/depth limit exceeded",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-008-65536-der-nodes-are-inspected",
+      "decision": "LIMIT-008",
+      "input": "parse-limit-der-nodes-65536.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "verification_performed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-008-the-65537th-der-node-is-refused",
+      "decision": "LIMIT-008",
+      "input": "parse-limit-der-nodes-65537.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "malformed_cms",
+                "message": "CMS inspection work/depth limit exceeded",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-008-97-der-levels-are-inspected",
+      "decision": "LIMIT-008",
+      "input": "parse-limit-der-levels-97.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "verification_performed": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-008-a-98th-der-level-is-refused",
+      "decision": "LIMIT-008",
+      "input": "parse-limit-der-levels-98.der",
+      "command": [
+        "parse",
+        "--format",
+        "cms"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "error": {
+                "code": "malformed_cms",
+                "message": "CMS inspection work/depth limit exceeded",
                 "stage": "cms"
               }
             }

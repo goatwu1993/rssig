@@ -1715,7 +1715,6 @@ const ENTRIES_NAMING_CASES: &[&str] = &[
     "LIMIT-005",
     "LIMIT-006",
     "LIMIT-007",
-    "LIMIT-008",
     "LIMIT-009",
     "LIMIT-010",
     "PATH-006",

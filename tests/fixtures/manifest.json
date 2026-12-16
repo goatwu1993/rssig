@@ -8061,6 +8061,66 @@
       ]
     },
     {
+      "file": "parse-limit-objects-64.der",
+      "sha256": "653c212c4e452b05fcf970d61e0117fa7ff33a442d06f20654ceae33665bd8a6",
+      "bytes": 1621,
+      "description": "Deterministic structural CMS envelope with 63 SignerInfos: 64 objects for parse's inspection budget, its allowance (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-64-objects-are-inspected"
+      ]
+    },
+    {
+      "file": "parse-limit-objects-65.der",
+      "sha256": "9e9e83a5a68086945f54a162100baee68781b7a1cb28a1464e1dea8254f042c5",
+      "bytes": 1646,
+      "description": "Deterministic structural CMS envelope with 64 SignerInfos: 65 objects, one past parse's inspection allowance of 64 (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-the-65th-object-is-refused"
+      ]
+    },
+    {
+      "file": "parse-limit-der-nodes-65536.der",
+      "sha256": "51fce6cd7c52a705a2733a05bb5043043db866bbee0b5a160600622cdfe13e91",
+      "bytes": 7942,
+      "description": "Deterministic structural CMS tree nested to depth 8, whose depth-8 signer holds 3,531 NULL values in an opaque unsigned attribute (scanned by the 18 objects that hold it) and whose outer envelope holds 6 NULL revocation choices: 65,536 DER nodes scanned, parse's inspection allowance (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-65536-der-nodes-are-inspected"
+      ]
+    },
+    {
+      "file": "parse-limit-der-nodes-65537.der",
+      "sha256": "63b3f20a970f0d2aa55c611708e07255d16639f3f1d4185ee68ffa66af1d108f",
+      "bytes": 7944,
+      "description": "parse-limit-der-nodes-65536.der with a 7th NULL revocation choice in the outer envelope: 65,537 DER nodes scanned, one past parse's inspection allowance (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-the-65537th-der-node-is-refused"
+      ]
+    },
+    {
+      "file": "parse-limit-der-levels-97.der",
+      "sha256": "65865609951ca794cca0a0e05013eba395b57dc02a2afcea666afded6e7b8c74",
+      "bytes": 288,
+      "description": "Deterministic structural CMS envelope whose signer's opaque unsigned attribute value nests SEQUENCEs so that the envelope's DER is 97 levels deep, the root and 96 below it, the most parse inspects (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-97-der-levels-are-inspected"
+      ]
+    },
+    {
+      "file": "parse-limit-der-levels-98.der",
+      "sha256": "7a514e4cd33640e531f34eebaae754b057d532c053fd7579115f6f9ce232fec2",
+      "bytes": 291,
+      "description": "parse-limit-der-levels-97.der with one more SEQUENCE level: 98 levels of DER, one past what parse inspects (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-a-98th-der-level-is-refused"
+      ]
+    },
+    {
       "file": "limit-wide-64.exe",
       "sha256": "001970e0ec65d721da82ddcd3e61e73b8d5a10fc56454c5ad4a18c640ae8680b",
       "bytes": 15848,
