@@ -20,7 +20,9 @@ The owner, on 2026-12-16, in the Claude conversation:
 - "i think there is now a total budget that make some tasks really awkward"
 - "ok go" (to steps 1 to 5 of [Order of work](#order-of-work): the fixes, then the removal)
 - "ok keep backtrack for now." (the path search stays a backtracking one)
-- "middle option seems nice in same pr?" (to keeping the search and using a candidate issuer's key identifier in choosing it, which OpenSSL does: PATH-T068, which now puts the ways of doing so to the owner)
+- "middle option seems nice in same pr?" (to keeping the search and using a candidate issuer's key identifier in choosing it, which OpenSSL does: PATH-T068, which put the ways of doing so to the owner)
+- "1 A" (of [Choosing an issuer](#choosing-an-issuer-path-t068): the key identifier is not read)
+- The recommended option, chosen in the question dialog, for one path search (C), for the path length (five, counted as today) and for nested signatures (B)
 
 So the aim: a limit rssig keeps is one OpenSSL or Bouncy Castle also has, at
 the commits [docs/decisions.md](../decisions.md#entry-format) pins, so that a
@@ -319,8 +321,9 @@ cost; LIMIT-T030 does, by what it lets one search spend.
    search's reference is Bouncy Castle (nodes visited). OpenSSL has no bound
    on a search, since it makes none: its figures for one chain may sit
    beside a search's count but cannot take its place. The owner keeps the
-   search ("ok keep backtrack for now", 2026-12-16). LIMIT-T030 puts the
-   figures to the owner; until then the three limits stay as they are.
+   search ("ok keep backtrack for now", 2026-12-16) and, for its figures,
+   chose Bouncy Castle's 262,144 nodes in place of the 200,000 issuers, the
+   other limits staying (LIMIT-T030).
 3. **Nested signatures** are read where osslsigncode and jsign read them: on
    the primary signature. Microsoft's flat index of "secondary signatures"
    fits that reading but does not state it. LIMIT-T031.
@@ -334,12 +337,11 @@ cost; LIMIT-T030 does, by what it lets one search spend.
 6. **The command line's limits** have no reference. They are caps on what the
    command reads and writes, not a count that work is charged to.
    LIMIT-T033 puts to the owner which stay.
-7. **Figures of one structure that are no reference's** (the path length of
-   six, 64 SignerInfos, 16,384 children of an element, an opaque certificate
+7. **Figures of one structure that are no reference's** (the path length,
+   for which the owner chose five, 64 SignerInfos, 16,384 children of an element, an opaque certificate
    choice, a path certificate's and a CRL's values of 65,534 octets, a CRL of
-   2^32 − 2) are put to the owner by
-   LIMIT-T035: each either takes a reference's figure or stays as a stated
-   departure.
+   2^32 − 2) are LIMIT-T035's: each of the rest is put to the owner and
+   either takes a reference's figure or stays as a stated departure.
 
 ## Order of work
 
@@ -353,14 +355,13 @@ in its description.
 | 3 | LIMIT-T029: read the roots and CRLs once per verification | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap | rejects more |
 | 5 | LIMIT-T027: remove the budget (owner decision) | accepts more |
-| 6 | LIMIT-T030: one path search's limits (owner decision) | either way |
-| 7 | LIMIT-T031: nested signatures one level deep | rejects more |
+| 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
+| 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
 | 8 | LIMIT-T032: `parse` bounded as verification is (owner decision) | either way |
 | 9 | CRL-T141: retrieval limits (owner decision) | either way |
 | 10 | LIMIT-T033: the command line's limits (owner decision) | either way |
-| 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision) | either way |
+| 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision; the path length is decided: five) | either way |
 | 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
-| 13 | PATH-T068, an open task: whether a candidate issuer's key identifier chooses it (owner decision) | either way |
 
 Steps 1 to 4 come first because the budget is the only bound on what they
 fix. What step 5 still costs after them is in
@@ -370,9 +371,10 @@ A step that accepts more is asked first (AGENTS.md, "Pre-1.0 flow"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is
 acceptable if that make things easier for the future", covers steps 2 and 5
 and is quoted in their entries; step 5 also puts its measured cost to the
-owner before it merges. Steps 6, 8, 9, 10 and 11 have options to choose
-between and are put to the owner when taken, as is step 13, which the
-owner asked for ("middle option seems nice", 2026-12-16).
+owner before it merges. Steps 8, 9, 10 and 11 have options to choose
+between and are put to the owner when taken. The owner answered steps 6
+and 7 and the path length of step 11 on 2026-12-16, and kept today's
+behavior for the key identifier of PATH-T068, which is no step.
 
 ## What LIMIT-T027 changes
 
@@ -406,14 +408,20 @@ decision flip is acceptable", "ok go").
 
 ## Choices
 
-LIMIT-T030, LIMIT-T032, LIMIT-T033, LIMIT-T035, CRL-T141 and PATH-T068's
-question of the key identifier are the owner's:
+LIMIT-T032, LIMIT-T033, LIMIT-T035's figures other than the path length and
+CRL-T141 are the owner's still:
 the session that takes each puts it with the `owner-question` skill, and
 what is written here is its starting point. LIMIT-T031 rejects more and
-accepts nothing new, so it is the agent's to decide (AGENTS.md, "Pre-1.0
-flow", item 2); its options are here so that the owner can overrule it.
+accepts nothing new, so it was the agent's to decide (AGENTS.md, "Pre-1.0
+flow", item 2); the owner confirmed its recommended option.
+
+Answered by the owner on 2026-12-16, in the Claude conversation: one path
+search, C; choosing an issuer, A; nested signatures, B; the path length,
+five counted as today. Each section below says so.
 
 ### One path search (LIMIT-T030)
+
+Decided: C (owner, 2026-12-16).
 
 The owner keeps the backtracking search (2026-12-16), so building one chain
 as OpenSSL does is not among the options.
@@ -435,6 +443,9 @@ against a wide level and a search that offers many candidate paths
 them, and LIMIT-T030 records them as a departure.
 
 ### Choosing an issuer (PATH-T068)
+
+Decided: A (owner, 2026-12-16, "1 A"), against the recommendation below;
+PATH-039 records it.
 
 The owner asked whether moving to OpenSSL's one chain would be too
 aggressive, and liked a middle option: keep the search and use a candidate
@@ -482,6 +493,8 @@ today at a search's limits may verify: that moves verdicts as B does and is
 asked first.
 
 ### Nested signatures (LIMIT-T031)
+
+Decided: B (owner, 2026-12-16).
 
 | Option | For | Against |
 |---|---|---|
@@ -550,7 +563,8 @@ takes it.
 Recommended for LIMIT-T035: an opaque certificate choice takes what is left
 of Bouncy Castle's 64 constructed levels where it sits (four below the top
 of a SignedData, fewer inside a nested signature), stated in rssig's units,
-in place of 33 levels of its own. For the path length, Bouncy Castle's
+in place of 33 levels of its own. For the path length (decided so by the
+owner on 2026-12-16), Bouncy Castle's
 figure of five in place of webpki's six, counted as rssig counts today,
 every intermediate: it is the figure of the reference that searches as
 rssig does, and so counted it rejects more (a path of six intermediates,
@@ -558,8 +572,8 @@ which verifies today, fails), where OpenSSL's 100 would accept more. Bouncy
 Castle itself counts only the intermediates that are not self-issued
 (`countIntermediates`); taking its count with its figure would also accept
 paths that PATH-024 refuses today, those of seven or more intermediates of
-which enough are self-issued, so that part accepts more and is the owner's
-to choose. The 64 SignerInfos, the 16,384 children and an opaque choice's
+which enough are self-issued, so that part accepts more; the owner did not
+take it (2026-12-16). The 64 SignerInfos, the 16,384 children and an opaque choice's
 16,384 elements have no figure in either reference: each stays as a stated departure unless a case shows a
 real file refused, since raising one accepts more. For the sizes the
 references' figure is OpenSSL's `INT_MAX` octets for one object (Bouncy
@@ -582,6 +596,6 @@ rejects more; both stay webpki's unless the owner takes OpenSSL's.
 | LIMIT-T006, LIMIT-T008, LIMIT-T010 | may change with CRL-T141 |
 | LIMIT-T023 | stays: it bounds the system listing, which today's counts do not. LIMIT-T033 keeps the counts of roots and CRLs until `add_roots` and `add_crl` drop repeats with a set as well, which LIMIT-T023's entry now asks for; the count of CRLs also waits for CRL-T141 |
 | CRL-T002 | CRL-T140 changes the listing of the supplied set it builds on |
-| PATH-T068 | changes: whether a key identifier chooses an issuer becomes the owner's, with a third way, ordering by it; not marked as waiting, since no step of the redesign decides it |
+| PATH-T068 | its question of the key identifier is answered: not read (owner, 2026-12-16); the rest of the task is unchanged |
 | APPX-T012 | changes: its fixture, the bundle of 64 members under one identity, is refused today by `containers` and verifies once that counter goes, unless APPX-T012 rejects the repeated identity first |
 | ALG-T012 | unaffected: key sizes are not a budget; OpenSSL's figure is in the table above |
