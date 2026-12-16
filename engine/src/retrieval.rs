@@ -2695,6 +2695,22 @@ mod tests {
         assert_eq!(state.store.refused().len(), 1);
     }
     #[test]
+    fn a_body_whose_issuer_is_no_unicode_text_does_not_load() {
+        // CRL-061, PATH-040 (PATH-T057): a fetched CRL whose issuer holds a
+        // BMPString with a surrogate unit is refused as OpenSSL refuses it,
+        // as a supplied one is: no CRL loads, and the body is an invalid CRL.
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let cert = signer_with_points("a", 1);
+        let crl = include_bytes!("../../tests/fixtures/crl-name-bmp-surrogate.crl");
+        let mut source = Scripted(vec![SourcedCrl::new(crl.to_vec())], Vec::new());
+        ask(&mut state, "a", &cert, &mut source).unwrap();
+        assert_eq!(entries(&state), [(point("a", 0), ErrorCode::InvalidCrl)]);
+        assert_eq!(state.store.crl_count(), 0);
+        assert!(crate::oid::crl_from_der(crl).is_err());
+    }
+    #[test]
     fn every_spelling_of_the_issuer_is_kept_as_one_issuer() {
         // CRL-061: names that match as CRL-041 compares them are the
         // certificate's issuer, kept once under the request's own spelling, so
@@ -2758,32 +2774,25 @@ mod tests {
         }
     }
     #[test]
-    fn a_body_naming_a_malformed_issuer_out_of_der_order_claims_it() {
-        // CRL-061 (CRL-T127, review round 8): an issuer holding a BMPString of
-        // odd length (no Unicode text) compares by its bytes as x509-cert
-        // writes them back, so a body that writes the issuer's own name with
-        // its SET OF out of DER order claims the issuer the request names
-        // re-encoded, as before CRL-T127; one naming it in another ASCII case
-        // elsewhere does not ("3 A").
+    fn a_body_naming_an_issuer_that_is_no_unicode_text_claims_no_issuer() {
+        // CRL-061, PATH-040 (PATH-T057): a request names a certificate's
+        // issuer, which decodes, so it never holds a value that is no Unicode
+        // text (such a certificate is refused); a refused body whose claimed
+        // issuer holds one (a BMPString of odd length) does not decode and
+        // matches only its own bytes, so it does not claim the request's
+        // issuer, whose BMPString is whole. Before PATH-040 such a name
+        // decoded and compared by its whole bytes only; what this pins is
+        // that it no longer decodes (PATH-040) and still claims nothing.
         let attribute =
             |oid: &[u8], tag: u8, value: &[u8]| tlv(0x30, &[tlv(6, oid), tlv(tag, value)].concat());
-        let bad = attribute(&[0x55, 4, 3], 0x1e, &[0, b'A', 0]);
-        let name = |organization: &[u8]| {
-            let other = attribute(&[0x55, 4, 10], 0x0c, organization);
-            let written = tlv(0x30, &tlv(0x31, &[bad.clone(), other.clone()].concat()));
-            let sorted = tlv(0x30, &tlv(0x31, &[other, bad.clone()].concat()));
-            (written, sorted)
+        let name = |common_name: Vec<u8>| {
+            let other = attribute(&[0x55, 4, 10], 0x0c, b"b");
+            tlv(0x30, &[tlv(0x31, &other), tlv(0x31, &common_name)].concat())
         };
-        let (written, sorted) = name(b"b");
-        let issuer = crate::universal_string::name_der(
-            &crate::universal_string::name_from_der(&written).unwrap(),
-        )
-        .unwrap();
-        // The body writes the name the other way round from the request.
-        let body_name = if issuer == written { sorted } else { written };
-        assert_ne!(body_name, issuer);
-        let (upper, _) = name(b"B");
-        for (named, claims) in [(&body_name, 1), (&upper, 0)] {
+        let issuer = name(attribute(&[0x55, 4, 3], 0x1e, &[0, b'A']));
+        let malformed = name(attribute(&[0x55, 4, 3], 0x1e, &[0, b'A', 0]));
+        assert!(crate::universal_string::name_from_der(&malformed).is_err());
+        for (named, claims) in [(&issuer, 1), (&malformed, 0)] {
             let mut markers = Vec::new();
             let body = envelope_claiming(named, "270115075820Z");
             crate::trust::note_body_in(&mut markers, &|_| false, &body.bytes, &issuer);

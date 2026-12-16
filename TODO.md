@@ -64,7 +64,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T140` | CRL-T139 docs: Drop the case IDs 56 decision entries name, as an entry does not list its cases |
 | `TIME` | `TIME-T018` | TIME-T017 test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate |
-| `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
+| `PATH` | `PATH-T071` | PATH-T070 docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
@@ -232,15 +232,19 @@ that.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
-- [ ] **PATH-T057** fix: Refuse a name whose BMPString or UTF8String value is no Unicode text, as OpenSSL does (owner decision).
-  OpenSSL refuses such a name and its certificate or CRL; rssig compares such a
-  name by its whole bytes (CRL-041, PATH-037, TSA-006; CRL-T127), so two
-  byte-identical such names match. Changes CRL-041's, PATH-037's and TSA-006's rule: ask first. Detail in [path-t057.md](docs/tasks/path-t057.md).
-- [ ] **PATH-T058** fix: Decide self-issued from the names as the file writes them.
-  `policy_cert` compares the re-encoded subject and issuer (`engine/src/trust.rs`), the builder the
-  file's bytes (PATH-037), so a subject and issuer with a value that is no Unicode text and a SET OF
-  written in different orders are one name to policy processing but two to the builder. Agent's call (rejects
-  more). Detail in [path-t058.md](docs/tasks/path-t058.md).
+- [ ] **PATH-T070** docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers.
+  The index's Order puts Decided entries before Observed ones within a tier, but PATH-040 (Decided,
+  tier 1, PR #319) took the next free number after Observed PATH-014 to PATH-038, and Decided
+  PATH-033, PATH-034 and PATH-037 sit after Observed entries in tier 3. A reindex PR renumbers them,
+  their cases, fixtures and tests; a reindex is the agent's call, decided and reported (AGENTS.md,
+  "Pre-1.0 flow" item 2). Found in PR #319's review (round 4).
+- [ ] **PATH-T069** fix: Decide whether a directoryName in an extension whose BMPString or UTF8String is no Unicode text fails its certificate or CRL.
+  PATH-040 refuses such a value in a certificate's or CRL's issuer or subject and in a TSTInfo `tsa` name;
+  in a directoryName of an authorityKeyIdentifier, subjectAltName, nameConstraints, cRLDistributionPoints,
+  issuingDistributionPoint or a CRL entry's certificateIssuer it still decodes and compares by its bytes
+  only. OpenSSL decodes extensions apart from the certificate and may mark it invalid instead of refusing it
+  (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there. Refusing
+  rejects more: agent's call. Found in PATH-T057.
 - [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
   `Search::same_name` decodes each distinct name once per search (PATH-037) and charges nothing,
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
@@ -1090,17 +1094,6 @@ that.
   PATH-007's chain-wide rule, but leaves this open).
 
 ### LIMIT
-
-- [ ] **LIMIT-T024** fix: Charge TSA name and refused-body name write-backs to the budget, and skip the needless ones.
-  CRL-T127 (PR #293) puts a name read from bytes into x509-cert's encoding
-  (`CanonicalName::written_back`) before comparing it. `check_tsa_name`
-  (`engine/src/verify/timestamp.rs`) writes back the subject, which is already
-  `name_der` output, charges `decoded_bytes` once per compared name though each
-  is decoded twice and re-encoded once, and charges nothing for the `tsa`
-  name's own write-back; `note_body_in` (`engine/src/trust.rs`) writes back
-  every claimed issuer even when its bytes are the request's issuer's. Linear
-  work, so a constant-factor gap, not amplification. Found in PR #293's review
-  (round 10).
 
 - [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
   `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`

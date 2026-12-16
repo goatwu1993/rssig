@@ -253,7 +253,10 @@ subjectAltName is searched, and each decodes whole before any of its entries
 compares, so a malformed entry after the matching one still fails. The `tsa`
 field alone also reads a UniversalString (UCS-4) in a directoryName, which
 the subjectAltName decoder refuses ([PATH-034](path.md#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read)),
-so it matches a subject written as a UTF8String of the same text. This
+so it matches a subject written as a UTF8String of the same text, and refuses
+a directoryName holding a BMPString or UTF8String value that is no Unicode
+text, as OpenSSL refuses the TSTInfo
+([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)). This
 decoding is stricter than OpenSSL's in ways that only reject more (and a
 subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
 them:
@@ -283,7 +286,10 @@ built, so integrity-only mode checks it too.
   and the subject may write a name value as a UniversalString, which compares
   as text (PATH-034, CRL-041); owner, 2026-12-15 (Claude conversation,
   CRL-T127, "1 A", PR #293): the directoryName comparison folds ASCII only,
-  as OpenSSL's does, where it folded Unicode case and white space before
+  as OpenSSL's does, where it folded Unicode case and white space before;
+  owner, PR #319 (2026-12-16, Claude conversation, PATH-T057, "1 A"): a
+  directoryName holding a value that is no Unicode text refuses the token
+  (PATH-040), where it matched only a name of its own bytes
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines

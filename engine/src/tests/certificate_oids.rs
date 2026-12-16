@@ -294,11 +294,16 @@ fn every_fixture_certificate_and_crl_that_decodes_is_read_except_the_padded_ones
         } else {
             CertificateList::from_der(&der).is_ok() && crate::oid::crl_from_der(&der).is_err()
         };
-        // Only the fixtures of PATH-033, and the CRL of PATH-034 whose name
-        // value is written under the tag a UniversalString is read under.
+        // Only the fixtures of PATH-033, the CRL of PATH-034 whose name value
+        // is written under the tag a UniversalString is read under, and the
+        // CRL and root of PATH-040 whose names hold a value that is no
+        // Unicode text.
         assert_eq!(
             refused,
-            name.contains("oid-padded") || name.contains("private-28"),
+            name.contains("oid-padded")
+                || name.contains("private-28")
+                || name.starts_with("crl-name-")
+                || name == "root-name-utf8-not-utf8.der",
             "{name}"
         );
         checked += 1;

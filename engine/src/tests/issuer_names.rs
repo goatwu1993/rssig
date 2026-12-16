@@ -179,64 +179,122 @@ pub(super) fn write(out: &mut Generated) {
         );
     }
 
-    // CRL-041 (CRL-T127): a chain whose intermediate's name holds a BMPString
-    // that is no Unicode text (a lone surrogate unit), the signer's issuer
-    // written in the same bytes; a newer CRL of the intermediate's key naming
-    // it with the commonName in another ASCII case, revoking the signer, and
-    // an older clean one naming it byte for byte. OpenSSL refuses to read such
-    // a name, and rssig compares it by its bytes only, so the revoking CRL
-    // names another issuer and the clean one decides.
-    let malformed = |common_name: &str| {
+    // PATH-040 (PATH-T057): a chain whose intermediate's subject and signer's
+    // issuer, byte for byte the same, hold an organizationName that is no
+    // Unicode text: a BMPString with a lone surrogate unit, a BMPString of odd
+    // length, a UTF8String that is not UTF-8. The names link by their bytes,
+    // so only the refusal of such a value (OpenSSL's) rejects the file. A CRL
+    // of the intermediate's key naming such an issuer, and a root whose names
+    // hold such a value, are refused as inputs.
+    let malformed = |value: &[u8]| {
         seq(&[
-            tlv(0x31, &seq(&[oid(ORGANIZATION), tlv(0x1e, &[0xd8, 0x00])])),
-            tlv(
-                0x31,
-                &seq(&[oid(COMMON_NAME), tlv(0x0c, common_name.as_bytes())]),
-            ),
+            tlv(0x31, &seq(&[oid(ORGANIZATION), value.to_vec()])),
+            tlv(0x31, &seq(&[oid(COMMON_NAME), tlv(0x0c, text.as_bytes())])),
         ])
     };
-    out.put(
-        "good-issuer-name-malformed-bmp.exe",
-        chain(
-            out,
-            &root_subject,
-            &malformed("rssig intermediate"),
-            &malformed("rssig intermediate"),
-        ),
-    );
-    for (file, common_name, this_update, revoked) in [
+    let surrogate = tlv(0x1e, &[0xd8, 0x00]);
+    for (file, value) in [
+        ("bad-name-bmp-surrogate.exe", surrogate.clone()),
         (
-            "crl-issuer-name-malformed-bmp-case-revoking.crl",
-            "RSSIG INTERMEDIATE",
-            AT - 100,
-            true,
+            "bad-name-bmp-odd-length.exe",
+            tlv(0x1e, &[0x00, 0x61, 0x00]),
         ),
+        ("bad-name-utf8-not-utf8.exe", tlv(0x0c, &[0x61, 0xff])),
+    ] {
+        let name = malformed(&value);
+        out.put(file, chain(out, &root_subject, &name, &name));
+    }
+    for (file, value) in [
+        ("crl-name-bmp-surrogate.crl", surrogate.clone()),
         (
-            "crl-issuer-name-malformed-bmp-clean.crl",
-            "rssig intermediate",
-            AT - 1_000,
-            false,
+            "crl-name-bmp-odd-length.crl",
+            tlv(0x1e, &[0x00, 0x61, 0x00]),
         ),
+        ("crl-name-utf8-not-utf8.crl", tlv(0x0c, &[0x61, 0xff])),
     ] {
         out.put(
             file,
             super::crl_applicability::crl_full_named(
-                name_of(&malformed(common_name)),
+                name_of(&malformed(&value)),
                 &intermediate_key,
-                this_update,
+                AT - 1_000,
                 Some(AT + 10_000),
                 None,
                 vec![],
-                revoked.then(|| {
-                    vec![x509_cert::crl::RevokedCert {
-                        serial_number: signer_serial.clone(),
-                        revocation_date: tm(AT - 200),
-                        crl_entry_extensions: None,
-                    }]
-                }),
+                None,
             ),
         );
     }
+    // tsa-good.exe with the last byte of its TSA certificate's subject (the
+    // commonName "rssig test TSA", a UTF8String) written 0xFF, which is not
+    // UTF-8, in the copy the timestamp token's own set holds only: the
+    // signature's set holds another copy, left as it is, which the signature's
+    // parse reads first. Same length, so nothing else moves; the copy is
+    // outside the Authenticode digest and the token's signature, and is
+    // refused before its signature is read.
+    let tsa_good = out.read("tsa-good.exe");
+    let (token, tsa_certificate) = {
+        let parsed = pe::Pe::parse(&tsa_good).unwrap();
+        let sd = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
+        let fields = sd.signers[0].children().unwrap();
+        let mut found = Vec::new();
+        for attribute in fields[6].children().unwrap() {
+            let attribute = attribute.children().unwrap();
+            if attribute[0].body == cms::COUNTERSIGN {
+                continue;
+            }
+            for value in attribute[1].children().unwrap() {
+                let token = cms::SignedData::parse_timestamp_token(value.full).unwrap();
+                for certificate in &token.certs {
+                    if names_of(certificate.der()).1.ends_with(b"rssig test TSA") {
+                        found.push((value.full.to_vec(), certificate.der().to_vec()));
+                    }
+                }
+            }
+        }
+        assert_eq!(found.len(), 1, "one TSA certificate named rssig test TSA");
+        found.remove(0)
+    };
+    let find = |within: &[u8], part: &[u8]| {
+        let mut at = within
+            .windows(part.len())
+            .enumerate()
+            .filter(|(_, w)| *w == part);
+        let (first, _) = at.next().unwrap();
+        assert!(at.next().is_none(), "found once");
+        first
+    };
+    let subject = names_of(&tsa_certificate).1;
+    let at = find(&tsa_good, &token)
+        + find(&token, &tsa_certificate)
+        + find(&tsa_certificate, &subject)
+        + subject.len()
+        - 1;
+    let mut patched = tsa_good.clone();
+    assert_eq!(patched[at], b'A');
+    patched[at] = 0xff;
+    // The signature's set still holds the certificate as it was.
+    assert_eq!(
+        patched
+            .windows(tsa_certificate.len())
+            .filter(|w| *w == tsa_certificate)
+            .count(),
+        1
+    );
+    out.put("bad-name-tsa-certificate-utf8-not-utf8.exe", patched);
+    let root_name = seq(&[tlv(
+        0x31,
+        &seq(&[oid(COMMON_NAME), tlv(0x0c, b"rssig test root\xff")]),
+    )]);
+    out.put(
+        "root-name-utf8-not-utf8.der",
+        super::universal_names::renamed(
+            &root,
+            Some(&root_name),
+            Some(&root_name),
+            &identity().root_key,
+        ),
+    );
 
     // PATH-T048: the intermediate's subject, one RDN of two attributes,
     // written out of DER order (the root signs those bytes), and the signer's
@@ -373,4 +431,78 @@ fn each_issuer_name_fixture_spells_the_names_it_says() {
     ] {
         differs_beyond_ascii(&crl_issuer(file), &signer_issuer);
     }
+}
+
+/// PATH-T058, guarded (PATH-040): policy processing decides self-issued on a
+/// certificate's names re-encoded (`policy_cert`), the path builder on the
+/// names as the file writes them (PATH-037). The two agree only while every
+/// name of a certificate that decodes compares by its prepared form (never by
+/// its whole bytes), whatever order its SET OF is written in: so each name of every certificate fixture, and of the
+/// chain whose intermediate's subject writes its SET OF out of DER order, has
+/// prepared keys and the same key as written and re-encoded. A name that
+/// compared by its bytes (as one holding a value that is no Unicode text did
+/// before PATH-040) fails here.
+#[test]
+fn every_certificate_name_compares_alike_as_written_and_re_encoded() {
+    use crate::trust::{CanonicalName, NameKey};
+    let dir = generated_fixtures::fixtures_dir();
+    let mut certificates: Vec<Vec<u8>> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.file_name().to_str().unwrap().ends_with(".der"))
+        .map(|entry| std::fs::read(entry.path()).unwrap())
+        .collect();
+    let pe = std::fs::read(dir.join("good-issuer-name-set-order.exe")).unwrap();
+    let parsed = pe::Pe::parse(&pe).unwrap();
+    let signed = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
+    certificates.extend(signed.certs.iter().map(|c| c.der().to_vec()));
+    // The shape PATH-T058 named: the intermediate with a subject holding a
+    // BMPString of odd length in an RDN whose SET OF is written out of DER
+    // order. PATH-040 refuses it, and the assertion below is what guards that:
+    // were it read, `CanonicalName` (which no longer has a bytes-only branch
+    // for such a value) would key the value by its exact encoding, and the
+    // checks in the loop would pass, so they do not guard this shape.
+    let malformed = {
+        let bad = seq(&[oid(COMMON_NAME), tlv(0x1e, &[0, b'A', 0])]);
+        let other = seq(&[oid(ORGANIZATION), tlv(0x0c, b"b")]);
+        if der_before(&bad, &other) {
+            one_rdn(&[other, bad])
+        } else {
+            one_rdn(&[bad, other])
+        }
+    };
+    let refused = super::universal_names::renamed(
+        signed.certs[1].der(),
+        None,
+        Some(&malformed),
+        &identity().root_key,
+    );
+    assert!(
+        crate::oid::certificate_from_der(&refused).is_err(),
+        "PATH-040 refuses a name holding a value that is no Unicode text (PATH-T058)"
+    );
+    certificates.push(refused);
+    let mut checked = 0;
+    let mut written_otherwise = 0;
+    for der in &certificates {
+        let Ok(certificate) = crate::oid::certificate_from_der(der) else {
+            continue;
+        };
+        let (issuer, subject) = names_of(der);
+        let tbs = &certificate.tbs_certificate;
+        for (written, decoded) in [(issuer, &tbs.issuer), (subject, &tbs.subject)] {
+            let reencoded = crate::universal_string::name_der(decoded).unwrap();
+            written_otherwise += usize::from(written != reencoded);
+            let (as_written, as_reencoded) = (
+                CanonicalName::new(written).key(),
+                CanonicalName::new(reencoded).key(),
+            );
+            assert!(matches!(as_written, NameKey::Prepared(_)), "{as_written:?}");
+            assert_eq!(as_written, as_reencoded);
+            checked += 1;
+        }
+    }
+    assert!(checked > 100, "{checked} names");
+    // The out-of-order subject is among them.
+    assert!(written_otherwise >= 1, "{written_otherwise}");
 }

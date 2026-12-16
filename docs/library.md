@@ -754,6 +754,26 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A name holding a BMPString or UTF8String that is no Unicode text is refused
+
+A certificate whose issuer or subject, a CRL whose issuer, or a TSTInfo `tsa`
+directoryName holds a BMPString of odd length or with a surrogate unit, or a
+UTF8String that is not UTF-8, was read, and its name compared by its exact
+bytes only. It is now refused as OpenSSL refuses it (PATH-040, PATH-T057):
+`parse::SignedData::parse` fails with `parse::ErrorKind::MalformedCms` for
+such a certificate in the set it parses, where `x509()` used to hand it out,
+and `parse::SignedData::inspect`, which reads every timestamp token too, for
+one anywhere; `inspect::{pe, cms, cab, navx}` fail with
+`ErrorCode::MalformedCms` at `Stage::Cms` for such a certificate anywhere, a
+timestamp token's included; verification fails with
+`ErrorCode::MalformedCms` at `Stage::Cms` for one in the signature's set and
+`ErrorCode::InvalidTimestamp` at `Stage::Timestamp` for one held only by a
+token or for such a `tsa` name; `TrustStore::add_roots`, `add_crl` and
+`from_system_roots` return `TrustLoadErrorCode::InvalidEncoding` for such a
+root or CRL (one such root fails a whole system enumeration); and a retrieved
+CRL holding one does not load (`ErrorCode::InvalidCrl` among the retrieval
+failures). Match the codes, never the messages.
+
 #### A distribution point with neither a name nor a CRL issuer fails the path
 
 A signer, timestamp signer, RDP signer or intermediate whose

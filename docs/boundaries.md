@@ -129,7 +129,7 @@ other RFC 4518 steps are not applied on purpose, as OpenSSL and Bouncy Castle
 apply none of them, so rssig matches fewer names than RFC 5280 section 7.1
 requires: a CRL whose issuer differs from the certificate's only that way is
 not matched, and the status is `revocation_unknown` unless another CRL
-decides it (CRL-T127). A UniversalString in a certificate's or CRL's issuer or subject, or in a TSTInfo `tsa` directoryName, is read (PATH-034), unless its RDN holds several attributes; in an extension's name, or in such an RDN, it does not decode (PATH-T050).
+decides it (CRL-T127). A UniversalString in a certificate's or CRL's issuer or subject, or in a TSTInfo `tsa` directoryName, is read (PATH-034), unless its RDN holds several attributes; in an extension's name, or in such an RDN, it does not decode (PATH-T050). A BMPString of odd length or holding a surrogate unit, or a UTF8String that is not UTF-8, in a certificate's or CRL's issuer or subject or a TSTInfo `tsa` directoryName refuses the certificate, CRL or token as OpenSSL does ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)); in an extension's directoryName it is compared by its bytes only (PATH-T069).
 A CRL may mark critical only issuingDistributionPoint and
 authorityKeyIdentifier among its own extensions: any other critical CRL
 extension, including a cRLNumber that rssig's CRL reader would admit, makes it unusable

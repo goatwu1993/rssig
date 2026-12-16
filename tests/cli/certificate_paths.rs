@@ -3106,3 +3106,133 @@ fn an_issuer_name_openssl_does_not_compare_equal_is_not_found() {
         assert_eq!(error["stage"], "certificate_chain", "{name}: {error}");
     }
 }
+
+/// PATH-040 (PATH-T057): a name holding a BMPString with a lone surrogate unit
+/// or of odd length, or a UTF8String that is not UTF-8, refuses its
+/// certificate, as OpenSSL refuses to read it: in each chain the two names
+/// that hold it are byte for byte the same, so only the refusal rejects the
+/// file, whether trusted, integrity-only or parsed. A TSA certificate held only
+/// in a timestamp token's own set refuses the token when verified
+/// (`invalid_timestamp`) and the file when parsed. A CRL of each
+/// kind or a root whose names hold one is refused as an input, and a TSTInfo
+/// `tsa` directoryName holding one refuses the token.
+#[test]
+fn a_name_that_is_no_unicode_text_refuses_what_holds_it() {
+    let trusted: &[&str] = &[
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000",
+    ];
+    let integrity: &[&str] = &["verify", "--integrity-only", "--time", "1800000000"];
+    let parse: &[&str] = &["parse"];
+    let token: &[&str] = &[
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    for (input, arguments) in [
+        ("bad-name-bmp-surrogate.exe", trusted),
+        ("bad-name-bmp-surrogate.exe", integrity),
+        ("bad-name-bmp-surrogate.exe", parse),
+        ("bad-name-bmp-odd-length.exe", trusted),
+        ("bad-name-utf8-not-utf8.exe", trusted),
+        // `parse` reads every timestamp token's certificates as it parses.
+        ("bad-name-tsa-certificate-utf8-not-utf8.exe", parse),
+    ] {
+        let output = run_fixture(input, arguments);
+        assert_eq!(output.exit_code, 1, "{input}");
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "malformed_cms", "{input}");
+        assert_eq!(error["stage"], "cms", "{input}");
+        let detail = error["detail"].as_str().unwrap();
+        assert!(
+            detail.starts_with("invalid embedded certificate:"),
+            "{input}: {detail}"
+        );
+    }
+    // A TSA certificate held only in a timestamp token's own set refuses the
+    // token when it is verified, trusted or integrity-only.
+    for arguments in [token, integrity] {
+        let output = run_fixture("bad-name-tsa-certificate-utf8-not-utf8.exe", arguments);
+        assert_eq!(output.exit_code, 1, "{arguments:?}");
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_timestamp", "{arguments:?}");
+        assert_eq!(error["stage"], "timestamp", "{arguments:?}");
+        let detail = error["detail"].as_str().unwrap();
+        assert!(
+            detail.starts_with("invalid embedded certificate: invalid utf-8 sequence"),
+            "{detail}"
+        );
+    }
+    let path = |name: &str| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        path.join(name).to_str().unwrap().to_string()
+    };
+    let (root, good_crl, bad_root) = (
+        path("root.der"),
+        path("good.crl"),
+        path("root-name-utf8-not-utf8.der"),
+    );
+    for crl in [
+        "crl-name-bmp-surrogate.crl",
+        "crl-name-bmp-odd-length.crl",
+        "crl-name-utf8-not-utf8.crl",
+    ] {
+        expect_command_error(
+            "good-intermediate.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                &root,
+                "--crl",
+                &good_crl,
+                "--crl",
+                &path(crl),
+                "--time",
+                "1800000000",
+            ],
+            crl,
+        );
+    }
+    expect_command_error(
+        "good-pe64.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            &bad_root,
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ],
+        "root-name-utf8-not-utf8.der",
+    );
+    let output = run_fixture(
+        "tsa-name-utf8-not-utf8.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_timestamp");
+    assert_eq!(error["stage"], "timestamp");
+    assert!(error["details"].get("reason").is_none(), "{error}");
+}

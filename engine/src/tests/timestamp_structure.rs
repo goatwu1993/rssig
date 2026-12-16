@@ -40,6 +40,9 @@ pub(super) const FAULTS: &[&str] = &[
     // TSA-006 (CRL-T127): the subject's text with a no-break space (U+00A0)
     // for its first space, which OpenSSL keeps as it is.
     "name-non-ascii-space",
+    // PATH-040 (PATH-T057): a directoryName whose UTF8String is not UTF-8,
+    // which OpenSSL refuses to read.
+    "name-utf8-not-utf8",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -136,6 +139,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "name-mismatch-bad-signature",
     "name-universal-mismatch",
     "name-non-ascii-space",
+    "name-utf8-not-utf8",
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
@@ -361,6 +365,18 @@ fn artifact(fault: &str) -> Vec<u8> {
                         "rssig other TSA"
                     }),
                 ),
+            ),
+        )),
+        // PATH-040 (PATH-T057): the subject's CN as a UTF8String with a byte
+        // that is no UTF-8, which OpenSSL refuses to read.
+        "name-utf8-not-utf8" => info.push(tlv(
+            0xa0,
+            &tlv(
+                0xa4,
+                &seq(&[tlv(
+                    0x31,
+                    &seq(&[oid(&[85, 4, 3]), tlv(0x0c, b"rssig test TSA\xff")]),
+                )]),
             ),
         )),
         // CRL-T127: the subject's CN as a UTF8String with U+00A0 for its

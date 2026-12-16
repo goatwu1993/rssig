@@ -211,9 +211,9 @@ pub(crate) fn note_body_in(
     loading::refused_crls_each(
         bytes,
         held,
-        // The claimed issuer as written, compared in the encoding the request's
-        // issuer has (`name_der`), as a loaded CRL's is (CRL-T127).
-        &|name| CanonicalName::written_back(name).matches(&wanted),
+        // The claimed issuer as written: a name that decodes compares by its
+        // prepared form whatever order its SET OF is written in (PATH-037).
+        &|name| CanonicalName::new(name.to_vec()).matches(&wanted),
         &mut |read| {
             more = note_refused_in(
                 markers,
@@ -2492,10 +2492,11 @@ fn path_policy_failure(
 /// `cert` as policy processing reads it: whether it is self-issued (its
 /// subject and issuer the same name as the path builder compares names, as
 /// OpenSSL's `X509_NAME_cmp` does: PATH-037, as OpenSSL sets `EXFLAG_SI`,
-/// `crypto/x509/v3_purp.c:780`; compared re-encoded, which gives another
-/// verdict than the builder only for a name compared by its bytes whose
-/// subject and issuer write a SET OF in different orders: PATH-T058), and its
-/// policy extensions' values.
+/// `crypto/x509/v3_purp.c:780`; compared re-encoded, which gives the
+/// builder's verdict since every name of a decoded certificate compares by
+/// its prepared form, never by its whole bytes, PATH-040:
+/// `every_certificate_name_compares_alike_as_written_and_re_encoded`), and
+/// its policy extensions' values.
 /// The first of each is taken; a repeat fails the path before this is asked
 /// (PATH-014).
 fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {

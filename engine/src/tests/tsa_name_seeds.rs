@@ -223,21 +223,17 @@ fn edge_seeds() -> Vec<(&'static str, Vec<u8>)> {
             "oversized-alt-name",
             [field(dns("a")), subject, alt_name(&vec![dns("a"); 16_385])].concat(),
         ),
-        // CRL-T127 (review round 8): a directoryName holding a BMPString of
-        // odd length (no Unicode text) in an RDN whose SET OF is written out
-        // of DER order, against a subject of the same bytes: such a name
-        // compares by its bytes as x509-cert writes them back, so it still
-        // matches the subject it holds, which the matcher reads re-encoded.
-        ("directory-name-malformed-out-of-order", {
+        // PATH-040 (PATH-T057): a directoryName holding a BMPString of odd
+        // length (no Unicode text), against a subject that decodes: OpenSSL
+        // refuses to read such a name, and the matcher finds the field
+        // malformed rather than comparing it.
+        ("directory-name-no-unicode-text", {
             let name = seq(&[tlv(
                 0x31,
-                &[
-                    seq(&[oid(&[85, 4, 3]), tlv(0x1e, &[0, b'A', 0])]),
-                    seq(&[oid(&[85, 4, 10]), tlv(0x0c, b"b")]),
-                ]
-                .concat(),
+                &seq(&[oid(&[85, 4, 3]), tlv(0x1e, &[0, b'A', 0])]),
             )]);
-            [field(tlv(0xa4, &name)), name].concat()
+            let subject = seq(&[tlv(0x31, &seq(&[oid(&[85, 4, 3]), tlv(0x0c, b"A")]))]);
+            [field(tlv(0xa4, &name)), subject].concat()
         }),
         // No GeneralName, against the empty Name and a one-entry
         // subjectAltName: built like the input on which the fuzzer found the
@@ -496,15 +492,16 @@ fn the_edge_seeds_reach_each_kind_of_name() {
             "oversized-alt-name",
             &[(Input, Malformed), (NameAsAltName, Match)],
         ),
-        // A name compared by its bytes, as x509-cert writes them back, matches
-        // the subject it holds whichever way its SET OF is written (CRL-T127).
+        // A name that is no Unicode text is refused, not compared, as the
+        // field or in a subjectAltName, and no certificate holds it as its
+        // subject (PATH-040).
         (
-            "directory-name-malformed-out-of-order",
+            "directory-name-no-unicode-text",
             &[
-                (Input, Match),
-                (NameAsSubject, Match),
-                (SwappedSubject, Match),
-                (NameAsAltName, Match),
+                (Input, Malformed),
+                (NameAsSubject, NoCertificate),
+                (SwappedSubject, NoCertificate),
+                (NameAsAltName, Malformed),
             ],
         ),
         // No GeneralName: malformed both ways, and its swap a mismatch
