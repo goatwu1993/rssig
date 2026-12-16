@@ -423,7 +423,9 @@ pub(crate) fn verify_inner_budget(
     #[cfg(feature = "msi")]
     let mut msi;
     let container = match format {
-        Format::Rdp => return crate::rdp::verify_budget(bytes, options, budget),
+        Format::Rdp => {
+            return with_crls(crate::rdp::verify_budget(bytes, options, budget)?, options);
+        }
         Format::Wsh(kind) => Container::Wsh(tagged(
             Wsh::parse(bytes, kind),
             ErrorCode::InvalidWsh,
@@ -477,14 +479,33 @@ pub(crate) fn verify_inner_budget(
         Format::Navx => Container::Navx(Navx::parse(bytes).map_err(VerificationError::from)?),
         Format::Cab => Container::Cab(Cab::parse(bytes).map_err(VerificationError::from)?),
     };
-    authenticode::verify_container_budget(
-        bytes,
+    with_crls(
+        authenticode::verify_container_budget(
+            bytes,
+            options,
+            format,
+            container,
+            budget,
+            authenticode::TOP_LEVEL,
+        )?,
         options,
-        format,
-        container,
-        budget,
-        authenticode::TOP_LEVEL,
     )
+}
+
+/// `verification` with the CRLs its trust store held listed, once for the
+/// result and only when revocation was checked (CRL-065). It is the last
+/// step of each entry point, so the members of an AppX bundle, verified
+/// under the same store, list none of their own.
+pub(crate) fn with_crls(
+    mut verification: VerificationBundle,
+    options: &VerifyOptions<'_>,
+) -> Result<VerificationBundle> {
+    if let Some(trust) = options.trust
+        && options.check_revocation
+    {
+        verification.crls = trust.crl_reports()?;
+    }
+    Ok(verification)
 }
 
 /// Verify a parsed PE without reparsing its headers. All hashes, CMS signatures,

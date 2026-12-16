@@ -527,11 +527,30 @@ fn rejects_signature_tampering_untrusted_and_expired_certificates() {
     assert!(verify_pe(&bytes, &opts(None, false)).is_err());
 }
 fn crl(revoked: bool, expired: bool) -> Vec<u8> {
+    crl_listing(revoked, expired, 0)
+}
+/// [`crl`] with `others` more entries before the signer's, each for a serial
+/// number no test certificate has.
+fn crl_listing(revoked: bool, expired: bool, others: u32) -> Vec<u8> {
     use x509_cert::{
         Version,
         crl::{CertificateList, RevokedCert, TbsCertList},
     };
     let id = identity();
+    let mut entries: Vec<RevokedCert> = (0..others)
+        .map(|other| RevokedCert {
+            serial_number: x509_cert::serial_number::SerialNumber::from(100_000 + other),
+            revocation_date: tm(NOW - 50),
+            crl_entry_extensions: None,
+        })
+        .collect();
+    if revoked {
+        entries.push(RevokedCert {
+            serial_number: id.cert.tbs_certificate.serial_number.clone(),
+            revocation_date: tm(NOW - 50),
+            crl_entry_extensions: None,
+        });
+    }
     let algorithm = id.root.signature_algorithm.clone();
     let tbs = TbsCertList {
         version: Version::V2,
@@ -539,15 +558,7 @@ fn crl(revoked: bool, expired: bool) -> Vec<u8> {
         issuer: id.root.tbs_certificate.subject.clone(),
         this_update: tm(NOW - 100),
         next_update: Some(tm(if expired { NOW - 1 } else { NOW + 1000 })),
-        revoked_certificates: if revoked {
-            Some(vec![RevokedCert {
-                serial_number: id.cert.tbs_certificate.serial_number.clone(),
-                revocation_date: tm(NOW - 50),
-                crl_entry_extensions: None,
-            }])
-        } else {
-            None
-        },
+        revoked_certificates: (!entries.is_empty()).then_some(entries),
         crl_extensions: Some(vec![x509_cert::ext::Extension {
             extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20"),
             critical: false,
@@ -562,6 +573,32 @@ fn crl(revoked: bool, expired: bool) -> Vec<u8> {
     }
     .to_der()
     .unwrap()
+}
+/// CRL-065: a failure that names a CRL names it by digest and header, so
+/// its report grows with the CRL's own extensions and the entries that list
+/// the certificate, here one, and not with the CRL's other entries. The CLI keeps 64 KiB for
+/// a failure's report (LIMIT-007), and a CRL in full, its hex alone twice
+/// its DER and its entries more again, passed that from 32 KiB of DER at
+/// most, so the failure was reported as
+/// `resource_limit_exceeded` (`failure_report_bytes`) in place of its own
+/// code. Here the signer is revoked by a CRL of 3,001 entries, over 64 KiB
+/// of DER, and the error holds the one entry that lists it.
+#[test]
+fn a_revocation_by_a_large_crl_is_reported_small() {
+    let bytes = make_pe(true, false, false);
+    let large = crl_listing(true, false, 3000);
+    assert!(large.len() > 64 * 1024, "{}", large.len());
+    let mut trust = trust();
+    trust.add_crl(&large).unwrap();
+    let error = verify_pe(&bytes, &opts(Some(&trust), true)).unwrap_err();
+    assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
+    assert_eq!(
+        error.details["crl"]["sha256"],
+        crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&large))
+    );
+    assert_eq!(error.details["crl_entries"].as_array().unwrap().len(), 1);
+    let report = serde_json::to_string(&error).unwrap();
+    assert!(report.len() < 8 * 1024, "{}", report.len());
 }
 #[test]
 fn crls_are_required_authenticated_fresh_and_enforced() {

@@ -28,7 +28,10 @@ pub(super) fn verify_container(
     if matches!(container, Container::Appx(_)) {
         budget.appx(bytes)?;
     }
-    verify_container_budget(bytes, options, format, container, &budget, TOP_LEVEL)
+    super::with_crls(
+        verify_container_budget(bytes, options, format, container, &budget, TOP_LEVEL)?,
+        options,
+    )
 }
 
 /// The code and stage an untyped internal error takes at the boundary that
@@ -76,6 +79,8 @@ pub(super) fn verify_container_budget(
         allow_countersignature_content_type: options.allow_countersignature_content_type,
         signature_outcomes: walk.outcomes,
         signatures: walk.reports,
+        // A top-level result's are listed by its entry point (`with_crls`).
+        crls: Vec::new(),
         rdp: None,
         // The walk holds the last reference by now, so this does not copy.
         appx: walk.appx.map(|appx| Box::new(Rc::unwrap_or_clone(appx))),

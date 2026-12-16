@@ -38,6 +38,9 @@ lengths. The reservation is made for each signature, though a container is diges
 for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028). CMS content and SignerInfo bytes are additionally charged for each signer;
 The path builder's algorithm adapter charges actual signed message bytes before each primitive.
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
+A result lists the store's CRLs once, by digest and header (CRL-065); decoding each for
+that one listing is within the reservation every path search of the verification made for the loaded CRLs,
+so it is charged nothing more.
 The final file SHA-256 is charged too. This bounds repeated work without treating
 these reservations as an exact allocation or instruction counter.
 

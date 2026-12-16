@@ -9,10 +9,11 @@ certificates/CRLs in structured failures. Preserve conservative rejection when
 a current CRL lists a signer even after its signing time; historical good status
 requires separate evidence and a decision.
 Observed today: a CRL excluded as non-applicable still appears in
-`revocation.crls` with role `supplied` beside status `good` (for example
+the result's `crls` with role `supplied` beside status `good` (for example
 `crl-unrelated-expired.crl` with `good.crl`), and nothing marks it unused.
-A `certificate_revoked` result does not identify which supplied CRL listed
-the certificate.
+A `certificate_revoked` result names the CRL that lists the certificate in
+`details.crl`, by digest and header, and its entries for the certificate in
+`details.crl_entries` (CRL-065).
 From the PR #60 review: a retrieved body that is not a CRL (for example an
 HTML error page) is listed in `crl_retrieval.artifacts` as well as reported
 as an `invalid_crl` failure, so counting artifacts overcounts retrieved CRLs.

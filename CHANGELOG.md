@@ -14,6 +14,26 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A `verify` result lists the CRLs its trust store held once, in a new
+  `crls` member of the result, and no longer in every signature's and
+  timestamp's `trust.revocation.crls`; and a CRL is reported by its `sha256`
+  and header (`issuer`, `this_update`, `next_update`, `signature_algorithm`,
+  `extensions`, `role`), without `der_hex` and `revoked_certificates`, there
+  and in an error's `details.crl`; a `certificate_revoked` error names the
+  entries that list the certificate in a new `details.crl_entries`. In the
+  library, `RevocationReport.crls` moved to `VerificationBundle.crls` and
+  `CrlReport` lost those two fields. A result no longer grows with
+  signatures times CRL size, so a file that failed
+  `resource_limit_exceeded` (`report_bytes`) beside a large CRL now verifies:
+  one of 64 reports beside a CRL of 35 KB did. A failure that names a
+  large CRL (from about 13 KiB for one full of entries, 32 KiB at most), a
+  revocation or a `revocation_unknown` naming an unusable CRL among them,
+  now reports its own code from the CLI, where it was
+  `resource_limit_exceeded` (`failure_report_bytes`) with that code in
+  `original_code`
+  ([CRL-065](docs/crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+  [migration note](docs/library.md#a-result-lists-its-crls-once-by-sha-256-and-header);
+  CRL-T140).
 - A PEM root or CRL file whose `-----BEGIN` marker does not start its line
   (spaces, tabs, a form feed or a bare CR before it, or a block begun on the
   previous block's `-----END` line) is now refused with `invalid root

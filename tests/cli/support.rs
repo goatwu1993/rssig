@@ -46,6 +46,25 @@ pub fn fixture_certificate(name: &str) -> x509_cert::Certificate {
     .unwrap()
 }
 
+/// A committed CRL fixture, decoded, for tests that check the fixture itself
+/// is what a case assumes.
+pub fn fixture_crl(name: &str) -> x509_cert::crl::CertificateList {
+    <x509_cert::crl::CertificateList as x509_cert::der::Decode>::from_der(
+        &std::fs::read(fixture(name)).unwrap(),
+    )
+    .unwrap()
+}
+
+/// The SHA-256 of a committed fixture's bytes, in hex, as a result names a
+/// certificate or a CRL.
+pub fn fixture_sha256(name: &str) -> String {
+    use sha2::Digest;
+    format!(
+        "{:x}",
+        sha2::Sha256::digest(std::fs::read(fixture(name)).unwrap())
+    )
+}
+
 pub fn run_fixture(input: &str, arguments: &[&str]) -> Output {
     let mut args = vec![OsString::from("rssig")];
     args.extend(arguments.iter().map(|s| match s.strip_prefix("fixtures/") {

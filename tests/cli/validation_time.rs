@@ -940,8 +940,8 @@ fn time_tsa_chain_crl_errors_carry_no_lifetime_signing() {
 
 /// TIME-017 and TIME-016 (TSA-T013): a TSA whose CRL lists it after its
 /// token's genTime for superseded keeps the token valid, and the timestamp's
-/// trust report names the listing: the TSA, the CRL as that report's
-/// `revocation.crls` reports it, the revocationDate and the reason, typed in
+/// trust report names the listing: the TSA, the CRL as the result's `crls`
+/// report it, the revocationDate and the reason, typed in
 /// the library result too. The signer's report names nothing, and the same
 /// listing at the genTime revokes the TSA.
 #[test]
@@ -952,7 +952,7 @@ fn time_017_a_tsa_revoked_after_its_token_time_is_valid_and_named() {
     );
     let signer = signature(&output);
     let tsa = &signer["timestamp_verification"]["trust"];
-    let crls = &tsa["revocation"]["crls"];
+    let crls = &output.json["results"][0]["crls"];
     assert_eq!(crls.as_array().unwrap().len(), 1);
     assert_eq!(tsa["chain"][0]["subject"]["display"], "CN=rssig test TSA");
     assert_eq!(
@@ -1001,7 +1001,7 @@ fn time_017_a_tsa_revoked_after_its_token_time_is_valid_and_named() {
 
 /// TIME-015 and TIME-016 (TIME-T012): a timestamped signer whose CRL lists it
 /// after the signing time for superseded verifies, and the trust report
-/// names the listing: the signer, the CRL as `revocation.crls` reports it,
+/// names the listing: the signer, the CRL as the result's `crls` report it,
 /// the revocationDate and the reason, typed in the library result too. The
 /// TSA's report, a listing that revokes, and an ordinary success leave the
 /// member out.
@@ -1013,7 +1013,7 @@ fn time_015_a_signer_revoked_after_signing_is_valid_and_named() {
     );
     let signer = signature(&output);
     let trust = &signer["trust"];
-    let crls = &trust["revocation"]["crls"];
+    let crls = &output.json["results"][0]["crls"];
     assert_eq!(crls.as_array().unwrap().len(), 1);
     assert_eq!(
         trust["revocation"]["revoked_after_signing"],
@@ -1120,18 +1120,28 @@ fn time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice() {
     ] {
         let output = run_file("expired-timestamped.exe", &[crl]);
         let trust = signature(&output).pointer(report).unwrap();
-        let crls = &trust["revocation"]["crls"];
+        let crls = &output.json["results"][0]["crls"];
         assert_eq!(crls.as_array().unwrap().len(), 1, "{crl}");
-        let entries = crls[0]["revoked_certificates"].as_array().unwrap();
+        assert_eq!(crls[0]["sha256"], fixture_sha256(crl), "{crl}");
+        // The fixture is what the case assumes: two entries for the serial.
+        let entries = fixture_crl(crl).tbs_cert_list.revoked_certificates.unwrap();
         assert_eq!(entries.len(), 2, "{crl}");
         assert!(
-            entries.iter().all(|entry| entry["serial_number"] == serial),
+            entries.iter().all(|entry| {
+                entry
+                    .serial_number
+                    .as_bytes()
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>()
+                    == serial
+            }),
             "{crl}"
         );
         assert_eq!(
             entries
                 .iter()
-                .map(|entry| entry["revocation_time"].as_u64().unwrap())
+                .map(|entry| entry.revocation_date.to_unix_duration().as_secs())
                 .collect::<Vec<_>>(),
             [1_799_995_001, 1_799_995_002],
             "{crl}"
@@ -1173,12 +1183,27 @@ fn time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice() {
             "{crl}"
         );
         assert_eq!(
-            details(&output)["crl"]["revoked_certificates"]
-                .as_array()
-                .unwrap()
-                .len(),
-            2,
+            details(&output)["crl"]["sha256"],
+            fixture_sha256(crl),
             "{crl}"
         );
+        // The error names both entries that list the certificate, as the
+        // CRL holds them (CRL-065).
+        let entries = fixture_crl(crl).tbs_cert_list.revoked_certificates.unwrap();
+        assert_eq!(entries.len(), 2, "{crl}");
+        let named = details(&output)["crl_entries"].as_array().unwrap();
+        assert_eq!(named.len(), 2, "{crl}");
+        for (named, entry) in named.iter().zip(&entries) {
+            assert_eq!(
+                named["revocation_time"],
+                entry.revocation_date.to_unix_duration().as_secs(),
+                "{crl}"
+            );
+            assert_eq!(
+                named["extensions"].as_array().unwrap().len(),
+                entry.crl_entry_extensions.as_ref().map_or(0, Vec::len),
+                "{crl}"
+            );
+        }
     }
 }

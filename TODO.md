@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T142` | CRL-T141 fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision) |
+| `CRL` | `CRL-T143` | CRL-T142 feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved |
 | `TIME` | `TIME-T018` | TIME-T017 test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate |
 | `PATH` | `PATH-T071` | PATH-T070 docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
@@ -377,15 +377,13 @@ that.
 ### CRL
 
 - [ ] **CRL-T002** feat: Report CRL evidence actually used. Distinguish supplied artifacts from CRLs authenticated and used for each selected chain. Detail in [crl-t002.md](docs/tasks/crl-t002.md).
-- [ ] **CRL-T140** fix: Report a supplied CRL once per result, by digest and header, not in full in every report.
-  Every report holds every configured CRL with its DER in hex and each entry:
-  one listing of a 1.1 MiB CRL is 5.5 MB, so beside it a file of two
-  signatures fails `report_bytes` (LIMIT-007), and beside a CRL of 7.4 MiB
-  every file does. Changes the JSON result, a fetched CRL's listing included,
-  and accepts more, asked first. Owner (2026-12-16, in the Claude
-  conversation): "some existing limitation/crl decision flip is acceptable if
-  that make things easier for the future". Step 2 of
-  [limit-t027.md](docs/tasks/limit-t027.md#order-of-work); CRL-T002 builds on it.
+- [ ] **CRL-T142** feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved.
+  Until CRL-T140 a result held every CRL's DER (`der_hex`), a retrieved one's
+  included; it now names a CRL by SHA-256 and header (`crls`,
+  `crl_retrieval.artifacts`, CRL-065), so a caller of the CLI cannot keep or
+  check again the retrieved CRLs a verdict rested on (a library caller's
+  `CrlSource` holds them). Decide the form, a directory to write them to for
+  one, with CRL-T002.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   OpenSSL fetches a CRL of at most 32 MiB over at most 50 redirections, and
   Bouncy Castle waits 15 s; neither caps the CRLs or the bytes a store holds,

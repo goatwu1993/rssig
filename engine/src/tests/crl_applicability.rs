@@ -1409,6 +1409,36 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(vec![key_compromise(2), remove_from_crl(2)]),
             ),
         ),
+        // CRL-065: a current root CRL that lists the test publisher (serial
+        // 2) after 700 other serial numbers. Reported in full it took a
+        // failure past the 64 KiB a failure's report may hold; the
+        // revocation names the CRL by digest and the one entry.
+        (
+            "crl-root-signer-listed-among-700.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some((1000..1700).chain([2]).map(listed_without_reason).collect()),
+            ),
+        ),
+        // CRL-065: a current CRL of another issuer that lists 1,500 serial
+        // numbers. No path reads it; a result names it once.
+        (
+            "crl-unrelated-1500-entries.crl",
+            crl_full(
+                other,
+                &other_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some((1..=1500).map(listed_without_reason).collect()),
+            ),
+        ),
         (
             "crl-unrelated-expired.crl",
             crl(other, &other_key, NOW - 200, Some(NOW - 1)),

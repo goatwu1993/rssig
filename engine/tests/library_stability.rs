@@ -233,12 +233,10 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
 
     let crl: CrlReport = serde_json::from_value(serde_json::json!({
         "sha256": "",
-        "der_hex": "",
         "issuer": name,
         "this_update": 0,
         "signature_algorithm": unnamed,
         "role": "supplied",
-        "revoked_certificates": [],
         "extensions": []
     }))
     .unwrap();

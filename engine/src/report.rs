@@ -435,28 +435,35 @@ fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
         .collect()
 }
 
+impl RevokedCertificateReport {
+    /// Each entry `tbs` holds for `serial`, in the CRL's order: what a
+    /// revocation error names of the listing it rests on (CRL-065). A CRL
+    /// may list a serial more than once (CRL-064).
+    pub(crate) fn listing(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> Vec<Self> {
+        tbs.revoked_certificates
+            .iter()
+            .flatten()
+            .filter(|entry| entry.serial_number.as_bytes() == serial)
+            .map(|entry| Self {
+                serial_number: hex(entry.serial_number.as_bytes()),
+                revocation_time: entry.revocation_date.to_unix_duration().as_secs(),
+                extensions: extensions(entry.crl_entry_extensions.as_deref().unwrap_or_default()),
+            })
+            .collect()
+    }
+}
+
 impl CrlReport {
     pub(crate) fn parse(bytes: &[u8]) -> anyhow::Result<Self> {
         let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
         let tbs = crl.tbs_cert_list;
         Ok(Self {
             sha256: hex(&Hash::Sha256.digest(bytes)),
-            der_hex: hex(bytes),
             issuer: DistinguishedName::parse(&tbs.issuer),
             this_update: tbs.this_update.to_unix_duration().as_secs(),
             next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
             signature_algorithm: OidReport::new(&crl.signature_algorithm.oid),
             role: CrlRole::Supplied,
-            revoked_certificates: tbs
-                .revoked_certificates
-                .unwrap_or_default()
-                .iter()
-                .map(|r| RevokedCertificateReport {
-                    serial_number: hex(r.serial_number.as_bytes()),
-                    revocation_time: r.revocation_date.to_unix_duration().as_secs(),
-                    extensions: extensions(r.crl_entry_extensions.as_deref().unwrap_or_default()),
-                })
-                .collect(),
             extensions: extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),
         })
     }
@@ -494,6 +501,42 @@ mod tests {
             seen += 1;
         }
         assert!(seen > 10, "only {seen} certificates were reported");
+    }
+
+    /// CRL-065: a CRL the store loads is one a result can list. Loading
+    /// decodes a CRL with the reader its report uses, so `crl_reports`, which
+    /// a result's `crls` is built from, fails for no CRL a store holds: for
+    /// every committed CRL file that loads, the store reports each CRL it
+    /// took, by the digest of its DER.
+    #[test]
+    fn every_crl_that_loads_is_reported_by_its_digest() {
+        let (mut loaded, mut refused) = (0, 0);
+        for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures"))
+            .expect("the fixture directory reads")
+        {
+            let path = entry.expect("a directory entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("crl") {
+                continue;
+            }
+            let bytes = std::fs::read(&path).expect("a fixture reads");
+            let mut store = crate::trust::TrustStore::default();
+            if store.add_crl(&bytes).is_err() {
+                refused += 1;
+                continue;
+            }
+            let reports = store
+                .crl_reports()
+                .unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
+            assert!(!reports.is_empty(), "{}", path.display());
+            // A DER file is one CRL, named by the file's own digest.
+            if bytes.first() == Some(&0x30) {
+                assert_eq!(reports.len(), 1, "{}", path.display());
+                assert_eq!(reports[0].sha256, hex(&Hash::Sha256.digest(&bytes)));
+            }
+            loaded += 1;
+        }
+        assert!(loaded > 100, "only {loaded} CRL files loaded");
+        assert!(refused > 0, "no CRL file was refused on load");
     }
 
     /// LIB-T016: each OID rssig names, beside the string the JSON result
