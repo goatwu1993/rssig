@@ -100,13 +100,6 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Still the owner's: the measured
   cost of path searches bounded only by a file's size, put before the PR
   merges. Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
-- [ ] **LIMIT-T028** fix: Hash a file once per digest algorithm, however many signatures name it.
-  `integrity::verify` digests the container again for each SignedData, and
-  `rdp::verify_budget` the settings for each signer, so the work is signatures
-  times file size and only `hash_bytes` bounds it. Keep each digest, the page
-  hashes and an AppX package's validation by algorithm (rssig reads four), as
-  Bouncy Castle's `ContentDigestCache` does for one SignedData's signers.
-  No verdict moves. Step 1 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
 - [ ] **LIMIT-T029** fix: Read the configured roots and CRLs once per verification, not once per path search.
   Each search builds the anchors from every root, decodes every root when
   revocation is on, and reads and decodes the CRLs again

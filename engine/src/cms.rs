@@ -150,7 +150,7 @@ impl<'a> SignedData<'a> {
             &self.certs,
             &self.digest_algorithms,
             signer,
-            content,
+            &Content::new(content),
             Expected::Content(content_type),
             allow_sha1,
             false,
@@ -513,11 +513,48 @@ enum Expected<'a> {
     Countersignature { id_data: bool },
 }
 
+/// The content a SignerInfo signs, with its digests kept by algorithm
+/// (LIMIT-T028): an RDP signature's signers all sign the same settings, so
+/// they are digested once for each algorithm the signers name, not once for
+/// each signer.
+pub(crate) struct Content<'a> {
+    bytes: &'a [u8],
+    digests: core::cell::RefCell<[Option<Vec<u8>>; 4]>,
+}
+
+impl<'a> Content<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            digests: Default::default(),
+        }
+    }
+
+    /// The content's digest under `hash`, computed the first time.
+    fn digest(&self, hash: Hash) -> Vec<u8> {
+        self.digests.borrow_mut()[hash.index()]
+            .get_or_insert_with(|| {
+                #[cfg(test)]
+                CONTENT_DIGESTS.with(|count| count.set(count.get() + 1));
+                hash.digest(self.bytes)
+            })
+            .clone()
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How often this thread digested a signer's content, for the tests of
+    /// LIMIT-T028.
+    pub(crate) static CONTENT_DIGESTS: core::cell::Cell<usize> =
+        const { core::cell::Cell::new(0) };
+}
+
 fn verify_signer_inner<'a, 'c>(
     certificates: &'c [DecodedCertificate],
     digest_algorithms: &[Hash],
     signer: Node<'a>,
-    content: &[u8],
+    content: &Content<'_>,
     expected: Expected<'_>,
     allow_sha1: bool,
     allow_bare: bool,
@@ -605,7 +642,7 @@ fn verify_signer_inner<'a, 'c>(
     let mut attrs_der = Vec::new();
     if has_attributes {
         let md = attribute(&signed, MESSAGE_DIGEST)?.context("missing signed messageDigest")?;
-        let computed = hash.digest(content);
+        let computed = content.digest(hash);
         if md.tag != 4 || md.body != computed {
             return Err(VerificationError::new(
                 ErrorCode::ContentDigestMismatch,
@@ -667,17 +704,18 @@ fn verify_signer_inner<'a, 'c>(
         );
     }
     let signature = si[algorithm_index + 1].expect(4)?.body;
-    crypto::verify_spki(
-        &cert
-            .tbs_certificate
-            .subject_public_key_info
-            .to_der()
-            .map_err(crate::compat_error)?,
-        hash,
-        alg[0].body,
-        if has_attributes { &attrs_der } else { content },
-        signature,
-    )?;
+    let spki = cert
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
+        .map_err(crate::compat_error)?;
+    if has_attributes {
+        crypto::verify_spki(&spki, hash, alg[0].body, &attrs_der, signature)?;
+    } else {
+        // A signature over the content itself: over its digest, which is
+        // kept (LIMIT-T028).
+        crypto::verify_spki_digest(&spki, hash, alg[0].body, &content.digest(hash), signature)?;
+    }
     let unsigned = if si.len() == fields + 1 {
         attributes(si[fields].expect(0xa1)?)?
     } else {
@@ -736,7 +774,7 @@ pub(crate) fn verify_countersigner<'a, 'c>(
         certificates,
         &[],
         signer,
-        content,
+        &Content::new(content),
         expected,
         allow_sha1,
         false,
@@ -792,7 +830,7 @@ impl<'a> DetachedData<'a> {
     pub fn verify(
         &self,
         signer: Node<'a>,
-        content: &[u8],
+        content: &Content<'_>,
         allow_sha1: bool,
     ) -> Result<Signer<'a, '_>> {
         verify_signer_inner(
