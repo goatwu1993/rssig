@@ -14474,6 +14474,90 @@
       ]
     },
     {
+      "file": "time-root-revoked-leaf-twice-superseded-and-cessation-after.crl",
+      "sha256": "6c08f264b7fe62cbcf1b5c3800bfc8a8d058d51176217355442a04dfa923dd55",
+      "bytes": 261,
+      "description": "TIME-015, CRL-064: Correctly signed test-root CRL, valid at 1800000000, listing only the test signer of time-expired-timestamped.exe (serial 902) twice: reasonCode superseded one second after the RFC 3161 genTime of time-expired-timestamped.exe (1799995000), then cessationOfOperation two seconds after it. Every entry qualifies, so the signer stays valid and the first entry is named (TIME-016). The twins time-root-revoked-leaf-twice-superseded-then-key-compromise-after.crl and -key-compromise-then-superseded-after.crl revoke. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-listed-twice-superseded-and-cessation-after-signing-stays-valid"
+      ],
+      "tests": [
+        "validation_time::time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-twice-superseded-then-key-compromise-after.crl",
+      "sha256": "1198b30c20f2b127445fc72abfd5835cc251f9b695f4de77c21a7875c57b8f50",
+      "bytes": 262,
+      "description": "TIME-015, CRL-064: Correctly signed test-root CRL, valid at 1800000000, listing only the test signer of time-expired-timestamped.exe (serial 902) twice: reasonCode superseded one second after the RFC 3161 genTime of time-expired-timestamped.exe (1799995000), then keyCompromise two seconds after it, so it differs from time-root-revoked-leaf-twice-superseded-and-cessation-after.crl only in the second entry's reason. The keyCompromise entry revokes whatever its date, so the signer is revoked; a reader of the first entry alone would keep it valid. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-listed-twice-superseded-then-key-compromise-after-signing-revokes"
+      ],
+      "tests": [
+        "validation_time::time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice"
+      ]
+    },
+    {
+      "file": "time-root-revoked-leaf-twice-key-compromise-then-superseded-after.crl",
+      "sha256": "5ba58c37c2f7ed01ca502c7ca0dff501a7eb857a1f05c021aa76ad38b9889206",
+      "bytes": 262,
+      "description": "TIME-015, CRL-064: time-root-revoked-leaf-twice-superseded-then-key-compromise-after.crl with its two entries in the other order, keyCompromise first: the signer is revoked; a reader of the last entry alone would keep it valid. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-015-listed-twice-key-compromise-then-superseded-after-signing-revokes"
+      ],
+      "tests": [
+        "validation_time::time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-twice-unspecified-and-superseded-after.crl",
+      "sha256": "0a604cdb5fa1a9bb3910995770fee7f3c331acdafba50402a0402d5e65f4a9f4",
+      "bytes": 260,
+      "description": "TIME-017, CRL-064: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) twice: reasonCode unspecified one second after the RFC 3161 genTime of time-expired-timestamped.exe (1799995000), then superseded two seconds after it. Every entry qualifies for a TSA, so the token stays valid and the first entry is named (TIME-016). The twins time-root-revoked-tsa-twice-unspecified-after-then-superseded-before-gen-time.crl and -superseded-before-then-unspecified-after-gen-time.crl revoke. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-listed-twice-unspecified-and-superseded-after-gen-time-stays-valid"
+      ],
+      "tests": [
+        "validation_time::time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-twice-unspecified-after-then-superseded-before-gen-time.crl",
+      "sha256": "8a6ab0fa7dffddb2f8462024a7600246aa5176d498724740fd9be51478b2b03f",
+      "bytes": 258,
+      "description": "TIME-017, CRL-064: Correctly signed test-root CRL, valid at 1800000000, listing only the test TSA (serial 3) twice: reasonCode unspecified one second after the RFC 3161 genTime of time-expired-timestamped.exe (1799995000), then superseded one second before it, so it differs from time-root-revoked-tsa-twice-unspecified-and-superseded-after.crl only in the second entry's date. The entry dated before the genTime revokes, so the TSA is revoked; a reader of the first entry alone would keep the token valid. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-listed-twice-unspecified-after-then-superseded-before-gen-time-revokes"
+      ],
+      "tests": [
+        "validation_time::time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice"
+      ]
+    },
+    {
+      "file": "time-root-revoked-tsa-twice-superseded-before-then-unspecified-after-gen-time.crl",
+      "sha256": "4c402632335f2d2e338502934d02c30fbfbf42e916e852ab5fe910277b6164a5",
+      "bytes": 261,
+      "description": "TIME-017, CRL-064: time-root-revoked-tsa-twice-unspecified-after-then-superseded-before-gen-time.crl with its two entries in the other order, the one before the genTime first: the TSA is revoked; a reader of the last entry alone would keep the token valid. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-017-tsa-listed-twice-superseded-before-then-unspecified-after-gen-time-revokes"
+      ],
+      "tests": [
+        "validation_time::time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice"
+      ]
+    },
+    {
       "file": "time-root-revoked-tsa-intermediate-superseded-after.crl",
       "sha256": "963e5ef825707a7fb394bb3ee0a6f6cfed08d8221d36e5465a04fab70e8ffcd2",
       "bytes": 225,

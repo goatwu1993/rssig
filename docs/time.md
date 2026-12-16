@@ -301,7 +301,12 @@ unspecified read by date too
 - **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
   and `a_listing_after_the_signing_time_clears_and_is_named`
   (`engine/src/trust.rs`); `revoked_after_signing_crls_are_dated_against_their_files`
-  (`engine/src/tests/validation_time.rs`).
+  (`engine/src/tests/validation_time.rs`), which checks every entry of each
+  CRL, those that list the certificate twice included;
+  `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice`
+  (`tests/cli/validation_time.rs`): a CRL that lists the signer twice
+  (CRL-064) is discounted only when both entries qualify, and one
+  keyCompromise entry revokes in either order.
 - **Note:** the webpki revocation cross-check revokes on any entry, so such a
   certificate is its predicted difference `RevokedAfterSigning`.
 
@@ -417,8 +422,12 @@ TSA, is TIME-T016 (owner decision).
   runs `evaluate_crls` with a TSA's time, where an unspecified listing clears
   and is named, and a signer's, where it revokes;
   `revoked_after_signing_crls_are_dated_against_their_files`
-  (`engine/src/tests/validation_time.rs`) checks each TIME-017 CRL's entry,
-  reason and date against the file it is paired with.
+  (`engine/src/tests/validation_time.rs`) checks each TIME-017 CRL's entries,
+  reasons and dates against the file it is paired with;
+  `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice`
+  (`tests/cli/validation_time.rs`): a CRL that lists the TSA twice (CRL-064)
+  is discounted only when both entries qualify, and one entry dated before
+  genTime revokes in either order.
 - **Note:** the code is TIME-015's: the TSA's chain is verified with its
   token's time as the signing time (`SignedAt` in `engine/src/trust.rs`,
   with `tsa` set for a timeStamping leaf, which alone admits unspecified,

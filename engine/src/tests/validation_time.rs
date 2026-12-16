@@ -755,10 +755,11 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
             crl(&root.root, &root.root_key, Some(VALID_ROLLOVER_SERIAL)),
         ),
     ];
-    // TIME-015 (TIME-T012): root CRLs listing one certificate after or at
-    // its file's signing time, with each reason.
-    for (name, entry) in revoked_after_signing_listings() {
-        crls.push((name, listing(&root.root, &root.root_key, Some(entry))));
+    // TIME-015 (TIME-T012) and TIME-017 (TSA-T013): root CRLs listing one
+    // certificate, once or twice (TIME-T017), with entries dated against its
+    // file's signing time, with each reason.
+    for (name, entries) in revoked_after_signing_crls() {
+        crls.push((name, listings(&root.root, &root.root_key, entries)));
     }
     // TIME-017 (TSA-T013): a root CRL that lists nothing, and the CRLs of the
     // TSA intermediate of `tsa-intermediate-not-after-fraction-rollover`,
@@ -974,8 +975,77 @@ fn revoked_after_signing_listings() -> Vec<(&'static str, Listing)> {
     ]
 }
 
+/// TIME-015 and TIME-017 (TIME-T017): root CRLs that list one certificate
+/// twice (CRL-064), each name with its two entries in the CRL's order. A
+/// certificate is discounted only when every entry for it qualifies, so a
+/// pair with one entry that revokes revokes in either order.
+fn listed_twice_listings() -> Vec<(&'static str, Vec<Listing>)> {
+    let after = STAMPED_AT + 1;
+    vec![
+        (
+            "time-root-revoked-leaf-twice-superseded-and-cessation-after.crl",
+            vec![
+                Listing::reason(LEAF_SERIAL, after, 4),
+                Listing::reason(LEAF_SERIAL, after + 1, 5),
+            ],
+        ),
+        (
+            "time-root-revoked-leaf-twice-superseded-then-key-compromise-after.crl",
+            vec![
+                Listing::reason(LEAF_SERIAL, after, 4),
+                Listing::reason(LEAF_SERIAL, after + 1, 1),
+            ],
+        ),
+        (
+            "time-root-revoked-leaf-twice-key-compromise-then-superseded-after.crl",
+            vec![
+                Listing::reason(LEAF_SERIAL, after + 1, 1),
+                Listing::reason(LEAF_SERIAL, after, 4),
+            ],
+        ),
+        (
+            "time-root-revoked-tsa-twice-unspecified-and-superseded-after.crl",
+            vec![
+                Listing::reason(TSA_SERIAL, after, 0),
+                Listing::reason(TSA_SERIAL, after + 1, 4),
+            ],
+        ),
+        (
+            "time-root-revoked-tsa-twice-unspecified-after-then-superseded-before-gen-time.crl",
+            vec![
+                Listing::reason(TSA_SERIAL, after, 0),
+                Listing::reason(TSA_SERIAL, STAMPED_AT - 1, 4),
+            ],
+        ),
+        (
+            "time-root-revoked-tsa-twice-superseded-before-then-unspecified-after-gen-time.crl",
+            vec![
+                Listing::reason(TSA_SERIAL, STAMPED_AT - 1, 4),
+                Listing::reason(TSA_SERIAL, after, 0),
+            ],
+        ),
+    ]
+}
+
+/// The root CRLs that list a certificate dated against its file's signing
+/// time (TIME-015, TIME-017): those of `revoked_after_signing_listings`, one
+/// entry each, then those of `listed_twice_listings`.
+fn revoked_after_signing_crls() -> Vec<(&'static str, Vec<Listing>)> {
+    revoked_after_signing_listings()
+        .into_iter()
+        .map(|(name, entry)| (name, vec![entry]))
+        .chain(listed_twice_listings())
+        .collect()
+}
+
 /// A CRL of `issuer`, signed with `key`, current at `NOW`, listing `entry`.
 fn listing(issuer: &Certificate, key: &SigningKey, entry: Option<Listing>) -> Vec<u8> {
+    listings(issuer, key, entry.into_iter().collect())
+}
+
+/// A CRL of `issuer`, signed with `key`, current at `NOW`, listing `entries`
+/// in order (none: no revokedCertificates).
+fn listings(issuer: &Certificate, key: &SigningKey, entries: Vec<Listing>) -> Vec<u8> {
     use x509_cert::{
         Version,
         crl::{CertificateList, RevokedCert, TbsCertList},
@@ -1005,12 +1075,15 @@ fn listing(issuer: &Certificate, key: &SigningKey, entry: Option<Listing>) -> Ve
             issuer: issuer.tbs_certificate.subject.clone(),
             this_update: tm(NOW - 100),
             next_update: Some(tm(NOW + 1000)),
-            revoked_certificates: entry.map(|entry| {
-                vec![RevokedCert {
-                    serial_number: SerialNumber::from(entry.serial),
-                    revocation_date: tm(entry.revoked_at),
-                    crl_entry_extensions: entry_extensions(&entry),
-                }]
+            revoked_certificates: (!entries.is_empty()).then(|| {
+                entries
+                    .iter()
+                    .map(|entry| RevokedCert {
+                        serial_number: SerialNumber::from(entry.serial),
+                        revocation_date: tm(entry.revoked_at),
+                        crl_entry_extensions: entry_extensions(entry),
+                    })
+                    .collect()
             }),
             crl_extensions: Some(vec![x509_cert::ext::Extension {
                 extn_id: ObjectIdentifier::new_unwrap("2.5.29.20"),
@@ -1356,7 +1429,7 @@ fn time_committed_crls_are_signed_and_scoped() {
 }
 
 /// TIME-015 (TIME-T012) and TIME-017 (TSA-T013): each committed CRL lists
-/// the entry its name says, and the files the cases pair them with have the
+/// the entries its name says, in order, and the files the cases pair them with have the
 /// signing time and serials the entries are dated against, so a stale
 /// fixture fails here instead of passing for another reason.
 #[test]
@@ -1415,7 +1488,7 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
         SerialNumber::from(TSA_SERIAL)
     );
     let root = &identity().root;
-    for (name, entry) in revoked_after_signing_listings() {
+    for (name, listed) in revoked_after_signing_crls() {
         let crl = CertificateList::from_der(&fixture(name)).unwrap();
         let tbs = &crl.tbs_cert_list;
         assert_eq!(tbs.issuer, root.tbs_certificate.subject, "{name}");
@@ -1432,27 +1505,29 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
         )
         .unwrap();
         let entries: Vec<_> = tbs.revoked_certificates.iter().flatten().collect();
-        assert_eq!(entries.len(), 1, "{name}");
-        assert_eq!(
-            entries[0].serial_number,
-            SerialNumber::from(entry.serial),
-            "{name}"
-        );
-        assert_eq!(
-            entries[0].revocation_date.to_unix_duration().as_secs(),
-            entry.revoked_at,
-            "{name}"
-        );
-        assert_eq!(
-            entries[0].crl_entry_extensions.iter().flatten().count(),
-            usize::from(entry.reason.is_some()) + usize::from(entry.invalid_at.is_some()),
-            "{name}"
-        );
-        assert_eq!(
-            entry_values(entries[0]),
-            (entry.reason, entry.invalid_at),
-            "{name}"
-        );
+        assert_eq!(entries.len(), listed.len(), "{name}");
+        for (found, entry) in entries.iter().zip(&listed) {
+            assert_eq!(
+                found.serial_number,
+                SerialNumber::from(entry.serial),
+                "{name}"
+            );
+            assert_eq!(
+                found.revocation_date.to_unix_duration().as_secs(),
+                entry.revoked_at,
+                "{name}"
+            );
+            assert_eq!(
+                found.crl_entry_extensions.iter().flatten().count(),
+                usize::from(entry.reason.is_some()) + usize::from(entry.invalid_at.is_some()),
+                "{name}"
+            );
+            assert_eq!(
+                entry_values(found),
+                (entry.reason, entry.invalid_at),
+                "{name}"
+            );
+        }
     }
     // TIME-017 (TSA-T013): the files whose TSA the CRLs list are stamped by
     // the ordinary test TSA, and the TSA intermediate file at the time and
