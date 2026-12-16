@@ -1599,10 +1599,9 @@ any root for the same anchor (CRL-015, CRL-053).
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
     optionally with constraints.
 - **Note:** the cases pin the rule at the validation time only; no case pins
-  a root re-issued after a lifetime signing time (PATH-T008). A root whose
-  cRLDistributionPoints holds a point that names no CRL anchors a path
-  (`path-011-a-root-whose-distribution-point-names-no-crl-is-a-key`, PATH-T060),
-  though OpenSSL rejects it, as PATH-038 says.
+  a root re-issued after a lifetime signing time (PATH-T008). A case pins
+  that a root whose cRLDistributionPoints holds a point that names no CRL
+  anchors a path (PATH-T060), though OpenSSL rejects it, as PATH-038 says.
 
 ### PATH-020: Validity times are read in whole seconds from 1970
 

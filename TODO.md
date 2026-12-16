@@ -62,7 +62,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T139` | CRL-T138 docs: Describe CRL-041's comparison as OpenSSL's ASCII fold where comments and task text still say RFC 5280 |
+| `CRL` | `CRL-T140` | CRL-T139 docs: Drop the case IDs 57 decision entries name, as an entry does not list its cases |
 | `TIME` | `TIME-T018` | TIME-T017 test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate |
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
@@ -942,6 +942,11 @@ that.
   and drifted citations. No verdict changes. CRL-015's rejected option rested
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).
+- [ ] **CRL-T139** docs: Drop the case IDs 57 decision entries name, as an entry does not list its cases.
+  Rewrite the entries `ENTRIES_NAMING_CASES` in `tests/spec.rs` lists (17
+  of them `CRL-`) to say what their cases hold, keeping what a Decided by
+  line records; the task ends when that list is empty and removed. From
+  POLICY-T014.
 
 ### TIME
 
@@ -1211,11 +1216,6 @@ that.
 
 - [ ] **POLICY-T006** test: Pin every cell of the verification-state table in cases.
   The cells [states](docs/compatibility.md#verification-states) names as pinned by no case yet. From DOC-T006.
-- [ ] **POLICY-T014** docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases.
-  POLICY-009's Note in [docs/policy.md](docs/policy.md) names its cases by
-  ID, against the entry format ("An entry does not list its cases",
-  [docs/decisions.md](docs/decisions.md#entry-format)); say what the
-  guards hold instead. From POLICY-T012.
 
 ### CLI
 
