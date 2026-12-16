@@ -66,7 +66,7 @@ input order. Every nested `error` is itself a Problem Details object.
 The former product `test --cases` command has been retired (its codes
 `invalid_test_suite` and `test_assertion_failed`, the code `invalid_arguments`
 and the stages `arguments` and `test_suite` were removed in LIB-T017); the
-current CLI exposes verification, PE/CMS parsing, help, and version. Tests run
+current CLI exposes verification, PE/CAB/NAVX/CMS parsing, help, and version. Tests run
 through Cargo.
 
 The `parse` command uses the same per-file and root Problem Details structure.

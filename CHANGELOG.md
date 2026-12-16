@@ -14,6 +14,9 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- The one-line descriptions of `parse` in `rssig --help` and `rssig parse
+  --help` now name CAB and NAVX beside PE and CMS. They named PE or CMS only,
+  though `--format` already offered `cab` and `navx` (INSPECT-T005).
 - A certificate whose issuer or subject, a CRL whose issuer, or a TSTInfo
   `tsa` directoryName holds a BMPString of odd length or with a surrogate
   unit, or a UTF8String that is not UTF-8, is now refused as OpenSSL refuses

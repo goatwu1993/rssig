@@ -1782,7 +1782,8 @@ impl FileSuccess {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParseReport {
-    /// `pe` for an embedded PE envelope, or `cms` for standalone DER SignedData.
+    /// `pe`, `cab` or `navx` for the envelope that container embeds, or `cms`
+    /// for standalone DER SignedData.
     pub format: InspectedFormat,
     pub verification_performed: bool,
     pub signatures: Vec<ParsedCmsReport>,
