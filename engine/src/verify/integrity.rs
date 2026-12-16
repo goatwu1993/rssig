@@ -16,11 +16,93 @@ pub(super) struct Integrity {
     pub page_hashes: Option<DigestReport>,
 }
 
+/// A failure as the verification's boundary converts it, and whether it had
+/// a typed layer (`Walk::convert`).
+pub(super) type Failure = (VerificationError, bool);
+
+/// What digesting a container under one algorithm gave.
+#[derive(Clone)]
+struct Digested {
+    computed: alloc::vec::Vec<u8>,
+    extended_digest: Option<DigestReport>,
+    #[cfg(feature = "appx")]
+    components: Vec<AppxComponentReport>,
+}
+
+/// One container's digests, kept by digest algorithm (LIMIT-T028): the
+/// container's own, a PE's page hashes and an AppX package's validation
+/// against its block map. A container holds any number of signatures, the
+/// primary and those nested in it, and each names a digest algorithm; what
+/// one of them made the verifier compute is kept for the next that names
+/// the same algorithm, so the container is read once for each of the four
+/// algorithms at most, as Bouncy Castle digests a SignedData's content once
+/// for the signers that share an algorithm (bc-java e03fee0b
+/// `pkix/src/main/java/org/bouncycastle/cms/ContentDigestCache.java`).
+///
+/// A failure is kept as well, converted as the boundary converts it, so a
+/// later signature meets the same failure without the work: under
+/// `--signatures any` a signature's own failure is set aside and the walk
+/// goes on (POLICY-001).
+#[derive(Default)]
+pub(super) struct Digests {
+    container: [Option<core::result::Result<Digested, Failure>>; 4],
+    pages: [Option<core::result::Result<alloc::vec::Vec<u8>, Failure>>; 4],
+    #[cfg(feature = "appx")]
+    validated: [Option<core::result::Result<Box<AppxReport>, Failure>>; 4],
+}
+
+/// What `slot` holds, computing it with `compute` the first time and
+/// keeping its failure as `convert` gives it.
+fn kept<T: Clone>(
+    slot: &mut Option<core::result::Result<T, Failure>>,
+    convert: &dyn Fn(anyhow::Error) -> Failure,
+    compute: impl FnOnce() -> Result<T>,
+) -> core::result::Result<T, Fault> {
+    slot.get_or_insert_with(|| compute().map_err(convert))
+        .clone()
+        .map_err(Fault::Kept)
+}
+
+/// Why the binding failed: an error this call met, which the boundary has
+/// yet to convert, or one kept from the first time the work was done.
+enum Fault {
+    Fresh(anyhow::Error),
+    Kept(Failure),
+}
+impl From<anyhow::Error> for Fault {
+    fn from(error: anyhow::Error) -> Self {
+        Self::Fresh(error)
+    }
+}
+impl From<VerificationError> for Fault {
+    fn from(error: VerificationError) -> Self {
+        Self::Fresh(error.into())
+    }
+}
+
+/// Bind `sd`'s content to `container`, whose digests are kept in `digests`
+/// by algorithm. An error is returned as `convert` gives it, converted once
+/// whether this call met it or an earlier one did.
 pub(super) fn verify(
     container: &mut Container<'_, '_>,
+    digests: &mut Digests,
     sd: &SignedData<'_>,
     allow_sha1: bool,
-) -> Result<Integrity> {
+    convert: &dyn Fn(anyhow::Error) -> Failure,
+) -> core::result::Result<Integrity, Failure> {
+    bind(container, digests, sd, allow_sha1, convert).map_err(|fault| match fault {
+        Fault::Fresh(error) => convert(error),
+        Fault::Kept(failure) => failure,
+    })
+}
+
+fn bind(
+    container: &mut Container<'_, '_>,
+    digests: &mut Digests,
+    sd: &SignedData<'_>,
+    allow_sha1: bool,
+    convert: &dyn Fn(anyhow::Error) -> Failure,
+) -> core::result::Result<Integrity, Fault> {
     #[cfg(not(feature = "msi"))]
     let is_msi = false;
     #[cfg(feature = "msi")]
@@ -85,27 +167,14 @@ pub(super) fn verify(
         )
         .into());
     }
-    #[cfg(feature = "appx")]
-    let mut components = Vec::new();
-    let (computed, extended_digest) = match container {
-        Container::Pe(pe, _) => (pe.digest(hash)?, None),
-        #[cfg(feature = "msi")]
-        Container::Msi(msi) => crate::msi::digests(msi, hash)?,
+    let Digested {
+        computed,
+        extended_digest,
         #[cfg(feature = "appx")]
-        Container::Appx(appx) => {
-            let (computed, evidence) = tagged(
-                crate::appx::digests(appx, hash),
-                ErrorCode::InvalidAppx,
-                Stage::Appx,
-            )?;
-            components = evidence;
-            (computed, None)
-        }
-        Container::Cab(cab) => (cab.digest(hash), None),
-        Container::Navx(navx) => (navx.digest(hash), None),
-        Container::Powershell(script) => (script.digest(hash), None),
-        Container::Wsh(script) => (script.digest(hash), None),
-    };
+        components,
+    } = kept(&mut digests.container[hash.index()], convert, || {
+        digest_container(container, hash)
+    })?;
     let image_digest = DigestReport {
         algorithm: hash.algorithm(),
         expected: hex(expected),
@@ -148,11 +217,15 @@ pub(super) fn verify(
     let appx = None;
     #[cfg(feature = "appx")]
     let appx = if let Container::Appx(appx) = container {
-        Some(tagged(
-            crate::appx::validate(appx, hash, components),
-            ErrorCode::InvalidAppx,
-            Stage::Appx,
-        )?)
+        Some(kept(&mut digests.validated[hash.index()], convert, || {
+            #[cfg(test)]
+            counts::VALIDATIONS.with(|count| count.set(count.get() + 1));
+            tagged(
+                crate::appx::validate(appx, hash, components),
+                ErrorCode::InvalidAppx,
+                Stage::Appx,
+            )
+        })?)
     } else {
         None
     };
@@ -169,7 +242,11 @@ pub(super) fn verify(
             )
             .into());
         }
-        let computed = pe.page_hashes(hash)?;
+        let computed = kept(&mut digests.pages[hash.index()], convert, || {
+            #[cfg(test)]
+            counts::PAGES.with(|count| count.set(count.get() + 1));
+            pe.page_hashes(hash)
+        })?;
         let report = DigestReport {
             algorithm: hash.algorithm(),
             expected: hex(expected),
@@ -195,4 +272,307 @@ pub(super) fn verify(
         extended_digest,
         page_hashes,
     })
+}
+
+/// `container` digested under `hash`: its digest, an MSI's extended digest
+/// and an AppX package's components.
+fn digest_container(container: &mut Container<'_, '_>, hash: Hash) -> Result<Digested> {
+    #[cfg(test)]
+    counts::CONTAINER.with(|count| count.set(count.get() + 1));
+    #[cfg(feature = "appx")]
+    let mut components = Vec::new();
+    let (computed, extended_digest) = match container {
+        Container::Pe(pe, _) => (pe.digest(hash)?, None),
+        #[cfg(feature = "msi")]
+        Container::Msi(msi) => crate::msi::digests(msi, hash)?,
+        #[cfg(feature = "appx")]
+        Container::Appx(appx) => {
+            let (computed, evidence) = tagged(
+                crate::appx::digests(appx, hash),
+                ErrorCode::InvalidAppx,
+                Stage::Appx,
+            )?;
+            components = evidence;
+            (computed, None)
+        }
+        Container::Cab(cab) => (cab.digest(hash), None),
+        Container::Navx(navx) => (navx.digest(hash), None),
+        Container::Powershell(script) => (script.digest(hash), None),
+        Container::Wsh(script) => (script.digest(hash), None),
+    };
+    Ok(Digested {
+        computed,
+        extended_digest,
+        #[cfg(feature = "appx")]
+        components,
+    })
+}
+
+/// How often this thread did each piece of work that is kept by digest
+/// algorithm (LIMIT-T028), for the tests below.
+#[cfg(test)]
+mod counts {
+    use core::cell::Cell;
+    std::thread_local! {
+        /// Containers digested.
+        pub(super) static CONTAINER: Cell<usize> = const { Cell::new(0) };
+        /// Page-hash tables computed.
+        pub(super) static PAGES: Cell<usize> = const { Cell::new(0) };
+        /// AppX packages validated against their block map.
+        pub(super) static VALIDATIONS: Cell<usize> = const { Cell::new(0) };
+    }
+    /// The three counts since the last call, which it resets.
+    pub(super) fn take() -> (usize, usize, usize) {
+        (
+            CONTAINER.with(Cell::take),
+            PAGES.with(Cell::take),
+            VALIDATIONS.with(Cell::take),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Failure, counts, kept};
+    use crate::{
+        domain::*,
+        format::Format,
+        verify::{VerifyOptions, verify_inner},
+    };
+    use alloc::{collections::BTreeSet, string::String, vec::Vec};
+
+    /// The signatures `bytes` verifies to under integrity-only checks with
+    /// SHA-1 allowed, and how often the container was digested, its page
+    /// hashes computed and its AppX package validated on the way.
+    fn digested(bytes: &[u8], format: Format) -> (Vec<SignatureReport>, (usize, usize, usize)) {
+        counts::take();
+        let mut options = VerifyOptions::integrity_only(1_800_000_000);
+        options.allow_sha1 = true;
+        let signatures = verify_inner(bytes, &options, format).unwrap().signatures;
+        (signatures, counts::take())
+    }
+
+    /// The digest algorithms `signatures` bind their container by.
+    fn algorithms(signatures: &[SignatureReport]) -> BTreeSet<String> {
+        signatures
+            .iter()
+            .map(|signature| {
+                let digest = signature
+                    .image_digest
+                    .as_ref()
+                    .or(signature.package_digest.as_ref())
+                    .or(signature.script_digest.as_ref())
+                    .expect("a verified signature reports its container's digest");
+                alloc::format!("{:?}", digest.algorithm)
+            })
+            .collect()
+    }
+
+    /// LIMIT-T028: a container is digested once for each digest algorithm
+    /// its signatures name, however many signatures name it. The file of 32
+    /// signatures, all over SHA-256, was digested 32 times before.
+    #[test]
+    fn a_file_is_digested_once_for_each_algorithm_its_signatures_name() {
+        let (signatures, (containers, _, _)) = digested(
+            include_bytes!("../../../tests/fixtures/limit-reports-64.exe"),
+            Format::Pe,
+        );
+        assert_eq!(signatures.len(), 32);
+        assert_eq!(algorithms(&signatures).len(), 1);
+        assert_eq!(containers, 1);
+    }
+
+    /// LIMIT-T028 holds for each format that carries nested signatures: a
+    /// file of two signatures is digested once for each algorithm the two
+    /// name, and both signatures still report the digest.
+    #[test]
+    fn every_format_digests_its_container_once_for_each_algorithm() {
+        use crate::wsh::Kind;
+        // A build without a format's feature refuses its files as a
+        // configuration error before any is digested.
+        let files: &[(&str, &[u8], Format)] = &[
+            (
+                "good-nested.exe",
+                include_bytes!("../../../tests/fixtures/good-nested.exe"),
+                Format::Pe,
+            ),
+            #[cfg(feature = "msi")]
+            (
+                "msi-good-nested.msi",
+                include_bytes!("../../../tests/fixtures/msi-good-nested.msi"),
+                Format::Msi,
+            ),
+            (
+                "good-cab-nested.cab",
+                include_bytes!("../../../tests/fixtures/good-cab-nested.cab"),
+                Format::Cab,
+            ),
+            (
+                "good-navx-nested.navx",
+                include_bytes!("../../../tests/fixtures/good-navx-nested.navx"),
+                Format::Navx,
+            ),
+            (
+                "good-powershell-nested.ps1",
+                include_bytes!("../../../tests/fixtures/good-powershell-nested.ps1"),
+                Format::Powershell,
+            ),
+            (
+                "good-psxml-nested.ps1xml",
+                include_bytes!("../../../tests/fixtures/good-psxml-nested.ps1xml"),
+                Format::PowershellXml,
+            ),
+            (
+                "good-wsh-nested.js",
+                include_bytes!("../../../tests/fixtures/good-wsh-nested.js"),
+                Format::Wsh(Kind::JScript),
+            ),
+            (
+                "good-wsh-nested.wsf",
+                include_bytes!("../../../tests/fixtures/good-wsh-nested.wsf"),
+                Format::Wsh(Kind::Wsf),
+            ),
+            #[cfg(feature = "appx")]
+            (
+                "good-appx-nested.msix",
+                include_bytes!("../../../tests/fixtures/good-appx-nested.msix"),
+                Format::Appx,
+            ),
+        ];
+        for &(name, bytes, format) in files {
+            let (signatures, (containers, _, validations)) = digested(bytes, format);
+            assert!(signatures.len() >= 2, "{name}: {}", signatures.len());
+            let named = algorithms(&signatures).len();
+            // Two signatures share an algorithm, so one digest is reused.
+            assert!(signatures.len() > named, "{name}: no digest is shared");
+            assert_eq!(containers, named, "{name}");
+            if format == Format::Appx {
+                assert_eq!(validations, named, "{name}");
+            }
+        }
+    }
+
+    /// LIMIT-T028: a PE's page hashes are computed once for each algorithm,
+    /// as its digest is. The one committed file with page hashes holds one
+    /// signature, so the test binds it twice.
+    #[test]
+    fn page_hashes_are_computed_once_for_each_algorithm() {
+        use super::super::container::Container;
+        let bytes = include_bytes!("../../../tests/fixtures/good-page-hashes.exe");
+        let pe = crate::pe::Pe::parse(bytes).unwrap();
+        let signature = pe.certificate().unwrap();
+        let der = super::super::container::cms_der(signature, Format::Pe).unwrap();
+        let sd = crate::cms::SignedData::parse(der).unwrap();
+        let mut container = Container::Pe(pe, core::marker::PhantomData);
+        let mut digests = super::Digests::default();
+        let convert = |error| -> Failure {
+            (
+                VerificationError::from_internal(
+                    error,
+                    ErrorCode::InvalidCertificate,
+                    Stage::Certificate,
+                ),
+                false,
+            )
+        };
+        counts::take();
+        for _ in 0..3 {
+            let bound = super::verify(&mut container, &mut digests, &sd, false, &convert)
+                .map_err(|(error, _)| error)
+                .unwrap();
+            assert!(bound.page_hashes.is_some());
+            assert!(bound.image_digest.is_some());
+        }
+        assert_eq!(counts::take(), (1, 1, 0));
+    }
+
+    /// LIMIT-T028 through `verify`: a package whose payload does not match
+    /// its block map fails each signature that names the algorithm with the
+    /// same error, digested, validated and converted once.
+    #[cfg(feature = "appx")]
+    #[test]
+    fn a_failed_validation_is_met_again_without_digesting_the_package() {
+        use super::super::container::Container;
+        let bytes = include_bytes!("../../../tests/fixtures/bad-appx-block-hash.msix");
+        let appx = crate::appx::Appx::parse(bytes).unwrap();
+        let signature = appx.signature().to_vec();
+        let der = super::super::container::cms_der(&signature, Format::Appx).unwrap();
+        let sd = crate::cms::SignedData::parse(der).unwrap();
+        let mut container = Container::Appx(&appx);
+        let mut digests = super::Digests::default();
+        let converted = core::cell::Cell::new(0);
+        let convert = |error| -> Failure {
+            converted.set(converted.get() + 1);
+            (
+                VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx),
+                true,
+            )
+        };
+        counts::take();
+        let failures: Vec<_> = (0..3)
+            .map(|_| {
+                super::verify(&mut container, &mut digests, &sd, false, &convert)
+                    .err()
+                    .expect("the payload does not match the block map")
+            })
+            .collect();
+        assert_eq!(counts::take(), (1, 0, 1));
+        assert_eq!(converted.get(), 1);
+        let json = |failure: &Failure| serde_json::to_value(&failure.0).unwrap();
+        assert_eq!(json(&failures[0])["code"], "block_hash_mismatch");
+        assert!(failures.iter().all(|failure| failure.1));
+        assert_eq!(json(&failures[0]), json(&failures[1]));
+        assert_eq!(json(&failures[0]), json(&failures[2]));
+    }
+
+    /// LIMIT-T028: a failure of the work is kept as its result is, converted
+    /// once, so the next signature that names the algorithm meets the same
+    /// failure without the work being done again (under `--signatures any`
+    /// the walk goes on after a signature's own failure, POLICY-001).
+    #[test]
+    fn a_failure_is_kept_and_met_again_without_the_work() {
+        let convert = |error: anyhow::Error| -> Failure {
+            (
+                VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx),
+                true,
+            )
+        };
+        let mut slot: Option<core::result::Result<u8, Failure>> = None;
+        let mut computed = 0;
+        let mut failures = Vec::new();
+        for _ in 0..3 {
+            let result = kept(&mut slot, &convert, || {
+                computed += 1;
+                Err(VerificationError::new(
+                    ErrorCode::BlockHashMismatch,
+                    Stage::Appx,
+                    "block hash mismatch",
+                )
+                .detail("block", 7)
+                .into())
+            });
+            match result {
+                Err(super::Fault::Kept(failure)) => failures.push(failure),
+                _ => panic!("the kept failure is returned as kept"),
+            }
+        }
+        assert_eq!(computed, 1);
+        let json = |failure: &Failure| serde_json::to_value(&failure.0).unwrap();
+        assert_eq!(json(&failures[0])["code"], "block_hash_mismatch");
+        assert_eq!(json(&failures[0])["details"]["block"], 7);
+        assert!(failures.iter().all(|failure| failure.1));
+        assert_eq!(json(&failures[0]), json(&failures[1]));
+        assert_eq!(json(&failures[0]), json(&failures[2]));
+        // A result is kept the same way.
+        let mut slot = None;
+        let mut computed = 0;
+        for _ in 0..3 {
+            let value = kept(&mut slot, &convert, || {
+                computed += 1;
+                Ok(9u8)
+            });
+            assert!(matches!(value, Ok(9)));
+        }
+        assert_eq!(computed, 1);
+    }
 }

@@ -133,6 +133,9 @@ pub(crate) fn verify_budget(
     )?;
     let mut signatures = Vec::new();
     let mut outcomes = Vec::new();
+    // Every signer signs the same settings: digested once for each
+    // algorithm the signers name (LIMIT-T028).
+    let content = cms::Content::new(&rdp.canonical);
     for si in &sd.signers {
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-002).
@@ -146,7 +149,7 @@ pub(crate) fn verify_budget(
             budget.crypto.charge(1)?;
             budget.hash_bytes.charge(rdp.canonical.len())?;
             let signer = at(
-                sd.verify(*si, &rdp.canonical, options.allow_sha1),
+                sd.verify(*si, &content, options.allow_sha1),
                 ErrorCode::InvalidSignature,
                 Stage::Cms,
             )?;
@@ -568,6 +571,18 @@ mod tests {
         format,
         string::{String, ToString},
     };
+
+    /// LIMIT-T028: the settings every signer of an RDP signature signs are
+    /// digested once for each algorithm the signers name, not once for each
+    /// signer. The file of 64 signers digested them 64 times before.
+    #[test]
+    fn the_settings_are_digested_once_for_all_signers() {
+        let bytes = include_bytes!("../../tests/fixtures/limit-rdp-signers-64.rdp");
+        cms::CONTENT_DIGESTS.with(|count| count.set(0));
+        let bundle = verify(bytes, &VerifyOptions::integrity_only(1_800_000_000)).unwrap();
+        assert_eq!(bundle.signatures.len(), 64);
+        assert_eq!(cms::CONTENT_DIGESTS.with(core::cell::Cell::take), 1);
+    }
     #[test]
     fn a_signer_with_no_accepted_usage_reports_its_certificate() {
         let certificate =
@@ -1390,8 +1405,12 @@ mod tests {
             assert_ne!(good.canonical, bad.canonical);
             assert_eq!(good.canonical, unsigned.canonical);
             let sd = DetachedData::parse(&bad.signature).unwrap();
-            sd.verify(sd.signers[0], &good.canonical, false).unwrap();
-            assert!(sd.verify(sd.signers[0], &bad.canonical, false).is_err());
+            sd.verify(sd.signers[0], &cms::Content::new(&good.canonical), false)
+                .unwrap();
+            assert!(
+                sd.verify(sd.signers[0], &cms::Content::new(&bad.canonical), false)
+                    .is_err()
+            );
             assert!(!good.coverage.full_file_signed);
             assert_eq!(unsigned.coverage.unsigned_settings[0].value, "2048");
         }
@@ -1399,9 +1418,10 @@ mod tests {
         let bad = Rdp::parse(&fixture("bad-rdp-attributes-setting.rdp")).unwrap();
         assert_eq!(good.signature, bad.signature);
         let sd = DetachedData::parse(&bad.signature).unwrap();
-        sd.verify(sd.signers[0], &good.canonical, false).unwrap();
+        sd.verify(sd.signers[0], &cms::Content::new(&good.canonical), false)
+            .unwrap();
         let error = sd
-            .verify(sd.signers[0], &bad.canonical, false)
+            .verify(sd.signers[0], &cms::Content::new(&bad.canonical), false)
             .err()
             .unwrap();
         assert_eq!(

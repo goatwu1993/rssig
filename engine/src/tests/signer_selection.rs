@@ -150,7 +150,8 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
             ),
         ]);
         let detached = cms::DetachedData::parse(&detached_bytes).unwrap();
-        let detached_result = detached.verify(detached.signers[0], &content, false);
+        let detached_result =
+            detached.verify(detached.signers[0], &cms::Content::new(&content), false);
         for result in [counter_result, timestamp_result, detached_result] {
             if name.starts_with("good") {
                 assert!(result.is_ok());
