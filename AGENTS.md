@@ -70,10 +70,16 @@ Claude conversation; nothing on GitHub is an approval.
    carries the output of `make verdict-report` (every case whose verdict it
    moves, reject-to-accept first; it covers what the cases run, see
    docs/testing.md) in its description before review starts. `/review-loop`
-   runs at most ten rounds; after that only a new finding the agent judges a
-   real defect is fixed. A PR with no unanswered ask-first change merges by
-   squash, without asking, once its checks are green (the fuzz job may still
-   be running), and the owner is told what merged.
+   runs ten rounds at most, each reviewing the PR's one commit whole, then
+   at most two extra: from the tenth round's findings on, only a new finding
+   the agent judges a real defect is fixed, and a push that changes the
+   commit (any push, a rebase included, unless the review-loop skill's
+   "Stop" finds the commit unchanged) gets one more whole-PR round, one
+   round covering every push since the last, up to two extra rounds in all.
+   After those, only a real defect is fixed and the head merges (owner,
+   2026-12-15 and 2026-12-16). A PR with no unanswered ask-first change
+   merges by squash, without asking, once its checks are green (the fuzz job
+   may still be running), and the owner is told what merged.
 4. **The 1.0 gate** (DOC-T012). Before 1.0.0 the owner reviews every
    Observed entry and every call made under item 2, and this section is
    replaced.

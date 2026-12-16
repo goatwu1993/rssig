@@ -10,8 +10,8 @@ description: >-
 
 Review and fix in rounds, in this same turn, with no timer or wakeup. Start
 it yourself: a PR is not ready to merge until a run has finished
-(pr-maintenance, "Merge"). The ten rounds below count per PR, not per
-run: starting it again does not reset them.
+(pr-maintenance, "Merge"). The rounds below, ten and at most two extra
+("Stop"), count per PR, not per run: starting it again does not reset them.
 
 Why it works this way (the review loops of ten merged PRs, read on
 2026-12-02, TEST-T031): of 44 real defects found in round 4 or later, 20 were
@@ -53,7 +53,7 @@ revoked-to-good path) were all in PRs of the first kind.
    either the owner's recorded answer or a defect to fix before review.
 2. **Start the ledger:** a list in the PR description, under "Review
    ledger", of every finding judged so far with its judgement (fixed, tracked
-   as which task, or invalid and why) and the round, and for each round the
+   as which task, dropped and why, or invalid and why) and the round, and for each round the
    head commit it reviewed whole: "reviewed `<head>`, whole PR".
 
 ## Each round
@@ -105,27 +105,42 @@ false (fix those at once).
 
 ## Stop
 
-When a round brings no new valid finding in code or tests, push the
-collected wording fixes, if any. If the PR changed after the head that
-round reviewed (collected wording fixes, a false statement fixed at once,
-or a rebase that changed the commit), run one more round on the whole PR,
-as "Each round" step 1 says, and stop when a round brings no new valid
-finding; otherwise stop there. A rebase leaves the commit unchanged when
+When a round up to the ninth brings no new valid finding in code or
+tests, push the collected wording fixes, if any. If the PR changed after
+the head that round reviewed (collected wording fixes, a false statement
+fixed at once, or a rebase that changed the commit), run one more round on
+the whole PR, as "Each round" step 1 says, and stop when a round brings no
+new valid finding (from the tenth round on, the paragraph below decides);
+otherwise stop there. A push, a rebase included, leaves the commit
+unchanged when
 `git diff <reviewed-head>~ <reviewed-head> | git patch-id --verbatim` and
 the same for `HEAD` print the same non-empty ID (`--verbatim` needs git
 2.39 or later; older git prints nothing) and `git log -1 --format=%B <head>`
 prints the same message for both heads; `--verbatim`, not `--stable`, because
-`--stable` ignores whitespace. Any other rebase, such as one that resolved
-a conflict or renamed a task, changed the commit. This holds until the
-merge, within the ten rounds: such a change after the loop stopped reopens
-it for one more round while rounds remain. So, before the cap, the head
-that merges is identical, by patch ID and message, to a head a round
-reviewed whole; a change pushed after the tenth round is not yet reviewed
-by this skill (DOC-T024, which the owner approved on 2026-12-15).
+`--stable` ignores whitespace. Any other push, such as a fix or a rebase
+that resolved a conflict or renamed a task, changed the commit. This holds
+until the merge: such a change after the loop stopped reopens it for one
+more round, within the cap below.
 
-Stop in any case after ten rounds (AGENTS.md, "Pre-1.0 flow"); after the
-tenth, fix only a new finding you judge a real defect, and track or drop the
-rest with a reason.
+From the tenth round's findings on (AGENTS.md, "Pre-1.0 flow"), fix only
+a new finding you judge a real defect, a false statement included only if
+you judge it one (this overrides "fix those at once" above); track as a
+task, as step 4 says, a valid finding you do not fix that is a real defect
+or a real coverage gap, and drop the rest, style and wording points and
+wording fixes still collected among them, with a reason.
+From the tenth round on, the loop stops after each round unless a push that
+changes the commit follows it: any push the test above does not find
+unchanged, whether a fix, a tracked task or a rebase. That push reopens it
+for one more round on the whole PR, an extra round; one extra round covers
+every push since the last round, reviewing the latest head whole. There are
+at most two extra rounds in all, rounds 11 and 12. After the twelfth round,
+fix only a real defect, track as above, run no further round, and merge the
+head. The owner ruled so in the Claude conversation (DOC-T024): the extra
+rounds on 2026-12-15, after PR #283's head, a rebase pushed after its last
+round, merged unreviewed; one round for several pushes, and only real
+defects fixed from the tenth round's findings on, on 2026-12-16. So the head that merges is identical, by patch ID and message,
+to the head the last round reviewed whole, unless it was pushed after the
+twelfth round.
 
 However the loop stops, report what was fixed, what is tracked and where,
 and what was judged invalid, why, and which test guards each reason.
