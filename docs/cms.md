@@ -166,9 +166,8 @@ fails (PATH-032, PATH-T047). (Embedded duplicates do not supply trust: PATH-001.
   in `engine/src/tests/noncanonical_certificates.rs` covers two encodings of
   one signer certificate,
   and `a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first`
-  in `tests/cli/certificate_paths.rs` pins it through the CLI: the cases
-  `cms-004-signer-held-twice-reports-the-smaller-encoding` and its `-reversed`
-  twin hold the signer canonical and written, both with the signature its
+  in `tests/cli/certificate_paths.rs` pins it through the CLI: two cases
+  hold the signer canonical and written, both with the signature its
   issuer made over the canonical bytes, in each order, and verify reporting the
   canonical copy (`good-explicit-false-signer-twice.exe` and
   `good-explicit-false-signer-twice-reversed.exe`).
@@ -250,12 +249,13 @@ option.
     tokens and every other signer keep the rule above, with or without the
     option; a token signer's mismatch is reported as the timestamp's failure,
     `invalid_timestamp` at `timestamp`
-    (unit test `only_a_countersignature_may_carry_content_type_id_data`, case
-    `cms-006-bad-rfc3161-token-content-type-data`; that failure carries no
-    `details.reason`, which `legacy_countersignature_content_type` in
-    `tests/cli/cms_audit.rs` pins). An RDP signature's
-    countersignature keeps the omission rule even with the option
-    (`cms-006-bad-rdp-countersignature-content-type-data`): Microsoft documents
+    (unit test `only_a_countersignature_may_carry_content_type_id_data`, and
+    a case whose token signer's contentType is id-data, which fails even
+    with the option; that failure carries no `details.reason`, which
+    `legacy_countersignature_content_type` in `tests/cli/cms_audit.rs` pins).
+    An RDP signature's countersignature keeps the omission rule even with the
+    option (a case whose RDP countersignature's contentType is id-data fails
+    with it as `invalid_timestamp`): Microsoft documents
     the attribute only for Authenticode timestamps.
 
 ### CMS-007: The signer's digest algorithm must be listed in digestAlgorithms
@@ -589,8 +589,8 @@ Verification reads a SignerInfo's digest and signature algorithm by their
 octets, not through `SignerInfo::parse` (ALG-T007): `2a 80 01` there is
 `unsupported_algorithm` with `details.oid_value_hex` and no `oid`, where `parse`
 fails the file as `malformed_cms`. Both reject; `parse` is the stricter reader
-(`cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc` pins the
-first, `cms-016-parse-signer-digest-algorithm-oid-non-minimal` the second).
+(one file, `bad-signer-digest-algorithm-oid-non-minimal.exe`, pins both: its
+`verify` case the first, its `parse` case the second).
 
 Inspection reads the rest the same way as verification, as `parse` and
 verification share the parser: `content_type`, `digest_algorithms[].oid` and
@@ -622,8 +622,9 @@ one was an unsupported algorithm.
   signatureAlgorithm) and one for `[3]`, and the answer is read as covering
   the class: a valid OID of any length or arc size in any of the four (an
   agent's reading, reported to the owner in the PR and pinned by
-  `opaque_choice_oids_are_read_as_der_oids`). The two committed `verify` cases are the verdicts this entry moves from
-  reject to accept; `parse` moves too (`cms-016-parse-*-short`).
+  `opaque_choice_oids_are_read_as_der_oids`). The two committed `verify` cases
+  are the verdicts this entry moves from reject to accept; `parse` moves too
+  (this entry's `parse` cases of the files whose OID is short).
 - **Pins:** acceptance
 - **Sources:**
   - X.690 8.19.2 (the subidentifier encoding) and RFC 5652 sections 5.1 and
@@ -831,8 +832,9 @@ digestAlgorithms to check (CMS-007).
     an AlgorithmIdentifier that writes them otherwise than the SignerInfo
     names the same digest and nothing it covers differs. Requiring equal
     encodings would reject more than any reference or producer gives a
-    reason for (decided without asking; case
-    `cms-018-accepts-digestalgorithms-without-parameters-beside-a-signer-with-null-parameters`).
+    reason for (decided without asking; a case whose digestAlgorithms writes
+    SHA-256 without parameters beside a signer that writes NULL ones
+    verifies).
   - The code is CMS-007's, `invalid_signature` at `cms` for a signer whose
     algorithm digestAlgorithms does not list, as the rule narrows that
     relation between the signer and its envelope (decided without asking: a

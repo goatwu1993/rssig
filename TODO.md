@@ -956,11 +956,6 @@ that.
   and drifted citations. No verdict changes. CRL-015's rejected option rested
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).
-- [ ] **CRL-T139** docs: Drop the case IDs 56 decision entries name, as an entry does not list its cases.
-  Rewrite the entries `ENTRIES_NAMING_CASES` in `tests/spec.rs` lists (17
-  of them `CRL-`) to say what their cases hold, keeping what a Decided by
-  line records; the task ends when that list is empty and removed. From
-  POLICY-T014.
 
 ### TIME
 

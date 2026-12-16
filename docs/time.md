@@ -151,8 +151,8 @@ the fraction; an embedded certificate used as an intermediate is.
     (`RFC3280CertPathUtilities.java:1292`) compares a `Date`, which carries
     milliseconds. Read at the pinned commits; neither library was run.
 - **Unit tests:** `fractional_expiry::the_signer_and_every_intermediate_are_compared_with_the_fraction`
-  (`engine/src/trust.rs`); `time-005-root-not-after-fraction` pins that the
-  path's anchor is left out.
+  (`engine/src/trust.rs`); a case whose root expires within the timestamp's
+  second, and which verifies, pins that the path's anchor is left out.
 - **Note:** before PR #109 the comparison ran after path selection, so a
   file whose first embedded issuer expired within the timestamp's second was
   rejected although a valid same-key issuer was embedded, and verified with
@@ -445,7 +445,9 @@ candidate rejected by a path rule instead is PATH-009.
 
 - **Status:** Decided
 - **Decided by:** review fix, PR #43 (the first post-selection check rejected
-  `time-008-lifetime-intermediate-rollover`)
+  the case of a lifetime-signing signer whose first embedded intermediate
+  is a rollover issued after signing; the file verifies through the second
+  intermediate)
 - **Pins:** acceptance
 - **Sources:**
   - Written argument: a valid embedded issuer must not be lost because

@@ -110,14 +110,15 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
   generic `invalid_signature` at `cms` ("SHA-1 requires --allow-sha1"; in a
   timestamp token's or countersignature's SignerInfo, `invalid_timestamp` at
   `timestamp`) and a timestamp's messageImprint is `invalid_timestamp` at
-  `timestamp` ("SHA-1 timestamp requires --allow-sha1"), neither of which has the code
-  `docs/problems.md` gives a SHA-1 digest (`weak_algorithm`, "allow SHA-1 only
-  through the explicit `--allow-sha1` opt-in"): ALG-T010 decides their code. A PE image digest is pinned by the
-  signature-policy cases of POLICY-001 and by
-  `alg-001-refuses-a-sha1-image-digest-before-cms-018-compares-its-signer`,
-  which shows the refusal comes before CMS-018 compares the signer. With the
-  opt-in, an Authenticode signature over a SHA-1 content digest verifies only
-  when its signer digests with SHA-1 too
+  `timestamp` ("SHA-1 timestamp requires --allow-sha1"), neither of which has
+  the code `docs/problems.md` gives a SHA-1 digest (`weak_algorithm`, "allow
+  SHA-1 only through the explicit `--allow-sha1` opt-in"): ALG-T010 decides
+  their code. A PE image digest is pinned by the signature-policy cases of
+  POLICY-001 and by a case whose SHA-1 image digest has a SHA-256 signer
+  (`cms-018-sha1-content-sha256-signer.exe`) and is `weak_algorithm` at
+  `image_digest`, which shows the refusal comes before CMS-018 compares the
+  signer. With the opt-in, an Authenticode signature over a SHA-1 content
+  digest verifies only when its signer digests with SHA-1 too
   ([CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)),
   so the SignerInfo message's advice to opt in cannot help an Authenticode
   signer over a SHA-256, SHA-384 or SHA-512 content digest (ALG-T010).
@@ -181,11 +182,12 @@ given: the opt-in of ALG-001 does not reach the block map.
   - rssig's code: `engine/src/appx.rs` (`block_map`), and [appx.md](appx.md):
     "SHA-1 package/block hashes remain unsupported even with `--allow-sha1`."
 - **Unit tests:** `appx_block_algorithm` (`tests/cli/appx.rs`, the run
-  without the opt-in); the case `alg-003-appx-block-algorithm-allow-sha1` is
-  the only pin of the run with it.
+  without the opt-in); a case of `bad-appx-block-algorithm.msix` with
+  `--allow-sha1`, still `unsupported_algorithm` at `block_map`, is the only
+  pin of the run with it.
 - **Note:** The fixture `bad-appx-block-algorithm.msix` is a SHA-256 package
-  whose block map says `xmlenc#sha1`; the second case adds `--allow-sha1`,
-  which changes nothing. A package signed with a SHA-1 package digest is
+  whose block map says `xmlenc#sha1`; the case with `--allow-sha1` changes
+  nothing. A package signed with a SHA-1 package digest is
   refused earlier, before the block map (ALG-004); no case signs one
   (ALG-T001). That the block map's method must also be the algorithm of the
   signed package digest is the package's rule (APPX-T001).
@@ -223,8 +225,8 @@ or not `--allow-sha1` is given.
 - **Note:** The cases give a SignerInfo the digest OID
   `2.16.840.1.101.3.4.2.127`, in the NIST hash arc and unassigned; SHA-224,
   SHA-3 and MD5 have no case (ALG-T001). How an OID that is not minimal or
-  not decodable is read is CMS-016's, whose `cms-016-*-is-unsupported` cases
-  pin that the same code is reported for a short or wide-arc digest OID.
+  not decodable is read is CMS-016's, some of whose cases pin
+  that the same code is reported for a short or wide-arc digest OID.
 
 ### ALG-005: A signature is RSA PKCS#1 v1.5 or ECDSA with the signer's own digest, and any other is unsupported
 
@@ -383,21 +385,20 @@ one, as both read an exponent of 1. Both bounds are ALG-T012's too.
 - **Note:** The signature of such a key is one modulus long, rounded up to
   whole octets (257 octets for 2052 bits), by
   [ALG-007](#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus),
-  which is no part of the Decided rule above, holds for every RSA key and
-  pins that length with this entry's keys.
-  The cases pin a root's key and a file signer's; an intermediate's, a
-  timestamp signer's and an RDP signer's are listed in
-  [alg-t001.md](tasks/alg-t001.md) (ALG-T001).
-  The x509-limbo cases `webpki::forbidden-rsa-not-divisible-by-8-in-root`
-  and `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` expect FAILURE
-  for the CA/Browser Forum rule above; rssig accepts both by this entry
-  ([limbo.md](limbo.md#fail-open), class 2). In the leaf case the 2052-bit
-  key signs nothing the harness verifies; the case
-  `alg-006-rsa-2052-signer-integrity-only` is the pin of such a key signing a
-  file. The cases' one fixture, `alg-rsa-2052.exe`, has both a 2052-bit
-  signer and a 2052-bit root; rejecting the length at either use fails a case
-  (checked by mutating each check in `engine/src/crypto.rs` while writing
-  this entry).
+  which is no part of the Decided rule above, holds for every RSA key and pins
+  that length with this entry's keys. The cases pin a root's key and a file
+  signer's; an intermediate's, a timestamp signer's and an RDP signer's are
+  listed in [alg-t001.md](tasks/alg-t001.md) (ALG-T001). The x509-limbo cases
+  `webpki::forbidden-rsa-not-divisible-by-8-in-root` and
+  `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` expect FAILURE for
+  the CA/Browser Forum rule above; rssig accepts both by this entry
+  ([limbo.md](limbo.md#fail-open), class 2). In the leaf case the 2052-bit key
+  signs nothing the harness verifies; a case in which a file a 2052-bit signer
+  signed verifies under `--integrity-only` is the pin of such a key signing a
+  file. The cases' one fixture, `alg-rsa-2052.exe`, has both a 2052-bit signer
+  and a 2052-bit root; rejecting the length at either use fails a case
+  (checked by mutating each check in `engine/src/crypto.rs` while writing this
+  entry).
 
 ### ALG-007: An RSA signature is exactly as many octets as its modulus
 

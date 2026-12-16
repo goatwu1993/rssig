@@ -69,23 +69,22 @@ A token or countersignature whose TSA signature does not verify is
 
 ### TSA-003: The TSA certificate needs an exclusive timeStamping EKU, critical only on request
 
-In trusted verification the TSA certificate's ExtendedKeyUsage must be
-present and contain only timeStamping (`invalid_eku` at `timestamp`), critical
-or not, and a present KeyUsage must include digitalSignature
-(`invalid_key_usage`). Under `--require-critical-tsa-eku`
-(`VerifyOptions::require_critical_tsa_eku`) the ExtendedKeyUsage must also be
-critical, as RFC 3161 requires (the critical-TSA-EKU policy). What a
-failure names is
-[TSA-009](#tsa-009-a-tsa-eku-failure-names-what-it-failed-exclusivity-first). This
-applies to RFC 3161 tokens and countersignatures alike; integrity-only mode
-omits it explicitly, and the CLI refuses the flag beside `--integrity-only`.
-An extKeyUsage that does not decode is PATH-013's,
-judged first for an RFC 3161 token and a countersignature alike
+In trusted verification the TSA certificate's ExtendedKeyUsage must be present
+and contain only timeStamping (`invalid_eku` at `timestamp`), critical or not,
+and a present KeyUsage must include digitalSignature (`invalid_key_usage`).
+Under `--require-critical-tsa-eku` (`VerifyOptions::require_critical_tsa_eku`)
+the ExtendedKeyUsage must also be critical, as RFC 3161 requires (the
+critical-TSA-EKU policy). What a failure names is
+[TSA-009](#tsa-009-a-tsa-eku-failure-names-what-it-failed-exclusivity-first).
+This applies to RFC 3161 tokens and countersignatures alike; integrity-only
+mode omits it explicitly, and the CLI refuses the flag beside
+`--integrity-only`. An extKeyUsage that does not decode is PATH-013's, judged
+first for an RFC 3161 token and a countersignature alike
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)),
 and so is a critical extension rssig does not process
-([PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected),
-`path-006-bad-tsa-critical-sct-eku-missing-reports-the-extension`). A result
-reports whether the policy was in force
+([PATH-006](path.md#path-006-unknown-critical-extensions-are-rejected), whose
+case of a TSA certificate with a critical SCT list and no extKeyUsage
+reports the extension). A result reports whether the policy was in force
 ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
 
 The default departs from RFC 3161 and from both references, which reject a
@@ -239,7 +238,8 @@ would reject names OpenSSL accepts and gain nothing. ASCII case and ASCII
 white space are folded and a non-ASCII letter's case and a non-ASCII space
 (U+00A0, U+3000 and the like) are not, as in OpenSSL, so a name that differs
 from the subject only there is a mismatch
-(`tsa-006-directory-name-with-a-non-ascii-space-is-rejected`; CRL-T127).
+(a case of a name that differs in a non-ASCII space is `invalid_timestamp`
+with reason `tsa_name_mismatch`; CRL-T127).
 
 Any other GeneralName matches a subjectAltName entry whose DER is the same (a
 dNSName in another case does not match), as OpenSSL's `GENERAL_NAME_cmp`
@@ -343,8 +343,8 @@ option lets contentType id-data past
 [CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
 and a SignerInfo of that shape without the time still fails here. That the
 value is a Time is [TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)'s
-(`tsa-005-bad-countersignature-signing-time-not-time`); a second attribute or a
-second value is
+(its case of a countersignature whose signingTime is not a Time); a second
+attribute or a second value is
 [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)'s,
 and one among the unsigned attributes
 [CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it)'s,

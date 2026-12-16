@@ -641,16 +641,15 @@ failed in file order.
     failure. Once a nested signature has verified, the primary's failure no
     longer decides the file, so the fatal error is reported.
 - **Note:** PR #294 (PE-T005) made a second PE certificate-table entry
-  PE-008's fatal `duplicate_certificate_entry`, so a PE file has one
-  primary. `policy-004-any-reports-the-failing-entrys-primary`, whose failing
-  primary was the first of two entries, was removed with its fixture; the
-  RDP case `policy-004-an-rdp-signer-failure-carries-the-outcomes` still pins
-  a failing primary's outcomes under `any`.
-  `policy-004-a-fatal-error-lists-no-outcome` read a second entry with a
-  nonzero byte after its DER object under `any`; it now reads
-  `limit-reports-65.exe` under `all`, whose `resource_limit_exceeded` comes
-  after 32 signatures verified, so it still pins a fatal error with no
-  outcomes, now one that follows checked signatures.
+  PE-008's fatal `duplicate_certificate_entry`, so a PE file has one primary.
+  The case whose failing primary was the first of two entries was removed with
+  its fixture; an RDP case whose signature fails (`malformed_cms`, a nested
+  signature) still pins a failing primary's outcomes under `any`. The case of
+  a fatal error that lists no outcome read a second entry with a nonzero byte
+  after its DER object under `any`; it now reads `limit-reports-65.exe` under
+  `all`, whose `resource_limit_exceeded` comes after 32 signatures verified,
+  so it still pins a fatal error with no outcomes, now one that follows
+  checked signatures.
 - **Unit tests:** `a_fatal_error_after_a_failed_primary_reports_the_primary`
   and `a_fatal_error_after_a_verified_primary_is_the_files_error` in
   `engine/src/verify/authenticode.rs`;
