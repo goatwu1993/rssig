@@ -34,7 +34,23 @@ present and to name something, and judges nothing in it.
 
 ## To decide
 
-Each of the three rejects more than rssig does today, so each is the
+Each of the three rejects more than rssig does today, so each was the
 agent's call (AGENTS.md, "Pre-1.0 flow" item 2), compared with Bouncy
 Castle e03fee0b, which uses an authorityKeyIdentifier only in CRL
 processing (`RFC3280CertPathUtilities.java:373-390`, `:667-688`).
+
+The first, as far as the keyIdentifier goes, is now the owner's. On
+2026-12-16, in the Claude conversation, the owner kept the backtracking
+search and said "middle option seems nice" of using a candidate issuer's
+key identifier in choosing it. Beside refusing a candidate that does not
+match (OpenSSL) and not reading the identifier (Bouncy Castle, which cites
+RFC 4158 for it), there is a third way, trying the matching candidates
+first, which moves verdicts both ways at a search's limits. The options and
+a recommendation are in
+[limit-t027.md](limit-t027.md#choosing-an-issuer-path-t068). The serial and
+issuer fields, the unpaired fields and the self-issued certificates stay
+the agent's only where they can only refuse: on a complete path that
+rssig's check has accepted. Applied earlier, while a candidate is chosen,
+as OpenSSL applies them, or where PATH-039 judges presence, before rssig's
+check, a refusal spares work the candidates of one search share, so a file
+refused today at a search's limits may verify, and that is asked first.

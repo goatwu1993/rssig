@@ -1,0 +1,587 @@
+# LIMIT-T027 fix: Remove the per-verification budget, which no reference has
+
+Task detail for **LIMIT-T027** in [TODO.md](../../TODO.md), which keeps the ID,
+title and checkbox.
+
+This document is the research and the design for the whole redesign of
+rssig's limits. LIMIT-T027 itself is one step of it, the removal of the
+budget; the other steps are the tasks named in [Order of work](#order-of-work).
+
+## Why
+
+The owner, on 2026-12-16, in the Claude conversation:
+
+- "i start to find buget/limit is something rssig invented and have no reference and hard to implement"
+- "i kind of want to redesign the budget/limit to be more intiutive. does msdocs specify how the limit is done?"
+- "should this porject move limit towards openssl/bc or webpki make things easier"
+- "yes add the redesign. i want something can mimic/easy to reimplement ( to avoid some task said there is nothing same in reference project i always need to redesign"
+- "i mean i should not have to redesign. ideally the limit related can all found similar at openssl and bc"
+- "i need you to carefully research openssl and bouncycastle then redesign the current limit/budget implementation to be similar to theirs. some existing limitation/crl decision flip is acceptable if that make things easier for the future"
+- "i think there is now a total budget that make some tasks really awkward"
+- "ok go" (to steps 1 to 5 of [Order of work](#order-of-work): the fixes, then the removal)
+- "ok keep backtrack for now." (the path search stays a backtracking one)
+- "middle option seems nice in same pr?" (to keeping the search and using a candidate issuer's key identifier in choosing it, which OpenSSL does: PATH-T068, which now puts the ways of doing so to the owner)
+
+So the aim: a limit rssig keeps is one OpenSSL or Bouncy Castle also has, at
+the commits [docs/decisions.md](../decisions.md#entry-format) pins, so that a
+reimplementation copies it and no later task has to invent a bound. Where no
+reference can have one (the command line, a Windows format), the document
+says so.
+
+## What the references bound
+
+Read on 2026-12-16 at OpenSSL 3a3f1356 and bc-java e03fee0b; webpki is
+0.103.16. "None" means the code loops over the structure without a count.
+
+| What | OpenSSL | Bouncy Castle |
+|---|---|---|
+| A total for one verification | none: each `d2i` call, each `X509_verify_cert` and each signer starts afresh | none: the node count below is per `engineBuild` |
+| DER nesting | 30 recursive calls of the template decoder for one `d2i` call (`crypto/asn1/tasn_dec.c:27`, checked at `:221`); a value decoded later (an extension, an attribute of type ANY) starts at 0 again (`:143`) | 64 constructed levels of one object (`core/src/main/java/org/bouncycastle/asn1/StreamUtil.java:36` to `39`, spent at `ASN1InputStream.java:114`); property `org.bouncycastle.asn1.max_cons_depth`. A value held in an OCTET STRING is decoded afresh, as an extension's is (`core/src/main/java/org/bouncycastle/asn1/x509/Extension.java:392`); an attribute's value is part of the object |
+| Size of one object | `INT_MAX` octets read from a BIO (`crypto/asn1/a_d2i_fp.c:263`, `:311`) | the length of the input, or property `org.bouncycastle.asn1.max_limit`, or the JVM's memory (`StreamUtil.java:47` to `96`) |
+| Elements of a SET OF or SEQUENCE OF | none (`tasn_dec.c:663`) | none |
+| Signers, certificates and CRLs of a SignedData | none (`crypto/cms/cms_smime.c:396`) | none (`pkix/src/main/java/org/bouncycastle/cms/CMSSignedData.java:338`) |
+| Digests of the content | one digest BIO for each entry of the SignedData's digestAlgorithms (`crypto/cms/cms_sd.c:1406`) | one per algorithm, kept for every signer of one SignedData (`pkix/src/main/java/org/bouncycastle/cms/ContentDigestCache.java:10` to `11`: "signers sharing an algorithm digest the content once"); property `org.bouncycastle.cms.max_digest_algorithms`, default unlimited |
+| Countersignatures | not verified (`crypto/cms/cms_att.c:47` checks placement only) | not verified by `verify`: placement and count are checked (`pkix/src/main/java/org/bouncycastle/cms/SignerInformation.java:612`, "We don't recursively validate the countersignature value", `:633`) and the countersigners are handed to the caller (`:277`) |
+| Signers of a timestamp token | exactly one (`crypto/ts/ts_rsp_verify.c:135`) | exactly one (`pkix/src/main/java/org/bouncycastle/tsp/TimeStampToken.java:101`) |
+| How a path is searched | greedy: one issuer is chosen at each step, with one kind of retry, a shorter chain through the trust store (`crypto/x509/x509_vfy.c:3925` `build_chain`, `S_DOALTERNATE` at `:3945`), at most once for each untrusted certificate and only without `X509_V_FLAG_TRUSTED_FIRST`, which the default parameters set (`x509_vpm.c:945`); signatures are checked once, on the one chain built (`:2640`) | depth first with backtracking over every certificate of the issuer's name (`prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathBuilderSpi.java:135` `build`) |
+| Work of one path search | the depth times the certificates offered; no count | 262,144 nodes visited (`PKIXCertPathBuilderSpi.java:101`, checked at `:142`); property `org.bouncycastle.x509.max_cert_path_build_nodes` |
+| Path length | 100 intermediate CAs (`crypto/x509/x509_vpm.c:946`; `build_chain` allows `depth + 1`, `x509_vfy.c:4001`) | 5 non-self-issued intermediates (`prov/src/main/java/org/bouncycastle/jcajce/PKIXExtendedBuilderParameters.java:26`, checked at `PKIXCertPathBuilderSpi.java:163`) |
+| Name constraints | names times subtrees at most 2^20 for one certificate against one constraining CA (`crypto/x509/v3_ncons.c:252`, checked at `:291` to `296`) | none in validation |
+| Policy tree | 1,000 nodes (`crypto/x509/pcy_tree.c:25`, checked at `pcy_node.c:67`) | 8,192 nodes (`prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:443`); property `org.bouncycastle.x509.max_policy_nodes` |
+| CRLs considered, entries of a CRL | none (`x509_vfy.c:1603`); a CRL is decoded once and its entries sorted once (`crypto/x509/x_crl.c:535`) | none |
+| Relative distribution points of a certificate | 16 (`x509_vfy.c:38`, checked at `:1422`) | none |
+| CRL issuer off the path | one nested path validation, never a second level (`x509_vfy.c:1932`) | a new path build per candidate signer, each with its own node count |
+| Fetching a CRL | 32 MiB a CRL (`include/openssl/http.h:44`, chosen at `crypto/x509/x_all.c:254`), 50 redirections (`crypto/http/http_client.c:34`), 256 header lines, 4 KiB a line (`http.h:42`, `:45`) | 15 s to connect and 15 s a read (`prov/src/main/java/org/bouncycastle/jce/provider/CrlCache.java:41`, `:187`); no size or count |
+| Key sizes | RSA modulus 16,384 bits (`include/openssl/rsa.h:39`) | in [the ALG index](../alg.md)'s Sources; ALG-T012 decides rssig's |
+
+webpki 0.103.16, which rssig's path builder was matched against, bounds one
+search by 100 signature checks, 200,000 path-build calls and 250,000
+name-constraint comparisons (`src/verify_cert.rs:347`, `:351`, `:355`) and six
+intermediates (`:860`). Its comments give their origin: Go's fix of
+CVE-2018-16875, mozilla::pkix and Go's default.
+
+Microsoft documents no bound on the work or the size of a verification. Its
+pages, read on 2026-12-16:
+
+- [WINTRUST_SIGNATURE_SETTINGS](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_signature_settings)
+  (updated 2024-02-22) describes a flat index and a count: "Contains the index
+  of the signature to be validated if the dwFlags member is set to
+  WSS_VERIFY_SPECIFIC" and "Contains the number of secondary signatures found
+  if the dwFlags member is set to WSS_GET_SECONDARY_SIG_COUNT". It states no
+  maximum and no nesting.
+- [CertGetCertificateChain](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain)
+  (updated 2024-08-14) gives the only figures: "each revocation URL is
+  assigned a maximum default timeout of 15 seconds" and, with
+  `CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT`, "the maximum cumulative
+  timeout is set, by default, to 20 seconds".
+- [CERT_CHAIN_ENGINE_CONFIG](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_chain_engine_config)
+  (updated 2024-02-22) names `MaximumCachedCertificates` and
+  `CycleDetectionModulus` with "the default limit", which it does not state.
+- [CERT_REVOCATION_CHAIN_PARA](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_revocation_chain_para)
+  (updated 2024-02-22): `cbMaxUrlRetrievalByteCount`, "A value of 0 specifies
+  no limit."
+- A Microsoft Q&A answer of 2026-11-19, by a moderator who is Microsoft
+  external staff, to
+  ["Resource-bound guarantees for Windows CNG/Authenticode verification"](https://learn.microsoft.com/en-us/answers/questions/6075891/resource-bound-guarantees-for-windows-cng-authenti):
+  "I went through the public Microsoft documentation for these APIs but wasn't
+  able to find the guarantees you're looking for", among them "documented
+  upper bounds on resource usage".
+
+osslsigncode 04c9aa7e reads the nested signatures of the primary signer into
+one list and does not read a nested signature's own attribute
+(`osslsigncode.c:3384` to `3414`); jsign cf5d2ce does the same
+(`jsign-core/src/main/java/net/jsign/SignatureUtils.java:91` to `112`).
+Neither counts them. relic 02c54d58 reads no nested signature: its Go sources
+hold neither the attribute's OID nor a reader of it, and the one nested
+reading is a bundle's members, each verified with no count
+(`lib/signappx/bundle.go:95` to `103`).
+
+## Every limit rssig has
+
+"Own" means rssig chose the figure and no reference has the limit.
+
+### The verification budget (LIMIT-003, LIMIT-001)
+
+One budget for one verification, charged before work and never refunded
+(`engine/src/verify/budget.rs`).
+
+| Counter | Allowance | OpenSSL | Bouncy Castle |
+|---|---|---|---|
+| `cms_objects` | 64 | none | none |
+| `cms_bytes` | 64 MiB | none | none |
+| `certificates` | 256 | none | none |
+| `reports` | 64 | none (no report) | none |
+| `report_certificates` | 4,096 | none | none |
+| `decoded_bytes` | 512 MiB | none | none |
+| `hash_bytes` | 1 GiB | none | none |
+| `containers` | 64 | none | none |
+| `crypto_operations` | 1,024 | none | none |
+| `path_searches` | 64 | none | none |
+| `path_work` | 12,800,000 | none | none |
+| `name_constraint_comparisons` | 16,000,000 | none | none |
+| `policy_steps` | 6,400,000 | none | none |
+
+### One structure
+
+osslsigncode and jsign read nested signatures one level deep, and relic
+none.
+
+| Limit | Value | Entry | OpenSSL | Bouncy Castle |
+|---|---|---|---|---|
+| Nested signature depth | 8 | LIMIT-004 | no nested reading | no nested reading |
+| One path search: signature checks | 100 | LIMIT-001 | at most the chain's length, as signatures are checked once, on the chain built (`:2640`) | none |
+| One path search: issuers tried | 200,000 | LIMIT-001 | the depth times the certificates offered | 262,144 nodes |
+| One path search: name-constraint subtrees read | 250,000 | LIMIT-001 | 2^20 for each pair of certificates | none |
+| Path length | 6 intermediates | PATH-024 | 100 | 5 |
+| Policy tree nodes | 1,000 | PATH-029 | 1,000 | 8,192 |
+| Policy steps of one search | 100,000 | PATH-029 | none | none |
+| SignerInfos of one SignedData | 64 (`engine/src/parse/cms.rs`) | CMS-010 | none | none |
+| An opaque certificate choice | 33 levels, 16,384 elements (`validate_opaque`) | CMS-012 | 30 calls | 64 levels |
+| Children of one DER element | 16,384 (`engine/src/der.rs`) | [library](../library.md) | none | none |
+| Timestamps of a signer | 1 | TSA-004 | a rule of what a timestamp is, not a bound on work: it stays TSA-004's | the same |
+| `parse`: depth, objects, bytes, nodes, DER levels | 8, 64, 16 MiB, 65,536, 97 | LIMIT-008 | no inspection mode | no inspection mode |
+| A certificate the path builder reads | 65,534 octets (`rssig_path/reader.rs`, webpki's) | PATH-016 | `INT_MAX` | the input's length |
+| Relative distribution points of a certificate | no limit (LIMIT-T018) | CRL-010 | 16 | none |
+| An EXTERNAL, EMBEDDED PDV or CHARACTER STRING in a policy qualifier | 5 levels (`COLLECT_DEPTH`, `engine/src/trust/policy.rs`) | PATH-028 | 5 (`ASN1_MAX_STRING_NEST`, `crypto/asn1/tasn_dec.c:1080`) | none |
+| A CRL the reader reads | 2^32 − 2 octets the CRL, its tbsCertList and its entries; 65,534 octets any other value (`rssig_crl.rs`, webpki's) | CRL-056 | `INT_MAX` | the input's length |
+
+### CRL retrieval (LIMIT-002, CRL-039, CRL-045, CRL-046)
+
+| Limit | Value | Where | OpenSSL | Bouncy Castle |
+|---|---|---|---|---|
+| CRLs a store retains | 64 | engine, LIMIT-002 | none | none |
+| Bytes of roots and CRLs a store retains | 32 MiB | engine | none | none |
+| One CRL body | 8 MiB | engine | 32 MiB | none |
+| Listed distribution points of a certificate | 16 | engine | none (16 relative ones) | none |
+| Entries of one response | 64 | engine | none | none |
+| Requests, distinct URLs | 64, 64 | `HttpCrlSource` | none | none |
+| Points fetched for one certificate | 16 | `HttpCrlSource` | none | every point |
+| HTTP requests, redirects included | 16 | `HttpCrlSource` | 50 redirections a fetch | the JDK's |
+| Bytes from the network, bytes answered again | 32 MiB, 16 MiB | `HttpCrlSource` | 32 MiB a CRL | none |
+| Deadline, one read, header | 30 s, 5 s, 16 KiB | `HttpCrlSource` | caller's timeout; 256 lines of 4 KiB | 15 s to connect, 15 s a read |
+| One distribution point URL | 2,048 octets | engine | none | none |
+| Failures reported for one certificate | 16 of each kind | engine (a report's size) | no report | no report |
+| Refused bodies kept for an issuer, blocks of a marker | 64, 64 | engine, CRL-061 | none | none |
+| A refused body read for its issuer | 16 levels, 16,384 children, a Name of 8 KiB and 256 elements (`lenient_framing.rs`) | engine, CRL-061 | none | none |
+| Lookups abandoned at a deadline | 4 | `HttpCrlSource` | none | none |
+
+### The command line (LIMIT-005, LIMIT-006, LIMIT-007)
+
+| Limit | Value | Reference |
+|---|---|---|
+| Input bytes a file, a command | 128 MiB, 512 MiB | OpenSSL reads `INT_MAX`; Bouncy Castle the input's length |
+| Input paths, bytes of a path | 128, 4,096 | none |
+| Root and CRL files; bytes each, together | 64; 8 MiB, 32 MiB | none |
+| Loaded roots, CRLs, DER | 4,096, 64, 32 MiB | none (`crypto/x509/x509_lu.c:373`) |
+| Report bytes a file, a command; a failure | 8 MiB, 32 MiB; 64 KiB | no reference writes a report |
+| Text of a report that does not serialize | 1,024 octets | none |
+
+### Formats
+
+A format's structural caps are its own index's and
+[parser-bounds.md](../parser-bounds.md)'s: an RDP file of 16 MiB and 4,096
+settings, a PowerShell or WSH signature block of 16 MiB, a WSH file of
+64 MiB, an AppX publisher of 8,192 characters, a ZIP of 4,096
+entries, 64 MiB an entry and 256 MiB together, AppX XML of 8 MiB and 100,000
+nodes, an MSI of depth 64 and 100,000 entries. OpenSSL and Bouncy Castle read
+none of these formats. The publisher's 8,192 characters are Microsoft's
+([AppX](../appx.md), the bundle schema's Identity). Whether Microsoft's
+documentation, and then osslsigncode, jsign and relic, state or apply the
+others was not read for this document: LIMIT-T034.
+
+## What the budget costs today
+
+Measured on 2026-12-16 with the release binary of `main` at 6b3f20e, the
+cases' root, `--time 1800000000` and fixtures from `tests/fixtures`. The
+CRLs and roots added were made for the measurement and belong to no chain in
+the file.
+
+| File | Configuration | Result |
+|---|---|---|
+| `limit-reports-64.exe` (32 signatures, each timestamped) | `good.crl` | verifies, 0.2 s |
+| the same | `good.crl` and one unrelated CRL of 1.1 MiB | `resource_limit_exceeded`, `decoded_bytes`, after 4.9 s |
+| the same | 1,000 more roots, no revocation | `resource_limit_exceeded`, `report_certificates` (the roots case is LIMIT-T025's) |
+| `good-rfc3161.exe` (one signature, timestamped) | 4,000 more roots | `resource_limit_exceeded`, `report_certificates`, at its second search |
+| `good-pe64.exe` (one signature) | `good.crl` and the unrelated CRL of 1.1 MiB | verifies; the result is 5.5 MB of compact JSON |
+| `good-nested.exe` (two signatures) | the same | `resource_limit_exceeded`, `report_bytes` (LIMIT-007) |
+| `good-pe64.exe` (one signature) | `good.crl` and one unrelated CRL of 7.4 MiB | `resource_limit_exceeded`, `report_bytes` (LIMIT-007), after 0.6 s |
+
+The budget charges the configuration to the file. Each path search reserves
+eight times the bytes of every configured root and CRL from `decoded_bytes`
+and `hash_bytes` (`charge_loaded`, `engine/src/trust.rs`), and a slot of
+`report_certificates` for every root, so the number of signatures a file may
+hold falls as the store grows. Neither reference has this failure: a store's
+size is the caller's.
+
+The last three rows are not the budget's. Every signature's report, and
+every timestamp's, lists every configured CRL with its DER in hex and every
+entry it holds (`TrustStore::revocation_report`,
+[compatibility](../compatibility.md)). One listing of the CRL of 1.1 MiB,
+which holds 30,000 entries, is 5.5 MB of compact JSON, so a result grows
+with signatures times configuration, and a single listing of a CRL over
+4 MiB, whose hex alone is over 8 MiB, passes the 8 MiB a result may hold
+(LIMIT-007) whatever the file; one as full of entries as this passes it
+from about 1.7 MiB. CRL-T140 takes both: a CRL is listed once for a result, and by its
+digest and header, not in full.
+
+The budget also makes work for itself: LIMIT-T012, LIMIT-T022 and PATH-T059
+each ask for a charge that is missing, LIMIT-T017 asks for a case of a counter
+and LIMIT-T025 for a decision on how roots are charged. None has a reference
+to follow, because no reference has a total.
+
+## What the budget hides
+
+Removing the counters alone would leave work that only the budget bounds
+today. The first grows with the square of the file, the second with the
+file times the configuration, and the third by up to a thousand times the
+file. Each needs its cause fixed, as the references avoid
+it, before the budget goes:
+
+1. **The file is hashed again for every signature.** `integrity::verify`
+   (`engine/src/verify/integrity.rs`) digests the whole container for each
+   SignedData, the primary and each nested one, and `rdp::verify_budget` the
+   canonical settings for each signer; an AppX package is expanded and
+   validated again each time. A file of size S with S / 1 KiB nested
+   signatures is hashed S / 1 KiB times. No reference reads nested
+   signatures, so none has this case; the nearest is Bouncy Castle, which
+   digests a SignedData's content once per algorithm for all its signers
+   (`ContentDigestCache`). rssig reads four digest algorithms. LIMIT-T028
+   covers the digest, the page hashes and an AppX package's validation.
+2. **The configuration is read again for every path search.** Each search
+   builds the anchors from every root, decodes every root when revocation is
+   on, reads every CRL's issuer and decodes those that apply
+   (`TrustStore::verify_with_policy`, `applicable_crls`), and its report
+   decodes and lists every CRL in full. OpenSSL decodes a certificate or a CRL once,
+   when it joins the `X509_STORE`, and sorts a CRL's entries once. LIMIT-T029
+   and CRL-T140.
+3. **A bundle's members each expand on their own.** A ZIP expands to at most
+   256 MiB, but a bundle's members are ZIPs of their own, stored in the
+   bundle, and nothing but `containers` and `decoded_bytes` bounds their
+   sum: DEFLATE expands at most about 1,032 times, so the members of a
+   128 MiB bundle may expand to far more than 256 MiB together. APPX-T013.
+
+With those fixed, a verification's work is linear in the file's size for a
+given configuration, and each signature's part of it is bounded by the path
+search's own limits, as OpenSSL's is by its depth and Bouncy Castle's by its
+node count.
+
+## What the removal costs
+
+Linear is not small. Today five counters bound a whole verification:
+`path_searches` (64), `path_work` (12,800,000 issuers tried),
+`name_constraint_comparisons` (16,000,000), `policy_steps` (6,400,000) and
+`crypto_operations` (1,024 signature checks of every kind). Without them the
+number of path searches is bounded only by the file's size: an Authenticode
+SignedData holds one signer (CMS-017) and a signer one timestamp (TSA-004),
+but nothing counts the nested signatures on the primary. Each search may
+still spend its own limits: 100 signature checks, 200,000 issuers tried,
+250,000 name-constraint subtrees and 100,000 policy steps. A SignedData that
+makes a search spend them needs about a hundred candidate certificates, some
+tens of KiB, so a file at the command line's 128 MiB ceiling can hold a few
+thousand such signatures. Against today's worst case that is an estimate of:
+
+| Work | Today | After, estimated | Times |
+|---|---|---|---|
+| Path searches | 64 | 2,500 to 6,000 | 40 to 100 |
+| Issuers tried | 12,800,000 | 2,500 to 6,000 times 200,000 | 40 to 100 |
+| Name-constraint subtrees read | 16,000,000 | 2,500 to 6,000 times 250,000 | 40 to 100 |
+| Policy steps | 6,400,000 | 2,500 to 6,000 times 100,000 | 40 to 100 |
+| Signature checks | 1,024 | 2,500 to 6,000 times 100 | 250 to 600 |
+
+Minutes where today's worst is seconds. These are estimates, not
+measurements. OpenSSL and Bouncy Castle have the same shape (a chain, or a
+path build, for each signer, and no count of signers), and the caller's lever
+is the size of the input (`--max-input-bytes`). An RDP signature stays at 64
+signers (CMS-010).
+
+So LIMIT-T027 builds such a file and measures it with and without the
+budget, each of the five kinds of work apart, and puts the figures to the
+owner with the `owner-question` skill before the removal merges: the task is
+marked an owner decision for that. The alternative, if the owner does not
+accept them, is one count that no reference has (path searches per
+verification), kept as rssig's one departure. Steps 1 to 4 do not change this
+cost; LIMIT-T030 does, by what it lets one search spend.
+
+## The design
+
+1. **No total.** The budget's thirteen counters go, with
+   `resource_limit_exceeded` at stage `cms`. A file is bounded by its size
+   (the caller's, or LIMIT-005 for the command line) and by the limits of
+   each structure below.
+2. **One path search** keeps limits of its own. There are two ways to build
+   a path. OpenSSL chooses one issuer at each step and checks the chain it
+   built once, so its work needs no count and it can miss a path that
+   exists. Bouncy Castle, webpki and rssig search, going back to the next
+   candidate when one fails, and such a search needs a count. A cap on one
+   structure (a policy tree, a pair of certificates) moves to either kind of
+   builder; a bound on a whole search moves only between searches. So the
+   policy tree's node cap, which PATH-029 follows, is OpenSSL's, and the
+   search's reference is Bouncy Castle (nodes visited). OpenSSL has no bound
+   on a search, since it makes none: its figures for one chain may sit
+   beside a search's count but cannot take its place. The owner keeps the
+   search ("ok keep backtrack for now", 2026-12-16). LIMIT-T030 puts the
+   figures to the owner; until then the three limits stay as they are.
+3. **Nested signatures** are read where osslsigncode and jsign read them: on
+   the primary signature. Microsoft's flat index of "secondary signatures"
+   fits that reading but does not state it. LIMIT-T031.
+4. **`parse`** is bounded as verification is. LIMIT-T032.
+5. **CRL retrieval** keeps limits a source needs. The retained count and
+   bytes are the store's size, which neither reference caps. CRL-T141
+   decides which stay and whether a reference's figure (OpenSSL's 32 MiB a
+   CRL, Bouncy Castle's 15 s a read) can be taken:
+   [the recommendation](#the-command-line-limit-t033-and-retrieval-crl-t141)
+   says what each would need.
+6. **The command line's limits** have no reference. They are caps on what the
+   command reads and writes, not a count that work is charged to.
+   LIMIT-T033 puts to the owner which stay.
+7. **Figures of one structure that are no reference's** (the path length of
+   six, 64 SignerInfos, 16,384 children of an element, an opaque certificate
+   choice, a path certificate's and a CRL's values of 65,534 octets, a CRL of
+   2^32 − 2) are put to the owner by
+   LIMIT-T035: each either takes a reference's figure or stays as a stated
+   departure.
+
+## Order of work
+
+Each step is one task and one PR, with the output of `make verdict-report`
+in its description.
+
+| Step | Task | Moves verdicts |
+|---|---|---|
+| 1 | LIMIT-T028: hash a file once per digest algorithm | no |
+| 2 | CRL-T140: report a supplied CRL once per result, by digest and header | accepts more: a file refused by `report_bytes` today verifies |
+| 3 | LIMIT-T029: read the roots and CRLs once per verification | no |
+| 4 | APPX-T013: count a bundle's members against the bundle's expansion cap | rejects more |
+| 5 | LIMIT-T027: remove the budget (owner decision) | accepts more |
+| 6 | LIMIT-T030: one path search's limits (owner decision) | either way |
+| 7 | LIMIT-T031: nested signatures one level deep | rejects more |
+| 8 | LIMIT-T032: `parse` bounded as verification is (owner decision) | either way |
+| 9 | CRL-T141: retrieval limits (owner decision) | either way |
+| 10 | LIMIT-T033: the command line's limits (owner decision) | either way |
+| 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision) | either way |
+| 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
+| 13 | PATH-T068, an open task: whether a candidate issuer's key identifier chooses it (owner decision) | either way |
+
+Steps 1 to 4 come first because the budget is the only bound on what they
+fix. What step 5 still costs after them is in
+[What the removal costs](#what-the-removal-costs).
+
+A step that accepts more is asked first (AGENTS.md, "Pre-1.0 flow"). The
+owner's answer of 2026-12-16, "some existing limitation/crl decision flip is
+acceptable if that make things easier for the future", covers steps 2 and 5
+and is quoted in their entries; step 5 also puts its measured cost to the
+owner before it merges. Steps 6, 8, 9, 10 and 11 have options to choose
+between and are put to the owner when taken, as is step 13, which the
+owner asked for ("middle option seems nice", 2026-12-16).
+
+## What LIMIT-T027 changes
+
+LIMIT-003 and LIMIT-001 pin acceptance and are Observed. Removing the budget
+accepts files refused today, so it is asked first (AGENTS.md, "Pre-1.0
+flow"); the owner answered on 2026-12-16 ("some existing limitation/crl
+decision flip is acceptable", "ok go").
+
+- LIMIT-003's rule goes. Its ten cases at an allowance move or go:
+  the files of 64 reports, 64 CMS objects, 256 certificate choices and 4,096
+  report slots still verify; the files one past each (the 65th report, also
+  in integrity-only mode, the 65th CMS object, the 257th certificate choice,
+  the report past 4,096 slots) verify too, and so does the bundle of 64
+  members, unless APPX-T012 rejects it first.
+- LIMIT-001 keeps one search's own limits and loses the verification's
+  counters; a signature of 33 RDP signers, two searches each, verifies.
+- LIMIT-010 keeps its rule, since stopping saves a search, and loses the
+  argument that a search is one of 64.
+- LIMIT-005 no longer ties the 128 MiB ceiling to a reservation, and
+  LIMIT-009 has no budget to exempt detection from.
+- LIMIT-006's store of 4,096 roots verifies signed files (LIMIT-T025).
+- `resource_limit_exceeded` stays for the command line (stage `input`) and
+  for retrieval (stage `revocation`).
+- POLICY-001 and POLICY-004 each have a case on the file of 65 reports (a
+  resource limit stays fatal under `--signatures any`; a fatal error lists
+  no outcome). Both need another fatal error to pin, as does the
+  [glossary](../glossary.md)'s "fatal error", which names an exhausted
+  budget.
+- LIMIT-001's Sources say neither reference bounds chain building by
+  counts; Bouncy Castle counts nodes, and the entry says so.
+
+## Choices
+
+LIMIT-T030, LIMIT-T032, LIMIT-T033, LIMIT-T035, CRL-T141 and PATH-T068's
+question of the key identifier are the owner's:
+the session that takes each puts it with the `owner-question` skill, and
+what is written here is its starting point. LIMIT-T031 rejects more and
+accepts nothing new, so it is the agent's to decide (AGENTS.md, "Pre-1.0
+flow", item 2); its options are here so that the owner can overrule it.
+
+### One path search (LIMIT-T030)
+
+The owner keeps the backtracking search (2026-12-16), so building one chain
+as OpenSSL does is not among the options.
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep webpki's three counts | no change; the test-only comparison with webpki stays exact | webpki is not one of the two references; the figures are Go's and mozilla::pkix's |
+| B. Bouncy Castle's node count (262,144) in place of the 200,000 issuers, OpenSSL's 2^20 for each pair of certificates in place of the 250,000 subtrees, and no count of signature checks | every figure is a reference's | OpenSSL's bound is on one pair of certificates and does not bound a search: over the candidate paths of one it allows at least a hundred paths times some twenty pairs times 2^20, thousands of times today's 250,000, and more without the 100 signature checks that bound the paths today; without the 100 signature checks one search may verify far more signatures; the comparison with webpki must predict webpki's own stops |
+| C. Bouncy Castle's node count in place of the 200,000 issuers; the 100 signature checks and the 250,000 subtrees stay as the search's own | the count of the same kind takes a reference's figure, and the two bounds a backtracking search needs stay | two figures with no reference in OpenSSL or Bouncy Castle |
+
+Recommended: C. Bouncy Castle validates every candidate path in full, so its
+node count alone lets one search run far more signature checks, and OpenSSL
+bounds name constraints for one pair of certificates, which bounds no
+search.
+PATH-029's 100,000 policy steps of one search stay for the same reason: they
+bound what the tree's node cap does not, a certificate with many policies
+against a wide level and a search that offers many candidate paths
+(`MAX_POLICY_VISITS`, `engine/src/trust/policy.rs`). Neither reference has
+them, and LIMIT-T030 records them as a departure.
+
+### Choosing an issuer (PATH-T068)
+
+The owner asked whether moving to OpenSSL's one chain would be too
+aggressive, and liked a middle option: keep the search and use a candidate
+issuer's key identifier in choosing it, which OpenSSL does. Part of what
+OpenSSL does is how rssig searches already: at each step the configured
+roots are tried before the file's certificates. The key identifier is not.
+rssig takes any certificate of the issuer's name as a candidate; PATH-039
+requires the identifiers to be present on a complete path and compares
+none. PATH-T068, open since PATH-T032, already asks what an
+authorityKeyIdentifier must say of its issuer
+([path-t068.md](path-t068.md)); this is the key identifier's part of its
+first question, and the owner's interest makes that part the owner's. The references disagree:
+
+- OpenSSL takes an issuer only if `X509_check_akid` passes
+  (`ossl_x509_likely_issued`, `crypto/x509/v3_purp.c:1287`, called at
+  `:1319`): the certificate's authorityKeyIdentifier key identifier equals
+  the issuer's subjectKeyIdentifier where both are present, and its issuer
+  and serial fields match, before any signature is checked.
+- Bouncy Castle matches by name alone, on purpose: its code that read the
+  authorityKeyIdentifier is commented out with "RFC 4158: 3.5.12: explicitly
+  disallows this - subject key identifier may be calculated differently"
+  (`prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:1271`).
+
+| Option | For | Against |
+|---|---|---|
+| A. Leave it: name alone, as Bouncy Castle | no change; the reference that searches as rssig does | a file with several CA certificates of one name builds on each |
+| B. Take a candidate only if its identifier matches, as OpenSSL | a certificate of the right name and another key is skipped at once | rejects more: a path whose certificate names another identifier than its issuer carries verifies today when the signature does, and would fail; departs from Bouncy Castle; at a search's limits it moves verdicts both ways, as C does |
+| C. Try the candidates whose identifier matches first, and the others after | every path rssig can build today can still be built; the likely issuer is tried first | departs from OpenSSL, which refuses a candidate that does not match; the order of work differs from webpki's, which the test-only comparison must predict; where several paths verify, another may be the one accepted and reported; at a search's limits it moves verdicts both ways |
+
+Recommended: C. Away from a search's limits it accepts what rssig accepts
+today. At them the order decides: a file refused today because decoys of
+another key spent the 100 signature checks may verify, and a file that
+verifies today through a certificate tried early may be refused when decoys
+that copy the identifier are tried before it. So it moves verdicts both
+ways there and is asked. None of the three bounds a hostile file, so a
+search's limits stay and [what the removal costs](#what-the-removal-costs)
+does not change. The rest of PATH-T068 (the serial and issuer fields of its
+first question, unpaired fields, a self-issued certificate taken as
+self-signed) stays the agent's only where it can only refuse: on a
+complete path that rssig's check has accepted. Applied earlier, while a
+candidate is chosen, as OpenSSL applies them, or where PATH-039 judges
+presence, before rssig's check, a refusal spares work that the candidates
+of one search share (signature checks, policy steps), so a file refused
+today at a search's limits may verify: that moves verdicts as B does and is
+asked first.
+
+### Nested signatures (LIMIT-T031)
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep depth eight | no change | a figure with no reference |
+| B. Read the primary's nested signatures only; one inside a nested signature fails the file | where osslsigncode and jsign read; no figure to choose | files nested two to eight deep, which verify today, fail |
+| C. As B, ignoring a deeper one | as the references do | a signature in the file is not checked |
+
+Recommended: B. osslsigncode and jsign, the two tools read for this document
+that write nested signatures, write them on the primary only, and a file
+fails rather than passes with a signature unread. B moves LIMIT-004's three
+cases (the file nested eight deep fails; the two refused for depth are
+refused sooner, with another limit in `details`), POLICY-001's case that
+keeps the nesting limit fatal under `--signatures any`, and the
+[glossary](../glossary.md)'s "fatal error", which names the nesting limit;
+that limit is also the fatal error left for the POLICY-001 and POLICY-004
+cases LIMIT-T027 moves.
+
+### The command line (LIMIT-T033) and retrieval (CRL-T141)
+
+The command line's caps have no reference. The question is which to keep as
+the application's own (the bytes read and the report written) and which to
+drop (the counts of files, roots and CRLs, once nothing is charged per
+root). Recommended: keep the caps on bytes read and on the report written,
+as the application's stated own. A count of roots or of CRLs does a second
+job and goes only when that job is done another way. All three loaders drop
+repeats with a linear search (`add_roots`, `from_system_roots` and
+`add_crl`, `engine/src/trust/loading.rs`), so loading grows with the square
+of what is loaded. The counts are checked after each root or CRL file, so
+they keep what `add_roots` and `add_crl` search to about one file's worth;
+without them a store grows to all 32 MiB of files. Neither bounds the
+system listing, which is loaded before the check (LIMIT-T023). So each
+count goes only once its loader drops repeats with a set, and the count of
+CRLs only if CRL-T141 also drops the 64 a store retains, which the command
+line's count must not pass
+(`the_cli_never_supplies_more_than_the_engine_retains`).
+
+LIMIT-002, the 64 retained CRLs, is Decided; neither reference caps a
+store, and CRL-T141 asks whether the count stays once a store's size no
+longer multiplies a verification's work. Recommended: drop the retained
+count once LIMIT-T029 and CRL-T140 have merged; keep the 32 MiB a store
+retains, as rssig's own, since a fetched body is a source's and not the
+caller's configuration and that cap is the engine's one bound on the memory
+retrieval adds; and keep a source's own request and time limits. Bouncy Castle's 15 s is for one read, where rssig
+has 5 s; Windows' 15 s is for one URL and 20 s for all of them, where rssig
+has 30 s for a verification: none is a figure to copy as it stands.
+OpenSSL's 32 MiB for one fetched CRL fits only if the bytes a store retains
+and the bytes a source reads, both 32 MiB today, and the command line's
+8 MiB for a supplied file rise with it, and only once a result no longer
+holds a CRL in full (CRL-T140; LIMIT-007 keeps a result to 8 MiB);
+otherwise 8 MiB stays, as rssig's own.
+
+### `parse` (LIMIT-T032) and the figures of one structure (LIMIT-T035)
+
+`parse` verifies nothing, so its bounds decide only what is reported. Its
+depth counts every CMS object, a timestamp token and a countersigner as well
+as a nested signature, where LIMIT-004's counts nested signatures only.
+Recommended for LIMIT-T032: the depth that reads what verification reads
+(LIMIT-T031's nesting and, below it, a timestamp token and its
+countersigner), and no count of objects, bytes or nodes, since with the
+depth bounded an inspection of a file read whole is linear in it. Bouncy
+Castle bounds the whole object it decodes at 64 constructed levels, counted
+from its top; `parse`'s 97 levels count from each CMS object and include the
+leaf, so the task states Bouncy Castle's bound in those units before it
+takes it.
+
+Recommended for LIMIT-T035: an opaque certificate choice takes what is left
+of Bouncy Castle's 64 constructed levels where it sits (four below the top
+of a SignedData, fewer inside a nested signature), stated in rssig's units,
+in place of 33 levels of its own. For the path length, Bouncy Castle's
+figure of five in place of webpki's six, counted as rssig counts today,
+every intermediate: it is the figure of the reference that searches as
+rssig does, and so counted it rejects more (a path of six intermediates,
+which verifies today, fails), where OpenSSL's 100 would accept more. Bouncy
+Castle itself counts only the intermediates that are not self-issued
+(`countIntermediates`); taking its count with its figure would also accept
+paths that PATH-024 refuses today, those of seven or more intermediates of
+which enough are self-issued, so that part accepts more and is the owner's
+to choose. The 64 SignerInfos, the 16,384 children and an opaque choice's
+16,384 elements have no figure in either reference: each stays as a stated departure unless a case shows a
+real file refused, since raising one accepts more. For the sizes the
+references' figure is OpenSSL's `INT_MAX` octets for one object (Bouncy
+Castle's is the input's length): it is above the 65,534 octets of a value,
+so taking it accepts more, and below a CRL's 2^32 − 2, so taking it there
+rejects more; both stay webpki's unless the owner takes OpenSSL's.
+
+## Effect on other tasks
+
+| Task | Effect |
+|---|---|
+| LIMIT-T012, LIMIT-T022 | moot once nothing is charged; what remains of them is LIMIT-T029, reading a root once |
+| LIMIT-T017 | moot: `crypto_operations` goes |
+| LIMIT-T025 | settled: roots spend no slot |
+| PATH-T059 | moot: nothing to charge name preparation to |
+| LIMIT-T013 | may change: LIMIT-T030 decides what bounds one search and so what it keeps |
+| LIMIT-T018 | changes: cap relative points at OpenSSL's 16 in place of charging them |
+| LIMIT-T011 | changes: no file reaches the stop "with one search left"; the case pins the search count another way |
+| LIMIT-T026 | changes with LIMIT-T032 |
+| LIMIT-T006, LIMIT-T008, LIMIT-T010 | may change with CRL-T141 |
+| LIMIT-T023 | stays: it bounds the system listing, which today's counts do not. LIMIT-T033 keeps the counts of roots and CRLs until `add_roots` and `add_crl` drop repeats with a set as well, which LIMIT-T023's entry now asks for; the count of CRLs also waits for CRL-T141 |
+| CRL-T002 | CRL-T140 changes the listing of the supplied set it builds on |
+| PATH-T068 | changes: whether a key identifier chooses an issuer becomes the owner's, with a third way, ordering by it; not marked as waiting, since no step of the redesign decides it |
+| APPX-T012 | changes: its fixture, the bundle of 64 members under one identity, is refused today by `containers` and verifies once that counter goes, unless APPX-T012 rejects the repeated identity first |
+| ALG-T012 | unaffected: key sizes are not a budget; OpenSSL's figure is in the table above |
