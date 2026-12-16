@@ -114,7 +114,7 @@ that.
   the store. No verdict moves. Step 3 of
   [limit-t027.md](docs/tasks/limit-t027.md#order-of-work); it takes in what
   LIMIT-T012 and LIMIT-T022 found.
-- [ ] **LIMIT-T030** fix: Take one path search's limits from Bouncy Castle and OpenSSL (owner decision).
+- [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
   262,144 nodes and OpenSSL name constraints by 2^20 for each pair of
@@ -123,11 +123,16 @@ that.
   OpenSSL's one chain is no option. Options and a recommendation in
   [limit-t027.md](docs/tasks/limit-t027.md#one-path-search-limit-t030), with
   PATH-029's 100,000 policy steps.
+  Owner decision (PR #324): Bouncy Castle's 262,144 nodes in place of the
+  200,000 issuers; the 100 signature checks, the 250,000 subtrees and
+  PATH-029's policy steps stay as the search's own (2026-12-16, option C).
 - [ ] **LIMIT-T031** fix: Read nested signatures on the primary signature only, as osslsigncode and jsign do.
   LIMIT-004's depth of eight is rssig's own figure; relic reads no nested
   signature. A nested signature inside a nested one would fail the file,
   which rejects files nested two to eight deep that verify today. Options in
   [limit-t027.md](docs/tasks/limit-t027.md#nested-signatures-limit-t031).
+  Owner decision (PR #324): read the primary's nested signatures only; one
+  inside a nested signature fails the file (2026-12-16, option B).
 - [ ] **LIMIT-T032** fix: Bound `parse` by the limits of each structure, as verification is (owner decision).
   LIMIT-008's depth of eight, 64 objects, 16 MiB, 65,536 nodes and 97 DER
   levels are rssig's own; Bouncy Castle reads 64 constructed levels and
@@ -153,6 +158,8 @@ that.
   (PATH-016, CRL-056) are webpki's or rssig's own. Each
   takes a reference's figure or stays as a stated departure; raising one
   accepts more. Step 11 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
+  Owner decision (PR #324), for the path length: five, counted as today,
+  every intermediate (2026-12-16). The other figures are still the owner's.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
@@ -243,15 +250,15 @@ that.
   `path_error` asks whether any candidate's rejection is `LacksCertSign`
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes PATH-035's rule.
-- [ ] **PATH-T068** fix: Decide what a path certificate's authorityKeyIdentifier must say of its issuer (owner decision).
+- [ ] **PATH-T068** fix: Decide what a path certificate's authorityKeyIdentifier must say of its issuer.
   PATH-039 requires it present only; OpenSSL also matches it against the
   issuer and takes some self-issued certificates as self-signed, refusing
   chains rssig accepts ([detail](docs/tasks/path-t068.md)). Found in PATH-T032.
-  Owner (2026-12-16, in the Claude conversation), keeping the search: "middle
-  option seems nice" of using a candidate issuer's key identifier. Whether it
-  chooses a candidate, orders them or is not read is the owner's
-  ([options](docs/tasks/limit-t027.md#choosing-an-issuer-path-t068)); the
-  rest stays the agent's only as checks on a path rssig's check has accepted.
+  Owner decision (PR #324): a candidate issuer's key identifier is not read
+  in choosing it, name alone, as Bouncy Castle (2026-12-16, "1 A", of the
+  [options](docs/tasks/limit-t027.md#choosing-an-issuer-path-t068)); PATH-039
+  records it. The rest stays the agent's only as checks on a path rssig's
+  check has accepted.
 - [ ] **PATH-T034** fix: Decide the RFC 5280 certificate rules webpki does not enforce on a signer or intermediate.
   A serial number of zero, a noncritical subjectAltName beside an empty
   subject, a dNSName with an underscore or holding an IP address, and a non-CA leaf asserting

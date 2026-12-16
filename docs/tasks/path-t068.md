@@ -39,15 +39,14 @@ agent's call (AGENTS.md, "Pre-1.0 flow" item 2), compared with Bouncy
 Castle e03fee0b, which uses an authorityKeyIdentifier only in CRL
 processing (`RFC3280CertPathUtilities.java:373-390`, `:667-688`).
 
-The first, as far as the keyIdentifier goes, is now the owner's. On
-2026-12-16, in the Claude conversation, the owner kept the backtracking
-search and said "middle option seems nice" of using a candidate issuer's
-key identifier in choosing it. Beside refusing a candidate that does not
-match (OpenSSL) and not reading the identifier (Bouncy Castle, which cites
-RFC 4158 for it), there is a third way, trying the matching candidates
-first, which moves verdicts both ways at a search's limits. The options and
-a recommendation are in
-[limit-t027.md](limit-t027.md#choosing-an-issuer-path-t068). The serial and
+The first, as far as the keyIdentifier goes, was the owner's, who answered
+on 2026-12-16, in the Claude conversation: "1 A", of the three options in
+[limit-t027.md](limit-t027.md#choosing-an-issuer-path-t068). A candidate
+issuer's key identifier is not read in choosing it: name alone, as Bouncy
+Castle e03fee0b, which cites RFC 4158 for it, and not OpenSSL's refusal of a
+candidate that does not match, nor trying the matching candidates first.
+[PATH-039](../path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it)
+records it, so nothing of that question is left to do. The serial and
 issuer fields, the unpaired fields and the self-issued certificates stay
 the agent's only where they can only refuse: on a complete path that
 rssig's check has accepted. Applied earlier, while a candidate is chosen,

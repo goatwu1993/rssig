@@ -1672,6 +1672,15 @@ an intermediate's extensions after it, and fails either way.
   candidate whose path is valid on its own. The owner kept that, as for
   PATH-023's comparisons, rather than judge this rule after rssig's check
   (`a_path_failed_for_its_key_identifiers_reaches_no_check`).
+- **Owner decision (2026-12-16, PR #324, "1 A"):** the identifiers stay
+  uncompared when an issuer is chosen. rssig takes any certificate of the
+  issuer's name as a candidate, as Bouncy Castle e03fee0b does on purpose
+  (`prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:1271`,
+  citing RFC 4158 section 3.5.12), and does not refuse one whose
+  subjectKeyIdentifier differs from the certificate's authorityKeyIdentifier,
+  as OpenSSL 3a3f1356 does (`crypto/x509/v3_purp.c:1287`, `X509_check_akid`
+  at `:1319`), nor try the matching candidates first. The owner chose this
+  over both, keeping today's paths and their order (PATH-T068).
 - **Unit tests:** `a_path_certificate_needs_its_key_identifiers`,
   `the_key_identifiers_are_judged_on_a_complete_path`,
   `a_path_failed_for_its_key_identifiers_reaches_no_check` and
@@ -2690,7 +2699,8 @@ UTF8String) are now accepted, as PKITS expects
   `an_issuer_spelled_otherwise_is_found_by_openssls_name_comparison` and
   `an_issuer_name_openssl_does_not_compare_equal_is_not_found`
   (`tests/cli/certificate_paths.rs`).
-- **Note:** The path differential's webpki compares names by their bytes:
+- **Note:** A candidate is chosen by its name alone: its key identifier is
+  not read for it (owner, 2026-12-16, recorded in PATH-039). The path differential's webpki compares names by their bytes:
   a search that holds two names the same under this comparison and not in
   bytes is compared with rssig's builder reading names by their bytes
   (`PredictedDifference::IssuerNameSpelling`), and the revocation
