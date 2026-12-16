@@ -32,7 +32,7 @@ use std::{
 #[derive(Parser)]
 #[command(
     version,
-    about = "Parse PE/CMS metadata or verify embedded Windows PE/MSI/MSP/CAB/NAVX/PowerShell/WSH/MSIX/AppX Authenticode and RDP signatures in pure Rust; results are JSON"
+    about = "Parse PE/CAB/NAVX/CMS metadata or verify embedded Windows PE/MSI/MSP/CAB/NAVX/PowerShell/WSH/MSIX/AppX Authenticode and RDP signatures in pure Rust; results are JSON"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -43,7 +43,7 @@ struct Cli {
 enum Command {
     /// Authenticate embedded signatures with explicit trust and revocation policy.
     Verify(verify::Args),
-    /// Inspect untrusted signed PE or standalone DER CMS metadata without verification.
+    /// Inspect untrusted signed PE/CAB/NAVX or standalone DER CMS metadata without verification.
     Parse(parse::Args),
 }
 

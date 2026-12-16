@@ -4,7 +4,7 @@
 
 ## Scope
 
-Inspection output: views of PE and CMS structures, preserved DER for unfamiliar values, recursion into nested signatures and timestamps.
+Inspection output: views of the CMS a signed PE, CAB or NAVX file embeds and of standalone CMS structures, preserved DER for unfamiliar values, recursion into nested signatures and timestamps.
 
 ## Boundaries
 

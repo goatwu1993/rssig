@@ -165,6 +165,39 @@ fn every_enum_from_command_name_on_has_a_values_row_and_a_test() {
     assert_eq!(values, tested, "the values table and vocabularies!");
 }
 
+/// INSPECT-T005: the parse command section of `docs/library.md` names, as
+/// the values of a result's `format`, every `InspectedFormat` the type can
+/// hold and no other, in the order `Vocabulary values` lists them. The
+/// `inspected_format` test above ties that row to the enum, so a new variant
+/// fails here until this section names it too.
+#[test]
+fn the_parse_command_section_names_every_inspected_format() {
+    let document = include_str!("../../../docs/library.md");
+    let section = document
+        .split("\n## Parse command\n")
+        .nth(1)
+        .expect("the document has a `Parse command` section");
+    let section = section.split("\n## ").next().unwrap();
+    // One line of prose, so a list wrapped across lines reads the same.
+    let text = section.split_whitespace().collect::<Vec<_>>().join(" ");
+    let marker = "`format` (";
+    assert_eq!(
+        text.matches(marker).count(),
+        1,
+        "the section gives the values of `format` once"
+    );
+    // The values end where the parenthesis or its explanation (`: ...`) starts.
+    let list = text.split(marker).nth(1).unwrap();
+    let list = list.split([')', ':']).next().unwrap();
+    let named: Vec<String> = list
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(named, documented("InspectedFormat"));
+}
+
 /// LIB-T027: the parser's own enums, which the report types are mapped from,
 /// name the same strings, and the parser reads no other string. The report
 /// enums are closed because the parser rejects the rest, so this fails if a

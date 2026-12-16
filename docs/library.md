@@ -306,7 +306,7 @@ missing signatures use the corresponding `UnsignedPowershell`, `UnsignedWsh`, or
 unsupported-scope details, error order, and diagnostics. The existing documented
 encoding, marker, signature-size, RDP-setting, and WSF-layout limits still apply.
 Verification uses these same parsing and hash-input boundaries. CLI format
-selection and JSON schemas are unchanged; `parse` still selects PE or CMS.
+selection and JSON schemas are unchanged; `parse` selects no script or RDP format.
 
 ## Parse command
 
@@ -314,18 +314,23 @@ selection and JSON schemas are unchanged; `parse` still selects PE or CMS.
 rssig parse application.exe library.dll
 rssig parse --format pe application.exe
 rssig parse --format cms signature.p7s
+rssig parse --format cab setup.cab
+rssig parse --format navx extension.navx
 ```
 
 The default format is signed PE. `--format cms` selects a standalone DER
-CMS/PKCS#7 SignedData envelope, including detached envelopes; PEM and other
-container formats are not supported by this command. The selected format
-applies to all files in the invocation. Signed-PE layout restrictions still
-apply, so an unsigned PE returns `unsigned` rather than an empty signature list.
+CMS/PKCS#7 SignedData envelope, including detached envelopes, and `--format
+cab` and `--format navx` the CMS a signed CAB or NAVX embeds ([format
+selection](#format-selection)); PEM and other container formats are not
+supported by this command. The selected format applies to all files in the
+invocation. Signed-PE layout restrictions still apply, so an unsigned PE
+returns `unsigned` rather than an empty signature list.
 
 Parsing emits one JSON document on stdout, with `schema_version: 1`,
 `command: "parse"`, `ok`, and ordered per-file `results`. Each successful file
 has `file` (and `file_hex` for a path that is not UTF-8, as for `verify`:
-[CLI candidate rule `input-names`](cli.md#candidate-rules)), `ok: true`, `format` (`pe` or `cms`),
+[CLI candidate rule `input-names`](cli.md#candidate-rules)), `ok: true`,
+`format` (`pe`, `cms`, `cab` or `navx`: the `--format` the file was read as),
 `verification_performed: false`, and a `signatures` array. A standalone CMS
 input contributes one envelope to this array, even if its signer set is empty.
 `ok` means the selected structure and reported metadata were decoded; it does

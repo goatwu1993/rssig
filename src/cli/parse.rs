@@ -46,3 +46,32 @@ pub(super) fn execute(args: Args) -> Result<(Value, u8)> {
         ParseFileResult::Failure,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Format;
+    use clap::ValueEnum;
+    use rssig_engine::domain::InspectedFormat;
+
+    /// INSPECT-T005: docs/library.md says a `parse` result's `format` is the
+    /// `--format` the file was read as. Each value is named, with no alias,
+    /// as the `InspectedFormat` its inspector reports (the cases
+    /// `parse-explicit-pe`, `parse-cms`, `inspect-parse-cab` and
+    /// `inspect-parse-navx` pin those pairings end to end), so a value added
+    /// under another name fails here, and a new value fails to compile until
+    /// it is paired.
+    #[test]
+    fn each_format_value_is_named_as_the_format_it_reports() {
+        let reports = |value: Format| match value {
+            Format::Pe => InspectedFormat::Pe,
+            Format::Cms => InspectedFormat::Cms,
+            Format::Cab => InspectedFormat::Cab,
+            Format::Navx => InspectedFormat::Navx,
+        };
+        for value in Format::value_variants() {
+            let possible = value.to_possible_value().unwrap();
+            let names: Vec<&str> = possible.get_name_and_aliases().collect();
+            assert_eq!(names, [reports(*value).as_str()]);
+        }
+    }
+}

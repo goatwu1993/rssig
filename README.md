@@ -57,7 +57,7 @@ application: the CLI and its defaults, the HTTP CRL source
 (`rssig::crl::HttpCrlSource`) and OS root enumeration
 (`rssig::roots::system_roots()`). See [code responsibilities](docs/architecture.md).
 
-`rssig_engine::parse` exposes untrusted PE and CMS structures for inspection.
+`rssig_engine::parse` exposes the untrusted structures of every supported format for inspection.
 `rssig_engine::verify` performs integrity, timestamp, trust, and revocation checks;
 crate-root verification functions are also available.
 

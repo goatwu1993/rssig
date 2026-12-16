@@ -1306,10 +1306,6 @@ that.
 
 ### INSPECT
 
-- [ ] **INSPECT-T005** docs: List every `format` a `parse` result can name in docs/library.md.
-  Its parse-result paragraph says `format` is "(`pe` or `cms`)", but
-  `InspectedFormat` and `parse --format` also give `cab` and `navx`. From the
-  PE-T006 review (PR #313).
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`parse-pe-catalog`,
