@@ -79,14 +79,14 @@ that.
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
-| `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
+| `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T052` | TEST-T051 test: Check the doc-example tag model against the running rustdoc |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T026` | DOC-T025 docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision) |
-| `BUILD` | `BUILD-T032` | BUILD-T031 build: Drop `x509-cert/pem` from the engine's product features, which no product code reads PEM through |
+| `BUILD` | `BUILD-T033` | BUILD-T032 build: Find why the verify_retrieval fuzz target spends over 600 seconds on its seeds |
 
 ## P0 — Verification correctness and bounded work
 
@@ -951,6 +951,13 @@ that.
   the dev-dependencies, check the feature sets and the `thumbv7em` build
   (`make lint`), and review the resolved graph (AGENTS.md). Found in the
   review of TRUST-T005.
+- [ ] **BUILD-T032** build: Find why the verify_retrieval fuzz target spends over 600 seconds on its seeds.
+  The fuzz job's `verify_retrieval` run is 60 s, but libFuzzer reads every
+  seed before it stops: about 2,000 seeds took 994 s and 1,198 s on runs before
+  LIMIT-T021 (#317), and 646 s and 1,212 s after it, against about 130 s for
+  `verify_trusted`'s 3,000. Profile the seeds through the target, as RDP-T007
+  did for `verify_trusted`, and make the slow ones cheaper or keep them out with
+  a reason (`fuzz/seed-exclude.txt`). Found in RDP-T007.
 - [ ] **BUILD-T002** build: Exercise 32-bit behavior and independent consumers. Current
   bare-metal checks compile the parser but do not execute it there. Add a
   practical 32-bit execution path for bounds regressions and tiny external

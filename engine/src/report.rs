@@ -354,6 +354,13 @@ where
     None
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// How many certificate reports this thread has built, for tests that
+    /// check a certificate is not decoded again for every signer.
+    pub(crate) static REPORTS_BUILT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
 impl CertificateReport {
     /// The report of `cert`, which names the bytes it was decoded from
     /// (PATH-031). It reports and does not judge, as OpenSSL decodes a
@@ -366,6 +373,8 @@ impl CertificateReport {
 
     /// The report of `cert`, decoded from `der`.
     pub(crate) fn new(cert: &Certificate, der: &[u8]) -> Self {
+        #[cfg(test)]
+        REPORTS_BUILT.with(|built| built.set(built.get() + 1));
         use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
         let tbs = &cert.tbs_certificate;
         let mut undecoded_extensions = Vec::new();

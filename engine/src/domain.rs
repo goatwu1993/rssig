@@ -1994,8 +1994,17 @@ impl fmt::Display for CommandName {
         f.write_str(self.as_str())
     }
 }
+/// `bytes` as lowercase hex, two digits a byte. Written from a table, not
+/// a `format!` per byte, as a report holds the DER of every certificate it
+/// names (RDP-T007's profile found the per-byte formatting a hot spot).
 pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        out.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    out
 }
 
 /// Recursive structural metadata; no field establishes a verified signing time.
@@ -2164,8 +2173,20 @@ impl From<&VerificationError> for Value {
 #[cfg(test)]
 mod tests {
     use super::{ErrorCode, Stage, VerificationError};
+
     use crate::parse::{Error, ErrorKind, Outer};
     use alloc::{borrow::ToOwned, vec};
+
+    /// RDP-T007: `hex` writes each byte as the two lowercase digits
+    /// `format!("{:02x}")` gives, for every byte value and in order.
+    #[test]
+    fn hex_writes_two_lowercase_digits_a_byte() {
+        let bytes: alloc::vec::Vec<u8> = (0..=255).collect();
+        let expected: alloc::string::String =
+            bytes.iter().map(|b| alloc::format!("{b:02x}")).collect();
+        assert_eq!(super::hex(&bytes), expected);
+        assert_eq!(super::hex(&[]), "");
+    }
 
     /// LIB-T023: a code names its problems.md anchor; a name that is not a
     /// string has none, and `ProblemDetails::new` then reports
