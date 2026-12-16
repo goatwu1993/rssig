@@ -136,6 +136,10 @@ pub(crate) fn verify_budget(
     // Every signer signs the same settings: digested once for each
     // algorithm the signers name (LIMIT-T028).
     let content = cms::Content::new(&rdp.canonical);
+    // The signers share one certificate set, so its reports are built once,
+    // by the first signer that gets that far, after its charges; each later
+    // signer is charged for them as before and given a copy (RDP-T007).
+    let embedded_certificates = core::cell::OnceCell::new();
     for si in &sd.signers {
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-002).
@@ -197,7 +201,14 @@ pub(crate) fn verify_budget(
                 revocation_checked: options.trust.is_some() && options.check_revocation,
                 nested_depth: 0,
                 certificate,
-                embedded_certificates: sd.certs.iter().map(CertificateReport::parse).collect(),
+                embedded_certificates: embedded_certificates
+                    .get_or_init(|| {
+                        sd.certs
+                            .iter()
+                            .map(CertificateReport::parse)
+                            .collect::<Vec<_>>()
+                    })
+                    .clone(),
                 image_digest: None,
                 package_digest: None,
                 script_digest: None,
