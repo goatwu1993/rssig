@@ -142,6 +142,234 @@ fn depth_eight_is_supported_and_caller_cannot_raise_the_hard_depth_limit() {
     );
 }
 
+/// Whether inspecting `bytes` under `limits` succeeds; any error but the
+/// inspection limit fails the test, so a refusal here is the limit's.
+fn inspects(bytes: &[u8], limits: InspectionLimits) -> bool {
+    match SignedData::inspect(bytes, &mut InspectionBudget::new(limits)) {
+        Ok(_) => true,
+        Err(error) => {
+            assert_eq!(error.kind(), ErrorKind::InspectionLimit, "{error:?}");
+            false
+        }
+    }
+}
+
+/// LIMIT-008: the objects fixtures hold 64 and 65 objects, so their cases
+/// meet the allowance of 64 and nothing else: the first inspects under 64
+/// and not 63, the second under 65 and not 64.
+#[test]
+fn the_objects_fixtures_hold_64_and_65_objects() {
+    let at = |max_objects| InspectionLimits {
+        max_objects,
+        ..Default::default()
+    };
+    for (bytes, objects) in [
+        (
+            include_bytes!("../../tests/fixtures/parse-limit-objects-64.der").as_slice(),
+            64,
+        ),
+        (
+            include_bytes!("../../tests/fixtures/parse-limit-objects-65.der").as_slice(),
+            65,
+        ),
+    ] {
+        assert!(inspects(bytes, at(objects)), "{objects}");
+        assert!(!inspects(bytes, at(objects - 1)), "{objects}");
+        assert_eq!(inspects(bytes, InspectionLimits::default()), objects <= 64);
+    }
+}
+
+/// LIMIT-008: the bytes allowance counts every object's length, summed
+/// across objects, and is inclusive. The 64-object fixture is charged its
+/// own length for the envelope and 25 bytes for each of its 63 identical
+/// SignerInfos: it inspects under exactly that total and not one byte less,
+/// which is more than its length alone.
+#[test]
+fn the_bytes_allowance_is_cumulative_and_inclusive() {
+    let bytes = include_bytes!("../../tests/fixtures/parse-limit-objects-64.der");
+    let signer = &bytes[bytes.len() - 25..];
+    assert_eq!(signer[..2], [0x30, 23]);
+    assert_eq!(bytes.windows(25).filter(|w| *w == signer).count(), 63);
+    let total = bytes.len() + 63 * signer.len();
+    let at = |max_bytes| InspectionLimits {
+        max_bytes,
+        ..Default::default()
+    };
+    assert!(inspects(bytes, at(total)));
+    assert!(!inspects(bytes, at(total - 1)));
+}
+
+/// A depth-eight chain of structural envelopes, the shape of
+/// `signer_views::write_inspection_limits`'s node fixtures with an OCTET
+/// STRING in place of their NULLs: its depth-eight signer holds one of
+/// `filler` bytes in an opaque attribute. Returns the chain and the
+/// bytes `parse` charges for it: each of the 18 objects (an envelope and its
+/// signer at each depth) its own length. The outer envelope's revocation
+/// choices hold an OCTET STRING of `remainder` bytes, which that envelope
+/// alone is charged.
+#[cfg(feature = "verify-core")]
+fn bytes_chain(filler: usize, remainder: usize) -> (Vec<u8>, usize) {
+    let alg = der(0x30, &[6, 3, 42, 3, 4]);
+    let signer = |unsigned: Option<Vec<u8>>| {
+        let mut si = vec![2, 1, 1, 0x80, 1, 7];
+        si.extend(&alg);
+        si.extend(&alg);
+        si.extend([4, 1, 9]);
+        if let Some(unsigned) = unsigned {
+            si.extend(der(0xa1, &unsigned));
+        }
+        der(0x30, &si)
+    };
+    let envelope = |signer: &[u8], revocations: Option<&[u8]>| {
+        let mut sd = vec![2, 1, 1];
+        sd.extend(der(0x31, &alg));
+        sd.extend(der(0x30, &[6, 3, 42, 3, 4]));
+        if let Some(revocations) = revocations {
+            sd.extend(der(0xa1, revocations));
+        }
+        sd.extend(der(0x31, signer));
+        let mut ci = vec![6, 9, 42, 134, 72, 134, 247, 13, 1, 7, 2];
+        ci.extend(der(0xa0, &der(0x30, &sd)));
+        der(0x30, &ci)
+    };
+    let attribute = |oid: &[u8], value: &[u8]| {
+        let mut attribute = oid.to_vec();
+        attribute.extend(der(0x31, value));
+        der(0x30, &attribute)
+    };
+    let nested = [6, 10, 43, 6, 1, 4, 1, 130, 55, 2, 4, 1];
+    let mut si = signer(Some(attribute(
+        &[6, 3, 42, 3, 6],
+        &der(4, &vec![0; filler]),
+    )));
+    let mut bytes = envelope(&si, None);
+    let mut charged = si.len() + bytes.len();
+    for depth in (0..8).rev() {
+        si = signer(Some(attribute(&nested, &bytes)));
+        let revocations = (depth == 0).then(|| der(4, &vec![0; remainder]));
+        bytes = envelope(&si, revocations.as_deref());
+        charged += si.len() + bytes.len();
+    }
+    (bytes, charged)
+}
+
+/// A `bytes_chain` charged exactly `target` bytes.
+#[cfg(feature = "verify-core")]
+fn charged_exactly(target: usize) -> Vec<u8> {
+    // The most filler whose chain, with no remainder, is charged no more.
+    let (mut low, mut high) = (0, target / 18);
+    while high - low > 1 {
+        let middle = (low + high) / 2;
+        if bytes_chain(middle, 0).1 <= target {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    for filler in (low.saturating_sub(4)..=low).rev() {
+        for remainder in 0..120 {
+            let (bytes, charged) = bytes_chain(filler, remainder);
+            if charged == target {
+                return bytes;
+            }
+        }
+    }
+    panic!("no chain is charged {target} bytes");
+}
+
+/// LIMIT-008: `parse`'s own entry point (`inspect::cms`, which the CLI
+/// calls) reads a file charged its default 16 MiB of bytes and refuses one
+/// charged a byte more, built in memory (about 910 KiB each) as no fixture
+/// of that size is committed. Each is first shown to be charged exactly that
+/// much at a matching allowance, so the default refusal is the bytes bound's.
+#[test]
+#[cfg(feature = "verify-core")]
+fn parse_reads_16_mib_of_charged_bytes_and_refuses_one_more() {
+    use rssig_engine::domain::ErrorCode;
+    const ALLOWANCE: usize = 16 * 1024 * 1024;
+    let at = |max_bytes| InspectionLimits {
+        max_bytes,
+        ..Default::default()
+    };
+    let read = charged_exactly(ALLOWANCE);
+    assert!(inspects(&read, at(ALLOWANCE)) && !inspects(&read, at(ALLOWANCE - 1)));
+    rssig_engine::inspect::cms(&read).unwrap();
+    let refused = charged_exactly(ALLOWANCE + 1);
+    assert!(inspects(&refused, at(ALLOWANCE + 1)) && !inspects(&refused, at(ALLOWANCE)));
+    let error = rssig_engine::inspect::cms(&refused).unwrap_err();
+    assert_eq!(error.code, ErrorCode::MalformedCms);
+    assert_eq!(error.message, "CMS inspection work/depth limit exceeded");
+}
+
+/// LIMIT-008: the node fixtures scan 65,536 and 65,537 DER nodes, so their
+/// cases meet the allowance of 65,536 and nothing else.
+#[test]
+fn the_node_fixtures_scan_65536_and_65537_der_nodes() {
+    let at = |max_der_nodes| InspectionLimits {
+        max_der_nodes,
+        ..Default::default()
+    };
+    for (bytes, nodes) in [
+        (
+            include_bytes!("../../tests/fixtures/parse-limit-der-nodes-65536.der").as_slice(),
+            65536,
+        ),
+        (
+            include_bytes!("../../tests/fixtures/parse-limit-der-nodes-65537.der").as_slice(),
+            65537,
+        ),
+    ] {
+        assert!(inspects(bytes, at(nodes)), "{nodes}");
+        assert!(!inspects(bytes, at(nodes - 1)), "{nodes}");
+        assert_eq!(inspects(bytes, InspectionLimits::default()), nodes <= 65536);
+    }
+}
+
+/// LIMIT-008: the level fixtures are 97 and 98 levels of DER deep, and the
+/// second is a well-formed SignedData refused whatever the counters allow,
+/// so by the fixed 97 levels alone.
+#[test]
+fn the_level_fixtures_are_97_and_98_der_levels_deep() {
+    let good = include_bytes!("../../tests/fixtures/parse-limit-der-levels-97.der");
+    let bad = include_bytes!("../../tests/fixtures/parse-limit-der-levels-98.der");
+    let unbounded = InspectionLimits {
+        max_objects: usize::MAX,
+        max_bytes: usize::MAX,
+        max_der_nodes: usize::MAX,
+        ..Default::default()
+    };
+    assert!(inspects(good, InspectionLimits::default()));
+    assert!(!inspects(bad, unbounded));
+    SignedData::parse(bad).unwrap();
+    assert_eq!(depth(good), 97);
+    assert_eq!(depth(bad), 98);
+}
+
+/// The levels of DER in `bytes`, the root's included.
+fn depth(bytes: &[u8]) -> usize {
+    fn node(input: &mut &[u8]) -> usize {
+        let tag = input[0];
+        let (mut len, mut header) = (input[1] as usize, 2);
+        if len & 0x80 != 0 {
+            let count = len & 0x7f;
+            len = input[2..2 + count]
+                .iter()
+                .fold(0, |n, b| (n << 8) | *b as usize);
+            header += count;
+        }
+        let mut body = &input[header..header + len];
+        *input = &input[header + len..];
+        let mut deepest = 0;
+        if tag & 0x20 != 0 {
+            while !body.is_empty() {
+                deepest = deepest.max(node(&mut body));
+            }
+        }
+        1 + deepest
+    }
+    node(&mut &bytes[..])
+}
+
 #[test]
 fn time_assertions_preserve_exact_fractions_and_reject_malformed_encodings() {
     use rssig_engine::parse::ParsedTime;

@@ -142,8 +142,7 @@ preserved. Rust/Cargo reports each named test directly. Separately, `tests/spec.
 Serde to load `tests/cases.json` and invokes the same CLI library for every
 declarative case. Neither path spawns a child process.
 
-`tests/cli/parse.rs` and the specification cases that run `parse` (`parse-*`,
-and `<prefix>-<nnn>-parse-*` for a case that names a decision) cover the inspection
+`tests/cli/parse.rs` and the specification cases that run `parse` cover the inspection
 contract: good/tampered PE pairs, unknown envelope algorithms, opaque certificate
 choices, standalone/truncated CMS, ordered failures, and command diagnostics.
 The standalone CMS pair is extracted from `good-pe64.exe`; its bad counterpart

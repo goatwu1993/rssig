@@ -62,14 +62,14 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T140` | CRL-T139 docs: Drop the case IDs 57 decision entries name, as an entry does not list its cases |
+| `CRL` | `CRL-T140` | CRL-T139 docs: Drop the case IDs 56 decision entries name, as an entry does not list its cases |
 | `TIME` | `TIME-T018` | TIME-T017 test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate |
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
-| `LIMIT` | `LIMIT-T026` | LIMIT-T025 fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision) |
+| `LIMIT` | `LIMIT-T027` | LIMIT-T026 test: Pin that `parse` of a PE inspects within LIMIT-008's budget |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -952,7 +952,7 @@ that.
   and drifted citations. No verdict changes. CRL-015's rejected option rested
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).
-- [ ] **CRL-T139** docs: Drop the case IDs 57 decision entries name, as an entry does not list its cases.
+- [ ] **CRL-T139** docs: Drop the case IDs 56 decision entries name, as an entry does not list its cases.
   Rewrite the entries `ENTRIES_NAMING_CASES` in `tests/spec.rs` lists (17
   of them `CRL-`) to say what their cases hold, keeping what a Decided by
   line records; the task ends when that list is empty and removed. From
@@ -1108,6 +1108,12 @@ that.
   work, so a constant-factor gap, not amplification. Found in PR #293's review
   (round 10).
 
+- [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
+  `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
+  beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
+  a PE path with other limits passes every test. Add a PE case at and one past
+  a limit a small file reaches, or one budget constructor both paths use.
+  Found in PR #315's review (round 6).
 - [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case. LIMIT-T007
   makes one path search for an RDP usage failure no other usage can change;
   only engine unit tests pin it. A case needs a file that reaches it with one
@@ -1127,12 +1133,6 @@ that.
   which states the response bound (a retrieval limit stays `CRL-`,
   [LIMIT index boundaries](docs/limit.md#boundaries)). From TEST-T009. Pin the
   failure's `message` and `detail` too (`not used: ...`, CRL-T060).
-- [ ] **LIMIT-T019** test: Pin in cases the limits of `parse`'s inspection budget.
-  [LIMIT-008](docs/limit.md#limit-008-parse-inspects-nested-cms-within-its-own-budget-of-depth-objects-bytes-and-nodes)
-  states 64 objects, 16 MiB, 65,536 DER nodes and 97 DER levels (the root and 96
-  below it) beside depth eight; only the depth has cases (unit tests pin the
-  defaults and the 97 levels). Add a `parse` case for each a small file reaches and
-  name the rest as unit-test only. Found while numbering the index (LIMIT-T005).
 - [ ] **LIMIT-T021** test: Pin the budget counters a small file reaches.
   [LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification):
   only `reports` and `path_searches` have cases;
