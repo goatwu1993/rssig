@@ -971,12 +971,6 @@ that.
   `signing_time` when a timestamp established one (TIME-013), but the `ambiguous_issuer_keys`
   rejection after path selection (`TrustStore::verify_with_policy`) carries `certificate`,
   `required_eku` and `reason` and neither of them. Found in the TIME-T008 review (PR #267).
-- [ ] **TIME-T017** test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate.
-  A CRL may list one serial twice (CRL-064). Only `listed_after_signing_reads_every_reason_and_both_dates`
-  (`engine/src/trust.rs`) pins that a discountable entry beside one that revokes revokes, and that two
-  discountable entries discount; `revoked_after_signing_listings` (`engine/src/tests/validation_time.rs`)
-  builds one entry per CRL, so no case does. Found in the CRL-T091 review (PR #311). No verdict moves.
-
 - [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
   Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft
   documents uncited (lifetime signing, the TSA EKU, the binding), choices

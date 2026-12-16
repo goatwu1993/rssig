@@ -1094,3 +1094,91 @@ fn time_015_a_signer_revoked_after_signing_is_valid_and_named() {
         None,
     );
 }
+
+/// TIME-015 and TIME-017 (TIME-T017): a CRL that lists the timestamped
+/// signer, or the TSA, twice (CRL-064) is read entry by entry. Two entries
+/// that each qualify keep the signature valid, and the first is named
+/// (TIME-016); one entry that would revoke on its own (keyCompromise, or a
+/// date before the token's time) revokes in either order, so a reader of one
+/// entry, the first or the last, fails here.
+#[test]
+fn time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice() {
+    // Each discounted CRL holds both entries for the one serial it names.
+    for (crl, report, serial, reason) in [
+        (
+            "time-root-revoked-leaf-twice-superseded-and-cessation-after.crl",
+            "/trust",
+            "0386",
+            "superseded",
+        ),
+        (
+            "time-root-revoked-tsa-twice-unspecified-and-superseded-after.crl",
+            "/timestamp_verification/trust",
+            "03",
+            "unspecified",
+        ),
+    ] {
+        let output = run_file("expired-timestamped.exe", &[crl]);
+        let trust = signature(&output).pointer(report).unwrap();
+        let crls = &trust["revocation"]["crls"];
+        assert_eq!(crls.as_array().unwrap().len(), 1, "{crl}");
+        let entries = crls[0]["revoked_certificates"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{crl}");
+        assert!(
+            entries.iter().all(|entry| entry["serial_number"] == serial),
+            "{crl}"
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| entry["revocation_time"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            [1_799_995_001, 1_799_995_002],
+            "{crl}"
+        );
+        assert_eq!(
+            trust["revocation"]["revoked_after_signing"],
+            json!([{
+                "certificate_sha256": trust["chain"][0]["sha256"],
+                "crl_sha256": crls[0]["sha256"],
+                "revocation_time": 1_799_995_001u64,
+                "reason": reason,
+            }]),
+            "{crl}"
+        );
+    }
+    for (crl, subject) in [
+        (
+            "time-root-revoked-leaf-twice-superseded-then-key-compromise-after.crl",
+            "CN=SEC-09 expired-timestamped",
+        ),
+        (
+            "time-root-revoked-leaf-twice-key-compromise-then-superseded-after.crl",
+            "CN=SEC-09 expired-timestamped",
+        ),
+        (
+            "time-root-revoked-tsa-twice-unspecified-after-then-superseded-before-gen-time.crl",
+            "CN=rssig test TSA",
+        ),
+        (
+            "time-root-revoked-tsa-twice-superseded-before-then-unspecified-after-gen-time.crl",
+            "CN=rssig test TSA",
+        ),
+    ] {
+        let output = run_file("expired-timestamped.exe", &[crl]);
+        revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+        assert_eq!(
+            details(&output)["certificate"]["subject"]["display"],
+            subject,
+            "{crl}"
+        );
+        assert_eq!(
+            details(&output)["crl"]["revoked_certificates"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2,
+            "{crl}"
+        );
+    }
+}
