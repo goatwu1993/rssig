@@ -752,6 +752,29 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A distribution point with neither a name nor a CRL issuer fails the path
+
+A signer, timestamp signer, RDP signer or intermediate whose
+cRLDistributionPoints holds a DistributionPoint with no distributionPoint and
+no cRLIssuer, or a cRLIssuer that holds no name, verified, with or without
+revocation. It now fails with `ErrorCode::CertificateChainInvalid` at
+`Stage::CertificateChain`, its `details` `reason` `malformed_extension`,
+`extension` `2.5.29.31` and `certificate_sha256` the certificate, as for a
+cRLDistributionPoints that does not decode (PATH-038, PATH-T060); RFC 5280
+section 4.2.1.13 forbids such a point, and OpenSSL marks the certificate
+invalid. The message says `certificate extension 2.5.29.31 has a distribution
+point with neither a distributionPoint nor a cRLIssuer name`; match the code
+and `details.reason`, never the message. The configured root is a key and is
+not judged (PATH-011), though OpenSSL rejects such a root too, and
+integrity-only verification builds no path, so neither changes. A certificate with such a point that also fails for another
+reason now reports this where PATH-013's order puts it first: a signer before
+its usage and key usage, a timestamp signer's EKU, its lifetime, an unknown
+critical extension (PATH-006) and any path (so before expiry, revocation and,
+when roots are configured, `UntrustedRoot`); an intermediate, judged only on
+a path the path builder completed, before every check rssig itself makes of
+that path, revocation included (a revoked intermediate with such a point is
+reported for the point, not `CertificateRevoked`).
+
 #### A certificatePolicies that names a policy twice fails the path
 
 A signer, timestamp signer, RDP signer or intermediate whose

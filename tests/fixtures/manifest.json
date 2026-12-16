@@ -9376,6 +9376,140 @@
       ]
     },
     {
+      "file": "good-path-leaf-crldp-crl-issuer-only.exe",
+      "sha256": "4397143481c4522ec21848d7e53a8649ecc8d02f6ab946b55fb51537437a3b6d",
+      "bytes": 2248,
+      "description": "PATH-038 signed inert PE; the signing leaf carries a noncritical cRLDistributionPoints extension with one DistributionPoint holding only a cRLIssuer that names the certificate's issuer as a directoryName, which RFC 5280 section 4.2.1.13 allows. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: verifies with a trusted chain, and certificate_revoked at revocation under path-issuer-revoked-leaf.crl, which lists the signer.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-good-leaf-point-with-only-a-crl-issuer",
+        "path-038-good-leaf-point-with-only-a-crl-issuer-under-a-crl-that-lists-it-is-revoked"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-crldp-empty-point.exe",
+      "sha256": "92db53ddb53b5c4bdfd2b262d2932bda965ebb341994b68751b992cbb182fe66",
+      "bytes": 2216,
+      "description": "PATH-038 signed inert PE; the signing leaf carries a noncritical cRLDistributionPoints extension with one DistributionPoint that is an empty SEQUENCE, with neither a distributionPoint nor a cRLIssuer, which RFC 5280 section 4.2.1.13 forbids. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension), with or without revocation and when a CRL lists the signer as revoked; verified under --integrity-only, which builds no path.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-bad-leaf-empty-point",
+        "path-038-bad-leaf-empty-point-revoked-reports-the-extension",
+        "path-038-bad-leaf-empty-point-without-revocation",
+        "path-038-good-integrity-only-leaf-empty-point"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-crldp-empty-crl-issuer.exe",
+      "sha256": "37cf2fe8fae703e2472a310f8078ffb63fb01d87b25954a7665a7fb5b4a76a96",
+      "bytes": 2216,
+      "description": "PATH-038 signed inert PE; the signing leaf carries a noncritical cRLDistributionPoints extension with one DistributionPoint holding only a cRLIssuer [2] with no GeneralName in it, which RFC 5280 section 4.2.1.13 forbids. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-bad-leaf-point-with-an-empty-crl-issuer"
+      ]
+    },
+    {
+      "file": "good-path-ca-crldp-crl-issuer-only.exe",
+      "sha256": "3d8699957a36fb105008b5604ab76d906adc55d5a3d5b8f538ad7e1beaf8425a",
+      "bytes": 2240,
+      "description": "PATH-038 signed inert PE; the intermediate CA carries a noncritical cRLDistributionPoints extension with one DistributionPoint holding only a cRLIssuer that names the certificate's issuer as a directoryName, which RFC 5280 section 4.2.1.13 allows. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: verifies with a trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-good-ca-point-with-only-a-crl-issuer"
+      ]
+    },
+    {
+      "file": "bad-path-ca-crldp-empty-point.exe",
+      "sha256": "610aa203bdc07704ab324fca0c76da2978513ed34855ce09c85371685c1a1403",
+      "bytes": 2216,
+      "description": "PATH-038 signed inert PE; the intermediate CA carries a noncritical cRLDistributionPoints extension with one DistributionPoint that is an empty SEQUENCE, with neither a distributionPoint nor a cRLIssuer, which RFC 5280 section 4.2.1.13 forbids. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension), also when a CRL lists the intermediate as revoked.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-bad-ca-empty-point",
+        "path-038-bad-ca-empty-point-revoked-reports-the-extension"
+      ]
+    },
+    {
+      "file": "bad-path-ca-crldp-empty-crl-issuer.exe",
+      "sha256": "aa79f97d56a793d03ac0de870b728db554117c55f2f643d67fffe4c6da1e1a8d",
+      "bytes": 2216,
+      "description": "PATH-038 signed inert PE; the intermediate CA carries a noncritical cRLDistributionPoints extension with one DistributionPoint holding only a cRLIssuer [2] with no GeneralName in it, which RFC 5280 section 4.2.1.13 forbids. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-bad-ca-point-with-an-empty-crl-issuer"
+      ]
+    },
+    {
+      "file": "path-issuer-revoked-leaf.crl",
+      "sha256": "8e8454069c784e150f73f47a00872ac26d7a882697ecdc837f62d83b119844ac",
+      "bytes": 206,
+      "description": "PATH-038: Correctly signed, fresh, full CRL from the PATH-T001 issuer (no issuingDistributionPoint) revoking serial 120, the PATH-T001 signer and its variants, valid at 1800000000: the signer whose point holds a cRLIssuer alone is revoked under it, and the signer whose point is empty is reported for that point first. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-038-good-leaf-point-with-only-a-crl-issuer-under-a-crl-that-lists-it-is-revoked",
+        "path-038-bad-leaf-empty-point-revoked-reports-the-extension"
+      ]
+    },
+    {
+      "file": "path-root-crldp-empty-point.der",
+      "sha256": "1dac542dbf2a687541e628ee04dcb32ab1186eb2bdad4e62a2992b6514c2f548",
+      "bytes": 399,
+      "description": "PATH-038 with PATH-011: the PATH-T001 root (key 40) re-signed with a noncritical cRLDistributionPoints holding one empty DistributionPoint, which RFC 5280 section 4.2.1.13 forbids. A configured root is a key and its extensions are not judged. Expected outcome under the linked configuration: good-path-basic.exe verifies with a trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-011-a-root-whose-distribution-point-names-no-crl-is-a-key"
+      ]
+    },
+    {
       "file": "bad-path-unrelated-malformed-issuer.exe",
       "sha256": "b72380faacb2773840cece545d3c6aa2112349d0c71b6cd4cd11359d134364bb",
       "bytes": 2600,
@@ -10370,6 +10504,7 @@
         "path-003-good-basic",
         "path-011-good-root-expired",
         "path-011-good-root-profile",
+        "path-011-a-root-whose-distribution-point-names-no-crl-is-a-key",
         "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
         "crl-015-root-without-key-usage-issues-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
@@ -10885,6 +11020,7 @@
         "path-010-good-cross-other-root",
         "path-011-good-root-expired",
         "path-011-good-root-profile",
+        "path-011-a-root-whose-distribution-point-names-no-crl-is-a-key",
         "path-005-good-root-name",
         "path-005-bad-root-name",
         "path-012-good-root-selection",
@@ -11445,6 +11581,7 @@
         "path-010-good-cross-other-root",
         "path-011-good-root-expired",
         "path-011-good-root-profile",
+        "path-011-a-root-whose-distribution-point-names-no-crl-is-a-key",
         "path-005-good-root-name",
         "path-005-bad-root-name",
         "path-012-good-root-selection",
@@ -16149,7 +16286,8 @@
         "crl-027-cross-revoked-path-beside-path-failing-key-usage-is-revoked",
         "path-013-bad-ca-malformed-ski-revoked-reports-the-extension",
         "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
-        "crl-revoked-issuer-of-a-signer-without-eku"
+        "crl-revoked-issuer-of-a-signer-without-eku",
+        "path-038-bad-ca-empty-point-revoked-reports-the-extension"
       ]
     },
     {

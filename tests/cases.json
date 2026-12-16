@@ -67665,6 +67665,462 @@
       }
     },
     {
+      "id": "path-038-good-leaf-point-with-only-a-crl-issuer",
+      "input": "good-path-leaf-crldp-crl-issuer-only.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-leaf-empty-point",
+      "input": "bad-path-leaf-crldp-empty-point.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-leaf-point-with-an-empty-crl-issuer",
+      "input": "bad-path-leaf-crldp-empty-crl-issuer.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-good-ca-point-with-only-a-crl-issuer",
+      "input": "good-path-ca-crldp-crl-issuer-only.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-ca-empty-point",
+      "input": "bad-path-ca-crldp-empty-point.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-ca-point-with-an-empty-crl-issuer",
+      "input": "bad-path-ca-crldp-empty-crl-issuer.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-ca-empty-point-revoked-reports-the-extension",
+      "input": "bad-path-ca-crldp-empty-point.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-path-root-revoked-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-good-leaf-point-with-only-a-crl-issuer-under-a-crl-that-lists-it-is-revoked",
+      "input": "good-path-leaf-crldp-crl-issuer-only.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer-revoked-leaf.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-leaf-empty-point-revoked-reports-the-extension",
+      "input": "bad-path-leaf-crldp-empty-point.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer-revoked-leaf.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-bad-leaf-empty-point-without-revocation",
+      "input": "bad-path-leaf-crldp-empty-point.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--no-revocation"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "certificate extension 2.5.29.31 has a distribution point with neither a distributionPoint nor a cRLIssuer name"
+        }
+      }
+    },
+    {
+      "id": "path-038-good-integrity-only-leaf-empty-point",
+      "input": "bad-path-leaf-crldp-empty-point.exe",
+      "decision": "PATH-038",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-011-a-root-whose-distribution-point-names-no-crl-is-a-key",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-crldp-empty-point.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-042-issuer-without-ski-cannot-disprove-another-keys-crl",
       "input": "good-countersignature.exe",
       "decision": "CRL-042",

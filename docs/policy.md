@@ -459,8 +459,9 @@ validation time (TIME-004). An MSIX/AppX package's CodeIntegrity catalog is
 covered by the package's digest, but its own signature is verified in no
 mode ([verification states](compatibility.md#verification-states)). It builds no path for a signer or a TSA, so no
 `PATH-` or `CRL-` rule, and no `TIME-` rule on a certificate's validity,
-judges their certificates (PATH-006, PATH-013, PATH-014 and PATH-027 say so
-for their own rules, and the first three own the cases that pin it), though
+judges their certificates (PATH-006, PATH-013, PATH-014, PATH-027 and
+PATH-038 say so for their own rules, and all but PATH-027 own the cases that
+pin it), though
 an embedded certificate is still read by PATH-033 and PATH-034; neither the
 EKU and KeyUsage of a signer and its CAs (PATH-007, PATH-008, and an RDP
 signer's own EKU rule) nor the TSA's EKU and KeyUsage, which TSA-003 judges
