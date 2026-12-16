@@ -181,7 +181,7 @@ pub(super) fn write(out: &mut Generated) {
         let pe_bytes = out.read(source);
         let pe = pe::Pe::parse(&pe_bytes).unwrap();
         let cms = msi_fixtures::convert_cms(
-            pe.certificates().unwrap()[0],
+            pe.certificate().unwrap(),
             &content(BODY, crypto::Hash::Sha256, None),
         );
         out.put(name, format!("{BODY}{}", block(&cms)).as_bytes());

@@ -173,7 +173,7 @@ fn set_extension(cert: &mut Certificate, oid: &str, value: Vec<u8>) {
 fn bad_timestamp_signature(legacy: bool) -> Vec<u8> {
     let good = timestamped_pe(legacy, false, false, NOW);
     let pe = pe::Pe::parse(&good).unwrap();
-    let cms = pe.certificates().unwrap()[0];
+    let cms = pe.certificate().unwrap();
     let cms = edit_cms(cms, |sd| {
         let index = sd.len() - 1;
         let si = der::one(&sd[index], 0x31).unwrap().body;
@@ -406,7 +406,7 @@ pub(super) fn write(out: &mut Generated) {
     );
     let good = intermediate_pe(false);
     let pe = pe::Pe::parse(&good).unwrap();
-    let good_cms = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+    let good_cms = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
     let mut intermediate_crl =
         x509_cert::crl::CertificateList::from_der(&crl(false, false)).unwrap();
     intermediate_crl.tbs_cert_list.issuer = good_cms.certs[1].tbs_certificate.subject.clone();
@@ -431,7 +431,7 @@ pub(super) fn write(out: &mut Generated) {
         "good-intermediate-revoked-leaf.crl",
         revoked_leaf.to_der().unwrap(),
     );
-    let cms = edit_cms(pe.certificates().unwrap()[0], |sd| {
+    let cms = edit_cms(pe.certificate().unwrap(), |sd| {
         let mut certs = der::one(&sd[3], 0xa0)
             .unwrap()
             .children()
@@ -486,17 +486,15 @@ fn committed_binding_and_trust_faults_preserve_pe_image_hashes() {
         let name = artifact["file"].as_str().unwrap();
         let bytes = committed(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
-        for certificate in pe.certificates().unwrap() {
-            // The reader that takes any version RFC 5652 derives: the CMS-010
-            // fixtures pair a version 3 SignedData with a good PE.
-            let sd = cms::SignedData::parse_timestamp_token(certificate).unwrap();
-            let (hash, expected) = sd.image_digest().unwrap();
-            assert_eq!(
-                pe.digest(hash).unwrap(),
-                expected,
-                "{name}: earlier PE hash check must pass"
-            );
-        }
+        // The reader that takes any version RFC 5652 derives: the CMS-010
+        // fixtures pair a version 3 SignedData with a good PE.
+        let sd = cms::SignedData::parse_timestamp_token(pe.certificate().unwrap()).unwrap();
+        let (hash, expected) = sd.image_digest().unwrap();
+        assert_eq!(
+            pe.digest(hash).unwrap(),
+            expected,
+            "{name}: earlier PE hash check must pass"
+        );
     }
 }
 
@@ -511,7 +509,7 @@ fn committed_attribute_faults_have_mathematically_valid_signatures() {
     ] {
         let bytes = committed(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
-        let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let fields = sd.signers[0].children().unwrap();
         let mut attrs = fields[3].full.to_vec();
         attrs[0] = 0x31;
@@ -562,7 +560,7 @@ fn committed_signature_faults_change_only_one_byte() {
         assert!(offset >= 1032, "{bad}: only CMS bytes may change");
         assert_eq!(before ^ after, 1, "{bad}");
         let pe = pe::Pe::parse(&changed).unwrap();
-        let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         sd.verify(sd.signers[0], false).unwrap_or_else(|error| {
             panic!("{bad}: outer CMS signature must remain valid: {error}")
         });
@@ -580,7 +578,7 @@ fn committed_certificate_policy_faults_are_correctly_signed() {
     ] {
         let bytes = committed(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
-        let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let cert = &sd.certs[0];
         crypto::verify_spki(
             &sd.certs[1]

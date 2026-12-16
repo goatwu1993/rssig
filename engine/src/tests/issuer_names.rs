@@ -41,7 +41,7 @@ pub(super) fn write(out: &mut Generated) {
     let embedded = {
         let pe = out.read("good-intermediate.exe");
         let parsed = pe::Pe::parse(&pe).unwrap();
-        let sd = cms::SignedData::parse(parsed.certificates().unwrap()[0]).unwrap();
+        let sd = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
         sd.certs
             .iter()
             .map(|certificate| certificate.der().to_vec())
@@ -275,7 +275,7 @@ fn the_set_order_fixture_writes_one_name_two_ways() {
     let dir = generated_fixtures::fixtures_dir();
     let pe = std::fs::read(dir.join("good-issuer-name-set-order.exe")).unwrap();
     let parsed = pe::Pe::parse(&pe).unwrap();
-    let signed = cms::SignedData::parse(parsed.certificates().unwrap()[0]).unwrap();
+    let signed = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
     let (signer_issuer, _) = names_of(signed.certs[0].der());
     let (_, intermediate_subject) = names_of(signed.certs[1].der());
     assert_ne!(signer_issuer, intermediate_subject);
@@ -296,7 +296,7 @@ fn each_issuer_name_fixture_spells_the_names_it_says() {
     let names = |file: &str| {
         let pe = std::fs::read(dir.join(file)).unwrap();
         let parsed = pe::Pe::parse(&pe).unwrap();
-        let signed = cms::SignedData::parse(parsed.certificates().unwrap()[0]).unwrap();
+        let signed = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
         let (signer_issuer, _) = names_of(signed.certs[0].der());
         let (intermediate_issuer, intermediate_subject) = names_of(signed.certs[1].der());
         (signer_issuer, intermediate_issuer, intermediate_subject)

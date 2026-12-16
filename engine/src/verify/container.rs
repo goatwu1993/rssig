@@ -9,7 +9,6 @@ use crate::{
     cab::Cab, der, domain::*, format::Format, navx::Navx, pe::Pe, powershell::Powershell, wsh::Wsh,
 };
 use alloc::borrow::Cow;
-use alloc::{vec, vec::Vec};
 use anyhow::Result;
 
 pub(super) enum Container<'a, 'p> {
@@ -29,24 +28,23 @@ impl<'a, 'p> Container<'a, 'p>
 where
     'a: 'p,
 {
-    pub(super) fn signatures(&self) -> Result<Vec<Cow<'p, [u8]>>> {
+    /// The one signature the container embeds: a PE's certificate table
+    /// holds one entry (PE-008).
+    pub(super) fn signature(&self) -> Result<Cow<'p, [u8]>> {
         Ok(match self {
-            Container::Pe(pe, _) => tagged(
-                pe.certificates(),
+            Container::Pe(pe, _) => Cow::Borrowed(tagged(
+                pe.certificate(),
                 ErrorCode::InvalidCertificateTable,
                 Stage::CertificateTable,
-            )?
-            .into_iter()
-            .map(Cow::Borrowed)
-            .collect(),
+            )?),
             #[cfg(feature = "msi")]
-            Container::Msi(msi) => vec![Cow::Owned(msi.signature().to_vec())],
+            Container::Msi(msi) => Cow::Owned(msi.signature().to_vec()),
             #[cfg(feature = "appx")]
-            Container::Appx(appx) => vec![Cow::Borrowed(appx.signature())],
-            Container::Navx(navx) => vec![Cow::Borrowed(navx.signature())],
-            Container::Cab(cab) => vec![Cow::Borrowed(cab.signature())],
-            Container::Powershell(script) => vec![Cow::Owned(script.signature().to_vec())],
-            Container::Wsh(script) => vec![Cow::Owned(script.signature().to_vec())],
+            Container::Appx(appx) => Cow::Borrowed(appx.signature()),
+            Container::Navx(navx) => Cow::Borrowed(navx.signature()),
+            Container::Cab(cab) => Cow::Borrowed(cab.signature()),
+            Container::Powershell(script) => Cow::Owned(script.signature().to_vec()),
+            Container::Wsh(script) => Cow::Owned(script.signature().to_vec()),
         })
     }
 }
@@ -111,7 +109,7 @@ mod borrowing_tests {
         let appx = Appx::parse(include_bytes!("../../../tests/fixtures/good.msix")).unwrap();
         let cab_pointer = cab.signature().as_ptr();
         let navx_pointer = navx.signature().as_ptr();
-        let pe_pointer = pe.certificates().unwrap()[0].as_ptr();
+        let pe_pointer = pe.certificate().unwrap().as_ptr();
         for (name, container, expected) in [
             (
                 "pe",
@@ -126,18 +124,19 @@ mod borrowing_tests {
                 Some(appx.signature().as_ptr()),
             ),
         ] {
-            let signatures = container.signatures().unwrap();
-            let previous_copied: usize = signatures.iter().map(|s| s.len()).sum();
-            let copied: usize = signatures
-                .iter()
-                .filter(|s| matches!(s, Cow::Owned(_)))
-                .map(|s| s.len())
-                .sum();
+            let signature = container.signature().unwrap();
+            let copied = match &signature {
+                Cow::Owned(owned) => owned.len(),
+                Cow::Borrowed(_) => 0,
+            };
             assert_eq!(copied, 0);
             if let Some(expected) = expected {
-                assert_eq!(signatures[0].as_ptr(), expected);
+                assert_eq!(signature.as_ptr(), expected);
             }
-            println!("{name}: signature payload bytes copied {previous_copied} -> {copied}");
+            println!(
+                "{name}: {} signature bytes, {copied} copied",
+                signature.len()
+            );
         }
     }
 }

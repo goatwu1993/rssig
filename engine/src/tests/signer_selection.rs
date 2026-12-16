@@ -93,8 +93,7 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
     ] {
         let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
         let pe = pe::Pe::parse(&bytes).unwrap();
-        let cms_bytes = pe.certificates().unwrap();
-        let original = cms::SignedData::parse(cms_bytes[0]).unwrap();
+        let original = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let content = seq(&[tlv(2, &[1])]);
         let counter = signer_info(id, &content, None, vec![], vec![]);
         let counter_result = cms::verify_countersigner(

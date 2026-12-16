@@ -388,7 +388,7 @@ pub(super) fn write(out: &mut Generated) {
     // Preserve mandatory signed attributes in the existing Authenticode path.
     let pe_bytes = out.read("good-pe64.exe");
     let pe = pe::Pe::parse(&pe_bytes).unwrap();
-    let mut outer = fields(pe.certificates().unwrap()[0]);
+    let mut outer = fields(pe.certificate().unwrap());
     let mut sd = fields(der::one(&outer[1], 0xa0).unwrap().body);
     let ci = fields(&sd[2]);
     let content = der::one(der::one(&ci[1], 0xa0).unwrap().body, 0x30)
@@ -501,7 +501,7 @@ pub(super) fn write(out: &mut Generated) {
     let pe = pe::Pe::parse(&pe).unwrap();
     out.put(
         "bad-rdp-attached-cms.rdp",
-        frame(pe.certificates().unwrap()[0]).as_bytes(),
+        frame(pe.certificate().unwrap()).as_bytes(),
     );
     let mut b = good.as_bytes().to_vec();
     b[0] = 255;

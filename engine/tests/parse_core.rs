@@ -5,7 +5,7 @@ use rssig_engine::parse::{ErrorKind, Pe, PeTrait, SignedData};
 
 const GOOD: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
 
-/// PE-008: `Pe::signatures()` reports a second entry repeating the first's
+/// PE-008: `Pe::signature()` reports a second entry repeating the first's
 /// revision and type as its own kind, with the entry's index, before any
 /// entry's payload is read; a second entry whose table framing fails is
 /// PE-004's framing error.
@@ -38,32 +38,52 @@ fn a_repeated_entry_is_its_own_parser_error() {
             None,
         ),
     ] {
-        let error = Pe::parse(bytes).unwrap().signatures().unwrap_err();
+        let error = Pe::parse(bytes).unwrap().signature().unwrap_err();
         assert_eq!(error.kind(), kind);
         assert_eq!(error.duplicate_certificate_entry(), entry);
     }
 }
 
 /// PE-004 refuses a second entry of another revision or type while the
-/// table walk frames it, so PE-008's comparison only ever meets revision 2.0
-/// PKCS#7 and a table stops at its second entry. LIMIT-003 dropped the
-/// entry budget on that premise; if PE-T004 admits or skips other entries,
-/// this fails and an entry bound must come back (docs/tasks/pe-t004.md).
+/// table walk frames it, so every admitted entry is revision 2.0 PKCS#7 and
+/// a table stops at its second entry. LIMIT-003 dropped the entry budget on
+/// that premise, and `Pe::certificate` (PE-T006) returns one payload on it,
+/// refusing a second entry of another pair. Every revision and type the PE
+/// Format and UEFI document is tried, so if PE-T004 admits or skips any of
+/// them this fails, and that change must bring back an entry bound and say which
+/// payload is the signature (docs/tasks/pe-t004.md).
 #[test]
 fn a_second_entry_of_another_revision_or_type_is_refused_in_the_walk() {
     let two = include_bytes!("../../tests/fixtures/pe-008-two-good-entries.exe");
     let pe = Pe::parse(two).unwrap();
-    let first = pe.signatures().unwrap_err();
+    let first = pe.signature().unwrap_err();
     assert_eq!(first.kind(), ErrorKind::DuplicateCertificateEntry);
     // The second WIN_CERTIFICATE starts after the first, padded to 8 bytes.
     let start = two.len() - (two.len() - 1024) / 2;
     assert_eq!(two[start + 4..start + 8], [0, 2, 2, 0]);
-    for pair in [[0, 1, 2, 0], [0, 2, 1, 0]] {
+    // PE Format: wRevision WIN_CERT_REVISION_1_0 and _2_0; wCertificateType
+    // X509, PKCS_SIGNED_DATA, RESERVED_1 and TS_STACK_SIGNED. UEFI adds
+    // WIN_CERT_TYPE_EFI_PKCS115 (0x0EF0) and WIN_CERT_TYPE_EFI_GUID (0x0EF1).
+    let revisions: [u16; 2] = [0x0100, 0x0200];
+    let types: [u16; 6] = [1, 2, 3, 4, 0x0ef0, 0x0ef1];
+    let pairs = revisions
+        .into_iter()
+        .flat_map(|revision| types.map(|kind| (revision, kind)))
+        .filter(|pair| *pair != (0x0200, 2));
+    for pair in pairs {
         let mut bytes = two.to_vec();
-        bytes[start + 4..start + 8].copy_from_slice(&pair);
-        let error = Pe::parse(&bytes).unwrap().signatures().unwrap_err();
+        bytes[start + 4..start + 6].copy_from_slice(&pair.0.to_le_bytes());
+        bytes[start + 6..start + 8].copy_from_slice(&pair.1.to_le_bytes());
+        let error = Pe::parse(&bytes).unwrap().signature().unwrap_err();
         assert_eq!(error.kind(), ErrorKind::InvalidCertificateTable, "{pair:?}");
         assert_eq!(error.duplicate_certificate_entry(), None, "{pair:?}");
+        // PE-004's walk refuses the pair itself, not the second-entry check
+        // after it, which reports the same kind.
+        let chain = format!("{error:#}");
+        assert!(
+            chain.ends_with("unsupported WIN_CERTIFICATE revision/type"),
+            "{pair:?}: {chain}"
+        );
     }
 }
 
@@ -81,7 +101,7 @@ fn the_walk_stops_at_the_second_entry() {
     assert_eq!(table[third + 4..third + 8], [0, 2, 2, 0]);
     let mut bytes = table.to_vec();
     bytes[third..third + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-    let error = Pe::parse(&bytes).unwrap().signatures().unwrap_err();
+    let error = Pe::parse(&bytes).unwrap().signature().unwrap_err();
     assert_eq!(error.kind(), ErrorKind::DuplicateCertificateEntry);
     assert_eq!(error.duplicate_certificate_entry(), Some(1));
 }
@@ -115,7 +135,7 @@ fn parser_errors_are_independent_of_verification() {
     ))
     .unwrap();
     assert_eq!(
-        pe.signatures().unwrap_err().kind(),
+        pe.signature().unwrap_err().kind(),
         ErrorKind::InvalidCertificateTable
     );
     assert_eq!(
@@ -155,7 +175,7 @@ fn borrowed_pe_chunks_preserve_the_authenticode_digest() {
 #[test]
 fn cms_inspection_borrows_signer_encodings_without_allocating_on_access() {
     let pe = Pe::parse(GOOD).unwrap();
-    let bytes = pe.signatures().unwrap()[0];
+    let bytes = pe.signature().unwrap();
     let cms = SignedData::parse(bytes).unwrap();
     let signers: &[&[u8]] = cms.signer_infos();
     assert_eq!(signers.len(), 1);
@@ -734,7 +754,7 @@ fn structured_signers_inspect_existing_authenticode_without_authentication() {
         include_bytes!("../../tests/fixtures/good-nested.exe").as_slice(),
     ] {
         let pe = Pe::parse(bytes).unwrap();
-        let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
         for raw in cms.signer_infos() {
             let signer = SignerInfo::parse(raw).unwrap();
             assert!(!signer.signature().is_empty());
@@ -783,7 +803,7 @@ fn attribute_oid_views_preserve_valid_encodings_beyond_adapter_limits() {
     use rssig_engine::parse::{Attributes, SignerInfo};
     let bytes = include_bytes!("../../tests/fixtures/good-long-attribute-oid.exe");
     let pe = Pe::parse(bytes).unwrap();
-    let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
     let signer = SignerInfo::parse(cms.signer_infos()[0]).unwrap();
     let attr = &signer.unsigned_attributes().unwrap().attributes()[0];
     assert!(attr.oid().is_none());
@@ -795,7 +815,7 @@ fn attribute_oid_views_preserve_valid_encodings_beyond_adapter_limits() {
     assert_eq!(short.attributes()[0].oid_bytes(), &[42]);
     let bad = include_bytes!("../../tests/fixtures/bad-long-attribute-oid.exe");
     let pe = Pe::parse(bad).unwrap();
-    let cms = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
     assert_eq!(
         SignerInfo::parse(cms.signer_infos()[0]).unwrap_err().kind(),
         ErrorKind::MalformedCms

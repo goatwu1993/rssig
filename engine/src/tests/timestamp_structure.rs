@@ -557,7 +557,7 @@ fn tsa_certificate_sets(name: &str) -> Vec<Vec<Certificate>> {
 /// 3161 token's (a countersignature has no set of its own).
 fn certificate_sets(bytes: &[u8]) -> Vec<Vec<Certificate>> {
     let pe = pe::Pe::parse(bytes).unwrap();
-    let sd = cms::SignedData::parse(pe.certificates().unwrap()[0]).unwrap();
+    let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
     let mut sets = vec![plain(&sd.certs)];
     let fields = sd.signers[0].children().unwrap();
     for attr in fields[6].children().unwrap() {
@@ -797,8 +797,7 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
             std::fs::read(generated_fixtures::fixtures_dir().join(format!("tsa-{fault}.exe")))
                 .unwrap();
         let pe = pe::Pe::parse(&bytes).unwrap();
-        let cms_bytes = pe.certificates().unwrap();
-        let sd = cms::SignedData::parse(cms_bytes[0]).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let (hash, expected) = sd.image_digest().unwrap();
         assert_eq!(pe.digest(hash).unwrap(), expected, "{fault}");
         math(sd.signers[0], &sd.certs[0]);

@@ -47,24 +47,22 @@ pub(super) fn verify_container_budget(
     untyped: Untyped,
 ) -> Result<VerificationBundle> {
     let mut walk = Walk::new(options.signatures, untyped);
-    for signature in container.signatures()? {
-        // Each signature the container embeds is one primary: its
-        // SignedData holds one signer (CMS-017). A PE's certificate table
-        // holds one entry (PE-008), so each container embeds one today.
-        walk.start_primary();
-        match cms_der(&signature, format) {
-            Ok(der) => verify_signature(
-                der,
-                &mut container,
-                options,
-                0,
-                None,
-                &mut walk,
-                budget,
-                bytes.len(),
-            )?,
-            Err(error) => walk.failed(0, None, error, true)?,
-        }
+    // The container embeds one signature, the primary: a PE's certificate
+    // table holds one entry (PE-008) and its SignedData one signer (CMS-017).
+    let signature = container.signature()?;
+    walk.start_primary();
+    match cms_der(&signature, format) {
+        Ok(der) => verify_signature(
+            der,
+            &mut container,
+            options,
+            0,
+            None,
+            &mut walk,
+            budget,
+            bytes.len(),
+        )?,
+        Err(error) => walk.failed(0, None, error, true)?,
     }
     budget.hash_bytes.charge(bytes.len())?;
     #[allow(unused_mut)]

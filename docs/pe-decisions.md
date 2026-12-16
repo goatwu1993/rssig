@@ -290,11 +290,15 @@ between its end and the next 8-byte boundary. Its payload may hold only zero
 bytes after its DER object. A breach of any of these is
 `invalid_certificate_table` at `certificate_table`. In verification, a payload
 that does not start with a DER object is a CMS envelope defect, `malformed_cms`
-at `cms` (CMS-015), not this rule; `parse` and `Pe::signatures()` report it as
+at `cms` (CMS-015), not this rule; `parse` and `Pe::signature()` report it as
 `invalid_certificate_table`, which PE-T004 may align. A second entry whose
 length, revision/type and padding pass repeats the first's revision and type,
 which is PE-008's `duplicate_certificate_entry`, not this rule, whatever
 either entry's payload holds: the payload checks come after that comparison.
+A second entry whose pair differs from the first's, which the revision/type
+check above refuses first today, is refused too, as `invalid_certificate_table`:
+the walk returns one payload (PE-T006), and PE-T004 decides which payload is
+the signature before it admits another pair.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -421,7 +425,7 @@ entry, holding one SignedData of one SignerInfo
 ([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)):
 one primary signature. The error is a table defect, never a signature's own
 failure, so it fails the file under `--signatures all` and `any` alike, with no
-signature outcomes (POLICY-001). `parse` and `Pe::signatures()` report it the
+signature outcomes (POLICY-001). `parse` and `Pe::signature()` report it the
 same way (`parse::ErrorKind::DuplicateCertificateEntry`). The rule holds in
 every subsystem, EFI images included.
 

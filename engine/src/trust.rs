@@ -4974,8 +4974,7 @@ mod revocation_reporting {
     /// The signer of a committed PE fixture.
     fn signer(pe: &[u8]) -> Certificate {
         let pe = crate::parse::Pe::parse(pe).unwrap();
-        let cms = pe.signatures().unwrap();
-        let sd = crate::parse::SignedData::parse(cms[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         sd.certificate_choices()[0].x509().unwrap().clone()
     }
     fn tbs(crl: &[u8]) -> x509_cert::crl::TbsCertList {
@@ -7675,7 +7674,7 @@ mod fractional_expiry {
             "../../tests/fixtures/time-root-not-after-fraction.exe"
         ))
         .unwrap();
-        let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let leaf = DecodedCertificate::decode(sd.certificate_choices()[0].as_der()).unwrap();
         let at = not_after(&root).as_secs();
         assert!(not_after(&leaf).as_secs() > at);
@@ -10699,7 +10698,7 @@ mod reported_from_input_bytes {
             "../../tests/fixtures/good-intermediate-explicit-false.exe"
         ))
         .unwrap();
-        let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let certificates: Vec<_> = sd
             .certificate_choices()
             .iter()
@@ -10932,7 +10931,7 @@ mod reported_from_input_bytes {
             "../../tests/fixtures/bad-explicit-false-intermediate.exe"
         ))
         .unwrap();
-        let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let other = DecodedCertificate::decode(sd.certificate_choices()[1].as_der()).unwrap();
         assert_ne!(other.der(), certificates[1].der());
         let candidates = builder_candidates(&[certificates[1].clone(), other.clone()]).unwrap();

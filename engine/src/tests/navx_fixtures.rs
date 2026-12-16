@@ -110,7 +110,7 @@ pub(super) fn write(out: &mut Generated) {
         let pe = out.read(source);
         let pe = pe::Pe::parse(&pe).unwrap();
         let sig = msi_fixtures::convert_cms(
-            pe.certificates().unwrap()[0],
+            pe.certificate().unwrap(),
             &content(crypto::Hash::Sha256, ""),
         );
         let prefix = if fault.starts_with("bad") || fault == "timestamp-imprint" {

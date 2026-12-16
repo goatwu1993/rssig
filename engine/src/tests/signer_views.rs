@@ -104,7 +104,7 @@ fn write_recursive_views(out: &mut Generated) {
     ] {
         let bytes = out.read(source);
         let pe = crate::parse::Pe::parse(&bytes).unwrap();
-        let cms = pe.signatures().unwrap()[0];
+        let cms = pe.signature().unwrap();
         out.put(format!("parse-{kind}.der"), cms);
         if kind == "rfc3161" {
             let inspected =

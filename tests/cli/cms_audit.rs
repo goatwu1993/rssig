@@ -464,7 +464,7 @@ fn an_authenticode_signed_data_has_version_1() {
     let signature_version = |input: &str| -> Vec<u8> {
         let bytes = read(input);
         match input.rsplit('.').next().unwrap() {
-            "exe" => version(parse::Pe::parse(&bytes).unwrap().signatures().unwrap()[0]),
+            "exe" => version(parse::Pe::parse(&bytes).unwrap().signature().unwrap()),
             "msi" | "msp" => version(parse::Msi::parse(&bytes).unwrap().signature()),
             "cab" => version(parse::Cab::parse(&bytes).unwrap().signature()),
             "ps1" => version(parse::Powershell::parse(&bytes).unwrap().signature()),

@@ -1,4 +1,4 @@
-//! PE header, section and certificate-table layout, then each embedded CMS blob.
+//! PE header, section and certificate-table layout, then the embedded CMS blob.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -11,10 +11,8 @@ fuzz_target!(|data: &[u8]| {
     let mut digest = Sha256::new();
     let _ = authenticode_digest(&pe, &mut digest);
     let mut budget = InspectionBudget::default();
-    if let Ok(signatures) = pe.signatures() {
-        for signature in signatures {
-            let _ = SignedData::parse(signature);
-            let _ = SignedData::inspect(signature, &mut budget);
-        }
+    if let Ok(signature) = pe.signature() {
+        let _ = SignedData::parse(signature);
+        let _ = SignedData::inspect(signature, &mut budget);
     }
 });

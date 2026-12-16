@@ -27,6 +27,13 @@ tracking"); a release renames that section to its version.
   migration note)
   ([PATH-038](docs/path.md#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path);
   PATH-T060).
+- `parse::Pe::signatures()`, which returned a list of one, is
+  `parse::Pe::signature()`, returning the certificate table's one CMS object
+  (PE-008) as the other formats' `signature()` do; its errors are unchanged
+  (see the
+  [migration note](docs/library.md#pesignatures-is-pesignature-returning-the-one-signature);
+  PE-T006).
+  Nothing `verify` or `parse` reports changes.
 - A signer or intermediate whose certificatePolicies names a policy twice,
   anyPolicy included, which RFC 5280 section 4.2.1.4 forbids, now fails the
   path: `certificate_chain_invalid` at `certificate_chain` with

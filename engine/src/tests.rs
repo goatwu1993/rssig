@@ -1375,8 +1375,7 @@ fn write_core_fixtures(out: &mut Generated) {
         &attach(base_pe(true), &countersigned_signature(32), true),
     );
     let parsed = crate::parse::Pe::parse(&good).unwrap();
-    let signatures = parsed.signatures().unwrap();
-    let cms = signatures[0];
+    let cms = parsed.signature().unwrap();
     write("parse-attached-cms.der", cms);
     write("parse-truncated-cms.der", &cms[..cms.len() - 1]);
     let needle = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 1];

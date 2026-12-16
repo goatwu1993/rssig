@@ -652,7 +652,7 @@ pub(super) fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u
         };
         let b = out.read(name);
         let pe = pe::Pe::parse(&b).unwrap();
-        msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &content)
+        msi_fixtures::convert_cms(pe.certificate().unwrap(), &content)
     } else {
         let grammar = grammar_publisher(fault).and_then(|(_, id)| id);
         let id = if let Some(id) = &grammar {
@@ -903,7 +903,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         };
         let bytes = out.read(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
-        msi_fixtures::convert_cms(pe.certificates().unwrap()[0], &signed_content)
+        msi_fixtures::convert_cms(pe.certificate().unwrap(), &signed_content)
     } else if fault.starts_with("publisher-keyword") {
         let id = keyword_identity();
         let si = signer_info(

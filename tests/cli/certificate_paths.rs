@@ -2482,7 +2482,7 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
     // The certificates as the input holds them: the signer, the intermediate
     // and the root, found by the public parser and the file as given.
     let pe = Pe::parse(&file).unwrap();
-    let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
     let mut held: Vec<Vec<u8>> = signed
         .certificate_choices()
         .iter()
@@ -2628,13 +2628,13 @@ fn a_certificate_signature_is_verified_over_the_bytes_the_file_holds() {
         // fixture says, so it does not re-encode to itself.
         let file = std::fs::read(fixtures.join(name)).unwrap();
         let pe = Pe::parse(&file).unwrap();
-        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
         let choices = signed.certificate_choices();
         assert_eq!(choices.len(), 2, "{name}");
         let canonical = {
             let file = std::fs::read(fixtures.join("good-intermediate.exe")).unwrap();
             let pe = Pe::parse(&file).unwrap();
-            let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+            let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
             signed
                 .certificate_choices()
                 .iter()
@@ -2719,7 +2719,7 @@ fn an_intermediate_held_twice_is_one_candidate_the_first_copy() {
     let held = |name: &str| -> Vec<Vec<u8>> {
         let file = std::fs::read(fixtures.join(name)).unwrap();
         let pe = Pe::parse(&file).unwrap();
-        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
         signed
             .certificate_choices()
             .iter()
@@ -2815,7 +2815,7 @@ fn a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first() {
     let held = |name: &str| -> Vec<Vec<u8>> {
         let file = std::fs::read(fixtures.join(name)).unwrap();
         let pe = Pe::parse(&file).unwrap();
-        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
         signed
             .certificate_choices()
             .iter()
@@ -2914,7 +2914,7 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
     let held = |name: &str| -> Vec<Vec<u8>> {
         let file = std::fs::read(fixtures.join(name)).unwrap();
         let pe = Pe::parse(&file).unwrap();
-        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
         signed
             .certificate_choices()
             .iter()
@@ -3028,7 +3028,7 @@ fn an_issuer_spelled_otherwise_is_found_by_openssls_name_comparison() {
     let embedded = |name: &str| -> Vec<Vec<u8>> {
         let file = std::fs::read(fixtures.join(name)).unwrap();
         let pe = Pe::parse(&file).unwrap();
-        let signed = SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+        let signed = SignedData::parse(pe.signature().unwrap()).unwrap();
         signed
             .certificate_choices()
             .iter()

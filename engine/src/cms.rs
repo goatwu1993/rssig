@@ -811,7 +811,7 @@ mod borrowing_tests {
     fn certificate_candidates_move_decoded_storage() {
         let pe =
             crate::parse::Pe::parse(include_bytes!("../../tests/fixtures/good-pe64.exe")).unwrap();
-        let mut rest = pe.signatures().unwrap()[0];
+        let mut rest = pe.signature().unwrap();
         let bytes = crate::der::take(&mut rest).unwrap().full;
         let parsed = crate::parse::SignedData::parse(bytes).unwrap();
         let before: Vec<_> = parsed
@@ -835,8 +835,7 @@ mod borrowing_tests {
     fn signer_borrows_selected_certificate() {
         let bytes = include_bytes!("../../tests/fixtures/good-pe64.exe");
         let pe = crate::parse::Pe::parse(bytes).unwrap();
-        let signatures = pe.signatures().unwrap();
-        let mut rest = signatures[0];
+        let mut rest = pe.signature().unwrap();
         let cms = crate::der::take(&mut rest).unwrap().full;
         let sd = SignedData::parse(cms).unwrap();
         let signer = sd.verify(sd.signers[0], false).unwrap();

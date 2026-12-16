@@ -14,10 +14,8 @@
 //! use rssig_engine::parse::{Pe, SignedData};
 //! # let bytes = include_bytes!(concat!(concat!(env!("CARGO_MANIFEST_DIR"), "/.."), "/tests/fixtures/good-pe64.exe"));
 //! let pe = Pe::parse(bytes)?;
-//! for signature in pe.signatures()? {
-//!     let cms = SignedData::parse(signature)?;
-//!     assert!(!cms.certificate_choices().is_empty()); // Still untrusted.
-//! }
+//! let cms = SignedData::parse(pe.signature()?)?;
+//! assert!(!cms.certificate_choices().is_empty()); // Still untrusted.
 //! # Ok::<(), rssig_engine::parse::Error>(())
 //! ```
 

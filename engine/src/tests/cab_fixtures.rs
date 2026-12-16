@@ -107,10 +107,7 @@ pub(super) fn write(out: &mut Generated) {
         let pe = pe::Pe::parse(&pe).unwrap();
         out.put(
             name,
-            attach(&msi_fixtures::convert_cms(
-                pe.certificates().unwrap()[0],
-                &data,
-            )),
+            attach(&msi_fixtures::convert_cms(pe.certificate().unwrap(), &data)),
         );
     }
     for (name, at, value) in [
@@ -169,7 +166,7 @@ pub(super) fn write(out: &mut Generated) {
     out.put("bad-cab-malformed-cms.cab", &b);
     let pe = out.read("good-pe64.exe");
     let pe = pe::Pe::parse(&pe).unwrap();
-    out.put("bad-cab-sip.cab", attach(pe.certificates().unwrap()[0]));
+    out.put("bad-cab-sip.cab", attach(pe.certificate().unwrap()));
 }
 
 /// Unsigned cabinets whose folder, file and data tables are walked before

@@ -181,11 +181,7 @@ fn recursive_inspection_is_not_signature_or_imprint_verification() {
         include_bytes!("../../tests/fixtures/bad-timestamp-imprint.exe").as_slice(),
     ] {
         let pe = Pe::parse(bytes).unwrap();
-        SignedData::inspect(
-            pe.signatures().unwrap()[0],
-            &mut InspectionBudget::default(),
-        )
-        .unwrap();
+        SignedData::inspect(pe.signature().unwrap(), &mut InspectionBudget::default()).unwrap();
     }
 }
 
@@ -206,7 +202,7 @@ fn recursive_fixtures_are_exact_extractions_and_one_byte_time_mutation() {
             include_bytes!("../../tests/fixtures/parse-nested.der").as_slice(),
         ),
     ] {
-        assert_eq!(Pe::parse(pe).unwrap().signatures().unwrap()[0], cms);
+        assert_eq!(Pe::parse(pe).unwrap().signature().unwrap(), cms);
     }
     let mut expected = RFC.to_vec();
     let cms = SignedData::inspect(RFC, &mut InspectionBudget::default()).unwrap();

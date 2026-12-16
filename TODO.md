@@ -72,7 +72,7 @@ that.
 | `LIMIT` | `LIMIT-T026` | LIMIT-T025 fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision) |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
-| `INSPECT` | `INSPECT-T005` | INSPECT-T004 fix: Read the OIDs of a `parse` report as they were written |
+| `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
 | `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T050` | TEST-T049 test: Read doc tests as rustdoc does in the unsafe-scope check |
+| `TEST` | `TEST-T051` | TEST-T050 test: Compile the Rust examples in README.md and docs/ |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T025` | DOC-T024 docs: Give a change pushed after the tenth review round one whole-PR round before merging |
 | `BUILD` | `BUILD-T031` | BUILD-T030 build: Stop posting the coverage report on pull requests |
@@ -811,6 +811,13 @@ that.
   at any line that is not a doc comment; rustdoc strips the common indentation
   and joins an item's doc lines across attributes, so an `unsafe` doc test in
   either layout passes the check. From the CLI-T019 review (PR #287).
+- [ ] **TEST-T050** test: Compile the Rust examples in README.md and docs/.
+  No test compiles the `rust` code blocks of `README.md`, `docs/library.md`,
+  `docs/logging.md` or `docs/testing.md` (not `docs/tasks/path-t026.md`'s,
+  a certval harness outside rssig), so an API change can leave one that no
+  longer builds, as PE-T006 (PR #313) had to check its README edit by hand.
+  Compile them as doc tests (`#[doc = include_str!]` on a test-only item) or
+  fail on a block that names a missing item. From the PE-T006 review.
 
 ### BUILD
 
@@ -1308,6 +1315,10 @@ that.
 
 ### INSPECT
 
+- [ ] **INSPECT-T005** docs: List every `format` a `parse` result can name in docs/library.md.
+  Its parse-result paragraph says `format` is "(`pe` or `cms`)", but
+  `InspectedFormat` and `parse --format` also give `cab` and `navx`. From the
+  PE-T006 review (PR #313).
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`parse-pe-catalog`,
@@ -1370,12 +1381,6 @@ that.
 - [ ] **PE-T004** fix: Decide skipped WIN_CERTIFICATE entries. PE-004 rejects
   entries Microsoft's documents allow and osslsigncode and jsign skip. Detail
   in [pe-t004.md](docs/tasks/pe-t004.md).
-- [ ] **PE-T006** refactor: Return the one PE signature from `Pe::signatures()` and the verifier's container.
-  PE-008 (PE-T005) leaves a certificate table one entry, yet
-  `Pe::signatures()`, the internal `Pe::certificates()` and
-  `Container::signatures()` still return a list, and `verify_container_budget`
-  loops over it. Return one slice (`Pe::signature()`, as `Msi`, `Cab` and the
-  other formats do), with the library migration note; no verdict moves.
 - [ ] **PE-T007** docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005.
   The index's Order puts Decided entries before Observed ones within a tier,
   but PE-008 (Decided, tier 1, PR #294) took the next free number after

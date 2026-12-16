@@ -83,7 +83,7 @@ fn typed_load_errors_preserve_causes() {
 fn verification_can_repeat_after_success_and_policy_failure() {
     let bytes = include_bytes!("../../tests/fixtures/good-pe64.exe");
     let parsed = Pe::parse(bytes).unwrap();
-    let original_signature = parsed.signatures().unwrap()[0];
+    let original_signature = parsed.signature().unwrap();
     let mut store = TrustStore::default();
     store
         .add_roots(include_bytes!("../../tests/fixtures/root.der"))
@@ -99,7 +99,7 @@ fn verification_can_repeat_after_success_and_policy_failure() {
         serde_json::to_value(rssig_engine::verify(bytes, &integrity).unwrap()).unwrap(),
         first
     );
-    assert_eq!(parsed.signatures().unwrap()[0], original_signature);
+    assert_eq!(parsed.signature().unwrap(), original_signature);
     assert_eq!(first["signatures"][0]["chain_trusted"], false);
 }
 

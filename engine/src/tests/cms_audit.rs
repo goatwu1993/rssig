@@ -528,8 +528,7 @@ fn cms_structure_fixtures_preserve_signature_math() {
     ] {
         let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
         let pe = pe::Pe::parse(&bytes).unwrap();
-        let envelopes = pe.certificates().unwrap();
-        let sd = crate::parse::SignedData::parse(envelopes[0]).unwrap();
+        let sd = crate::parse::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let si = der::one(sd.signer_infos()[0], 0x30)
             .unwrap()
             .children()

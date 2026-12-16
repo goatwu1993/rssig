@@ -123,29 +123,24 @@ impl<'a> Pe<'a> {
         digest_chunks(self.data, self.checksum, self.directory, self.cert_start)
     }
 
-    /// Extract embedded CMS DER objects, permitting only zero WIN_CERTIFICATE padding.
+    /// Extract the embedded CMS DER object, permitting only zero WIN_CERTIFICATE padding.
     /// A table holds one entry: a second that repeats the first's revision and
     /// type fails with `ErrorKind::DuplicateCertificateEntry` (PE-008), whose
     /// index `Error::duplicate_certificate_entry` gives.
     /// CMS contents and signatures remain unverified; use `SignedData::parse` to inspect them.
-    pub fn signatures(&self) -> core::result::Result<Vec<&'a [u8]>, Error> {
-        self.signatures_inner()
+    pub fn signature(&self) -> core::result::Result<&'a [u8], Error> {
+        self.signature_inner()
             .map_err(|e| Error::new(ErrorKind::InvalidCertificateTable, e))
     }
 
-    fn signatures_inner(&self) -> Result<Vec<&'a [u8]>> {
-        self.certificates()?
-            .into_iter()
-            .map(|certificate| {
-                let mut rest = certificate;
-                let node = crate::der::take(&mut rest)?;
-                ensure!(
-                    rest.iter().all(|b| *b == 0),
-                    "nonzero trailing data in WIN_CERTIFICATE"
-                );
-                Ok(node.full)
-            })
-            .collect()
+    fn signature_inner(&self) -> Result<&'a [u8]> {
+        let mut rest = self.certificate()?;
+        let node = crate::der::take(&mut rest)?;
+        ensure!(
+            rest.iter().all(|b| *b == 0),
+            "nonzero trailing data in WIN_CERTIFICATE"
+        );
+        Ok(node.full)
     }
 
     pub(crate) fn parse_inner(data: &'a [u8]) -> Result<Self> {
@@ -250,17 +245,19 @@ impl<'a> Pe<'a> {
         })
     }
 
-    /// The payload of each WIN_CERTIFICATE, in table order. PE-004 frames
-    /// every entry and admits only revision 2.0 PKCS#7; an entry whose
+    /// The payload of the table's one WIN_CERTIFICATE. PE-004 frames every
+    /// entry and admits only revision 2.0 PKCS#7; an entry whose
     /// (wRevision, wCertificateType) pair repeats an earlier one's is
     /// PE-008's `DuplicateCertificateEntry`, found as soon as that entry is
-    /// framed, so a table yields at most one payload today.
-    pub(crate) fn certificates(&self) -> Result<Vec<&'a [u8]>> {
-        let mut result = Vec::new();
-        let mut pairs = Vec::new();
+    /// framed, so the walk stops at the second entry. A second entry of
+    /// another pair, which PE-004 refuses first today, is refused as well:
+    /// the table holds one signature.
+    pub(crate) fn certificate(&self) -> Result<&'a [u8]> {
+        // The first entry's (wRevision, wCertificateType) pair and payload.
+        let mut first = None;
         let mut at = self.cert_start;
-        // Each entry's position in the table, which `result.len()` stops
-        // being once an entry is ever skipped (PE-T004).
+        // Each entry's position in the table, which stops being 1 for the
+        // second admitted entry once an entry is ever skipped (PE-T004).
         let mut index = 0;
         while at < self.cert_end {
             ensure!(self.cert_end - at >= 8, "truncated WIN_CERTIFICATE");
@@ -282,20 +279,26 @@ impl<'a> Pe<'a> {
                 next <= self.cert_end && self.data[at + len..next].iter().all(|b| *b == 0),
                 "invalid certificate padding"
             );
-            if pairs.contains(&pair) {
-                return Err(Error::new(
-                    ErrorKind::DuplicateCertificateEntry,
-                    DuplicateEntry { index }.into(),
-                )
-                .into());
+            if let Some((earlier, _)) = first {
+                if earlier == pair {
+                    return Err(Error::new(
+                        ErrorKind::DuplicateCertificateEntry,
+                        DuplicateEntry { index }.into(),
+                    )
+                    .into());
+                }
+                // Unreachable while PE-004 admits one pair: a table holds one
+                // signature, so a second entry of another pair is refused
+                // until PE-T004 says which payload is the signature.
+                anyhow::bail!("second WIN_CERTIFICATE of another revision/type");
             }
-            pairs.push(pair);
-            result.push(&self.data[at + 8..at + len]);
+            first = Some((pair, &self.data[at + 8..at + len]));
             index += 1;
             at = next;
         }
-        ensure!(!result.is_empty(), "empty certificate table");
-        Ok(result)
+        first
+            .map(|(_, payload)| payload)
+            .ok_or_else(|| anyhow::anyhow!("empty certificate table"))
     }
 }
 

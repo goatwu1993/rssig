@@ -18,7 +18,7 @@ const NAVX: &[u8] = include_bytes!("../../tests/fixtures/good.navx");
 
 #[test]
 fn inspection_reports_each_format_without_verifying() {
-    let cms = Pe::parse(PE).unwrap().signatures().unwrap()[0];
+    let cms = Pe::parse(PE).unwrap().signature().unwrap();
     for (report, format) in [
         (inspect::pe(PE), "pe"),
         (inspect::cms(cms), "cms"),

@@ -314,7 +314,7 @@ pub(super) fn write(out: &mut Generated) {
     for name in PORTED {
         let pe_bytes = out.read(&format!("{name}.exe"));
         let pe = pe::Pe::parse(&pe_bytes).unwrap();
-        let sig = convert_cms(pe.certificates().unwrap()[0], &package);
+        let sig = convert_cms(pe.certificate().unwrap(), &package);
         out.put(
             format!("msi-{name}.msi"),
             container(Some(&sig), Some(&prehash), cfb::Version::V3),

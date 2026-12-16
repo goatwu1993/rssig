@@ -1263,7 +1263,7 @@ fn the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate() {
         "../../../../tests/fixtures/good-intermediate-behind-repeated-decoys.exe"
     ))
     .unwrap();
-    let sd = crate::parse::SignedData::parse(pe.signatures().unwrap()[0]).unwrap();
+    let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
     let held: Vec<Vec<u8>> = sd
         .certificate_choices()
         .iter()
