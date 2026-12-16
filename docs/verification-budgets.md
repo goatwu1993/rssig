@@ -34,7 +34,8 @@ reserves eight times DER length before repeated decoding/report construction;
 opaque certificate metadata copies are charged separately. Candidate CA decoding
 in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
 passes reserve four times stored input length, plus four times expanded ZIP entry
-lengths. CMS content and SignerInfo bytes are additionally charged for each signer;
+lengths. The reservation is made for each signature, though a container is digested once
+for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028). CMS content and SignerInfo bytes are additionally charged for each signer;
 The path builder's algorithm adapter charges actual signed message bytes before each primitive.
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 The final file SHA-256 is charged too. This bounds repeated work without treating
