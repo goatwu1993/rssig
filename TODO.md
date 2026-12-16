@@ -205,7 +205,9 @@ that.
 - [ ] **LIMIT-T018** fix: Bound the distribution point name matching of a CRL's scope.
   CRL-010 expands and prepares every point name of a certificate for each
   named CRL, twice per CRL and candidate path, uncapped and uncharged.
-  Found in the CRL-T126 review; detail in [limit-t018.md](docs/tasks/limit-t018.md).
+  A bound written into CRL-010's rule (Decided, pins acceptance) is asked
+  first; otherwise it is the agent's call. Found in the CRL-T126 review;
+  detail in [limit-t018.md](docs/tasks/limit-t018.md).
   Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget to charge, the bound is OpenSSL's 16 relative points.
 
 ### PATH
@@ -323,9 +325,14 @@ that.
   PATH-040 refuses such a value in a certificate's or CRL's issuer or subject and in a TSTInfo `tsa` name;
   in a directoryName of an authorityKeyIdentifier, subjectAltName, nameConstraints, cRLDistributionPoints,
   issuingDistributionPoint or a CRL entry's certificateIssuer it still decodes and compares by its bytes
-  only. OpenSSL decodes extensions apart from the certificate and may mark it invalid instead of refusing it
-  (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there. Refusing
-  rejects more: agent's call. Found in PATH-T057.
+  only. OpenSSL decodes extensions apart from the certificate and may mark it invalid instead of refusing
+  it (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there.
+  Refusing rejects more. A fix that changes the rule of a Decided entry that pins acceptance is asked
+  first. Among them, PATH-040 and CRL-041 compare such a name by its bytes, PATH-013 fails a certificate
+  whose extension does not decode, CRL-013 never reads a CRL whose issuingDistributionPoint does not,
+  CRL-044 uses a CRL that verifies whatever its authorityKeyIdentifier names by issuer and serial, and
+  CRL-005 counts a listing in a CRL whose authorityKeyIdentifier is malformed beside a usable CRL. A fix
+  that changes no such rule is the agent's call. Found in PATH-T057.
 - [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
   `Search::same_name` decodes each distinct name once per search (PATH-037) and charges nothing,
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
@@ -649,10 +656,13 @@ that.
   ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
   Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
-- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
+- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope (owner decision).
   A name x509-cert cannot decode (an x400Address, a UniversalString) in a
   partition's issuingDistributionPoint puts it out of scope, so its listing
-  does not count where OpenSSL's does. Found in CRL-T126; detail in
+  does not count where OpenSSL's does. Either fix changes CRL-013's rule,
+  and CRL-010's rule (failing closed) or note (reading the names from
+  their DER), Decided entries that pin acceptance, and the second accepts
+  more: ask first. Found in CRL-T126; detail in
   [crl-t130.md](docs/tasks/crl-t130.md).
 - [ ] **CRL-T131** docs: Record that a full CRL clears a certificate whose every distribution point carries reasons.
   A full CRL clears a certificate whose only point carries reasons, as
@@ -788,7 +798,9 @@ that.
   one among the signed attributes is ignored (a countersignature there is
   rejected by CMS-019). No case or entry pins this; no RFC
   places the Microsoft attributes, so the reason is Microsoft's documents or
-  a written argument (found in PR #302, CMS-T011, review round 5).
+  a written argument (found in PR #302, CMS-T011, review round 5). Asked
+  first if its rule accepts more (honouring such an attribute) or changes
+  CMS-011's rule (Decided, pins acceptance); otherwise the agent's call.
 
 ### APPX
 
@@ -927,18 +939,23 @@ that.
   on a case-insensitive file system a `mod foo;` that opens `foo.RS` escapes them.
   CLI-T019 made `rust_files` and the unsafe-scope check case-insensitive; share one
   predicate. From the CLI-T019 review (PR #287).
-- [ ] **TEST-T049** test: Read doc tests as rustdoc does in the unsafe-scope check.
+- [ ] **TEST-T049** test: Make the unsafe-scope check read doc tests, comments and Cargo configs as Rust and Cargo do.
   `doc_test_findings` (`tests/repository/unsafe_scope.rs`, CLI-T019) takes an
   indented block as code only at five spaces after `///`, and ends a fenced block
   at any line that is not a doc comment; rustdoc strips the common indentation
   and joins an item's doc lines across attributes, so an `unsafe` doc test in
-  either layout passes the check. From the CLI-T019 review (PR #287).
+  either layout passes the check. The same check also reads `/***…*/`, a plain
+  comment, as a block doc comment, and its `cargo_configs` skips a `.cargo`
+  that is a symbolic link to a directory, which Cargo follows. From the
+  CLI-T019 review (PR #287, rounds 11 and 12).
 - [ ] **TEST-T051** test: Check the doc-example tag model against the running rustdoc.
   `reading` (`tests/repository/doc_examples.rs`, TEST-T050) models how rustdoc 1.97
   reads a code block's info string, pinned on strings observed by hand, but CI
   installs a floating stable toolchain: a rustdoc that reads a tag otherwise could
   skip a run example the guard counts. Run the observation table through the
   toolchain's own rustdoc (`--test -- --list`) in a test, or pin the toolchain.
+  The test is the agent's call; pinning the toolchain CI runs, in a workflow or by a
+  `rust-toolchain` file, is a CI change the owner reserved, so it is asked first.
   From the TEST-T050 review (PR #318).
 
 ### BUILD
@@ -1007,7 +1024,7 @@ that.
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
 - [ ] **BUILD-T028** build: Check the documentation of `cfg(test)` modules with `-D warnings`.
   `make lint-doc` (BUILD-T023) never compiles `#[cfg(test)]` items (`engine/src/tests*`, `*/tests.rs`, test modules), so a broken link in their docs passes it. Find a way to run rustdoc over them (`cargo rustdoc` with `--cfg test`, or `cargo doc` on nightly), fix what it reports and add it to `lint-doc` (found in the review of BUILD-T023, PR #266; belongs in 0.4.0 if cheap).
-- [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI.
+- [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI (owner decision: CI change).
   No CI job builds or tests the release profile (`lto = true`, `strip = true`), so
   `the_constructor_ran_before_main_and_recorded_stdout` (`src/startup.rs`, CLI-T019)
   guards the startup probe's link section in debug builds only; a release-only loss

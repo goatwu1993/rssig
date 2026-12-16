@@ -17,7 +17,18 @@ APPX-T003). Last that day it added the
 twelve tasks of its audit of every decision entry and widened CMS-T009 with
 a thirteenth finding: TIME-T012, TSA-T012, CRL-T126, CRL-T127, PATH-T054,
 CMS-T010, CMS-T011 and PE-T005 change a rule; TIME-T013, CRL-T128, PATH-T055
-and CMS-T012 correct the entries' records. The release
+and CMS-T012 correct the entries' records. Later that day it named nine
+follow-ups found in this milestone's own work: TRUST-T004 and TRUST-T005
+(from TRUST-T002), TSA-T013 (from TIME-T012), PATH-T057 (from PATH-T040),
+PATH-T058, PATH-T060, CRL-T130 and CRL-T132 (from PATH-T040 and CRL-T126),
+and DOC-T024 (from the review-loop change, PR #286), and asked for
+BUILD-T030, which stops CI posting the coverage report on pull requests
+(finished in PR #301). On 2026-12-16 it asked for LIMIT-T027, the
+redesign of rssig's limits after OpenSSL and Bouncy Castle (PR #322). It
+left the scope of the other follow-ups to the coordinating session (owner,
+2026-12-15: "you should decide if task should be in 0.4.0"); a task whose
+rule is ask-first is still asked by the session that takes it. Both lists
+are in [workstream E](#e-follow-ups-found-in-040s-own-work). The release
 itself follows [docs/release.md](../release.md#release-checklist), as 0.3.0 did.
 
 ## Where 0.3.0 leaves rssig
@@ -63,8 +74,9 @@ Measured on `main` 96db899 (2026-12-15):
   PATH-T040 (5), PATH-T041 (1) and CRL-T092 (8).
 - **The 0.3.0 cycle** was about 95 merged PRs (#165 to #259) between
   2026-12-03 and 2026-12-15, many of them tasks found along the way. This
-  milestone names about 88 tasks that must finish, some of them small, and
-  leaves room for the same kind of found work.
+  milestone named about 88 tasks without
+  [workstream E](#e-follow-ups-found-in-040s-own-work) and about 142 with
+  it, some of them small, and leaves room for the same kind of found work.
 
 ## Goal
 
@@ -120,6 +132,13 @@ item 3), except that CLI-T001's PR also finishes CLI-T018 and names it in its
 commit body (AGENTS.md, "Task tracking"). A PR that may move a verdict carries `make verdict-report`; a PR of
 workstream A that only names, numbers or moves entries must move no verdict,
 and one that does is wrong.
+
+Workstreams A to D are the plan as this milestone was written, and they
+are not kept current as their tasks finish: a few lines say a task was
+answered, as PATH-T040's does, but most do not. A task still open has its
+entry in [TODO.md](../../TODO.md), and a finished one's record is its PR
+and squash commit (AGENTS.md, "Task tracking"). Workstream E, which grows
+as follow-ups join it, names the PR of each of its tasks that has finished.
 
 ### A. Every case names a decision
 
@@ -228,8 +247,9 @@ Bouncy Castle. A task with triage rows runs
   for the owner's calls below.
 - **Issuer names on the CRL side**, beside PATH-T040: CRL-T035 above, and
   CRL-T034 (how a fetched CRL is credited to a certificate whose issuer name
-  matches only by CRL-041's comparison). The session that takes CRL-T034 asks
-  first if its answer accepts more.
+  matches only by CRL-041's comparison, which since CRL-T127 (PR #293) folds
+  US-ASCII case and white space only, as OpenSSL's does). The session that
+  takes CRL-T034 asks first if its answer accepts more.
 - **The owner's calls** (accepting more, asked by the session that takes
   each one): PATH-T036 (a self-issued intermediate and RFC 5280's
   exemptions), PATH-T040 (finding an issuer by name comparison; answered in
@@ -292,6 +312,136 @@ Gates exit criterion 6, with LIB-T032.
 - **BUILD-T027** last: the release, as BUILD-T026 did, a GitHub tag with
   source only.
 
+### E. Follow-ups found in 0.4.0's own work
+
+Gates exit criterion 7. Each was found while working on this milestone,
+except BUILD-T030 and LIMIT-T027, the owner's own requests, and each keeps
+its own PR. A
+task whose answer may make rssig accept more, change the rule of a Decided
+entry that pins acceptance, or change AGENTS.md or a skill is asked first,
+by the session that takes it (AGENTS.md, "Pre-1.0 flow" item 1), and so is a
+CI change, which the owner reserved
+([release.md](../release.md#proposed-ci-jobs)). For exit criterion 7 the
+answer of an asked-first task is what counts, as in workstream B: a "no"
+finishes the task, and a "yes" is implemented in 0.4.0 when its change is
+bounded and may otherwise be tracked for after 0.4.0. TSA-T013 and DOC-T024,
+answered before this list was written, finish in 0.4.0; TSA-T013 finished in
+PR #295 and DOC-T024 in PR #300.
+
+- **Named by the owner:** TRUST-T004 (pin the TRUST- loading rules in cases;
+  finished in PR #284), TRUST-T005 (PEM line width and whitespace; asked
+  first, answered "1 A", read what both OpenSSL and Bouncy Castle read and
+  no more, and finished in PR #303, TRUST-009), TSA-T013 (a TSA certificate
+  revoked after the token's time for a reason RFC 3161 section 4 keeps,
+  after TIME-T012; finished in PR #295), PATH-T057 (a BMPString or
+  UTF8String name that is no Unicode text; asked first, answered "1 A",
+  refuse such a name as OpenSSL does, and finished in PR #319, PATH-040),
+  PATH-T058 (self-issued judged from the names as written; finished in PR
+  #319 as unreachable once PATH-040 refuses such a name), PATH-T060 (a
+  distribution point with neither a name nor a cRLIssuer; finished in PR
+  #309, which added PATH-038 and left CRL-010's and PATH-013's rules as they
+  are), CRL-T130 (a distribution point name x509-cert cannot decode; asked
+  first, because failing closed and letting such a name decide each change
+  CRL-013's rule, and CRL-010's rule or note, and the second accepts more),
+  CRL-T132 (a partition named relative to its issuer; asked first), DOC-T024
+  (whole-PR review rounds for a change pushed after the tenth round, which
+  changes AGENTS.md, the review-loop and pr-maintenance skills and the
+  glossary; finished in PR #300), and BUILD-T030 (no coverage comment or
+  check on pull requests; finished in PR #301, where the owner's request
+  also answered the CI reservation), and LIMIT-T027 (remove the
+  per-verification budget, which no reference has, so that each limit is one
+  OpenSSL or Bouncy Castle also has; an owner decision whose accepting more
+  the owner answered on 2026-12-16 ("some existing limitation/crl decision
+  flip is acceptable", "ok go"), while its measured cost is still the
+  owner's, put before it merges; added in PR #322 with the research in
+  [limit-t027.md](limit-t027.md)).
+- **Added by the coordinating session**, which the owner left the scope to:
+  - path builder and its records: PATH-T053, PATH-T056 and TIME-T014, and
+    PATH-T062 and PATH-T066 (found in PATH-T054's review: cases and
+    `invalid_eku` details for PATH-007), and PATH-T069 (a directoryName in
+    an extension whose BMPString or UTF8String is no Unicode text, found in
+    PATH-T057's work, PR #319; asked first if its fix changes the rule of a
+    Decided entry that pins acceptance (PATH-040, CRL-041, PATH-013,
+    CRL-013, CRL-044 and CRL-005 among them), and the agent's call
+    otherwise), and PATH-T068 (what a path certificate's
+    authorityKeyIdentifier must say of its issuer, and a self-issued
+    certificate OpenSSL takes as self-signed and refuses below its root,
+    which rssig accepts; found in PATH-T032's work, PR #298; asked and
+    answered: a candidate issuer's key identifier is not read in choosing
+    it, as Bouncy Castle does (PR #324, PATH-039), and the serial, issuer
+    and unpaired fields and the self-issued certificates stay the agent's
+    only as checks on a path rssig's check has accepted);
+  - CRL reader and revocation cross-check: CRL-T125 (which failure CRL-027
+    reports), CRL-T129, CRL-T131, CRL-T133, CRL-T134, CRL-T135, CRL-T136 and
+    TIME-T015, and TIME-T017 (cases that TIME-015 and TIME-017 read every
+    entry a CRL holds for the certificate, found in CRL-T091's review,
+    PR #311; finished in PR #316);
+  - limits: LIMIT-T028 (hash a file once per digest algorithm), CRL-T140
+    (report a supplied CRL once per result; it accepts more, which the
+    owner's "some existing limitation/crl decision flip is acceptable"
+    answers), LIMIT-T029 (read the configured roots and CRLs once per
+    verification) and APPX-T013 (a bundle's members counted against its
+    expansion cap), steps 1 to 4 of
+    [limit-t027.md](limit-t027.md#order-of-work), which the owner answered
+    "ok go" to before LIMIT-T027 removes the budget; LIMIT-T018 (a bound on
+    CRL-010's name matching; asked first if the bound is written into
+    CRL-010's rule, the agent's call otherwise), PATH-T059 (name
+    preparation charged to the budget), LIMIT-T019 (finished in PR #315) and
+    LIMIT-T026 (a case that `parse` of a PE inspects within LIMIT-008's
+    budget, found in LIMIT-T019's review), LIMIT-T020 (finished in PR #306),
+    LIMIT-T021 (finished in PR #317), and LIMIT-T025 (every configured root
+    charged to LIMIT-003's `report_certificates` allowance on each path
+    search, found in LIMIT-T020's work; asked first, because a fix accepts
+    files refused today). LIMIT-T018, PATH-T059, LIMIT-T025, LIMIT-T026 and
+    APPX-T012 wait for LIMIT-T027, which may drop or change each;
+  - algorithms: ALG-T013 (an entry and a case for the rule that an RSA
+    signature is one modulus long in octets, found in ALG-T004's review;
+    finished in PR #304) and ALG-T014 (ALG-008 and a case for the rule that
+    an RSA signature's integer is below its modulus, found in ALG-T013's
+    work; finished in PR #310);
+  - policy and the entry format: POLICY-T012 (cases for POLICY-008 in every
+    format that no case accepts under `--no-revocation`, found in
+    POLICY-T002's work; finished in PR #312) and POLICY-T014 (POLICY-009's
+    Note without case IDs, as the entry format asks, and a guard that no
+    entry names a case, found in POLICY-T012's work; finished in PR #314),
+    and CRL-T139 (the case IDs the other entries name, dropped until the
+    guard's allowlist is empty, found in POLICY-T014's work; finished in PR
+    #320);
+  - formats: PE-T006 (return the one PE signature from `Pe::signature()`,
+    which replaced `Pe::signatures()`, and from the verifier's container,
+    after PE-008; found in PE-T005's work; finished in PR #313), and, found
+    in PE-T006's work, INSPECT-T005 (every `format` a `parse` result can
+    name, listed in docs/library.md; finished in PR #321) and TEST-T050 (the
+    Rust examples of README.md and docs/ run as doc tests; finished in PR
+    #318), and TEST-T051 (check the doc-example tag model against the
+    running rustdoc, as CI's stable toolchain floats; found in TEST-T050's
+    review, PR #318; the agent's call, and asked first if its fix pins CI's
+    toolchain, a CI change), and APPX-T012 (whether a bundle may list one
+    package identity under several file names, found in LIMIT-T021's review,
+    PR #317; the agent's call if Microsoft's bundle schema forbids it and
+    rssig rejects more, asked first if its fix accepts more);
+  - CMS: CMS-T013 (where the ESS and cmsAlgorithmProtect attributes may sit;
+    asked first, because rssig reads none of them, so each is an unknown
+    attribute under CMS-011, Decided and pinning acceptance, and rejecting
+    one where it sits changes CMS-011's rule) and CMS-T014 (cases for a
+    nested-signature or timestamp attribute among the signed attributes,
+    which rssig ignores today; asked first if its rule accepts more, by
+    honouring such an attribute, or changes CMS-011's rule), both found in
+    CMS-T011's work, PR #302;
+  - CLI and release engineering: CLI-T019 (exit 2 for an unwritable stdout
+    at start, finished in PR #287) and BUILD-T029 (the binary's unit tests
+    under the release profile in CI, which guard CLI-T019's probe; asked
+    first, as a CI change, like BUILD-T008 and BUILD-T019), and BUILD-T031
+    (drop `x509-cert/pem` from the engine's product features, which no
+    product code reads PEM through once TRUST-T005's own reader landed;
+    found in TRUST-T005's work, PR #303; no verdict moves);
+  - review process: DOC-T025 (whether a push that only carries an owner's
+    answer may be made from the tenth review round on, and whether one after
+    the twelfth merges unreviewed; found in DOC-T024's review, PR #300;
+    asked first, as an owner decision whose answer goes into the review
+    rules of AGENTS.md "Pre-1.0 flow" item 3 and the review-loop and
+    pr-maintenance skills).
+
 ## In 0.4.0 if ready
 
 Every open task this document does not name is neither required nor
@@ -302,7 +452,10 @@ tasks this document names nowhere else, except the `feat` ones (out, below),
 the CRL reader rules in P1 (CRL-T104, CRL-T105, CRL-T106), the LIMIT and PATH
 test tasks (LIMIT-T008, LIMIT-T010,
 LIMIT-T013, LIMIT-T017, PATH-T011, PATH-T021, PATH-T023, PATH-T025),
-TIME-T010, and the rest of P1 TEST and BUILD.
+TIME-T010, the rest of P1 TEST and BUILD, and steps 6 to 12 of the limits
+redesign ([limit-t027.md](limit-t027.md#order-of-work): LIMIT-T030 to
+LIMIT-T035 and CRL-T141), each of which refines or checks a limit that
+stays in force until it lands.
 
 ## Out of 0.4.0
 
@@ -322,10 +475,17 @@ TIME-T010, and the rest of P1 TEST and BUILD.
   which this project has no way to do (TEST-T013 is deferred); the remaining
   encoding questions (PATH-T047, PATH-T050), APPX-T007, APPX-T010,
   INSPECT-T003 and the built-in source's transport (CRL-T087, CRL-T088).
-  Two answers in 0.4.0 touched them: PATH-T054's (PR #290) counts the
+  Five answers in 0.4.0 touch them: PATH-T054's (PR #290) counts the
   configured root in its chain-wide EKU rule and leaves PATH-T037 open, so
   PATH-T037 is still not asked for 0.4.0; CRL-T127's (PR #293) finished
-  PATH-T051, whose premise was that CRL-041 folds Unicode.
+  PATH-T051, whose premise was that CRL-041 folds Unicode; CRL-T130's, if it
+  lets a name x509-cert cannot read decide, reads part of what PATH-T050
+  asks (a UniversalString in an extension's names); PATH-T057's (PR #319,
+  PATH-040) refuses a BMPString or UTF8String that is no Unicode text in
+  every RDN, multi-valued ones included, where PATH-T050 asks about a
+  UniversalString; and PATH-T069's decides the BMPString and UTF8String
+  values of an extension's names, beside PATH-T050's UniversalString there.
+  PATH-T050 is not otherwise asked for 0.4.0.
 - **P2 interoperability fixtures**: they widen evidence, and the gate does
   not need them.
 
@@ -336,13 +496,17 @@ TIME-T010, and the rest of P1 TEST and BUILD.
 2. The owner's questions ([listed below](#owner-answers-the-milestone-needs)),
    each asked by the session that takes its task. Dispatching those tasks early keeps an answer off the
    critical path.
-3. Workstream A in series. B and C run beside it; their verdict and
+3. Workstream A in series. B, C and E run beside it; their verdict and
    diagnostics changes add and change cases in `tests/cases.json` too (the
    TDD workflow), so each of their PRs rebases over every renaming PR of A
    that merges first (`pr-maintenance`) and takes the new case IDs.
    TEST-T046 waits for PATH-T019 in C as well as for A, and in B CMS-T008
    waits for POLICY-T007, and CMS-T010, PE-T005 and the first half of
-   CMS-T009 for CMS-T008.
+   CMS-T009 for CMS-T008. In E, LIMIT-T020 waited for the root-enumeration
+   seam TRUST-T004 added in PR #284, and PATH-T058 waited for PATH-T057,
+   whose answer made PATH-T058's case unreachable (both finished in
+   PR #319), and LIMIT-T027 waits for LIMIT-T028, CRL-T140, LIMIT-T029 and
+   APPX-T013, the tasks that wait for it waiting in turn.
 4. The WebView2 re-check, then BUILD-T027.
 
 ## Owner answers the milestone needs
@@ -362,21 +526,41 @@ None is recorded here; each is asked by the session that takes the task
   PE-T005, which reject more but change the rule of a Decided entry that
   pins acceptance.
 - **D:** BUILD-T008 (a CI change) and DOC-T017 (a repository setting).
+- **E:** CRL-T130, CRL-T132, LIMIT-T025, CMS-T013, DOC-T025, BUILD-T029 and
+  LIMIT-T027, which TODO.md marks as owner decisions (LIMIT-T027's accepting
+  more is answered and its measured cost is still the owner's; CRL-T130
+  changes the rule of CRL-013 and CRL-010's rule or note, and CMS-T013 that
+  of CMS-011, Decided entries that pin acceptance; a fix of LIMIT-T025
+  accepts files refused today; DOC-T025's answer goes into the review rules
+  of AGENTS.md "Pre-1.0 flow" item 3 and the review-loop and pr-maintenance
+  skills; BUILD-T029 is a CI change); TEST-T051 if its fix pins CI's
+  toolchain; CMS-T014 if its rule accepts more or changes CMS-011's;
+  LIMIT-T018 if its bound is written into CRL-010's rule; PATH-T069 if its
+  fix changes the rule of a Decided entry that pins acceptance (PATH-040,
+  CRL-041, PATH-013, CRL-013, CRL-044 and CRL-005 among them); and any other
+  task of workstream E whose answer accepts more, changes such a rule,
+  changes AGENTS.md or a skill, or is a CI change. DOC-T024 was answered and
+  finished in PR #300, TSA-T013 was answered and finished in PR #295
+  (TIME-017), and PATH-T057 was answered and finished in PR #319 (PATH-040),
+  which also finished PATH-T058 as unreachable. PATH-T068's key identifier
+  was answered in PR #324 (PATH-039), and TRUST-T005 was answered and
+  finished in PR #303 (TRUST-009).
 
 ## Risks
 
-- **Rejecting more breaks real files.** Workstream B turns accepted inputs
-  into rejections. `make verdict-report` shows only the committed cases;
-  the WebView2 re-check before release (exit criterion 5) is the one test on
-  signed files that rssig did not make.
+- **Rejecting more breaks real files.** Workstreams B and E turn accepted
+  inputs into rejections. `make verdict-report` shows only the committed
+  cases; the WebView2 re-check before release (exit criterion 5) is the one
+  test on signed files that rssig did not make.
 - **Case churn.** Numbering renames cases (a case's ID starts with its
   decision's prefix and number), CLI-T018 renames two more, and TEST-T014
   and TEST-T047 remove or repurpose ten. A consumer of `tests/cases.json`
   sees new IDs
   and no new verdicts; the 0.4.0 changelog's "Migrating from 0.3" names the
   renames and removals under "cases schema".
-- **Size.** About 88 named tasks finish, fewer than 0.3.0's 95 merges. If the
-  owner's answers take long, the work in A, B, C and D that needs no answer
+- **Size.** About 88 named tasks before workstream E, about 142 with it,
+  more than 0.3.0's 95 merges. If the
+  owner's answers take long, the work in A to E that needs no answer
   still finishes, and the release waits for the answers listed under
   [Owner answers the milestone needs](#owner-answers-the-milestone-needs), not
   for implementing those that the document says the answer settles.
