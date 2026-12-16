@@ -12800,7 +12800,7 @@
       "file": "root-bundle-76.pem",
       "sha256": "41ae1931d4303a934bc801e2afa22d89486d6f4654301ddb52d61a032c228597",
       "bytes": 545,
-      "description": "root.der as PEM with its Base64 body wrapped at 76 columns; rejected today at entry 1 (TRUST-002; TRUST-T005 decides the width).",
+      "description": "root.der as PEM with its Base64 body wrapped at 76 columns; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12808,14 +12808,884 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-002-roots-76-roots"
+        "trust-009-roots-76-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-40.pem",
+      "sha256": "61025ce1e376b406627c11f9d9ae1b6d58e707aec58e471f254f5201b4374453",
+      "bytes": 551,
+      "description": "root.der as PEM with its Base64 body wrapped at 40 columns; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-40-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-one-line.pem",
+      "sha256": "9d5517923bcd5ccf676b95e76badb6047d88c15f1d80fb6895fd10c0379c91cf",
+      "bytes": 539,
+      "description": "root.der as PEM with its Base64 body on one line; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-one-line-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-ragged.pem",
+      "sha256": "fd9e39081286cc9685c13b34780c5947e27a71e37dfa1eb5e37a2a1afa887265",
+      "bytes": 548,
+      "description": "root.der as PEM with its Base64 body in lines of 64, 50, 70 and 13 characters, repeated; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-ragged-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-inner-space.pem",
+      "sha256": "5a5c9cc74d0b50a3ada1c9fc4f1cdffdecf0977fd6f2a6335f23b3f3c425ec7a",
+      "bytes": 548,
+      "description": "root-bundle-good.pem with a space and a tab inside its second Base64 line; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-inner-space-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank.pem",
+      "sha256": "e630993f5492f82c45abc57087947ba0612ca75a7597d39039d7c2e0dd302891",
+      "bytes": 549,
+      "description": "root-bundle-good.pem with a line of a space and a tab between its BEGIN marker and its body; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-76.pem",
+      "sha256": "ce1dd37b0f3f0be4e301cc791bd4ceec1e952853457b213f9768673aad78ee95",
+      "bytes": 548,
+      "description": "root-bundle-76.pem with a line of a space and a tab between its BEGIN marker and its body; reject load at entry 1, as OpenSSL 3.0.13 does: after such a line it reads only 64-column lines (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-76-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-inner-space.pem",
+      "sha256": "66aa124eb202c746639b0a6e0d09fc59304a67da6954ac7d1f56406bf48bf070",
+      "bytes": 550,
+      "description": "root-bundle-begin-blank.pem with a space inside its second Base64 line, which makes that line 65 wide as OpenSSL 3.0.13 counts it after a blank line; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-inner-space-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-two-blank.pem",
+      "sha256": "388711be8f0353461477cdd8cf668f6bd92f5f9594001039cd5491895652fc30",
+      "bytes": 548,
+      "description": "root-bundle-good.pem with two empty lines between its BEGIN marker and its body; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-two-blank-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-cr.pem",
+      "sha256": "c200002954eb15284ca9c72b924ee5878da7e39ae0a8b6294b305af821256c35",
+      "bytes": 546,
+      "description": "root-bundle-good.pem with every LF made a bare CR; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-cr-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-cr-before-end.pem",
+      "sha256": "974647d46eded29c031201ad87c38f3b464c69b8b1453a40dd37d6497a35347b",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a bare CR before its END marker, which ends no line; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-cr-before-end-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-long.pem",
+      "sha256": "5f4b943b3923a132aada7ac78e44a77b891f2c9ee7e1ceafa3c9338de2c35172",
+      "bytes": 772,
+      "description": "root-bundle-76.pem with spaces after its BEGIN marker making that line 254 bytes, past which OpenSSL 3.0.13 reads a blank line and then wants 64 columns; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-long-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-lead-254.pem",
+      "sha256": "d1b577332990b6358aa5d84cd64f7f05c362bdd9e680509a7fc0154e983c5d96",
+      "bytes": 800,
+      "description": "root-bundle-good.pem with its second Base64 line indented by 254 spaces, a piece OpenSSL 3.0.13 reads as a blank line; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-lead-254-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-lead-253.pem",
+      "sha256": "3d84abfbeff50689038849c8852aecb871374422a3df55c4acda41233dd409d5",
+      "bytes": 799,
+      "description": "root-bundle-good.pem with its second Base64 line indented by 253 spaces, which OpenSSL 3.0.13 and bc-java 1.79 read; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-lead-253-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-lead.pem",
+      "sha256": "fda674ebe00e4dfbb21e914a749f2c876d73d87dab68c4ab9b346e0b61456c34",
+      "bytes": 555,
+      "description": "root.der as PEM with an empty line after its BEGIN marker, then lines of a space and 63 Base64 characters, 64 wide as OpenSSL 3.0.13 counts them; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-lead-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-inner-tab.pem",
+      "sha256": "d5786e3bbc2c806e554c0768c378d0c0991df94121e12aaf248e3f46d4d8e66c",
+      "bytes": 555,
+      "description": "root-bundle-begin-blank-lead.pem with its first line 63 Base64 characters and a tab among them instead of a leading space; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-inner-tab-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-cr.pem",
+      "sha256": "ad8d983cca528d828f6cb44febde7aa574a9062ee27d4dad17a89b388878be38",
+      "bytes": 546,
+      "description": "root-bundle-good.pem with every Base64 line but the last ending in a bare CR, its marker lines in LF; OpenSSL 3.0.13 and bc-java 1.79 read it; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-cr-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-mid-cr.pem",
+      "sha256": "67986ade7cfc62e59ec501702ff6f924ed52ade63dee423b904b3cb0cc13451c",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a CR inside its second Base64 line; OpenSSL 3.0.13 and bc-java 1.79 read it; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-mid-cr-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-crcrlf.pem",
+      "sha256": "07a396c699fc25a7f95aac9cc06a25aa59241c010ebb09047e3d849fa8b60734",
+      "bytes": 566,
+      "description": "root-bundle-good.pem with every line ending in CR CR LF; OpenSSL 3.0.13 and bc-java 1.79 read it; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-crcrlf-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-40.pem",
+      "sha256": "da5b426e915bc1ecdb5ca12306c322ad2e572e647407fe6038af64a303159172",
+      "bytes": 554,
+      "description": "root-bundle-40.pem with a line of a space and a tab between its BEGIN marker and its body; reject load at entry 1, as OpenSSL 3.0.13 does: after such a line every line but the last is 64 wide (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-40-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-blank-before-end.pem",
+      "sha256": "68180bef23ba16df3bb676284f550aad75694d7d69a6dbbfbeba5620c37ba500",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with an empty line before its END marker; loaded before TRUST-T005; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-blank-before-end-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-blank-before-end.pem",
+      "sha256": "6d18345cf9500224419f4ebe1d429ba9d622c62ee08cf9d6c7faaf2920d66574",
+      "bytes": 297,
+      "description": "crl-bundle-good.pem with an empty line before its END marker; loaded before TRUST-T005; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-crls-blank-before-end-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-cr-line-before-end.pem",
+      "sha256": "92b156f256804e3e4dbf33683be5061a6729021c8d640e200758568e4794d094",
+      "bytes": 548,
+      "description": "root-bundle-good.pem with a line of a lone CR before its END marker; loaded before TRUST-T005; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-cr-line-before-end-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-cr.pem",
+      "sha256": "c088ca33ce121ab707e8a2295a594d7345950164c8fa796d477c5a3859103f67",
+      "bytes": 546,
+      "description": "root-bundle-good.pem with the LF after its BEGIN marker made a bare CR, so its first Base64 line stands on the BEGIN line; loaded before TRUST-T005; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-cr-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-lead-254-cr.pem",
+      "sha256": "ba8fab69b84d15c91e4fd4ffde502f320680de6b686ba5a14849d00042ef1033",
+      "bytes": 800,
+      "description": "root-bundle-good.pem with its second Base64 line after 254 CRs, a piece OpenSSL 3.0.13 reads as a blank line; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-lead-254-cr-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-crlf-begin-blank.pem",
+      "sha256": "efa51c4140e71f3112cbb0ef017949bdf516f017d61af63e615b4d5520a3d4b7",
+      "bytes": 558,
+      "description": "root-bundle-good.pem with CRLF line endings and an empty line after its BEGIN marker; OpenSSL 3.0.13 and bc-java 1.79 read it; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-crlf-begin-blank-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-253.pem",
+      "sha256": "35267f53903a7e2d445333b495a196165aff6967b6b661b3999db034d01d53ed",
+      "bytes": 772,
+      "description": "root-bundle-good.pem with spaces after its BEGIN marker making that line 253 bytes, the longest OpenSSL 3.0.13 reads in one piece; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-253-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-text.pem",
+      "sha256": "5a3b840d0e3cdd39bdb3be7259df60578b498bd12e5a49f33a060f9b0abda8ed",
+      "bytes": 551,
+      "description": "root-bundle-good.pem with ` text` after its BEGIN marker on that line; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-text-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-dash.pem",
+      "sha256": "f30c59295a2bba26c70b3cfc2c892a726d82cb6d8d31e86b36b3113baef324a6",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a sixth dash closing its BEGIN marker; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-dash-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-last-wide.pem",
+      "sha256": "551f10756dfbf760ed610dd11a4805fff19336693a03b9d8293f0c240afe3908",
+      "bytes": 546,
+      "description": "root.der as PEM with an empty line after its BEGIN marker, 64-column lines and a last line of 100; reject load at entry 1, as OpenSSL 3.0.13 does: after such a line the last line is at most 64 wide (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-last-wide-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-300.pem",
+      "sha256": "5f498a04489ed6d295e06d0e7f391a214fb723f4af9d285cdf94bc83d2f151db",
+      "bytes": 847,
+      "description": "root-bundle-good.pem with a line of 300 spaces before its body, which OpenSSL 3.0.13 and bc-java 1.79 read; reject load at entry 1, a departure that rejects more (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-300-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-253-crlf.pem",
+      "sha256": "91a83d1a6dc7e4ef29df8aa28a3fa2429936977300b31aef5001342a5522e04d",
+      "bytes": 772,
+      "description": "root-bundle-76.pem with spaces after its BEGIN marker making that line 253 bytes before its CRLF, 254 with the CR, past which OpenSSL 3.0.13 reads a blank line and wants 64 columns; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-253-crlf-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-lead-254-tab.pem",
+      "sha256": "6c9c07a179227fc803fa9622d9d62102513abd9a761e158a62fa952277b12db4",
+      "bytes": 800,
+      "description": "root-bundle-good.pem with its second Base64 line after 254 tabs, a piece OpenSSL 3.0.13 reads as a blank line; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-lead-254-tab-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-blank-space.pem",
+      "sha256": "072baf37577ae6ae3ee41951673aa99b9bd4333ba2d8b38844fb44d0988f2414",
+      "bytes": 549,
+      "description": "root-bundle-good.pem with a line of a space and a tab between its first and second Base64 lines; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-blank-space-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-vt.pem",
+      "sha256": "b341505a4232006b86e4ab909fd93081b86e2776e5815ec552ec01b11ef20917",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a vertical tab inside its first Base64 line; reject load at entry 1, as OpenSSL 3.0.13 and bc-java 1.79 do (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-vt-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-trail-tab.pem",
+      "sha256": "f2828cf1bd370bbaf49e13c4f0a82f6c58f40215354a04fa4ae5bed82b36d944",
+      "bytes": 550,
+      "description": "root-bundle-begin-blank.pem with a tab after its first Base64 line, which OpenSSL 3.0.13 strips before it counts 64; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-trail-tab-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-inner-cr.pem",
+      "sha256": "aa595f7ac6c48db7e0f69b9e3be31071fee686c537adede59adafc57e947ac5a",
+      "bytes": 550,
+      "description": "root-bundle-begin-blank.pem with a CR inside its first Base64 line, 65 bytes wide as OpenSSL 3.0.13 counts it after a blank line; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-inner-cr-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-63.pem",
+      "sha256": "b5424433db53f1214ba066189a4b08f1c1b7eb65d86fc2d7cf154fa52ee9fbb6",
+      "bytes": 549,
+      "description": "root.der as PEM with a line of a space and a tab after its BEGIN marker, then a first line of 63 and lines of 64; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-63-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-short-penult.pem",
+      "sha256": "dbf27360e2a2fbe4b1f6f70dde7f7b5d78d53dd4ee68cce0e80f8c7b4447edca",
+      "bytes": 549,
+      "description": "root.der as PEM with a line of a space and a tab after its BEGIN marker, then lines of 64, one of 40 and a last of 60; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-short-penult-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-blank-end.pem",
+      "sha256": "2b5fbb1594d8f2d73352b84de209573af784e72d7dacfcc0e961b5e6fc9cd60b",
+      "bytes": 550,
+      "description": "root-bundle-begin-blank.pem with an empty line before its END marker; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-blank-end-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-ff.pem",
+      "sha256": "757c5ee0ff8cf46c05fa106b55803bd597ca76ae55f57a0a0a047aaa7ce94592",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a form feed after its BEGIN marker on that line, which OpenSSL 3.0.13 and bc-java 1.79 read; reject load at entry 1, a departure that rejects more (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-ff-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-trail-space.pem",
+      "sha256": "c6ce4e0e22936499671cd9706ec71c15f3c72f1d4fe911508300d883e1f15a30",
+      "bytes": 550,
+      "description": "root-bundle-begin-blank.pem with a space after its first Base64 line, which OpenSSL 3.0.13 strips before it counts 64; loads as the DER it encodes (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-trail-space-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-ff.pem",
+      "sha256": "3db3f0510eb0268729f22432aa86a6ff43291324de22cc46d12a979d0a11169a",
+      "bytes": 548,
+      "description": "root-bundle-good.pem with a line of a lone form feed before its body; reject load at entry 1, as bc-java 1.79 does (OpenSSL 3.0.13 reads it) (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-ff-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-blank-trail-ff.pem",
+      "sha256": "df66c1fcfea561896067a4836469c8dfb67eb527a56313520f5091012053db4b",
+      "bytes": 550,
+      "description": "root-bundle-begin-blank.pem with a form feed after its first Base64 line; reject load at entry 1, as bc-java 1.79 does (OpenSSL 3.0.13 reads it) (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-blank-trail-ff-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-vt.pem",
+      "sha256": "1741e9f984f98df1c75017c69fb1e7069a70df8d070b7a14c11f60efde1ab83a",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a vertical tab after its BEGIN marker on that line, which OpenSSL 3.0.13 and bc-java 1.79 read; reject load at entry 1, a departure that rejects more (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-begin-vt-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-unused-bits.pem",
+      "sha256": "9e8f4598618af2adb75e7f97488d1ef0bbaf185eaa9ef88457765a85c43c63fc",
+      "bytes": 546,
+      "description": "root-bundle-good.pem with its last Base64 character before `=` made `L` for `I`, setting a bit no octet uses, which OpenSSL 3.0.13 and bc-java 1.79 read; reject load at entry 1, a departure that rejects more (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-unused-bits-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-ff-before-begin.pem",
+      "sha256": "976c8cfd482e6442c715cc89b8f745dad8e36e0c37fa0eba45849e6fd875f19d",
+      "bytes": 547,
+      "description": "root-bundle-good.pem after a form feed on its BEGIN marker's line; loaded before TRUST-T005; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-ff-before-begin-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-vt-between.pem",
+      "sha256": "4ea4e6b01f33c5ceb7401e8d6e385a7130172c46f0d6755e094b88ec3ec0c94d",
+      "bytes": 1143,
+      "description": "path-other-root.der as PEM, a line of a vertical tab, then root-bundle-good.pem; reject load at entry 2, though OpenSSL 3.0.13 and bc-java 1.79 read both blocks (TRUST-006: a vertical tab is not whitespace between blocks).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-vt-between-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-ff-between.pem",
+      "sha256": "073104af500a5493d7b3a1ad12e2b1abf151b133f3e9b1c14465836c83ebebe7",
+      "bytes": 1143,
+      "description": "path-other-root.der as PEM, a line of a form feed, then root-bundle-good.pem; loads both blocks, as OpenSSL 3.0.13 and bc-java 1.79 do (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-ff-between-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-tab-between.pem",
+      "sha256": "7c3000edfc815f61413a078874f0a9e180397bf46eaa3598bfa93b7b9f1c1ce4",
+      "bytes": 1143,
+      "description": "path-other-root.der as PEM, a line of a tab, then root-bundle-good.pem; loads both blocks, as OpenSSL 3.0.13 and bc-java 1.79 do (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-tab-between-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-cr-before-begin.pem",
+      "sha256": "aa3528d351621fffcc0cfda923cdf7c1e7ea041e99ec7a152bea64a4a2ea00d1",
+      "bytes": 547,
+      "description": "root-bundle-good.pem after a bare CR, so its BEGIN marker does not start a line; loaded before TRUST-T005; reject load at entry 1, as OpenSSL 3.0.13 does (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-cr-before-begin-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-cr-before-second-begin.pem",
+      "sha256": "1500b1c8b8d7521ac95b655bdb6124bef6a18e54b06f60a43973e57543802c1a",
+      "bytes": 1141,
+      "description": "path-other-root.der as PEM ended by a bare CR in place of its last LF, then root-bundle-good.pem; loaded both before TRUST-T005; reject load at entry 2; OpenSSL 3.0.13 refuses it (\"bad end line\" on the first block's END line), bc-java 1.79 reads both (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-cr-before-second-begin-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-overlap.pem",
+      "sha256": "549930cbae8612fa1eb60124d667efe9c6731150fbdcc103a2f28cff87efefb3",
+      "bytes": 48,
+      "description": "`-----BEGIN CERTIFICATE-----END CERTIFICATE-----`: an END marker overlapping the dashes that close the BEGIN marker, no block; reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-roots-overlap-roots"
+      ]
+    },
+    {
+      "file": "crl-bundle-overlap.pem",
+      "sha256": "8a1186cc4f3938b72879946ffb95d74693d6675533ce271973c2e29efa2787c7",
+      "bytes": 42,
+      "description": "`-----BEGIN X509 CRL-----END X509 CRL-----`: an END marker overlapping the dashes that close the BEGIN marker, no block; reject load at entry 1 (TRUST-002).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-002-crls-overlap-crl"
+      ]
+    },
+    {
+      "file": "root-bundle-body-blank.pem",
+      "sha256": "4b2c6f636d7dbdbb870918c7cd8a5742d94abaa2c12ed5ffbb21ef107d1871e0",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with an empty line between its first and second Base64 lines; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-blank-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-body-formfeed.pem",
+      "sha256": "bcd6ca7cdc91cf70831251dcaaa465f6e48220e469020a5bd8ca1aae8abcb155",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a form feed at the end of its first Base64 line; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-body-formfeed-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-end-indented.pem",
+      "sha256": "299a910f182d2f0b4819df7d459cd3f05d12471415bb99f8ad412bea9fcf8326",
+      "bytes": 547,
+      "description": "root-bundle-good.pem with a space before its END marker; reject load at entry 1 (TRUST-009).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-009-roots-end-indented-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-indented-first.pem",
+      "sha256": "ce4ee8d26c2b7da3d7ae139e8288710b36069f6288147b32037c04105a0a2ab6",
+      "bytes": 548,
+      "description": "root-bundle-good.pem with a space and a tab before its BEGIN marker, the input's first bytes; reject load at entry 1 (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-indented-first-roots"
+      ]
+    },
+    {
+      "file": "root-bundle-begin-after-end.pem",
+      "sha256": "3fc205212cec7b644b0391de108be4fecba507a2031d51c7847b7d87b681ad72",
+      "bytes": 1141,
+      "description": "path-other-root.der as PEM, then root-bundle-good.pem on the first block's END line after a space; reject load at entry 2 (TRUST-006).",
+      "provenance": {
+        "kind": "synthetic",
+        "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
+        "license": "Apache-2.0",
+        "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
+      },
+      "cases": [
+        "trust-006-roots-begin-after-end-roots"
       ]
     },
     {
       "file": "crl-bundle-76.pem",
       "sha256": "b5064e7c8accef4e6192e2cef0731899fbc493ddda61f1715c882195b94f1046",
       "bytes": 296,
-      "description": "good.crl as PEM with its Base64 body wrapped at 76 columns; rejected today at entry 1 (TRUST-002; TRUST-T005 decides the width).",
+      "description": "good.crl as PEM with its Base64 body wrapped at 76 columns; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12823,7 +13693,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-002-crls-76-crl"
+        "trust-009-crls-76-crl"
       ]
     },
     {
@@ -12860,7 +13730,7 @@
       "file": "root-bundle-indented.pem",
       "sha256": "18a1d6dca5e61d149e4c57697976f3066bb9ea2746a139e137b711f28de9e943",
       "bytes": 1143,
-      "description": "path-other-root.der as PEM, then root-bundle-good.pem indented by a space and a tab on its BEGIN line; loads, and the indented block anchors the chain (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "description": "path-other-root.der as PEM, then root-bundle-good.pem indented by a space and a tab on its BEGIN line; reject load at entry 2, where the indented block stands (TRUST-006).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository path-other-root.der and root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12875,7 +13745,7 @@
       "file": "root-bundle-begin-space.pem",
       "sha256": "223076508308ff47a77ae60bb1d9627c5a6c96afa4f0abde179f3a6689ff1157",
       "bytes": 547,
-      "description": "root-bundle-good.pem with a space after its BEGIN marker; rejected today at entry 1 (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "description": "root-bundle-good.pem with a space after its BEGIN marker; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12883,14 +13753,14 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-006-roots-begin-space-roots"
+        "trust-009-roots-begin-space-roots"
       ]
     },
     {
       "file": "root-bundle-body-leading-space.pem",
       "sha256": "5438f09ccbe8aab670e922f54facac7897fa8e765e00316cb81c2c36bb0bcc78",
       "bytes": 547,
-      "description": "root-bundle-good.pem with a space before its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "description": "root-bundle-good.pem with a space before its first Base64 line; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12898,14 +13768,14 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-006-roots-body-leading-space-roots"
+        "trust-009-roots-body-leading-space-roots"
       ]
     },
     {
       "file": "root-bundle-body-trailing-space.pem",
       "sha256": "1fda79da6f9ddcc56697b3e8b9ec0fb7f5715665231e6e1f0a1cedb7e6431d6a",
       "bytes": 547,
-      "description": "root-bundle-good.pem with a space after its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "description": "root-bundle-good.pem with a space after its first Base64 line; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12913,14 +13783,14 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-006-roots-body-trailing-space-roots"
+        "trust-009-roots-body-trailing-space-roots"
       ]
     },
     {
       "file": "crl-bundle-begin-space.pem",
       "sha256": "fa6c14a1d3873dbc1a6a904678cc145bb8fb1ffecaaf559372bfec8ee047b358",
       "bytes": 297,
-      "description": "crl-bundle-good.pem with a space after its BEGIN marker; rejected today at entry 1 (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "description": "crl-bundle-good.pem with a space after its BEGIN marker; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12928,14 +13798,14 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-006-crls-begin-space-crl"
+        "trust-009-crls-begin-space-crl"
       ]
     },
     {
       "file": "crl-bundle-body-leading-space.pem",
       "sha256": "4445c6d12b2a211dafff08ab1864710400a1a3f048df3c1eb810863ea59d8742",
       "bytes": 297,
-      "description": "crl-bundle-good.pem with a space before its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "description": "crl-bundle-good.pem with a space before its first Base64 line; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12943,14 +13813,14 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-006-crls-body-leading-space-crl"
+        "trust-009-crls-body-leading-space-crl"
       ]
     },
     {
       "file": "crl-bundle-body-trailing-space.pem",
       "sha256": "74e25d2f1c83f3a287f16b525ebe73cf0bd1d31df182b5c3f4fea4b018b55724",
       "bytes": 297,
-      "description": "crl-bundle-good.pem with a space after its first Base64 line; rejected today at entry 1 (TRUST-006; TRUST-T005 decides body whitespace).",
+      "description": "crl-bundle-good.pem with a space after its first Base64 line; loads as the DER it encodes (TRUST-009).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12958,14 +13828,14 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "trust-006-crls-body-trailing-space-crl"
+        "trust-009-crls-body-trailing-space-crl"
       ]
     },
     {
       "file": "root-bundle-end-space.pem",
       "sha256": "3c85f2ab626e16c8c5e3baa9927176e0e5a02a0c7d8363826c205177af40a097",
       "bytes": 1142,
-      "description": "root-bundle-good.pem with a space after its END marker, then path-other-root.der as PEM, which alone anchors nothing here; loads, and the spaced block anchors the chain (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "description": "root-bundle-good.pem with a space after its END marker, then path-other-root.der as PEM, which alone anchors nothing here; loads, and the spaced block anchors the chain (TRUST-006).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der and path-other-root.der; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -12980,7 +13850,7 @@
       "file": "crl-bundle-end-space.pem",
       "sha256": "b2a10f70d0aa02d6ddb62cc70c4482d61a82ea72a2613094c98756eff82325cf",
       "bytes": 593,
-      "description": "crl-bundle-good.pem with a space after its END marker, then path-issuer.crl as PEM, which alone leaves the revocation unknown; loads, and the spaced block decides the revocation (TRUST-006; TRUST-T005 decides marker whitespace).",
+      "description": "crl-bundle-good.pem with a space after its END marker, then path-issuer.crl as PEM, which alone leaves the revocation unknown; loads, and the spaced block decides the revocation (TRUST-006).",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository good.crl and path-issuer.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",
@@ -16010,7 +16880,7 @@
         "crl-061-refused-body-of-another-issuer-is-skipped",
         "crl-061-a-body-the-retained-crl-cap-drops-leaves-status-unknown",
         "crl-061-a-certificate-claiming-the-issuer-beside-a-good-crl-is-skipped",
-        "crl-061-a-crl-wrapped-at-76-columns-beside-a-good-crl-leaves-status-unknown",
+        "crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown",
         "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
         "crl-061-the-same-crl-loaded-then-unreadable-decides-good"
       ]
@@ -16140,10 +17010,10 @@
       ]
     },
     {
-      "file": "crl-issuer-revoked-wrapped-76.pem",
-      "sha256": "1e28085e8d0c20129e4ef5e74d3df9dbaa963d38d5b7e65593f786305e56adf3",
-      "bytes": 328,
-      "description": "CRL-T111: one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121), correctly signed and fresh, in PEM wrapped at 76 columns where the loader reads exactly 64. Expected outcome: refused when a source returns it, for its framing alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "file": "crl-issuer-revoked-body-blank.pem",
+      "sha256": "77b5222f6eaa941d478bd62e487a9ea97d93204c174529a05f1ace321100fad0",
+      "bytes": 330,
+      "description": "CRL-T111: one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer (serial 121), correctly signed and fresh, in PEM at 64 columns with an empty line after its first Base64 line, which the loader refuses (TRUST-009; OpenSSL 3.0.13 refuses it too, Bouncy Castle 1.79 reads it). Expected outcome: refused when a source returns it, for its framing alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -16152,14 +17022,14 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-061-a-crl-wrapped-at-76-columns-beside-a-good-crl-leaves-status-unknown"
+        "crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown"
       ]
     },
     {
       "file": "crl-issuer-revoked-outer-length-padded.crl",
       "sha256": "c62e87e519af32473ba70fc1ac299ed3f25981dd012fabb6e593c1ab34b86276",
       "bytes": 210,
-      "description": "CRL-T113: the CRL of `crl-issuer-revoked-wrapped-76.pem` (one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer, serial 121, correctly signed and fresh) in DER with the length of its outer SEQUENCE padded with leading zeros (`30 84 00 00 hh ll`, no DER length). Its tbsCertList is untouched. OpenSSL 3.0.13 reads it and verifies its signature (`openssl crl -CAfile`). Expected outcome: refused when a source returns it, for the length alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "description": "CRL-T113: the CRL of `crl-issuer-revoked-body-blank.pem` (one full CRL of the PATH-T001 issuer that revokes the CRL-T001 single-point signer, serial 121, correctly signed and fresh) in DER with the length of its outer SEQUENCE padded with leading zeros (`30 84 00 00 hh ll`, no DER length). Its tbsCertList is untouched. OpenSSL 3.0.13 reads it and verifies its signature (`openssl crl -CAfile`). Expected outcome: refused when a source returns it, for the length alone, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -16207,7 +17077,7 @@
       "file": "crl-issuer-revoked-issuer-indefinite.crl",
       "sha256": "5325bc91032dd91d690ea39a878c6c8ddb0a3a1c67f7eb9424543e8e35eda54f",
       "bytes": 211,
-      "description": "CRL-T113: the revoking CRL of `crl-issuer-revoked-wrapped-76.pem` in DER whose issuer Name is indefinite at every level (SEQUENCE, SET, SEQUENCE, each ended by `00 00`), the rest definite, signed over the tbsCertList as written. OpenSSL 3.0.13 reads it, reports the issuer `CN = SEC-06 issuer`, and verifies its signature. Expected outcome: refused when a source returns it, and its issuer read as the signer's issuer's own, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "description": "CRL-T113: the revoking CRL of `crl-issuer-revoked-body-blank.pem` in DER whose issuer Name is indefinite at every level (SEQUENCE, SET, SEQUENCE, each ended by `00 00`), the rest definite, signed over the tbsCertList as written. OpenSSL 3.0.13 reads it, reports the issuer `CN = SEC-06 issuer`, and verifies its signature. Expected outcome: refused when a source returns it, and its issuer read as the signer's issuer's own, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -16237,10 +17107,10 @@
       ]
     },
     {
-      "file": "crl-issuer-idp-match-wrapped-76.pem",
-      "sha256": "f10a3d33474894ea6935fb6b5306b6b82c1a5512c8b2e8eadf5d519cd866ca3a",
-      "bytes": 365,
-      "description": "CRL-T111: crl-issuer-idp-match.crl (the PATH-T001 issuer's good, empty CRL for the single-point signer's point) in PEM wrapped at 76 columns, which the loader refuses for its framing. Expected outcome: noted as a refused body, but the status is good when the same CRL loads from another body, whichever body comes first (CRL-061).",
+      "file": "crl-issuer-idp-match-body-blank.pem",
+      "sha256": "651afcf587070fc0f45033240652471dc296ca8d7aaa7b5f7cc83a554cb67b70",
+      "bytes": 366,
+      "description": "CRL-T111: crl-issuer-idp-match.crl (the PATH-T001 issuer's good, empty CRL for the single-point signer's point) in PEM at 64 columns with an empty line after its first Base64 line, which the loader refuses for its framing (TRUST-009). Expected outcome: noted as a refused body, but the status is good when the same CRL loads from another body, whichever body comes first (CRL-061).",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",

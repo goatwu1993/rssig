@@ -68,7 +68,7 @@ that.
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
-| `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
+| `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T036` | LIMIT-T035 fix: Decide the figures of one structure that are no reference's (owner decision) |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
@@ -86,7 +86,7 @@ that.
 | `TEST` | `TEST-T052` | TEST-T051 test: Check the doc-example tag model against the running rustdoc |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T026` | DOC-T025 docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision) |
-| `BUILD` | `BUILD-T031` | BUILD-T030 build: Stop posting the coverage report on pull requests |
+| `BUILD` | `BUILD-T032` | BUILD-T031 build: Drop `x509-cert/pem` from the engine's product features, which no product code reads PEM through |
 
 ## P0 — Verification correctness and bounded work
 
@@ -943,6 +943,14 @@ that.
 
 ### BUILD
 
+- [ ] **BUILD-T031** build: Drop `x509-cert/pem` from the engine's product features, which no product code reads PEM through.
+  Since TRUST-T005 (PR #303) the root and CRL loader reads PEM with its own
+  reader over base64ct (TRUST-009); `verify-core` still enables
+  `x509-cert/pem` (`engine/Cargo.toml`), so product builds compile
+  pem-rfc7468 that only tests use (`::der::pem::encode_string`). Move it to
+  the dev-dependencies, check the feature sets and the `thumbv7em` build
+  (`make lint`), and review the resolved graph (AGENTS.md). Found in the
+  review of TRUST-T005.
 - [ ] **BUILD-T002** build: Exercise 32-bit behavior and independent consumers. Current
   bare-metal checks compile the parser but do not execute it there. Add a
   practical 32-bit execution path for bounds regressions and tiny external
@@ -1168,23 +1176,13 @@ that.
 
 ### TRUST
 
-- [ ] **TRUST-T005** fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision).
-  rssig's PEM reader refuses a root or CRL whose Base64 lines are not 64
-  characters wide (a 76-column block is `invalid root encoding`), which OpenSSL
-  and bc-java read and RFC 7468 section 2 lets a parser read; it also accepts
-  whitespace before a `-----BEGIN` marker, which neither reference does, and refuses
-  whitespace after a `-----BEGIN` marker and on a Base64 body line, which
-  both read ([TRUST-002](docs/trust.md#trust-002-a-pem-input-holds-only-complete-blocks-of-its-own-label-and-a-der-input-is-one-object),
-  [TRUST-006](docs/trust.md#trust-006-a-pem-input-of-several-blocks-loads-with-ascii-whitespace-around-its-blocks)).
-  Accepting other widths makes rssig accept what it rejects, so it is ask-first
-  (AGENTS.md "Pre-1.0 flow" item 1). Decide both and record the answer in the
-  entries; the cases that pin today's rule move with it:
-  `trust-002-roots-76-roots`, `trust-002-crls-76-crl`, `trust-006-indented`,
-  `trust-006-end-space`, `trust-006-roots-begin-space-roots`,
-  `trust-006-roots-body-leading-space-roots`,
-  `trust-006-roots-body-trailing-space-roots`, `trust-006-crls-begin-space-crl`,
-  `trust-006-crls-body-leading-space-crl` and
-  `trust-006-crls-body-trailing-space-crl`. Found in the review of TRUST-T002.
+- [ ] **TRUST-T006** docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007.
+  TRUST-009 (TRUST-T005, PR #303) is Decided and in tier 2 but took the
+  next free number after the Observed TRUST-006 and TRUST-007, while the
+  index's Order puts Decided entries first within a tier. A reindex PR
+  renumbers them, their cases, fixtures and tests; a reindex is the agent's
+  call, decided and reported (AGENTS.md, "Pre-1.0 flow" item 2). Found in
+  the review of TRUST-T005 (round 6).
 - [ ] **TRUST-T003** docs: Say what `--system-roots` trusts for code signing, and decide whether to narrow it.
   The OS store on Linux (Mozilla's bundle) and macOS is built for TLS and
   email; Windows keeps a per-root code-signing trust that rssig does not

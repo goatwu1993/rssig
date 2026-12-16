@@ -186,34 +186,188 @@ fn each_refused_trust_input_reports_its_code_and_entry() {
         ("crl-bundle-between.pem", Kind::Crl, invalid, Some(2)),
         ("root-trailing.der", Kind::Roots, invalid, Some(1)),
         ("crl-trailing.crl", Kind::Crl, invalid, Some(1)),
-        ("root-bundle-76.pem", Kind::Roots, invalid, Some(1)),
-        ("crl-bundle-76.pem", Kind::Crl, invalid, Some(1)),
-        ("root-bundle-begin-space.pem", Kind::Roots, invalid, Some(1)),
+        ("root-bundle-indented.pem", Kind::Roots, invalid, Some(2)),
         (
-            "root-bundle-body-leading-space.pem",
+            "root-bundle-indented-first.pem",
             Kind::Roots,
             invalid,
             Some(1),
         ),
         (
-            "root-bundle-body-trailing-space.pem",
+            "root-bundle-begin-after-end.pem",
+            Kind::Roots,
+            invalid,
+            Some(2),
+        ),
+        (
+            "root-bundle-end-indented.pem",
             Kind::Roots,
             invalid,
             Some(1),
         ),
-        ("crl-bundle-begin-space.pem", Kind::Crl, invalid, Some(1)),
+        ("root-bundle-body-blank.pem", Kind::Roots, invalid, Some(1)),
         (
-            "crl-bundle-body-leading-space.pem",
+            "root-bundle-body-formfeed.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-76.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-inner-space.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-two-blank.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        ("root-bundle-cr.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-cr-before-end.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        ("root-bundle-begin-long.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-body-lead-254.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-40.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-blank-before-end.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "crl-bundle-blank-before-end.pem",
             Kind::Crl,
             invalid,
             Some(1),
         ),
         (
-            "crl-bundle-body-trailing-space.pem",
-            Kind::Crl,
+            "root-bundle-cr-line-before-end.pem",
+            Kind::Roots,
             invalid,
             Some(1),
         ),
+        ("root-bundle-begin-cr.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-body-lead-254-cr.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-cr-before-begin.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-cr-before-second-begin.pem",
+            Kind::Roots,
+            invalid,
+            Some(2),
+        ),
+        ("root-bundle-begin-text.pem", Kind::Roots, invalid, Some(1)),
+        ("root-bundle-begin-dash.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-begin-blank-last-wide.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-300.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-253-crlf.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-body-lead-254-tab.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-body-blank-space.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        ("root-bundle-body-vt.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-ff-before-begin.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-inner-cr.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-63.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-short-penult.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-blank-end.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        ("root-bundle-begin-ff.pem", Kind::Roots, invalid, Some(1)),
+        (
+            "root-bundle-begin-blank-ff.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        (
+            "root-bundle-begin-blank-trail-ff.pem",
+            Kind::Roots,
+            invalid,
+            Some(1),
+        ),
+        ("root-bundle-begin-vt.pem", Kind::Roots, invalid, Some(1)),
+        ("root-bundle-unused-bits.pem", Kind::Roots, invalid, Some(1)),
+        ("root-bundle-vt-between.pem", Kind::Roots, invalid, Some(2)),
+        ("root-bundle-overlap.pem", Kind::Roots, invalid, Some(1)),
+        ("crl-bundle-overlap.pem", Kind::Crl, invalid, Some(1)),
         ("trust-whitespace.pem", Kind::Roots, Code::EmptyInput, None),
         ("trust-whitespace.pem", Kind::Crl, Code::EmptyInput, None),
         (
@@ -255,5 +409,61 @@ fn each_refused_trust_input_reports_its_code_and_entry() {
             held,
             "{file}"
         );
+    }
+}
+
+/// TRUST-009 (TRUST-T005, owner "1 A"): a PEM block whose
+/// Base64 lines are of any width, or that carries spaces and tabs after its
+/// BEGIN marker, on a line of their own before the body or anywhere on a
+/// body line, loads the very DER of `root.der` or `good.crl`, as one
+/// block, and nothing else.
+#[test]
+fn a_pem_body_of_any_width_with_spaces_and_tabs_loads_its_exact_der() {
+    let fixture = |name: &str| std::fs::read(format!("../tests/fixtures/{name}")).unwrap();
+    let mut der = TrustStore::default();
+    der.add_roots(ROOT).unwrap();
+    der.add_crl(CRL).unwrap();
+    for (file, kind) in [
+        ("root-bundle-76.pem", Kind::Roots),
+        ("crl-bundle-76.pem", Kind::Crl),
+        ("root-bundle-40.pem", Kind::Roots),
+        ("root-bundle-one-line.pem", Kind::Roots),
+        ("root-bundle-ragged.pem", Kind::Roots),
+        ("root-bundle-begin-space.pem", Kind::Roots),
+        ("crl-bundle-begin-space.pem", Kind::Crl),
+        ("root-bundle-body-leading-space.pem", Kind::Roots),
+        ("crl-bundle-body-leading-space.pem", Kind::Crl),
+        ("root-bundle-body-trailing-space.pem", Kind::Roots),
+        ("crl-bundle-body-trailing-space.pem", Kind::Crl),
+        ("root-bundle-body-inner-space.pem", Kind::Roots),
+        ("root-bundle-begin-blank.pem", Kind::Roots),
+        ("root-bundle-body-lead-253.pem", Kind::Roots),
+        ("root-bundle-begin-blank-lead.pem", Kind::Roots),
+        ("root-bundle-begin-blank-inner-tab.pem", Kind::Roots),
+        ("root-bundle-body-cr.pem", Kind::Roots),
+        ("root-bundle-body-mid-cr.pem", Kind::Roots),
+        ("root-bundle-crcrlf.pem", Kind::Roots),
+        ("root-bundle-crlf-begin-blank.pem", Kind::Roots),
+        ("root-bundle-begin-253.pem", Kind::Roots),
+        ("root-bundle-begin-blank-trail-tab.pem", Kind::Roots),
+        ("root-bundle-begin-blank-trail-space.pem", Kind::Roots),
+    ] {
+        let mut store = TrustStore::default();
+        match kind {
+            Kind::Roots => {
+                store.add_roots(&fixture(file)).unwrap();
+                store.add_crl(CRL).unwrap();
+            }
+            _ => {
+                store.add_roots(ROOT).unwrap();
+                store.add_crl(&fixture(file)).unwrap();
+            }
+        }
+        assert_eq!(
+            (store.root_count(), store.crl_count(), store.encoded_len()),
+            (der.root_count(), der.crl_count(), der.encoded_len()),
+            "{file}"
+        );
+        assert_eq!(verify(&store).unwrap(), verify(&der).unwrap(), "{file}");
     }
 }

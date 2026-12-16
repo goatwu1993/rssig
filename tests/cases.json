@@ -40798,7 +40798,7 @@
       }
     },
     {
-      "id": "crl-061-a-crl-wrapped-at-76-columns-beside-a-good-crl-leaves-status-unknown",
+      "id": "crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown",
       "decision": "CRL-061",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {},
@@ -40806,7 +40806,7 @@
         "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
           "crls": [
             {
-              "file": "crl-issuer-revoked-wrapped-76.pem"
+              "file": "crl-issuer-revoked-body-blank.pem"
             },
             {
               "file": "crl-issuer-idp-match.crl"
@@ -40947,7 +40947,7 @@
         "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
           "crls": [
             {
-              "file": "crl-issuer-idp-match-wrapped-76.pem"
+              "file": "crl-issuer-idp-match-body-blank.pem"
             },
             {
               "file": "crl-issuer-idp-match.crl"
@@ -40993,7 +40993,7 @@
               "file": "crl-issuer-idp-match.crl"
             },
             {
-              "file": "crl-issuer-idp-match-wrapped-76.pem"
+              "file": "crl-issuer-idp-match-body-blank.pem"
             }
           ]
         }
@@ -45093,8 +45093,8 @@
       }
     },
     {
-      "id": "trust-002-roots-76-roots",
-      "decision": "TRUST-002",
+      "id": "trust-009-roots-76-roots",
+      "decision": "TRUST-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -45107,15 +45107,31 @@
         "fixtures/root-bundle-76.pem"
       ],
       "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid root encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
       }
     },
     {
@@ -45223,8 +45239,60 @@
       }
     },
     {
-      "id": "trust-002-crls-76-crl",
+      "id": "trust-002-roots-overlap-roots",
       "decision": "TRUST-002",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-overlap.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-002-crls-overlap-crl",
+      "decision": "TRUST-002",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-bundle-overlap.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid CRL encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-crls-76-crl",
+      "decision": "TRUST-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -45237,15 +45305,157 @@
         "fixtures/crl-bundle-76.pem"
       ],
       "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid CRL encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-40-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-40.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-one-line-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-one-line.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-ragged-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-ragged.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
       }
     },
     {
@@ -45305,8 +45515,8 @@
       }
     },
     {
-      "id": "trust-006-roots-begin-space-roots",
-      "decision": "TRUST-006",
+      "id": "trust-009-roots-begin-space-roots",
+      "decision": "TRUST-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -45317,84 +45527,6 @@
         "fixtures/good.crl",
         "--roots",
         "fixtures/root-bundle-begin-space.pem"
-      ],
-      "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid root encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
-      }
-    },
-    {
-      "id": "trust-006-roots-body-leading-space-roots",
-      "decision": "TRUST-006",
-      "input": "good-pe64.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--time",
-        "1800000000",
-        "--crl",
-        "fixtures/good.crl",
-        "--roots",
-        "fixtures/root-bundle-body-leading-space.pem"
-      ],
-      "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid root encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
-      }
-    },
-    {
-      "id": "trust-006-roots-body-trailing-space-roots",
-      "decision": "TRUST-006",
-      "input": "good-pe64.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--time",
-        "1800000000",
-        "--crl",
-        "fixtures/good.crl",
-        "--roots",
-        "fixtures/root-bundle-body-trailing-space.pem"
-      ],
-      "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid root encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
-      }
-    },
-    {
-      "id": "trust-006-indented",
-      "decision": "TRUST-006",
-      "input": "good-pe64.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--time",
-        "1800000000",
-        "--roots",
-        "fixtures/root-bundle-indented.pem",
-        "--crl",
-        "fixtures/good.crl"
       ],
       "expect": {
         "exit_code": 0,
@@ -45425,8 +45557,436 @@
       }
     },
     {
-      "id": "trust-006-crls-begin-space-crl",
+      "id": "trust-009-roots-body-leading-space-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-leading-space.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-body-trailing-space-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-trailing-space.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-006-indented",
       "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--roots",
+        "fixtures/root-bundle-indented.pem",
+        "--crl",
+        "fixtures/good.crl"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 2",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 2"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-indented-first-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-indented-first.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-begin-after-end-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-after-end.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 2",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 2"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-cr-before-begin-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-cr-before-begin.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-cr-before-second-begin-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-cr-before-second-begin.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 2",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 2"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-ff-before-begin-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-ff-before-begin.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-vt-between-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-vt-between.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 2",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 2"
+        ]
+      }
+    },
+    {
+      "id": "trust-006-roots-ff-between-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-ff-between.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-006-roots-tab-between-roots",
+      "decision": "TRUST-006",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-tab-between.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-end-indented-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-end-indented.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-blank-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-blank.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-formfeed-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-formfeed.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-crls-begin-space-crl",
+      "decision": "TRUST-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -45439,20 +45999,36 @@
         "fixtures/crl-bundle-begin-space.pem"
       ],
       "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid CRL encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
       }
     },
     {
-      "id": "trust-006-crls-body-leading-space-crl",
-      "decision": "TRUST-006",
+      "id": "trust-009-crls-body-leading-space-crl",
+      "decision": "TRUST-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -45465,20 +46041,36 @@
         "fixtures/crl-bundle-body-leading-space.pem"
       ],
       "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "entry 1",
-          "invalid CRL encoding"
-        ],
-        "stderr_once": [
-          "entry 1"
-        ]
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
       }
     },
     {
-      "id": "trust-006-crls-body-trailing-space-crl",
-      "decision": "TRUST-006",
+      "id": "trust-009-crls-body-trailing-space-crl",
+      "decision": "TRUST-009",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -45491,11 +46083,1311 @@
         "fixtures/crl-bundle-body-trailing-space.pem"
       ],
       "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-body-inner-space-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-inner-space.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-76-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-76.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-inner-space-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-inner-space.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-two-blank-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-two-blank.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-cr-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-cr.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-cr-before-end-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-cr-before-end.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-long-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-long.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-lead-254-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-lead-254.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-lead-253-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-lead-253.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-lead-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-lead.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-inner-tab-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-inner-tab.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-body-cr-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-cr.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-body-mid-cr-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-mid-cr.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-crcrlf-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-crcrlf.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-40-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-40.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-blank-before-end-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-blank-before-end.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-crls-blank-before-end-crl",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-bundle-blank-before-end.pem"
+      ],
+      "expect": {
         "exit_code": 2,
         "stdout": "",
         "stderr_contains": [
           "entry 1",
           "invalid CRL encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-cr-line-before-end-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-cr-line-before-end.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-cr-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-cr.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-lead-254-cr-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-lead-254-cr.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-crlf-begin-blank-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-crlf-begin-blank.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-253-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-253.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-text-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-text.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-dash-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-dash.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-last-wide-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-last-wide.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-300-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-300.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-253-crlf-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-253-crlf.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-lead-254-tab-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-lead-254-tab.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-blank-space-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-blank-space.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-body-vt-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-body-vt.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-trail-tab-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-trail-tab.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-inner-cr-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-inner-cr.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-63-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-63.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-short-penult-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-short-penult.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-blank-end-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-blank-end.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-ff-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-ff.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-trail-space-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-trail-space.pem"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "crls": [
+                        {
+                          "role": "supplied"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-ff-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-ff.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-blank-trail-ff-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-blank-trail-ff.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-begin-vt-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-begin-vt.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
+        ],
+        "stderr_once": [
+          "entry 1"
+        ]
+      }
+    },
+    {
+      "id": "trust-009-roots-unused-bits-roots",
+      "decision": "TRUST-009",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--roots",
+        "fixtures/root-bundle-unused-bits.pem"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "entry 1",
+          "invalid root encoding"
         ],
         "stderr_once": [
           "entry 1"

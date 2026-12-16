@@ -1272,10 +1272,11 @@ fn generate(out: &mut Files) {
         })
         .collect::<String>();
     put(out, "crl-issuer-65-crls.pem", pem.into_bytes());
-    // CRL-T111 (CRL-061): a CRL that loads and revokes the signer, in PEM wrapped
-    // at 76 columns (MIME, as Java and .NET write it) where the loader reads
-    // exactly 64: it is refused for its framing alone, so beside a good CRL of
-    // the issuer that is not newer the status is unknown, not good.
+    // CRL-T111 (CRL-061): a CRL that loads and revokes the signer, in PEM at
+    // 64 columns with an empty line inside its body, which the loader refuses
+    // (TRUST-009; OpenSSL does too, Bouncy Castle reads it): it is refused for
+    // its framing alone, so beside a good CRL of the issuer that is not newer
+    // the status is unknown, not good.
     let revoking = crl_applicability::crl_full(
         &issuer_name,
         &ca_key,
@@ -1289,20 +1290,10 @@ fn generate(out: &mut Files) {
             crl_entry_extensions: None,
         }]),
     );
-    let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(&revoking);
-    let wrapped: Vec<&str> = base64
-        .as_bytes()
-        .chunks(76)
-        .map(|line| core::str::from_utf8(line).unwrap())
-        .collect();
     put(
         out,
-        "crl-issuer-revoked-wrapped-76.pem",
-        format!(
-            "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
-            wrapped.join("\n")
-        )
-        .into_bytes(),
+        "crl-issuer-revoked-body-blank.pem",
+        body_blank(&revoking),
     );
     // CRL-T113 (CRL-061): the same revoking CRL with the length of its outer
     // SEQUENCE padded (`30 84 00 00 hh ll`, no DER length): the loader refuses
@@ -1413,7 +1404,7 @@ fn generate(out: &mut Files) {
             crl_entry_extensions: None,
         }]),
     );
-    // The same CRL in PEM at the loader's 64 columns, whose last base64
+    // The same CRL in PEM at 64 columns, whose last base64
     // character has an unused bit set. OpenSSL's and Bouncy Castle's decoders
     // ignore those bits and read the CRL; base64ct refuses it. It is refused
     // for that alone, so beside a good CRL of the issuer that is not newer the
@@ -1441,25 +1432,16 @@ fn generate(out: &mut Files) {
         )
         .into_bytes(),
     );
-    // CRL-T111 (CRL-061): the issuer's good CRL for the signer's point, wrapped at
-    // 76 columns so that the loader refuses it for its framing: the same CRL as
+    // CRL-T111 (CRL-061): the issuer's good CRL for the signer's point, with an
+    // empty line inside its body so that the loader refuses it for its
+    // framing: the same CRL as
     // `crl-issuer-idp-match.crl`, which loads. A body that carries it unreadably
     // must not block it when it loads from another body, in either order.
     let good = out["crl-issuer-idp-match.crl"].clone();
-    let base64 = <base64ct::Base64 as base64ct::Encoding>::encode_string(&good);
-    let wrapped: Vec<&str> = base64
-        .as_bytes()
-        .chunks(76)
-        .map(|line| core::str::from_utf8(line).unwrap())
-        .collect();
     put(
         out,
-        "crl-issuer-idp-match-wrapped-76.pem",
-        format!(
-            "-----BEGIN X509 CRL-----\n{}\n-----END X509 CRL-----\n",
-            wrapped.join("\n")
-        )
-        .into_bytes(),
+        "crl-issuer-idp-match-body-blank.pem",
+        body_blank(&good),
     );
     // CRL-T001: an expired partition for another point. It cannot decide the
     // signer, so its age must not either.
@@ -3084,13 +3066,22 @@ fn the_manifest_states_exactly_the_keys_the_path_generator_uses() {
     );
 }
 
+/// `der` as an `X509 CRL` PEM block at 64 columns with an empty line after
+/// its first Base64 line, which the loader refuses (TRUST-009).
+fn body_blank(der: &[u8]) -> Vec<u8> {
+    let pem = ::der::pem::encode_string("X509 CRL", ::der::pem::LineEnding::LF, der).unwrap();
+    let second = pem.find('\n').unwrap() + 1 + 65;
+    assert!(second < pem.len() - "-----END X509 CRL-----\n".len());
+    [&pem[..second], "\n", &pem[second..]].concat().into_bytes()
+}
+
 /// The DER of each `X509 CRL` block of a PEM body.
 fn pem_crls(pem: &[u8]) -> Vec<Vec<u8>> {
     let text = core::str::from_utf8(pem).unwrap();
     text.split_inclusive("-----END X509 CRL-----")
         .filter(|block| block.contains("-----BEGIN X509 CRL-----"))
         .map(|block| {
-            // Whatever the width of the lines (CRL-T111 has one wrapped at 76).
+            // Whatever the width of the lines and empty ones (CRL-T111).
             let mut body: Vec<u8> = block
                 .lines()
                 .filter(|line| !line.starts_with("-----"))
