@@ -127,18 +127,17 @@ of the rule, and these fields as list items:
   commit, in its own Sources (see AGENTS.md).
 - **Unit tests** and **Note**, where an entry has them.
 
-An entry does not list its cases. `no_entry_names_a_case` in
-`tests/spec.rs` fails when an entry names a case by its ID, or a family of
-cases by a start of their IDs of the form `pe-001-…` (`pe-001-*`) or, in
-backticks, by an end of them (`-revoked`, `*-revoked`), but for the entries
-it lists until CRL-T139 rewrites them. A code span shaped as a case ID
-(`pe-001-gone`, with a first part some case ID has) counts even when no
-case has that ID any more. It does not
-count a case ID without a hyphen (`revoked`, `rfc3161`) or a start without
-a decision number (`crl-fetch-*`, `crl-*-revoked`), which it cannot tell
-apart from other words, nor the ID of a removed case written outside
-backticks, or a family of removed cases (`pe-001-gone-*`). A fixture glob with a decision number (`cms-010-*.exe`) counts
-as a family, so an entry names such a fixture in full; so does a
+An entry does not list its cases. `no_entry_names_a_case` in `tests/spec.rs`
+fails when an entry names a case by its ID, or a family of cases by a start of
+their IDs of the form `pe-001-…` (`pe-001-*`) or, in backticks, by an end of
+them (`-revoked`, `*-revoked`). A code span shaped as a case ID
+(`pe-001-gone`, with a first part some case ID has) counts even when no case
+has that ID any more. It does not count a case ID without a hyphen (`revoked`,
+`rfc3161`) or a start without a decision number (`crl-fetch-*`,
+`crl-*-revoked`), which it cannot tell apart from other words, nor the ID of a
+removed case written outside backticks, or a family of removed cases
+(`pe-001-gone-*`). A fixture glob with a decision number (`cms-010-*.exe`)
+counts as a family, so an entry names such a fixture in full; so does a
 command-line option in backticks alone that a case ID ends with
 (`-untrusted`), so an entry writes it with its command (`openssl verify
 -untrusted`).

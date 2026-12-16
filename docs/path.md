@@ -183,24 +183,23 @@ rssig enforces the rule itself, where PATH-013 and PATH-014 are judged
 (`extension_defect` in `engine/src/trust.rs`), so a path builder that comes
 to keep another extension does not loosen it:
 
-- The signer is on every path, so it fails before any path is built (after
-  the check for a configured root): `certificate_chain_invalid` at
-  `certificate_chain`, with `details.reason` `unknown_critical_extension`
-  (the reason CRL-012 gives a CRL's), `details.extension` its OID,
+- The signer is on every path, so it fails before any path is built (after the
+  check for a configured root): `certificate_chain_invalid` at
+  `certificate_chain`, with `details.reason` `unknown_critical_extension` (the
+  reason CRL-012 gives a CRL's), `details.extension` its OID,
   `details.certificate_sha256` the signer and `details.certificate` its
   report. A repeat (PATH-014), then a value that does not decode (PATH-013),
-  is reported first. As in PATH-013, the signer's own failure is judged
-  before any usage, so it is reported over `invalid_eku` and
-  `invalid_key_usage` at `certificate`, and the error has no
-  `required_eku`, `lifetime_signing` or `signing_time` detail
-  (`path-006-bad-leaf-critical-no-eku-reports-the-extension`,
-  `path-006-bad-leaf-critical-no-ds-reports-the-extension`), and over a
-  lifetime signer issued after its signing time, which `TrustStore::verify`
-  checks after `check_signer`
-  (`path-006-bad-lifetime-signer-issued-after-signing-reports-the-extension`).
-  OpenSSL's `check_extensions` likewise rejects an unhandled critical
-  extension (`x509_vfy.c:642-644`) before it checks the certificate's
-  purpose (`:748-749`).
+  is reported first. As in PATH-013, the signer's own failure is judged before
+  any usage, so it is reported over `invalid_eku` and `invalid_key_usage` at
+  `certificate`, and the error has no `required_eku`, `lifetime_signing` or
+  `signing_time` detail (cases of a signer with a critical unfamiliar
+  extension and no extKeyUsage, and of one whose keyUsage lacks
+  digitalSignature, report the extension), and over a lifetime signer issued
+  after its signing time, which `TrustStore::verify` checks after
+  `check_signer` (a case of such a signer reports the extension). OpenSSL's
+  `check_extensions` likewise rejects an unhandled critical extension
+  (`x509_vfy.c:642-644`) before it checks the certificate's purpose
+  (`:748-749`).
 - An intermediate rejects each candidate path through it in the path
   callback, and is named with the same `reason`, `extension` and
   `certificate_sha256` under the conditions PATH-013 gives for an
@@ -216,21 +215,19 @@ to keep another extension does not loosen it:
   `details.reason`. So the
   callback names no such intermediate; it would under a builder that kept an
   extension rssig does not process, as webpki 0.103.17 keeps the SCT list.
-  `path-006-bad-ca-critical-sct` therefore pins only the code and stage.
+  The case of an intermediate with a critical SCT list therefore pins only
+  the code and stage.
 - The rule holds for a timestamp signer, in an RFC 3161 token or a
-  countersignature, with the same code, stage and details
-  (`path-006-bad-tsa-critical-sct`, `path-006-bad-tsa-counter-critical-sct`),
-  judged before TSA-003's usage checks
-  (`path-006-bad-tsa-critical-sct-eku-missing-reports-the-extension`),
-  and for an RDP signer, which is checked for a configured root first
-  (`path-006-bad-rdp-leaf-critical-sct`,
-  `path-006-bad-rdp-leaf-critical-sct-empty-store`, and with revocation on
-  `path-006-bad-rdp-leaf-critical-sct-empty-store-with-revocation`).
+  countersignature, with the same code, stage and details (a case of each),
+  judged before TSA-003's usage checks (a case whose TSA certificate also
+  has no extKeyUsage reports the extension), and for an RDP
+  signer, which is checked for a configured root first (cases pin the
+  extension with the signer's root configured, and `untrusted_root` with an
+  empty store, with revocation off and on).
 - Integrity-only verification builds no path, so the rule does not apply
   there, as for PATH-013: a signer or timestamp signer with a critical SCT
-  list verifies (`path-006-good-integrity-only-leaf-critical-sct`,
-  `path-006-good-integrity-only-tsa-critical-sct`,
-  `path-006-good-integrity-only-tsa-counter-critical-sct`).
+  list verifies (cases of a signer, an RFC 3161 token's TSA certificate and
+  a countersignature's with one).
 - A configured root is a key (PATH-011): its extensions are not judged,
   but for PATH-007's rule for a signer without an extKeyUsage, which reads
   whether a root carries one.
@@ -316,33 +313,35 @@ extKeyUsage until the owner decides (PATH-T063):
   (`invalid_eku` at `certificate`).
 - A signing leaf without an extKeyUsage is accepted only on a path where no
   other certificate carries one: no intermediate, and no configured root of
-  the anchor's key, whatever its name and name constraints, with revocation
-  on or off. A root's extKeyUsage restricts its key, so a certificate on the
-  path whose key is such a root's, a cross-certificate of that key issued by
+  the anchor's key, whatever its name and name constraints, with revocation on
+  or off. A root's extKeyUsage restricts its key, so a certificate on the path
+  whose key is such a root's, a cross-certificate of that key issued by
   another root, carries one too. Reading every root of the key, and the key
-  through a cross-certificate, is the owner's answer (PATH-T054's Question
-  3, A, 2026-12-15): roots of one key vouch for a path with that one key, so
-  a usage restriction any of them states restricts what the key vouches for;
+  through a cross-certificate, is the owner's answer (PATH-T054's Question 3,
+  A, 2026-12-15): roots of one key vouch for a path with that one key, so a
+  usage restriction any of them states restricts what the key vouches for;
   roots are read by key alone, not by name as well (as CRL-053 groups roots
   for a CRL issuer, whose identity is its name), which can only reject more.
-  The same files reach revocation when the root carries none (`crl-revoked-issuer-of-a-signer-without-eku`, the contrast to
-  `path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku`). A path where an
-  intermediate or such a root carries one is rejected, and the search goes
-  on (PATH-009). A key is its SubjectPublicKeyInfo as encoded, as CRL-053 and
-  rssig's builder (`anchor_roots`) compare keys; one key encoded two ways is
-  PATH-T065.
-  When no path is accepted and that rejection is the one the builder ranks
-  highest (as a certificate without the usage, PATH-025), the failure is
-  `invalid_eku` at `certificate`, with `details.reason` `chain_carries_eku`
-  and `details.certificate_sha256` the certificate that carries one. The rule
-  is judged right after the intermediates' extension checks (PATH-013,
-  PATH-014, PATH-006) and before rssig's other path checks and revocation, as
-  the builder's own check of an intermediate's extKeyUsage is, so a path it
-  rejects reports no keyCertSign, policy, lifetime or revocation failure. An
-  intermediate whose extKeyUsage omits code signing is rejected first by that
-  builder check (`invalid_eku` at `certificate_chain`, below). Which of the
-  two is reported when both kinds of path are offered is PATH-025's ranking,
-  a diagnostics rule: this entry pins only that each is rejected.
+  The same files reach revocation when the root carries none (a case of a
+  signer without an extKeyUsage under a revoked issuer is
+  `certificate_revoked`, the contrast to this entry's case of the same file
+  and CRLs under a root with an extKeyUsage, which is `invalid_eku`). A path
+  where an intermediate or such a root carries one is rejected, and the search
+  goes on (PATH-009). A key is its SubjectPublicKeyInfo as encoded, as CRL-053
+  and rssig's builder (`anchor_roots`) compare keys; one key encoded two ways
+  is PATH-T065. When no path is accepted and that rejection is the one the
+  builder ranks highest (as a certificate without the usage, PATH-025), the
+  failure is `invalid_eku` at `certificate`, with `details.reason`
+  `chain_carries_eku` and `details.certificate_sha256` the certificate that
+  carries one. The rule is judged right after the intermediates' extension
+  checks (PATH-013, PATH-014, PATH-006) and before rssig's other path checks
+  and revocation, as the builder's own check of an intermediate's extKeyUsage
+  is, so a path it rejects reports no keyCertSign, policy, lifetime or
+  revocation failure. An intermediate whose extKeyUsage omits code signing is
+  rejected first by that builder check (`invalid_eku` at `certificate_chain`,
+  below). Which of the two is reported when both kinds of path are offered is
+  PATH-025's ranking, a diagnostics rule: this entry pins only that each is
+  rejected.
 - Microsoft's Application Policies extension (1.3.6.1.4.1.311.21.10) is not
   an extKeyUsage and is not read: a signer, intermediate or root that carries
   it and no extKeyUsage carries none. Microsoft's sentence names only EKUs,
@@ -481,32 +480,31 @@ a byte above 0x7F does not decode.
   when the search is left with an unknown issuer is PATH-035's.
 - The rule holds for a timestamp signer's chain too, with the same code and
   stage, and with `details.certificate_sha256` and `details.certificate`
-  naming the TSA certificate (`path-013-bad-tsa-malformed-{ski,bc,ku,eku}`).
-  For the two extensions TSA-003 reads, keyUsage and extKeyUsage, the rule
-  is judged before TSA-003, since an RFC 3161 token's and a
+  naming the TSA certificate (cases of an RFC 3161 token's TSA certificate
+  whose subjectKeyIdentifier, basicConstraints, keyUsage or extKeyUsage does
+  not decode). For the two extensions TSA-003 reads, keyUsage and extKeyUsage,
+  the rule is judged before TSA-003, since an RFC 3161 token's and a
   countersignature's TSA certificate both go through `TrustStore::verify`,
   which checks the signer's extensions before its usage
   (`engine/src/trust.rs`): a TSA extKeyUsage that does not decode is
-  `malformed_extension`, not `invalid_eku` at `timestamp`, in either form
-  (`path-013-bad-tsa-malformed-eku`,
-  `path-013-bad-tsa-counter-malformed-eku`), and an RFC 3161 token's TSA
-  keyUsage that does not decode is not `invalid_key_usage`
-  (`path-013-bad-tsa-malformed-ku`). No case pins a countersignature's
-  basicConstraints or keyUsage (PATH-T021). It
-  holds for an RDP signer too, which is checked for a configured root first
-  (`path-013-bad-rdp-leaf-malformed-eku`;
-  `path-013-bad-rdp-leaf-malformed-eku-empty-store`, and with revocation on
-  `path-013-bad-rdp-leaf-malformed-eku-empty-store-with-revocation`).
+  `malformed_extension`, not `invalid_eku` at `timestamp`, in either form (a
+  case of each), and an RFC 3161 token's TSA keyUsage that does not decode is
+  not `invalid_key_usage` (the keyUsage case above). No case pins a
+  countersignature's basicConstraints or keyUsage (PATH-T021). It holds for an
+  RDP signer too, which is checked for a configured root first (cases of a
+  signer whose extKeyUsage does not decode pin the extension with its root
+  configured, and `untrusted_root` with an empty store, with revocation off
+  and on).
 - A certificate that also repeats an extension is reported for the repeat
   (PATH-014).
 - Integrity-only verification builds no path, so the rule does not apply
   there, as OpenSSL checks no extension without path verification: a signer
   whose basicConstraints, keyUsage, extKeyUsage or subjectKeyIdentifier does
   not decode verifies, and so does a signature that embeds such a
-  certificate or whose timestamp signer is one
-  (`path-013-good-integrity-only-tsa-malformed-{ski,bc,ku,eku}`, RFC 3161
-  tokens; `path-013-good-integrity-only-tsa-counter-malformed-eku`, the one
-  countersignature case).
+  certificate or whose timestamp signer is one (cases of RFC 3161 tokens
+  whose TSA subjectKeyIdentifier, basicConstraints, keyUsage or extKeyUsage
+  does not decode, and one of a countersignature whose TSA extKeyUsage does
+  not decode).
 - The rule judges a path, not a report. Every embedded certificate is
   reported, with or without a path, and the report decodes basicConstraints,
   keyUsage and extKeyUsage. One it cannot decode never fails the signature:
@@ -651,10 +649,10 @@ only the test-only chain harness does, for NIST PKITS.
   on (PATH-009).
 - A critical policy extension no longer fails the path under PATH-006. The
   rule holds for every chain `TrustStore::verify` builds: a signer's, a
-  timestamp signer's (`path-027-good-tsa-ca-critical-cps`, a TSA issued by
-  an intermediate shaped like Microsoft Time-Stamp PCA 2010) and an RDP
-  signer's. Integrity-only verification builds no path and processes no
-  policy.
+  timestamp signer's (a case of a TSA issued by an intermediate shaped like
+  Microsoft Time-Stamp PCA 2010, with a critical certificatePolicies naming a
+  CPS, verifies) and an RDP signer's. Integrity-only verification builds no
+  path and processes no policy.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #175 (PATH-T039, option C; asked and answered
@@ -705,9 +703,10 @@ only the test-only chain harness does, for NIST PKITS.
   `pruning_renumbers_the_parents_of_the_nodes_left`.
 - **Note:** Before PATH-T039 rssig built no policy tree: a noncritical
   policy extension was ignored, so a path whose requireExplicitPolicy left
-  no valid policy verified (`path-027-bad-require-explicit`, PKITS 4.8.4,
-  4.8.5, 4.8.9 and 4.8.12), and a critical one failed the path under
-  PATH-006 (`path-027-good-ca-critical-policies`, PKITS 4.9 to 4.12).
+  no valid policy verified (a case of such a path, and PKITS 4.8.4, 4.8.5,
+  4.8.9 and 4.8.12, now fail), and a critical one failed the path under
+  PATH-006 (a case of an intermediate with critical policies, which now
+  verifies, and every path of PKITS 4.9 to 4.12).
 
 ### PATH-032: A certificate's signature is verified over the tbsCertificate bytes the file holds
 
@@ -734,8 +733,8 @@ repeats a certificate: a search that stopped at a limit (path-build calls)
 on the repeated copies can now reach the issuer behind them and accept.
 `of_copies_that_re_encode_alike_only_the_first_is_a_candidate` pins that a
 repeated copy is one candidate, and
-`repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit` (case
-`path-032-repeated-decoy-issuers-do-not-spend-the-path-build-limit`) that a
+`repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit` (and
+a case of its file, `good-intermediate-behind-repeated-decoys.exe`) that a
 file whose search would stop at the limit with every copy a candidate (eight
 decoy issuers held twice, ahead of the real one) verifies.
 
@@ -876,10 +875,9 @@ equal. It is judged where PATH-013 is, and reported the same way:
   entry's: see the candidate rule `unparsed-candidate` and PATH-T019.
 - The rule holds for a timestamp signer and an RDP signer too, with the same
   code, stage, `details.reason` and `details.extension`; an RDP signer is
-  checked for a configured root first too
-  (`path-014-bad-rdp-leaf-repeated-eku`;
-  `path-014-bad-rdp-leaf-repeated-eku-empty-store`, and with revocation on
-  `path-014-bad-rdp-leaf-repeated-eku-empty-store-with-revocation`).
+  checked for a configured root first too (cases of a signer that repeats
+  its extKeyUsage pin the extension with its root configured, and
+  `untrusted_root` with an empty store, with revocation off and on).
 - A certificate with both defects is reported for the repeat: the first
   extension whose OID an earlier one carries, also when the value that does
   not decode sits before it.
@@ -1242,9 +1240,9 @@ signer before any path is built, an intermediate in rssig's check, with
   "Conforming CAs MUST NOT issue certificates where policy constraints is an
   empty sequence"; OpenSSL marks one invalid, `pcy_cache.c:115-117`; Bouncy
   Castle reads it as no constraint, a departure from it that rejects more,
-  `path-028-bad-ca-empty-policy-constraints`); an inhibitAnyPolicy a SkipCerts. A SkipCerts is
-  a nonnegative INTEGER in its shortest form; one beyond 2^64 - 1 counts as
-  that.
+  which a case of an intermediate with an empty one pins); an inhibitAnyPolicy
+  a SkipCerts. A SkipCerts is a nonnegative INTEGER in its shortest form; one
+  beyond 2^64 - 1 counts as that.
 - An OID has at least one subidentifier, each in its shortest base-128
   form; a string or INTEGER is DER, as PATH-013 requires.
 - A certificatePolicies that names one policy in two PolicyInformation, with
@@ -1257,10 +1255,10 @@ signer before any path is built, an intermediate in rssig's check, with
   whatever the rest of the path, as the next bullet but one says; OpenSSL
   marks every certificate below the anchor, the end entity included, but reads
   the marks only until its policy check has already failed (Sources)
-  (`path-028-bad-ca-repeated-policy`, `path-028-bad-ca-repeated-any-policy`,
-  `path-028-bad-leaf-repeated-policy`, and in a TSA's intermediate
-  `path-028-bad-tsa-ca-critical-repeated-policy`; two policies named once each
-  verify, `path-028-good-ca-two-policies`, `path-028-good-leaf-two-policies`).
+  (cases of an intermediate that repeats a policy or anyPolicy, of a signer
+  that repeats a policy, and of a TSA's intermediate that repeats one in a
+  critical extension fail; an intermediate and a signer that each name two
+  policies, each once, verify).
   Bouncy Castle reads the repeat and processes each copy, so this departs from
   it and rejects more, a choice made without asking (PATH-T042), for the
   reasons the empty policyConstraints above departs from it: RFC 5280 forbids
@@ -1460,36 +1458,31 @@ intermediate in rssig's check, `certificate_chain_invalid` at
 `details.extension` `2.5.29.31` and `details.certificate_sha256` the
 certificate, and the message `certificate extension 2.5.29.31 has a
 distribution point with neither a distributionPoint nor a cRLIssuer name`
-(`path-038-bad-leaf-empty-point`, `path-038-bad-ca-empty-point`,
-`path-038-bad-leaf-point-with-an-empty-crl-issuer`,
-`path-038-bad-ca-point-with-an-empty-crl-issuer`). A point with a cRLIssuer
-alone verifies (`path-038-good-leaf-point-with-only-a-crl-issuer`,
-`path-038-good-ca-point-with-only-a-crl-issuer`).
+(cases of a signer and of an intermediate with an empty point, and with a
+point whose cRLIssuer is empty). A point with a cRLIssuer alone verifies, in
+a signer and in an intermediate (a case of each).
 
-- It holds whether or not revocation is checked
-  (`path-038-bad-leaf-empty-point-without-revocation`), as OpenSSL marks
-  the certificate invalid whatever its CRL checking, and with revocation on
-  the path fails before its revocation is judged, as PATH-013's does: a
-  signer or an intermediate that a CRL lists as revoked is reported for this
-  rule (`path-038-bad-leaf-empty-point-revoked-reports-the-extension`,
-  `path-038-bad-ca-empty-point-revoked-reports-the-extension`; the same CRL
-  revokes the signer whose point holds a cRLIssuer alone,
-  `path-038-good-leaf-point-with-only-a-crl-issuer-under-a-crl-that-lists-it-is-revoked`).
-  So the scope rule CRL-010 gives such a point (it matches, counting the
-  listing, and never decides) is reached on no path.
+- It holds whether or not revocation is checked (a case of a signer with an
+  empty point fails it under `--no-revocation`), as OpenSSL marks the
+  certificate invalid whatever its CRL checking, and with revocation on the
+  path fails before its revocation is judged, as PATH-013's does: a signer or
+  an intermediate that a CRL lists as revoked is reported for this rule (a
+  case of each; the same CRL revokes the signer whose point holds a cRLIssuer
+  alone, which a third case pins as `certificate_revoked`). So the scope rule
+  CRL-010 gives such a point (it matches, counting the listing, and never
+  decides) is reached on no path.
 - Its place among an extension's defects is PATH-013's: a repeat
   (PATH-014) is reported first, then the first extension, in the
   certificate's order, that does not decode or breaks this rule or
   PATH-028's, then an unknown critical extension (PATH-006).
 - Integrity-only verification builds no path, so the rule does not apply
-  there, as for PATH-013
-  (`path-038-good-integrity-only-leaf-empty-point`). A configured root is a
-  key (PATH-011) and is not judged
-  (`path-011-a-root-whose-distribution-point-names-no-crl-is-a-key`), where
-  OpenSSL rejects such a root too, as it judges a root's extensions for
-  PATH-013 (`ossl_x509_likely_issued` fails on it, `v3_purp.c:1297-1299`,
-  so it links nothing to it): that acceptance is PATH-011's rule, which
-  this entry leaves as it is.
+  there, as for PATH-013 (a case pins that a signer with an empty point
+  verifies under `--integrity-only`). A configured root is a key (PATH-011)
+  and is not judged (PATH-011's case of a root whose distribution point names
+  no CRL verifies), where OpenSSL rejects such a root too, as it judges a
+  root's extensions for PATH-013 (`ossl_x509_likely_issued` fails on it,
+  `v3_purp.c:1297-1299`, so it links nothing to it): that acceptance is
+  PATH-011's rule, which this entry leaves as it is.
 - An empty fullName or an empty reasons is not judged by this rule: the
   point has a distributionPoint, which is all OpenSSL asks.
 
@@ -1991,8 +1984,8 @@ read is refused when loaded (PATH-011, TRUST-003), with the same words as its ca
   `an_oid_that_is_not_the_exact_reading_of_its_octets_is_not_predicted`,
   `a_report_whose_message_does_not_list_its_purposes_is_not_predicted`
   in `engine/src/trust/differential/tests.rs`; `bad_path_ca_eku_open_arc` in
-  `tests/cli/certificate_paths.rs`, case `path-026-malformed-eku-purpose`
-  (fixture `bad-path-ca-eku-open-arc.exe`, the narrow change of
+  `tests/cli/certificate_paths.rs` and the case of its fixture
+  (`bad-path-ca-eku-open-arc.exe`, the narrow change of
   `good-path-ca-good-eku.exe`).
 
 ### PATH-030: A path rejected for its policies names the rule
@@ -2334,8 +2327,8 @@ that check has no text for (APPX-T008 decides what that key becomes).
   (`engine/src/tests/certificate_oids.rs`).
 - **Note:** A chain written with UniversalStrings is found under a root
   that spells the names another way (UTF8String, say) by the path's name
-  comparison (PATH-037), as OpenSSL chains them
-  (`path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise`).
+  comparison (PATH-037), as OpenSSL chains them (PATH-037's case of such a
+  chain verifies).
 
 ### PATH-035: A search left with an unknown issuer reports a candidate path that lacked keyCertSign
 

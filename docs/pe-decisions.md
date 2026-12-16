@@ -333,21 +333,21 @@ the signature before it admits another pair.
     no longer recognize non-compliant binaries as signed". It is not the
     default: Microsoft "no longer plans to enforce the stricter verification
     behavior as a default requirement" (MS13-098, revised July 29, 2014).
-- **Note:** rssig is stricter than Windows' default. Like relic and Windows with
-  `EnableCertPaddingCheck`, it rejects nonzero bytes after the DER object; and
-  it rejects a revision 1.0 entry and an entry of another type, which
-  osslsigncode and jsign skip and the PE Format page allows. This departs from
-  what Microsoft documents on purpose: rssig verifies only revision 2.0 PKCS#7
-  signatures, and an entry it cannot verify, or bytes it cannot attribute to the
-  signature, would otherwise ride along unchecked, so it fails closed. PE-T004
-  in `TODO.md` decides whether to keep that. The committed case pins only the
-  nonzero bytes after the DER object, the part relic and Windows with
-  `EnableCertPaddingCheck` also reject; it does not pin the revision 1.0 and
-  other-type rejection PE-T004 may reverse. Of the entry framing, only a
-  second entry whose length runs past the table is pinned
-  (`pe-008-an-entry-is-framed-before-it-is-compared`); a length below 8, a
-  truncated entry and nonzero padding between entries are not, and PE-T003
-  adds them.
+- **Note:** rssig is stricter than Windows' default. Like relic and Windows
+  with `EnableCertPaddingCheck`, it rejects nonzero bytes after the DER
+  object; and it rejects a revision 1.0 entry and an entry of another type,
+  which osslsigncode and jsign skip and the PE Format page allows. This
+  departs from what Microsoft documents on purpose: rssig verifies only
+  revision 2.0 PKCS#7 signatures, and an entry it cannot verify, or bytes it
+  cannot attribute to the signature, would otherwise ride along unchecked, so
+  it fails closed. PE-T004 in `TODO.md` decides whether to keep that. The
+  committed case pins only the nonzero bytes after the DER object, the part
+  relic and Windows with `EnableCertPaddingCheck` also reject; it does not pin
+  the revision 1.0 and other-type rejection PE-T004 may reverse. Of the entry
+  framing, only a second entry whose length runs past the table is pinned (a
+  case of such an entry after a good one is `invalid_certificate_table`,
+  framed before PE-008 compares it); a length below 8, a truncated entry and
+  nonzero padding between entries are not, and PE-T003 adds them.
 
 ### PE-005: Only bounded PE32 and PE32+ headers with contiguous sections are supported
 
@@ -399,15 +399,16 @@ it.
   decides whether to enforce it. The committed cases pin a truncated optional
   header and an out-of-range `e_lfanew`. A missing `MZ` is reached only when
   the PE parser is selected, explicitly or as the default of `parse`, since
-  `verify`'s detection reports such input as `unsupported_format`
-  ([CLI `format-detection`](cli.md#candidate-rules)). No case names PE-005
-  for it: `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser`
-  in `engine/tests/format_selection.rs` pins it through `verify_pe`, and the
-  case `parse-pe-catalog`, claimed by the `INSPECT-` candidate rule
-  `malformed`, through the default of `parse`. No case yet pins a
-  truncated COFF header, an unsupported magic, NumberOfRvaAndSizes below 5, a
-  bad SizeOfHeaders, a section gap or overlap, or a section running into the
-  certificate table; PE-T003 in `TODO.md` adds that layout evidence.
+  `verify`'s detection reports such input as `unsupported_format` ([CLI
+  `format-detection`](cli.md#candidate-rules)). No case names PE-005 for it:
+  `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in
+  `engine/tests/format_selection.rs` pins it through `verify_pe`, and the case
+  that parses `unsupported-format-catalog.cat` with `parse`'s default
+  (`invalid_pe` at `pe`), claimed by the `INSPECT-` candidate rule
+  `malformed`. No case yet pins a truncated COFF header, an unsupported magic,
+  NumberOfRvaAndSizes below 5, a bad SizeOfHeaders, a section gap or overlap,
+  or a section running into the certificate table; PE-T003 in `TODO.md` adds
+  that layout evidence.
 
 ### PE-008: A certificate table holds one entry
 
@@ -474,10 +475,9 @@ every subsystem, EFI images included.
   several entries in EFI images only (option B) and over keeping several
   entries everywhere (option C). The cases pin two entries that would each
   verify, under both policies and through `parse`, and in an EFI image
-  (Subsystem 10, `pe-008-any-rejects-two-good-entries-in-an-efi-image`); a
-  table of 65; an
-  overlong second entry, which PE-004's walk rejects before it is compared;
-  and a nonzero byte after the DER object of the first entry or of the
+  (Subsystem 10, under `any` only); a table of 65; an overlong
+  second entry, which PE-004's walk rejects before it is compared; and a
+  nonzero byte after the DER object of the first entry or of the
   second, read only after the repeat is found.
 - **Unit tests:** `a_second_certificate_table_entry_is_a_duplicate` in
   `tests/cli/pe.rs`; `each_policy_signature_fails_only_by_its_own_fault` in

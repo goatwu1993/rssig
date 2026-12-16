@@ -1680,67 +1680,6 @@ fn case_decisions_name_committed_entries() {
     );
 }
 
-/// The entries that still name a case, against "An entry does not list its
-/// cases" (docs/decisions.md, "Entry format"), until CRL-T139 rewrites them.
-const ENTRIES_NAMING_CASES: &[&str] = &[
-    "ALG-001",
-    "ALG-003",
-    "ALG-004",
-    "ALG-006",
-    "CMS-004",
-    "CMS-006",
-    "CMS-016",
-    "CMS-018",
-    "CRL-001",
-    "CRL-008",
-    "CRL-010",
-    "CRL-013",
-    "CRL-018",
-    "CRL-022",
-    "CRL-027",
-    "CRL-029",
-    "CRL-031",
-    "CRL-041",
-    "CRL-043",
-    "CRL-046",
-    "CRL-053",
-    "CRL-055",
-    "CRL-058",
-    "CRL-059",
-    "CRL-062",
-    "LIMIT-001",
-    "LIMIT-002",
-    "LIMIT-003",
-    "LIMIT-004",
-    "LIMIT-005",
-    "LIMIT-006",
-    "LIMIT-007",
-    "LIMIT-009",
-    "LIMIT-010",
-    "PATH-006",
-    "PATH-007",
-    "PATH-013",
-    "PATH-014",
-    "PATH-026",
-    "PATH-027",
-    "PATH-028",
-    "PATH-032",
-    "PATH-034",
-    "PATH-038",
-    "PE-004",
-    "PE-005",
-    "PE-008",
-    "POLICY-004",
-    "TIME-005",
-    "TIME-008",
-    "TRUST-001",
-    "TRUST-006",
-    "TRUST-007",
-    "TSA-003",
-    "TSA-006",
-    "TSA-010",
-];
-
 /// The cases that `text` names. A word is a run of letters, digits, `.`,
 /// `_` and `-`, less the dots that end a sentence; it names cases when it
 /// - is a case ID of `ids` with a hyphen, in backticks or not;
@@ -1891,9 +1830,7 @@ fn entry_texts_keep_a_wrapped_code_span_whole() {
 /// An entry does not list its cases (docs/decisions.md, "Entry format"): no
 /// decision entry under docs/, from the line after its heading to the next
 /// heading, names a case of `tests/cases.json` or a family of them as
-/// [`cases_named`] reads them, but those of [`ENTRIES_NAMING_CASES`], each
-/// of which still names one, so the list holds exactly the entries that
-/// still name a case.
+/// [`cases_named`] reads them.
 #[test]
 fn no_entry_names_a_case() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -1915,23 +1852,11 @@ fn no_entry_names_a_case() {
             }
         }
     }
-    let unlisted: Vec<_> = named
-        .iter()
-        .filter(|(id, _)| !ENTRIES_NAMING_CASES.contains(&id.as_str()))
-        .collect();
     assert!(
-        unlisted.is_empty(),
+        named.is_empty(),
         "an entry does not list its cases (docs/decisions.md, \"Entry format\"): \
          say what the cases or their guards hold instead, and write a command-line \
-         option that a case ID ends with beside its command: {unlisted:?}"
-    );
-    let rewritten: Vec<_> = ENTRIES_NAMING_CASES
-        .iter()
-        .filter(|id| !named.contains_key(**id))
-        .collect();
-    assert!(
-        rewritten.is_empty(),
-        "these entries name no case any more: drop them from ENTRIES_NAMING_CASES: {rewritten:?}"
+         option that a case ID ends with beside its command: {named:?}"
     );
 }
 
