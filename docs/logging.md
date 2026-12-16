@@ -5,6 +5,7 @@ stream and emits nothing unless the caller supplies a `rssig_engine::log::Logger
 Logging is available with `verify-core`, including `no_std + alloc` builds.
 
 ```rust
+use rssig_engine::{VerificationBundle, VerificationError};
 use rssig_engine::{log::{Level, Logger, Record}, verify::{Verifier, VerifyOptions}};
 use std::sync::Mutex;
 
@@ -16,10 +17,12 @@ impl Logger for Lines {
     }
 }
 
-// `bytes` holds the file to verify.
-let lines = Lines(Mutex::new(Vec::new()));
-let options = VerifyOptions::integrity_only(1800000000);
-let report = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
+fn verify_logged(bytes: &[u8]) -> Result<(VerificationBundle, Vec<String>), VerificationError> {
+    let lines = Lines(Mutex::new(Vec::new()));
+    let options = VerifyOptions::integrity_only(1800000000);
+    let report = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
+    Ok((report, lines.0.into_inner().unwrap()))
+}
 ```
 
 ## Interface

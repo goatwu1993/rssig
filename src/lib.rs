@@ -30,6 +30,12 @@ pub mod crl;
 #[cfg(feature = "system-roots")]
 pub mod roots;
 
+// The Rust examples of docs/testing.md, run as doc tests (TEST-T050). Under
+// `tests/`, so not packaged: the document is not.
+#[cfg(doctest)]
+#[path = "tests/doc_examples.rs"]
+mod doc_examples;
+
 // The application's own unit tests (`src/crl.rs`, `src/roots.rs`) take the
 // same guard as its integration tests (tests/common/crosscheck.rs).
 #[cfg(test)]

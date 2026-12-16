@@ -83,7 +83,7 @@ that.
 | `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T051` | TEST-T050 test: Compile the Rust examples in README.md and docs/ |
+| `TEST` | `TEST-T052` | TEST-T051 test: Check the doc-example tag model against the running rustdoc |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T026` | DOC-T025 docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision) |
 | `BUILD` | `BUILD-T031` | BUILD-T030 build: Stop posting the coverage report on pull requests |
@@ -824,13 +824,13 @@ that.
   at any line that is not a doc comment; rustdoc strips the common indentation
   and joins an item's doc lines across attributes, so an `unsafe` doc test in
   either layout passes the check. From the CLI-T019 review (PR #287).
-- [ ] **TEST-T050** test: Compile the Rust examples in README.md and docs/.
-  No test compiles the `rust` code blocks of `README.md`, `docs/library.md`,
-  `docs/logging.md` or `docs/testing.md` (not `docs/tasks/path-t026.md`'s,
-  a certval harness outside rssig), so an API change can leave one that no
-  longer builds, as PE-T006 (PR #313) had to check its README edit by hand.
-  Compile them as doc tests (`#[doc = include_str!]` on a test-only item) or
-  fail on a block that names a missing item. From the PE-T006 review.
+- [ ] **TEST-T051** test: Check the doc-example tag model against the running rustdoc.
+  `reading` (`tests/repository/doc_examples.rs`, TEST-T050) models how rustdoc 1.97
+  reads a code block's info string, pinned on strings observed by hand, but CI
+  installs a floating stable toolchain: a rustdoc that reads a tag otherwise could
+  skip a run example the guard counts. Run the observation table through the
+  toolchain's own rustdoc (`--test -- --list`) in a test, or pin the toolchain.
+  From the TEST-T050 review (PR #318).
 
 ### BUILD
 

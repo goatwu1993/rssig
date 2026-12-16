@@ -1819,9 +1819,17 @@ returns restricted errors. Old to new:
 | any `VerificationError` code | `CrlSourceError::new(kind, message)` with `CrlSourceErrorKind::{Denied, Failed, Abort, Unknown}` |
 | the engine refused non-HTTP and private URLs | the source decides; `HttpCrlSource` keeps that policy |
 
-A per-URL source migrates by wrapping its old body:
+A per-URL source migrates by wrapping its old body (`check_public_http_url` is
+the application's `rssig::crl::check_public_http_url`, feature `crl-fetch`):
 
 ```rust
+# #[cfg(feature = "retrieval")]
+# mod example {
+# use rssig_engine::retrieval::{
+#     CrlRequest, CrlResponse, CrlSource, CrlSourceError, CrlSourceErrorKind, SourcedCrl, fetch_each,
+# };
+# struct PerUrl;
+# impl CrlSource for PerUrl {
 fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
     Ok(fetch_each(request, |url, max_bytes| {
         // The URIs come from the certificates of the file being verified:
@@ -1832,6 +1840,13 @@ fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceErr
         Ok(SourcedCrl::new(bytes))
     }))
 }
+# }
+# // STAND-IN, NOT A SCREEN: it accepts every URL. Use the application's
+# // `rssig::crl::check_public_http_url`, which the engine's doc test cannot
+# // name; the `rssig` package's doc tests pin its signature to this one.
+# fn check_public_http_url(_: &str) -> Result<(), CrlSourceError> { Ok(()) }
+# fn my_download(_: &str, _: usize) -> std::io::Result<Vec<u8>> { Ok(Vec::new()) }
+# }
 ```
 
 Return the response `fetch_each` built, or edit it in place (`response.failures.push(..)`).

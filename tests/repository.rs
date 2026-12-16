@@ -16,6 +16,8 @@ mod compatibility;
 mod crosscheck;
 #[path = "repository/cycle.rs"]
 mod cycle;
+#[path = "repository/doc_examples.rs"]
+mod doc_examples;
 #[path = "repository/fuzz_seed_exclude.rs"]
 mod fuzz_seed_exclude;
 #[path = "repository/links.rs"]

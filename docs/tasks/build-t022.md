@@ -76,7 +76,7 @@ Fuzzing and coverage stay in CI. They are slow and do not decide a merge.
 
 A data file, not code: each line is a path pattern and the steps it adds.
 
-```
+```text
 engine/src/**            lint verdict limbo pkits package
 src/**                   lint verdict package
 engine/src/trust/**      limbo pkits
