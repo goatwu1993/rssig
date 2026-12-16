@@ -490,9 +490,7 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
         );
         if count == 64 && !supplied {
             assert_eq!(result["signatures"][0]["revocation_checked"], true);
-            let crls = result["signatures"][0]["trust"]["revocation"]["crls"]
-                .as_array()
-                .unwrap();
+            let crls = result["crls"].as_array().unwrap();
             assert_eq!(crls.len(), 64);
             let unique: std::collections::HashSet<_> =
                 crls.iter().map(|c| c["sha256"].as_str().unwrap()).collect();
@@ -868,7 +866,7 @@ fn crl_fetch_follows_the_verification_result() {
             );
             // Supplied CRLs stay loaded beside the fetched ones.
             assert_eq!(
-                revocation["crls"].as_array().unwrap().len(),
+                result["crls"].as_array().unwrap().len(),
                 supplied.len() + answered.len(),
                 "{label}"
             );

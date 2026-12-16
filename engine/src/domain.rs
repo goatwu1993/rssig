@@ -853,18 +853,13 @@ pub struct CertificateReport {
     pub undecoded_extensions: Vec<UndecodedExtension>,
     pub extensions: Vec<ExtensionReport>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct RevokedCertificateReport {
-    pub serial_number: String,
-    pub revocation_time: u64,
-    pub extensions: Vec<ExtensionReport>,
-}
+/// A CRL by its digest and header (CRL-065): which CRL it is, without its
+/// DER or its entries.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CrlReport {
+    /// SHA-256 of the CRL's DER.
     pub sha256: String,
-    pub der_hex: String,
     pub issuer: DistinguishedName,
     pub this_update: u64,
     /// Left out for a CRL without nextUpdate.
@@ -873,10 +868,10 @@ pub struct CrlReport {
     pub signature_algorithm: OidReport,
     /// A supplied artifact is not necessarily selected by path validation.
     pub role: CrlRole,
-    pub revoked_certificates: Vec<RevokedCertificateReport>,
+    /// The CRL's own extensions, not its entries'.
     pub extensions: Vec<ExtensionReport>,
 }
-/// What a CRL in `trust.revocation.crls` is for (LIB-T016).
+/// What a CRL in a result's `crls` is for (LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum CrlRole {
@@ -926,9 +921,6 @@ pub struct RevocationReport {
     /// checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<RevocationMethod>,
-    /// Every CRL the trust store held, used or not; a retrieved one is listed
-    /// too, and every entry has `role` `supplied` until CRL-T002.
-    pub crls: Vec<CrlReport>,
     /// Each certificate on the selected chain whose status a CRL without
     /// nextUpdate decided, in chain order, signer first (CRL-002); left out
     /// when there is none.
@@ -1680,6 +1672,13 @@ pub struct VerificationBundle {
     pub signature_outcomes: Vec<SignatureOutcome>,
     /// The verified signatures, in file order.
     pub signatures: Vec<SignatureReport>,
+    /// Every CRL the trust store held when revocation was checked, used or
+    /// not, once for the result and in the store's order, a retrieved one
+    /// after the supplied; each by digest and header, with `role`
+    /// `supplied` until CRL-T002 (CRL-065). Left out when revocation was not
+    /// checked or the store held none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crls: Vec<CrlReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rdp: Option<RdpCoverage>,
     #[serde(skip_serializing_if = "Option::is_none")]

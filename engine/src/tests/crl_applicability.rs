@@ -1409,6 +1409,20 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(vec![key_compromise(2), remove_from_crl(2)]),
             ),
         ),
+        // CRL-065: a current CRL of another issuer that lists 1,500 serial
+        // numbers. No path reads it; a result names it once.
+        (
+            "crl-unrelated-1500-entries.crl",
+            crl_full(
+                other,
+                &other_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some((1..=1500).map(listed_without_reason).collect()),
+            ),
+        ),
         (
             "crl-unrelated-expired.crl",
             crl(other, &other_key, NOW - 200, Some(NOW - 1)),

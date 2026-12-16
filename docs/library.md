@@ -759,6 +759,33 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A result lists its CRLs once, by SHA-256 and header
+
+`RevocationReport.crls` is gone, and `VerificationBundle.crls` takes its
+place: every CRL the trust store held when revocation was checked, once for
+the result, in the store's order (in JSON, `results[].crls` where
+`signatures[].trust.revocation.crls` and
+`signatures[].timestamp_verification.trust.revocation.crls` were; left out
+when revocation was not checked or the store held none). Every report of one
+result listed the same CRLs, so nothing a report said is lost by reading the
+one list.
+
+`CrlReport` no longer has `der_hex` or `revoked_certificates`, and
+`RevokedCertificateReport` is removed: a CRL is reported by its `sha256`,
+`issuer`, `this_update`, `next_update`, `signature_algorithm`, `extensions`
+and `role`, in a result's `crls` and in an error's `details.crl` (and
+`unusable_crl.details.crl`) alike
+([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+CRL-T140). A consumer that read a CRL's bytes or entries from a result
+matches the CRL it supplied by `sha256` and reads that; the listing a result
+rests on is still named where it was (`details.affected_certificate` and the
+dates and reason of `revoked_after_signing`). The CRLs `--fetch-crls`
+retrieved are named by `sha256` here and in `crl_retrieval.artifacts`, and
+their bytes are no longer in the result (CRL-T142).
+
+A file refused as `resource_limit_exceeded` with `resource` `report_bytes`
+only because its reports listed a large CRL in full now verifies.
+
 #### The `signers` budget is gone
 
 The verification budget no longer has a `signers` counter, so

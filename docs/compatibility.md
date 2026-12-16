@@ -194,7 +194,7 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `CommandName` | `command` of the root document |
 | `VerifiedFormat` | `format` of a `verify` result |
 | `InspectedFormat` | `format` of a `parse` result |
-| `CrlRole` | `trust.revocation.crls[].role` |
+| `CrlRole` | `crls[].role` of a `verify` result |
 | `RevocationMethod` | `trust.revocation.method` of a signature and of `timestamp_verification` |
 | `DatedRevocationReason` | `trust.revocation.revoked_after_signing[].reason` |
 | `TimestampKind` | `timestamp_verification.kind` |
@@ -449,7 +449,7 @@ always `false` for an RDP signature
 | `/results/0/signatures/0/trust` | absent | absent | present | present |
 | `/results/0/signatures/0/trust/revocation/status` | absent | absent | `"not_checked"` | `"good"` |
 | `/results/0/signatures/0/trust/revocation/method` | absent | absent | absent | `"crl"` |
-| `/results/0/signatures/0/trust/revocation/crls/0/role` | absent | absent | absent | `"supplied"` |
+| `/results/0/crls/0/role` | absent | absent | absent | `"supplied"` |
 | `/results/0/appx/code_integrity_catalog/signature_verified` | absent | `false` | `false` | `false` |
 
 - **parse-only**: `command` is `parse` and each successful result has
@@ -530,7 +530,7 @@ selected evidence gets its own member.
 | --- | --- |
 | `signatures[].certificate`: the signer certificate the SignerInfo names | `signatures[].embedded_certificates`: every certificate the signature carries, untrusted chain candidates |
 | `signatures[].trust.chain`: the validated path, signer to anchor | `unverified_certificate_choices`: non-X.509 certificate choices, kept as DER |
-| `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `trust.revocation.crls`: every CRL the trust store held, each with `role: "supplied"`, used or not |
+| `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `crls` of the result: every CRL the trust store held, once and by SHA-256 and header ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)), each with `role: "supplied"`, used or not |
 | `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
 | `trust.revocation.decided_without_next_update`: each certificate of the chain whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002); left out when none did | |
 | `trust.revocation.revoked_after_signing`: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it (in `timestamp_verification.trust`, the TSA, against its token's time, for those reasons or unspecified, TIME-017), with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016); left out when none was named | |
@@ -539,7 +539,7 @@ selected evidence gets its own member.
 Only `decided_without_next_update` names CRLs that decided a certificate's
 revocation status, and only those without nextUpdate (`revoked_after_signing`
 names a CRL whose listing was discounted, TIME-016); CRL-T002 adds a member
-for every deciding CRL, and until then `revocation.crls` is the supplied set
+for every deciding CRL, and until then the result's `crls` is the supplied set
 only.
 
 ## Inconsistencies found
@@ -557,7 +557,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`, `component`, key usage and OID names, `command`) were `String` in Rust, so their values were not typed | Fixed in LIB-T016: [vocabularies](#vocabularies) |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | Fixed in LIB-T017: [migration note](library.md#members-kept-only-for-historical-reports-are-removed) |
 | `AppxReport.kind` defaulted to `package` when absent, a reader for reports older than the field | Fixed in APPX-T003: [migration note](library.md#required-appxreportkind) |
-| `revocation.crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate (and `revoked_after_signing` for a listing discounted, TIME-016) | CRL-T002 |
+| A result's `crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate (and `revoked_after_signing` for a listing discounted, TIME-016) | CRL-T002 |
 | The output `schema_version` was written as a literal in two places (`CommandReport::failure` and `CommandReport::new`) | Fixed in LIB-T017: one constant, `domain::SCHEMA_VERSION`, and `CommandReport::failure` is removed |
 | `details.certificate_sha256` of the path errors and of CRL-054's `invalid_key_usage` named a certificate by its re-encoding, which differs from the bytes in `chain` for a certificate that does not re-encode to itself | Fixed in PATH-T030 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

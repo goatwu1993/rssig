@@ -14,7 +14,10 @@ The rules AGENTS.md links to (moved from its "Architecture and constraints"):
 - Public verification results are Serde domain types in `engine/src/domain.rs`.
   Successful bundles include parsed certificate names (CN and all RDNs), EKUs,
   key usage, validity, the selected trust chain, timestamp signer, and supplied
-  CRL artifacts. Preserve DER encodings for unfamiliar values. A supplied CRL
+  CRL artifacts, each CRL once for the result and by its SHA-256 and header,
+  without its DER or its entries
+  ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)).
+  Preserve DER encodings for unfamiliar values. A supplied CRL
   must not be labeled individually verified merely because it was loaded.
 - Errors carry a typed stable `code`, verification `stage`, readable `message`,
   structured `details`, and causal diagnostics. Consumers match enum codes,

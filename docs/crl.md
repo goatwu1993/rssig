@@ -92,6 +92,7 @@ holds for the entries numbered when it was set.
 | [CRL-062](#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does) | A retrieved body rssig drops unread leaves its issuer's status unknown, as one that does not load does | Retrieval | Observed | acceptance |
 | [CRL-063](#crl-063-a-crl-whose-extensions-leave-out-crlnumber-is-usable) | A CRL whose extensions leave out cRLNumber is usable | Choosing CRLs | Decided | acceptance |
 | [CRL-064](#crl-064-a-crl-that-lists-one-serial-number-more-than-once-is-usable) | A CRL that lists one serial number more than once is usable | Choosing CRLs | Decided | acceptance |
+| [CRL-065](#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header) | A result lists each CRL its trust store held once, by SHA-256 and header | Reporting | Observed | diagnostics |
 
 ## Tier 1: fail-open and privacy
 
@@ -992,6 +993,20 @@ A CRL whose revokedCertificates hold more than one entry for one serial number i
   - Where entries for one serial differ, the references read one entry, chosen by an order that is not the CRL's statement (Bouncy Castle's the CRL's own order, OpenSSL's its sort's), so the same CRL releases or revokes by the order its CA wrote the entries in; rssig reads every entry, so it revokes whether the removeFromCRL entry comes first or last; CRL-016 records this as its departure from both for the removeFromCRL release, which both give when that entry comes first. TIME-015's and TIME-017's every-entry reading has no reference equivalent: neither reference discounts a listing by its date and reason.
   - x509-limbo `crl::structure::crl-duplicate-revoked-serial` (corpus b12423782a88abead01141fa6582254e3eb49e74) expects such a CRL, listing another serial twice, to be rejected and cites a CA/Browser Forum issue ([triage](limbo.md#fail-open), class 2). rssig follows the references instead (decided without asking, CRL-T091, which keeps every verdict as it was): rejecting it would make every certificate of the issuer unverifiable for a repetition that states nothing new, and, as CRL-052 and CRL-060 do for their CRLs, would turn a definite revocation by such a CRL into a replaceable `invalid_crl`.
 - **Unit tests:** `crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry` in `tests/cli/crl_applicability.rs`; the row `one serial listed twice (CRL-064)` of `each_rule_reads_as_webpki_reads_it` in `engine/src/trust/rssig_crl/tests.rs`; `a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides` and `listed_after_signing_reads_every_reason_and_both_dates` in `engine/src/trust.rs`, which read two entries for one serial; `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice` in `tests/cli/validation_time.rs`, for TIME-015's and TIME-017's reading.
+
+### CRL-065: A result lists each CRL its trust store held once, by SHA-256 and header
+
+A verified file's result lists the CRLs its trust store held in `crls`, once for the result and in the store's order, the supplied ones and then any retrieved: each by the SHA-256 of its DER, its issuer, thisUpdate, nextUpdate when it has one, signature algorithm and extensions, with `role` `supplied`. A listing holds neither the CRL's DER nor its entries, and a signature's or a timestamp's `trust.revocation` holds no list of its own: `decided_without_next_update` and `revoked_after_signing` name a CRL by that SHA-256. `crls` is left out when revocation was not checked or the store held no CRL. An error that reports a CRL (`details.crl`, alone or inside `unusable_crl`) reports it the same way, and the listing an error or `revoked_after_signing` rests on is named there by its dates and reason, not by the CRL's entries.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: the store is one for a verification, so every report listed the same CRLs, and a listing in full (the DER in hex and every entry) made a result grow with signatures times configuration: one listing of a CRL of 1.1 MiB with 30,000 entries is 5.5 MB of compact JSON, so beside it a file of two signatures failed `report_bytes` (LIMIT-007), and beside a CRL over about 1.7 MiB every file did ([measurements](tasks/limit-t027.md#what-the-budget-costs-today)). A caller that supplied a CRL holds its bytes and can match them by SHA-256; the header says which CRL it is without them.
+  - No reference has a result to list CRLs in: OpenSSL 3a3f1356 and bc-java e03fee0b return objects, and the CRLs a verification read stay the caller's (`X509_STORE`, `PKIXParameters`).
+  - The owner allowed the change to what is reported and accepted (2026-12-16, in the Claude conversation, CRL-T140): "some existing limitation/crl decision flip is acceptable if that make things easier for the future".
+- **Unit tests:** `crl_065_every_format_lists_the_crls_once_by_digest_and_header` (`tests/cli/crl_applicability.rs`: each format, a bundle, and no list without revocation), `every_entry_point_lists_the_stores_crls_once` (`engine/tests/trust_loading.rs`: the library's entry points, a parsed container and RDP among them, and a CRL loaded twice listed once), `every_crl_that_loads_is_reported_by_its_digest` (`engine/src/report.rs`: no CRL a store holds fails to be listed).
+- **Note:** This changes which results fit the report limits (LIMIT-007), so a file refused for `report_bytes` beside a large CRL now verifies; the rule itself is what a result reports. A retrieved CRL is named by its SHA-256 here and in `crl_retrieval.artifacts`, and its bytes are in neither: CRL-T142 tracks giving them to a caller. Naming the CRLs a path used is CRL-T002's.
 
 ## Candidate rules
 

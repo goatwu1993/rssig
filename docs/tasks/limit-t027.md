@@ -223,8 +223,8 @@ which holds 30,000 entries, is 5.5 MB of compact JSON, so a result grows
 with signatures times configuration, and a single listing of a CRL over
 4 MiB, whose hex alone is over 8 MiB, passes the 8 MiB a result may hold
 (LIMIT-007) whatever the file; one as full of entries as this passes it
-from about 1.7 MiB. CRL-T140 takes both: a CRL is listed once for a result, and by its
-digest and header, not in full.
+from about 1.7 MiB. CRL-T140 took both (CRL-065): a CRL is listed once for a result, and by its
+digest and header, not in full; the rows show what it found.
 
 The budget also makes work for itself: LIMIT-T012, LIMIT-T022 and PATH-T059
 each ask for a charge that is missing, LIMIT-T017 asks for a case of a counter
@@ -351,7 +351,7 @@ in its description.
 | Step | Task | Moves verdicts |
 |---|---|---|
 | 1 | LIMIT-T028: hash a file once per digest algorithm | no |
-| 2 | CRL-T140: report a supplied CRL once per result, by digest and header | accepts more: a file refused by `report_bytes` today verifies |
+| 2 | CRL-T140: report a supplied CRL once per result, by digest and header (done, CRL-065) | accepts more: a file refused by `report_bytes` before verifies |
 | 3 | LIMIT-T029: read the roots and CRLs once per verification | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap | rejects more |
 | 5 | LIMIT-T027: remove the budget (owner decision) | accepts more |

@@ -113,7 +113,7 @@ fn at<T>(result: Result<T>, code: ErrorCode, stage: Stage) -> Result<T> {
 pub(crate) fn verify(bytes: &[u8], options: &VerifyOptions<'_>) -> Result<VerificationBundle> {
     let budget = Budget::default();
     budget.container(bytes)?;
-    verify_budget(bytes, options, &budget)
+    crate::verify::with_crls(verify_budget(bytes, options, &budget)?, options)
 }
 pub(crate) fn verify_budget(
     bytes: &[u8],
@@ -234,6 +234,8 @@ pub(crate) fn verify_budget(
         allow_countersignature_content_type: false,
         signature_outcomes: outcomes,
         signatures,
+        // Listed by the entry point (`with_crls`).
+        crls: Vec::new(),
         rdp: Some(rdp.coverage),
         appx: None,
     })

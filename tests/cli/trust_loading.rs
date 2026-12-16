@@ -151,20 +151,12 @@ fn valid_pem_and_duplicates_preserve_exact_reports() {
         let sig = &out.json["results"][0]["signatures"][0];
         assert_eq!(sig["chain_trusted"], true);
         assert_eq!(sig["revocation_checked"], true);
-        let crls = sig["trust"]["revocation"]["crls"].as_array().unwrap();
+        assert!(sig["trust"]["revocation"].get("crls").is_none());
+        let crls = out.json["results"][0]["crls"].as_array().unwrap();
         assert_eq!(crls.len(), 1);
         assert_eq!(crls[0]["role"], "supplied");
         assert!(crls[0].get("signature_verified").is_none());
-        assert_eq!(
-            out.success().signatures[0]
-                .trust
-                .as_ref()
-                .unwrap()
-                .revocation
-                .crls
-                .len(),
-            1
-        );
+        assert_eq!(out.success().crls.len(), 1);
     }
 }
 

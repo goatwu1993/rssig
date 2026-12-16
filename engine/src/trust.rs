@@ -567,11 +567,11 @@ impl TrustStore {
             lifetime_signing: requirements.lifetime_signing,
             chain: self.chain_report(leaf_report, &path, certificates)?,
             required_eku: OidReport::new(&requirements.eku_oid),
-            revocation: self.revocation_report(
+            revocation: Self::revocation_report(
                 revocation,
                 state.decided_without_next_update(&crls),
                 state.revoked_after_signing(&crls),
-            )?,
+            ),
         })
     }
 
@@ -692,32 +692,28 @@ impl TrustStore {
     /// `decided_without_next_update` is empty without revocation: no CRL
     /// was evaluated.
     fn revocation_report(
-        &self,
         revocation: bool,
         decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
         revoked_after_signing: Vec<RevokedAfterSigning>,
-    ) -> Result<RevocationReport> {
-        Ok(if revocation {
-            RevocationReport {
-                status: RevocationStatus::Good,
-                method: Some(RevocationMethod::Crl),
-                crls: self
-                    .crls
-                    .iter()
-                    .map(|b| CrlReport::parse(b))
-                    .collect::<Result<_>>()?,
-                decided_without_next_update,
-                revoked_after_signing,
-            }
-        } else {
-            RevocationReport {
-                status: RevocationStatus::NotChecked,
-                method: None,
-                crls: vec![],
-                decided_without_next_update,
-                revoked_after_signing,
-            }
-        })
+    ) -> RevocationReport {
+        RevocationReport {
+            status: if revocation {
+                RevocationStatus::Good
+            } else {
+                RevocationStatus::NotChecked
+            },
+            method: revocation.then_some(RevocationMethod::Crl),
+            decided_without_next_update,
+            revoked_after_signing,
+        }
+    }
+
+    /// Every loaded CRL by its digest and header, in the store's order, for
+    /// a result's `crls` (CRL-065). Loading decoded each one with the reader
+    /// used here (`validate` in `loading.rs`), so this fails only if the two
+    /// disagree.
+    pub(crate) fn crl_reports(&self) -> Result<Vec<CrlReport>> {
+        self.crls.iter().map(|crl| CrlReport::parse(crl)).collect()
     }
 }
 
@@ -3575,7 +3571,7 @@ fn reports(
 const CRL_INDEX: &str = "crl_index";
 
 /// Replace each CRL index in the error to be returned, and in the unusable
-/// CRL it reports, with that CRL's full report. With no report for the index
+/// CRL it reports, with that CRL's report, its digest and header (CRL-065). With no report for the index
 /// (none at it, or one that does not report), `crl` is left out, never `null`
 /// (LIB-T012). A report that does not serialize is recorded as
 /// `{"serialization_error": <serde_json's message>}` (LIB-T025).
@@ -7162,10 +7158,10 @@ mod revocation_reporting {
             .detail("unusable_crl", inner);
         report_crls(&mut error, &crls);
         assert!(!error.details.contains_key(CRL_INDEX));
-        assert!(error.details["crl"]["der_hex"].is_string());
+        assert!(error.details["crl"]["sha256"].is_string());
         let nested = &error.details["unusable_crl"]["details"];
         assert!(nested.get(CRL_INDEX).is_none());
-        assert!(nested["crl"]["der_hex"].is_string());
+        assert!(nested["crl"]["sha256"].is_string());
     }
 
     #[test]

@@ -15148,6 +15148,18 @@
       ]
     },
     {
+      "file": "crl-unrelated-1500-entries.crl",
+      "sha256": "fc943e579f52ab234a8db1004e6ed95cf1aee9430887c7405eafe56199f97bd2",
+      "bytes": 34567,
+      "description": "CRL-T140, CRL-065: Correctly signed current CRL from an issuer outside the chain that lists 1,500 serial numbers; no path reads it, and a result names it once, by digest and header. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-a-result-lists-each-crl-once-by-digest-and-header",
+        "crl-065-a-crl-of-1500-entries-beside-64-reports-fits-the-result"
+      ]
+    },
+    {
       "file": "crl-unrelated-expired.crl",
       "sha256": "341293836f1a01319a8ce1efbbda81194cd9a16528199258cfecc76656dc31ad",
       "bytes": 187,
