@@ -971,14 +971,14 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
             assert_eq!(outcomes[1].nested_depth, 1);
         };
     // In the primary's own SignerInfo: set aside before its timestamp, so a
-    // budget of two signers (primary, token, nested) is not exhausted.
-    let signers = || Budget {
-        signers: Counter::new("signers", 2),
+    // budget of two reports (primary, token, nested) is not exhausted.
+    let reports = || Budget {
+        reports: Counter::new("reports", 2),
         ..Budget::default()
     };
-    assert!(exhausted(run(Misplaced::Nowhere, &integrity, &signers())));
+    assert!(exhausted(run(Misplaced::Nowhere, &integrity, &reports())));
     set_aside(
-        run(Misplaced::Primary, &integrity, &signers()),
+        run(Misplaced::Primary, &integrity, &reports()),
         ErrorCode::InvalidSignature,
         "contentType must be a signed attribute",
     );

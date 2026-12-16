@@ -33,6 +33,90 @@ fn the_65th_report_is_refused() {
     }
 }
 
+/// The failure of a file a LIMIT-003 budget refuses: `resource_limit_exceeded`
+/// at `cms` with the first refused charge, and no partial report.
+fn refused(output: &Output, details: serde_json::Value) {
+    assert_eq!(output.exit_code, 1);
+    assert_eq!(output.json["ok"], false);
+    let result = &output.json["results"][0];
+    assert_eq!(result["ok"], false);
+    assert!(result.get("signatures").is_none());
+    let error = &result["error"];
+    assert_eq!(error["code"], "resource_limit_exceeded");
+    assert_eq!(error["stage"], "cms");
+    assert_eq!(error["details"], details);
+}
+
+/// LIMIT-003's `certificates`, 256 CertificateChoices per verification, each
+/// charged as its SignedData is framed: the test publisher's certificate,
+/// the test root and 254 OtherCertificateFormat choices, carried as
+/// unverified (CMS-012), verify, and a 257th choice is refused before any
+/// choice is decoded.
+#[test]
+fn the_257th_certificate_choice_is_refused() {
+    let good = run_fixture("limit-certificates-256.exe", TRUSTED);
+    expect_success(&good);
+    let signatures = &good.success().signatures;
+    assert_eq!(signatures.len(), 1);
+    assert_eq!(signatures[0].embedded_certificates.len(), 2);
+    assert_eq!(signatures[0].unverified_certificate_choices.len(), 254);
+    refused(
+        &run_fixture("limit-certificates-257.exe", TRUSTED),
+        json!({"resource":"certificates","limit":256,"used":256,"requested":1}),
+    );
+}
+
+/// LIMIT-003's `cms_objects`, 64 SignedData per verification, RFC 3161
+/// tokens included: 32 signatures, each with a token, are 64 and verify; with
+/// 33 the 33rd signature's own SignedData is refused before its report and
+/// path search, which are also at 64.
+#[test]
+fn the_65th_cms_object_is_refused() {
+    let good = run_fixture("limit-cms-objects-64.exe", TRUSTED);
+    expect_success(&good);
+    let signatures = &good.success().signatures;
+    assert_eq!(signatures.len(), 32);
+    assert!(signatures.iter().all(|s| s.timestamp.is_some()));
+    refused(
+        &run_fixture("limit-cms-objects-65.exe", TRUSTED),
+        json!({"resource":"cms_objects","limit":64,"used":64,"requested":1}),
+    );
+}
+
+/// LIMIT-003's `containers`, 64 per verification, the outer bundle and each
+/// member: a bundle of 64 signed members spends 64 on itself and its first
+/// 63, and the 64th member is refused before it is parsed.
+#[test]
+fn the_65th_container_is_refused() {
+    refused(
+        &run_fixture("limit-containers-65.msixbundle", TRUSTED),
+        json!({"resource":"containers","limit":64,"used":64,"requested":1}),
+    );
+}
+
+/// LIMIT-003's `report_certificates`, 4,096 slots per verification: each
+/// RDP signer reserves the SignedData's certificates and one more for its
+/// report, and its path search the certificates and every configured root.
+/// With 64 signers and one root, 31 certificates spend exactly 4,096 and
+/// verify; 32 spend 66 a signer, so the 63rd signer's report (33) finds
+/// 4,092 spent.
+#[test]
+fn report_certificate_slots_past_4096_are_refused() {
+    let good = run_fixture("limit-rdp-report-certificates-31.rdp", TRUSTED);
+    expect_success(&good);
+    let signatures = &good.success().signatures;
+    assert_eq!(signatures.len(), 64);
+    assert!(
+        signatures
+            .iter()
+            .all(|s| s.embedded_certificates.len() == 31)
+    );
+    refused(
+        &run_fixture("limit-rdp-report-certificates-32.rdp", TRUSTED),
+        json!({"resource":"report_certificates","limit":4096,"used":4092,"requested":33}),
+    );
+}
+
 /// CMS-010 and CMS-017: the parser reads at most 64 SignerInfos per
 /// SignedData. An Authenticode SignedData holds one, so the PE file that
 /// pinned the cap now fails at its SignedData, 64 SignerInfos, before any

@@ -80,7 +80,7 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T007` | RDP-T006 fix: Omit `details.certificate` when the signer certificate cannot be reported, instead of writing `null` |
-| `APPX` | `APPX-T012` | APPX-T011 test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind |
+| `APPX` | `APPX-T013` | APPX-T012 fix: Decide whether a bundle may list one package identity under several file names |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T052` | TEST-T051 test: Check the doc-example tag model against the running rustdoc |
@@ -1114,14 +1114,6 @@ that.
   which states the response bound (a retrieval limit stays `CRL-`,
   [LIMIT index boundaries](docs/limit.md#boundaries)). From TEST-T009. Pin the
   failure's `message` and `detail` too (`not used: ...`, CRL-T060).
-- [ ] **LIMIT-T021** test: Pin the budget counters a small file reaches.
-  [LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification):
-  only `reports` and `path_searches` have cases;
-  `certificates`, `cms_objects`, `containers` and `report_certificates` are
-  reached by a small file and pinned only with a zero allowance in unit tests:
-  add a fixture and a case for each. `signers` (128) cannot be reached while
-  `reports` allows 64: decide whether to drop it or keep it as a backstop and
-  say so in the entry. Found in the review of LIMIT-T005.
 
 ### MSI
 
@@ -1168,6 +1160,14 @@ that.
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 - [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
   `binds` is unit-tested (`one_certificate_written_two_ways_binds_alike`) but `verify_bundle` is reached by no fixture whose bundle or member embeds a certificate that does not re-encode to itself (PATH-031). Rewrite the certificate set of an `AppxSignature.p7x` as `noncanonical_certificates::with_explicit_false` does for a PE; check that the block map leaves the file out. Found in LIB-T018's review.
+- [ ] **APPX-T012** fix: Decide whether a bundle may list one package identity under several file names.
+  `bundle_identity_inner` (`engine/src/parse/appx.rs`) requires only distinct
+  file names, so a bundle listing one application package under 64 names
+  verifies up to the budget (`limit-containers-65.msixbundle`, LIMIT-003).
+  Read the AppxBundleManifest schema's uniqueness constraints and Microsoft's
+  bundle documentation; if two entries of one Type, Architecture and
+  ResourceId are invalid there, reject them and rebuild that fixture with
+  distinct members. Found in LIMIT-T021's review.
 
 ### DOC
 
@@ -1405,8 +1405,8 @@ that.
 - [ ] **CAB-T007** test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders.
   The walk rejects iFolder 0xFFFD to 0xFFFF whatever `cFolders` is, guarded
   only by an in-memory engine test: such a cabinet needs a folder table of
-  0xFFFE * 8 = 524,272 bytes, several times the largest committed fixture
-  (under 80 KiB, docs/fuzzing.md) and past the 128 KiB fuzz input limit the
+  0xFFFE * 8 = 524,272 bytes, more than twice the 204 KB
+  `limit-containers-65.msixbundle` (LIMIT-003's `containers` case) and past the 128 KiB fuzz input limit the
   Makefile sets (`FUZZ_FLAGS`).
   Decide whether to commit a fixture that size, or how else to pin it in
   `tests/cases.json`, signed and unsigned.

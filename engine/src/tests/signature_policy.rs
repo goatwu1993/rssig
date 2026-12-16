@@ -598,12 +598,12 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
 }
 
 /// POLICY-001: signers that `any` sets aside for an integrity failure are
-/// charged to the signer budget like those it checks. Two nested
+/// charged to the report budget like those it checks. Two nested
 /// SignedData, each holding its one SignerInfo (CMS-017) over a SHA-1 image
-/// digest, fail their integrity check; room for two signers stops the
+/// digest, fail their integrity check; room for two reports stops the
 /// second.
 #[test]
-fn set_aside_signers_are_charged_to_the_signer_budget() {
+fn set_aside_signers_are_charged_to_the_reports_budget() {
     use crate::verify::budget::{Budget, Counter};
     let sha1 = pe_content(crypto::Hash::Sha1);
     let body = der::one(&sha1, 0x30).unwrap().body;
@@ -622,7 +622,7 @@ fn set_aside_signers_are_charged_to_the_signer_budget() {
     };
     let run = |limit| {
         let budget = Budget {
-            signers: Counter::new("signers", limit),
+            reports: Counter::new("reports", limit),
             ..Budget::default()
         };
         crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
@@ -1051,7 +1051,7 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
 }
 
 /// CMS-017: a nested SignedData that holds two SignerInfos and that `any`
-/// sets aside is charged to no signer or report, as a nested SignedData that
+/// sets aside is charged to no report, as a nested SignedData that
 /// does not parse is not: both are bounded by `cms_objects`, charged as
 /// each envelope is framed. Two such nested envelopes beside the primary
 /// need three; room for two stops the second.

@@ -824,6 +824,25 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"arm64\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>",second.len()));
         p.push(part(name, &second, false));
     }
+    // LIMIT-003's `containers`, 64: the one package under 63 more names, so
+    // the bundle and its first 63 members are 64 containers and the 64th
+    // member's charge is refused before that member is parsed; with 62 more
+    // names (`containers-63`), the bundle spends exactly 64 and verifies.
+    let members = match fault {
+        "containers" => 64,
+        "containers-63" => 63,
+        _ => 1,
+    };
+    if members > 1 {
+        let mut end = 30 + filename.len() + child.len();
+        for index in 1..members {
+            let name = format!("p{index:02}.appx");
+            let offset = end + 30 + name.len();
+            entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"neutral\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>", child.len()));
+            p.push(part(&name, &child, false));
+            end = offset + child.len();
+        }
+    }
     let mut manifest = format!(
         "<Bundle xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\" SchemaVersion=\"1.0\"><Identity Name=\"rssig.test\" Publisher=\"{}\" Version=\"1.0.0.0\"/><Packages>{entries}</Packages></Bundle>",
         xml_attribute(publisher)
@@ -985,6 +1004,10 @@ pub(super) fn write(out: &mut Generated) {
             bundle(out, fault, crypto::Hash::Sha256),
         );
     }
+    out.put(
+        "limit-containers-65.msixbundle",
+        bundle(out, "containers", crypto::Hash::Sha256),
+    );
     out.put(
         "appxbundle-jsign-input.msixbundle",
         bundle(out, "external", crypto::Hash::Sha256),
@@ -1187,4 +1210,55 @@ fn the_no_architecture_fixtures_have_no_architecture_attribute() {
         !has(package, "Architecture=\""),
         "the manifest names an architecture"
     );
+}
+
+/// LIMIT-003's `containers` fixture is a well-formed bundle that only the
+/// budget refuses: its 64 members verify once the budget allows the 65
+/// containers, and the CMS objects, reports and path searches that the
+/// bundle's signature and the members' take (65 of each). The same bundle
+/// with 63 members spends exactly 64 containers, CMS objects, reports and
+/// path searches, and verifies under the default budget.
+#[test]
+fn the_containers_fixture_verifies_below_its_budget() {
+    use crate::verify::budget::{Budget, Counter};
+    let inputs = Files::new();
+    let inputs = Generated::new(&inputs);
+    let file = include_bytes!("../../../tests/fixtures/limit-containers-65.msixbundle");
+    assert_eq!(
+        bundle(&inputs, "containers", crypto::Hash::Sha256),
+        file.as_slice()
+    );
+    let store = trust();
+    let budget = Budget::default();
+    let report = crate::verify::verify_inner_budget(
+        &bundle(&inputs, "containers-63", crypto::Hash::Sha256),
+        &opts(Some(&store), false),
+        crate::format::Format::Appx,
+        &budget,
+    )
+    .unwrap();
+    assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 63);
+    for counter in [
+        &budget.containers,
+        &budget.cms_objects,
+        &budget.reports,
+        &budget.path_searches,
+    ] {
+        assert_eq!(counter.used(), 64);
+    }
+    let budget = Budget {
+        containers: Counter::new("containers", 65),
+        cms_objects: Counter::new("cms_objects", 65),
+        reports: Counter::new("reports", 65),
+        path_searches: Counter::new("path_searches", 65),
+        ..Budget::default()
+    };
+    let report = crate::verify::verify_inner_budget(
+        file,
+        &opts(Some(&store), false),
+        crate::format::Format::Appx,
+        &budget,
+    )
+    .unwrap();
+    assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 64);
 }

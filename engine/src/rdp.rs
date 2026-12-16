@@ -142,7 +142,6 @@ pub(crate) fn verify_budget(
             for choice in &sd.unverified_certificate_choices {
                 budget.decoded_bytes.charge(choice.der.len())?;
             }
-            budget.signer()?;
             budget.hash_bytes.charge(si.full.len())?;
             budget.crypto.charge(1)?;
             budget.hash_bytes.charge(rdp.canonical.len())?;

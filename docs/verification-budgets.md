@@ -12,8 +12,7 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 | `cms_objects` | 64 SignedData envelopes, including RFC 3161 tokens |
 | `cms_bytes` | 64 MiB of submitted CMS DER and countersigner DER, including repeated/nested bytes |
 | `certificates` | 256 CertificateChoices decoded across envelopes, including inherited timestamp candidate copies |
-| `signers` | 128 signer verifications, including timestamp signers |
-| `reports` | 64 signature and timestamp reports across the complete bundle tree |
+| `reports` | 64 signature and timestamp reports across the complete bundle tree; every signer checked, timestamp signers and signers `any` sets aside for their own failure included, is one, so no counter of signers is kept; a nested SignedData of several SignerInfos that `any` sets aside whole is charged no report and is bounded by `cms_objects` and the 64-SignerInfo cap (LIMIT-003) |
 | `report_certificates` | 4,096 certificate metadata/candidate slots reserved across reports and chain invocations |
 | `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
 | `hash_bytes` | 1 GiB of conservatively reserved digest input work |
@@ -84,8 +83,24 @@ before CMS verification; within a CMS object nested children are visited only
 after their parent signer verifies. Malformed deep children are never decoded
 past the depth limit.
 
-Evidence includes committed 64/65-report and 64/65-RDP-signer fixtures, plus
-depth-eight/depth-nine malformed-child fixtures. A signature is at most two reports, its own and its timestamp's, since an Authenticode
+Evidence includes committed 64/65-report and 64/65-RDP-signer fixtures,
+depth-eight/depth-nine malformed-child fixtures, and a fixture that each of
+`certificates`, `cms_objects`, `containers` and `report_certificates` refuses
+at its real allowance (LIMIT-003, LIMIT-T021): `limit-certificates-256.exe`
+verifies and `limit-certificates-257.exe` is refused (`certificates`, used
+256), its SignedData holding the publisher's certificate and the test root
+and then OtherCertificateFormat choices; `limit-cms-objects-64.exe` holds 32
+signatures, each with an RFC 3161 token, and verifies, and in
+`limit-cms-objects-65.exe`, with 33, the 33rd signature's own SignedData is
+the 65th CMS object; `limit-containers-65.msixbundle` lists 64
+signed members, and the 64th is refused before it is parsed; and
+`limit-rdp-report-certificates-31.rdp`, 64 RDP signers over 31 certificates,
+spends exactly 4,096 certificate slots and verifies, where
+`limit-rdp-report-certificates-32.rdp` is refused at the 63rd signer's
+report (`used` 4,092, `requested` 33). Each refused fixture verifies once the
+budget allows it (`cms_objects_and_certificates_fixtures_verify_below_their_budget`,
+`the_containers_fixture_verifies_below_its_budget`,
+`the_report_certificates_fixtures_mark_the_allowance`). A signature is at most two reports, its own and its timestamp's, since an Authenticode
 SignedData holds one SignerInfo (CMS-017): `limit-reports-64.exe` holds 32
 signatures, a primary and 31 nested ones, each with a PKCS#9
 countersignature, 64 reports and, trusted, 64 path searches, and verifies;

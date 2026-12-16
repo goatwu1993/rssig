@@ -110,7 +110,6 @@ pub(crate) fn verify_timestamp(
                     timestamp_in_future(at, fractional_seconds.as_deref(), options.now).into(),
                 );
             }
-            budget.signer()?;
             budget.crypto.charge(1)?;
             budget.report(1)?;
             budget.hash_bytes.charge(token.content.full.len())?;
@@ -160,7 +159,6 @@ pub(crate) fn verify_timestamp(
                 "multiple timestamps are unsupported"
             );
             budget.cms_bytes.charge(values[0].full.len())?;
-            budget.signer()?;
             budget.crypto.charge(1)?;
             budget.report(1)?;
             budget.hash_bytes.charge(signer.signature.len())?;

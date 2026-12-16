@@ -1,7 +1,9 @@
 //! `fuzz/seed-exclude.txt` lists fixtures that `fuzz/seed-corpus.sh` keeps out
 //! of every fuzz corpus because one input exceeds the per-input timeout under
-//! the fuzz build (BUILD-T025). Each line is a fixture's file name in
-//! `tests/fixtures/` and the reason; a comment or blank line is ignored.
+//! the fuzz build (BUILD-T025), or because the fixture is longer than the
+//! fuzz build's maximum input, which libFuzzer would cut short (LIMIT-T021).
+//! Each line is a fixture's file name in `tests/fixtures/` and the reason; a
+//! comment or blank line is ignored.
 
 use std::path::Path;
 
@@ -46,6 +48,66 @@ fn every_excluded_seed_fixture_exists_and_has_a_reason() {
         root.join("tests/fixtures").join(name).is_file()
     });
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// A fixture that would seed a target (its extension is in
+/// `fuzz/targets.txt`) and is longer than the `-max_len` of the Makefile's
+/// `FUZZ_FLAGS` is listed, so no seed is cut short and the largest seed stays
+/// within the limit docs/fuzzing.md states.
+#[test]
+fn every_seed_fixture_over_the_fuzz_input_limit_is_excluded() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let makefile = std::fs::read_to_string(root.join("Makefile")).unwrap();
+    let max_len: u64 = makefile
+        .lines()
+        .find_map(|line| line.strip_prefix("FUZZ_FLAGS ?= "))
+        .and_then(|flags| {
+            flags
+                .split_whitespace()
+                .find_map(|flag| flag.strip_prefix("-max_len="))
+        })
+        .expect("the Makefile sets FUZZ_FLAGS with -max_len")
+        .parse()
+        .unwrap();
+    let targets = std::fs::read_to_string(root.join("fuzz/targets.txt")).unwrap();
+    let extensions: Vec<&str> = targets
+        .lines()
+        .map(|line| line.split('#').next().unwrap())
+        .flat_map(|line| line.split_whitespace().skip(1))
+        .collect();
+    let excluded = std::fs::read_to_string(root.join("fuzz/seed-exclude.txt")).unwrap();
+    let excluded: Vec<&str> = excluded
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert!(extensions.contains(&"exe"), "no seed extension read");
+    let (mut oversized, mut unlisted) = (0, Vec::new());
+    for entry in std::fs::read_dir(root.join("tests/fixtures")).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        let seeds = name
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| extensions.contains(&extension));
+        if seeds && entry.metadata().unwrap().len() > max_len {
+            oversized += 1;
+            if !excluded.contains(&name.as_str()) {
+                unlisted.push(name);
+            }
+        }
+    }
+    // The check finds the one it was written for, so a change that stops it
+    // reading the seeds fails here rather than passing on nothing.
+    assert!(
+        oversized > 0,
+        "no seed fixture over {max_len} bytes was found"
+    );
+    unlisted.sort();
+    assert!(
+        unlisted.is_empty(),
+        "fixtures over the {max_len}-byte fuzz input limit not in fuzz/seed-exclude.txt: {unlisted:?}"
+    );
 }
 
 #[test]

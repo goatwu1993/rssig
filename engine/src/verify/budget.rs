@@ -112,7 +112,6 @@ pub(crate) struct Budget<'a> {
     pub(crate) cms_objects: Counter,
     pub(crate) cms_bytes: Counter,
     pub(crate) certificates: Counter,
-    pub(crate) signers: Counter,
     pub(crate) reports: Counter,
     pub(crate) report_certificates: Counter,
     pub(crate) decoded_bytes: Counter,
@@ -138,7 +137,6 @@ impl Default for Budget<'_> {
             cms_objects: Counter::new("cms_objects", 64),
             cms_bytes: Counter::new("cms_bytes", 64 * 1024 * 1024),
             certificates: Counter::new("certificates", 256),
-            signers: Counter::new("signers", 128),
             reports: Counter::new("reports", 64),
             report_certificates: Counter::new("report_certificates", 4096),
             decoded_bytes: Counter::new("decoded_bytes", 512 * 1024 * 1024),
@@ -159,13 +157,12 @@ impl<'a> Budget<'a> {
     /// Every counter, for the path differential's checks of the whole
     /// budget. Destructured, so a counter added later is not missed.
     #[cfg(feature = "path-differential")]
-    fn counters(&self) -> [&Counter; 14] {
+    fn counters(&self) -> [&Counter; 13] {
         let Self {
             log: _,
             cms_objects,
             cms_bytes,
             certificates,
-            signers,
             reports,
             report_certificates,
             decoded_bytes,
@@ -181,7 +178,6 @@ impl<'a> Budget<'a> {
             cms_objects,
             cms_bytes,
             certificates,
-            signers,
             reports,
             report_certificates,
             decoded_bytes,
@@ -214,7 +210,6 @@ impl<'a> Budget<'a> {
             cms_objects: unlimited("cms_objects"),
             cms_bytes: unlimited("cms_bytes"),
             certificates: unlimited("certificates"),
-            signers: unlimited("signers"),
             reports: unlimited("reports"),
             report_certificates: unlimited("report_certificates"),
             decoded_bytes: unlimited("decoded_bytes"),
@@ -292,9 +287,6 @@ impl<'a> Budget<'a> {
         }
         Ok(())
     }
-    pub(crate) fn signer(&self) -> Result<()> {
-        self.signers.charge(1)
-    }
     pub(crate) fn report(&self, certificates: usize) -> Result<()> {
         self.reports.charge(1)?;
         self.report_certificates.charge(certificates)
@@ -359,7 +351,6 @@ mod tests {
             cms_objects,
             cms_bytes,
             certificates,
-            signers,
             reports,
             report_certificates,
             decoded_bytes,
@@ -375,7 +366,6 @@ mod tests {
             (cms_objects, 64),
             (cms_bytes, 64 << 20),
             (certificates, 256),
-            (signers, 128),
             (reports, 64),
             (report_certificates, 4096),
             (decoded_bytes, 512 << 20),
@@ -449,7 +439,6 @@ mod tests {
             "certificates",
             "cms_bytes",
             "hash_bytes",
-            "signers",
             "reports",
             "report_certificates",
             "crypto_operations",
@@ -461,12 +450,67 @@ mod tests {
                 "certificates" => budget.certificates = counter,
                 "cms_bytes" => budget.cms_bytes = counter,
                 "hash_bytes" => budget.hash_bytes = counter,
-                "signers" => budget.signers = counter,
                 "reports" => budget.reports = counter,
                 "report_certificates" => budget.report_certificates = counter,
                 _ => budget.crypto = counter,
             }
             fails(pe, Format::Pe, &budget, resource);
+        }
+    }
+
+    /// LIMIT-003: every signer verified is charged a report, so `reports`
+    /// bounds signers and no counter of its own does (LIMIT-T021): a
+    /// primary, a nested signer, an RFC 3161 token's signer, a PKCS#9
+    /// countersigner and an RDP signer each take one, as each file verifies
+    /// with exactly as many reports as it has signers and fails `reports`
+    /// with one fewer. A signer `any` sets aside takes one too
+    /// (`set_aside_signers_are_charged_to_the_reports_budget`).
+    #[test]
+    fn every_signer_is_charged_a_report() {
+        for (bytes, format, signers) in [
+            (
+                include_bytes!("../../../tests/fixtures/good-pe64.exe").as_slice(),
+                Format::Pe,
+                1,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/good-nested.exe").as_slice(),
+                Format::Pe,
+                2,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/good-rfc3161.exe").as_slice(),
+                Format::Pe,
+                2,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/good-countersignature.exe").as_slice(),
+                Format::Pe,
+                2,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/good-rdp-rfc3161.rdp").as_slice(),
+                Format::Rdp,
+                2,
+            ),
+        ] {
+            let budget = Budget {
+                reports: Counter::new("reports", signers),
+                ..Budget::default()
+            };
+            verify_inner_budget(
+                bytes,
+                &VerifyOptions::integrity_only(1800000000),
+                format,
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(budget.reports.used(), signers);
+            let budget = Budget {
+                reports: Counter::new("reports", signers - 1),
+                ..Budget::default()
+            };
+            fails(bytes, format, &budget, "reports");
         }
     }
 

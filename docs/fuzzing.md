@@ -120,8 +120,12 @@ copies files: it never executes, opens, or installs a fixture.
 `fuzz/seed-exclude.txt` lists fixtures the script keeps out of every corpus: one
 fixture file name per line, then the reason. A fixture belongs there when one
 input exceeds the 10 second per-input timeout under the fuzz build's sanitizers
-though its work is bounded (BUILD-T025): `good-intermediate-behind-repeated-decoys.exe`
-(PATH-T049) drives the path search through about 98,000 of its 200,000
+though its work is bounded (BUILD-T025), or when it is longer than the 128 KiB
+maximum input, which libFuzzer would cut short
+(`every_seed_fixture_over_the_fuzz_input_limit_is_excluded` fails when such a
+fixture is not listed). `limit-containers-65.msixbundle` (204 KB) is listed for
+its size. `good-intermediate-behind-repeated-decoys.exe` is listed for the
+timeout (PATH-T049): it drives the path search through about 98,000 of its 200,000
 path-build calls (LIMIT-001; `engine/src/tests/path_limit_certificates.rs` counts 98,241 for one copy of each decoy), a fraction of a second in a release build, and timed out
 `verify_trusted` in CI. The fixture stays in the spec suite. Before it seeds,
 the script also deletes from every existing `fuzz/corpus/<target>/` each file
@@ -132,10 +136,13 @@ fuzzes, and `make fuzz-cmin` runs `fuzz/seed-corpus.sh purge` (the deleting
 alone) first. The script fails when
 `seed-exclude.txt` is missing.
 `tests/repository/fuzz_seed_exclude.rs` fails when a listed fixture does not
-exist or has no reason.
+exist or has no reason, or when a seed fixture over the maximum input is not
+listed.
 
 Default limits are a 128 KiB maximum input, a 10 second per-input timeout, and
-a 2 GiB memory limit. The largest committed seed is under 80 KiB.
+a 2 GiB memory limit. Every committed seed is within the 128 KiB input limit:
+a fixture over it is listed in `fuzz/seed-exclude.txt`, as libFuzzer would cut
+it short.
 
 ## Continuous integration
 
