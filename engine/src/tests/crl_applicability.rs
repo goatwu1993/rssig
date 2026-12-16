@@ -166,6 +166,29 @@ fn remove_from_crl(serial: u32) -> x509_cert::crl::RevokedCert {
     }
 }
 
+/// An entry listing `serial` with no extension, revoked when
+/// [`remove_from_crl`]'s entry is.
+fn listed_without_reason(serial: u32) -> x509_cert::crl::RevokedCert {
+    x509_cert::crl::RevokedCert {
+        crl_entry_extensions: None,
+        ..remove_from_crl(serial)
+    }
+}
+
+/// An entry listing `serial` with reasonCode keyCompromise (1), non-critical,
+/// revoked ten seconds before [`remove_from_crl`]'s entry.
+fn key_compromise(serial: u32) -> x509_cert::crl::RevokedCert {
+    x509_cert::crl::RevokedCert {
+        serial_number: SerialNumber::from(serial),
+        revocation_date: tm(NOW - 70),
+        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new([0x0a, 1, 1]).unwrap(),
+        }]),
+    }
+}
+
 /// A non-critical extension of an arbitrary private OID that carries `len`
 /// bytes: it makes a CRL larger without changing what the CRL says. The CRL
 /// reader ignores an extension it does not know when it is not critical
@@ -1310,6 +1333,80 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                     },
                     remove_from_crl(3),
                 ]),
+            ),
+        ),
+        // CRL-064: a usable root CRL that lists an unrelated serial (999)
+        // twice, the two entries alike: the duplicate is no defect, so the
+        // CRL clears the test signer (serial 2) and TSA (serial 3), which it
+        // leaves out.
+        (
+            "crl-root-other-serial-listed-twice.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![listed_without_reason(999), listed_without_reason(999)]),
+            ),
+        ),
+        // The same CRL listing the test signer twice, the two entries
+        // alike: alone it revokes definitely.
+        (
+            "crl-root-signer-listed-twice.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![listed_without_reason(2), listed_without_reason(2)]),
+            ),
+        ),
+        // CRL-016: the same CRL listing the test signer twice, both entries
+        // removeFromCRL: every entry releases, so alone it releases.
+        (
+            "crl-root-signer-listed-twice-remove-from-crl.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![remove_from_crl(2), remove_from_crl(2)]),
+            ),
+        ),
+        // CRL-016: the same CRL listing the test signer twice with entries
+        // that differ in reason and date: first removeFromCRL, then
+        // keyCompromise ten seconds earlier. A second entry that revokes
+        // counts, so it revokes, though OpenSSL and Bouncy Castle read the
+        // first entry alone and release.
+        (
+            "crl-root-signer-listed-twice-remove-from-crl-first.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![remove_from_crl(2), key_compromise(2)]),
+            ),
+        ),
+        // The same two entries in the other order: it revokes too.
+        (
+            "crl-root-signer-listed-twice-remove-from-crl-last.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(vec![key_compromise(2), remove_from_crl(2)]),
             ),
         ),
         (

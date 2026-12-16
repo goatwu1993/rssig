@@ -56436,6 +56436,172 @@
       }
     },
     {
+      "id": "crl-064-root-crl-listing-another-serial-twice-clears-the-signer",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-064",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-other-serial-listed-twice.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-064-root-crl-listing-the-signer-twice-revokes-alone",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-064",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-twice.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "3dc00e099d5ef2a26c9f73e982f159f2ac8dd7a0fb9090cd9ec1f8315f283a10"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/certificates_with_replaceable_crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-016-signer-listed-twice-remove-from-crl-releases",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-twice-remove-from-crl.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-signer-listed-twice-remove-from-crl-first-revokes",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-twice-remove-from-crl-first.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "05588403abe35b134bd28afbb38024409e855bf98efce439c11dc11837059ced"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/certificates_with_replaceable_crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-016-signer-listed-twice-remove-from-crl-last-revokes",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-twice-remove-from-crl-last.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "71d2de06ae541f9f9ec73c9749aac0cd4aacf0b076ec5aae0e618d24877db54c"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/certificates_with_replaceable_crl"
+        ]
+      }
+    },
+    {
       "id": "crl-012-root-entry-critical-extension-crl-unsupported",
       "input": "good-countersignature.exe",
       "decision": "CRL-012",

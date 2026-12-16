@@ -14981,6 +14981,76 @@
       ]
     },
     {
+      "file": "crl-root-other-serial-listed-twice.crl",
+      "sha256": "28f0c5ced3393ffb0530749c05622abd37fcb66ba90a670513af6c27c14a168b",
+      "bytes": 234,
+      "description": "CRL-064: A usable, fresh root CRL whose two entries list an unrelated serial (999) alike (no reason code, the same revocationDate). The duplicate is no defect, so the CRL clears the test signer (serial 2) and its TSA (serial 3), which it leaves out; x509-limbo's crl::structure::crl-duplicate-revoked-serial has this shape. OpenSSL 3.0.13 `verify -crl_check_all` accepts the signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-064-root-crl-listing-another-serial-twice-clears-the-signer"
+      ],
+      "tests": [
+        "crl_applicability::crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry"
+      ]
+    },
+    {
+      "file": "crl-root-signer-listed-twice.crl",
+      "sha256": "3dc00e099d5ef2a26c9f73e982f159f2ac8dd7a0fb9090cd9ec1f8315f283a10",
+      "bytes": 231,
+      "description": "CRL-064: The same CRL with both entries listing the test signer (serial 2) alike: usable, so alone it revokes definitely. OpenSSL 3.0.13 reports the signer revoked. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-064-root-crl-listing-the-signer-twice-revokes-alone"
+      ],
+      "tests": [
+        "crl_applicability::crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry"
+      ]
+    },
+    {
+      "file": "crl-root-signer-listed-twice-remove-from-crl.crl",
+      "sha256": "028a0a67cb1c1391b1525a6fccb626824fdb1dabb9f8a2c8ad663e89d15c6076",
+      "bytes": 260,
+      "description": "CRL-016, CRL-064: The same CRL listing the test signer (serial 2) twice, both entries with reasonCode removeFromCRL (8): every entry releases, so alone it releases the signer. OpenSSL 3.0.13 accepts the signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-signer-listed-twice-remove-from-crl-releases"
+      ],
+      "tests": [
+        "crl_applicability::crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry"
+      ]
+    },
+    {
+      "file": "crl-root-signer-listed-twice-remove-from-crl-first.crl",
+      "sha256": "05588403abe35b134bd28afbb38024409e855bf98efce439c11dc11837059ced",
+      "bytes": 260,
+      "description": "CRL-016, CRL-064: The same CRL listing the test signer twice with entries that differ: first reasonCode removeFromCRL (8), then keyCompromise (1) dated ten seconds earlier. Every entry is read and the second revokes (CRL-016), so alone it revokes; OpenSSL 3.0.13 (on this order) and Bouncy Castle read the first entry alone and release. The twin crl-root-signer-listed-twice-remove-from-crl-last.crl holds the entries in the other order. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-signer-listed-twice-remove-from-crl-first-revokes"
+      ],
+      "tests": [
+        "crl_applicability::crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry"
+      ]
+    },
+    {
+      "file": "crl-root-signer-listed-twice-remove-from-crl-last.crl",
+      "sha256": "71d2de06ae541f9f9ec73c9749aac0cd4aacf0b076ec5aae0e618d24877db54c",
+      "bytes": 260,
+      "description": "CRL-016, CRL-064: crl-root-signer-listed-twice-remove-from-crl-first.crl with its two entries in the other order, keyCompromise first: alone it revokes, as OpenSSL 3.0.13 and Bouncy Castle, reading the first entry, do too. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-signer-listed-twice-remove-from-crl-last-revokes"
+      ],
+      "tests": [
+        "crl_applicability::crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry"
+      ]
+    },
+    {
       "file": "crl-root-delta.crl",
       "sha256": "6e691c706d50b4995f563d251e24b5712abe2504aed52240d27620cd00622aaf",
       "bytes": 199,

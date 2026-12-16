@@ -155,6 +155,12 @@ value, and it rejects every delta CRL, the one thing the number matches
 ([CRL-063](crl.md#crl-063-a-crl-whose-extensions-leave-out-crlnumber-is-usable)). A CRL with no
 extensions at all (crlExtensions absent or empty), or a v1 CRL, is rejected, though OpenSSL and Bouncy Castle
 decode both the version and the crlExtensions as optional (CRL-T137).
+A CRL that lists one serial number more than once is usable, as OpenSSL,
+Bouncy Castle and webpki use it; every entry for the certificate's serial is
+read, so entries that differ revoke unless every one releases (CRL-016) or,
+for a timestamped signer or a TSA, every one is discounted (TIME-015,
+TIME-017), where OpenSSL and Bouncy Castle read one entry
+([CRL-064](crl.md#crl-064-a-crl-that-lists-one-serial-number-more-than-once-is-usable)).
 A leaf or intermediate whose basicConstraints, keyUsage, extKeyUsage,
 subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
 authorityKeyIdentifier does not decode fails the path

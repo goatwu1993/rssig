@@ -368,7 +368,7 @@ fn certificate_list(der: &[u8], rules: Rules) -> Result<(), Fault> {
         Ok(entries)
     })?;
     // Every entry, which webpki reads only once the CRL has read whole
-    // (`to_owned`). A serial listed twice is admitted (CRL-T091).
+    // (`to_owned`). A serial listed more than once is admitted (CRL-064).
     let mut list = Reader::new(entries);
     while !list.at_end() {
         nested(

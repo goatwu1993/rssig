@@ -2218,6 +2218,107 @@ fn crl_063_a_crl_without_crl_number_is_usable() {
     assert_eq!(cleared.json["results"][0]["ok"], true);
 }
 
+/// CRL-064 and CRL-016: a CRL that lists one serial more than once is usable,
+/// and every entry for the signer's serial is read. The five fixtures are the
+/// root's own, current CRL with two entries for one serial and nothing else
+/// that sets them apart from a plainly usable CRL: the one listing an
+/// unrelated serial (999) twice clears the signer and its TSA; the one listing
+/// the signer twice alike revokes it definitely, so no source is offered to
+/// replace it (`certificates_with_replaceable_crl`, CRL-020); the one whose
+/// two entries are both removeFromCRL releases it (CRL-016); and the two whose
+/// entries differ, removeFromCRL and keyCompromise at another date, revoke in
+/// either order, since a second entry that revokes counts (CRL-016), where
+/// OpenSSL and Bouncy Castle read the first entry alone.
+#[test]
+fn crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry() {
+    // removeFromCRL (8) and keyCompromise (1), as the entries carry them.
+    let reason = |code: u8| vec![("2.5.29.21".to_owned(), false, vec![0x0a, 1, code])];
+    let none: Vec<EntryExtension> = Vec::new();
+    for (file, serial, reasons, dates_differ, revokes) in [
+        (
+            "crl-root-other-serial-listed-twice.crl",
+            &[0x03, 0xe7][..],
+            [none.clone(), none.clone()],
+            false,
+            false,
+        ),
+        (
+            "crl-root-signer-listed-twice.crl",
+            &[2],
+            [none.clone(), none.clone()],
+            false,
+            true,
+        ),
+        (
+            "crl-root-signer-listed-twice-remove-from-crl.crl",
+            &[2],
+            [reason(8), reason(8)],
+            false,
+            false,
+        ),
+        (
+            "crl-root-signer-listed-twice-remove-from-crl-first.crl",
+            &[2],
+            [reason(8), reason(1)],
+            true,
+            true,
+        ),
+        (
+            "crl-root-signer-listed-twice-remove-from-crl-last.crl",
+            &[2],
+            [reason(1), reason(8)],
+            true,
+            true,
+        ),
+    ] {
+        let tbs = fixture_crl(file).tbs_cert_list;
+        assert_eq!(tbs.issuer.to_string(), "CN=rssig test root", "{file}");
+        let entries: Vec<_> = tbs.revoked_certificates.iter().flatten().collect();
+        assert_eq!(entries.len(), 2, "{file}");
+        for (entry, extensions) in entries.iter().zip(&reasons) {
+            assert_eq!(entry.serial_number.as_bytes(), serial, "{file}");
+            let read: Vec<EntryExtension> = entry
+                .crl_entry_extensions
+                .iter()
+                .flatten()
+                .map(|e| {
+                    (
+                        e.extn_id.to_string(),
+                        e.critical,
+                        e.extn_value.as_bytes().to_vec(),
+                    )
+                })
+                .collect();
+            assert_eq!(&read, extensions, "{file}");
+        }
+        assert_eq!(
+            entries[0].revocation_date != entries[1].revocation_date,
+            dates_differ,
+            "{file}"
+        );
+        let output = run_alone(file);
+        if !revokes {
+            assert_eq!(output.exit_code, 0, "{file}: {:?}", output.json);
+            assert_eq!(output.json["results"][0]["ok"], true, "{file}");
+            continue;
+        }
+        expect_failure(
+            &output,
+            1,
+            "certificate_revoked",
+            "Certificate revoked",
+            Some("revocation"),
+            None,
+        );
+        let details = &output.json["results"][0]["error"]["details"];
+        assert!(
+            details.get("certificates_with_replaceable_crl").is_none(),
+            "{file}"
+        );
+        assert_eq!(details["crl"]["sha256"], partition_sha256(file), "{file}");
+    }
+}
+
 /// CRL-058 and CRL-059 (CRL-T103): the cases that use the fixtures named below rest on the
 /// preferred CRL being the larger encoding, so that a bytes-only order would
 /// choose the other, and on the two CRLs being as new as each other, so that

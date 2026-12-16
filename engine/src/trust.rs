@@ -4043,8 +4043,11 @@ const REASON_CODE: ::der::asn1::ObjectIdentifier =
 
 /// Whether the CRL lists `serial` and its listing releases the certificate
 /// rather than revoking it: every entry for the serial carries reasonCode
-/// removeFromCRL (8), as OpenSSL (`cert_crl`) and Bouncy Castle (step k)
-/// agree, and no entry of the CRL carries a critical extension. OpenSSL
+/// removeFromCRL (8), which OpenSSL (`cert_crl`) and Bouncy Castle (step k)
+/// agree releases, and no entry of the CRL carries a critical extension.
+/// Where a serial is listed twice (CRL-064) both references read one entry,
+/// the first, and rssig reads every one, so a second entry that revokes
+/// counts (CRL-016, a departure that rejects more). OpenSSL
 /// fails a CRL with a critical entry extension as unhandled (3a3f1356
 /// `x_crl.c:198-201`, then `cert_crl`) unless it is certificateIssuer, which
 /// it matches per entry and rssig does not (CRL-T076); Bouncy Castle checks
