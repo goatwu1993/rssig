@@ -102,6 +102,11 @@ mod tests;
 #[cfg(all(test, feature = "verify-core"))]
 #[path = "tests/crosscheck_active.rs"]
 mod crosscheck_active;
+// The Rust examples of README.md, docs/library.md and docs/logging.md, run as
+// doc tests (TEST-T050). Under `tests/`, so not packaged: the documents are not.
+#[cfg(doctest)]
+#[path = "tests/doc_examples.rs"]
+mod doc_examples;
 
 /// Whether this build runs the test-only revocation cross-check (CRL-T011).
 /// Exists only with the test-only `revocation-crosscheck` feature, so product

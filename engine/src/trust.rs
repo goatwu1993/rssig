@@ -8612,6 +8612,12 @@ mod boundary_tests {
         assert!(!path_attribute_outside_tests(
             "#[path = \"tests/x.rs\"]\n#[cfg(test)]\nmod x;\n"
         ));
+        assert!(!path_attribute_outside_tests(
+            "#[cfg(doctest)]\n#[path = \"tests/x.rs\"]\nmod x;\n"
+        ));
+        assert!(path_attribute_outside_tests(
+            "#[cfg(any(doctest, feature = \"std\"))]\n#[path = \"x.rs\"]\nmod x;\n"
+        ));
         // Each test file is skipped only through the declaration above it.
         for (file, parent) in [
             ("trust/rssig_path/tests.rs", "trust/rssig_path/mod.rs"),
@@ -9175,7 +9181,8 @@ mod boundary_tests {
 
     /// Whether `source` has a `#[path]` attribute whose run of attributes,
     /// above and below it up to its item, holds no `cfg` that requires
-    /// `test`.
+    /// `test`, or `doctest`, which only rustdoc sets, when it builds doc
+    /// tests (the documents' examples, TEST-T050).
     #[cfg(feature = "std")]
     fn path_attribute_outside_tests(source: &str) -> bool {
         let lines: Vec<&str> = source.lines().map(str::trim).collect();
@@ -9187,7 +9194,7 @@ mod boundary_tests {
                     .rev()
                     .take_while(attribute)
                     .chain(lines[i + 1..].iter().take_while(attribute))
-                    .any(|other| test_only_cfg(other))
+                    .any(|other| test_only_cfg(other) || *other == "#[cfg(doctest)]")
         })
     }
 

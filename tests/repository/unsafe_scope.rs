@@ -15,6 +15,7 @@
 //! compile in from elsewhere, so a comment or a string is not seen and a `//`
 //! inside a string hides nothing.
 
+use crate::doc_examples::{code_blocks, document_at, document_path};
 use crate::typed_text::{Kind, normalized, scanned_files_in, tokens};
 use std::path::Path;
 
@@ -51,22 +52,44 @@ fn findings(files: &[(String, String)]) -> Vec<String> {
 /// `//!`) of `files` that names the `unsafe` keyword or the lint, as
 /// `path: <its line, trimmed>`. A doc test is a crate of its own that no
 /// lint table reaches, under `forbid` as under `deny`, and the token scan
-/// skips comments, so its code is read here. Doc text in a form this reading
-/// does not follow, a block doc comment (`/**`, `/*!`) or a `doc = ..`
-/// attribute, is reported as it stands, so it fails the check.
-fn doc_test_findings(files: &[(String, String)]) -> Vec<String> {
+/// skips comments, so its code is read here. A document taken as doc text,
+/// `doc = include_str!("..")` (TEST-T050), is read with `read_document`,
+/// given its path from the repository root, and each line of its code
+/// blocks that names them, whatever their tag, as a `///` block is read, is
+/// reported as `document: <its line, trimmed>`.
+/// Doc text in a form this reading does not follow, a block doc comment
+/// (`/**`, `/*!`) or another `doc = ..` attribute, is reported as it stands,
+/// so it fails the check.
+fn doc_test_findings(
+    files: &[(String, String)],
+    read_document: &dyn Fn(&str) -> String,
+) -> Vec<String> {
+    let names_unsafe = |code: &str| {
+        code.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
+            .any(|word| matches!(word, "unsafe" | "unsafe_code" | "unsafe-code"))
+    };
     let mut found = Vec::new();
     for (path, source) in files {
         let lines: Vec<&str> = source.lines().collect();
         let tokens = tokens(source);
         // `doc =` where an attribute takes it: after `[`, or inside a
-        // `cfg_attr(..)` after `(` or `,` (not `let doc = ..`).
-        for three in tokens.windows(3) {
+        // `cfg_attr(..)` after `(` or `,` (not `let doc = ..`). One that
+        // includes a document is followed into it.
+        for (i, three) in tokens.windows(3).enumerate() {
             if matches!(three[0].kind, Kind::Punct('[' | '(' | ','))
                 && matches!(&three[1].kind, Kind::Ident(name) if name == "doc")
                 && three[2].kind == Kind::Punct('=')
             {
-                found.push(format!("{path}: {}", lines[three[1].line - 1].trim()));
+                let Some(document) = document_at(source, &tokens, i + 1) else {
+                    found.push(format!("{path}: {}", lines[three[1].line - 1].trim()));
+                    continue;
+                };
+                let document = document_path(path, &document);
+                for block in code_blocks(&read_document(&document)) {
+                    for line in block.code.lines().filter(|line| names_unsafe(line)) {
+                        found.push(format!("{document}: {}", line.trim()));
+                    }
+                }
             }
         }
         // A block doc comment, found where comments are: between tokens.
@@ -125,11 +148,7 @@ fn doc_test_findings(files: &[(String, String)]) -> Vec<String> {
             let doc = doc.trim();
             if doc.starts_with("```") || doc.starts_with("~~~") {
                 fenced = !fenced;
-            } else if (fenced || indented)
-                && doc
-                    .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
-                    .any(|word| matches!(word, "unsafe" | "unsafe_code" | "unsafe-code"))
-            {
+            } else if (fenced || indented) && names_unsafe(doc) {
                 found.push(format!("{path}: {trimmed}"));
             }
         }
@@ -351,11 +370,18 @@ fn only_the_startup_probe_allows_unsafe() {
     );
 
     // No doc test of either package uses `unsafe` or names the lint.
+    let read_document = |document: &str| std::fs::read_to_string(root.join(document)).unwrap();
     let engine_files = scanned_files_in(root, &["engine/src"]);
     assert!(engine_files.len() > 10);
-    assert_eq!(doc_test_findings(&engine_files), Vec::<String>::new());
+    assert_eq!(
+        doc_test_findings(&engine_files, &read_document),
+        Vec::<String>::new()
+    );
     let files = scanned_files_in(root, &["src", "tests"]);
-    assert_eq!(doc_test_findings(&files), Vec::<String>::new());
+    assert_eq!(
+        doc_test_findings(&files, &read_document),
+        Vec::<String>::new()
+    );
     // The scan read every target's own file, whatever its name.
     for path in &target_paths {
         assert!(
@@ -379,6 +405,7 @@ fn only_the_startup_probe_allows_unsafe() {
 #[test]
 fn the_unsafe_scan_sees_through_strings_and_skips_text() {
     let file = |source: &str| vec![("a.rs".to_owned(), source.to_owned())];
+    let no_document = |document: &str| -> String { panic!("reads {document}") };
     // A `//` in a string ends no line, and an attribute may span lines.
     assert_eq!(
         findings(&file(
@@ -400,7 +427,7 @@ fn the_unsafe_scan_sees_through_strings_and_skips_text() {
     // prose that names the keyword is not.
     let doc = "/// Uses no `unsafe`.\n///\n/// ```\n/// let x = unsafe { f() };\n/// ```\n//! ```\n//! #![allow(unsafe-code)]\n//! ```\nfn f() {}\n";
     assert_eq!(
-        doc_test_findings(&file(doc)),
+        doc_test_findings(&file(doc), &no_document),
         [
             "a.rs: //! #![allow(unsafe-code)]",
             "a.rs: /// let x = unsafe { f() };"
@@ -408,23 +435,49 @@ fn the_unsafe_scan_sees_through_strings_and_skips_text() {
     );
     // An indented doc block is code too.
     assert_eq!(
-        doc_test_findings(&file(
-            "/// Uses no `unsafe`.\n///\n///     let x = unsafe { f() };\nfn f() {}\n"
-        )),
+        doc_test_findings(
+            &file("/// Uses no `unsafe`.\n///\n///     let x = unsafe { f() };\nfn f() {}\n"),
+            &no_document
+        ),
         ["a.rs: ///     let x = unsafe { f() };"]
     );
     // A block doc comment, a `doc = ..` attribute and a `~~~` fence are
     // reported or read; `#[doc(hidden)]` is not doc text.
     assert_eq!(
-        doc_test_findings(&file(
-            "/** x */\n#[doc = \"y\"]\n#[cfg_attr(test, doc = \"z\")]\n#[doc(hidden)]\n/// ~~~\n/// unsafe { f() }\n/// ~~~\nfn f() { let doc = \"/** not a comment */\"; /* /** nested */ */ }\n// a /** in a line comment\n/*! inner */\n"
-        )),
+        doc_test_findings(
+            &file(
+                "/** x */\n#[doc = \"y\"]\n#[cfg_attr(test, doc = \"z\")]\n#[doc(hidden)]\n/// ~~~\n/// unsafe { f() }\n/// ~~~\nfn f() { let doc = \"/** not a comment */\"; /* /** nested */ */ }\n// a /** in a line comment\n/*! inner */\n"
+            ),
+            &no_document
+        ),
         [
             "a.rs: #[cfg_attr(test, doc = \"z\")]",
             "a.rs: #[doc = \"y\"]",
             "a.rs: /*! inner */",
             "a.rs: /** x */",
             "a.rs: /// unsafe { f() }"
+        ]
+    );
+    // A document taken as doc text is read from where the file names it,
+    // and every code block of it is code, whatever its tag, as a `///`
+    // block is: rustdoc runs some a reading of tags could miss (TEST-T050).
+    let document = |document: &str| -> String {
+        assert_eq!(document, "docs/a.md");
+        "Prose names `unsafe`.\n\n```rust\nlet x = unsafe { f() };\n```\n\n```sh\nunsafe\n```\n\n    #![allow(unsafe_code)]\n".to_owned()
+    };
+    assert_eq!(
+        doc_test_findings(
+            &[(
+                "src/tests/a.rs".to_owned(),
+                "#[cfg(doctest)]\n#[doc = include_str!(\"../../docs/a.md\")]\nstruct A;\n"
+                    .to_owned()
+            )],
+            &document
+        ),
+        [
+            "docs/a.md: #![allow(unsafe_code)]",
+            "docs/a.md: let x = unsafe { f() };",
+            "docs/a.md: unsafe"
         ]
     );
     // Comments, doc comments and strings that name them are text.

@@ -620,7 +620,7 @@ fn link_problems(
 /// The tracked files of the repository at `root`, by path with `/`
 /// separators: git's list, or without git (a source archive) every file
 /// under `root` but build output and another checkout.
-fn repository_paths(root: &Path) -> Vec<String> {
+pub(crate) fn repository_paths(root: &Path) -> Vec<String> {
     match tracked_files() {
         Some(tracked) => tracked.iter().map(|path| relative(root, path)).collect(),
         None => walk_paths(root),
