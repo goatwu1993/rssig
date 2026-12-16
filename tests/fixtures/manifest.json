@@ -19151,6 +19151,25 @@
       ]
     },
     {
+      "file": "tsa-name-utf8-not-utf8.exe",
+      "sha256": "fbc2af33faf107a514274e2ffbeba99da74b11d1e607735c1580a1d29ca8ba39",
+      "bytes": 3792,
+      "description": "PATH-040 (PATH-T057): the TSTInfo tsa field is a directoryName whose CN is the UTF8String \"rssig test TSA\" followed by byte FF, which is not UTF-8. OpenSSL refuses to read the name, and with it the TSTInfo; rssig refuses the token as invalid_timestamp. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-040-a-tsa-name-holding-a-utf8-string-that-is-not-utf8-is-refused"
+      ]
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-name-utf8-not-utf8.exe.tsaname",
+      "sha256": "0f056b0263ccd6c9e0cae4bf6982711ac7bb59474a1d3dbea383b406d2f2ccfa",
+      "bytes": 59,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-name-utf8-not-utf8.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-name-utf8-not-utf8.exe's own verification got (a malformed name, PATH-040).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
       "file": "fuzz-tsa-name-fixture-0-tsa-name-non-ascii-space.exe.tsaname",
       "sha256": "d2bd0e8031a0b0978e986b3e073776712fb9edb0ac5fbf6e71acf0a8e49d073a",
       "bytes": 59,
@@ -19235,38 +19254,95 @@
       ]
     },
     {
-      "file": "good-issuer-name-malformed-bmp.exe",
+      "file": "bad-name-bmp-surrogate.exe",
       "sha256": "1769cbf55d13beda03eea9417013b7ac64d646bb7dfcc5154dfa7aa89db7b40e",
       "bytes": 2264,
-      "description": "CRL-041 (CRL-T127): good-intermediate.exe with the intermediate's subject and the signer's issuer both O=<BMPString D800, a lone surrogate unit>, CN=rssig intermediate, byte for byte, re-signed by the root and intermediate keys. A name OpenSSL refuses to read; rssig compares it by its bytes only. Deterministic public test keys.",
+      "description": "PATH-040 (PATH-T057): good-intermediate.exe's chain with the intermediate's subject and the signer's issuer both O=<BMPString D800, a lone surrogate unit>, CN=rssig intermediate, byte for byte, re-signed by the root and intermediate keys, so the names link by their bytes. OpenSSL refuses to read such a name, and with it the certificate and the file; rssig refuses the embedded certificate (PATH-040). Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-a-crl-naming-a-malformed-issuer-byte-for-byte-decides-good",
-        "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers"
+        "path-040-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate-is-refused",
+        "path-040-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate-is-refused-integrity-only",
+        "path-040-parse-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate"
       ]
     },
     {
-      "file": "crl-issuer-name-malformed-bmp-case-revoking.crl",
-      "sha256": "0b068a35890650a9f3ebce517cad9ebe56fbc303095e907bc4c4286498e5debf",
-      "bytes": 226,
-      "description": "CRL-041 (CRL-T127): a CRL of the intermediate key of good-issuer-name-malformed-bmp.exe (thisUpdate 1800000000-100) naming its issuer O=<BMPString D800>, CN=RSSIG INTERMEDIATE, the signer's issuer in another ASCII case, listing the signer. A name holding a value that is no Unicode text matches only its own bytes, so it names another issuer. Deterministic public test keys.",
+      "file": "bad-name-bmp-odd-length.exe",
+      "sha256": "8a5c39283c38d81555129105b1153c96e56b62ac4776f36ae92937eb5ba849c0",
+      "bytes": 2264,
+      "description": "PATH-040 (PATH-T057): good-intermediate.exe's chain with the intermediate's subject and the signer's issuer both O=<BMPString 00 61 00, an odd length>, CN=rssig intermediate, byte for byte, re-signed by the root and intermediate keys, so the names link by their bytes. OpenSSL refuses to read such a name, and with it the certificate and the file; rssig refuses the embedded certificate (PATH-040). Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers"
+        "path-040-a-chain-whose-names-hold-a-bmp-string-of-odd-length-is-refused"
       ]
     },
     {
-      "file": "crl-issuer-name-malformed-bmp-clean.crl",
+      "file": "bad-name-utf8-not-utf8.exe",
+      "sha256": "f66bd0018115e2ea8baddfcf41cfca156e916e560cd5aae4c0d23ac0cf85bdba",
+      "bytes": 2264,
+      "description": "PATH-040 (PATH-T057): good-intermediate.exe's chain with the intermediate's subject and the signer's issuer both O=<UTF8String 61 FF, not UTF-8>, CN=rssig intermediate, byte for byte, re-signed by the root and intermediate keys, so the names link by their bytes. OpenSSL refuses to read such a name, and with it the certificate and the file; rssig refuses the embedded certificate (PATH-040). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-040-a-chain-whose-names-hold-a-utf8-string-that-is-not-utf8-is-refused"
+      ]
+    },
+    {
+      "file": "crl-name-bmp-surrogate.crl",
       "sha256": "3b5954c850ec0b37270b5e4a6ce51fef1cfdd9a6d3492b57d6312b2c419adb0c",
       "bytes": 199,
-      "description": "CRL-041 (CRL-T127): an older (thisUpdate 1800000000-1000), empty CRL of the intermediate key of good-issuer-name-malformed-bmp.exe naming its issuer byte for byte. Deterministic public test keys.",
+      "description": "PATH-040 (PATH-T057): an empty CRL of the intermediate key of bad-name-bmp-surrogate.exe (thisUpdate 1800000000-1000) naming its issuer O=<BMPString D800>, CN=rssig intermediate. OpenSSL refuses to read its issuer, and with it the CRL; rssig refuses it as an input (exit 2). Deterministic public test keys.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-a-crl-naming-a-malformed-issuer-byte-for-byte-decides-good",
-        "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers"
+        "path-040-a-crl-whose-issuer-holds-a-bmp-string-with-a-surrogate-is-refused"
+      ]
+    },
+    {
+      "file": "crl-name-bmp-odd-length.crl",
+      "sha256": "cb7ee869a909ce1256f7dc45c09439737abd1099aafc7c1b336490f351defa34",
+      "bytes": 201,
+      "description": "PATH-040 (PATH-T057): an empty CRL of the intermediate key (thisUpdate 1800000000-1000) naming its issuer O=<BMPString 00 61 00, an odd length>, CN=rssig intermediate. OpenSSL refuses to read its issuer, and with it the CRL; rssig refuses it as an input (exit 2). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-040-a-crl-whose-issuer-holds-a-bmp-string-of-odd-length-is-refused"
+      ]
+    },
+    {
+      "file": "crl-name-utf8-not-utf8.crl",
+      "sha256": "d32a3fd996c5b34b0bdd2839d762111b3d8e076c539d8fe26dcac541ca8d29a3",
+      "bytes": 199,
+      "description": "PATH-040 (PATH-T057): an empty CRL of the intermediate key (thisUpdate 1800000000-1000) naming its issuer O=<UTF8String 61 FF, not UTF-8>, CN=rssig intermediate. OpenSSL refuses to read its issuer, and with it the CRL; rssig refuses it as an input (exit 2). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-040-a-crl-whose-issuer-holds-a-utf8-string-that-is-not-utf8-is-refused"
+      ]
+    },
+    {
+      "file": "bad-name-tsa-certificate-utf8-not-utf8.exe",
+      "sha256": "221604edca09f2df08b64e7d10759fd680d6917b1272944b3c5f7f5d600b85b6",
+      "bytes": 3760,
+      "description": "PATH-040 (PATH-T057): tsa-good.exe with the last byte of its TSA certificate's subject (the commonName \"rssig test TSA\", a UTF8String) written FF, which is not UTF-8, in the copy the timestamp token's own set holds only; the signature's set keeps its copy as it was. Same length, nothing else changed (the copy is outside the Authenticode digest and the token's signature). OpenSSL refuses to read the name, and with it the token; rssig refuses the token as invalid_timestamp when it verifies it, and parse, which reads every token's certificates, refuses the file as malformed_cms. Not re-signed: the certificate is refused before its signature is read.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-040-a-timestamp-tokens-certificate-whose-subject-holds-a-utf8-string-that-is-not-utf8-refuses-the-token",
+        "path-040-a-timestamp-tokens-certificate-whose-subject-holds-a-utf8-string-that-is-not-utf8-refuses-the-token-integrity-only",
+        "path-040-parse-a-timestamp-tokens-certificate-whose-subject-holds-a-utf8-string-that-is-not-utf8"
+      ]
+    },
+    {
+      "file": "root-name-utf8-not-utf8.der",
+      "sha256": "8b4d583762329968b8eb74b2969da0109ae6490fbc81fa006d5a84636f70d0ef",
+      "bytes": 362,
+      "description": "PATH-040 (PATH-T057): the test root with its issuer and subject written CN=<UTF8String \"rssig test root\" followed by byte FF, not UTF-8>, signed again by the root key. OpenSSL refuses to read the name, and with it the certificate; rssig refuses it as a root (exit 2). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-040-a-root-whose-names-hold-a-utf8-string-that-is-not-utf8-is-refused"
       ]
     },
     {
@@ -19286,10 +19362,10 @@
       ]
     },
     {
-      "file": "fuzz-tsa-name-edge-directory-name-malformed-out-of-order.tsaname",
-      "sha256": "edd37194a3fb58f88749662295e3cabbc8a6e30ed933a206eaecc831a00a47e3",
-      "bytes": 56,
-      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built (CRL-T127): a directoryName whose one RDN holds a BMPString of odd length (no Unicode text) before an organizationName, out of DER order, against a subject of the same bytes. Such a name compares by its bytes as x509-cert writes them back, so it matches the subject it holds. Intended outcome, pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs: a match, also as subject and swapped.",
+      "file": "fuzz-tsa-name-edge-directory-name-no-unicode-text.tsaname",
+      "sha256": "6634c4f64b2a9d8ea3c4edb0c4ab87e6839a55237fa141d454fe36291b9dca5a",
+      "bytes": 34,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built (PATH-040, PATH-T057): a directoryName whose commonName is a BMPString of odd length (no Unicode text), against a subject CN=A that decodes. OpenSSL refuses to read such a name, and so does rssig. Intended outcome, pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs: malformed, also as a subjectAltName, and no certificate as a subject.",
       "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
       "license": "Apache-2.0"
     }

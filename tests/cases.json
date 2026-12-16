@@ -69616,9 +69616,134 @@
       }
     },
     {
-      "id": "crl-041-a-crl-naming-a-malformed-issuer-byte-for-byte-decides-good",
-      "input": "good-issuer-name-malformed-bmp.exe",
-      "decision": "CRL-041",
+      "id": "path-040-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate-is-refused",
+      "input": "bad-name-bmp-surrogate.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: malformed ASN.1 DER value for BMPString"
+        }
+      }
+    },
+    {
+      "id": "path-040-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate-is-refused-integrity-only",
+      "input": "bad-name-bmp-surrogate.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: malformed ASN.1 DER value for BMPString"
+        }
+      }
+    },
+    {
+      "id": "path-040-a-chain-whose-names-hold-a-bmp-string-of-odd-length-is-refused",
+      "input": "bad-name-bmp-odd-length.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: malformed ASN.1 DER value for BMPString"
+        }
+      }
+    },
+    {
+      "id": "path-040-a-chain-whose-names-hold-a-utf8-string-that-is-not-utf8-is-refused",
+      "input": "bad-name-utf8-not-utf8.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: invalid utf-8 sequence"
+        }
+      }
+    },
+    {
+      "id": "path-040-a-crl-whose-issuer-holds-a-bmp-string-with-a-surrogate-is-refused",
+      "input": "good-intermediate.exe",
+      "decision": "PATH-040",
       "command": [
         "verify",
         "--no-system-roots",
@@ -69627,32 +69752,105 @@
         "--crl",
         "fixtures/good.crl",
         "--crl",
-        "fixtures/crl-issuer-name-malformed-bmp-clean.crl",
+        "fixtures/crl-name-bmp-surrogate.crl",
         "--time",
         "1800000000"
       ],
       "expect": {
-        "exit_code": 0,
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "invalid CRL encoding",
+          "malformed ASN.1 DER value for BMPString"
+        ]
+      }
+    },
+    {
+      "id": "path-040-a-root-whose-names-hold-a-utf8-string-that-is-not-utf8-is-refused",
+      "input": "good-pe64.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-name-utf8-not-utf8.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "invalid root encoding",
+          "invalid utf-8 sequence"
+        ]
+      }
+    },
+    {
+      "id": "path-040-a-tsa-name-holding-a-utf8-string-that-is-not-utf8-is-refused",
+      "input": "tsa-name-utf8-not-utf8.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
         "json": {
-          "ok": true,
+          "ok": false,
           "results": [
             {
-              "ok": true,
-              "signatures": [
-                {
-                  "chain_trusted": true,
-                  "revocation_checked": true
-                }
-              ]
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "TSTInfo tsa is not a GeneralName: GeneralName 0xa4 does not decode"
+        }
+      }
+    },
+    {
+      "id": "path-040-parse-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate",
+      "decision": "PATH-040",
+      "input": "bad-name-bmp-surrogate.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "command": "parse",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "invalid embedded certificate: malformed ASN.1 DER value for BMPString at DER byte 39"
+              }
             }
           ]
         }
       }
     },
     {
-      "id": "crl-041-a-revoking-crl-naming-a-malformed-issuer-in-another-ascii-case-is-another-issuers",
-      "input": "good-issuer-name-malformed-bmp.exe",
-      "decision": "CRL-041",
+      "id": "path-040-a-crl-whose-issuer-holds-a-bmp-string-of-odd-length-is-refused",
+      "input": "good-intermediate.exe",
+      "decision": "PATH-040",
       "command": [
         "verify",
         "--no-system-roots",
@@ -69661,27 +69859,132 @@
         "--crl",
         "fixtures/good.crl",
         "--crl",
-        "fixtures/crl-issuer-name-malformed-bmp-case-revoking.crl",
-        "--crl",
-        "fixtures/crl-issuer-name-malformed-bmp-clean.crl",
+        "fixtures/crl-name-bmp-odd-length.crl",
         "--time",
         "1800000000"
       ],
       "expect": {
-        "exit_code": 0,
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "invalid CRL encoding",
+          "malformed ASN.1 DER value for BMPString"
+        ]
+      }
+    },
+    {
+      "id": "path-040-a-crl-whose-issuer-holds-a-utf8-string-that-is-not-utf8-is-refused",
+      "input": "good-intermediate.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-name-utf8-not-utf8.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "invalid CRL encoding",
+          "invalid utf-8 sequence"
+        ]
+      }
+    },
+    {
+      "id": "path-040-a-timestamp-tokens-certificate-whose-subject-holds-a-utf8-string-that-is-not-utf8-refuses-the-token",
+      "input": "bad-name-tsa-certificate-utf8-not-utf8.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
         "json": {
-          "ok": true,
+          "ok": false,
           "results": [
             {
-              "ok": true,
-              "signatures": [
-                {
-                  "chain_trusted": true,
-                  "revocation_checked": true
-                }
-              ]
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
             }
           ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: invalid utf-8 sequence"
+        }
+      }
+    },
+    {
+      "id": "path-040-a-timestamp-tokens-certificate-whose-subject-holds-a-utf8-string-that-is-not-utf8-refuses-the-token-integrity-only",
+      "input": "bad-name-tsa-certificate-utf8-not-utf8.exe",
+      "decision": "PATH-040",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: invalid utf-8 sequence"
+        }
+      }
+    },
+    {
+      "id": "path-040-parse-a-timestamp-tokens-certificate-whose-subject-holds-a-utf8-string-that-is-not-utf8",
+      "input": "bad-name-tsa-certificate-utf8-not-utf8.exe",
+      "decision": "PATH-040",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ],
+          "command": "parse"
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: invalid utf-8 sequence"
         }
       }
     },

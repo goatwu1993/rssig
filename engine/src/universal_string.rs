@@ -1,4 +1,5 @@
-//! Reading a name that carries a UniversalString (PATH-T006).
+//! Reading a name that carries a UniversalString (PATH-T006), and refusing one
+//! whose BMPString or UTF8String is no Unicode text (PATH-T057).
 //!
 //! `der` 0.7, and so `x509-cert`, has no tag for a UniversalString (0x1C), so
 //! a certificate or CRL whose issuer or subject holds one does not decode.
@@ -31,6 +32,12 @@
 //! OpenSSL's name canonicalisation would refuse (`asn1_string_canon`,
 //! `crypto/asn1/a_mbstr.c` `traverse_string`).
 //!
+//! A BMPString of odd length or holding a surrogate unit, and a UTF8String
+//! that is not UTF-8, are no Unicode text, which OpenSSL refuses to read
+//! (`crypto/asn1/a_mbstr.c`, `crypto/x509/x_name.c:195-197`): the walk refuses
+//! the name holding one, and with it the certificate, CRL, Name or GeneralName
+//! (PATH-040), in an RDN of any number of attributes.
+//!
 //! Only the attribute values of a certificate's issuer and subject, of a CRL's
 //! issuer, of a bare Name and of a directoryName GeneralName that is decoded
 //! as one (a TSTInfo `tsa` field) are re-tagged. A name inside an extension
@@ -38,6 +45,7 @@
 //! fails to decode. A GeneralName is decoded only to be judged well formed
 //! (its Name is compared from its own bytes), so a value under 0xDC in it is
 //! not refused: it decoded before, and nothing reads it as a UniversalString.
+//! A value that is no Unicode text is refused there too (PATH-040).
 #[cfg(feature = "verify-core")]
 use ::der::Encode;
 use ::der::{Error, ErrorKind, Length};
@@ -161,6 +169,34 @@ fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option
     Some(())
 }
 
+/// The identifier octet of a UTF8String.
+const UTF8_STRING: u8 = 0x0c;
+
+/// The identifier octet of a BMPString.
+const BMP_STRING: u8 = 0x1e;
+
+/// Why a name value of identifier octet `tag` and content octets `body` is no
+/// Unicode text, which OpenSSL refuses to read (PATH-040): a UTF8String that
+/// is not UTF-8 (`crypto/asn1/a_mbstr.c:99-103`), or a BMPString of odd
+/// length (`:81-84`) or holding a surrogate unit, which is no character of
+/// UCS-2 (`:128-131`, `type_str` at `:363-364`). `None` for any other value.
+fn no_unicode_text(tag: u8, body: &[u8]) -> Option<ErrorKind> {
+    match tag {
+        UTF8_STRING => core::str::from_utf8(body).err().map(ErrorKind::Utf8),
+        BMP_STRING => {
+            let (units, rest) = body.as_chunks::<2>();
+            (!rest.is_empty()
+                || units
+                    .iter()
+                    .any(|unit| (0xd800..=0xdfff).contains(&u16::from_be_bytes(*unit))))
+            .then_some(ErrorKind::Value {
+                tag: ::der::Tag::BmpString,
+            })
+        }
+        _ => None,
+    }
+}
+
 /// The offset of `part`, a sub-slice, in `whole`.
 fn offset(whole: &[u8], part: &[u8]) -> usize {
     part.as_ptr() as usize - whole.as_ptr() as usize
@@ -181,16 +217,19 @@ fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
     let refuses_placeholder = true;
     let walked = walk(der, kind, |value, multi_valued| {
         let at = offset(der, value.full);
-        match value.tag {
-            UNIVERSAL_STRING if !multi_valued && text(value.body).is_some() => changed.push(at),
-            PLACEHOLDER if refuses_placeholder && refused.is_none() => {
-                let position = Length::try_from(at).unwrap_or(Length::ZERO);
-                refused = Some(Error::new(
-                    ErrorKind::TagUnknown { byte: PLACEHOLDER },
-                    position,
-                ));
+        let refusal = match value.tag {
+            UNIVERSAL_STRING if !multi_valued && text(value.body).is_some() => {
+                changed.push(at);
+                None
             }
-            _ => {}
+            PLACEHOLDER if refuses_placeholder => Some(ErrorKind::TagUnknown { byte: PLACEHOLDER }),
+            tag => no_unicode_text(tag, value.body),
+        };
+        if let Some(kind) = refusal
+            && refused.is_none()
+        {
+            let position = Length::try_from(at).unwrap_or(Length::ZERO);
+            refused = Some(Error::new(kind, position));
         }
     });
     if let Some(error) = refused {
@@ -443,6 +482,51 @@ mod tests {
             matches!(error.kind(), ErrorKind::TagUnknown { byte: PLACEHOLDER }),
             "{error}"
         );
+    }
+
+    /// PATH-040 (PATH-T057): a BMPString of odd length or holding a
+    /// surrogate unit, and a UTF8String that is not UTF-8, refuse the name
+    /// that holds one, alone in its RDN or beside another attribute, as a
+    /// Name and as a directoryName GeneralName (a certificate's and a CRL's
+    /// names go through the same walk: `a_name_that_is_no_unicode_text_refuses_what_holds_it`
+    /// in `tests/cli/certificate_paths.rs`); whole values read.
+    #[test]
+    fn a_name_value_that_is_no_unicode_text_is_refused() {
+        let bmp = |error: &Error| {
+            matches!(
+                error.kind(),
+                ErrorKind::Value {
+                    tag: ::der::Tag::BmpString
+                }
+            )
+        };
+        let utf8 = |error: &Error| matches!(error.kind(), ErrorKind::Utf8(_));
+        for (tag, value, refused) in [
+            (BMP_STRING, &[0xd8, 0x00][..], bmp as fn(&Error) -> bool),
+            (BMP_STRING, &[0xdf, 0xff][..], bmp),
+            (BMP_STRING, &[0x00, 0x61, 0x00][..], bmp),
+            (UTF8_STRING, &[0x61, 0xff][..], utf8),
+            // A surrogate written as UTF-8 (CESU-8) is no UTF-8 either.
+            (UTF8_STRING, &[0xed, 0xa0, 0x80][..], utf8),
+        ] {
+            let alone = name(tag, value);
+            let beside = tlv(0x30, &rdn(&[(3, 0x0c, b"a"), (10, tag, value)]));
+            for der in [&alone, &beside] {
+                let error = name_from_der(der).unwrap_err();
+                assert!(refused(&error), "{value:02x?}: {error}");
+                let general = tlv(0xa4, der);
+                assert!(decode_general_name(&general).is_err(), "{value:02x?}");
+            }
+        }
+        // Whole values read: a BMPString of whole units holding no
+        // surrogate, as high as U+FFFF, and UTF-8 of any length.
+        for (tag, value) in [
+            (BMP_STRING, &[0x00, 0x61, 0xff, 0xff][..]),
+            (BMP_STRING, &[0xd7, 0xff, 0xe0, 0x00][..]),
+            (UTF8_STRING, "zoë 💡".as_bytes()),
+        ] {
+            assert!(name_from_der(&name(tag, value)).is_ok(), "{value:02x?}");
+        }
     }
 
     #[test]

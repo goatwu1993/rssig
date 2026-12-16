@@ -1560,10 +1560,9 @@ fn crl_an_issuer_name_differing_only_beyond_ascii_matches_nothing() {
 
 /// CRL-T127: every comparison of names CRL-041's rule decides keeps apart two
 /// names that differ only beyond ASCII (here a trailing no-break space,
-/// U+00A0) or in a name holding a value that is no Unicode text, as
-/// OpenSSL's `X509_NAME_cmp` does: CRL-008's two path issuers, CRL-053's
-/// same-key root, CRL-010's partition scope, the authorityKeyIdentifier's
-/// authorityCertIssuer, and a malformed issuer in another ASCII case.
+/// U+00A0), as OpenSSL's `X509_NAME_cmp` does: CRL-008's two path issuers,
+/// CRL-053's same-key root, CRL-010's partition scope and the
+/// authorityKeyIdentifier's authorityCertIssuer.
 #[test]
 fn crl_names_that_differ_beyond_ascii_are_other_issuers() {
     let verify = |input: &str, roots: &[&str], crls: &[&str]| {
@@ -1597,15 +1596,6 @@ fn crl_names_that_differ_beyond_ascii_are_other_issuers() {
                 "fixtures/path-root.crl",
                 "fixtures/path-issuer.crl",
                 "fixtures/crl-issuer-idp-dirname-nbsp-revoked.crl",
-            ][..],
-        ),
-        (
-            "good-issuer-name-malformed-bmp.exe",
-            &["fixtures/root.der"][..],
-            &[
-                "fixtures/good.crl",
-                "fixtures/crl-issuer-name-malformed-bmp-case-revoking.crl",
-                "fixtures/crl-issuer-name-malformed-bmp-clean.crl",
             ][..],
         ),
     ] {

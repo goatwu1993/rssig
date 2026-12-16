@@ -14,6 +14,19 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A certificate whose issuer or subject, a CRL whose issuer, or a TSTInfo
+  `tsa` directoryName holds a BMPString of odd length or with a surrogate
+  unit, or a UTF8String that is not UTF-8, is now refused as OpenSSL refuses
+  it: an embedded certificate of the signature is `malformed_cms` at `cms`
+  (in integrity-only verification and in `parse`, CLI and library, too), one
+  held only by a timestamp token makes the token `invalid_timestamp` (and the
+  file `malformed_cms` in `parse`); a root or CRL file is a configuration error (exit
+  2), and one such root in the operating system's store fails every
+  verification that uses the system roots (exit 2), as any root rssig cannot
+  read does; a retrieved CRL does not load; and a `tsa` name makes the token
+  `invalid_timestamp`.
+  Before, such a name matched only a name of the same bytes, so a file whose
+  names were byte for byte the same verified (PATH-040).
 - A signer or intermediate whose cRLDistributionPoints holds a point with
   neither a distributionPoint nor a cRLIssuer, or with a cRLIssuer that holds
   no name, which RFC 5280 section 4.2.1.13 forbids, now fails the path:
@@ -70,8 +83,8 @@ tracking"); a release renames that section to its version.
   spelling claims no issuer, so when its signature fails it is set aside
   (`revocation_unknown`) rather than forged (`invalid_crl_signature`), and
   with `--fetch-crls` the source is asked (CRL-018). A name
-  holding a malformed UTF8String or BMPString value now matches only a name of
-  the same bytes, once each SET OF is in DER order. The case
+  holding a malformed UTF8String or BMPString value is now refused (PATH-040,
+  above). The case
   `crl-041-a-crl-matching-the-certificates-issuer-is-chosen-whatever-its-issuers-subject`
   is now
   `crl-041-a-revoking-crl-naming-the-issuer-in-another-non-ascii-case-is-another-issuers`

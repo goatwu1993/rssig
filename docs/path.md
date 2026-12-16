@@ -63,6 +63,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-036](#path-036-a-signer-that-carries-name-constraints-fails-the-path) | A signer that carries name constraints fails the path | Observed | acceptance |
 | [PATH-037](#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | An issuer is found by its name as OpenSSL compares names | Decided | acceptance |
 | [PATH-038](#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path) | A distribution point with neither a name nor a CRL issuer fails the path | Observed | acceptance |
+| [PATH-040](#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it) | A name holding a BMPString or UTF8String that is no Unicode text refuses what holds it | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1538,6 +1539,98 @@ alone verifies (`path-038-good-leaf-point-with-only-a-crl-issuer`,
   every named partition's listing for it (a point without a name matched)
   without letting any decide.
 
+### PATH-040: A name holding a BMPString or UTF8String that is no Unicode text refuses what holds it
+
+A certificate whose issuer or subject, a CRL whose issuer, or a TSTInfo `tsa`
+directoryName holds an attribute value that is no Unicode text is refused as
+it is decoded, as OpenSSL refuses to read such a name: a BMPString of odd
+length, a BMPString holding a surrogate unit (U+D800 to U+DFFF, no character
+of UCS-2), or a UTF8String whose bytes are not UTF-8. The check runs in the
+one walk over a certificate's or CRL's names that reads a UniversalString
+(PATH-034, `engine/src/universal_string.rs`), in every RDN, one attribute or
+several, so:
+
+- an embedded certificate of the signature's SignedData holding one is
+  `malformed_cms` at `cms` (`invalid embedded certificate: malformed ASN.1
+  DER value for BMPString`, or `invalid utf-8 sequence ...`), in trusted and
+  integrity-only verification and in `parse` (the CLI command and the
+  library's parse) alike, whether or not the certificate is on a path, as
+  OpenSSL refuses the whole SignedData;
+- a certificate held only in a timestamp token's own set refuses that token
+  when it is verified, `invalid_timestamp` at `timestamp` with the same
+  detail, trusted and integrity-only, and the file in `parse`, which reads
+  every token's certificates (`malformed_cms` at `cms`);
+- a configured root, a system root (which rejects the whole enumeration,
+  TRUST-008) or a supplied CRL holding one is a configuration error (exit 2),
+  and a retrieved CRL body holding one does not load (CRL-061);
+- a TSTInfo `tsa` directoryName holding one does not decode as a GeneralName,
+  so the token is `invalid_timestamp` at `timestamp` without a mismatch
+  reason (TSA-006, TSA-008).
+
+So such a name never reaches a comparison of a certificate's or CRL's names
+(PATH-037, CRL-041, TSA-006). A name read only to be compared, never decoded
+as a certificate's or CRL's (a directoryName in an extension, the issuer a
+refused CRL body claims), still does not decode as a name and matches only a
+name of its own bytes, as any name that does not decode (PATH-T069 decides
+whether a directoryName in an extension holding one fails its certificate or
+CRL as OpenSSL's does).
+
+Before this entry rssig read such a value as malformed and compared its name
+by its exact bytes only (PATH-037, CRL-041 and TSA-006, and the owner's
+"3 A" for CRL-T127), so a path, CRL or `tsa` name whose names were byte for
+byte the same verified where OpenSSL refuses to read the file.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #319 (2026-12-16, Claude conversation, PATH-T057,
+  "1 A"): refuse such a name as it is decoded, as OpenSSL does and as PATH-034
+  refuses a malformed UniversalString, replacing CRL-T127's "3 A" (such a name
+  matches only its own bytes).
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL 3a3f1356 decodes each name value and makes the name's canonical
+    encoding as it reads the name (`crypto/x509/x_name.c:195-197`, the decode
+    fails when `x509_name_canon` does), converting each value of
+    `ASN1_MASK_CANON` to UTF-8 (`x_name.c:403-418`, `asn1_string_canon`,
+    through `ASN1_STRING_to_UTF8` and `ASN1_mbstring_copy`), which refuses a
+    BMPString of odd length (`crypto/asn1/a_mbstr.c:81-84`,
+    `ASN1_R_INVALID_BMPSTRING_LENGTH`), a UTF8String that is not UTF-8
+    (`:99-103`, `in_utf8` at `:292-301` refusing a value that
+    `is_unicode_valid` refuses), and a BMPString unit that is a surrogate
+    (`:128-131`, `type_str` at `:363-364`, which leaves no UTF-8 output type
+    for it). A certificate, a CRL, a PKCS#7 SignedData and a TSTInfo holding
+    such a name therefore do not decode.
+  - Bouncy Castle e03fee0b refuses a BMPString of odd length as it parses
+    it (`core/src/main/java/org/bouncycastle/asn1/ASN1BMPString.java:102-105`,
+    and `:208-213` as it reads one from a stream: "malformed BMPString
+    encoding encountered"), reads a surrogate unit as a
+    UTF-16 unit (`:107-112`), and parses a UTF8String that is not UTF-8,
+    refusing it only when it is read as text (`ASN1UTF8String.java:87-90`,
+    `util/Strings.java:52-61`), so `X500Name.equals` matches such a name only
+    to the same DER, each SET sorted (`asn1/x500/X500Name.java:279-291`). The
+    references differ; the owner chose OpenSSL's refusal, which rejects more
+    than Bouncy Castle for a surrogate unit and a UTF8String that is not
+    UTF-8.
+  - Microsoft, context only: "CertCompareCertificateName function
+    (wincrypt.h)",
+    https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certcomparecertificatename
+    (updated 2024-02-22): the function "compares two certificate
+    CERT_NAME_BLOB structures to determine whether they are identical", that
+    is by their encoding. rssig does not claim Windows policy equivalence.
+  - RFC 4518 section 2.1 ([rfc/rfc4518.txt](rfc/rfc4518.txt)): UTF8String and
+    BMPString "values need not be transcoded as they are Unicode-based
+    strings"; X.680 defines BMPString as UCS-2, which has no surrogates.
+- **Unit tests:** `a_name_value_that_is_no_unicode_text_is_refused` in
+  `engine/src/universal_string.rs`;
+  `a_name_with_a_value_that_is_no_unicode_text_does_not_decode_and_matches_only_its_bytes`
+  in `engine/src/trust/names.rs`;
+  `a_body_naming_an_issuer_that_is_no_unicode_text_claims_no_issuer` and
+  `a_body_whose_issuer_is_no_unicode_text_does_not_load` in
+  `engine/src/retrieval.rs`;
+  `every_certificate_name_compares_alike_as_written_and_re_encoded` in
+  `engine/src/tests/issuer_names.rs`; the named test
+  `a_name_that_is_no_unicode_text_refuses_what_holds_it`
+  (`tests/cli/certificate_paths.rs`).
+
 ## Tier 2: availability
 
 ### PATH-009: A rejected candidate issuer does not stop path building
@@ -2314,20 +2407,20 @@ is, so `Zoë` and `ZOË` are two names. Any other value, and a malformed one
 (a PrintableString, VisibleString or IA5String outside its character set),
 compares by its exact bytes. A name holding a BMPString or UTF8String that is
 no Unicode text (an odd length, a surrogate unit, bytes that are not UTF-8),
-which OpenSSL refuses to read, matches only a name of its own bytes, as does a
-name that does not decode: on a path the bytes the file writes, so the same
-name with its SET OF in another order is another name
-(`a_name_with_a_value_that_is_no_unicode_text_matches_only_its_bytes`,
-`a_name_with_a_malformed_value_matches_only_its_bytes_and_written_back_its_re_encoding`).
+which OpenSSL refuses to read, refuses its certificate before any comparison
+(PATH-040), so every name the builder compares decodes.
 The same comparison decides, on the path:
 
 - the loop check: a candidate with the same key and the same name, so
   compared, as a certificate already on the path is not tried;
 - whether a certificate is self-issued for policy processing (RFC 5280
   section 6.1.4 (h) to (j); PATH-027), as OpenSSL decides `EXFLAG_SI`, on the
-  names re-encoded, which gives another verdict than the file's names only for
-  a name compared by its bytes whose subject and issuer write a SET OF in
-  different orders (PATH-T058);
+  names re-encoded, which gives the verdict the file's names give: every name
+  of a certificate that decodes is compared by its prepared form (its values
+  as text where CRL-041 reads text, by their exact bytes otherwise), never by
+  its whole bytes, whatever order its SET OF is written in (PATH-040;
+  `every_certificate_name_compares_alike_as_written_and_re_encoded` in
+  `engine/src/tests/issuer_names.rs` fails if that stops holding);
 - which embedded certificates can steer an RDP signer's path
   (`usage_steers_the_path`, LIMIT-T007), which must find every certificate
   the builder could take.
@@ -2348,7 +2441,10 @@ UTF8String) are now accepted, as PKITS expects
   PATH-T040 and PATH-T048, option B): find an issuer by OpenSSL's name comparison, ASCII
   case and ASCII white space folded only, everywhere on the path; owner,
   2026-12-15 (CRL-T127, "1 A", PR #293): CRL-041 and TSA-006 compare names
-  the same way, with the same code (`CanonicalName`). The
+  the same way, with the same code (`CanonicalName`); owner, PR #319
+  (2026-12-16, PATH-T057, "1 A"): a name holding a value that is no Unicode
+  text refuses its certificate (PATH-040) rather than matching only its own
+  bytes. The
   question named the places the path compares names (roots, intermediates,
   the loop check and the self-issued test of policy processing), and the
   answer applies OpenSSL's rule to each. The RDP check following the same
@@ -2400,7 +2496,7 @@ UTF8String) are now accepted, as PKITS expects
     not UTF-8 it refuses to read as text, `ASN1UTF8String.java:87-90`,
     `util/Strings.java:52-61`, and so matches a name holding one only to a
     name of the same DER, each SET sorted, `X500Name.java:279`, `:284-291`,
-    as rssig's path comparison does); and it reads every
+    where rssig refuses it, PATH-040); and it reads every
     string type but UniversalString as text (`IETFUtils.java:472-485`,
     `valueToString`), so a NumericString, GeneralString, GraphicString or
     VideotexString matches a PrintableString of the same text, or one that
@@ -2410,13 +2506,10 @@ UTF8String) are now accepted, as PKITS expects
     IA5String outside its character set compares by its exact bytes, where
     OpenSSL reads it as Latin-1 and folds it as text: rssig rejects more. A
     BMPString of odd length or with a surrogate unit, or a UTF8String that is
-    not UTF-8, also compares by its exact bytes, where OpenSSL refuses the
-    name and with it the certificate (`crypto/asn1/a_mbstr.c:81-84`,
-    `:99-103`, `:128-131` with `type_str` at `:363-366`;
-    `crypto/x509/x_name.c:195-197`): rssig matches a name holding one only to
-    a name of the same bytes, folding nothing in it, and so accepts a path
-    OpenSSL refuses to read only where the names are byte for byte the same,
-    as before this entry; PATH-T057 decides whether to refuse it. An empty
+    not UTF-8, refuses its certificate as OpenSSL refuses it (PATH-040);
+    until PATH-T057 rssig compared such a name by its exact bytes and so
+    accepted a path OpenSSL refuses to read where the names were byte for
+    byte the same. An empty
     RDN (`SET {}`, which RFC 5280's `SIZE (1..MAX)` forbids) is dropped from
     OpenSSL's canonical form (`crypto/x509/x_name.c:316-372`), so to OpenSSL a
     name holding one is the name without it; to rssig it is an RDN, so such a

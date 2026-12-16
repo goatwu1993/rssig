@@ -240,19 +240,17 @@ pub(crate) fn check_tsa_name(
         "TSTInfo tsa holds more than one GeneralName"
     );
     let wanted = general_name(name).context("TSTInfo tsa is not a GeneralName")?;
-    // The wanted Name is prepared once, however many names it meets, in the
-    // encoding the certificate's names are compared in (`name_der`), so a
-    // name compared by its bytes matches itself whichever order its SET OF
-    // is written in (CRL-T127).
-    let wanted = wanted.map(trust::CanonicalName::written_back);
+    // The wanted Name is prepared once, however many names it meets.
+    // `general_name` has refused one holding a value that is no Unicode text
+    // (PATH-040), so a name that decodes compares by its prepared form
+    // whichever order its SET OF is written in.
+    let wanted = wanted.map(|name| trust::CanonicalName::new(name.to_vec()));
     // Each comparison prepares the other name and may compare the wanted one
     // in full: charge both.
     let compare = |wanted: &trust::CanonicalName, other: &[u8]| -> Result<bool> {
         budget.decoded_bytes.charge(wanted.der().len())?;
         budget.decoded_bytes.charge(other.len())?;
-        // The subject is already in that encoding; a subjectAltName's
-        // directoryName is as written, so it is written back too.
-        Ok(wanted.matches(&trust::CanonicalName::written_back(other)))
+        Ok(wanted.matches(&trust::CanonicalName::new(other.to_vec())))
     };
     if let Some(wanted) = &wanted
         && compare(

@@ -26,21 +26,20 @@
 //! PATH-034). Any other string type, and a PrintableString, VisibleString or
 //! IA5String outside its character set, compare by exact bytes. A name
 //! holding a BMPString or UTF8String that is no Unicode text, which OpenSSL
-//! refuses to read, matches only a name of the same bytes as given, so a
-//! caller compares two names in one encoding (`CanonicalName::written_back`;
-//! PATH-T057).
+//! refuses to read, does not decode (`crate::universal_string`, PATH-040):
+//! a certificate, CRL or TSTInfo `tsa` name holding one is refused before any
+//! comparison, and a name read only to be compared (an extension's
+//! directoryName, a refused CRL's claimed issuer) matches only a name of its
+//! own bytes, as any name that does not decode.
 use ::der::{Encode, Tag, Tagged};
 use alloc::{string::String, vec::Vec};
 use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 
 /// A DER-encoded name and, when it decodes, its prepared form: each RDN in
 /// order as the sorted keys of its attributes. Two names match when their
-/// bytes are equal or their prepared forms are; a name that does not decode,
-/// or holds a BMPString or UTF8String value that is no Unicode text, matches
-/// only a name of the same bytes. Those are the bytes given, so a caller
-/// compares two names in one encoding: the path builder the file's own bytes
-/// on both sides (PATH-037), a CRL or TSA name as x509-cert writes it back
-/// (`written_back`), as a certificate's re-encoded names are. A value
+/// bytes are equal or their prepared forms are; a name that does not decode
+/// (one holding a BMPString or UTF8String value that is no Unicode text
+/// among them, PATH-040) matches only a name of the same bytes. A value
 /// prepares its name only when it is first compared with different bytes,
 /// and keeps the result, so its later comparisons are equality checks.
 /// Separate values of one name prepare it separately: a CRL's issuer when the
@@ -58,22 +57,6 @@ impl CanonicalName {
             der,
             prepared: core::cell::OnceCell::new(),
         }
-    }
-
-    /// A name as a file writes it, compared as x509-cert writes it back
-    /// (each SET OF in DER order, UniversalStrings restored), the encoding a
-    /// certificate's or loaded CRL's names have here (`name_der`); a name that
-    /// does not decode keeps its own bytes. For a name read straight from
-    /// bytes and compared with one of those: a name compared by its bytes
-    /// (one holding a value that is no Unicode text) would otherwise not
-    /// match itself written with its SET OF in another order (CRL-T127).
-    pub(crate) fn written_back(der: &[u8]) -> Self {
-        Self::new(
-            crate::universal_string::name_from_der(der)
-                .ok()
-                .and_then(|name| crate::universal_string::name_der(&name).ok())
-                .unwrap_or_else(|| der.to_vec()),
-        )
     }
 
     fn prepared(&self) -> Option<&Prepared> {
@@ -150,19 +133,11 @@ fn sorted_keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
 
 /// An attribute's type and value in a form that is equal exactly when the
 /// attributes match: a prepared value is marked 0, an exact encoding 1, so the
-/// two cannot collide.
-///
-/// A BMPString or UTF8String that is no Unicode text has no key, so its whole
-/// name compares by its bytes: OpenSSL refuses such a name
-/// (`crypto/asn1/a_mbstr.c:81-84`, `:99-103`, `:128-131`;
-/// `crypto/x509/x_name.c:195-197`), so folding the name's other values would
-/// match names OpenSSL never reads (PATH-037; PATH-T057).
+/// two cannot collide. A BMPString or UTF8String that is no Unicode text never
+/// reaches here: its name does not decode (PATH-040).
 fn key(attribute: &AttributeTypeAndValue) -> Option<Key> {
     let value = match prepared(&attribute.value) {
         Some(text) => [&[0][..], text.as_bytes()].concat(),
-        None if matches!(attribute.value.tag(), Tag::Utf8String | Tag::BmpString) => {
-            return None;
-        }
         None => [&[1][..], &attribute.value.to_der().ok()?].concat(),
     };
     Some((attribute.oid.as_bytes().to_vec(), value))
@@ -188,7 +163,8 @@ fn prepared(value: &::der::Any) -> Option<String> {
         }
         // RFC 4518 section 2.1: a BMPString is Unicode, UCS-2 in UTF-16BE
         // units. An odd length or a surrogate unit, which is no character of
-        // UCS-2, is malformed.
+        // UCS-2, is malformed: its name does not decode (PATH-040), so none
+        // reaches here; a decoded one is checked again all the same.
         Tag::BmpString => {
             let bytes = value.value();
             if !bytes.len().is_multiple_of(2) {
@@ -533,84 +509,46 @@ mod tests {
         ));
     }
 
-    /// PATH-037, CRL-041 (CRL-T127): OpenSSL refuses a name holding a
-    /// BMPString or UTF8String value that is no Unicode text (an odd length,
-    /// a surrogate unit, bytes that are not UTF-8), so the comparison folds
-    /// nothing in such a name: it matches only a name of the same bytes, and
-    /// a name that differs elsewhere only in ASCII case is another name
-    /// (PATH-T057 asks whether to refuse it).
+    /// PATH-040 (PATH-T057): OpenSSL refuses a name holding a BMPString or
+    /// UTF8String value that is no Unicode text (an odd length, a surrogate
+    /// unit, bytes that are not UTF-8), and so does rssig's decoder, so the
+    /// comparison folds nothing in such a name, read only to be compared (an
+    /// extension's directoryName, a refused CRL's claimed issuer): it matches
+    /// only a name of its own bytes, so the same name in another ASCII case
+    /// elsewhere, or with its SET OF in another order, is another name.
     #[test]
-    fn a_name_with_a_value_that_is_no_unicode_text_matches_only_its_bytes() {
-        let with = |value: Vec<u8>, other: &str| {
-            let rdn = |attribute: Vec<u8>| tlv(0x31, &attribute);
-            let attribute = |oid: &[u8], tag: u8, bytes: &[u8]| {
-                tlv(0x30, &[tlv(6, oid), tlv(tag, bytes)].concat())
-            };
-            tlv(
-                0x30,
-                &[
-                    rdn(attribute(O, UTF8, other.as_bytes())),
-                    rdn(attribute(CN, value[0], &value[1..])),
-                ]
-                .concat(),
-            )
-        };
+    fn a_name_with_a_value_that_is_no_unicode_text_does_not_decode_and_matches_only_its_bytes() {
+        let attribute =
+            |oid: &[u8], tag: u8, value: &[u8]| tlv(0x30, &[tlv(6, oid), tlv(tag, value)].concat());
         for value in [
             vec![BMP, 0xd8, 0x00],
             vec![BMP, 0x00, 0x61, 0x62],
             vec![UTF8, 0xff, 0x61],
         ] {
-            let a = with(value.clone(), "rssig");
-            let b = with(value.clone(), "RSSIG");
+            let bad = attribute(CN, value[0], &value[1..]);
+            let named = |organization: &[u8], sorted: bool| {
+                let other = attribute(O, UTF8, organization);
+                let set = if sorted {
+                    [other, bad.clone()].concat()
+                } else {
+                    [bad.clone(), other].concat()
+                };
+                tlv(0x30, &tlv(0x31, &set))
+            };
+            let a = named(b"rssig", false);
+            assert!(
+                crate::universal_string::name_from_der(&a).is_err(),
+                "{value:02x?}"
+            );
             assert!(names_match(&a, &a.clone()), "{value:02x?}");
-            assert!(!names_match(&a, &b), "{value:02x?}");
+            for other in [named(b"RSSIG", false), named(b"rssig", true)] {
+                assert!(!names_match(&a, &other), "{value:02x?}");
+                assert_ne!(
+                    CanonicalName::new(a.clone()).key(),
+                    CanonicalName::new(other).key()
+                );
+            }
         }
-    }
-
-    /// CRL-T127 (review rounds 8 and 9): a name holding a value that is no
-    /// Unicode text matches only a name of the same bytes, so the same name
-    /// with its SET OF written in another order is another name on a path,
-    /// which compares the file's own bytes (PATH-037), and `written_back`
-    /// puts a name as written into the encoding a certificate's re-encoded
-    /// names have, so a CRL's or TSA name read from bytes matches it
-    /// (CRL-061's claims, TSA-006's `tsa` field).
-    #[test]
-    fn a_name_with_a_malformed_value_matches_only_its_bytes_and_written_back_its_re_encoding() {
-        let attribute =
-            |oid: &[u8], tag: u8, value: &[u8]| tlv(0x30, &[tlv(6, oid), tlv(tag, value)].concat());
-        let bad = attribute(CN, BMP, &[0, b'A', 0]);
-        let other = attribute(O, UTF8, b"b");
-        let written = tlv(0x30, &tlv(0x31, &[bad.clone(), other.clone()].concat()));
-        let sorted = tlv(0x30, &tlv(0x31, &[other.clone(), bad.clone()].concat()));
-        // `der` sorts the SET OF as it decodes: one of the two is in DER order.
-        let reencoded = crate::universal_string::name_der(
-            &crate::universal_string::name_from_der(&written).unwrap(),
-        )
-        .unwrap();
-        assert!(reencoded == written || reencoded == sorted);
-        assert_ne!(written, sorted);
-        let (x, y) = (
-            CanonicalName::new(written.clone()),
-            CanonicalName::new(sorted.clone()),
-        );
-        // On a path, by the file's bytes: two names.
-        assert!(!x.matches(&y));
-        assert_ne!(x.key(), y.key());
-        // Written back, one name, and that of the re-encoded certificate name.
-        let (x, y) = (
-            CanonicalName::written_back(&written),
-            CanonicalName::written_back(&sorted),
-        );
-        assert!(x.matches(&y));
-        assert!(x.matches(&CanonicalName::new(reencoded)));
-        // Another ASCII case elsewhere is still another name.
-        let upper = tlv(0x30, &tlv(0x31, &[bad, attribute(O, UTF8, b"B")].concat()));
-        assert!(!x.matches(&CanonicalName::written_back(&upper)));
-        // A name that does not decode keeps its own bytes.
-        assert_eq!(
-            CanonicalName::written_back(&[0x30, 0, 0]).der(),
-            [0x30, 0, 0]
-        );
     }
 
     /// PATH-037: `CanonicalName::key` is equal for two names exactly when
