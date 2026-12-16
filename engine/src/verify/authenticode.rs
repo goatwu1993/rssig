@@ -380,7 +380,7 @@ fn verify_signature(
     // parse, a primary that holds more fails the file under both policies;
     // a nested one is that nested signature's own failure, which `any` sets
     // aside (POLICY-001). Like a nested envelope that does not parse, it is
-    // charged to no signer or report: `cms_objects`, charged as each
+    // charged to no report: `cms_objects`, charged as each
     // envelope is framed, bounds both
     // (`set_aside_multi_signer_envelopes_are_bounded_by_cms_objects`).
     if sd.signers.len() > 1 {
@@ -464,13 +464,10 @@ fn verify_signature(
             Err((error, typed)) => {
                 if walk.policy == SignaturePolicy::Any && *typed && own_failure(error.code) {
                     // A failure `any` will set aside is charged to the report
-                    // and signer budgets, as `verify_signer` charges a signer
-                    // it checks, so such failures stay bounded; a fatal one,
-                    // and any failure under `all`, ends the walk uncharged.
-                    if let Err(limit) = budget
-                        .report(sd.certs.len() + 1)
-                        .and_then(|()| budget.signer())
-                    {
+                    // budget, as `verify_signer` charges a signer it checks,
+                    // so such failures stay bounded; a fatal one, and any
+                    // failure under `all`, ends the walk uncharged.
+                    if let Err(limit) = budget.report(sd.certs.len() + 1) {
                         return walk.failed(depth, parent, limit, true);
                     }
                 }
@@ -581,7 +578,6 @@ fn verify_signer<'a>(
     for choice in &sd.unverified_certificate_choices {
         budget.decoded_bytes.charge(choice.der.len())?;
     }
-    budget.signer()?;
     budget.hash_bytes.charge(sd.content.full.len())?;
     budget.hash_bytes.charge(si.full.len())?;
     budget.crypto.charge(1)?;

@@ -18696,6 +18696,86 @@
       ]
     },
     {
+      "file": "limit-certificates-256.exe",
+      "sha256": "205e4e9131735e6491fd0febb3eafc5764a31f0d8c1f002b31dfa14960ee874f",
+      "bytes": 4464,
+      "description": "Budget fixture (`certificates`, LIMIT-003): the test publisher's signature over the test image, its SignedData holding the publisher's certificate and the test root and then 254 OtherCertificateFormat choices (`[3]`, format 1.2.3.4, a NULL value), which rssig carries as unverified choices (CMS-012): 256 CertificateChoices, the allowance, so the file verifies. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-256-certificate-choices-verify"
+      ]
+    },
+    {
+      "file": "limit-certificates-257.exe",
+      "sha256": "516bad1799d61ca1282f2627da0cf13028a1d6ac6930ecd30516dc7d48d8124b",
+      "bytes": 4472,
+      "description": "Budget fixture (`certificates`, LIMIT-003): limit-certificates-256.exe with one more OtherCertificateFormat choice, 257 CertificateChoices: the 257th is refused as the SignedData is framed, before any choice is decoded. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "paired_good": "limit-certificates-256.exe",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-the-257th-certificate-choice-is-refused"
+      ]
+    },
+    {
+      "file": "limit-cms-objects-64.exe",
+      "sha256": "d208481cb39eec222fbbfc7564edadc441baf239d66737cfe3fbf068ccf7cef3",
+      "bytes": 63328,
+      "description": "Budget fixture (`cms_objects`, LIMIT-003): a PE whose primary signature carries 31 nested signatures, all 32 the test publisher's over the same image, each with an RFC 3161 token by the test TSA that holds no certificates of its own: 64 CMS objects, 64 reports and, trusted, 64 path searches, so the file verifies at the allowance. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-64-cms-objects-verify"
+      ]
+    },
+    {
+      "file": "limit-cms-objects-65.exe",
+      "sha256": "b4295522e1b956e0ee742610b4402566af8641da2054edc2c0575800ce41c926",
+      "bytes": 65272,
+      "description": "Budget fixture (`cms_objects`, LIMIT-003): limit-cms-objects-64.exe with one more nested signature, a PE whose primary signature carries 32 nested signatures, all 33 the test publisher's over the same image, each with an RFC 3161 token by the test TSA that holds no certificates of its own: a signature and its token are two CMS objects, so 32 signatures are 64 and the 33rd signature's own SignedData is the 65th, refused before its report. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "paired_good": "limit-cms-objects-64.exe",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-the-65th-cms-object-is-refused"
+      ]
+    },
+    {
+      "file": "limit-containers-65.msixbundle",
+      "sha256": "19a41713890bf53e9a19591ca360ab33f0116a70e4361f410e79ecc09bebae53",
+      "bytes": 203655,
+      "description": "Budget fixture (`containers`, LIMIT-003): a bundle signed by the test publisher whose manifest lists one signed package under 64 names (neutral.appx, then p01.appx to p63.appx), each stored as its own ZIP entry: the bundle and its first 63 members are 64 containers, and the 64th member's charge is refused before that member is parsed. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-the-65th-container-is-refused"
+      ]
+    },
+    {
+      "file": "limit-rdp-report-certificates-31.rdp",
+      "sha256": "eb09d33314e2e529e17a4171ffbe0028bde6bdee81522f3b39096f6335b4b6d8",
+      "bytes": 29458,
+      "description": "Budget fixture (`report_certificates`, LIMIT-003): limit-rdp-signers-64.rdp's 64 signers in a SignedData holding the signer's certificate, the test root and 29 more copies of the signer's certificate, 31 certificates: each signer reserves 32 slots for its report and, with the cases' one root, 32 for its path search, 4,096 in all, the allowance, so the file verifies. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-4096-report-certificate-slots-verify"
+      ]
+    },
+    {
+      "file": "limit-rdp-report-certificates-32.rdp",
+      "sha256": "050f774d755bb2579490298e1e5795b536241013f4defc049c2b59df4438ad49",
+      "bytes": 30018,
+      "description": "Budget fixture (`report_certificates`, LIMIT-003): limit-rdp-report-certificates-31.rdp with one more copy of the signer's certificate, 32 certificates: each signer reserves 66 slots, so the 63rd signer's report, 33 slots, finds 4,092 spent and is refused. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
+      "paired_good": "limit-rdp-report-certificates-31.rdp",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-a-report-past-4096-certificate-slots-is-refused"
+      ]
+    },
+    {
       "file": "cms-017-two-signers.msp",
       "sha256": "e09229e05f8a551a55311677794ab14cdb46e598acca8d4ec787e788603cdef0",
       "bytes": 5632,

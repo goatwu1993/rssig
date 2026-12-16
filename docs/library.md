@@ -759,6 +759,16 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### The `signers` budget is gone
+
+The verification budget no longer has a `signers` counter, so
+`resource_limit_exceeded` never names it in `details.resource`. No result
+ever did: every signer checked is charged a report, and `reports` (64)
+refused before 128 signers could be counted
+([LIMIT-003](limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification),
+LIMIT-T021). A consumer matching `signers` can drop it; `reports` is the
+counter that bounds signers.
+
 #### A name holding a BMPString or UTF8String that is no Unicode text is refused
 
 A certificate whose issuer or subject, a CRL whose issuer, or a TSTInfo `tsa`

@@ -319,7 +319,7 @@ certificate also means the member and the bundle name the same Publisher.
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
   `an_untyped_integrity_error_fails_the_file_under_any` and
-  `set_aside_signers_are_charged_to_the_signer_budget` in
+  `set_aside_signers_are_charged_to_the_reports_budget` in
   `engine/src/tests/signature_policy.rs`;
   `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`;
   `a_side_with_nothing_to_bind_has_no_binding_signers` in

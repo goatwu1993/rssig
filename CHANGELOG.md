@@ -14,6 +14,12 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- The verification budget no longer has a `signers` counter, so
+  `details.resource` `signers` is gone from the documented values of
+  `resource_limit_exceeded`. No result ever carried it: every signer checked
+  is charged a report, and `reports` (64) refuses before 128 signers
+  ([LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification);
+  LIMIT-T021).
 - The one-line descriptions of `parse` in `rssig --help` and `rssig parse
   --help` now name CAB and NAVX beside PE and CMS. They named PE or CMS only,
   though `--format` already offered `cab` and `navx` (INSPECT-T005).
