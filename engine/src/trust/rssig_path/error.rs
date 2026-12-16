@@ -117,6 +117,13 @@ pub(crate) enum PathError {
     MaximumPathBuildCallsExceeded,
     MaximumPathDepthExceeded,
     MaximumSignatureChecksExceeded,
+    /// A signer or intermediate below the path's root with no
+    /// authorityKeyIdentifier, or one that names nothing (PATH-039).
+    /// rssig's own: webpki 0.103.16 does not read the extension.
+    MissingAuthorityKeyIdentifier,
+    /// An intermediate with no subjectKeyIdentifier (PATH-039). rssig's own:
+    /// webpki 0.103.16 does not read the extension.
+    MissingSubjectKeyIdentifier,
     NameConstraintViolation,
     PathLenConstraintViolated,
     /// A certificate whose extKeyUsage does not list the usage.
@@ -188,7 +195,8 @@ impl PathError {
     /// How specific a failure is: a search keeps the first failure of the
     /// highest rank across every candidate. webpki 0.103.16 `error.rs`,
     /// `rank`, value for value, but for rssig's own failures, which webpki
-    /// has no error for (`EmptyNameConstraints`, `EndEntityNameConstraints`):
+    /// has no error for (`EmptyNameConstraints`, `EndEntityNameConstraints`,
+    /// `MissingAuthorityKeyIdentifier`, `MissingSubjectKeyIdentifier`):
     /// each takes the rank of the failure it is akin to.
     pub(crate) fn rank(&self) -> u32 {
         match self {
@@ -201,9 +209,11 @@ impl PathError {
             Self::NameConstraintViolation => 230,
             Self::PathLenConstraintViolated => 220,
             // rssig's own, not webpki's: ranked as the role failures.
-            Self::CaUsedAsEndEntity | Self::EndEntityUsedAsCa | Self::EndEntityNameConstraints => {
-                210
-            }
+            Self::CaUsedAsEndEntity
+            | Self::EndEntityUsedAsCa
+            | Self::EndEntityNameConstraints
+            | Self::MissingAuthorityKeyIdentifier
+            | Self::MissingSubjectKeyIdentifier => 210,
             Self::PolicyRejected => 200,
             Self::InvalidCertValidity => 190,
             Self::InvalidNetworkMaskConstraint => 180,
@@ -275,6 +285,8 @@ impl PathError {
             Self::MaximumPathBuildCallsExceeded => "path_build_limit",
             Self::MaximumPathDepthExceeded => "path_depth_limit",
             Self::MaximumSignatureChecksExceeded => "signature_check_limit",
+            Self::MissingAuthorityKeyIdentifier => "missing_authority_key_identifier",
+            Self::MissingSubjectKeyIdentifier => "missing_subject_key_identifier",
             Self::NameConstraintViolation => "name_constraint_violation",
             Self::PathLenConstraintViolated => "path_length_constraint_violated",
             Self::RequiredEkuNotFoundContext(_) => "required_eku_not_found",
@@ -336,6 +348,14 @@ impl PathError {
             Self::MaximumPathDepthExceeded => "a path is deeper than the path search allows".into(),
             Self::MaximumSignatureChecksExceeded => {
                 "the path search exceeded its limit of signature checks".into()
+            }
+            Self::MissingAuthorityKeyIdentifier => {
+                "a certificate in the path below its root has no \
+                 authorityKeyIdentifier, or an empty one"
+                    .into()
+            }
+            Self::MissingSubjectKeyIdentifier => {
+                "an issuing certificate has no subjectKeyIdentifier".into()
             }
             Self::NameConstraintViolation => {
                 "a certificate's name violates a name constraint".into()

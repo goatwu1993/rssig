@@ -113,6 +113,17 @@ pub(crate) mod forge {
         extension(&id_ce(19), true, &seq(&fields))
     }
 
+    /// A subjectKeyIdentifier naming test key `key` (PATH-039).
+    pub(crate) fn subject_key_identifier(key: u8) -> Vec<u8> {
+        extension(&id_ce(14), false, &tlv(0x04, &[key; 4]))
+    }
+
+    /// An authorityKeyIdentifier whose keyIdentifier names test key `key`,
+    /// as [`subject_key_identifier`] does (PATH-039).
+    pub(crate) fn authority_key_identifier(key: u8) -> Vec<u8> {
+        extension(&id_ce(35), false, &seq(&[tlv(0x80, &[key; 4])]))
+    }
+
     pub(crate) const CODE_SIGNING: &[u8] = &[0x2b, 6, 1, 5, 5, 7, 3, 3];
     pub(crate) const SERVER_AUTH: &[u8] = &[0x2b, 6, 1, 5, 5, 7, 3, 1];
 
@@ -190,7 +201,12 @@ pub(crate) mod forge {
                 subject: name(subject),
                 spki: spki(key),
                 after_spki: Vec::new(),
-                extensions: Some(vec![basic_constraints(true, None)]),
+                // The key identifiers a conforming CA writes (PATH-039).
+                extensions: Some(vec![
+                    basic_constraints(true, None),
+                    subject_key_identifier(key),
+                    authority_key_identifier(issuer_key),
+                ]),
                 after_extensions: Vec::new(),
                 outer_algorithm: ecdsa_sha256(),
                 signed_by: issuer_key,
@@ -199,10 +215,13 @@ pub(crate) mod forge {
         }
 
         /// A code signer `subject` issued by `issuer`: no basicConstraints,
-        /// an extKeyUsage of codeSigning.
+        /// an extKeyUsage of codeSigning, and an authorityKeyIdentifier.
         pub(crate) fn leaf(subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Self {
             Self {
-                extensions: Some(vec![eku(&[CODE_SIGNING])]),
+                extensions: Some(vec![
+                    eku(&[CODE_SIGNING]),
+                    authority_key_identifier(issuer_key),
+                ]),
                 ..Self::ca(subject, key, issuer, issuer_key)
             }
         }
@@ -640,10 +659,19 @@ fn nothing_but_extensions_may_follow_the_key() {
     signer_changed(|leaf| leaf.after_extensions = vec![0x05, 0x00]).signer_fails(
         PathError::TrailingData(Structure::CertificateTbsCertificate),
     );
-    // No extensions at all, and an empty list, are read; the empty list's
-    // signer has no extKeyUsage, which the path permits.
-    signer_changed(|leaf| leaf.extensions = None).accepts(&[0]);
-    signer_changed(|leaf| leaf.extensions = Some(Vec::new())).accepts(&[0]);
+    // No extensions at all, and an empty list, are read: the signer then
+    // has no extKeyUsage, which the path permits, and no
+    // authorityKeyIdentifier, which it does not (PATH-039).
+    signer_changed(|leaf| leaf.extensions = None).fails(PathError::MissingAuthorityKeyIdentifier);
+    signer_changed(|leaf| leaf.extensions = Some(Vec::new()))
+        .fails(PathError::MissingAuthorityKeyIdentifier);
+    // And a signer that needs no authorityKeyIdentifier, being the root at
+    // the top of its own path, with either is read and accepted.
+    for extensions in [None, Some(Vec::new())] {
+        let mut own = Forged::leaf("publisher", 3, "publisher", 3);
+        own.extensions = extensions;
+        Chain::new(&own, &[], &own).accepts(&[]);
+    }
     // A `[3]` holding something other than one SEQUENCE.
     signer_changed(|leaf| {
         leaf.extensions = None;
@@ -690,7 +718,10 @@ fn each_extension_is_an_oid_a_boolean_and_an_octet_string() {
     );
     // A FALSE written out is read as absent.
     signer_changed(|leaf| {
-        leaf.extensions = Some(vec![forge::seq(&[id, vec![0x01, 0x01, 0x00], value])])
+        leaf.extensions = Some(vec![
+            forge::seq(&[id, vec![0x01, 0x01, 0x00], value]),
+            forge::authority_key_identifier(2),
+        ])
     })
     .accepts(&[0]);
 }
@@ -954,7 +985,11 @@ fn the_path_length_counts_the_issuers_below_but_the_signers_own() {
     let ca = Forged::ca("issuer", 2, "upper", 4);
     for (len, ok) in [(0, false), (1, true)] {
         let mut upper = Forged::ca("upper", 4, "root", 1);
-        upper.extensions = Some(vec![forge::basic_constraints(true, Some(len))]);
+        upper.extensions = Some(vec![
+            forge::basic_constraints(true, Some(len)),
+            forge::subject_key_identifier(4),
+            forge::authority_key_identifier(1),
+        ]);
         let chain = Chain::new(&leaf, &[&ca, &upper], &root);
         if ok {
             chain.accepts(&[0, 1]);
@@ -963,8 +998,14 @@ fn the_path_length_counts_the_issuers_below_but_the_signers_own() {
         }
     }
     // pathLen 0 on the signer's own issuer allows it.
-    ca_changed(|ca| ca.extensions = Some(vec![forge::basic_constraints(true, Some(0))]))
-        .accepts(&[0]);
+    ca_changed(|ca| {
+        ca.extensions = Some(vec![
+            forge::basic_constraints(true, Some(0)),
+            forge::subject_key_identifier(2),
+            forge::authority_key_identifier(1),
+        ])
+    })
+    .accepts(&[0]);
 }
 
 #[test]
@@ -1237,7 +1278,11 @@ fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
     // pathLen 0, as the fixture's intermediate: below a decoy it is refused
     // before any signature is checked.
     let mut real = Forged::ca("x", 40, "root", 1);
-    real.extensions = Some(vec![forge::basic_constraints(true, Some(0))]);
+    real.extensions = Some(vec![
+        forge::basic_constraints(true, Some(0)),
+        forge::subject_key_identifier(40),
+        forge::authority_key_identifier(1),
+    ]);
     let leaf = Forged::leaf("publisher", 3, "x", 40);
     let once: Vec<&Forged> = decoys.iter().chain([&real]).collect();
     let twice: Vec<&Forged> = decoys.iter().chain(decoys.iter()).chain([&real]).collect();
@@ -1986,8 +2031,208 @@ fn a_signer_with_name_constraints_fails() {
     .accepts(&[0]);
 }
 
+/// `cert` without the extension id-ce `id_ce` (2.5.29.id_ce).
+fn without(cert: &Forged, id_ce: u8) -> Forged {
+    let mut cert = cert.clone();
+    let oid = tlv(0x06, &forge::id_ce(id_ce));
+    cert.extensions
+        .as_mut()
+        .unwrap()
+        .retain(|extension| extension[2..2 + oid.len()] != oid[..]);
+    cert
+}
+
+/// PATH-039: a path that fails the rule is never offered to rssig's check,
+/// so it spends none of what the check charges, the search's shared
+/// policy-step count among them (PATH-029), and the search goes on to the
+/// next candidate (PATH-009). A later path valid on its own can so verify
+/// where, before PATH-T032, the paths before it reached the check and spent
+/// that count; the owner chose to accept it (2026-12-16, PR #298, "1 A"),
+/// as for PATH-023's name-constraint comparisons (PR #275, "1 A").
+#[test]
+fn a_path_failed_for_its_key_identifiers_reaches_no_check() {
+    const SKI: u8 = 14;
+    let (root, ca, leaf) = basic();
+    let offered = Cell::new(0);
+    let counting = |_| {
+        offered.set(offered.get() + 1);
+        Ok(())
+    };
+    // The path through the CA without a subjectKeyIdentifier fails before
+    // the check; the one through the CA that has one is offered, once.
+    match Chain::new(&leaf, &[&without(&ca, SKI), &ca], &root).run_with(&counting) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+        other => panic!("expected the path through the second CA, got {other:?}"),
+    }
+    assert_eq!(offered.get(), 1);
+    // Where the first path reaches the check instead (here it is rejected
+    // there), the check is offered both.
+    offered.set(0);
+    let rejecting_first = |at| {
+        offered.set(offered.get() + 1);
+        if at == 0 {
+            Err(PathRejection::Revoked)
+        } else {
+            Ok(())
+        }
+    };
+    let mut other = ca.clone();
+    other.serial = tlv(0x02, &[66]);
+    match Chain::new(&leaf, &[&other, &ca], &root).run_with(&rejecting_first) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+        other => panic!("expected the path through the second CA, got {other:?}"),
+    }
+    assert_eq!(offered.get(), 2);
+}
+
+/// PATH-039 (PATH-T032): a signer or intermediate must carry an
+/// authorityKeyIdentifier that names something, self-issued or not, and an
+/// intermediate a subjectKeyIdentifier, judged on a complete path; a
+/// configured root, or a copy of it at the top of the path, needs neither
+/// (PATH-011). webpki 0.103.16 reads neither extension (the path
+/// differential's `MissingAuthorityKeyIdentifier` and
+/// `MissingSubjectKeyIdentifier`).
+#[test]
+fn a_path_certificate_needs_its_key_identifiers() {
+    const AKI: u8 = 35;
+    const SKI: u8 = 14;
+    let aki = |value: &[u8]| forge::extension(&forge::id_ce(AKI), false, value);
+    let (root, ca, leaf) = basic();
+    // x509-limbo's `leaf-missing-aki`, `intermediate-missing-aki` and
+    // `intermediate-missing-ski`.
+    Chain::new(&without(&leaf, AKI), &[&ca], &root).fails(PathError::MissingAuthorityKeyIdentifier);
+    Chain::new(&leaf, &[&without(&ca, AKI)], &root).fails(PathError::MissingAuthorityKeyIdentifier);
+    Chain::new(&leaf, &[&without(&ca, SKI)], &root).fails(PathError::MissingSubjectKeyIdentifier);
+    // One that names nothing is none (OpenSSL's
+    // X509_V_ERR_EMPTY_AUTHORITY_KEY_IDENTIFIER); one that names only the
+    // issuer and serial, or does not decode, is one here (a malformed one is
+    // rssig's check's, PATH-013).
+    Chain::new(&without(&leaf, AKI).with(aki(&[0x30, 0x00])), &[&ca], &root)
+        .fails(PathError::MissingAuthorityKeyIdentifier);
+    let issuer_and_serial =
+        forge::seq(&[tlv(0xa1, &tlv(0xa4, &forge::name("root"))), tlv(0x82, &[2])]);
+    Chain::new(
+        &without(&leaf, AKI).with(aki(&issuer_and_serial)),
+        &[&ca],
+        &root,
+    )
+    .accepts(&[0]);
+    Chain::new(&without(&leaf, AKI).with(aki(&[0x05, 0x00])), &[&ca], &root).accepts(&[0]);
+    // On a complete path only: with no root that issues it, the chain is
+    // untrusted (`the_key_identifiers_are_judged_on_a_complete_path`).
+    Chain::new(
+        &without(&leaf, AKI),
+        &[&ca],
+        &Forged::ca("other", 9, "other", 9),
+    )
+    .fails(PathError::UnknownIssuer);
+    // After the issuer-independent checks and the path's signatures: a CA
+    // signer fails as one (PATH-003), an expired one as expired, and one the
+    // CA did not sign as a bad signature.
+    let mut ca_signer = without(&leaf, AKI);
+    ca_signer.extensions = Some(vec![forge::basic_constraints(true, None)]);
+    Chain::new(&ca_signer, &[&ca], &root).fails(PathError::CaUsedAsEndEntity);
+    let mut expired = without(&leaf, AKI);
+    expired.validity = forge::validity(NOW - 2000, NOW - 1000);
+    assert!(matches!(
+        Chain::new(&expired, &[&ca], &root).run(),
+        Outcome::Failed(_, message) if message.contains("has expired")
+    ));
+    let mut forged = without(&leaf, AKI);
+    forged.signed_by = 7;
+    Chain::new(&forged, &[&ca], &root).fails(PathError::InvalidSignatureForPublicKey);
+    // A critical one is still an extension the builder does not read
+    // (PATH-006).
+    Chain::new(
+        &without(&leaf, AKI).with(forge::extension(
+            &forge::id_ce(AKI),
+            true,
+            &forge::seq(&[tlv(0x80, &[2; 4])]),
+        )),
+        &[&ca],
+        &root,
+    )
+    .signer_fails(PathError::UnsupportedCriticalExtension);
+    // Self-issued, as the builder compares names (PATH-037), is no
+    // exemption: OpenSSL takes such a certificate without an
+    // authorityKeyIdentifier as self-signed and refuses the path, strict or
+    // not. A signer, or a re-keyed intermediate, without one fails; with
+    // one, the re-keyed intermediate passes, and without its
+    // subjectKeyIdentifier fails again. (The search then reports the
+    // signature `ca` fails as `below`'s issuer, which ranks higher.)
+    let mut self_issued = without(&leaf, AKI);
+    self_issued.subject = forge::name("ISSUER");
+    Chain::new(&self_issued, &[&ca], &root).fails(PathError::MissingAuthorityKeyIdentifier);
+    let rekeyed = Forged::ca("issuer", 5, "issuer", 2);
+    let below = Forged::leaf("publisher", 3, "issuer", 5);
+    Chain::new(&below, &[&rekeyed, &ca], &root).accepts(&[0, 1]);
+    for broken in [without(&rekeyed, AKI), without(&rekeyed, SKI)] {
+        Chain::new(&below, &[&broken, &ca], &root).fails(PathError::InvalidSignatureForPublicKey);
+    }
+    // A self-signed signer trusted as a root is the root at the top of its
+    // own path, and needs neither, even with no extensions at all.
+    for extensions in [None, Some(Vec::new())] {
+        let mut own = Forged::leaf("publisher", 3, "publisher", 3);
+        own.extensions = extensions;
+        Chain::new(&own, &[], &own).accepts(&[]);
+    }
+    // A configured root needs neither.
+    Chain::new(&leaf, &[&ca], &without(&without(&root, AKI), SKI)).accepts(&[0]);
+    // Ranked as the role failures: a candidate without its subjectKeyIdentifier
+    // is reported over one that does not read, and a valid candidate after it
+    // is still found.
+    let mut unreadable = ca.clone();
+    unreadable.trailing = vec![0];
+    Chain::new(&leaf, &[&unreadable, &without(&ca, SKI)], &root)
+        .fails(PathError::MissingSubjectKeyIdentifier);
+    Chain::new(&leaf, &[&without(&ca, SKI), &ca], &root).accepts(&[1]);
+}
+
+/// PATH-039: the key identifiers are judged on a complete path, as OpenSSL
+/// judges them only on a chain it has built, after the path's signatures and
+/// name constraints (an order of rssig's, for its reports) and before rssig's
+/// check; a copy of the anchor at the top of the path (its name and key)
+/// stands for the anchor and is not judged. So a root in the file that is not configured, and has
+/// no subjectKeyIdentifier, leaves an untrusted chain untrusted; and a copy
+/// of the configured root without one does not replace the failure of the
+/// path that ends at the root itself.
+#[test]
+fn the_key_identifiers_are_judged_on_a_complete_path() {
+    const SKI: u8 = 14;
+    let (root, _, leaf) = basic();
+    // An unconfigured root, self-signed, without a subjectKeyIdentifier, and
+    // the CA it issued.
+    let other = without(&Forged::ca("other", 9, "other", 9), SKI);
+    let under_other = Forged::ca("issuer", 2, "other", 9);
+    Chain::new(&leaf, &[&under_other, &other], &root).fails(PathError::UnknownIssuer);
+    // A copy of the configured root without a subjectKeyIdentifier, offered
+    // after the CA: each path is rejected by rssig's check alike, and the
+    // search reports the check's rejection with or without the copy, a
+    // rejection ranked below the rule's (a missing keyCertSign, ranked as an
+    // unknown issuer) as well as one above it (a revocation).
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let copy = without(&root, SKI);
+    for rejection in [PathRejection::LacksCertSign, PathRejection::Revoked] {
+        let rejecting = |_| Err(rejection.clone());
+        let alone = Chain::new(&leaf, &[&ca], &root).run_with(&rejecting);
+        let with_copy = Chain::new(&leaf, &[&ca, &copy], &root).run_with(&rejecting);
+        assert!(matches!(alone, Outcome::Failed(..)), "{alone:?}");
+        assert_eq!(alloc::format!("{alone:?}"), alloc::format!("{with_copy:?}"));
+    }
+    // After the path's name constraints: an intermediate without a
+    // subjectKeyIdentifier on a path whose signer the root's constraints
+    // exclude fails for the constraints.
+    let constrained = root.clone().with(forge::name_constraints(
+        Some(&[forge::dns("example.com")]),
+        None,
+    ));
+    let named = leaf.clone().with(forge::san(&[forge::dns("example.org")]));
+    Chain::new(&named, &[&without(&ca, SKI)], &constrained)
+        .fails(PathError::NameConstraintViolation);
+}
+
 /// The failures rssig's builder gives and webpki 0.103.16 has no error for
-/// (PATH-023, PATH-036): each reported in words, as
+/// (PATH-023, PATH-036, PATH-039): each reported in words, as
 /// `certificate_chain_invalid` at `certificate_chain` with its
 /// `details.failure`, and ranked as the failures it is akin to.
 #[test]
@@ -2002,6 +2247,17 @@ fn rssigs_own_failures_are_reported_in_words() {
             PathError::EndEntityNameConstraints,
             "the signer certificate, which is not a CA certificate, carries name constraints",
             "end_entity_name_constraints",
+        ),
+        (
+            PathError::MissingAuthorityKeyIdentifier,
+            "a certificate in the path below its root has no authorityKeyIdentifier, or an \
+             empty one",
+            "missing_authority_key_identifier",
+        ),
+        (
+            PathError::MissingSubjectKeyIdentifier,
+            "an issuing certificate has no subjectKeyIdentifier",
+            "missing_subject_key_identifier",
         ),
     ] {
         let report = serde_json::to_value(error.report()).unwrap();
@@ -2022,6 +2278,12 @@ fn rssigs_own_failures_are_reported_in_words() {
         PathError::EndEntityNameConstraints.rank(),
         PathError::CaUsedAsEndEntity.rank()
     );
+    for error in [
+        PathError::MissingAuthorityKeyIdentifier,
+        PathError::MissingSubjectKeyIdentifier,
+    ] {
+        assert_eq!(error.rank(), PathError::EndEntityUsedAsCa.rank());
+    }
     // Ranked so: a path through an empty-constrained intermediate is
     // reported over a candidate that does not read, and a name constraint
     // violation over it.

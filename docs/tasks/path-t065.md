@@ -15,4 +15,8 @@ does not close the path through a root of the other, and a CRL-053
 restriction does not carry over. Decide whether keys compare by their decoded
 value; matching more roots rejects more under PATH-007 and may move CRL-053's
 verdicts either way, so check it against OpenSSL and Bouncy Castle first.
-Found in PR #290's review (round 8).
+Found in PR #290's review (round 8). PATH-039 (PR #298) compares keys the
+same way where it takes a certificate at the top of a path for a copy of
+the root (`Search::path_key_identifiers`): a self-signed signer whose key is
+written otherwise than its configured root's is judged, and fails without
+an authorityKeyIdentifier; the decision covers it too.

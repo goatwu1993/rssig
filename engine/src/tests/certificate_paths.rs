@@ -403,6 +403,17 @@ fn certificate(
     }
     builder.build::<p256::ecdsa::DerSignature>().unwrap()
 }
+const AUTHORITY_KEY_IDENTIFIER: &str = "2.5.29.35";
+const SUBJECT_KEY_IDENTIFIER: &str = "2.5.29.14";
+/// An authorityKeyIdentifier value naming `issuer`'s key: its
+/// subjectKeyIdentifier as the keyIdentifier, as a cross-certificate's must
+/// (PATH-039).
+fn authority_key_identifier(issuer: &Certificate) -> Vec<u8> {
+    use ::der::Decode;
+    let ski = extension_value(issuer, SUBJECT_KEY_IDENTIFIER);
+    let key_id = OctetString::from_der(&ski).unwrap();
+    seq(&[tlv(0x80, key_id.as_bytes())])
+}
 fn extension(cert: &mut Certificate, oid: &str, critical: bool, value: Option<Vec<u8>>) {
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
     extensions.retain(|e| e.extn_id.to_string() != oid);
@@ -832,6 +843,8 @@ fn generate(out: &mut Files) {
         "ca-ku",
         "ca-no-ku",
         "ca-empty-subtrees",
+        "ca-no-aki",
+        "ca-no-ski",
     ] {
         let mut changed = ca.clone();
         match label {
@@ -883,6 +896,11 @@ fn generate(out: &mut Files) {
                 true,
                 Some(seq(&[tlv(0xa0, &[]), tlv(0xa1, &[])])),
             ),
+            // PATH-039 (PATH-T032): an intermediate without the
+            // authorityKeyIdentifier or the subjectKeyIdentifier RFC 5280
+            // sections 4.2.1.1 and 4.2.1.2 require of it.
+            "ca-no-aki" => extension(&mut changed, AUTHORITY_KEY_IDENTIFIER, false, None),
+            "ca-no-ski" => extension(&mut changed, SUBJECT_KEY_IDENTIFIER, false, None),
             _ => unreachable!(),
         }
         sign(&mut changed, &root_key);
@@ -1579,9 +1597,30 @@ fn generate(out: &mut Files) {
         "leaf-noncritical",
         "leaf-no-ku",
         "leaf-no-eku",
+        "leaf-no-aki",
+        "leaf-empty-aki",
+        "leaf-self-issued-no-aki",
     ] {
         let mut changed = leaf.clone();
         match label {
+            // PATH-039 (PATH-T032): a signer without the authorityKeyIdentifier
+            // RFC 5280 section 4.2.1.1 requires of a certificate that is not
+            // self-signed, or with one that names nothing (OpenSSL's
+            // X509_V_ERR_EMPTY_AUTHORITY_KEY_IDENTIFIER); and one without it
+            // whose subject is its issuer's name, which is not self-signed and
+            // gets no exemption (OpenSSL takes it as self-signed and refuses
+            // the path).
+            "leaf-no-aki" => extension(&mut changed, AUTHORITY_KEY_IDENTIFIER, false, None),
+            "leaf-empty-aki" => extension(
+                &mut changed,
+                AUTHORITY_KEY_IDENTIFIER,
+                false,
+                Some(seq(&[])),
+            ),
+            "leaf-self-issued-no-aki" => {
+                changed.tbs_certificate.subject = name("issuer");
+                extension(&mut changed, AUTHORITY_KEY_IDENTIFIER, false, None);
+            }
             "leaf-ca" => bc(&mut changed, true, None),
             "leaf-no-bc" => extension(&mut changed, "2.5.29.19", true, None),
             "leaf-no-eku" => extension(&mut changed, "2.5.29.37", false, None),
@@ -2092,10 +2131,29 @@ fn generate(out: &mut Files) {
             &[candidate],
         );
     }
+    // PATH-039 (PATH-T032): a self-signed signer with neither key
+    // identifier, trusted as its own root: the root at the top of its own
+    // path, which needs neither.
+    let mut own = certificate("own signer", 150, &leaf_key, "own signer", &leaf_key, false);
+    extension(&mut own, AUTHORITY_KEY_IDENTIFIER, false, None);
+    extension(&mut own, SUBJECT_KEY_IDENTIFIER, false, None);
+    sign(&mut own, &leaf_key);
+    write_cert(out, "own-signer", &own);
+    write_pe(
+        out,
+        "good-path-own-signer-no-key-identifiers",
+        &own,
+        core::slice::from_ref(&own),
+    );
     let mut lower = ca.clone();
     lower.tbs_certificate.issuer = name("upper");
-    // Remove the old issuer's AKI when cross-signing; issuer DN/signature bind it.
-    extension(&mut lower, "2.5.29.35", false, None);
+    // Cross-signing: the AKI names the new issuer's key (PATH-039).
+    extension(
+        &mut lower,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(authority_key_identifier(&upper)),
+    );
     sign(&mut lower, &upper_key);
     write_cert(out, "lower", &lower);
     write_pe(
@@ -2154,7 +2212,12 @@ fn generate(out: &mut Files) {
     write_pe(out, "good-path-wrong-key-last", &leaf, &[ca.clone(), wrong]);
     let mut cross = ca.clone();
     cross.tbs_certificate.issuer = name("other root");
-    extension(&mut cross, "2.5.29.35", false, None);
+    extension(
+        &mut cross,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(authority_key_identifier(&other)),
+    );
     sign(&mut cross, &other_key);
     write_cert(out, "cross", &cross);
     write_pe(
@@ -2357,16 +2420,27 @@ fn generate(out: &mut Files) {
         &leaf,
         &[ca.clone(), cross, other],
     );
-    // Cryptographically valid A -> B -> A cycle with distinct subject/key pairs.
+    // Cryptographically valid A -> B -> A cycle with distinct subject/key
+    // pairs, each AKI naming the key that signs it (PATH-039).
     let mut cycle_a = ca.clone();
     cycle_a.tbs_certificate.issuer = name("upper");
     bc(&mut cycle_a, true, None);
-    extension(&mut cycle_a, "2.5.29.35", false, None);
+    extension(
+        &mut cycle_a,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(authority_key_identifier(&upper)),
+    );
     sign(&mut cycle_a, &upper_key);
     let mut cycle_b = upper.clone();
     cycle_b.tbs_certificate.issuer = name("issuer");
     bc(&mut cycle_b, true, None);
-    extension(&mut cycle_b, "2.5.29.35", false, None);
+    extension(
+        &mut cycle_b,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(authority_key_identifier(&ca)),
+    );
     sign(&mut cycle_b, &ca_key);
     write_pe(
         out,
@@ -4240,4 +4314,85 @@ fn the_name_constraint_cases_rest_on_one_added_extension() {
             NAME_CONSTRAINTS
         )
     );
+}
+
+/// PATH-039 (PATH-T032): each key-identifier case rests on one certificate
+/// of `good-path-basic.exe` with one identifier removed or emptied and
+/// nothing else changed but, for the self-issued signer, its subject; and
+/// each cross-signed or cycle certificate's authorityKeyIdentifier names the
+/// key that signs it, so those cases do not fail for want of one.
+#[test]
+fn the_key_identifier_cases_rest_on_one_changed_extension() {
+    let without = |cert: &Certificate, oid: &str| {
+        let mut tbs = cert.tbs_certificate.clone();
+        tbs.extensions
+            .as_mut()
+            .unwrap()
+            .retain(|e| e.extn_id.to_string() != oid);
+        tbs
+    };
+    let (root, issuer) = (
+        committed_certificate("path-root.der"),
+        committed_certificate("path-issuer.der"),
+    );
+    let leaf = embedded("good-path-basic.exe", &issuer);
+    assert_eq!(leaf, committed_certificate("path-leaf.der"));
+    for (file, oid) in [
+        ("bad-path-ca-no-aki.exe", AUTHORITY_KEY_IDENTIFIER),
+        ("bad-path-ca-no-ski.exe", SUBJECT_KEY_IDENTIFIER),
+    ] {
+        let ca = embedded(file, &root);
+        assert_eq!(ca.tbs_certificate, without(&issuer, oid), "{file}");
+    }
+    let no_aki = embedded("bad-path-leaf-no-aki.exe", &issuer);
+    assert_eq!(
+        no_aki.tbs_certificate,
+        without(&leaf, AUTHORITY_KEY_IDENTIFIER)
+    );
+    let empty = embedded("bad-path-leaf-empty-aki.exe", &issuer);
+    assert_eq!(
+        without(&empty, AUTHORITY_KEY_IDENTIFIER),
+        without(&leaf, AUTHORITY_KEY_IDENTIFIER)
+    );
+    assert_eq!(
+        extension_value(&empty, AUTHORITY_KEY_IDENTIFIER),
+        [0x30, 0x00]
+    );
+    let self_issued = embedded("bad-path-leaf-self-issued-no-aki.exe", &issuer);
+    let mut expected = without(&leaf, AUTHORITY_KEY_IDENTIFIER);
+    expected.subject = issuer.tbs_certificate.subject.clone();
+    assert_eq!(self_issued.tbs_certificate, expected);
+    assert_eq!(
+        self_issued.tbs_certificate.subject,
+        self_issued.tbs_certificate.issuer
+    );
+    // Cross-signed and cycle certificates: each AKI is its issuer's SKI.
+    let upper = committed_certificate("path-upper.der");
+    let other = committed_certificate("path-other-root.der");
+    // The cycle's two CAs: "issuer" signed by upper, "upper" by issuer.
+    let cycle = |subject: &Certificate, signer: &Certificate| {
+        let signed = committed("bad-path-cycle.exe");
+        let pe = pe::Pe::parse(&signed).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
+        plain(&sd.certs)
+            .into_iter()
+            .find(|c| {
+                c.tbs_certificate.subject == subject.tbs_certificate.subject
+                    && c.tbs_certificate.issuer == signer.tbs_certificate.subject
+            })
+            .unwrap()
+    };
+    for (cert, signer) in [
+        (committed_certificate("path-lower.der"), &upper),
+        (committed_certificate("path-cross.der"), &other),
+        (cycle(&issuer, &upper), &upper),
+        (cycle(&upper, &issuer), &issuer),
+    ] {
+        assert_eq!(
+            extension_value(&cert, AUTHORITY_KEY_IDENTIFIER),
+            authority_key_identifier(signer),
+            "{}",
+            cert.tbs_certificate.subject
+        );
+    }
 }

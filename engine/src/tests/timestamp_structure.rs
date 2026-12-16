@@ -87,6 +87,8 @@ pub(super) const FAULTS: &[&str] = &[
     "counter-critical-sct",
     // PATH-006 before TSA-003: the same, without an extKeyUsage.
     "critical-sct-eku-missing",
+    // PATH-039: a TSA certificate without its authorityKeyIdentifier.
+    "no-aki",
 ];
 
 /// The one extension with `oid` in a TSA certificate's extensions; panics
@@ -213,6 +215,7 @@ fn artifact(fault: &str) -> Vec<u8> {
             });
         }),
         "eku-missing" => Some(|exts| exts.retain(|e| e.extn_id.to_string() != "2.5.29.37")),
+        "no-aki" => Some(|exts| exts.retain(|e| e.extn_id.to_string() != "2.5.29.35")),
         "key-usage" => Some(|exts| {
             extension(exts, "2.5.29.15").extn_value = ::der::asn1::OctetString::new(
                 x509_cert::ext::pkix::KeyUsage(
@@ -1265,4 +1268,24 @@ mod tsa_name {
         let error = error.downcast_ref::<VerificationError>().unwrap();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
     }
+}
+
+/// PATH-039 (PATH-T032): `tsa-no-aki.exe`'s TSA certificate is
+/// `tsa-good.exe`'s without its authorityKeyIdentifier and nothing else.
+#[test]
+fn the_tsa_certificate_without_an_authority_key_identifier_differs_only_by_it() {
+    let good = tsa_certificate_sets("tsa-good.exe")[0]
+        .iter()
+        .find(|c| c.tbs_certificate.subject.to_string() == "CN=rssig test TSA")
+        .unwrap()
+        .clone();
+    let extensions = good.tbs_certificate.extensions.unwrap();
+    let at = extensions
+        .iter()
+        .position(|e| e.extn_id.to_string() == "2.5.29.35")
+        .expect("tsa-good.exe's TSA certificate carries an authorityKeyIdentifier");
+    let aki = extensions[at].clone();
+    only_the_tsa_certificate_differs("tsa-no-aki.exe", move |tbs| {
+        tbs.extensions.as_mut().unwrap().insert(at, aki.clone())
+    });
 }

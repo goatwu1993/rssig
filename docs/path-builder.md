@@ -34,7 +34,11 @@ name-constraint rules of the search that webpki does not have (PATH-023,
 PATH-036): an empty subtree list or none, a dNSName constraint with a
 leading period, and a signer's constraints, taken under `Reading::Rssig`
 only (`names.rs`) and told apart by `PredictedDifference::of_constraints`
-for the signer, each candidate and each root. The test-only `Prediction`
+for the signer, each candidate and each root. PATH-039's key-identifier
+rule is one more of the search (`key_identifiers` in `mod.rs`): a signer or
+candidate that has no authorityKeyIdentifier, or an empty one, and a candidate with no subjectKeyIdentifier, taken under
+`Reading::Rssig` only and told apart by
+`PredictedDifference::of_key_identifiers`. The test-only `Prediction`
 builder reads and searches with each undone, and the path differential
 compares webpki with it wherever a search meets one.
 webpki's source was consulted for its
@@ -55,7 +59,8 @@ webpki's data, copied (NOTICE).
    configuration order, then each candidate issuer, in the order given.
 3. When a root issues the top of the path, the root's key is checked against
    the distrusted list, the path's signatures are checked top down, then its
-   name constraints, and the path is offered to rssig's
+   name constraints, then its key identifiers (PATH-039), and the path is
+   offered to rssig's
    check (`PathEvaluator::check` in `trust.rs`), which decides revocation and
    rssig's other rules. The first path the check passes is accepted.
 4. Every failure is ranked; the search keeps the first failure of the
@@ -125,6 +130,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
 | A dNSName constraint with a leading period is malformed where a dNSName is compared with it (`MalformedNameConstraint`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as any name below it (`PredictedDifference::LeadingPeriodDnsConstraint`) |
 | A signer that carries nameConstraints fails after its issuer-independent checks, before any issuer is tried (`EndEntityNameConstraints`) | [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) | none: webpki ignores a signer's constraints (`PredictedDifference::SignerNameConstraints`) |
+| On a path that reaches a configured root, after its signatures and name constraints and before rssig's check, each certificate from the top down: one that has no authorityKeyIdentifier, or an empty one, fails (`MissingAuthorityKeyIdentifier`); then an issuer with no subjectKeyIdentifier (`MissingSubjectKeyIdentifier`). A certificate at the top with the root's name and key is not judged. Only their presence is read, the first of each, beside the remembered extensions | [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) | none: webpki reads neither extension (`PredictedDifference::MissingAuthorityKeyIdentifier`, `MissingSubjectKeyIdentifier`) |
 
 ### Limits
 
@@ -152,7 +158,7 @@ Each is `Decisive::SearchLimit` when it decides.
 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| Every failure has webpki's rank, but rssig's own two, which webpki has no error for (`EndEntityNameConstraints` 210, `EmptyNameConstraints` 50); the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
+| Every failure has webpki's rank, but rssig's own four, which webpki has no error for (`EndEntityNameConstraints`, `MissingAuthorityKeyIdentifier` and `MissingSubjectKeyIdentifier` 210, `EmptyNameConstraints` 50); the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
 | A rejection by rssig's check ranks as the failure it stands for (`ranked` and `failure` in `rssig_path/mod.rs`); one ranked as the final failure is the decisive rejection | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | (the seam's webpki adapter, test-only: `ranked` and `failure` in `webpki_path.rs`) |
-| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for, but rssig's own two, which webpki has no error for (`empty_name_constraints`, `end_entity_name_constraints`) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/webpki_path.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
+| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for, but rssig's own four, which webpki has no error for (`empty_name_constraints`, `end_entity_name_constraints`, `missing_authority_key_identifier`, `missing_subject_key_identifier`) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/webpki_path.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
 | A report names an OID's arcs as webpki prints them (each continuation octet shifts eight bits) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `verify_cert.rs`, `OidDecoder` |

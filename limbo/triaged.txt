@@ -48,9 +48,6 @@ webpki::eku::ee-critical-eku 3
 webpki::forbidden-weak-rsa-in-leaf 3
 webpki::forbidden-p192-leaf 3
 webpki::forbidden-dsa-leaf 3
-rfc5280::aki::leaf-missing-aki 4
-rfc5280::aki::intermediate-missing-aki 4
-rfc5280::ski::intermediate-missing-ski 4
 rfc5280::serial::zero 4
 rfc5280::san::noncritical-with-empty-subject 4
 rfc5280::san::underscore-dns 4

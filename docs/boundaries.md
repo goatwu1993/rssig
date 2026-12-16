@@ -178,7 +178,7 @@ neither a distributionPoint nor a cRLIssuer that names something, which RFC
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-027, PATH-023,
-PATH-036); its rules, and the entries that own them, are in
+PATH-036, PATH-039); its rules, and the entries that own them, are in
 [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
 is on, and a dNSName constraint with a leading period fails a path where a
@@ -190,6 +190,13 @@ OpenSSL and webpki accept all three; Bouncy Castle refuses an empty subtree
 list in an intermediate, and in a root's constraints only when a caller
 gives them to its `TrustAnchor` or puts the root in the path, and accepts
 the rest.
+A signer or intermediate that has no authorityKeyIdentifier, or an empty
+one, and an intermediate with no subjectKeyIdentifier, fail the path, as
+OpenSSL's strict check (`-x509_strict`) fails them; OpenSSL's default,
+Bouncy Castle and webpki accept them, but for a self-issued certificate
+without an authorityKeyIdentifier whose signature algorithm suits its key,
+which OpenSSL takes as self-signed and refuses in either mode. A configured root needs neither
+([PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it)).
 A leaf, intermediate, timestamp signer or RDP signer that marks critical an
 extension rssig does not process fails the path; rssig processes only
 basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints,

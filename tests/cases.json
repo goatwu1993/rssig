@@ -42774,7 +42774,7 @@
                         "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
                       },
                       {
-                        "sha256": "6a572512a93a54dde0f6dc4be257ee26aeeab5613661fb625e12f4bdd5bd731d"
+                        "sha256": "37e5b746820fc4ecf2c62394f24d67163f2fba49da5f1a9f66b5d24b7fc6180a"
                       },
                       {
                         "sha256": "107f152b465a61b437f68773ef102807d4cce7f85a87c0f5e8a6c73546a2da65"
@@ -43484,7 +43484,7 @@
                         "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
                       },
                       {
-                        "sha256": "2c5247a68292af69f006664227e21ac7cb8ce3065d323ea2fb94e615dfe7e8be"
+                        "sha256": "a0df40ee3256c4834a426f5583bf8e8895eaa38a513006c030f03ec64cdd68c1"
                       },
                       {
                         "sha256": "30b29d397a5b706309be9fbcc6df9c39667d358df19603be24554116c518ad05"
@@ -43960,6 +43960,313 @@
         "contains": {
           "/results/0/error/message": "which is not a CA certificate, carries name constraints",
           "/results/0/error/details/failure": "end_entity_name_constraints"
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-leaf-no-aki",
+      "input": "bad-path-leaf-no-aki.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
+          "/results/0/error/details/failure": "missing_authority_key_identifier"
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-leaf-empty-aki",
+      "input": "bad-path-leaf-empty-aki.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
+          "/results/0/error/details/failure": "missing_authority_key_identifier"
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-ca-no-aki",
+      "input": "bad-path-ca-no-aki.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
+          "/results/0/error/details/failure": "missing_authority_key_identifier"
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-ca-no-ski",
+      "input": "bad-path-ca-no-ski.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "an issuing certificate has no subjectKeyIdentifier",
+          "/results/0/error/details/failure": "missing_subject_key_identifier"
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-leaf-self-issued-no-aki",
+      "input": "bad-path-leaf-self-issued-no-aki.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
+          "/results/0/error/details/failure": "missing_authority_key_identifier"
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-tsa-no-aki",
+      "input": "tsa-no-aki.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "missing_authority_key_identifier"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-039-bad-rdp-no-aki",
+      "input": "bad-rdp-no-aki.rdp",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "missing_authority_key_identifier"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-039-good-own-signer-no-key-identifiers",
+      "input": "good-path-own-signer-no-key-identifiers.exe",
+      "decision": "PATH-039",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-own-signer.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28"
+                      },
+                      {
+                        "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       }
     },

@@ -756,7 +756,7 @@ fn each_thread_reads_its_own_counts() {
 fn a_builder_that_charges_otherwise_differs() {
     assert_difference(
         compare::<ChargesMore>(&two_paths(), &|_| Ok(()), &Budget::default()),
-        "it charges 3 signature check(s) and 423 hashed octet(s), rssig's builder 2 and 423",
+        "it charges 3 signature check(s) and 472 hashed octet(s), rssig's builder 2 and 472",
     );
     // A builder that ends otherwise and charges otherwise is reported for
     // how it ends.
@@ -1016,8 +1016,9 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
             &|_| Ok(()),
             &Budget::default(),
         ),
-        "it charges 3 signature check(s) and 423 hashed octet(s), rssig's builder with its \
-         predicted differences undone (PATH-027, PATH-037) 2 and 423",
+        "it charges 3 signature check(s) and 472 hashed octet(s), rssig's builder with its \
+         predicted differences undone (PATH-023, PATH-027, PATH-036, PATH-037, PATH-039) 2 \
+         and 472",
     );
 }
 
@@ -1235,6 +1236,108 @@ fn a_report_whose_message_does_not_list_its_purposes_is_not_predicted() {
         },
         "the report has no message",
     );
+}
+
+/// PATH-039 (PATH-T032): a search whose signer or candidate meets the
+/// key-identifier rule of rssig's search, which webpki 0.103.16 does not
+/// have, is compared with the prediction, which takes no such rule, and
+/// counted as predicted: webpki as it is matches it, and rssig's own builder
+/// in webpki's place, which keeps the rule, does not. A self-issued signer
+/// without an authorityKeyIdentifier meets it too; a root without either
+/// identifier, and a candidate that cannot issue, meet none.
+#[test]
+fn a_key_identifier_rule_webpki_lacks_is_compared_with_the_prediction() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let without = |cert: &Forged, id_ce: u8| {
+        let mut cert = cert.clone();
+        let oid = forge::tlv(0x06, &forge::id_ce(id_ce));
+        cert.extensions
+            .as_mut()
+            .unwrap()
+            .retain(|extension| extension[2..2 + oid.len()] != oid[..]);
+        cert
+    };
+    let inputs = |signer: &Forged, candidate: &Forged, root: &Forged| Inputs {
+        signer: signer.der(),
+        candidates: vec![candidate.der()],
+        roots: vec![root.der()],
+    };
+    let empty = without(&leaf, 35).with(forge::extension(&forge::id_ce(35), false, &[0x30, 0x00]));
+    // Self-issued is no exemption (PATH-039).
+    let mut self_issued = without(&leaf, 35);
+    self_issued.subject = forge::name("issuer");
+    for (inputs, kind) in [
+        (
+            inputs(&without(&leaf, 35), &ca, &root),
+            PredictedDifference::MissingAuthorityKeyIdentifier,
+        ),
+        (
+            inputs(&empty, &ca, &root),
+            PredictedDifference::MissingAuthorityKeyIdentifier,
+        ),
+        (
+            inputs(&leaf, &without(&ca, 35), &root),
+            PredictedDifference::MissingAuthorityKeyIdentifier,
+        ),
+        (
+            inputs(&leaf, &without(&ca, 14), &root),
+            PredictedDifference::MissingSubjectKeyIdentifier,
+        ),
+        (
+            inputs(&self_issued, &ca, &root),
+            PredictedDifference::MissingAuthorityKeyIdentifier,
+        ),
+    ] {
+        let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+        let roots = [CertificateDer::from(inputs.roots[0].clone())];
+        let found = PredictedDifference::of_search(&inputs.signer, &candidates, &roots);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].1, kind);
+        #[cfg(feature = "std")]
+        let before = mine();
+        assert_eq!(
+            compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
+            (None, Some(Compared::Predicted)),
+            "{kind:?}"
+        );
+        #[cfg(feature = "std")]
+        {
+            assert_eq!(mine().predicted, before.predicted + 1);
+            assert_eq!(mine().predicted_accepted, before.predicted_accepted);
+        }
+        // The prediction is webpki's acceptance, not rssig's rejection.
+        assert!(
+            compare::<Rssig>(&inputs, &|_| Ok(()), &Budget::default()).is_some(),
+            "{kind:?}"
+        );
+    }
+    // A root with neither identifier (PATH-011) has no predicted difference:
+    // rssig's builder is compared itself, and accepts with webpki.
+    let bare_root = without(&without(&root, 35), 14);
+    // Nor does a candidate that cannot issue: an end-entity certificate with
+    // neither identifier, which fails as an issuer before the rule, the
+    // signer's own copy among them.
+    let other_signer = without(&Forged::leaf("other signer", 8, "issuer", 2), 35);
+    let beside = Inputs {
+        signer: leaf.der(),
+        candidates: vec![other_signer.der(), leaf.der(), ca.der()],
+        roots: vec![root.der()],
+    };
+    for inputs in [inputs(&leaf, &ca, &bare_root), beside] {
+        let candidates: Vec<CertificateDer<'_>> = inputs
+            .candidates
+            .iter()
+            .map(|c| CertificateDer::from(c.clone()))
+            .collect();
+        let roots = [CertificateDer::from(inputs.roots[0].clone())];
+        assert!(PredictedDifference::of_search(&inputs.signer, &candidates, &roots).is_empty());
+        assert_eq!(
+            compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
+            (None, Some(Compared::Accepted))
+        );
+    }
 }
 
 /// PATH-023, PATH-036 (PATH-T033): a search in which the signer, a candidate

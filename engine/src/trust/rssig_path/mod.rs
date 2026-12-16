@@ -10,7 +10,7 @@
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
 //! path differential's predicted differences (PATH-027, PATH-023,
-//! PATH-036), which `Reading::Webpki` undoes. Each rule, with the decision
+//! PATH-036, PATH-039), which `Reading::Webpki` undoes. Each rule, with the decision
 //! entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
 //!
@@ -19,8 +19,8 @@
 //! length, extKeyUsage), then tries each configured root that names the
 //! certificate's issuer, in configuration order, and then each candidate
 //! issuer, in the order given. When a root issues the top of the path, the
-//! whole path's signatures and name constraints are checked and the path is
-//! offered to rssig's check; the first path that check passes is accepted.
+//! whole path's signatures, name constraints and key identifiers (PATH-039)
+//! are checked and the path is offered to rssig's check; the first path that check passes is accepted.
 //! Each failure is ranked, and the search keeps the first of the highest
 //! rank.
 mod cert;
@@ -441,8 +441,8 @@ enum Role {
 
 struct Search<'s, 'p> {
     /// How each candidate issuer is read, and whether rssig's name-constraint
-    /// rules that webpki does not have are taken (`names.rs`, PATH-023,
-    /// PATH-036).
+    /// rules and key-identifier rule that webpki does not have are taken
+    /// (`names.rs`, PATH-023, PATH-036; `path_key_identifiers`, PATH-039).
     reading: Reading,
     anchors: &'s [Anchor<'p>],
     candidates: &'p [CertificateDer<'static>],
@@ -525,12 +525,14 @@ impl<'p> Search<'_, 'p> {
 
     /// The anchor at `index` as the issuer of the path's head, when its
     /// subject names the head's issuer (PATH-037): the path's signatures,
-    /// then its name constraints, then rssig's check.
+    /// then its name constraints, then its key identifiers (PATH-039), then
+    /// rssig's check.
     fn try_anchor(&mut self, path: &Path<'p, 'p>, index: usize) -> Result<(), Flow> {
         if !self.same_name(path.head().issuer, self.anchors[index].subject) {
             return Err(Flow::Next(PathError::UnknownIssuer));
         }
-        let anchor = &self.anchors[index];
+        let anchors = self.anchors;
+        let anchor = &anchors[index];
         if distrusted::DISTRUSTED.contains(&anchor.spki) {
             return Err(Flow::Next(PathError::CertDistrusted));
         }
@@ -549,6 +551,9 @@ impl<'p> Search<'_, 'p> {
             &mut self.limits,
             self.reading,
         )?;
+        if self.reading == Reading::Rssig {
+            self.path_key_identifiers(&top_down, anchor)?;
+        }
         let candidate = CandidatePath {
             intermediates: path
                 .issuers
@@ -570,6 +575,32 @@ impl<'p> Search<'_, 'p> {
             // A rejection never ends the search, whatever it is ranked as.
             Flow::Next(error)
         })
+    }
+
+    /// PATH-039 on a complete path, `top_down` from the certificate `anchor`
+    /// issued down to the signer: each certificate's key identifiers
+    /// (`key_identifiers`), the signer's as a signer's. A certificate at the
+    /// top with the anchor's name and key, a copy of the root (a self-signed
+    /// signer trusted as a root among them), stands for the anchor and is not
+    /// judged (PATH-011).
+    fn path_key_identifiers(
+        &mut self,
+        top_down: &[&Cert<'p>],
+        anchor: &Anchor<'p>,
+    ) -> core::result::Result<(), PathError> {
+        let signer = top_down.len() - 1;
+        for (at, cert) in top_down.iter().enumerate() {
+            if at == 0 && cert.spki == anchor.spki && self.same_name(cert.subject, anchor.subject) {
+                continue;
+            }
+            let role = if at == signer {
+                Role::Signer
+            } else {
+                Role::Issuer
+            };
+            key_identifiers(cert, role)?;
+        }
+        Ok(())
     }
 
     /// `der` as the issuer of the path's head when its subject names the
@@ -668,6 +699,73 @@ fn issuer_independent(
         PathError::BadDer,
         |value| check_usage(value, usage),
     )
+}
+
+/// PATH-039: a signer or intermediate must carry an authorityKeyIdentifier
+/// that names something (RFC 5280 section 4.2.1.1, whose exemption is the
+/// self-signed certificate that distributes a CA's key: here the root, which
+/// a configured root or a copy of it at the top of the path stands for, and
+/// which `Search::path_key_identifiers` does not judge), and an issuer, a CA,
+/// a subjectKeyIdentifier (section 4.2.1.2). Judged on a complete path, after
+/// its signatures and name constraints and before rssig's check. Taken under
+/// `Reading::Rssig` only: webpki 0.103.16 reads neither extension.
+fn key_identifiers(cert: &Cert<'_>, role: Role) -> core::result::Result<(), PathError> {
+    // An authorityKeyIdentifier of no field, `30 00`, names nothing
+    // (OpenSSL's X509_V_ERR_EMPTY_AUTHORITY_KEY_IDENTIFIER). One that does not
+    // decode is present here and fails as malformed in rssig's check
+    // (PATH-013).
+    let names_nothing = matches!(cert.key_identifiers.authority, None | Some([0x30, 0x00]));
+    if names_nothing {
+        return Err(PathError::MissingAuthorityKeyIdentifier);
+    }
+    if role == Role::Issuer && cert.key_identifiers.subject.is_none() {
+        return Err(PathError::MissingSubjectKeyIdentifier);
+    }
+    Ok(())
+}
+
+/// Test-only: each certificate of a search under whose key-identifier rule
+/// (PATH-039), which webpki 0.103.16 lacks, rssig's search may fail where
+/// webpki's does not, with the failure: the signer judged as a signer, each
+/// candidate that may issue as an issuer. A search with one is one in which
+/// rssig's builder may differ from webpki by design, so the path
+/// differential compares webpki with `Prediction` there
+/// (`PredictedDifference::of_key_identifiers`). A candidate whose
+/// basicConstraints does not say cA fails as an issuer before the rule
+/// (`EndEntityUsedAsCa`), so it is not judged; one whose basicConstraints
+/// does not read is. A
+/// certificate that does not read has none. A copy of a root, which the
+/// search does not judge at the top of a path, is judged here: that only
+/// compares a search with the prediction where rssig's builder could be.
+#[cfg(feature = "path-differential")]
+pub(crate) fn key_identifier_rules<'a>(
+    signer: &'a [u8],
+    candidates: &[&'a [u8]],
+) -> Vec<(&'a [u8], PathError)> {
+    let may_issue = |cert: &Cert<'_>| {
+        read_all_optional(
+            cert.extension(Remembered::BasicConstraints),
+            PathError::BadDer,
+            |value| {
+                Ok(value.is_some_and(|value| {
+                    let ca = optional_boolean(value).unwrap_or(true);
+                    value.read_to_end();
+                    ca
+                }))
+            },
+        )
+        .unwrap_or(true)
+    };
+    core::iter::once((signer, Role::Signer))
+        .chain(candidates.iter().map(|der| (*der, Role::Issuer)))
+        .filter_map(|(der, role)| {
+            let cert = Cert::read(der).ok()?;
+            if role == Role::Issuer && !may_issue(&cert) {
+                return None;
+            }
+            key_identifiers(&cert, role).err().map(|error| (der, error))
+        })
+        .collect()
 }
 
 /// notBefore <= time <= notAfter, both inclusive, in whole seconds

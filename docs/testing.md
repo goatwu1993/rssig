@@ -592,7 +592,7 @@ compared; as an accepted search, they take such a search only if rssig's
 builder accepted in it (`predicted_accepted`), and such a signer, whose
 reading is all the differential can compare, only if rssig's builder
 accepted its search (`predicted_signers_accepted`). A later predicted
-difference (PATH-T032, PATH-T034 to PATH-T037, PATH-T041, where one decides
+difference (PATH-T034 to PATH-T037, PATH-T041, where one decides
 that rssig reads otherwise than webpki) adds its own `PredictedDifference`
 variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
 same way (one that is only in a report is predicted from rssig's report, as below).
@@ -623,7 +623,15 @@ the three (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
 `predicted` alike; the signer reads alike in both, so it has a search
 (`a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction`).
 rssig only rejects more paths under them, so the revocation cross-check, which
-judges accepted paths, needs no skip for them.
+judges accepted paths, needs no skip for them. PATH-039's key-identifier rule
+(PATH-T032) is predicted the same way: `PredictedDifference::of_key_identifiers`
+asks `rssig_path::key_identifier_rules` whether the signer, judged as a
+signer, or a candidate that may issue (its basicConstraints says cA, or
+does not read), judged as an issuer, has no authorityKeyIdentifier or an empty one
+(`MissingAuthorityKeyIdentifier`), or is such a candidate without a
+subjectKeyIdentifier (`MissingSubjectKeyIdentifier`), whether or not the
+search reaches it; a configured root is never judged
+(`a_key_identifier_rule_webpki_lacks_is_compared_with_the_prediction`).
 
 **The report's predicted difference (PATH-026, PATH-T044).** webpki's error
 for `required_eku_not_found` holds only the arcs its decoder read, so its

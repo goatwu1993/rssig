@@ -656,10 +656,10 @@ A CRL is a candidate for a certificate when its issuer name matches the certific
 
 ### CRL-042: An issuer without a usable key identifier cannot disprove another key's CRL
 
-A CRL whose issuer is spelled as the certificate's issuer and that is signed by another key is set aside as another issuer's only when its authorityKeyIdentifier names a key identifier and the issuer's certificate carries a parseable subjectKeyIdentifier that differs, or names another certificate (CRL-043); one spelled differently is CRL-041's. An issuer certificate with no subjectKeyIdentifier, or a configured root whose subjectKeyIdentifier does not parse (in a path certificate it fails the path, PATH-013), cannot disprove the match: the CRL is forged (`invalid_crl_signature`). Both outcomes reject.
+A CRL whose issuer is spelled as the certificate's issuer and that is signed by another key is set aside as another issuer's only when its authorityKeyIdentifier names a key identifier and the issuer's certificate carries a parseable subjectKeyIdentifier that differs, or names another certificate (CRL-043); one spelled differently is CRL-041's. A configured root (or a copy of it at the top of the path) with no subjectKeyIdentifier, or a configured root whose subjectKeyIdentifier does not parse, cannot disprove the match: the CRL is forged (`invalid_crl_signature`). An intermediate without one fails the path before any CRL is judged (PATH-039), as one whose subjectKeyIdentifier does not parse does (PATH-013). Both outcomes reject.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #79; narrowed to configured roots with PATH-013, PR #97
+- **Decided by:** owner, PR #79; narrowed to configured roots with PATH-013, PR #97, and for a missing subjectKeyIdentifier with PATH-039, PR #298 (a diagnostics change decided without asking, AGENTS.md "Pre-1.0 flow" item 2)
 - **Pins:** diagnostics
 - **Sources:**
   - OpenSSL 3.3 (7f736187) `crypto/x509/v3_purp.c:1007` (`X509_check_akid` compares key identifiers only when the issuer has one, so the check passes) and `crypto/x509/x509_vfy.c:1676` (a signature that then fails is `CRL_SIGNATURE_FAILURE`); BoringSSL (289645a4) `v3_purp.cc:453-460`, `x509_vfy.cc:491-499`. Both agree with rssig.

@@ -344,8 +344,8 @@ reason.)
 | Total | 249 | 206 | 161 | 0 | 19 | 26 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
-differential compared 267 accepted and 295 rejected searches and 743 signer
-readings over the 249 rows, judged or not, and skipped none. 174 searches
+differential compared 270 accepted and 292 rejected searches and 743 signer
+readings over the 249 rows (the run of 2026-12-15, PATH-T032), judged or not, and skipped none. 174 searches
 were compared with a prediction (a predicted difference): those that read a
 certificate with a critical policy extension, which rssig processes
 (PATH-027) and webpki 0.103.16 rejects, and since PATH-037 (2026-12-15) the
