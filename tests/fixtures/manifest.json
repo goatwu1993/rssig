@@ -8926,6 +8926,130 @@
       ]
     },
     {
+      "file": "bad-cms-unsigned-content-type.exe",
+      "sha256": "0a6b1457e596a091add63ea35ab76b55fcb38b09d5a7e1566483b1abc5627e82",
+      "bytes": 2208,
+      "description": "CMS-019 attribute placement: the primary SignerInfo carries a contentType attribute among its unsigned attributes (RFC 5652 11.1). Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-019-bad-unsigned-content-type",
+        "cms-019-integrity-only-rejects-an-unsigned-content-type"
+      ]
+    },
+    {
+      "file": "bad-cms-unsigned-message-digest.exe",
+      "sha256": "e3d44b10b305270e5d1184d8646742384104d9035b2ba94c05f5ddd1213f0055",
+      "bytes": 2232,
+      "description": "CMS-019 attribute placement: the primary SignerInfo carries a messageDigest attribute, with the content's digest, among its unsigned attributes (RFC 5652 11.2). Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-019-bad-unsigned-message-digest"
+      ]
+    },
+    {
+      "file": "bad-cms-unsigned-signing-time.exe",
+      "sha256": "4273015565ca99e13c6ed2ba971b21967fe4629117042f9302779060db23717c",
+      "bytes": 2208,
+      "description": "CMS-019 attribute placement: the primary SignerInfo carries a signingTime attribute among its unsigned attributes (RFC 5652 11.3). Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-019-bad-unsigned-signing-time"
+      ]
+    },
+    {
+      "file": "bad-cms-signed-countersignature.exe",
+      "sha256": "d533799cfb6f3df749a68babbae04fbcb9801e0e8991902eb9d2195faa7af46b",
+      "bytes": 2416,
+      "description": "CMS-019 attribute placement: the primary SignerInfo carries a well-formed countersignature attribute among its signed attributes (RFC 5652 11.4). Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-019-bad-signed-countersignature"
+      ]
+    },
+    {
+      "file": "bad-cms-nested-unsigned-signing-time.exe",
+      "sha256": "85341191a7de862d6a99459f2f95a42ea39c90191c9964cba9b0754c472b101e",
+      "bytes": 3376,
+      "description": "CMS-019 attribute placement: the nested signature of good-nested.exe whose SignerInfo carries a signingTime attribute among its unsigned attributes (RFC 5652 11.3); the primary verifies. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-nested.exe",
+      "cases": [
+        "cms-019-all-rejects-a-nested-signature-with-a-misplaced-attribute",
+        "cms-019-any-accepts-the-primary-beside-a-nested-signature-with-a-misplaced-attribute"
+      ]
+    },
+    {
+      "file": "bad-rdp-attributes-unsigned-signing-time.rdp",
+      "sha256": "a34c027bd611b0dd848e58f15528c8531e57546c12bfba43256693bd17e8dbc7",
+      "bytes": 1642,
+      "description": "CMS-019 attribute placement: the RDP signer of good-rdp-attributes.rdp, which has signed attributes, also carries a signingTime attribute among its unsigned attributes (RFC 5652 11.3). Deterministic test-only RDP fixture; no connections or client execution. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-rdp-attributes.rdp",
+      "cases": [
+        "cms-019-bad-rdp-unsigned-signing-time"
+      ]
+    },
+    {
+      "file": "bad-rdp-bare-unsigned-signing-time.rdp",
+      "sha256": "7669984a183b3eccffecc51c428b95936042fcf41c7b2245c3ed24183d08a60f",
+      "bytes": 1542,
+      "description": "CMS-019 attribute placement: the RDP signer of good.rdp, which has no signed attributes, carries a signingTime attribute among its unsigned attributes (RFC 5652 11.3). Deterministic test-only RDP fixture; no connections or client execution. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good.rdp",
+      "cases": [
+        "cms-019-bad-rdp-bare-signer-unsigned-signing-time"
+      ]
+    },
+    {
+      "file": "bad-countersignature-unsigned-signing-time.exe",
+      "sha256": "ab7f75226594c6b50afff358d67f2d384f0e6e9dee04fb318a295f51c0125249",
+      "bytes": 2872,
+      "description": "CMS-019 attribute placement: a legacy PKCS#9 countersignature carries, beside its signed signingTime, a second signingTime among its unsigned attributes (RFC 5652 11.3). Correctly signed, so only that attribute differs from good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-019-bad-countersignature-unsigned-signing-time"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-token-signed-countersignature.exe",
+      "sha256": "1b3d4f0571816b41ecc995715f174cddcf7da112703085526c4208d37f0f5a11",
+      "bytes": 4000,
+      "description": "CMS-019 attribute placement: an RFC 3161 token's SignerInfo carries a well-formed countersignature attribute among its signed attributes (RFC 5652 11.4). Correctly signed, so only that attribute differs from good-rfc3161.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-019-bad-rfc3161-token-signed-countersignature"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-token-unsigned-signing-time.exe",
+      "sha256": "6feefae8a7a120d5907dd2b56764ca8f75ce573063c1de3d2c86cc6940bada41",
+      "bytes": 3792,
+      "description": "CMS-019 attribute placement: an RFC 3161 token's SignerInfo carries a signingTime attribute among its unsigned attributes (RFC 5652 11.3). Correctly signed, so only that attribute differs from good-rfc3161.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-019-bad-rfc3161-token-unsigned-signing-time"
+      ]
+    },
+    {
+      "file": "bad-cms-unsigned-content-type-beside-nested.exe",
+      "sha256": "6aa3fa39aa9ed9eae6e900e8ad1b46f36d373fd069a323c75913f57c01f53998",
+      "bytes": 3376,
+      "description": "CMS-019 attribute placement: the primary SignerInfo carries a contentType attribute among its unsigned attributes beside the nested signature of good-nested.exe, which verifies (RFC 5652 11.1, POLICY-001). Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
+      "paired_good": "good-nested.exe",
+      "cases": [
+        "cms-019-all-rejects-a-misplaced-attribute-beside-a-valid-nested-signature",
+        "cms-019-any-accepts-the-valid-nested-signature-beside-a-misplaced-attribute"
+      ]
+    },
+    {
       "file": "bad-cms-signer-key-first.exe",
       "sha256": "59da83fffd29af924253bda75f3f439bc239671ca9dbd9cbd923581be0bc8730",
       "bytes": 2600,

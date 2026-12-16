@@ -3,9 +3,12 @@
 The shared Authenticode/RDP verifier accepts one timestamp per signer: either
 RFC 3161 (Microsoft or CMS timestamp attribute OID) or a PKCS#9 countersignature.
 Multiple attribute values, mixed types, and the two RFC 3161 aliases together
-are rejected, as are two attributes with the same timestamp OID (the CMS layer
-accepts repeated attributes other than those of
-[CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)). All multiplicity failures use
+are rejected, as are two attributes with the same timestamp OID (CMS-009
+limits repeats of its own attributes only, so the CMS layer lets repeated
+unsigned timestamp attributes through
+([CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo));
+which set an attribute may sit in is
+[CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it)'s). All multiplicity failures use
 `invalid_timestamp`, `timestamp`. There is no timestamp selection rule.
 The numbered decisions behind this page, with their status and sources, are
 [Timestamp token decisions](tsa.md) (`TSA-001` to `TSA-010`).

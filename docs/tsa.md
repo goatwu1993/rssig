@@ -139,7 +139,7 @@ Multiple attribute values, two attributes with the same timestamp or
 countersignature OID, an RFC 3161 token beside a countersignature in either
 order, and the two RFC 3161 attribute aliases together are
 `invalid_timestamp`. There is no selection rule. The CMS layer lets repeated
-timestamp attributes through
+unsigned timestamp attributes through
 ([CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo));
 this rule rejects them. The timestamps are counted before any is verified, so
 a second one is never masked by the first one's own failure (an invalid EKU,
@@ -340,7 +340,9 @@ value is a Time is [TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-e
 (`tsa-005-bad-countersignature-signing-time-not-time`); a second attribute or a
 second value is
 [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)'s,
-reported the same way for a timestamp signer. The time is what the timestamp
+and one among the unsigned attributes
+[CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it)'s,
+each reported the same way for a timestamp signer. The time is what the timestamp
 attests: the TSA certificate's path is validated at it
 ([TIME-003](time.md#time-003-a-timestamped-signers-chain-is-validated-at-the-signing-time))
 and a time after the validation time is rejected

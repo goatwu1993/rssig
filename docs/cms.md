@@ -59,6 +59,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-016](#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written) | Every OID of the envelope is a DER OID, read as it was written | Decided | acceptance |
 | [CMS-017](#cms-017-an-authenticode-signeddata-holds-one-signerinfo) | An Authenticode SignedData holds one SignerInfo | Decided | acceptance |
 | [CMS-018](#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers) | An Authenticode signature names one digest algorithm, its signer's | Observed | acceptance |
+| [CMS-019](#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it) | An attribute sits only in the set RFC 5652 allows it | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -312,13 +313,15 @@ The signed contentType, messageDigest and signingTime attributes and the
 unsigned nested-signature attribute (SpcNestedSignature) occur at most once in
 a SignerInfo. A repeat, and an attribute with an empty value SET, are
 `invalid_signature` at `cms`. A repeat of any other OID, signed or unsigned,
-passes the CMS layer: rssig keeps such attributes opaque and never acts on
-them. That includes repeated countersignature and RFC 3161 timestamp
+passes this rule, which leaves such attributes opaque; another rule may
+still reject one (TSA-004 a second timestamp, CMS-019 a misplaced
+attribute). That includes repeated countersignature and RFC 3161 timestamp
 attributes, which RFC 5652 section 11.4 allows and which TSA-004 then rejects
 as a second timestamp (`invalid_timestamp` at `timestamp`). In a timestamp
 signer (a legacy countersignature or an RFC 3161 token's signer) a repeat or
 a second value fails as the timestamp does, `invalid_timestamp` at
-`timestamp`.
+`timestamp`. Which set an attribute may sit in is
+[CMS-019](#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it)'s.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #72 (moved from TSA-004) and PR #73 (CMS-T003,
@@ -844,6 +847,123 @@ digestAlgorithms to check (CMS-007).
   MSIX/AppX; the other formats rest on the written argument in Sources, which
   neither Microsoft nor the references settle, so the entry is Observed
   until the owner's 1.0 review (DOC-T012).
+
+### CMS-019: An attribute sits only in the set RFC 5652 allows it
+
+In every SignerInfo rssig verifies, a contentType, messageDigest or
+signingTime attribute among the unsigned attributes, or a countersignature
+attribute among the signed ones, is rejected:
+
+- in a primary or nested signature in every format, RDP signers with or
+  without signed attributes included, `invalid_signature` at `cms`;
+- in a timestamp's own signer (an RFC 3161 token's SignerInfo and a legacy
+  PKCS#9 countersignature), as the timestamp fails, `invalid_timestamp` at
+  `timestamp`, as CMS-009's rejections are in a timestamp signer.
+
+The detail names the attribute ("contentType must be a signed attribute",
+"countersignature must be an unsigned attribute"). The attribute need not be
+read for this: a misplaced one fails however well-formed it is. A misplaced
+attribute fails its own signature only: under `--signatures all` the file
+fails, and under `any` a nested signature beside it is still read and may
+pass the file, as a primary beside a misplaced attribute in a nested
+signature may (POLICY-001), unlike a repeated nested-signature attribute
+(CMS-009), which leaves the nested signatures ambiguous. Such a signature is
+set aside before the work that follows the check, as any signature that
+fails on its own is: for an attribute misplaced in its own SignerInfo,
+before its timestamp and certificate-chain work; for one in its timestamp's
+signer, once that signer is read, before the TSA's and its own
+certificate-chain work. So under `any` a verification budget that work
+would have exhausted does not fail the file (the owner's answer, below).
+This rule places these four attributes only: what any other attribute does
+is its own entry's (CMS-011's for an unknown one, CMS-T014's for a
+nested-signature or timestamp attribute among the signed ones), and where
+the ESS and cmsAlgorithmProtect attributes may sit is CMS-T013's question.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5652 ([rfc5652.txt](rfc/rfc5652.txt)) sections 11.1, 11.2 and 11.3:
+    the content-type, message-digest and signing-time attribute each "MUST be
+    a signed attribute or an authenticated attribute; it MUST NOT be an
+    unsigned attribute, unauthenticated attribute, or unprotected attribute"
+    (lines 2201-2203, 2247-2249, 2277-2279); section 11.4: "The
+    countersignature attribute MUST be an unsigned attribute; it MUST NOT be
+    a signed attribute, an authenticated attribute, an unauthenticated
+    attribute, or an unprotected attribute" (lines 2359-2361). The rule is
+    stated for every SignerInfo, with or without signed attributes: an RFC
+    3161 token is a SignedData (RFC 3161 section 2.4.2), and
+    "Countersignature values have the same meaning as SignerInfo values for
+    ordinary signatures" (RFC 5652 section 11.4).
+  - **Bouncy Castle rejects in every SignerInfo rssig verifies.**
+    `cms/SignerInformation.java:678-685` (`getSingleValuedSignedAttribute`)
+    throws "The ... attribute MUST NOT be an unsigned attribute", whatever
+    the signed set holds, reached for contentType and messageDigest from
+    `doVerify` (`:466`, `:472`, through `:518` and `:555`) and for
+    signingTime from `verify` (`:650`, through `:718`);
+    `verifyCounterSignatureAttribute` (`:612-619`, run at `:475`) throws "A
+    countersignature attribute MUST NOT be a signed attribute". It decodes
+    an Authenticode eContent, which is not an OCTET STRING, as a
+    `PKCS7ProcessableObject` (`cms/CMSSignedData.java:257-264`,
+    `cms/PKCS7ProcessableObject.java:31-42`); `TimeStampToken` verifies a
+    token's signer with the same `SignerInformation.verify`
+    (`tsp/TimeStampToken.java:417`, `:459`); and `getCounterSignatures`
+    reads a countersignature as an ordinary `SignerInformation`
+    (`cms/SignerInformation.java:277-339`, built at `:334`).
+  - **OpenSSL rejects only an RDP signer with signed attributes.** Its CMS
+    verifier marks contentType, messageDigest and signingTime
+    `CMS_ATTR_F_SIGNED` and countersignature `CMS_ATTR_F_UNSIGNED`
+    (`crypto/cms/cms_att.c:44-47`); `cms_check_attribute` fails an attribute
+    found in the other set (`:224`, `(flags & type) == 0`), and
+    `ossl_cms_si_check_attributes` (`:254-273`) checks both sets, run by
+    `CMS_SignerInfo_verify` (`crypto/cms/cms_sd.c:1320`). But:
+    - it cannot decode an Authenticode SignedData: it reads eContent only as
+      an OCTET STRING (`crypto/cms/cms_asn1.c:36-37`), and an Authenticode
+      eContent is a SEQUENCE (SpcIndirectDataContent). OpenSSL reads one
+      only through its PKCS#7 API, which takes that content as ANY
+      (`crypto/pkcs7/pk7_asn1.c:21`) and checks no attribute's placement
+      (`PKCS7_signatureVerify` reads messageDigest from the signed set,
+      `crypto/pkcs7/pk7_doit.c:1123`, `:1218-1221`), as CMS-018 records of
+      the same API;
+    - `TS_RESP_verify_signature` verifies an RFC 3161 token's signer with
+      that PKCS#7 verifier (`crypto/ts/ts_rsp_verify.c:169`);
+    - it never verifies a legacy countersignature (TSA-010);
+    - `CMS_verify` skips `CMS_SignerInfo_verify`, and with it the placement
+      check, for a SignerInfo without signed attributes
+      (`crypto/cms/cms_smime.c:458-461`), the bare RDP signer.
+  - **rssig follows Bouncy Castle and RFC 5652 and rejects more than
+    OpenSSL** (decided without asking: it only rejects more), so one rule
+    holds for every SignerInfo rssig verifies, a timestamp's signer is no
+    weaker than the signature it timestamps, and an RDP signer gains nothing
+    by omitting its signed attributes. The entry is Observed because the
+    references differ.
+  - Before this rule a misplaced attribute was ignored and the signature
+    verified: rssig reads contentType, messageDigest and signingTime only
+    from the signed set, and countersignatures, RFC 3161 tokens and nested
+    signatures only from the unsigned set (`engine/src/cms.rs`,
+    `verify_signer_inner`, for contentType and messageDigest;
+    `engine/src/verify/timestamp.rs` and `engine/src/verify/authenticode.rs`
+    for the rest), as Bouncy Castle reads countersignatures
+    (`cms/SignerInformation.java:277-298`).
+- **Unit tests:** `an_attribute_sits_only_where_rfc_5652_allows_it` in
+  `tests/cli/cms_audit.rs`;
+  `attribute_placement_fixtures_differ_only_by_the_attribute`,
+  `signed_attribute_placement_fixtures_preserve_signature_math` and
+  `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` in
+  `engine/src/tests/cms_audit.rs`.
+- **Note:** added in PR #302 (CMS-T011), decided without asking as a rule
+  beside CMS-009 that only rejects more (AGENTS.md "Pre-1.0 flow" item 2);
+  CMS-009's rule, how often an attribute may occur, is unchanged. Found by
+  the decision audit ([cms-t012.md](tasks/cms-t012.md), F4). One input it
+  accepts that main rejected was asked first: owner, PR #302 (2026-12-16, in
+  the Claude conversation, option A), a signature this rule rejects is set
+  aside under `any` before the timestamp and chain work that would follow,
+  so a verification budget only that work would exhaust no longer fails a
+  file another signature passes; for an attribute misplaced in a
+  timestamp's signer, the token's own parsing and signature are already
+  done, and the TSA's and the signer's chains are skipped. The budget bounds work, not validity, and every
+  signature that fails on its own before that work (a bad signature,
+  CMS-018) is set aside the same way.
 
 ## Tier 3: result diagnostics
 

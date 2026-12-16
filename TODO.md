@@ -66,7 +66,7 @@ that.
 | `TIME` | `TIME-T018` | TIME-T017 test: Pin in cases that TIME-015 and TIME-017 read every entry a CRL holds for the certificate |
 | `PATH` | `PATH-T068` | PATH-T067 fix: Say which field of a root the path builder cannot read stops it, not that the root is not valid DER |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
-| `CMS` | `CMS-T013` | CMS-T012 docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found |
+| `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T006` | TRUST-T005 fix: Decide whether a PEM block may be wrapped at another width than 64 columns, and which whitespace a PEM block may carry (owner decision) |
 | `LIMIT` | `LIMIT-T026` | LIMIT-T025 fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision) |
@@ -659,24 +659,34 @@ that.
 
 ### CMS
 
-- [ ] **CMS-T011** fix: Reject a CMS attribute in a place RFC 5652 forbids.
-  The audit reads rssig as accepting contentType, messageDigest or
-  signingTime among unsigned attributes and a countersignature among signed
-  ones. RFC 5652 sections 11.1 to 11.4 forbid each, and OpenSSL and Bouncy
-  Castle reject them. A new entry beside CMS-009 that rejects more is the
-  agent's call; one written into CMS-009's rule (Decided, acceptance) is
-  ask-first. A case
-  that fails first shows rssig accepts each. Found by the decision audit;
-  detail in [cms-t012.md](docs/tasks/cms-t012.md), F4.
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
   Sixteen findings, four tracked on their own (F2 done as CMS-018 in
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
   F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
-  and PE-004's Sources; CMS-T011 open). The rest: wrong
-  "Decided by" labels, references described wrongly (CMS-009's attribute
+  and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011). The rest:
+  wrong "Decided by" labels, references described wrongly (CMS-009's attribute
   limits, LIMIT-001's bounds), unrecorded departures (CMS-003, CMS-008,
   CMS-011, the SpcSpOpusInfo profile) and drifted citations. No verdict
   changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
+- [ ] **CMS-T013** fix: Decide where the ESS and cmsAlgorithmProtect attributes may sit (owner decision).
+  CMS-019 places only RFC 5652's four attributes. OpenSSL
+  `crypto/cms/cms_att.c:49-51` also fails signingCertificate,
+  signingCertificateV2 and receiptRequest among the unsigned attributes, and
+  Bouncy Castle `cms/SignerInformation.java:588-589` cmsAlgorithmProtect
+  (RFC 6211); each reference checks only its own, and rssig accepts all four
+  there. Asked first: rssig reads none of the four, so they are unknown
+  attributes under CMS-011 (Decided, acceptance), whose value "does not
+  affect verification"; rejecting them by placement changes that rule
+  (found in PR #302, CMS-T011). The same four attributes' multiplicity and
+  cmsAlgorithmProtect's verification are CMS-T012's
+  ([cms-t012.md](docs/tasks/cms-t012.md), F5 and F6); decide them together.
+- [ ] **CMS-T014** test: Pin what a nested-signature or timestamp attribute among the signed attributes does.
+  rssig reads SpcNestedSignature, Microsoft's RFC 3161 timestamp attribute,
+  id-aa-timeStampToken and countersignatures only from the unsigned set, so
+  one among the signed attributes is ignored (a countersignature there is
+  rejected by CMS-019). No case or entry pins this; no RFC
+  places the Microsoft attributes, so the reason is Microsoft's documents or
+  a written argument (found in PR #302, CMS-T011, review round 5).
 
 ## P1 — Clean parse/verify interfaces
 

@@ -443,7 +443,8 @@ fn attributes(node: Node<'_>) -> Result<Attributes<'_>> {
     // RFC 5652 sections 11.1 to 11.3 limit contentType, messageDigest and
     // signingTime in the signed set; the nested-signature attribute is
     // rssig's own written choice. Any other OID, and a repeated countersignature
-    // or timestamp attribute (rejected later by TSA-004), passes.
+    // or timestamp attribute (rejected later by TSA-004), passes this rule;
+    // which set an attribute may sit in is `check_placement`'s (CMS-019).
     let once: &[&[u8]] = if node.tag == 0xa0 {
         &[CONTENT_TYPE, MESSAGE_DIGEST, SIGNING_TIME]
     } else {
@@ -468,6 +469,30 @@ fn attributes(node: Node<'_>) -> Result<Attributes<'_>> {
             )
         })
         .collect())
+}
+/// CMS-019: RFC 5652 sections 11.1 to 11.3 allow contentType, messageDigest
+/// and signingTime only among the signed attributes, and section 11.4 a
+/// countersignature only among the unsigned ones. `signed` names the set
+/// `attrs` was read from. Only the verifier applies this: a misplaced
+/// attribute fails its own SignerInfo, and `nested_signatures` still reads
+/// the nested signatures beside it (POLICY-001).
+fn check_placement(attrs: &Attributes<'_>, signed: bool) -> Result<()> {
+    const SIGNED_ONLY: [(&[u8], &str); 3] = [
+        (CONTENT_TYPE, "contentType"),
+        (MESSAGE_DIGEST, "messageDigest"),
+        (SIGNING_TIME, "signingTime"),
+    ];
+    for (oid, _) in attrs {
+        if signed {
+            ensure!(
+                oid != COUNTERSIGN,
+                "countersignature must be an unsigned attribute"
+            );
+        } else if let Some((_, name)) = SIGNED_ONLY.iter().find(|(only, _)| oid == only) {
+            anyhow::bail!("{name} must be a signed attribute");
+        }
+    }
+    Ok(())
 }
 pub(crate) fn attribute<'a>(attrs: &Attributes<'a>, oid: &[u8]) -> Result<Option<Node<'a>>> {
     if let Some((_, values)) = attrs.iter().find(|(o, _)| o == oid) {
@@ -576,6 +601,7 @@ fn verify_signer_inner<'a, 'c>(
     } else {
         Vec::new()
     };
+    check_placement(&signed, true)?;
     let mut attrs_der = Vec::new();
     if has_attributes {
         let md = attribute(&signed, MESSAGE_DIGEST)?.context("missing signed messageDigest")?;
@@ -657,6 +683,7 @@ fn verify_signer_inner<'a, 'c>(
     } else {
         Vec::new()
     };
+    check_placement(&unsigned, false)?;
     Ok(Signer {
         hash,
         cert,
@@ -668,8 +695,9 @@ fn verify_signer_inner<'a, 'c>(
 
 /// The nested signatures (SpcNestedSignature values) in a SignerInfo's
 /// unsigned attributes, in attribute order, read without verifying the
-/// SignerInfo. Only the field framing and the attribute rules are shared
-/// with `verify_signer_inner` (CMS-009 included); its other structural
+/// SignerInfo. Only the field framing and CMS-009's attribute rules are
+/// shared with `verify_signer_inner`; its placement rule (CMS-019)
+/// and its other structural
 /// checks, such as the version and the required signed attributes, are not
 /// applied, as they decide that signer's own failure and not whether its
 /// nested signatures are checked. An error means the unsigned attributes
