@@ -968,3 +968,366 @@ fn a_decoded_certificate_handed_on_is_not_copied() {
         handed.tbs_certificate.subject.0.as_ptr()
     );
 }
+
+/// The signatures of `file`, an RDP signature that verifies trusted.
+fn trusted_signatures(file: &str) -> Vec<crate::domain::SignatureReport> {
+    let store = trust();
+    crate::verify::verify_inner_budget(
+        file.as_bytes(),
+        &opts(Some(&store), false),
+        crate::format::Format::Rdp,
+        &crate::verify::budget::Budget::default(),
+    )
+    .unwrap()
+    .signatures
+}
+
+/// The signers of an RDP signature that name one certificate hold one report
+/// of it and one copy of its subject, and so do their paths, whose first
+/// certificate it is and which end at one root (LIMIT-T039): with a report
+/// for each, and the budget's counters out of reach, 64 signers naming one
+/// certificate of 8 MB held 2 GB.
+#[test]
+fn rdp_signers_naming_one_certificate_hold_one_report_of_it() {
+    use alloc::sync::Arc;
+    let id = identity();
+    let signatures = trusted_signatures(&frame(&envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &ec_signer(&id.cert, false).repeat(64),
+        &[],
+    )));
+    assert_eq!(signatures.len(), 64);
+    let first = &signatures[0];
+    assert_eq!(
+        first.certificate.der_hex,
+        crate::domain::hex(&id.cert.to_der().unwrap())
+    );
+    assert_eq!(&*first.subject, "CN=rssig test publisher");
+    let root = &first.trust.as_ref().unwrap().chain[1];
+    assert_eq!(root.der_hex, crate::domain::hex(&id.root.to_der().unwrap()));
+    for (index, signer) in signatures.iter().enumerate() {
+        assert!(
+            Arc::ptr_eq(&signer.certificate, &first.certificate),
+            "signer {index} holds its own report of its certificate"
+        );
+        assert!(
+            Arc::ptr_eq(&signer.subject, &first.subject),
+            "signer {index} holds its own copy of its subject"
+        );
+        let chain = &signer.trust.as_ref().unwrap().chain;
+        assert_eq!(chain.len(), 2);
+        assert!(
+            Arc::ptr_eq(&chain[0], &first.certificate),
+            "the path of signer {index} holds its own report of the signer"
+        );
+        assert!(
+            Arc::ptr_eq(&chain[1], root),
+            "the path of signer {index} holds its own report of the root"
+        );
+    }
+}
+
+/// Signers that name different certificates of one SignedData each report
+/// their own, here two that differ in serial number alone, so that neither a
+/// shared subject, key nor issuer makes them one (LIMIT-T039).
+#[test]
+fn rdp_signers_naming_different_certificates_do_not_share_a_report() {
+    use alloc::sync::Arc;
+    let id = identity();
+    let mut other = id.cert.clone();
+    other.tbs_certificate.serial_number = SerialNumber::from(77u32);
+    let signature: Signature = id.root_key.sign(&other.tbs_certificate.to_der().unwrap());
+    other.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    let signers = [&id.cert, &other, &id.cert].map(|cert| ec_signer(cert, false));
+    let signatures = trusted_signatures(&frame(&envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &signers.concat(),
+        &[other.to_der().unwrap()],
+    )));
+    assert_eq!(signatures.len(), 3);
+    for (signer, cert) in signatures.iter().zip([&id.cert, &other, &id.cert]) {
+        let der_hex = crate::domain::hex(&cert.to_der().unwrap());
+        assert_eq!(signer.certificate.der_hex, der_hex);
+        assert_eq!(signer.certificate_sha256, signer.certificate.sha256);
+        assert_eq!(signer.trust.as_ref().unwrap().chain[0].der_hex, der_hex);
+    }
+    assert!(!Arc::ptr_eq(
+        &signatures[0].certificate,
+        &signatures[1].certificate
+    ));
+    assert!(Arc::ptr_eq(
+        &signatures[0].certificate,
+        &signatures[2].certificate
+    ));
+}
+
+/// A certificate of `profile` for a serial number, subject and key, signed by
+/// `by`, with the extKeyUsage `usage` if any.
+fn issued(
+    profile: Profile,
+    (serial, subject, key): (u32, &Name, &SigningKey),
+    by: &SigningKey,
+    usage: Option<&str>,
+) -> Certificate {
+    let mut builder = CertificateBuilder::new(
+        profile,
+        SerialNumber::from(serial),
+        Validity {
+            not_before: tm(NOW - 10000),
+            not_after: tm(NOW + 10000),
+        },
+        subject.clone(),
+        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        by,
+    )
+    .unwrap();
+    if let Some(usage) = usage {
+        builder
+            .add_extension(&ExtendedKeyUsage(vec![usage.parse().unwrap()]))
+            .unwrap();
+    }
+    builder.build::<p256::ecdsa::DerSignature>().unwrap()
+}
+
+/// The unsigned attribute that countersigns `signature` by `tsa`.
+fn countersignature(tsa: &Identity, signature: &[u8]) -> Vec<u8> {
+    let signing_time = attr(
+        &[42, 134, 72, 134, 247, 13, 1, 9, 5],
+        tm(NOW).to_der().unwrap(),
+    );
+    attr(
+        cms::COUNTERSIGN,
+        signer_info(tsa, signature, None, vec![signing_time], vec![]),
+    )
+}
+
+/// The signers of an RDP signature may also share the certificates above
+/// theirs, and a TSA whose certificate the SignedData carries, named by a
+/// countersignature or by an RFC 3161 token that does not carry it. Each has
+/// one report between all their paths and timestamps (LIMIT-T039): with a
+/// report for each, and the budget's counters out of reach, 64
+/// countersignatures naming one certificate of 8 MB held 2 GB, and 64
+/// timestamped signers over one path of seven certificates of 60 KB,
+/// a file of 0.7 MB, 247 MB.
+#[test]
+fn rdp_signers_hold_one_report_of_a_shared_issuer_and_authority() {
+    use alloc::sync::Arc;
+    let id = identity();
+    let tsa = tsa_identity();
+    let ca_key = SigningKey::from_bytes((&[60u8; 32]).into()).unwrap();
+    let ca_name = Name::from_str("CN=rssig test RDP shared CA").unwrap();
+    let ca = issued(
+        Profile::SubCA {
+            issuer: id.root.tbs_certificate.subject.clone(),
+            path_len_constraint: None,
+        },
+        (80, &ca_name, &ca_key),
+        &id.root_key,
+        None,
+    );
+    let below = |serial, like: &Certificate, key: &SigningKey, usage| {
+        issued(
+            Profile::Leaf {
+                issuer: ca_name.clone(),
+                enable_key_agreement: false,
+                enable_key_encipherment: false,
+            },
+            (serial, &like.tbs_certificate.subject, key),
+            &ca_key,
+            Some(usage),
+        )
+    };
+    let leaf = below(81, &id.cert, &id.key, "1.3.6.1.5.5.7.3.3");
+    let tsa = Identity {
+        cert: below(82, &tsa.cert, &tsa.key, "1.3.6.1.5.5.7.3.8"),
+        ..tsa
+    };
+    let bare = ec_signer(&leaf, false);
+    let signature = der::one(fields(&bare).last().unwrap(), 4)
+        .unwrap()
+        .body
+        .to_vec();
+    let countersignature = countersignature(&tsa, &signature);
+    let info = seq(&[
+        vec![2, 1, 1],
+        oid(&[42, 3, 4]),
+        seq(&[
+            sha256_alg(),
+            tlv(4, &crypto::Hash::Sha256.digest(&signature)),
+        ]),
+        vec![2, 1, 1],
+        tm(NOW).to_der().unwrap(),
+    ]);
+    // The token carries the root alone, not its signer's certificate.
+    let token = attr(
+        cms::RFC3161,
+        signed_data_parts(
+            &[sha256_alg()],
+            seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
+            id.root.to_der().unwrap(),
+            signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]),
+        ),
+    );
+    let signers = [&countersignature, &token, &countersignature, &token].map(|timestamp| {
+        let mut parts = fields(&bare);
+        parts.push(tlv(0xa1, timestamp));
+        seq(&parts)
+    });
+    let signatures = trusted_signatures(&frame(&envelope(
+        &leaf,
+        crypto::Hash::Sha256,
+        &signers.concat(),
+        &[ca.to_der().unwrap(), tsa.cert.to_der().unwrap()],
+    )));
+    assert_eq!(signatures.len(), 4);
+    let stamp = |index: usize| signatures[index].timestamp_verification.as_ref().unwrap();
+    assert_ne!(stamp(0).kind, stamp(1).kind);
+    let [leaf, ca, authority, root] =
+        [&leaf, &ca, &tsa.cert, &id.root].map(|cert| crate::domain::hex(&cert.to_der().unwrap()));
+    let path = &signatures[0].trust.as_ref().unwrap().chain;
+    let first = stamp(0);
+    assert_eq!(first.certificate.der_hex, authority);
+    for (index, signer) in signatures.iter().enumerate() {
+        let chain = &signer.trust.as_ref().unwrap().chain;
+        let above = &stamp(index).trust.as_ref().unwrap().chain;
+        let hex = |chain: &[Arc<crate::domain::CertificateReport>]| {
+            chain.iter().map(|c| c.der_hex.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(hex(chain), [&*leaf, &*ca, &*root]);
+        assert_eq!(hex(above), [&*authority, &*ca, &*root]);
+        for (what, held, shared) in [
+            ("the signer's issuer", &chain[1], &path[1]),
+            ("the TSA", &stamp(index).certificate, &first.certificate),
+            ("the TSA on its path", &above[0], &first.certificate),
+            ("the TSA's issuer", &above[1], &path[1]),
+            ("the TSA's root", &above[2], &path[2]),
+        ] {
+            assert!(
+                Arc::ptr_eq(held, shared),
+                "signer {index} holds its own report of {what}"
+            );
+        }
+    }
+}
+
+/// A verification keeps one report of each root its paths end at, and each
+/// path lists its own (LIMIT-T039): here the TSA's path ends at one
+/// configured root and the signer's, built after it, at the other.
+#[test]
+fn each_path_reports_the_root_it_ends_at() {
+    let id = identity();
+    let tsa = tsa_identity();
+    let root_key = SigningKey::from_bytes((&[61u8; 32]).into()).unwrap();
+    let root_name = Name::from_str("CN=rssig test RDP TSA root").unwrap();
+    let tsa_root = issued(Profile::Root, (90, &root_name, &root_key), &root_key, None);
+    let tsa = Identity {
+        cert: issued(
+            Profile::Leaf {
+                issuer: root_name,
+                enable_key_agreement: false,
+                enable_key_encipherment: false,
+            },
+            (91, &tsa.cert.tbs_certificate.subject, &tsa.key),
+            &root_key,
+            Some("1.3.6.1.5.5.7.3.8"),
+        ),
+        ..tsa
+    };
+    let mut parts = fields(&ec_signer(&id.cert, false));
+    let signature = der::one(parts.last().unwrap(), 4).unwrap().body.to_vec();
+    parts.push(tlv(0xa1, &countersignature(&tsa, &signature)));
+    let file = frame(&envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &seq(&parts),
+        &[tsa.cert.to_der().unwrap()],
+    ));
+    let mut store = trust();
+    store.add_roots(&tsa_root.to_der().unwrap()).unwrap();
+    let bundle = crate::verify::verify_inner_budget(
+        file.as_bytes(),
+        &opts(Some(&store), false),
+        crate::format::Format::Rdp,
+        &crate::verify::budget::Budget::default(),
+    )
+    .unwrap();
+    let signer = &bundle.signatures[0];
+    let stamp = signer.timestamp_verification.as_ref().unwrap();
+    for (what, trust, root) in [
+        ("signer", &signer.trust, &id.root),
+        ("TSA", &stamp.trust, &tsa_root),
+    ] {
+        assert_eq!(
+            trust.as_ref().unwrap().chain.last().unwrap().der_hex,
+            crate::domain::hex(&root.to_der().unwrap()),
+            "the {what}'s path ends at its own root"
+        );
+    }
+}
+
+/// The error verifying the RDP fixture `name` ends with, if any, and how many
+/// certificate reports it built.
+fn reports_built(
+    name: &str,
+    store: Option<&TrustStore>,
+    budget: &crate::verify::budget::Budget<'_>,
+) -> (Option<crate::domain::VerificationError>, usize) {
+    let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    crate::report::REPORTS_BUILT.with(|built| built.set(0));
+    let format = crate::format::Format::Rdp;
+    let result = crate::verify::verify_inner_budget(&bytes, &opts(store, false), format, budget);
+    let error = result.err().map(|error| error.downcast().unwrap());
+    (
+        error,
+        crate::report::REPORTS_BUILT.with(core::cell::Cell::get),
+    )
+}
+
+/// A TSA certificate's report is built after its own charge (LIMIT-003), for
+/// a token and a countersignature: it is the last `decoded_bytes` charge of
+/// an integrity-only verification, so one octet less refuses it.
+#[test]
+fn a_tsa_certificate_report_is_built_after_its_charge() {
+    use crate::verify::budget::{Budget, Counter};
+    for name in ["good-rdp-rfc3161.rdp", "good-rdp-countersignature.rdp"] {
+        let mut budget = Budget::default();
+        assert!(reports_built(name, None, &budget).0.is_none());
+        let short = budget.decoded_bytes.used() - 1;
+        budget = Budget::default();
+        budget.decoded_bytes = Counter::new("decoded_bytes", short);
+        let (error, built) = reports_built(name, None, &budget);
+        let details = error.unwrap().details;
+        assert_eq!(details["resource"], "decoded_bytes", "{name}");
+        // The charge refused is the TSA certificate's.
+        let tsa = tsa_identity().cert.to_der().unwrap().len();
+        assert_eq!(details["requested"], tsa, "{name}");
+        assert_eq!(built, 0, "{name}: a report was built before its charge");
+    }
+}
+
+/// The report of a path's first certificate is built after the search's
+/// charges (LIMIT-003): the search's own and its reports' certificates.
+#[test]
+fn a_path_leaf_report_is_built_after_the_charges_of_its_search() {
+    use crate::verify::budget::{Budget, Counter};
+    let no_search = Budget {
+        path_searches: Counter::new("path_searches", 0),
+        ..Budget::default()
+    };
+    let mut no_reports = Budget::default();
+    // What the signer's own report takes, before the search.
+    assert!(reports_built("good.rdp", None, &no_reports).0.is_none());
+    let signer = no_reports.report_certificates.used();
+    no_reports = Budget::default();
+    no_reports.report_certificates = Counter::new("report_certificates", signer);
+    for (budget, resource) in [
+        (no_search, "path_searches"),
+        (no_reports, "report_certificates"),
+    ] {
+        let (error, built) = reports_built("good.rdp", Some(&trust()), &budget);
+        assert_eq!(error.unwrap().details["resource"], resource);
+        assert_eq!(built, 0, "a report was built before its {resource} charge");
+    }
+}

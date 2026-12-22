@@ -35,7 +35,7 @@ opaque certificate metadata copies are charged separately. Candidate CA decoding
 in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
 passes reserve four times stored input length, plus four times expanded ZIP entry
 lengths. The reservation is made for each signature, though a container is digested once
-for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose reports also hold one list of its certificates between them, though each is charged for it (LIMIT-T037). CMS content and SignerInfo bytes are additionally charged for each signer;
+for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose reports also hold one list of its certificates (LIMIT-T037) and one report of each certificate of the SignedData that they, their timestamps and their paths name (LIMIT-T039) between them, though each is charged for its own. CMS content and SignerInfo bytes are additionally charged for each signer;
 The path builder's algorithm adapter charges actual signed message bytes before each primitive.
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 Every path search makes that reservation for the loaded roots and CRLs, though a verification's searches

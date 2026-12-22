@@ -14,11 +14,20 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- In the library, the signers, timestamps and paths that name one certificate
+  of a signature's SignedData share one report of it, where each held a copy,
+  and paths that end at one root share the root's:
+  `SignatureReport.certificate` and `TimestampReport.certificate` are now
+  `Arc<CertificateReport>`, `TrustReport.chain` is a
+  `Vec<Arc<CertificateReport>>`, and `SignatureReport.subject` is an
+  `Arc<str>`. The JSON result is unchanged
+  ([migration note](docs/library.md#a-signatures-certificate-reports-are-shared);
+  LIMIT-T039).
 - In the library, `SignatureReport.embedded_certificates` and
   `SignatureReport.unverified_certificate_choices` are now `Arc<[…]>` slices,
   where they were `Vec`s: the signers of an RDP signature share one list,
   where each held a copy. The JSON result is unchanged
-  ([migration note](docs/library.md#a-signatures-certificate-lists-are-shared-slices);
+  ([migration note](docs/library.md#a-signatures-certificate-reports-are-shared);
   LIMIT-T037).
 - A `verify` result lists the CRLs its trust store held once, in a new
   `crls` member of the result, and no longer in every signature's and

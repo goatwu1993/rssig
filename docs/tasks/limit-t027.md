@@ -302,12 +302,22 @@ fixed, as the references avoid it, before the budget goes:
    2,048 certificates, a file of 1.2 MB, held 413 MB, and over 16,384
    certificates 3.3 GB. Only the budget's counts of certificates and of
    bytes held that down. LIMIT-T037 has the signers share one list (21 MB
-   and 131 MB). Each signer's report still holds its own report of its
+   and 131 MB). Each signer's report also held its own report of its
    certificate and copy of its subject, of its path, and of its timestamp
    authority's certificate and path, though all may name one certificate
-   and one authority: 64 signers naming one certificate of 8 MB held 2 GB.
-   That is LIMIT-T039, which goes before the budget does too: the count of
-   64 reports that stays does not stop it.
+   and one authority; the count of 64 reports that stays does not stop
+   that. LIMIT-T039 has every signer, timestamp and path that names a
+   certificate of the SignedData share one report of it, and every path that
+   ends at a root one report of the root. With the counters out of reach
+   (release build, peak resident memory), 64 signers naming one certificate
+   of 8 MB, a file of 10.7 MB, held 2,022 MB and now 100 MB, and so did 64
+   countersignatures or RFC 3161 tokens naming one TSA certificate of 8 MB
+   that the SignedData carries; 64 trusted signers with one certificate of
+   60 KB held 34 MB and now 4 MB; and 64 countersigned ones over one path of
+   six intermediates of 60 KB, a file of 0.7 MB, 247 MB and now 10 MB. The
+   JSON result still lists each signer's certificates in full: the first
+   file's is 4.1 GB, which the command line's `--max-report-bytes` refuses as
+   it counts it, without holding it.
 6. **Every path search checked the store's CRLs again** (the signatures
    fixed by LIMIT-T038; found by the implementation of LIMIT-T027, with the
    counters gone). rssig's check verifies each CRL of an issuer's name under
@@ -485,7 +495,7 @@ in its description.
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap (done) | rejects more, once the budget is gone: until then `decoded_bytes` refuses such a bundle first |
 | 4a | LIMIT-T036: read each candidate once per path search, and work at a step only on the issuers it tries (done; added on 2026-12-22, when the measurement for step 5 found it) | no |
 | 4b | LIMIT-T037: hold an RDP signature's certificate lists once for all its signers (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
-| 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers | no |
+| 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers (done) | no |
 | 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
 | 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |

@@ -411,7 +411,7 @@ impl TrustStore {
         if let Some(at) = issued_after(leaf, requirements.lifetime_signed_at) {
             return Err(requirements.not_valid_at_signing(leaf, at).into());
         }
-        let leaf_report = CertificateReport::parse(leaf);
+        let leaf_report = leaf.report();
         // The builder verifies each certificate over the tbsCertificate bytes
         // the file holds, so it is given those, not the certificate encoded
         // again (PATH-032). A decoded certificate always encodes (der 0.7); the
@@ -553,7 +553,7 @@ impl TrustStore {
                     "CRLs of two issuers with one name and different keys cannot be told \
                      apart: each must name its issuer's key in an authorityKeyIdentifier",
                 )
-                .detail("certificate", &leaf_report)
+                .detail("certificate", &*leaf_report)
                 .detail("required_eku", requirements.eku_oid.to_string())
                 .detail("reason", "ambiguous_issuer_keys")
                 .into());
@@ -563,7 +563,7 @@ impl TrustStore {
         Ok(TrustReport {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
-            chain: self.chain_report(leaf_report, &path, certificates)?,
+            chain: Self::chain_report(leaf_report, &path, certificates, &roots)?,
             required_eku: OidReport::new(&requirements.eku_oid),
             revocation: Self::revocation_report(
                 revocation,
@@ -631,31 +631,29 @@ impl TrustStore {
     /// configured root representing the anchor actually selected. Each is
     /// reported from the bytes it was decoded from (PATH-031): an
     /// intermediate reaches the builder as the file holds it (PATH-032), so it
-    /// is found among the embedded `certificates` by those bytes.
+    /// is found among the embedded `certificates` by those bytes. Each report
+    /// is the one every path through that certificate lists (LIMIT-T039).
     fn chain_report(
-        &self,
-        leaf_report: CertificateReport,
+        leaf_report: Arc<CertificateReport>,
         path: &AcceptedPath,
         certificates: &[DecodedCertificate],
-    ) -> Result<Vec<CertificateReport>> {
+        roots: &cache::ReadRoots,
+    ) -> Result<Vec<Arc<CertificateReport>>> {
         let mut chain = vec![leaf_report];
         for intermediate in &path.intermediates {
             let embedded = embedded_certificate(certificates, intermediate.as_ref())
                 .context("the accepted path's intermediate is not an embedded certificate")?;
-            chain.push(CertificateReport::parse(embedded));
+            chain.push(embedded.report());
         }
         // The first configured root the anchor stands for: equal
         // subject/key pairs may carry different anchor constraints. An
         // anchor that stands for none fails closed; the builder's never does
         // (`roots_are_tried_in_order_and_equal_ones_stand_together`).
-        let root = path
-            .anchor_roots
-            .first()
-            .and_then(|index| self.roots.get(*index))
-            .context("the accepted path's anchor stands for no configured root")?;
-        let root = CertificateReport::parse(
-            &DecodedCertificate::decode(root.as_ref()).map_err(crate::compat_error)?,
-        );
+        let root = match path.anchor_roots.first() {
+            Some(index) => roots.report(*index)?,
+            None => None,
+        }
+        .context("the accepted path's anchor stands for no configured root")?;
         // A root is a key and is not judged (PATH-011), but until
         // PATH-T010 a path to a root whose report could not be built
         // failed here. Accepting it is the owner's call (PATH-T016), so
@@ -11349,10 +11347,13 @@ mod reported_from_input_bytes {
         let certificates = embedded();
         let found = embedded_certificate(&certificates, certificates[1].der()).unwrap();
         assert_eq!(found.der(), certificates[1].der());
-        let leaf = CertificateReport::parse(&certificates[0]);
-        let chain = store()
-            .chain_report(leaf, &path(vec![held(&certificates[1])]), &certificates)
-            .unwrap();
+        let chain = TrustStore::chain_report(
+            certificates[0].report(),
+            &path(vec![held(&certificates[1])]),
+            &certificates,
+            &TrustCache::default().roots(&store().roots),
+        )
+        .unwrap();
         assert_eq!(chain.len(), 3);
         assert_eq!(chain[0].der_hex, crate::domain::hex(certificates[0].der()));
         assert_eq!(chain[1].der_hex, crate::domain::hex(certificates[1].der()));
@@ -11456,10 +11457,13 @@ mod reported_from_input_bytes {
         let foreign =
             CertificateDer::from(include_bytes!("../../tests/fixtures/path-issuer.der").to_vec());
         assert!(embedded_certificate(&certificates, foreign.as_ref()).is_none());
-        let leaf = CertificateReport::parse(&certificates[0]);
-        let error = store()
-            .chain_report(leaf, &path(vec![foreign]), &certificates)
-            .unwrap_err();
+        let error = TrustStore::chain_report(
+            certificates[0].report(),
+            &path(vec![foreign]),
+            &certificates,
+            &TrustCache::default().roots(&store().roots),
+        )
+        .unwrap_err();
         assert!(
             format!("{error:#}").contains("is not an embedded certificate"),
             "{error:#}"
