@@ -920,14 +920,6 @@ that.
 
 ### BUILD
 
-- [ ] **BUILD-T031** build: Drop `x509-cert/pem` from the engine's product features, which no product code reads PEM through.
-  Since TRUST-T005 (PR #303) the root and CRL loader reads PEM with its own
-  reader over base64ct (TRUST-009); `verify-core` still enables
-  `x509-cert/pem` (`engine/Cargo.toml`), so product builds compile
-  pem-rfc7468 that only tests use (`::der::pem::encode_string`). Move it to
-  the dev-dependencies, check the feature sets and the `thumbv7em` build
-  (`make lint`), and review the resolved graph (AGENTS.md). Found in the
-  review of TRUST-T005.
 - [ ] **BUILD-T032** build: Find why the verify_retrieval fuzz target spends over 600 seconds on its seeds.
   The fuzz job's `verify_retrieval` run is 60 s, but libFuzzer reads every
   seed before it stops: about 2,000 seeds took 994 s and 1,198 s on runs before

@@ -35,7 +35,6 @@ verify-core = [
     "xml",
     "dep:rustls-pki-types", "dep:rsa", "dep:sha1", "dep:sha2",
     "dep:p256", "dep:p384", "dep:signature", "dep:serde", "dep:serde_json",
-    "x509-cert/pem",
 ]
 # CRL retrieval through an injected `CrlSource`. No transport: the application
 # supplies the source (the `rssig` package's `HttpCrlSource`).

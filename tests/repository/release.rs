@@ -33,7 +33,8 @@ fn root() -> &'static Path {
 /// its standard output, failing the test with Cargo's error otherwise. It
 /// runs offline first, so a run without network passes whenever Cargo's
 /// cache holds what the command reads, and goes online only when it does
-/// not (a dependency of a feature the build left out, on a cold cache). A
+/// not (a dependency of a feature or platform the build left out, on a cold
+/// cache). A
 /// failure reports both runs' errors, so a network error online does not hide
 /// the real one offline. Without `CARGO` (the test binary run by hand), the
 /// `cargo` on `PATH` runs.
@@ -193,6 +194,45 @@ fn no_locked_dependency_requires_a_newer_rust_than_the_declared_msrv() {
     let declared = env!("CARGO_PKG_RUST_VERSION");
     let problems = msrv_problems(declared, &packages, &members);
     assert!(problems.is_empty(), "{host}: {problems:#?}");
+}
+
+/// Product code reads PEM with its own reader (TRUST-009), so no product
+/// build compiles pem-rfc7468: only dev-dependencies enable a `pem` feature
+/// that pulls it in (BUILD-T031). Every feature of both packages is on, and
+/// every target's dependencies are read, so each smaller build is covered.
+/// So that a check that read too little does not pass, the product tree
+/// holds schannel, a Windows dependency of the system-root adapter, and the
+/// tree with dev-dependencies holds pem-rfc7468.
+#[test]
+fn no_product_build_compiles_pem_rfc7468() {
+    let tree = |edges: &str| {
+        cargo(&[
+            "tree",
+            "--locked",
+            "--workspace",
+            "--all-features",
+            "--target",
+            "all",
+            "--edges",
+            edges,
+            "--prefix",
+            "none",
+        ])
+    };
+    let holds = |tree: &str, name: &str| {
+        tree.lines()
+            .any(|line| line.split(' ').next() == Some(name))
+    };
+    let product = tree("normal,build");
+    assert!(
+        !holds(&product, "pem-rfc7468"),
+        "a product build compiles it"
+    );
+    assert!(holds(&product, "schannel"), "only one target was read");
+    assert!(
+        holds(&tree("normal,build,dev"), "pem-rfc7468"),
+        "dev-dependencies were not read"
+    );
 }
 
 #[test]

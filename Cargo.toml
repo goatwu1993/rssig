@@ -135,7 +135,9 @@ serde_json = { workspace = true, features = ["std"] }
 # `path-differential` and `crl-differential` features.
 rssig-engine = { path = "engine", default-features = false, features = ["revocation-crosscheck", "path-differential", "crl-differential"] }
 sha2 = { version = "0.10", features = ["oid"] }
-x509-cert = { workspace = true }
+# `pem` for tests/cli/trust_loading.rs, which decodes PEM fixtures; product
+# code reads PEM with its own reader (TRUST-009).
+x509-cert = { workspace = true, features = ["pem"] }
 # tests/cli/trust_loading.rs checks that webpki, which the path differential
 # compares with rssig's anchor reading, refuses the committed unsupported
 # anchor too, at the engine's pinned version (the workspace pin).

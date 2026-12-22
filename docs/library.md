@@ -2041,8 +2041,9 @@ remains an explicit policy and reports `chain_trusted: false`.
 RSA defaults are disabled; only SHA-2 and integer representation support are
 selected. ECDSA enables `ecdsa`, `alloc`, and `pkcs8`, without default ECDH/PEM
 features. Hash defaults are disabled. PEM root and CRL decoding is rssig's own
-reader over alloc-only base64ct (TRUST-009); `x509-cert/pem` is still enabled
-and unused by product code (BUILD-T031). Fixture builders explicitly enable RSA/P-256 PEM through
+reader over alloc-only base64ct (TRUST-009), so no product build compiles
+pem-rfc7468 (a [repository check](testing.md#repository-checks) fails if one
+does). Fixture builders and tests enable RSA, P-256 and X.509 PEM through
 dev-dependencies; they are not part of the core target graph. The resolved lock
 file removes unused HKDF. Neither normal nor bare-metal dependency graphs contain
 OpenSSL, ring, aws-lc, or native certificate validation.
