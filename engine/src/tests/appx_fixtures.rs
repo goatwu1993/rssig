@@ -702,6 +702,44 @@ pub(super) fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u
     zip(&p, z64, dd).0
 }
 
+/// Make `package`'s ZIP directory and local headers declare `total`
+/// uncompressed bytes, at most 64 MiB an entry, without holding them. The
+/// signature part keeps its size, and every record its length.
+fn declare(package: &mut [u8], total: usize) {
+    let u32_at =
+        |zip: &[u8], at: usize| u32::from_le_bytes(zip[at..at + 4].try_into().unwrap()) as usize;
+    let mut records = Vec::new();
+    let mut at = u32_at(package, package.len() - 6);
+    while package[at..at + 4] == *b"PK\x01\x02" {
+        let len = |field: usize| {
+            usize::from(u16::from_le_bytes([
+                package[at + field],
+                package[at + field + 1],
+            ]))
+        };
+        let (name, end) = (len(28), at + 46 + len(28) + len(30) + len(32));
+        let signature = &package[at + 46..at + 46 + name] == b"AppxSignature.p7x";
+        records.push((at, u32_at(package, at + 42), signature));
+        at = end;
+    }
+    let mut left = total;
+    for (central, _, signature) in &records {
+        if *signature {
+            left -= u32_at(package, central + 24);
+        }
+    }
+    for (central, local, signature) in records {
+        if signature {
+            continue;
+        }
+        let size = left.min(64 << 20);
+        left -= size;
+        let size = u32::try_from(size).unwrap().to_le_bytes();
+        package[central + 24..central + 28].copy_from_slice(&size);
+        package[local + 22..local + 26].copy_from_slice(&size);
+    }
+    assert_eq!(left, 0);
+}
 pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8> {
     let mut child = match fault {
         // A child signed as the `policy-` package fault after the prefix.
@@ -741,6 +779,10 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     };
     if fault == "child-digest" {
         child[38] ^= 1;
+    }
+    if fault == "packages-over-total" {
+        // APPX-T013: with the bundle's own total, more than 256 MiB.
+        declare(&mut child, 256 << 20);
     }
     let filename = if fault == "multi" {
         "x64.appx"
@@ -824,10 +866,10 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"arm64\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>",second.len()));
         p.push(part(name, &second, false));
     }
-    // LIMIT-003's `containers`, 64: the one package under 63 more names, so
-    // the bundle and its first 63 members are 64 containers and the 64th
-    // member's charge is refused before that member is parsed; with 62 more
-    // names (`containers-63`), the bundle spends exactly 64 and verifies.
+    // LIMIT-003's 64 reports: the one package under 63 more names, so the
+    // bundle's signature and its first 63 packages' are 64 reports and the
+    // 64th package's is refused; with 62 more names (`containers-63`), the
+    // bundle spends exactly 64 and verifies.
     let members = match fault {
         "containers" => 64,
         "containers-63" => 63,
@@ -998,6 +1040,7 @@ pub(super) fn write(out: &mut Generated) {
         "stub",
         "flat",
         "sip",
+        "packages-over-total",
     ] {
         out.put(
             format!("bad-appxbundle-{fault}.msixbundle"),
@@ -1212,14 +1255,12 @@ fn the_no_architecture_fixtures_have_no_architecture_attribute() {
     );
 }
 
-/// LIMIT-003's `containers` fixture is a well-formed bundle that only the
-/// budget refuses: its 64 members verify once the budget allows the 65
-/// containers, and the CMS objects, reports and path searches that the
-/// bundle's signature and the members' take (65 of each). The same bundle
-/// with 63 members spends exactly 64 containers, CMS objects, reports and
-/// path searches, and verifies under the default budget.
+/// LIMIT-003: `limit-containers-65.msixbundle` is a well-formed bundle that
+/// only the count of reports refuses: its 64 packages verify once the count
+/// allows 65 reports, the bundle's signature's and each package's. The same
+/// bundle with 63 packages spends exactly 64 and verifies.
 #[test]
-fn the_containers_fixture_verifies_below_its_budget() {
+fn a_bundle_of_64_signed_packages_verifies_below_the_report_limit() {
     use crate::verify::budget::{Budget, Counter};
     let inputs = Files::new();
     let inputs = Generated::new(&inputs);
@@ -1238,19 +1279,9 @@ fn the_containers_fixture_verifies_below_its_budget() {
     )
     .unwrap();
     assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 63);
-    for counter in [
-        &budget.containers,
-        &budget.cms_objects,
-        &budget.reports,
-        &budget.path_searches,
-    ] {
-        assert_eq!(counter.used(), 64);
-    }
+    assert_eq!(budget.reports.used(), 64);
     let budget = Budget {
-        containers: Counter::new("containers", 65),
-        cms_objects: Counter::new("cms_objects", 65),
         reports: Counter::new("reports", 65),
-        path_searches: Counter::new("path_searches", 65),
         ..Budget::default()
     };
     let report = crate::verify::verify_inner_budget(

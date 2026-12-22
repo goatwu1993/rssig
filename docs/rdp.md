@@ -113,7 +113,7 @@ purposes in that order, validates the whole selected path for that purpose, and
 reports it in `trust.required_eku`. It stops after a failure no other purpose can
 change: one of the signer alone, or any failure while no embedded certificate
 other than the signer that can be on its path carries an extKeyUsage
-([verification budgets](verification-budgets.md), LIMIT-T007); the result is the
+([what bounds a verification](verification-budgets.md#the-usages-of-an-rdp-signer), LIMIT-010); the result is the
 one the ranking below gives over every purpose. When no purpose verifies, a revocation under any
 purpose is reported, naming once each certificate another purpose reports
 without a CRL, with only expired ones, or with only ones a source's CRL could replace

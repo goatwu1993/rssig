@@ -1,7 +1,7 @@
 # Parser bounds audit (LIMIT-T001)
 
 This audit covers local structural arithmetic and allocation bounds on 32-bit and
-64-bit targets. It does not establish exhaustive input safety. Aggregate verification work is covered by [LIMIT-T002 budgets](verification-budgets.md).
+64-bit targets. It does not establish exhaustive input safety. What bounds a verification as a whole is on [its own page](verification-budgets.md).
 CLI file reads and retained reports use [LIMIT-T003 host limits](host-limits.md).
 Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 
@@ -16,7 +16,7 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 | PowerShell/XML | Strict text decoding, even UTF-16 byte counts, ordered marker ranges, bounded signature text before base64 allocation. Whole-file decoding is proportional to caller input; host input caps remain LIMIT-T003. |
 | WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
 | RDP | Input/property budgets precede signature decoding; wrapper length compared by subtraction after a minimum-header check. Existing scope/encoding and maximum-count cases retained. |
-| Format detection | One pass over the input for every text marker in UTF-8, UTF-16LE and UTF-16BE, each start position reading a bounded number of bytes (`MAX_READS_PER_START`), about 7.5 reads per byte at worst measured, before and outside the verification budget; unit tests count the reads and compare the classification with the old per-marker scans on every fixture, and the `detect_markers` fuzz target does so on arbitrary input (LIMIT-T014, [verification budgets](verification-budgets.md#format-detection)). |
+| Format detection | One pass over the input for every text marker in UTF-8, UTF-16LE and UTF-16BE, each start position reading a bounded number of bytes (`MAX_READS_PER_START`), about 7.5 reads per byte at worst measured, before anything else of a verification; unit tests count the reads and compare the classification with the old per-marker scans on every fixture, and the `detect_markers` fuzz target does so on arbitrary input (LIMIT-T014, [what bounds a verification](verification-budgets.md#format-detection)). |
 | AppX XML | Footprint byte and XML node limits; bounded block sizes and checked accumulation. Existing namespace, identity, block-map, and bundle cases retained. |
 
 `engine/tests/parser_bounds.rs` verifies known-good committed artifacts, then exercises

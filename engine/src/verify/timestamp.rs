@@ -57,10 +57,7 @@ pub(crate) fn verify_timestamp(
                 values.len() == 1 && timestamp.is_none(),
                 "multiple timestamps are unsupported"
             );
-            budget.cms(values[0].full)?;
             let mut token = SignedData::parse_timestamp_token(values[0].full)?;
-            budget.certificates.charge(certificates.len())?;
-            budget.certificate_bytes(certificates)?;
             token.certs.extend(certificates.iter().cloned());
             ensure!(
                 token.content_type == cms::TST_INFO && token.signers.len() == 1,
@@ -90,7 +87,6 @@ pub(crate) fn verify_timestamp(
                 "SHA-1 timestamp requires --allow-sha1"
             );
             let expected = imprint[1].expect(4)?.body;
-            budget.hash_bytes.charge(signer.signature.len())?;
             let computed = hash.digest(signer.signature);
             if expected != computed {
                 return Err(VerificationError::new(
@@ -110,13 +106,10 @@ pub(crate) fn verify_timestamp(
                     timestamp_in_future(at, fractional_seconds.as_deref(), options.now).into(),
                 );
             }
-            budget.crypto.charge(1)?;
-            budget.report(1)?;
-            budget.hash_bytes.charge(token.content.full.len())?;
-            budget.hash_bytes.charge(token.signers[0].full.len())?;
+            budget.report()?;
             let tsa = token.verify(token.signers[0], options.allow_sha1)?;
             if let Some(field) = tsa_name {
-                let checked = check_tsa_name(field, tsa.cert, budget);
+                let checked = check_tsa_name(field, tsa.cert);
                 // The fuzz seeds of the matcher are the calls the committed
                 // fixtures make (TSA-T005).
                 #[cfg(all(test, feature = "verify"))]
@@ -143,7 +136,6 @@ pub(crate) fn verify_timestamp(
             } else {
                 None
             };
-            budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
             let certificate = CertificateReport::parse(tsa.cert);
             timestamp = Some(TimestampReport {
                 fractional_seconds,
@@ -158,11 +150,7 @@ pub(crate) fn verify_timestamp(
                 values.len() == 1 && timestamp.is_none(),
                 "multiple timestamps are unsupported"
             );
-            budget.cms_bytes.charge(values[0].full.len())?;
-            budget.crypto.charge(1)?;
-            budget.report(1)?;
-            budget.hash_bytes.charge(signer.signature.len())?;
-            budget.hash_bytes.charge(values[0].full.len())?;
+            budget.report()?;
             let tsa = cms::verify_countersigner(
                 certificates,
                 values[0],
@@ -198,7 +186,6 @@ pub(crate) fn verify_timestamp(
             } else {
                 None
             };
-            budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
             timestamp = Some(TimestampReport {
                 fractional_seconds,
                 kind: TimestampKind::Pkcs9Countersignature,
@@ -225,11 +212,7 @@ pub(crate) fn verify_timestamp(
 /// reads a UniversalString in a directoryName (PATH-034), which that decoder
 /// does not. A malformed field or subjectAltName fails closed without a
 /// mismatch reason (TSA-008).
-pub(crate) fn check_tsa_name(
-    field: &[u8],
-    cert: &crate::report::DecodedCertificate,
-    budget: &Budget,
-) -> Result<()> {
+pub(crate) fn check_tsa_name(field: &[u8], cert: &crate::report::DecodedCertificate) -> Result<()> {
     use ::der::oid::AssociatedOid;
     let mut body = der::one(field, 0xa0)?.body;
     let name = der::take(&mut body)?;
@@ -243,19 +226,15 @@ pub(crate) fn check_tsa_name(
     // (PATH-040), so a name that decodes compares by its prepared form
     // whichever order its SET OF is written in.
     let wanted = wanted.map(|name| trust::CanonicalName::new(name.to_vec()));
-    // Each comparison prepares the other name and may compare the wanted one
-    // in full: charge both.
-    let compare = |wanted: &trust::CanonicalName, other: &[u8]| -> Result<bool> {
-        budget.decoded_bytes.charge(wanted.der().len())?;
-        budget.decoded_bytes.charge(other.len())?;
-        Ok(wanted.matches(&trust::CanonicalName::new(other.to_vec())))
+    let compare = |wanted: &trust::CanonicalName, other: &[u8]| {
+        wanted.matches(&trust::CanonicalName::new(other.to_vec()))
     };
     if let Some(wanted) = &wanted
         && compare(
             wanted,
             &crate::universal_string::name_der(&cert.tbs_certificate.subject)
                 .map_err(crate::compat_error)?,
-        )?
+        )
     {
         return Ok(());
     }
@@ -279,7 +258,7 @@ pub(crate) fn check_tsa_name(
         );
         for alt_name in der::one(value, 0x30)?.children()? {
             let found = match (&wanted, directory_name(alt_name)) {
-                (Some(wanted), Some(alt_name)) => compare(wanted, alt_name)?,
+                (Some(wanted), Some(alt_name)) => compare(wanted, alt_name),
                 _ => alt_name.full == name.full,
             };
             if found {
@@ -289,10 +268,6 @@ pub(crate) fn check_tsa_name(
     }
     // The report copies the field, in hex, and the certificate, as on the
     // success path.
-    budget
-        .decoded_bytes
-        .charge(name.full.len().saturating_mul(2))?;
-    budget.certificate_bytes(core::slice::from_ref(cert))?;
     Err(VerificationError::new(
         ErrorCode::InvalidTimestamp,
         Stage::Timestamp,
@@ -379,18 +354,16 @@ pub(crate) fn fuzz_tsa_name(
         signature: BitString::from_bytes(&[]).expect("no octets"),
     };
     let cert = {
-        // An encoding that fails is not the report's concern: the matcher's
-        // own budget charge reads the encoding too.
+        // An encoding that fails leaves the certificate no bytes, which only
+        // the mismatch report reads.
         crate::report::DecodedCertificate::from_decoded(
             cert.clone(),
             &crate::universal_string::certificate_der(&cert).unwrap_or_default(),
         )
     };
-    Some(
-        check_tsa_name(field, &cert, &Budget::default()).map_err(|error| {
-            VerificationError::from_internal(error, ErrorCode::InvalidTimestamp, Stage::Timestamp)
-        }),
-    )
+    Some(check_tsa_name(field, &cert).map_err(|error| {
+        VerificationError::from_internal(error, ErrorCode::InvalidTimestamp, Stage::Timestamp)
+    }))
 }
 
 /// Decodes a GeneralName as x509-cert does (the decoder PATH-013 applies to a

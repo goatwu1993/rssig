@@ -291,20 +291,12 @@ pub(crate) fn process<'a>(
 /// added, those of a tree that ran out included. Once `spent` reaches the
 /// cap, whether a tree used exactly what was left or ran out and overshot
 /// it, every later tree that takes a step fails.
-///
-/// `meter` is asked for each batch of steps before they are taken, after the
-/// search's own cap has passed them, and returns whether the verification's
-/// budget admits them (LIMIT-T015): a batch it refuses fails the path like
-/// the cap does ([`PolicyFailure::TreeTooLarge`]), and the budget's counter
-/// keeps the refusal for the verification to report.
 pub(crate) fn process_within<'a>(
     path: &[PolicyCert<'a>],
     inputs: &PolicyInputs<'a>,
     spent: &mut usize,
-    meter: &dyn Fn(usize) -> bool,
 ) -> Result<(), PolicyFailure> {
     let mut work = Work::within(MAX_POLICY_VISITS.saturating_sub(*spent));
-    work.meter = Some(meter);
     let result = run(path, inputs, &mut work);
     *spent = spent.saturating_add(work.visits);
     result
@@ -326,7 +318,7 @@ pub(crate) fn process_counted<'a>(
 fn run<'a>(
     path: &[PolicyCert<'a>],
     inputs: &PolicyInputs<'a>,
-    work: &mut Work<'_>,
+    work: &mut Work,
 ) -> Result<(), PolicyFailure> {
     let read = path
         .iter()
@@ -421,24 +413,20 @@ fn run<'a>(
 
 /// The work one tree has done, against its node cap and the steps left to
 /// its search.
-struct Work<'m> {
+struct Work {
     nodes: usize,
     visits: usize,
     /// The steps this tree may take: what its search has left of
     /// [`MAX_POLICY_VISITS`].
     allowance: usize,
-    /// Whether the verification's budget admits a batch of steps
-    /// ([`process_within`]); none for a tree no budget is charged for.
-    meter: Option<&'m dyn Fn(usize) -> bool>,
 }
 
-impl<'m> Work<'m> {
+impl Work {
     fn within(allowance: usize) -> Self {
         Self {
             nodes: 0,
             visits: 0,
             allowance,
-            meter: None,
         }
     }
     fn node(&mut self) -> Result<(), PolicyFailure> {
@@ -451,9 +439,6 @@ impl<'m> Work<'m> {
     fn visit(&mut self, count: usize) -> Result<(), PolicyFailure> {
         self.visits = self.visits.saturating_add(count);
         if self.visits > self.allowance {
-            return Err(PolicyFailure::TreeTooLarge);
-        }
-        if self.meter.is_some_and(|admits| !admits(count)) {
             return Err(PolicyFailure::TreeTooLarge);
         }
         Ok(())
@@ -511,14 +496,14 @@ impl<'a> Tree<'a> {
         &mut self,
         policies: &Policies<'a>,
         any_allowed: bool,
-        work: &mut Work<'_>,
+        work: &mut Work,
     ) -> Result<(), PolicyFailure> {
         let above = self.deepest();
         let mut level = Vec::new();
         // The valid policies of each node's children so far.
         let mut children: BTreeMap<usize, BTreeSet<&'a [u8]>> = BTreeMap::new();
         let mut add =
-            |work: &mut Work<'_>, level: &mut Vec<Node<'a>>, policy: &'a [u8], parent: usize| {
+            |work: &mut Work, level: &mut Vec<Node<'a>>, policy: &'a [u8], parent: usize| {
                 work.node()?;
                 level.push(Node::new(policy, parent));
                 children.entry(parent).or_default().insert(policy);
@@ -569,7 +554,7 @@ impl<'a> Tree<'a> {
         &mut self,
         mappings: &BTreeMap<&'a [u8], Vec<&'a [u8]>>,
         allowed: bool,
-        work: &mut Work<'_>,
+        work: &mut Work,
     ) -> Result<(), PolicyFailure> {
         let depth = self.levels.len() - 1;
         for (issuer, subjects) in mappings {
@@ -617,7 +602,7 @@ impl<'a> Tree<'a> {
 
     /// 6.1.5 (g) (iii), for a user-initial-policy-set `set` that is not
     /// any-policy.
-    fn intersect(&mut self, set: &[&'a [u8]], work: &mut Work<'_>) -> Result<(), PolicyFailure> {
+    fn intersect(&mut self, set: &[&'a [u8]], work: &mut Work) -> Result<(), PolicyFailure> {
         // 1 and 2: each node whose parent is anyPolicy and whose own policy is
         // neither anyPolicy nor in the set goes, with its subtree (`prune`
         // takes the subtree).
@@ -665,7 +650,7 @@ impl<'a> Tree<'a> {
     /// deepest level left without a child, until none is (RFC 5280 sections
     /// 6.1.3 (d)(3), 6.1.4 (b)(2) and 6.1.5 (g)(iii)(4)), and drop the
     /// deleted nodes.
-    fn prune(&mut self, work: &mut Work<'_>) -> Result<(), PolicyFailure> {
+    fn prune(&mut self, work: &mut Work) -> Result<(), PolicyFailure> {
         for depth in 1..self.levels.len() {
             let (above, below) = self.levels.split_at_mut(depth);
             let above = &above[depth - 1];

@@ -49,7 +49,7 @@ impl<'a> Record<'a> {
 /// A diagnostic sink supplied by the caller.
 ///
 /// `Sync` keeps verification shareable across threads; use atomics or a lock for
-/// interior state. Logging is not charged to verification budgets, so a sink
+/// interior state. No limit of a verification counts records, so a sink
 /// bounds its own retention and I/O. Do not panic or block indefinitely in `log`.
 pub trait Logger: Sync {
     /// Return `false` to skip records of `level` before they are built.
@@ -60,7 +60,7 @@ pub trait Logger: Sync {
     fn log(&self, record: &Record<'_>);
 }
 
-/// The optional sink for one verification, carried beside its work budget.
+/// The optional sink for one verification, carried in its context.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Sink<'a>(pub(crate) Option<&'a dyn Logger>);
 

@@ -46,7 +46,7 @@ with nothing around it. For each case:
 | Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (an RSA key over 4096 bits, for example, which aws-lc-rs reads up to 8192 bits and rssig's adapter does not: ALG-T012; a 2052-bit key is not one, ALG-006). |
 
 Nothing else is asked: no signature, CMS, timestamp, file format, OS root
-store, CRL retrieval or caller-set budget.
+store, CRL retrieval or caller-set limit.
 
 ## How a case is judged
 

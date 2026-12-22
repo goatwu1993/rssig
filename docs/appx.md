@@ -143,10 +143,10 @@ declares. The package that takes the sum past that is refused before it is
 verified, as `invalid_appx` at `appx` with `details.bundle_package` naming
 it (APPX-T013). The bound is rssig's own: Microsoft documents none, and
 relic 02c54d58 verifies each package of a bundle with no count or size
-(`lib/signappx/bundle.go:95-103`). No case pins this: the verification budget charges `decoded_bytes`
-four times what each package declares before the sum is checked, so today such a
-bundle fails `resource_limit_exceeded` first; unit tests in
-`engine/src/verify/appx.rs` cover the bound.
+(`lib/signappx/bundle.go:95-103`). The case
+`appxbundle-packages-over-total` pins it on a bundle whose package declares the
+size without holding it, and unit tests in `engine/src/verify/appx.rs` its
+exact figure.
 
 ## XML, identity, and catalogs
 

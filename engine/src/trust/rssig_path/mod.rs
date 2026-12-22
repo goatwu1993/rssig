@@ -36,8 +36,6 @@ use super::names::{CanonicalName, NameKey};
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
-use crate::crypto::BudgetedAlgorithm;
-use crate::verify::budget::Budget;
 use alloc::{boxed::Box, collections::BTreeMap, rc::Rc, vec::Vec};
 use anyhow::Result;
 pub(crate) use cert::{Anchor, AnchorFields};
@@ -61,9 +59,7 @@ use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, UnixTime}
 pub(super) const MAX_SIGNATURE_CHECKS: usize = 100;
 /// At most this many candidate issuers pushed onto a path in one search; one
 /// more ends it with `MaximumPathBuildCallsExceeded`. webpki 0.103.16
-/// `verify_cert.rs`, `Budget::default`, `build_chain_calls`. The verification's
-/// `path_work` allowance is this many for each search it may make
-/// (`crate::trust::MAX_PATH_WORK`, LIMIT-T015).
+/// `verify_cert.rs`, `Budget::default`, `build_chain_calls`.
 pub(super) const MAX_PATH_BUILD_CALLS: usize = 200_000;
 /// At most this many subtrees read in one search; one more ends it with
 /// `MaximumNameConstraintComparisonsExceeded`. webpki 0.103.16
@@ -312,6 +308,15 @@ std::thread_local! {
         const { core::cell::Cell::new(0) };
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// The path-build calls this thread's searches made within their limit.
+    static BUILD_CALLS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// The name-constraint subtrees this thread's searches read within their
+    /// limit.
+    static COMPARISONS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
 /// One search, reading candidates as `reading` does.
 fn search(
     reading: Reading,
@@ -320,25 +325,26 @@ fn search(
     request: &PathRequest<'_>,
     check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
 ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-    let algorithms: Vec<_> = request
-        .algorithms
-        .iter()
-        .map(|algorithm| BudgetedAlgorithm::new(*algorithm, request.budget))
-        .collect();
-    let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
-        .iter()
-        .map(|a| a as &dyn SignatureVerificationAlgorithm)
-        .collect();
+    #[cfg(not(feature = "path-differential"))]
+    let algorithms = request.algorithms;
+    // Test builds only: count each signature check, for the differential.
+    #[cfg(feature = "path-differential")]
+    let counted: Vec<_> = request.counted().collect();
+    #[cfg(feature = "path-differential")]
+    let algorithms: Vec<&dyn SignatureVerificationAlgorithm> =
+        counted.iter().map(|algorithm| algorithm as _).collect();
+    #[cfg(feature = "path-differential")]
+    let algorithms = algorithms.as_slice();
     let mut search = Search {
         reading,
         anchors,
         candidates: request.candidates,
         time: request.time,
         usage: request.usage,
-        algorithms: &algorithms,
+        algorithms,
         check,
         rejections: Vec::new(),
-        limits: Limits::new(request.budget),
+        limits: Limits::new(),
         groups: BTreeMap::new(),
         names: Names::default(),
         rooted: None,
@@ -363,41 +369,27 @@ fn search(
     }
 }
 
-/// The work limits of one search, counted down, and the verification's
-/// budget each unit of work is charged to as it is done (LIMIT-T015).
-///
-/// A search stops at the first of its own limit (webpki's, which the
-/// differential matches) and the budget's: the own limit is judged first, so
-/// a unit it refuses is not charged. A refusal by the budget ends the search
-/// as one by its own limit does (`Flow::Stop`) and the counter keeps it: the
-/// verification reports it as `resource_limit_exceeded`
-/// (`Budget::check_path`), never as the failure the search ends with here.
-pub(super) struct Limits<'b> {
+/// The work limits of one search, counted down (LIMIT-001; webpki's, which
+/// the differential matches). A search stops at the first it reaches
+/// (`Flow::Stop`).
+pub(super) struct Limits {
     signatures: usize,
     build_calls: usize,
     comparisons: usize,
-    budget: &'b Budget<'b>,
-    /// What the budget had refused when the search began: a refusal in an
-    /// earlier search of the verification does not end this one.
-    refused_before: [bool; 3],
 }
 
-impl<'b> Limits<'b> {
-    fn new(budget: &'b Budget<'b>) -> Self {
+impl Limits {
+    fn new() -> Self {
         Self {
             signatures: MAX_SIGNATURE_CHECKS,
             build_calls: MAX_PATH_BUILD_CALLS,
             comparisons: MAX_NAME_CONSTRAINT_COMPARISONS,
-            budget,
-            refused_before: budget.path_refusals(),
         }
     }
     fn take(left: &mut usize, exceeded: PathError) -> core::result::Result<(), PathError> {
         *left = left.checked_sub(1).ok_or(exceeded)?;
         Ok(())
     }
-    /// Signature checks are charged to the budget's `crypto_operations` by
-    /// the algorithm adapter, each as it is attempted, not here.
     fn check_signature(&mut self) -> core::result::Result<(), PathError> {
         Self::take(
             &mut self.signatures,
@@ -409,29 +401,18 @@ impl<'b> Limits<'b> {
             &mut self.build_calls,
             PathError::MaximumPathBuildCallsExceeded,
         )?;
-        self.budget
-            .path_work
-            .charge(1)
-            .map_err(|_| PathError::MaximumPathBuildCallsExceeded)
+        #[cfg(test)]
+        BUILD_CALLS.with(|count| count.set(count.get() + 1));
+        Ok(())
     }
     pub(super) fn compare_names(&mut self) -> core::result::Result<(), PathError> {
         Self::take(
             &mut self.comparisons,
             PathError::MaximumNameConstraintComparisonsExceeded,
         )?;
-        self.budget
-            .name_constraint_comparisons
-            .charge(1)
-            .map_err(|_| PathError::MaximumNameConstraintComparisonsExceeded)
-    }
-    /// Whether the budget has refused work during this search, here or in
-    /// rssig's check (its policy steps): the search ends.
-    fn refused(&self) -> bool {
-        self.budget
-            .path_refusals()
-            .iter()
-            .zip(self.refused_before)
-            .any(|(now, before)| *now && !before)
+        #[cfg(test)]
+        COMPARISONS.with(|count| count.set(count.get() + 1));
+        Ok(())
     }
 }
 
@@ -492,7 +473,7 @@ struct Search<'s, 'p> {
     algorithms: &'s [&'s dyn SignatureVerificationAlgorithm],
     check: &'s dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     rejections: Vec<PathRejection>,
-    limits: Limits<'s>,
+    limits: Limits,
     /// The configured roots each anchor stands for, worked out once per
     /// anchor a path ends at.
     groups: BTreeMap<usize, Vec<usize>>,
@@ -717,13 +698,6 @@ impl<'p> Search<'_, 'p> {
         (self.check)(&candidate).map_err(|rejection| {
             let error = ranked(&rejection);
             self.rejections.push(rejection);
-            if self.limits.refused() {
-                // The check ran the budget out (its policy steps): there is
-                // no work left to try another path with. The limit named
-                // here is only the search's own record of the stop; the
-                // verification reports the counter (`Budget::check_path`).
-                return Flow::Stop(PathError::MaximumPathBuildCallsExceeded);
-            }
             // A rejection never ends the search, whatever it is ranked as.
             Flow::Next(error)
         })

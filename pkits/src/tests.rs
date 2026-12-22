@@ -398,7 +398,6 @@ fn an_accepted_path_with_a_critical_policy_extension_fails_the_gate() {
         compared: Compared {
             accepted: 3,
             rejected: 0,
-            skipped: 0,
             predicted: 0,
             predicted_accepted: 0,
             predicted_signers: 0,
@@ -853,7 +852,6 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
     let compared = |accepted, rejected| Compared {
         accepted,
         rejected,
-        skipped: 0,
         predicted: 0,
         predicted_accepted: 0,
         predicted_signers: 0,
@@ -861,13 +859,6 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         signers: 1,
         anchors: 1,
         roots: 1,
-    };
-    let sum = |layers: [(&Verdict, Compared); 3]| {
-        let mut total = Compared::default();
-        for (_, compared) in layers {
-            total.add(compared);
-        }
-        total
     };
     let accept = Verdict::Accept;
     let reject = rejects("untrusted_root");
@@ -878,21 +869,15 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
     };
     // Every layer accepted and compared an accepted search.
     let layers = [(&accept, compared(1, 0)); 3];
-    assert_eq!(
-        uncompared(Some(PathsCompared::Accepted), layers, sum(layers)),
-        None
-    );
+    assert_eq!(uncompared(Some(PathsCompared::Accepted), layers), None);
     // Every layer rejected after a search of its own.
     let layers = [(&reject, compared(0, 1)); 3];
-    assert_eq!(
-        uncompared(Some(PathsCompared::Rejected), layers, sum(layers)),
-        None
-    );
+    assert_eq!(uncompared(Some(PathsCompared::Rejected), layers), None);
     // A layer that accepted without a compared accepted search.
     for at in 0..3 {
         let mut layers = [(&accept, compared(1, 0)); 3];
         layers[at].1 = compared(0, 1);
-        let problem = uncompared(Some(PathsCompared::Accepted), layers, sum(layers)).unwrap();
+        let problem = uncompared(Some(PathsCompared::Accepted), layers).unwrap();
         assert!(problem.contains("compared no accepted search"), "{problem}");
     }
     // A predicted search, a predicted signer's included (PATH-027), is a
@@ -918,41 +903,32 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
     for counts in [accepted_predicted, accepted_signer] {
         for verdict in [&accept, &reject] {
             let layers = [(verdict, counts); 3];
-            assert_eq!(
-                uncompared(Some(PathsCompared::Predicted), layers, sum(layers)),
-                None
-            );
+            assert_eq!(uncompared(Some(PathsCompared::Predicted), layers), None);
         }
     }
     for counts in [predicted, signer] {
         let layers = [(&accept, counts); 3];
-        let problem = uncompared(Some(PathsCompared::Predicted), layers, sum(layers)).unwrap();
+        let problem = uncompared(Some(PathsCompared::Predicted), layers).unwrap();
         assert!(problem.contains("compared no accepted search"), "{problem}");
         let layers = [(&reject, counts); 3];
-        assert_eq!(
-            uncompared(Some(PathsCompared::Predicted), layers, sum(layers)),
-            None
-        );
+        assert_eq!(uncompared(Some(PathsCompared::Predicted), layers), None);
     }
     // The builders compared no search.
     let layers = [(&reject, Compared::default()); 3];
     assert_eq!(
-        uncompared(Some(PathsCompared::Rejected), layers, sum(layers)).unwrap(),
+        uncompared(Some(PathsCompared::Rejected), layers).unwrap(),
         "the path differential compared no search of the builders"
     );
     // Unless neither builder read the signer: then no layer searches.
     let layers = [(&early, Compared::default()); 3];
-    assert_eq!(
-        uncompared(Some(PathsCompared::Readings), layers, sum(layers)),
-        None
-    );
+    assert_eq!(uncompared(Some(PathsCompared::Readings), layers), None);
     // A trust step that rejected after a search the differential did not
     // compare, whatever the differential counted for it.
     for at in 1..3 {
         for counted in [Compared::default(), compared(0, 0)] {
             let mut layers = [(&reject, compared(0, 1)); 3];
             layers[at].1 = counted;
-            let problem = uncompared(Some(PathsCompared::Rejected), layers, sum(layers)).unwrap();
+            let problem = uncompared(Some(PathsCompared::Rejected), layers).unwrap();
             assert!(
                 problem.ends_with(
                     "rejected the path after a search and the path differential compared none"
@@ -962,10 +938,7 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
             // A step that rejected before any search, with no signer
             // given to the builders, has none to compare.
             layers[at] = (&early, Compared::default());
-            assert_eq!(
-                uncompared(Some(PathsCompared::Rejected), layers, sum(layers)),
-                None
-            );
+            assert_eq!(uncompared(Some(PathsCompared::Rejected), layers), None);
         }
     }
     // A trust step whose signer the differential compared, and no search
@@ -976,7 +949,7 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
     };
     let mut layers = [(&reject, compared(0, 1)); 3];
     layers[2] = (&early, read_only);
-    let problem = uncompared(Some(PathsCompared::Rejected), layers, sum(layers)).unwrap();
+    let problem = uncompared(Some(PathsCompared::Rejected), layers).unwrap();
     assert!(
         problem
             .ends_with("gave the builders its signer and the path differential compared no search"),
@@ -989,23 +962,7 @@ fn a_search_the_differential_did_not_compare_is_a_problem() {
         before_search: true,
     };
     layers[2].0 = &unread;
-    assert_eq!(
-        uncompared(Some(PathsCompared::Rejected), layers, sum(layers)),
-        None
-    );
-    // A skipped search, as the differential counts it or as the builders'
-    // comparison returns it.
-    let mut skipped = [(&reject, compared(0, 1)); 3];
-    skipped[1].1.skipped = 1;
-    assert_eq!(
-        uncompared(Some(PathsCompared::Rejected), skipped, sum(skipped)).unwrap(),
-        "the path differential skipped 1 search(es)"
-    );
-    let layers = [(&reject, compared(0, 1)); 3];
-    assert_eq!(
-        uncompared(Some(PathsCompared::Skipped), layers, sum(layers)).unwrap(),
-        "the builders' search was not compared"
-    );
+    assert_eq!(uncompared(Some(PathsCompared::Rejected), layers), None);
 }
 
 #[test]
@@ -1422,7 +1379,6 @@ fn a_run_asks_every_layer_and_writes_its_report() {
         // One search by the builders alone and one by each trust step.
         assert_eq!(line["compared"]["rejected"], 3);
         assert_eq!(line["compared"]["accepted"], 0);
-        assert_eq!(line["compared"]["skipped"], 0);
         assert_eq!(line["compared"]["predicted_accepted"], 0);
         assert_eq!(line["compared"]["predicted_signers_accepted"], 0);
         assert_eq!(line["problem"], Value::Null);
@@ -1563,16 +1519,10 @@ fn an_accepted_path_is_an_accepted_search_of_the_layer_that_accepted_it() {
     );
     assert_eq!(verdict, Verdict::Accept);
     assert_eq!(raw, Some(PathsCompared::Accepted));
-    assert_eq!(
-        (compared.accepted, compared.rejected, compared.skipped),
-        (1, 0, 0)
-    );
+    assert_eq!((compared.accepted, compared.rejected), (1, 0));
     let (verdict, compared) = asked(|| ask_trust(&files, false, valid_at, None), Verdict::Panic);
     assert_eq!(verdict.key(), "invalid_eku");
-    assert_eq!(
-        (compared.accepted, compared.rejected, compared.skipped),
-        (0, 1, 0)
-    );
+    assert_eq!((compared.accepted, compared.rejected), (0, 1));
     let outcome = evaluate(&corpus, &row, valid_at);
     assert_eq!(outcome.builders, Verdict::Accept);
     assert_eq!(outcome.class, Class::FailClosed);
@@ -1631,13 +1581,10 @@ fn the_trust_step_accepts_a_signer_without_an_eku_after_an_accepted_search() {
     let files = &accepted[0];
     let (verdict, compared) = asked(|| ask_trust(files, false, valid_at, None), Verdict::Panic);
     assert_eq!(verdict, Verdict::Accept);
-    assert_eq!(
-        (compared.accepted, compared.rejected, compared.skipped),
-        (1, 0, 0)
-    );
+    assert_eq!((compared.accepted, compared.rejected), (1, 0));
     let (verdict, compared) = asked(|| ask_trust(files, true, valid_at, None), Verdict::Panic);
     assert_eq!(verdict.key(), "revocation_unknown");
-    assert_eq!(compared.skipped, 0);
+    assert_eq!((compared.accepted, compared.rejected), (0, 1));
     // Judged as PKITS's missing CRL is: the path rules accept and the
     // revocation check rejects.
     assert_eq!(

@@ -321,6 +321,13 @@ mod tests {
         const { assert!(TRUST_TOTAL <= rssig_engine::retrieval::MAX_TOTAL_BYTES) };
         const { assert!(MAX_CRLS <= rssig_engine::retrieval::MAX_RETAINED_CRLS) };
     }
+    /// CRL-057: a CRL without nextUpdate is too large for its stand-in copy
+    /// from 2^28 - 17 octets (`no_retrieved_crl_is_too_large_for_its_stand_in`
+    /// in the engine); no CRL file is.
+    #[test]
+    fn no_crl_file_is_too_large_for_its_stand_in() {
+        const { assert!(TRUST_FILE < (1 << 28) - 17) };
+    }
     #[test]
     fn stream_limits_handle_growth_short_reads_and_exact_eof() {
         let (bytes, exceeded) = read_stream(io::repeat(7), 17).unwrap();

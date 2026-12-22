@@ -13,7 +13,6 @@
 //! the path differential (`differential.rs`).
 use super::DecodedCertificate;
 use crate::domain::VerificationError;
-use crate::verify::budget::Budget;
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm};
@@ -21,8 +20,8 @@ use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm};
 /// A path builder.
 ///
 /// `signer` and `anchors` are separate steps so that each fails where
-/// `TrustStore::verify` has always asked for it: the signer before the
-/// loaded roots and CRLs are charged, the anchors after.
+/// `TrustStore::verify` has always asked for it: the signer first, then the
+/// anchors.
 pub(super) trait PathBuilder {
     /// The signer, read the way the builder needs it.
     type Signer<'a>;
@@ -57,14 +56,27 @@ pub(super) struct PathRequest<'a> {
     /// carries an extKeyUsage must list it. The signer's own is judged before
     /// any search (`SignerRequirements`).
     pub(super) usage: &'static [u8],
-    /// The work budget: the builder charges its signature checks, the
-    /// issuers it tries and the name-constraint subtrees it reads to it as it
-    /// goes, and stops where it refuses (LIMIT-T015).
-    pub(super) budget: &'a Budget<'a>,
     /// The signature algorithms a path's signatures are verified with:
-    /// `crypto::ALGORITHMS` in production. Each builder charges every
-    /// verification to `budget`.
+    /// `crypto::ALGORITHMS` in production.
     pub(super) algorithms: &'a [&'a dyn SignatureVerificationAlgorithm],
+    /// Test builds only: where each builder counts the signature checks it
+    /// makes, for the path differential to compare.
+    #[cfg(feature = "path-differential")]
+    pub(super) work: &'a crate::crypto::SignatureWork,
+}
+
+#[cfg(feature = "path-differential")]
+impl<'a> PathRequest<'a> {
+    /// The algorithms, each counting in `work` the checks it is asked for.
+    pub(super) fn counted(&self) -> impl Iterator<Item = crate::crypto::CountedAlgorithm<'a>> {
+        let (algorithms, work) = (self.algorithms, self.work);
+        algorithms
+            .iter()
+            .map(move |algorithm| crate::crypto::CountedAlgorithm {
+                algorithm: *algorithm,
+                work,
+            })
+    }
 }
 
 /// A candidate path the builder's own checks accept, offered to rssig's.
@@ -91,8 +103,7 @@ pub(super) struct AcceptedPath {
 /// Why rssig's check rejected one candidate path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PathRejection {
-    /// A certificate on the path could not be read, or did not re-encode, or
-    /// a budget ran out while it was judged.
+    /// A certificate on the path could not be read, or did not re-encode.
     Unreadable,
     /// The anchor stands for no configured root rssig holds.
     AnchorWithoutRoot,

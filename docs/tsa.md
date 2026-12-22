@@ -271,10 +271,9 @@ A name that matches nothing is `invalid_timestamp` at `timestamp`, reported as
 states. A field that is not exactly one GeneralName or whose GeneralName does
 not decode as above, and a subjectAltName that has to be searched (the subject
 did not match) and does not decode so, are `invalid_timestamp` too, even when
-a later subjectAltName would match. Each directoryName comparison is charged
-to the verification budget's decoded bytes; the byte comparisons of the other
-alternatives are not, as their cost is bounded by the certificate's and the
-token's size, both already charged. The name is matched against the
+a later subjectAltName would match. The `tsa` name is prepared once and each
+name of the certificate once, so the comparisons are linear in the
+certificate's and the token's size. The name is matched against the
 certificate the token's own verification selected, before the TSA's path is
 built, so integrity-only mode checks it too.
 
@@ -327,8 +326,7 @@ built, so integrity-only mode checks it too.
   PATH-013 rejects them,
   a field that is not one GeneralName, a malformed otherName, ediPartyName or
   registeredID before or after the matching entry, the stricter-than-OpenSSL
-  decoding, every subjectAltName searched, one that does not decode, the
-  budget charge of comparisons).
+  decoding, every subjectAltName searched, one that does not decode).
 - **Note:** Before PR #153 any `tsa` field was rejected, and every
   Microsoft RFC 3161 timestamp carries one (a directoryName equal to the TSA
   certificate's subject), so no file with a Microsoft RFC 3161 timestamp
@@ -421,8 +419,7 @@ A `tsa` name that names nothing in the TSA certificate
 ([TSA-006](#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected))
 is `invalid_timestamp` at `timestamp` with `details.reason`
 `tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex and
-`details.certificate` the TSA certificate's report, both charged to the
-verification budget as a timestamp report's certificate is. A malformed `tsa`
+`details.certificate` the TSA certificate's report. A malformed `tsa`
 field, or a subjectAltName that does not decode, is `invalid_timestamp`
 without that reason and without naming the extension or certificate
 (TSA-T006 tracks reporting PATH-013's details). OpenSSL rejects such a
@@ -454,9 +451,6 @@ check; both outcomes reject.
     which verifies the signature and the TSA's path, `:112-159`, then
     `:364-368`) and reports `TS_R_TSA_NAME_MISMATCH`; the codes, details and
     the order against the path are rssig's own.
-- **Unit tests:** `a_mismatch_charges_the_reported_certificate_to_the_budget`
-  and `a_mismatch_charges_the_reported_name_to_the_budget` in
-  `engine/src/tests/timestamp_structure.rs`.
 
 ### TSA-009: A TSA EKU failure names what it failed, exclusivity first
 

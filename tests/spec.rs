@@ -2973,9 +2973,7 @@ fn cli_conforms_to_committed_json_specification() {
     eprintln!(
         "PATH-T028 path differential over tests/cases.json: {accepted} accepted and {rejected} \
          rejected searches compared, {predicted} searches and {predicted_signers} signers with \
-         a predicted difference (PATH-027), {} skipped \
-         (budget), {} signers, {} root sets, {} roots loaded",
-        after.skipped - before.skipped,
+         a predicted difference (PATH-027), {} signers, {} root sets, {} roots loaded",
         after.signers - before.signers,
         after.anchors - before.anchors,
         after.roots - before.roots,
@@ -3047,13 +3045,6 @@ fn cli_conforms_to_committed_json_specification() {
         predicted > 0 && predicted_signers > 0,
         "the path differential predicted {predicted} searches and {predicted_signers} signers \
          over tests/cases.json"
-    );
-    // No case's budget refuses a charge mid-search, so every search is
-    // compared; a skip here means the skip rule or a case changed.
-    assert_eq!(
-        after.skipped - before.skipped,
-        0,
-        "the path differential skipped searches of tests/cases.json"
     );
 }
 

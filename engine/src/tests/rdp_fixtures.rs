@@ -216,14 +216,10 @@ pub(super) fn write(out: &mut Generated) {
             frame(&envelope(&id.cert, hash, &one.repeat(count), &[])).as_bytes(),
         );
     }
-    // LIMIT-003's `report_certificates`, 4,096 slots: the 64 signers again,
-    // in a SignedData holding the signer's certificate and the root and
-    // then `copies` more copies of the signer's certificate (identical
-    // copies are one candidate, CMS-004). Each signer reserves the file's
-    // certificates and one for its report, and its path search the file's
-    // certificates and each configured root; with the one root of the
-    // cases, 31 certificates spend 64 slots a signer, 4,096 in all, and 32
-    // spend 66, so the 63rd signer's report finds 4,092 spent.
+    // LIMIT-003: the 64 signers again, in a SignedData holding the signer's
+    // certificate and the root and then `copies` more copies of the signer's
+    // certificate (identical copies are one candidate, CMS-004). Each
+    // signer's report lists them all, and no limit counts them.
     for (certificates, copies) in [(31, 29), (32, 30)] {
         out.put(
             format!("limit-rdp-report-certificates-{certificates}.rdp"),
@@ -804,38 +800,37 @@ fn the_rdp_signer_without_an_authority_key_identifier_differs_only_by_it() {
     );
 }
 
-/// LIMIT-003's `report_certificates` fixtures mark the boundary exactly:
-/// `limit-rdp-report-certificates-31.rdp` spends all 4,096 slots with one
-/// configured root and verifies, and `limit-rdp-report-certificates-32.rdp`,
-/// which the budget refuses, verifies once it allows the 64 signers' 66
-/// slots each (4,224), so only the budget refuses it. A change to what a
-/// report or a search reserves (LIMIT-T025) fails here, not silently.
+/// LIMIT-003: no limit counts the certificates the reports list. The 64
+/// signers over 31 certificates (`limit-rdp-report-certificates-31.rdp`) and
+/// over 32 (`limit-rdp-report-certificates-32.rdp`) verify, each file 64
+/// reports that list every certificate.
 #[test]
-fn the_report_certificates_fixtures_mark_the_allowance() {
-    use crate::verify::budget::{Budget, Counter};
+fn the_certificates_that_reports_list_are_not_counted() {
+    use crate::verify::budget::Budget;
     let store = trust();
     let options = opts(Some(&store), false);
-    let budget = Budget::default();
-    let report = crate::verify::verify_inner_budget(
-        include_bytes!("../../../tests/fixtures/limit-rdp-report-certificates-31.rdp"),
-        &options,
-        crate::format::Format::Rdp,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 64);
-    assert_eq!(budget.report_certificates.used(), 4096);
-    let budget = Budget {
-        report_certificates: Counter::new("report_certificates", 64 * 66),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        include_bytes!("../../../tests/fixtures/limit-rdp-report-certificates-32.rdp"),
-        &options,
-        crate::format::Format::Rdp,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 64);
-    assert_eq!(budget.report_certificates.used(), 64 * 66);
+    for (file, certificates) in [
+        (
+            include_bytes!("../../../tests/fixtures/limit-rdp-report-certificates-31.rdp")
+                .as_slice(),
+            31,
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/limit-rdp-report-certificates-32.rdp"),
+            32,
+        ),
+    ] {
+        let budget = Budget::default();
+        let report =
+            crate::verify::verify_inner_budget(file, &options, crate::format::Format::Rdp, &budget)
+                .unwrap();
+        assert_eq!(report.signatures.len(), 64);
+        assert!(
+            report
+                .signatures
+                .iter()
+                .all(|s| s.embedded_certificates.len() == certificates)
+        );
+        assert_eq!(budget.reports.used(), 64);
+    }
 }

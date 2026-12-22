@@ -14,6 +14,28 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A verification has no total of work but its count of 64 reports, a
+  signature's and a timestamp's each one, as neither OpenSSL nor Bouncy Castle
+  has a total (owner, 2026-12-16 and 2026-12-22). A file refused as
+  `resource_limit_exceeded` at `cms` for another counter alone now verifies, or
+  fails for a reason of its own: one with more than 256 certificates, one
+  beside a store of thousands of roots or a CRL of tens of megabytes, or an RDP
+  file of more than 32 signers tried under two purposes. A file with more than
+  64 signatures and timestamps together is still refused, and always with
+  `details.resource` `reports`: `cms_objects`, `cms_bytes`, `certificates`,
+  `report_certificates`, `decoded_bytes`, `hash_bytes`, `containers`,
+  `path_searches`, `path_work`, `name_constraint_comparisons`, `policy_steps`
+  and `crypto_operations` no longer appear. A bundle whose packages declare
+  more than 256 MiB together with it is `invalid_appx` at `appx`, where
+  `decoded_bytes` refused it first. The library takes input of any size: a
+  caller that verifies untrusted input bounds it, as the command line does
+  (128 MiB); and it no longer ends a CRL retrieval for the bytes a custom
+  `CrlSource` returned, which that source bounds. The message of a CRL without
+  nextUpdate that is within 16 octets of 2^28 - 1 octets changed
+  ([LIMIT-003](docs/limit.md#limit-003-a-file-takes-at-most-64-reports-and-a-65th-fails-the-verification),
+  [LIMIT-001](docs/limit.md#limit-001-a-path-search-stops-at-its-own-limits-and-no-limit-counts-a-verifications-searches),
+  [migration note](docs/library.md#a-verification-has-no-total-of-work-but-its-64-reports);
+  LIMIT-T027).
 - A `verify` result lists the CRLs its trust store held once, in a new
   `crls` member of the result, and no longer in every signature's and
   timestamp's `trust.revocation.crls`; and a CRL is reported by its `sha256`
@@ -60,7 +82,7 @@ tracking"); a release renames that section to its version.
   `details.resource` `signers` is gone from the documented values of
   `resource_limit_exceeded`. No result ever carried it: every signer checked
   is charged a report, and `reports` (64) refuses before 128 signers
-  ([LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification);
+  ([LIMIT-003](docs/limit.md#limit-003-a-file-takes-at-most-64-reports-and-a-65th-fails-the-verification);
   LIMIT-T021).
 - The one-line descriptions of `parse` in `rssig --help` and `rssig parse
   --help` now name CAB and NAVX beside PE and CMS. They named PE or CMS only,

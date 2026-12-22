@@ -189,7 +189,7 @@ first post-selection signing-time check rejected `lifetime-intermediate-rollover
 although a valid issuer was embedded, and an untimestamped lifetime failure
 reported the validation time as `signing_time`; both cases now pin the fix.
 A second review moved candidate rejection to the validity rank and out of
-unbudgeted report construction; the keyCertSign precedence fixtures already
+repeated report construction; the keyCertSign precedence fixtures already
 produced the documented result before that change and guard it. A later review
 found that within one path the first defect encountered won:
 `lifetime-chain-ca-usage-late` returned `invalid_key_usage` while its swapped

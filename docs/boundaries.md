@@ -54,7 +54,7 @@ By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each bundle member, of an RDP
 file) on its own, while a primary envelope that cannot be parsed or, in an Authenticode format, has a version other than 1 or holds more than one SignerInfo, a container error
-and an exhausted verification budget still fail it
+and a 65th report ([LIMIT-003](limit.md#limit-003-a-file-takes-at-most-64-reports-and-a-65th-fails-the-verification)) still fail it
 ([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)).
 A bundle member binds to the bundle through the signing certificates of
 the one primary of each side under `all`, and under `any` through any signing certificate

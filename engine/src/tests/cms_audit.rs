@@ -859,7 +859,7 @@ fn cms_attribute_and_integer_boundaries() {
     );
 }
 
-/// Where `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work`
+/// Where `a_misplaced_attribute_sets_a_signature_aside_before_its_later_work`
 /// puts the misplaced attribute: none (main's verdict, as main ignored it),
 /// among the primary's unsigned attributes, or among those of its RFC 3161
 /// token's signer.
@@ -922,14 +922,13 @@ fn timestamped_primary_beside_a_nested_signature(misplaced: Misplaced) -> Vec<u8
 }
 
 #[test]
-fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
+fn a_misplaced_attribute_sets_a_signature_aside_before_its_later_work() {
     // CMS-019, the owner's answer in PR #302 (2026-12-16, option A): under
     // `any` a signature rejected for a misplaced attribute is set aside
     // before the work that follows the check, as any signature that fails on
-    // its own is, so a budget only that work would have exhausted does not
-    // fail the file. The same file without the misplaced attribute, which
-    // main verified as it ignored the attribute, exhausts that budget and
-    // fails the file.
+    // its own is: its timestamp takes no report and its certificate paths are
+    // not searched. The same file without the misplaced attribute, which main
+    // verified as it ignored the attribute, does that work.
     use crate::domain::{ErrorCode, Stage, VerificationError};
     use crate::verify::budget::{Budget, Counter};
     let mut store = TrustStore::default();
@@ -970,8 +969,8 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
             assert!(outcomes[1].verified);
             assert_eq!(outcomes[1].nested_depth, 1);
         };
-    // In the primary's own SignerInfo: set aside before its timestamp, so a
-    // budget of two reports (primary, token, nested) is not exhausted.
+    // In the primary's own SignerInfo: set aside before its timestamp, so
+    // room for two reports (of primary, token and nested) is enough.
     let reports = || Budget {
         reports: Counter::new("reports", 2),
         ..Budget::default()
@@ -983,19 +982,16 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
         "contentType must be a signed attribute",
     );
     // In its timestamp's signer: set aside once the token's signer is read,
-    // before the TSA's and its own certificate paths, so the smallest crypto
-    // budget that passes the file this way fails it without the attribute.
-    let crypto = |limit| Budget {
-        crypto: Counter::new("crypto_operations", limit),
-        ..Budget::default()
-    };
-    let limit = (1..=32)
-        .find(|limit| run(Misplaced::TokenSigner, &trusted, &crypto(*limit)).is_ok())
-        .expect("the nested signature verifies within some crypto budget");
-    assert!(exhausted(run(Misplaced::Nowhere, &trusted, &crypto(limit))));
+    // before the TSA's certificate path and its own: only the nested
+    // signature's is searched.
+    use crate::trust::counts::searches;
+    searches();
+    run(Misplaced::Nowhere, &trusted, &Budget::default()).unwrap();
+    assert_eq!(searches(), 3);
     set_aside(
-        run(Misplaced::TokenSigner, &trusted, &crypto(limit)),
+        run(Misplaced::TokenSigner, &trusted, &Budget::default()),
         ErrorCode::InvalidTimestamp,
         "signingTime must be a signed attribute",
     );
+    assert_eq!(searches(), 1);
 }

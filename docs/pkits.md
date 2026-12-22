@@ -277,7 +277,7 @@ path differential compared on its thread, layer by layer. A row fails the
 run when a layer accepted the path without a compared accepted search, when
 the builders' layer compared no search (unless neither builder read the
 signer, which is compared as a reading), when a trust step rejected the path
-after a search and none was compared, or when a search was skipped. Whether
+after a search and none was compared. Whether
 a trust step searched is read from its rejection, not from the
 differential's counts: only a file that does not load or decode, a check of
 the signer alone, and a signer neither builder reads come before the search (an extension defect is taken for the signer's); and
@@ -345,7 +345,7 @@ reason.)
 
 **The two builders never differ but where they must.** The path
 differential compared 270 accepted and 292 rejected searches and 743 signer
-readings over the 249 rows (the run of 2026-12-15, PATH-T032), judged or not, and skipped none. 174 searches
+readings over the 249 rows (the run of 2026-12-15, PATH-T032), judged or not. 174 searches
 were compared with a prediction (a predicted difference): those that read a
 certificate with a critical policy extension, which rssig processes
 (PATH-027) and webpki 0.103.16 rejects, and since PATH-037 (2026-12-15) the

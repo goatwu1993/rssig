@@ -566,7 +566,7 @@ fn no_policy_fixture_repeats_another() {
 
 /// POLICY-004: a fatal error after a nested signature has verified is the
 /// file's error, though the primary failed: the primary's failure no longer
-/// decides the file. Room for two CMS objects stops the second nested
+/// decides the file. Room for two reports stops the second nested
 /// signature.
 #[test]
 fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
@@ -578,7 +578,7 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
     };
     let run = |limit| {
         let budget = Budget {
-            cms_objects: Counter::new("cms_objects", limit),
+            reports: Counter::new("reports", limit),
             ..Budget::default()
         };
         crate::verify::verify_inner_budget(&bytes, &options, crate::format::Format::Pe, &budget)
@@ -598,12 +598,12 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
 }
 
 /// POLICY-001: signers that `any` sets aside for an integrity failure are
-/// charged to the report budget like those it checks. Two nested
+/// counted as reports like those it checks. Two nested
 /// SignedData, each holding its one SignerInfo (CMS-017) over a SHA-1 image
 /// digest, fail their integrity check; room for two reports stops the
 /// second.
 #[test]
-fn set_aside_signers_are_charged_to_the_reports_budget() {
+fn set_aside_signers_are_counted_as_reports() {
     use crate::verify::budget::{Budget, Counter};
     let sha1 = pe_content(crypto::Hash::Sha1);
     let body = der::one(&sha1, 0x30).unwrap().body;
@@ -1051,12 +1051,11 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
 }
 
 /// CMS-017: a nested SignedData that holds two SignerInfos and that `any`
-/// sets aside is charged to no report, as a nested SignedData that
-/// does not parse is not: both are bounded by `cms_objects`, charged as
-/// each envelope is framed. Two such nested envelopes beside the primary
-/// need three; room for two stops the second.
+/// sets aside takes no report, as a nested SignedData that does not parse
+/// takes none: nothing of either is checked past its parse. Two such nested
+/// envelopes beside the primary verify with room for its one report.
 #[test]
-fn set_aside_multi_signer_envelopes_are_bounded_by_cms_objects() {
+fn set_aside_multi_signer_envelopes_take_no_report() {
     use crate::verify::budget::{Budget, Counter};
     let content = pe_content(crypto::Hash::Sha256);
     let nested: Vec<u8> = [0, 1].iter().flat_map(|_| two_signers(&content)).collect();
@@ -1066,14 +1065,13 @@ fn set_aside_multi_signer_envelopes_are_bounded_by_cms_objects() {
         signatures: crate::verify::SignaturePolicy::Any,
         ..VerifyOptions::integrity_only(NOW)
     };
-    let run = |limit| {
-        let budget = Budget {
-            cms_objects: Counter::new("cms_objects", limit),
-            ..Budget::default()
-        };
-        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
+    let budget = Budget {
+        reports: Counter::new("reports", 1),
+        ..Budget::default()
     };
-    let report = run(3).unwrap();
+    let report =
+        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
+            .unwrap();
     let outcomes: Vec<_> = report
         .signature_outcomes
         .iter()
@@ -1087,13 +1085,6 @@ fn set_aside_multi_signer_envelopes_are_bounded_by_cms_objects() {
             (1, false, Some(ErrorCode::MalformedCms)),
         ]
     );
-    let error = crate::domain::VerificationError::from_internal(
-        run(2).unwrap_err(),
-        ErrorCode::InvalidCertificate,
-        Stage::Certificate,
-    );
-    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "cms_objects");
 }
 
 /// CMS-017: the count is found once the envelope parses, before the

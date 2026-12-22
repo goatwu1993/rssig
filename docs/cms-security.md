@@ -51,9 +51,8 @@ The rules are
 
 Identical decoded certificates are duplicates; all fields participate in
 equality, including the certificate signature. Selection scans the complete
-bounded candidate list and retains one borrowed candidate plus a count; it
-allocates no candidate search tree. Existing certificate and decoded-byte
-budgets continue to charge duplicate entries. The engine never searches for
+candidate list and retains one borrowed candidate plus a count; it
+allocates no candidate search tree. The engine never searches for
 whichever match happens to verify or be trusted.
 
 This applies to Authenticode, RFC 3161 (including candidates inherited from the

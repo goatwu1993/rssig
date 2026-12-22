@@ -5,8 +5,8 @@ title and checkbox. Found in the review of CRL-T041.
 
 `HttpCrlSource` keeps each URL's body for one verification and clones it
 (up to 8 MiB) into each response that repeats the URL, and the engine decodes and hashes
-every repeat it receives (it remembers no body; `decoded_bytes`, 512 MiB, a
-body charged eight times). The source bounds replays at 16 MiB per
+every repeat it receives (it remembers no body, and since LIMIT-T027
+keeps no total of them). The source bounds replays at 16 MiB per
 verification (`MAX_REPLAY_BYTES`, a `crl_replay_bytes` denial past it), so at
 most two 8 MiB repeats are copied, decoded and hashed, and a certificate past the allowance gets no replay of a
 CRL the store already holds. Sharing the body would make replays cheap enough

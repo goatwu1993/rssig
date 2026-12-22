@@ -72,7 +72,7 @@ pub trait CrlSource {
     /// Called once at the start of each verification that may ask this
     /// source, before any request. A source that keeps allowances for one
     /// verification (requests, bytes, a deadline) starts them afresh here, so
-    /// that reusing it across files or calls never charges one to the next.
+    /// that reusing it across files or calls never counts one against the next.
     /// `HttpCrlSource` does; the default does nothing. A source that
     /// delegates to another (a cache in front of `HttpCrlSource`, say) must
     /// forward this call, or the inner source's allowances are never renewed.
@@ -137,12 +137,11 @@ pub struct CrlResponse {
 /// What `fetch_each` read of the over-cap bodies it dropped after the first
 /// of a request, and what a source had read of a body it holds back
 /// ([`CrlResponse::note_unread_body`]) (CRL-062): the claims of their CRL envelopes for the request's
-/// issuer, and how many bytes were read to find them, which the engine
-/// charges to the work budget. A body is reported as a failure without its
-/// bytes (CRL-046), so a response cannot pile them up; its envelope is read as
-/// it passes, one block at a time, and only the claims are kept: at most
-/// `MAX_REFUSED_PER_ISSUER` markers and the one that always counts, as the
-/// store keeps those of a body the engine read itself.
+/// issuer, and how many bytes were read to find them. A body is reported as a
+/// failure without its bytes (CRL-046), so a response cannot pile them up;
+/// its envelope is read as it passes, one block at a time, and only the
+/// claims are kept: at most `MAX_REFUSED_PER_ISSUER` markers and the one that
+/// always counts, as the store keeps those of a body the engine read itself.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct UnreadClaims {
     pub(crate) markers: Vec<crate::trust::RefusedCrl>,
@@ -185,9 +184,7 @@ impl CrlResponse {
     /// a failure alone leaves it no evidence (CRL-062). The envelope of
     /// `body` is read now, against [`CrlRequest::issuer`], and what it claims
     /// is kept with the response, as [`fetch_each`] keeps what it reads of the
-    /// later over-cap bodies; the engine charges the bytes read to the work
-    /// budget when it takes the response, and a run it cannot afford ends
-    /// with `resource_limit_exceeded`. The failure for the body is the
+    /// later over-cap bodies. The failure for the body is the
     /// source's to report, as before. A body that is no CRL envelope or claims
     /// another issuer leaves nothing; once the issuer's markers always count,
     /// no more body is read. The reading is bounded by the length of `body`.
@@ -201,9 +198,9 @@ impl CrlResponse {
         self.unread.read_body(body, request.issuer);
     }
     /// The bytes read so far for [`fetch_each`]'s later over-cap bodies and
-    /// [`Self::note_unread_body`], which the engine charges to the work budget
-    /// when it takes the response. A source that bounds its own reading, or
-    /// tests that it reads each body once, can look at it.
+    /// [`Self::note_unread_body`]. The engine sets no limit on it. A source
+    /// that bounds its own reading, or tests that it reads each body once,
+    /// can look at it.
     pub fn unread_bytes(&self) -> usize {
         self.unread.read
     }
@@ -347,9 +344,9 @@ impl CrlSourceError {
 /// request, for the engine to reject and report; each later one is reported
 /// as a failure without its bytes, so a response cannot pile them up. Its CRL
 /// envelope is read first, against [`CrlRequest::issuer`], and what it claims
-/// is kept with the response for the engine, which charges the read to the
-/// work budget: a body that may be the issuer's revoking CRL is not skipped
-/// as no evidence because of where it stood in the response (CRL-062).
+/// is kept with the response for the engine: a body that may be the issuer's
+/// revoking CRL is not skipped as no evidence because of where it stood in
+/// the response (CRL-062).
 ///
 /// What is read is kept in the response, which a source returns as it is built
 /// or edits in place: one it rebuilds (`CrlResponse::new()` with the bodies
@@ -622,7 +619,7 @@ fn listed_points(
 /// (CRL-047), an unknown status becomes `crl_fetch_aborted` and the
 /// other results keep their code with `details.retrieval_aborted`. Whether a CRL applies is
 /// decided only by verification. See `docs/crl-retrieval.md`. The passes share
-/// one LIMIT-T002 work budget. The input store is never modified.
+/// one count of reports (LIMIT-003). The input store is never modified.
 pub fn verify_with_crl_source(
     bytes: &[u8],
     filename: Option<&str>,
@@ -687,10 +684,6 @@ struct Retrieval<'b, 'l> {
     budget: &'b Budget<'l>,
 }
 
-fn crl_internal(e: anyhow::Error) -> VerificationError {
-    VerificationError::from_internal(e, ErrorCode::InvalidCrl, Stage::Revocation)
-}
-
 impl<'b, 'l> Retrieval<'b, 'l> {
     fn new(base: &TrustStore, budget: &'b Budget<'l>) -> Self {
         Self {
@@ -709,70 +702,36 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         }
     }
 
-    /// Apply a body's [`Evidence`] class to the store, keeping what each CRL
-    /// envelope in the body claims for the issuer of the certificate asked
-    /// about, unless that CRL is already held. A body rssig dropped unread
-    /// (`Unread`) was neither decoded nor charged, so reading its envelope is
-    /// charged to the work budget first, once, as its bytes decoded and twice
-    /// its bytes hashed (a body is read as DER and as PEM blocks, each hashed
-    /// at most once): a source cannot make rssig read without limit what it
-    /// will not load, and a body it cannot afford to read ends the run
-    /// (LIMIT-T002), never passes as no evidence.
-    fn settle(
-        &mut self,
-        class: Evidence,
-        bytes: &[u8],
-        issuer: &[u8],
-    ) -> Result<(), VerificationError> {
-        if class == Evidence::Unread {
-            self.budget
-                .decoded_bytes
-                .charge(bytes.len())
-                .map_err(crl_internal)?;
-            self.budget
-                .hash_bytes
-                .charge(bytes.len().saturating_mul(2))
-                .map_err(crl_internal)?;
-        }
+    /// Keep what a retrieved body that is not loaded claims (CRL-061): it
+    /// failed to load, the retained-CRL cap dropped it, or rssig dropped it
+    /// unread, because it is over the size caps (CRL-045) or came in a
+    /// response past the entry bound (LIMIT-T004, CRL-062). The detailed code
+    /// stays in `crl_retrieval.failures`. Such a body may be a CRL of the
+    /// certificate's issuer: one whose CRL envelope claims that issuer leaves
+    /// the certificates it could cover unknown unless a usable CRL of the
+    /// issuer that is newer decides; a body that is no CRL envelope, or claims
+    /// another issuer, is no evidence and has no effect (other usable CRLs
+    /// decide, and with none the status is unknown as before). A body that
+    /// loads is evaluated as any CRL is, and a source's own failure never
+    /// reaches the engine as a body.
+    fn not_loaded(&mut self, bytes: &[u8], issuer: &[u8]) {
         self.store.note_refused_body(bytes, issuer);
-        Ok(())
     }
 
     /// Keep what `fetch_each` read of the over-cap bodies it reported as
     /// failures without their bytes, and what a source noted of a body it held
-    /// back (CRL-062), as [`Self::settle`] keeps what
-    /// the engine reads itself of a body it drops unread. The read happened
-    /// as the bodies passed, so it is charged here, before anything is kept:
-    /// as bytes decoded and twice as bytes hashed, and a read the budget
-    /// cannot afford ends the run (LIMIT-T002), never passes as no evidence.
-    /// The CRLs the store holds are hashed to leave out what it already has,
-    /// which is charged as well.
-    fn settle_unread(&mut self, unread: UnreadClaims) -> Result<(), VerificationError> {
-        if unread.read == 0 {
-            return Ok(());
-        }
-        self.budget
-            .decoded_bytes
-            .charge(unread.read)
-            .map_err(crl_internal)?;
-        self.budget
-            .hash_bytes
-            .charge(unread.read.saturating_mul(2))
-            .map_err(crl_internal)?;
+    /// back (CRL-062), as [`Self::not_loaded`] keeps what the engine reads
+    /// itself of a body it drops unread.
+    fn settle_unread(&mut self, unread: &UnreadClaims) {
         if !unread.markers.is_empty() {
-            self.budget
-                .hash_bytes
-                .charge(self.store.crl_encoded_len())
-                .map_err(crl_internal)?;
             self.store.note_unread_markers(&unread.markers);
         }
-        Ok(())
     }
 
     /// Record something that yielded no evidence. This never accepts
     /// anything: the next verification still requires evidence for every
-    /// certificate. Only the LIMIT-T002 work budget ends the run; the
-    /// engine's retrieval limits are recorded here and the run goes on.
+    /// certificate. The engine's retrieval limits are recorded here and the
+    /// run goes on.
     fn skip(
         &mut self,
         certificate: &str,
@@ -961,16 +920,16 @@ impl<'b, 'l> Retrieval<'b, 'l> {
     /// retrieval limits are recorded and the run goes on (LIMIT-T004): a
     /// certificate reached with the retained-byte cap full is not asked, a
     /// response past the entry bound is not used, and a body past the
-    /// retained-CRL cap is not loaded. Only the work budget ends the run.
+    /// retained-CRL cap is not loaded.
     fn request(
         &mut self,
         sha256: &str,
         der: &[u8],
         cert: &Certificate,
         source: &mut dyn CrlSource,
-    ) -> Result<bool, VerificationError> {
+    ) -> bool {
         if self.aborted {
-            return Ok(false);
+            return false;
         }
         let listed = match listed_points(cert, false) {
             Ok(listed) => listed,
@@ -1042,7 +1001,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 for point in &points {
                     self.record(sha256, Some(point), &e, None);
                 }
-                return Ok(false);
+                return false;
             }
         };
         let issuer = issuer.as_slice();
@@ -1088,7 +1047,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             for point in &points {
                 self.skip(sha256, Some(point), e.clone(), None);
             }
-            return Ok(false);
+            return false;
         }
         let request = CrlRequest::new(der, issuer, &points, max_bytes);
         self.budget.log.info(
@@ -1118,7 +1077,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 if points.is_empty() || named.is_some() {
                     self.source_failure(sha256, e);
                 }
-                return Ok(false);
+                return false;
             }
         };
         // Every body and failure becomes a report entry: the engine bounds
@@ -1171,10 +1130,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             // certificate's issuer that revokes it: what it claims is kept
             // as for a body that does not load (CRL-062).
             for crl in &response.crls {
-                self.settle(Evidence::Unread, &crl.bytes, issuer)?;
+                self.not_loaded(&crl.bytes, issuer);
             }
-            self.settle_unread(unread)?;
-            return Ok(false);
+            self.settle_unread(&unread);
+            return false;
         }
         // A failure naming a URL that is none of this request's points says
         // nothing about this certificate's points: it is recorded as it is,
@@ -1243,20 +1202,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             // point: that failure, or what sets it aside, decides them. After
             // an abort the points left were not tried, so it answers none.
             !unanswered.is_empty() && whole_request.is_none() && !self.aborted,
-        )?;
+        );
         // The later over-cap bodies `fetch_each` read are noted after the
         // bodies loaded, so a CRL that loaded is not held against the issuer.
-        // A run the work budget ends records what it holds first, as
-        // `load_all` does.
-        if let Err(e) = self.settle_unread(unread) {
-            if let Some(held) = loaded.refused.take() {
-                self.skip(sha256, None, held, None);
-            }
-            if let Some(failure) = whole_request {
-                self.source_failure(sha256, failure);
-            }
-            return Err(e);
-        }
+        self.settle_unread(&unread);
         let returned = loaded.accepted_bytes;
         // Whether the held failure naming no URL answers the points. Beside
         // an answer by certificate, it is recorded as it is: the points were
@@ -1296,7 +1245,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 for point in &unanswered {
                     self.source_failure(sha256, failure.clone().with_url(point.clone()));
                 }
-                return Ok(loaded.added);
+                return loaded.added;
             }
         }
         // A point the source neither answered nor reported is recorded, so
@@ -1348,7 +1297,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             };
             self.skip(sha256, Some(point), e, None);
         }
-        Ok(loaded.added)
+        loaded.added
     }
 
     /// Load every returned body. With `hold`, the last body naming no URL
@@ -1361,10 +1310,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         max_bytes: usize,
         points: &BTreeMap<String, String>,
         hold: bool,
-    ) -> Result<Loaded, VerificationError> {
+    ) -> Loaded {
         let mut loaded = Loaded::default();
         for crl in crls {
-            let result = self.load(
+            let (by_certificate, added) = self.load(
                 sha256,
                 issuer,
                 crl,
@@ -1374,32 +1323,21 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 hold,
                 &mut loaded.refused,
             );
-            // The work budget ends the run with what was recorded: a held
-            // refusal is recorded as it is first, so it stays in the report.
-            let (by_certificate, added) = match result {
-                Ok(outcome) => outcome,
-                Err(e) => {
-                    if let Some(held) = loaded.refused.take() {
-                        self.skip(sha256, None, held, None);
-                    }
-                    return Err(e);
-                }
-            };
             loaded.added |= added;
             loaded.by_certificate |= by_certificate.is_some();
             loaded.full_added |= by_certificate == Some(true);
         }
-        Ok(loaded)
+        loaded
     }
 
     /// Check, account for and load one returned body. A body over its size
     /// caps, or that is not a CRL, is no evidence and is not loaded. Returns
     /// whether it is an answer by certificate (it names no URL and loaded a
     /// CRL, DER or PEM, of `issuer`), and whether it added a CRL not already
-    /// loaded. The body is decoded only after its size is checked and
-    /// charged. With `hold`, a refused body naming no URL is put in `held`,
-    /// not recorded: the caller decides whether it answers the points left.
-    /// The refusal it replaces, if any, is recorded then, as it is.
+    /// loaded. The body is decoded only after its size is checked. With
+    /// `hold`, a refused body naming no URL is put in `held`, not recorded:
+    /// the caller decides whether it answers the points left. The refusal it
+    /// replaces, if any, is recorded then, as it is.
     #[allow(clippy::too_many_arguments)]
     fn load(
         &mut self,
@@ -1411,7 +1349,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         max_bytes: usize,
         hold: bool,
         held: &mut Option<VerificationError>,
-    ) -> Result<(Option<bool>, bool), VerificationError> {
+    ) -> (Option<bool>, bool) {
         // Whether the source named a URL at all is decided before the URL is
         // screened: one outside the request is still not an answer by
         // certificate.
@@ -1469,27 +1407,17 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // the engine and every source (a replay adds nothing to the store,
         // but a source cannot tell the engine's room from its own).
         if let Some(e) = body_over_allowance(len, *total, max_bytes) {
-            // Recorded first: a body the work budget cannot afford to read
-            // ends the run with its refusal in the report.
             refuse(self, e);
             // Never decoded, but it may be the issuer's revoking CRL, so what
             // its envelope claims is kept as for a body that does not load
             // (CRL-062).
-            self.settle(Evidence::Unread, &crl.bytes, issuer)?;
-            return Ok((None, false));
+            self.not_loaded(&crl.bytes, issuer);
+            return (None, false);
         }
         *total += len;
-        // Every body is hashed for the report and decoded, and charged for
-        // both before it is reported, a repeat of an earlier one too: the
-        // engine remembers no body, and whether to send one again is the
-        // source's choice (CRL-051).
-        for _ in 0..8 {
-            self.budget
-                .decoded_bytes
-                .charge(len)
-                .map_err(crl_internal)?;
-        }
-        self.budget.hash_bytes.charge(len).map_err(crl_internal)?;
+        // Every body is hashed for the report and decoded, a repeat of an
+        // earlier one too: the engine remembers no body, and whether to send
+        // one again is the source's choice (CRL-051).
         self.report.artifacts.push(CrlRetrievalArtifact {
             certificate_sha256: Some(sha256.into()),
             final_url,
@@ -1517,9 +1445,9 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 ErrorCode::InvalidCrl,
                 format!("decoding retrieved CRL: {e:#}"),
             );
-            self.settle(Evidence::UnusableIssuer, &crl.bytes, issuer)?;
+            self.not_loaded(&crl.bytes, issuer);
             refuse(self, e);
-            return Ok((None, false));
+            return (None, false);
         }
         // A PEM response may contain multiple distinct CRLs. Bound the
         // retained store after deduplication, before verification.
@@ -1538,9 +1466,9 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             .with_message("not loaded: the body would take the retained CRLs past their cap");
             // rssig's own limit dropped it: it may be the issuer's revoking
             // CRL, so it is not silently skipped either (CRL-061).
-            self.settle(Evidence::UnusableIssuer, &crl.bytes, issuer)?;
+            self.not_loaded(&crl.bytes, issuer);
             refuse(self, e);
-            return Ok((None, false));
+            return (None, false);
         }
         // An answer by certificate, and whether it brought a new full CRL,
         // which serves every certificate of that issuer and role.
@@ -1548,7 +1476,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // What an earlier body said of a CRL that has loaded now is read.
         self.store.forget_loaded(prior);
         // A body identical to a loaded CRL adds nothing to verify.
-        Ok((answer, loaded > prior))
+        (answer, loaded > prior)
     }
 }
 
@@ -1642,19 +1570,9 @@ fn retrieve_capped(
                 }
                 Uncovered::Listed(reports) => {
                     let mut targets = Vec::new();
-                    // A certificate already asked about is neither decoded
-                    // nor charged again.
+                    // A certificate already asked about is not decoded
+                    // again.
                     for report in reports.iter().filter(|r| !asked.contains(&r.sha256)) {
-                        budget
-                            .decoded_bytes
-                            .charge(report.der_hex.len())
-                            .map_err(|e| {
-                                VerificationError::from_internal(
-                                    e,
-                                    ErrorCode::InvalidCertificate,
-                                    Stage::Certificate,
-                                )
-                            })?;
                         targets.push(decode_report(report)?);
                     }
                     targets
@@ -1678,7 +1596,7 @@ fn retrieve_capped(
                 }
                 asked.insert(sha256.clone());
                 any = true;
-                added |= state.request(sha256, der, cert, source)?;
+                added |= state.request(sha256, der, cert, source);
                 if state.aborted || core::mem::take(&mut state.reverify) {
                     break;
                 }
@@ -1726,8 +1644,8 @@ fn retrieve_capped(
     })();
     // A certificate the failed result still names, whose source answered by
     // certificate, reports the points that answer left unused. A run ended
-    // by the work budget or a failed check reports what was recorded until
-    // then: that error is the result.
+    // by the count of reports (LIMIT-003) or a failed check reports what was
+    // recorded until then: that error is the result.
     if let Err(e) = &result
         && let Uncovered::Listed(reports) = uncovered(e)
     {
@@ -1754,29 +1672,6 @@ fn body_over_allowance(len: usize, total: usize, max_bytes: usize) -> Option<Ver
     } else {
         None
     }
-}
-
-/// What a retrieved body that is not loaded is to the verdict (CRL-061),
-/// decided once where it fails to load or rssig's own limit drops it. The
-/// detailed code stays in `crl_retrieval.failures`; only this class acts. A
-/// body that loads is evaluated as any CRL is, and a source's own failure
-/// never reaches the engine as a body, so neither has a class here. Both
-/// classes may be a CRL of the certificate's issuer: `settle` reads the CRL
-/// envelope of the body, and one claiming that issuer leaves the certificates
-/// it could cover unknown unless a usable CRL of the issuer that is newer
-/// decides; a body that is no CRL envelope, or claims another issuer, is no
-/// evidence and has no effect (other usable CRLs decide, and with none the
-/// status is unknown as before).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Evidence {
-    /// A body that was decoded and charged but not loaded: it failed to load,
-    /// or the retained-CRL cap dropped it.
-    UnusableIssuer,
-    /// A body rssig dropped unread, because it is over the size caps
-    /// (CRL-045) or came in a response past the entry bound (LIMIT-T004). It
-    /// was not decoded or charged, so `settle` charges the read of its
-    /// envelope.
-    Unread,
 }
 
 /// What one response's bodies turned out to be.
@@ -2071,8 +1966,7 @@ mod tests {
             "a",
             &signer_with_points("a", 2),
             &mut PlantsNull,
-        )
-        .unwrap();
+        );
         assert!(!state.report.failures.is_empty());
         for failure in &state.report.failures {
             assert_eq!(failure.details["viadetail"], serde_json::json!({"b": 1}));
@@ -2244,7 +2138,7 @@ mod tests {
         sha256: &str,
         cert: &Certificate,
         source: &mut dyn CrlSource,
-    ) -> Result<bool, VerificationError> {
+    ) -> bool {
         use ::der::Encode;
         let der = cert.to_der().unwrap();
         state.request(sha256, &der, cert, source)
@@ -2320,7 +2214,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Issuers(Vec::new());
-        state.request("a", &raw, &cert, &mut source).unwrap();
+        state.request("a", &raw, &cert, &mut source);
         assert_eq!(source.0, [sorted]);
     }
     /// Records what the source was asked, and answers every listed URI with
@@ -2370,7 +2264,7 @@ mod tests {
         };
         let requests = 192;
         for i in 0..requests {
-            assert!(!ask(&mut state, &format!("c{i}"), &shared(i), &mut source).unwrap());
+            assert!(!ask(&mut state, &format!("c{i}"), &shared(i), &mut source));
         }
         assert_eq!(source.calls, requests);
         // Nor does it cap the distinct URIs it passes on: that is the
@@ -2383,8 +2277,7 @@ mod tests {
                 &format!("u{i}"),
                 &signer_with_points(&format!("u{i}"), 16),
                 &mut source,
-            )
-            .unwrap();
+            );
         }
         assert_eq!(source.urls.len(), 192);
     }
@@ -2399,15 +2292,12 @@ mod tests {
         // about with the point (CRL-033); reusing the first answer is the
         // source's, which this one does not do.
         for i in 0..=64 {
-            assert!(
-                !ask(
-                    &mut state,
-                    &format!("c{i}"),
-                    &signer_with_points("shared", 1),
-                    &mut source
-                )
-                .unwrap()
-            );
+            assert!(!ask(
+                &mut state,
+                &format!("c{i}"),
+                &signer_with_points("shared", 1),
+                &mut source
+            ));
         }
         assert_eq!(source.calls, 65);
         assert_eq!(source.urls.len(), 65);
@@ -2446,8 +2336,8 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let cert = signer_with_points("a", 1);
-        ask(&mut state, "a", &cert, &mut Spaced).unwrap();
-        ask(&mut state, "b", &cert, &mut Spaced).unwrap();
+        ask(&mut state, "a", &cert, &mut Spaced);
+        ask(&mut state, "b", &cert, &mut Spaced);
         assert!(
             state
                 .report
@@ -2494,11 +2384,11 @@ mod tests {
             .find(|e| e.extn_id.to_string() == "2.5.29.35")
             .expect("the signer has an authorityKeyIdentifier");
         aki.extn_value = ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap();
-        ask(&mut state, "leaf", &leaf, &mut source).unwrap();
-        ask(&mut state, "ca", &ca, &mut source).unwrap();
-        ask(&mut state, "leaf2", &leaf, &mut source).unwrap();
-        ask(&mut state, "broken", &broken, &mut source).unwrap();
-        ask(&mut state, "broken2", &broken, &mut source).unwrap();
+        ask(&mut state, "leaf", &leaf, &mut source);
+        ask(&mut state, "ca", &ca, &mut source);
+        ask(&mut state, "leaf2", &leaf, &mut source);
+        ask(&mut state, "broken", &broken, &mut source);
+        ask(&mut state, "broken2", &broken, &mut source);
         assert_eq!(source.calls, 5);
         assert!(source.urls.is_empty());
     }
@@ -2514,7 +2404,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut DeniesAll).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut DeniesAll);
         // One entry per point, each the source's own denial: no
         // contradictory "returned nothing".
         let entries: Vec<_> = state
@@ -2559,8 +2449,7 @@ mod tests {
             "a",
             &signer_with_points("a", 1),
             &mut NamesThenDenies,
-        )
-        .unwrap();
+        );
         let entries: Vec<_> = state
             .report
             .failures
@@ -2598,8 +2487,7 @@ mod tests {
             "a",
             &signer_with_points("a", 1),
             &mut DeniesThenNotACrl,
-        )
-        .unwrap();
+        );
         let entries: Vec<_> = state
             .report
             .failures
@@ -2677,7 +2565,7 @@ mod tests {
             vec![envelope_claiming(&issuer, "270115075820Z")],
             Vec::new(),
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(entries(&state), [(point("a", 0), ErrorCode::InvalidCrl)]);
         assert_eq!(state.store.crl_count(), 0);
         let [refused] = state.store.refused() else {
@@ -2691,7 +2579,7 @@ mod tests {
             vec![envelope_claiming(&issuer, "270115075820Z")],
             Vec::new(),
         );
-        ask(&mut state, "b", &cert, &mut source).unwrap();
+        ask(&mut state, "b", &cert, &mut source);
         assert_eq!(state.store.refused().len(), 1);
     }
     #[test]
@@ -2705,7 +2593,7 @@ mod tests {
         let cert = signer_with_points("a", 1);
         let crl = include_bytes!("../../tests/fixtures/crl-name-bmp-surrogate.crl");
         let mut source = Scripted(vec![SourcedCrl::new(crl.to_vec())], Vec::new());
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(entries(&state), [(point("a", 0), ErrorCode::InvalidCrl)]);
         assert_eq!(state.store.crl_count(), 0);
         assert!(crate::oid::crl_from_der(crl).is_err());
@@ -2736,7 +2624,7 @@ mod tests {
             })
             .collect();
         let mut source = Scripted(bodies, Vec::new());
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         let [refused] = state.store.refused() else {
             panic!(
                 "one marker for one issuer, got {}",
@@ -2769,7 +2657,7 @@ mod tests {
                 .to_der()
                 .unwrap();
             let mut source = Scripted(vec![envelope_claiming(&named, "270115075820Z")], Vec::new());
-            ask(&mut state, "a", &cert, &mut source).unwrap();
+            ask(&mut state, "a", &cert, &mut source);
             assert_eq!(state.store.refused().len(), usize::from(claims), "{name}");
         }
     }
@@ -2830,7 +2718,7 @@ mod tests {
                 vec![der, wrapped]
             };
             let mut source = Scripted(bodies, Vec::new());
-            ask(&mut state, "a", &cert, &mut source).unwrap();
+            ask(&mut state, "a", &cert, &mut source);
             assert_eq!(state.store.crl_count(), 1);
             assert!(state.store.refused().is_empty(), "{wrapped_first}");
         }
@@ -2839,7 +2727,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Scripted(vec![SourcedCrl::new(wrapped.into_bytes())], Vec::new());
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(state.store.refused().len(), 1);
         assert_eq!(state.store.refused()[0].issuer, issuer);
     }
@@ -2872,7 +2760,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert!(state.store.refused().is_empty());
     }
     #[test]
@@ -2890,7 +2778,7 @@ mod tests {
             )],
             Vec::new(),
         );
-        ask(&mut state, "a", &signer_with_points("a", 1), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 1), &mut source);
         assert_eq!(state.store.crl_count(), 0);
         let [refused] = state.store.refused() else {
             panic!("one marker");
@@ -2922,7 +2810,7 @@ mod tests {
             vec![padded_envelope(&issuer, MAX_CRL_BYTES + 1)],
             Vec::new(),
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(
             entries(&state),
             [(point("a", 0), ErrorCode::ResourceLimitExceeded)]
@@ -2939,7 +2827,7 @@ mod tests {
         let first = not_a_crl();
         state.max_total = store.encoded_len() + first.bytes.len() + 10;
         let mut source = Scripted(vec![first, padded_envelope(&issuer, 4096)], Vec::new());
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(state.report.artifacts.len(), 1, "only the first is taken");
         assert_eq!(state.store.refused().len(), 1);
         assert_eq!(state.store.refused()[0].issuer, issuer);
@@ -2964,7 +2852,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert!(state.store.refused().is_empty());
     }
     #[test]
@@ -2985,7 +2873,7 @@ mod tests {
             .map(|i| envelope_claiming(&issuer, &format!("2701150758{:02}Z", i % 60)))
             .collect();
         let mut source = Scripted(bodies, Vec::new());
-        assert!(!ask(&mut state, "a", &cert, &mut source).unwrap());
+        assert!(!ask(&mut state, "a", &cert, &mut source));
         assert_eq!(
             entries(&state),
             [(point("a", 0), ErrorCode::ResourceLimitExceeded)]
@@ -3002,7 +2890,7 @@ mod tests {
             .map(|_| CrlSourceError::new(CrlSourceErrorKind::Failed, "no"))
             .collect();
         let mut source = Scripted(vec![envelope_claiming(&issuer, "270115075820Z")], failures);
-        assert!(!ask(&mut state, "a", &cert, &mut source).unwrap());
+        assert!(!ask(&mut state, "a", &cert, &mut source));
         assert_eq!(state.store.refused().len(), 1);
         // Bodies that claim another issuer, or none, keep it as it was.
         let budget = Budget::default();
@@ -3011,7 +2899,7 @@ mod tests {
             (0..=MAX_RESPONSE_ENTRIES).map(|_| not_a_crl()).collect(),
             Vec::new(),
         );
-        assert!(!ask(&mut state, "a", &cert, &mut source).unwrap());
+        assert!(!ask(&mut state, "a", &cert, &mut source));
         assert!(state.store.refused().is_empty());
     }
     #[test]
@@ -3036,83 +2924,13 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Scripted(vec![SourcedCrl::new(body.into_bytes())], Vec::new());
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         let [refused] = state.store.refused() else {
             panic!("one marker, got {}", state.store.refused().len());
         };
         assert_eq!(refused.this_update, None);
         assert_eq!(refused.next_update, None);
         assert_eq!(refused.issuer, issuer);
-    }
-    #[test]
-    fn reading_a_body_dropped_unread_is_charged_to_the_work_budget() {
-        // CRL-062: the envelope read of a body rssig dropped
-        // unread is bounded by the work budget as the decoding of a body it
-        // loads is, so a source cannot make rssig read without limit what it
-        // would not load: a body it cannot afford to read ends the run, as one
-        // it cannot afford to decode does, and is never skipped as no
-        // evidence. A body is charged once, whatever it holds.
-        use ::der::Encode;
-        let cert = signer_with_points("a", 1);
-        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
-        let store = store();
-        let budget = Budget::default();
-        let mut state = Retrieval::new(&store, &budget);
-        let mut source = Scripted(
-            vec![padded_envelope(&issuer, MAX_CRL_BYTES + 1)],
-            Vec::new(),
-        );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
-        assert_eq!(budget.decoded_bytes.used(), MAX_CRL_BYTES + 1);
-        assert_eq!(budget.hash_bytes.used(), 2 * (MAX_CRL_BYTES + 1));
-        // One byte short of the room the read needs: the run ends.
-        let budget = Budget::default();
-        let left = MAX_CRL_BYTES;
-        budget
-            .decoded_bytes
-            .charge(budget.decoded_bytes.limit() - left)
-            .unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let mut source = Scripted(
-            vec![SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1])],
-            Vec::new(),
-        );
-        let e = ask(&mut state, "a", &cert, &mut source).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-        // The refusal of the body was recorded before the run ended.
-        assert_eq!(
-            state.report.failures.len(),
-            1,
-            "{:?}",
-            state.report.failures
-        );
-        assert_eq!(
-            state.report.failures[0].details["resource"],
-            "crl_response_bytes"
-        );
-        // The same for the bodies of a response past the entry bound.
-        let budget = Budget::default();
-        budget
-            .decoded_bytes
-            .charge(budget.decoded_bytes.limit() - 10)
-            .unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let mut source = Scripted(
-            (0..=MAX_RESPONSE_ENTRIES).map(|_| not_a_crl()).collect(),
-            Vec::new(),
-        );
-        let e = ask(&mut state, "a", &cert, &mut source).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(
-            state.report.failures.len(),
-            1,
-            "{:?}",
-            state.report.failures
-        );
-        assert_eq!(
-            state.report.failures[0].details["resource"],
-            "crl_response_entries"
-        );
     }
     #[test]
     fn a_refused_body_without_a_url_is_recorded_for_each_point_it_left() {
@@ -3123,7 +2941,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Scripted(vec![not_a_crl()], Vec::new());
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3154,7 +2972,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3182,7 +3000,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(entries(&state), [(None, ErrorCode::InvalidCrl)]);
         assert!(state.unused_points.iter().any(|(held, _)| held == "a"));
     }
@@ -3200,7 +3018,7 @@ mod tests {
                     .with_url(point("a", 0).unwrap()),
             ],
         );
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3227,7 +3045,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3250,7 +3068,7 @@ mod tests {
                 "mirror down",
             )],
         );
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3274,7 +3092,7 @@ mod tests {
                     .with_url(point("a", 2).unwrap()),
             ],
         );
-        ask(&mut state, "a", &signer_with_points("a", 3), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 3), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3301,7 +3119,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3312,22 +3130,6 @@ mod tests {
         );
     }
     #[test]
-    fn a_held_refusal_is_recorded_when_the_work_budget_ends_the_run() {
-        // LIMIT-T002: the budget runs out on the body after the refused one;
-        // the run ends with what was recorded, the held refusal included.
-        let refused = include_bytes!("../../tests/fixtures/root.der").len();
-        let store = store();
-        let budget = Budget::default();
-        // Leave room for the refused body's eight decode charges and no more.
-        let spent = budget.decoded_bytes.limit() - (8 * refused + 1);
-        budget.decoded_bytes.charge(spent).unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let mut source = Scripted(vec![not_a_crl(), SourcedCrl::new(vec![0; 64])], Vec::new());
-        let e = ask(&mut state, "a", &signer_with_points("a", 1), &mut source).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(entries(&state), [(None, ErrorCode::InvalidCrl)]);
-    }
-    #[test]
     fn a_refused_body_without_a_url_is_recorded_as_it_is_when_no_point_is_left() {
         // Nothing to answer: a certificate listing no point, or one whose
         // every point the response named. The body is recorded in its place.
@@ -3335,14 +3137,14 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Scripted(vec![not_a_crl()], Vec::new());
-        ask(&mut state, "a", &signer_with_points("a", 0), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 0), &mut source);
         assert_eq!(entries(&state), [(None, ErrorCode::InvalidCrl)]);
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Scripted(
             vec![not_a_crl(), not_a_crl().with_url(point("b", 0).unwrap())],
             Vec::new(),
         );
-        ask(&mut state, "b", &signer_with_points("b", 1), &mut source).unwrap();
+        ask(&mut state, "b", &signer_with_points("b", 1), &mut source);
         assert_eq!(
             entries(&state),
             [
@@ -3371,8 +3173,7 @@ mod tests {
             "a",
             &signer_with_points("a", 2),
             &mut AbortsTwice,
-        )
-        .unwrap();
+        );
         let entries: Vec<_> = state
             .report
             .failures
@@ -3408,8 +3209,7 @@ mod tests {
             "a",
             &signer_with_points("a", 3),
             &mut FailsNamingFirst,
-        )
-        .unwrap();
+        );
         let urls: Vec<_> = state
             .report
             .failures
@@ -3436,7 +3236,7 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "b", &signer_with_uris(&[]), &mut Fails).unwrap();
+        ask(&mut state, "b", &signer_with_uris(&[]), &mut Fails);
         let entries: Vec<_> = state
             .report
             .failures
@@ -3463,8 +3263,7 @@ mod tests {
             "a",
             &signer_with_points("a", 2),
             &mut FailsThenAborts,
-        )
-        .unwrap();
+        );
         assert!(state.aborted);
         assert!(
             state
@@ -3494,8 +3293,7 @@ mod tests {
             "a",
             &signer_with_points("a", 1),
             &mut Redirected,
-        )
-        .unwrap();
+        );
         let artifact = &state.report.artifacts[0];
         assert!(artifact.url.is_some());
         assert_eq!(artifact.final_url, None);
@@ -3522,7 +3320,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("a", 1), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 1), &mut Source);
         let artifacts: Vec<_> = state
             .report
             .artifacts
@@ -3563,9 +3361,9 @@ mod tests {
         let mut state = Retrieval::new(&store, &budget);
         // A body naming no URL is recorded without one; a failure of a listed
         // point carries its URL.
-        ask(&mut state, "a", &signer_with_points("a", 1), &mut NoUrl).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 1), &mut NoUrl);
         let mut failed = Kinds::new(vec![CrlSourceErrorKind::Failed]);
-        ask(&mut state, "b", &signer_with_points("b", 1), &mut failed).unwrap();
+        ask(&mut state, "b", &signer_with_points("b", 1), &mut failed);
         let by_certificate = |certificate: &str| {
             state
                 .report
@@ -3612,7 +3410,7 @@ mod tests {
         let mut state = Retrieval::new(&store, &budget);
         // The first point aborts; fetch_each tries no other.
         let mut source = Kinds::new(vec![Abort]);
-        ask(&mut state, "a", &signer_with_points("a", 3), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 3), &mut source);
         assert_eq!(source.urls.len(), 1);
         let urls: Vec<_> = state
             .report
@@ -3644,7 +3442,7 @@ mod tests {
             .map(|i| format!("http://crl.example.invalid/many-{i}.crl"))
             .collect();
         uris.insert(0, long);
-        ask(&mut state, "a", &signer_with_uris(&uris), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_uris(&uris), &mut source);
         assert_eq!(source.urls.len(), 17);
         assert!(source.urls.len() > MAX_LISTED_URLS);
         let resources: Vec<_> = state
@@ -3667,7 +3465,7 @@ mod tests {
         let uris: Vec<String> = (0..60)
             .map(|i| format!("http://crl.example.invalid/p-{i}.crl"))
             .collect();
-        ask(&mut state, "a", &signer_with_uris(&uris), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_uris(&uris), &mut source);
         assert_eq!(source.urls.len(), 60);
         let failures = &state.report.failures;
         assert_eq!(failures.len(), MAX_FAILURES_PER_CERTIFICATE + 1);
@@ -3686,7 +3484,7 @@ mod tests {
         let uris: Vec<String> = (0..70)
             .map(|i| format!("http://crl.example.invalid/q-{i}.crl"))
             .collect();
-        ask(&mut state, "a", &signer_with_uris(&uris), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_uris(&uris), &mut source);
         assert_eq!(source.urls.len(), 70);
         assert_eq!(
             state.report.failures.len(),
@@ -3795,7 +3593,7 @@ mod tests {
         // Through the engine, with a 10-byte allowance left for the request:
         // those points are recorded as not tried.
         state.max_total = state.store.encoded_len() + 10;
-        ask(&mut state, "a", &request_points, &mut Fills(0)).unwrap();
+        ask(&mut state, "a", &request_points, &mut Fills(0));
         let not_tried = state
             .report
             .failures
@@ -3805,13 +3603,12 @@ mod tests {
         assert_eq!(not_tried, 2, "{:?}", state.report.failures);
     }
     #[test]
-    fn the_retained_bytes_count_what_the_store_holds_and_every_body_is_work() {
+    fn the_retained_bytes_count_what_the_store_holds_and_every_body_is_an_artifact() {
         // A source that answers a shared point from its own memory returns
         // the same body for each certificate (CRL-051). The engine remembers
-        // no body: each one is decoded, hashed and charged to the work
-        // budget, and gets an artifact. The store holds the CRL once, so
-        // repeats leave the retained bytes, and every later request's
-        // allowance, unchanged.
+        // no body: each one is decoded and hashed, and gets an artifact. The
+        // store holds the CRL once, so repeats leave the retained bytes, and
+        // every later request's allowance, unchanged.
         struct Cached;
         impl CrlSource for Cached {
             fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -3826,26 +3623,22 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        let len = include_bytes!("../../tests/fixtures/good.crl").len();
         let cert = signer_with_points("shared", 1);
-        assert!(ask(&mut state, "a", &cert, &mut Cached).unwrap());
+        assert!(ask(&mut state, "a", &cert, &mut Cached));
         let retained = state.store.encoded_len();
         assert!(retained > store.encoded_len());
-        let (decoded, hashed) = (budget.decoded_bytes.used(), budget.hash_bytes.used());
         for i in 0..64 {
-            assert!(!ask(&mut state, &format!("c{i}"), &cert, &mut Cached).unwrap());
+            assert!(!ask(&mut state, &format!("c{i}"), &cert, &mut Cached));
         }
         assert_eq!(state.store.encoded_len(), retained);
-        assert_eq!(budget.decoded_bytes.used() - decoded, 64 * 8 * len);
-        assert_eq!(budget.hash_bytes.used() - hashed, 64 * len);
         assert_eq!(state.report.artifacts.len(), 65);
         assert!(
             state.report.failures.is_empty(),
             "{:?}",
             state.report.failures
         );
-        // A body that does not load retains nothing, and is decoded, charged
-        // and rejected for each certificate it is returned for.
+        // A body that does not load retains nothing, and is rejected
+        // for each certificate it is returned for.
         struct NotACrl;
         impl CrlSource for NotACrl {
             fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -3855,14 +3648,9 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        let before = budget.decoded_bytes.used();
-        ask(&mut state, "a", &cert, &mut NotACrl).unwrap();
-        ask(&mut state, "b", &cert, &mut NotACrl).unwrap();
+        ask(&mut state, "a", &cert, &mut NotACrl);
+        ask(&mut state, "b", &cert, &mut NotACrl);
         assert_eq!(state.store.encoded_len(), store.encoded_len());
-        assert_eq!(
-            budget.decoded_bytes.used() - before,
-            2 * 8 * b"not a CRL".len()
-        );
         let rejected: Vec<_> = state
             .report
             .failures
@@ -3893,9 +3681,9 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let cert = signer_with_points("shared", 1);
-        ask(&mut state, "a", &cert, &mut Cached).unwrap();
+        ask(&mut state, "a", &cert, &mut Cached);
         state.max_total = state.store.encoded_len() + 1;
-        ask(&mut state, "b", &cert, &mut Cached).unwrap();
+        ask(&mut state, "b", &cert, &mut Cached);
         assert_eq!(state.report.artifacts.len(), 1);
         assert_eq!(state.report.failures.len(), 1);
         assert_eq!(state.report.failures[0].certificate_sha256, "b");
@@ -3905,7 +3693,7 @@ mod tests {
         );
         // With room, the replay is accepted and reports its artifact.
         state.max_total = MAX_TOTAL_BYTES;
-        ask(&mut state, "c", &cert, &mut Cached).unwrap();
+        ask(&mut state, "c", &cert, &mut Cached);
         assert_eq!(state.report.artifacts.len(), 2);
     }
     #[test]
@@ -3924,8 +3712,13 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         state.max_total = state.store.encoded_len();
-        assert!(!ask(&mut state, "a", &signer_with_points("a", 2), &mut Never).unwrap());
-        assert!(!ask(&mut state, "b", &signer_with_uris(&[]), &mut Never).unwrap());
+        assert!(!ask(
+            &mut state,
+            "a",
+            &signer_with_points("a", 2),
+            &mut Never
+        ));
+        assert!(!ask(&mut state, "b", &signer_with_uris(&[]), &mut Never));
         let entries: Vec<_> = state
             .report
             .failures
@@ -4008,8 +3801,13 @@ mod tests {
             assert_eq!(store.crl_count(), held);
             let budget = Budget::default();
             let mut state = Retrieval::new(&store, &budget);
-            assert!(!ask(&mut state, "a", &signer_with_points("a", 2), &mut Never).unwrap());
-            assert!(!ask(&mut state, "b", &signer_with_uris(&[]), &mut Never).unwrap());
+            assert!(!ask(
+                &mut state,
+                "a",
+                &signer_with_points("a", 2),
+                &mut Never
+            ));
+            assert!(!ask(&mut state, "b", &signer_with_uris(&[]), &mut Never));
             let entries: Vec<_> = state
                 .report
                 .failures
@@ -4048,7 +3846,12 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        assert!(!ask(&mut state, "a", &signer_with_points("a", 1), &mut Bundle).unwrap());
+        assert!(!ask(
+            &mut state,
+            "a",
+            &signer_with_points("a", 1),
+            &mut Bundle
+        ));
         let [failure] = state.report.failures.as_slice() else {
             panic!("{:?}", state.report.failures)
         };
@@ -4079,7 +3882,12 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        assert!(!ask(&mut state, "a", &signer_with_points("a", 1), &mut Floods).unwrap());
+        assert!(!ask(
+            &mut state,
+            "a",
+            &signer_with_points("a", 1),
+            &mut Floods
+        ));
         assert!(state.aborted);
         assert!(state.report.artifacts.is_empty());
         let seen: Vec<_> = state
@@ -4173,8 +3981,7 @@ mod tests {
         // CRL-062: a body over the cap after the first is still reported as a
         // failure without its bytes (CRL-046), so a response cannot pile
         // them up, but the envelope is read as the body passes and what it
-        // claims for the request's issuer is kept, with the bytes read, so the
-        // engine can charge them.
+        // claims for the request's issuer is kept, with the bytes read.
         use ::der::Encode;
         let cert = signer_with_points("a", 3);
         let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
@@ -4245,7 +4052,7 @@ mod tests {
             padded_envelope(&issuer, MAX_CRL_BYTES + 1),
             not_a_crl(),
         ]);
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         let [refused] = state.store.refused() else {
             panic!("one marker for the later over-cap body");
         };
@@ -4282,7 +4089,7 @@ mod tests {
             padded_envelope(&other, MAX_CRL_BYTES + 1),
             SourcedCrl::new(vec![0; MAX_CRL_BYTES + 1]),
         ]);
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert!(state.store.refused().is_empty());
     }
     #[test]
@@ -4313,15 +4120,8 @@ mod tests {
             padded(MAX_CRL_BYTES + 1),
             not_a_crl(),
         ]);
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert!(state.store.refused().is_empty());
-        // Both over-cap bodies were read (hashed twice each) and the CRL held
-        // was hashed to leave it out, which is charged, besides the body
-        // that was loaded.
-        assert_eq!(
-            budget.hash_bytes.used(),
-            4 * (MAX_CRL_BYTES + 1) + good.len() + not_a_crl().bytes.len()
-        );
         // Loaded by a body of the same response.
         let store = store();
         let budget = Budget::default();
@@ -4331,7 +4131,7 @@ mod tests {
             padded(MAX_CRL_BYTES + 1),
             SourcedCrl::new(good.to_vec()),
         ]);
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(state.store.crl_count(), 1);
         assert!(state.store.refused().is_empty());
         // Not held, it is a marker.
@@ -4342,49 +4142,8 @@ mod tests {
             padded(MAX_CRL_BYTES + 1),
             not_a_crl(),
         ]);
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(state.store.refused().len(), 1);
-    }
-    #[test]
-    fn reading_a_later_over_cap_body_is_charged_to_the_work_budget() {
-        // CRL-062: what `fetch_each` read of the later over-cap bodies is
-        // charged as the read of the first is, bytes decoded once and hashed
-        // twice, and a run that cannot afford it ends.
-        use ::der::Encode;
-        let cert = signer_with_points("a", 2);
-        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
-        let store = store();
-        let over = MAX_CRL_BYTES + 1;
-        let bodies = || {
-            PerPoint(vec![
-                SourcedCrl::new(vec![0; over]),
-                padded_envelope(&issuer, over),
-            ])
-        };
-        let budget = Budget::default();
-        let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &cert, &mut bodies()).unwrap();
-        assert_eq!(budget.decoded_bytes.used(), 2 * over);
-        assert_eq!(budget.hash_bytes.used(), 4 * over);
-        // Room for the first only.
-        let budget = Budget::default();
-        budget
-            .decoded_bytes
-            .charge(budget.decoded_bytes.limit() - over)
-            .unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let e = ask(&mut state, "a", &cert, &mut bodies()).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-        // The first body's own read was afforded, so it is the later body's
-        // that ended the run.
-        assert_eq!(budget.decoded_bytes.used(), budget.decoded_bytes.limit());
-        // The failures of both bodies were recorded before the run ended.
-        assert_eq!(
-            state.report.failures.len(),
-            2,
-            "{:?}",
-            state.report.failures
-        );
     }
     /// A source that holds `body` and reports it as a failure, noting what it
     /// claims with `CrlResponse::note_unread_body`.
@@ -4414,7 +4173,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let body = padded_envelope(&issuer, 4096).bytes;
-        ask(&mut state, "a", &cert, &mut HoldsBack(body.clone())).unwrap();
+        ask(&mut state, "a", &cert, &mut HoldsBack(body.clone()));
         let [refused] = state.store.refused() else {
             panic!("one marker for the body held back");
         };
@@ -4427,9 +4186,6 @@ mod tests {
             state.report.failures
         );
         assert!(state.report.artifacts.is_empty());
-        // Decoded once and hashed twice, as a body the engine reads itself.
-        assert_eq!(budget.decoded_bytes.used(), body.len());
-        assert_eq!(budget.hash_bytes.used(), 2 * body.len());
         // The bytes read are what the response reports, before the engine
         // takes it.
         let request = CrlRequest::new(b"", &issuer, &[], 0);
@@ -4441,7 +4197,7 @@ mod tests {
         let mut state = Retrieval::new(&store, &budget);
         let cut = padded_envelope(&issuer, 4096).bytes;
         let cut = cut[..cut.iter().rposition(|b| *b != 0).unwrap()].to_vec();
-        ask(&mut state, "a", &cert, &mut HoldsBack(cut)).unwrap();
+        ask(&mut state, "a", &cert, &mut HoldsBack(cut));
         assert!(state.store.refused().is_empty());
         // Another issuer's body and one that is no envelope are no evidence.
         let other = tlv(
@@ -4457,118 +4213,9 @@ mod tests {
         for body in [padded_envelope(&other, 4096).bytes, vec![0; 4096]] {
             let budget = Budget::default();
             let mut state = Retrieval::new(&store, &budget);
-            ask(&mut state, "a", &cert, &mut HoldsBack(body)).unwrap();
+            ask(&mut state, "a", &cert, &mut HoldsBack(body));
             assert!(state.store.refused().is_empty());
         }
-    }
-    #[test]
-    fn what_a_source_holds_back_is_charged_and_a_run_that_cannot_afford_it_ends() {
-        // CRL-062: reading a body the source did not return is charged to the
-        // work budget as the engine's own reads are, and never passes as no
-        // evidence when the budget cannot afford it.
-        use ::der::Encode;
-        let cert = signer_with_points("a", 1);
-        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
-        let store = store();
-        let body = padded_envelope(&issuer, 4096).bytes;
-        let budget = Budget::default();
-        budget
-            .decoded_bytes
-            .charge(budget.decoded_bytes.limit() - body.len() + 1)
-            .unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let e = ask(&mut state, "a", &cert, &mut HoldsBack(body)).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-    }
-    #[test]
-    fn a_run_the_budget_ends_on_a_later_over_cap_body_keeps_what_was_held() {
-        // The body naming no URL that the response refused and held for the
-        // point it left is recorded as the run ends on the charge for the
-        // later over-cap body, as `load_all` does for its own.
-        use ::der::Encode;
-        struct Source(Vec<u8>);
-        impl CrlSource for Source {
-            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
-                let over = MAX_CRL_BYTES + 1;
-                let mut bodies = [vec![0; over], padded_envelope(&self.0, over).bytes].into_iter();
-                // The last of the three points is left unanswered, so a
-                // refused body naming no URL answers it and is held.
-                let first_two = CrlRequest::new(
-                    request.certificate,
-                    request.issuer,
-                    &request.distribution_points[..2],
-                    request.max_bytes,
-                );
-                Ok(fetch_each(&first_two, |_, _| {
-                    Ok(SourcedCrl::new(bodies.next().unwrap()))
-                })
-                .with_crl(not_a_crl()))
-            }
-        }
-        let cert = signer_with_points("a", 3);
-        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
-        let store = store();
-        let over = MAX_CRL_BYTES + 1;
-        let budget = Budget::default();
-        // Room for the first body's read and the loading of the last, not the
-        // later body's read.
-        let room = over + 8 * not_a_crl().bytes.len();
-        budget
-            .decoded_bytes
-            .charge(budget.decoded_bytes.limit() - room)
-            .unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let e = ask(&mut state, "a", &cert, &mut Source(issuer)).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-        let codes: Vec<_> = state.report.failures.iter().map(|f| f.code).collect();
-        assert!(codes.contains(&ErrorCode::InvalidCrl), "{codes:?}");
-    }
-    #[test]
-    fn a_run_the_budget_ends_on_a_later_over_cap_body_keeps_a_held_failure() {
-        // The same for a failure naming no URL, which answers the point the
-        // response left and is held until the response is settled.
-        use ::der::Encode;
-        struct Source(Vec<u8>);
-        impl CrlSource for Source {
-            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
-                let over = MAX_CRL_BYTES + 1;
-                let mut bodies = [vec![0; over], padded_envelope(&self.0, over).bytes].into_iter();
-                let first_two = CrlRequest::new(
-                    request.certificate,
-                    request.issuer,
-                    &request.distribution_points[..2],
-                    request.max_bytes,
-                );
-                Ok(fetch_each(&first_two, |_, _| {
-                    Ok(SourcedCrl::new(bodies.next().unwrap()))
-                })
-                .with_failure(CrlSourceError::new(
-                    CrlSourceErrorKind::Failed,
-                    "the whole request failed",
-                )))
-            }
-        }
-        let cert = signer_with_points("a", 3);
-        let issuer = cert.tbs_certificate.issuer.to_der().unwrap();
-        let store = store();
-        let budget = Budget::default();
-        // Room for the first body's read, not the later body's.
-        budget
-            .decoded_bytes
-            .charge(budget.decoded_bytes.limit() - (MAX_CRL_BYTES + 1))
-            .unwrap();
-        let mut state = Retrieval::new(&store, &budget);
-        let e = ask(&mut state, "a", &cert, &mut Source(issuer)).unwrap_err();
-        assert_eq!(e.code, ErrorCode::ResourceLimitExceeded);
-        assert!(
-            state
-                .report
-                .failures
-                .iter()
-                .any(|f| f.message == "the whole request failed"),
-            "{:?}",
-            state.report.failures
-        );
     }
     #[test]
     fn a_later_over_cap_body_in_a_response_past_the_entry_bound_is_noted() {
@@ -4586,7 +4233,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &cert, &mut PerPoint(bodies)).unwrap();
+        ask(&mut state, "a", &cert, &mut PerPoint(bodies));
         assert!(
             state.report.artifacts.is_empty(),
             "the response is not used"
@@ -4623,8 +4270,8 @@ mod tests {
         let a = signer_with_points("shared", 2);
         let mut b = a.clone();
         b.tbs_certificate.issuer = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
-        ask(&mut state, "a", &a, &mut source).unwrap();
-        ask(&mut state, "b", &b, &mut source).unwrap();
+        ask(&mut state, "a", &a, &mut source);
+        ask(&mut state, "b", &b, &mut source);
         assert_eq!(source.0, [2, 2]);
     }
     #[test]
@@ -4696,7 +4343,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("p", 2), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("p", 2), &mut Source);
         assert!(state.aborted);
         let points: Vec<_> = state
             .report
@@ -4726,7 +4373,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("p", 2), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("p", 2), &mut Source);
         let second = state
             .report
             .failures
@@ -4751,7 +4398,7 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("p", 2), &mut WithBody).unwrap();
+        ask(&mut state, "a", &signer_with_points("p", 2), &mut WithBody);
         let second = state
             .report
             .failures
@@ -4803,10 +4450,10 @@ mod tests {
         let a = signer_with_points("shared", 1);
         let mut b = a.clone();
         b.tbs_certificate.issuer = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
-        ask(&mut state, "a", &a, &mut Source(0)).unwrap();
+        ask(&mut state, "a", &a, &mut Source(0));
         assert!(state.unused_points.iter().any(|(held, _)| held == "a"));
         let mut source = Source(1);
-        ask(&mut state, "b", &b, &mut source).unwrap();
+        ask(&mut state, "b", &b, &mut source);
         state.report_unused_points(&["a".to_string()]);
         let a_entries: Vec<_> = state
             .report
@@ -4829,13 +4476,13 @@ mod tests {
         );
         // Never requested: reported as such, for a named certificate only.
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &a, &mut Source(0)).unwrap();
+        ask(&mut state, "a", &a, &mut Source(0));
         state.report_unused_points(&["a".to_string()]);
         assert_eq!(state.report.failures.len(), 1);
         assert!(state.report.failures[0].message.starts_with("not used"));
         // A certificate whose status was settled (not named) leaves none.
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &a, &mut Source(0)).unwrap();
+        ask(&mut state, "a", &a, &mut Source(0));
         state.report_unused_points(&["other".to_string()]);
         assert!(state.report.failures.is_empty());
     }
@@ -4854,7 +4501,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let cert = signer_with_points("spent", 1);
-        assert!(!ask(&mut state, "c", &cert, &mut Spent).unwrap());
+        assert!(!ask(&mut state, "c", &cert, &mut Spent));
         assert!(state.aborted);
         let failure = &state.report.failures[0];
         assert_eq!(failure.code, ErrorCode::CrlFetchAborted);
@@ -4878,7 +4525,7 @@ mod tests {
         let cert = signer_with_points("shared", 2);
         let offers = 128;
         for index in 0..offers {
-            ask(&mut state, &format!("c{index}"), &cert, &mut source).unwrap();
+            ask(&mut state, &format!("c{index}"), &cert, &mut source);
         }
         // The points were offered every time and cost no URI allowance; how
         // often a source may be asked is the source's to decide (CRL-039).
@@ -4904,7 +4551,7 @@ mod tests {
         let cert = signer_with_points("shared", 16);
         let mut source = Source(Vec::new());
         for index in 0..5 {
-            ask(&mut state, &format!("c{index}"), &cert, &mut source).unwrap();
+            ask(&mut state, &format!("c{index}"), &cert, &mut source);
         }
         assert_eq!(source.0, [16; 5]);
     }
@@ -4921,7 +4568,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let cert = signer_with_points("own", 2);
-        ask(&mut state, "a", &cert, &mut Source).unwrap();
+        ask(&mut state, "a", &cert, &mut Source);
         let urls: Vec<_> = state
             .report
             .failures
@@ -4963,7 +4610,7 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let cert = signer_with_points("own", 1);
-        ask(&mut state, "a", &cert, &mut Source).unwrap();
+        ask(&mut state, "a", &cert, &mut Source);
         let failures: Vec<_> = state
             .report
             .failures
@@ -5017,7 +4664,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("own", 1), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("own", 1), &mut Source);
         assert!(state.aborted);
         let seen: Vec<_> = state
             .report
@@ -5055,7 +4702,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("own", 1), &mut Floods).unwrap();
+        ask(&mut state, "a", &signer_with_points("own", 1), &mut Floods);
         let abort = state.report.failures.last().unwrap();
         assert_eq!(abort.source_error, Some(CrlSourceErrorKind::Abort));
         assert_eq!(abort.url, None);
@@ -5081,7 +4728,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("own", 1), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("own", 1), &mut Source);
         assert_eq!(state.kept.get(&("a".to_owned(), false)), None);
         let marker = state
             .report
@@ -5144,7 +4791,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("own", 1), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("own", 1), &mut Source);
         let artifact = &state.report.artifacts[0];
         assert_eq!(
             (artifact.url.as_deref(), artifact.final_url.as_deref()),
@@ -5174,7 +4821,7 @@ mod tests {
                     .with_url(format!("{own0}\t")),
             ],
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         let seen: Vec<_> = state
             .report
             .failures
@@ -5204,7 +4851,7 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &cert, &mut Whole(format!(" {own1}"))).unwrap();
+        ask(&mut state, "a", &cert, &mut Whole(format!(" {own1}")));
         assert_eq!(
             entries(&state),
             [
@@ -5225,7 +4872,7 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &cert, &mut Floods(format!("{own0}\n"))).unwrap();
+        ask(&mut state, "a", &cert, &mut Floods(format!("{own0}\n")));
         let abort = state.report.failures.last().unwrap();
         assert_eq!(abort.source_error, Some(CrlSourceErrorKind::Abort));
         assert_eq!(abort.url.as_deref(), Some(own0.as_str()));
@@ -5250,7 +4897,7 @@ mod tests {
             ],
             Vec::new(),
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(
             entries(&state),
             [(Some(own0.clone()), ErrorCode::InvalidCrl)]
@@ -5287,7 +4934,7 @@ mod tests {
                 ],
                 Vec::new(),
             );
-            ask(&mut state, "a", &cert, &mut source).unwrap();
+            ask(&mut state, "a", &cert, &mut source);
             let artifact = &state.report.artifacts[0];
             assert_eq!(
                 (artifact.url.as_deref(), artifact.final_url.as_deref()),
@@ -5321,7 +4968,7 @@ mod tests {
                 ],
                 Vec::new(),
             );
-            ask(&mut state, "a", &cert, &mut source).unwrap();
+            ask(&mut state, "a", &cert, &mut source);
             let artifact = &state.report.artifacts[0];
             assert_eq!(
                 (artifact.url.as_deref(), artifact.final_url.as_deref()),
@@ -5347,7 +4994,7 @@ mod tests {
                     .with_url(format!("{own0}\t")),
             ],
         );
-        ask(&mut state, "a", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
         assert_eq!(
             entries(&state),
             [(Some(own0.clone()), ErrorCode::CrlFetchDenied)]
@@ -5373,7 +5020,7 @@ mod tests {
                 Vec::new(),
                 vec![CrlSourceError::new(CrlSourceErrorKind::Failed, "down").with_url(spelling)],
             );
-            ask(&mut state, "a", &signer_with_points("own", 1), &mut source).unwrap();
+            ask(&mut state, "a", &signer_with_points("own", 1), &mut source);
             assert_eq!(
                 entries(&state),
                 [
@@ -5402,8 +5049,7 @@ mod tests {
             "a",
             &signer_with_uris(std::slice::from_ref(&listed)),
             &mut source,
-        )
-        .unwrap();
+        );
         assert_eq!(entries(&state), [(Some(listed), ErrorCode::CrlFetchFailed)]);
     }
     #[test]
@@ -5432,8 +5078,7 @@ mod tests {
             "a",
             &signer_with_points("own", 1),
             &mut Source(2),
-        )
-        .unwrap();
+        );
         let seen: Vec<_> = state
             .report
             .failures
@@ -5461,8 +5106,7 @@ mod tests {
             "a",
             &signer_with_points("own", 1),
             &mut Source(count),
-        )
-        .unwrap();
+        );
         let marker = state
             .report
             .failures
@@ -5504,8 +5148,7 @@ mod tests {
             "c0",
             &signer_with_points("first", 2),
             &mut source,
-        )
-        .unwrap();
+        );
         assert!(state.reverify);
         state.reverify = false;
         // For the second it is a duplicate, beside a new body from a URL.
@@ -5514,8 +5157,7 @@ mod tests {
             "c1",
             &signer_with_points("second", 2),
             &mut source,
-        )
-        .unwrap();
+        );
         assert!(!state.reverify);
     }
     #[test]
@@ -5534,18 +5176,18 @@ mod tests {
         let cert = signer_with_points("shared", 2);
         let mut state = Retrieval::new(&store, &budget);
         let mut full = Source(include_bytes!("../../tests/fixtures/good.crl"));
-        ask(&mut state, "c0", &cert, &mut full).unwrap();
+        ask(&mut state, "c0", &cert, &mut full);
         assert!(state.reverify);
         // The same body again adds nothing: no reason to verify again.
         state.reverify = false;
-        ask(&mut state, "c1", &cert, &mut full).unwrap();
+        ask(&mut state, "c1", &cert, &mut full);
         assert!(!state.reverify);
         // A partition answers only the certificate it was returned for.
         let mut state = Retrieval::new(&store, &budget);
         let mut partition = Source(include_bytes!(
             "../../tests/fixtures/crl-root-idp-named-point.crl"
         ));
-        ask(&mut state, "p0", &cert, &mut partition).unwrap();
+        ask(&mut state, "p0", &cert, &mut partition);
         assert!(!state.reverify);
         // One PEM body holding the loaded full CRL and a new partition: the
         // full CRL is not new, so no reason to verify again.
@@ -5558,7 +5200,7 @@ mod tests {
             ));
         let mut state = Retrieval::new(&store, &budget);
         let mut full = Source(include_bytes!("../../tests/fixtures/good.crl"));
-        ask(&mut state, "b0", &cert, &mut full).unwrap();
+        ask(&mut state, "b0", &cert, &mut full);
         state.reverify = false;
         let both: &'static [u8] = Box::leak(both.into_bytes().into_boxed_slice());
         ask(
@@ -5566,13 +5208,12 @@ mod tests {
             "b1",
             &signer_with_points("other", 2),
             &mut Source(both),
-        )
-        .unwrap();
+        );
         assert!(!state.reverify);
         // A delta CRL is not a full CRL: rssig's CRL reader rejects it (CRL-056).
         let mut state = Retrieval::new(&store, &budget);
         let mut delta = Source(include_bytes!("../../tests/fixtures/crl-root-delta.crl"));
-        ask(&mut state, "d0", &cert, &mut delta).unwrap();
+        ask(&mut state, "d0", &cert, &mut delta);
         assert!(!state.reverify);
         // A body naming a URL outside the request (credentials included) is
         // not an answer by certificate: its certificate's points are still
@@ -5587,7 +5228,7 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "u0", &cert, &mut Credentialed).unwrap();
+        ask(&mut state, "u0", &cert, &mut Credentialed);
         assert!(!state.reverify);
         assert_eq!(
             state
@@ -5667,8 +5308,8 @@ mod tests {
         let cert = signer_with_points("a", 1);
         let mut other = cert.clone();
         other.tbs_certificate.serial_number = x509_cert::serial_number::SerialNumber::from(78u32);
-        ask(&mut state, "a", &cert, &mut Spaced).unwrap();
-        ask(&mut state, "b", &other, &mut Spaced).unwrap();
+        ask(&mut state, "a", &cert, &mut Spaced);
+        ask(&mut state, "b", &other, &mut Spaced);
         assert!(
             state
                 .report
@@ -5703,7 +5344,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "a", &signer_with_points("a", 2), &mut Source).unwrap();
+        ask(&mut state, "a", &signer_with_points("a", 2), &mut Source);
         assert!(state.reverify);
         assert_eq!(
             state.report.failures.len(),
@@ -5726,7 +5367,7 @@ mod tests {
         ];
         let cert = signer_with_uris(&uris);
         let mut source = Kinds::new(vec![CrlSourceErrorKind::Denied]);
-        ask(&mut state, "s", &cert, &mut source).unwrap();
+        ask(&mut state, "s", &cert, &mut source);
         // No transport rule in the engine: every listed URI, of any scheme,
         // reaches the source, which alone decides what it may request.
         assert_eq!(source.urls, uris);
@@ -5745,7 +5386,7 @@ mod tests {
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Kinds::new(vec![CrlSourceErrorKind::Failed]);
         let uris = ["crl.example.invalid/ca.crl".to_string()];
-        ask(&mut state, "a", &signer_with_uris(&uris), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_uris(&uris), &mut source);
         // As in OpenSSL (http:// prefix only) and Bouncy Castle (toURL fails
         // on a relative URI), it is never offered to a source.
         assert!(source.urls.is_empty());
@@ -5776,7 +5417,7 @@ mod tests {
             "http://user:secret@crl.example.invalid/b.crl".to_string(),
             "http://crl.example.invalid/c\u{7}.crl".to_string(),
         ];
-        ask(&mut state, "a", &signer_with_uris(&spellings), &mut source).unwrap();
+        ask(&mut state, "a", &signer_with_uris(&spellings), &mut source);
         // Two spellings of one URL are asked once; credentials and control
         // characters never reach the source or the report.
         assert_eq!(source.urls, ["HTTP://CRL.Example.invalid/a.crl"]);
@@ -5788,8 +5429,7 @@ mod tests {
             "b",
             &signer_with_uris(&["http://crl.example.invalid/a.crl".into()]),
             &mut source,
-        )
-        .unwrap();
+        );
         assert_eq!(source.urls.len(), 2);
         let entries: Vec<_> = state
             .report
@@ -5828,7 +5468,7 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        assert!(ask(&mut state, "a", &signer_with_points("a", 1), &mut Two).unwrap());
+        assert!(ask(&mut state, "a", &signer_with_points("a", 1), &mut Two));
         // Only the oversized body is rejected; the listed point it passed
         // over is reported separately.
         let resources: Vec<_> = state
@@ -5856,7 +5496,12 @@ mod tests {
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
-        assert!(!ask(&mut state, "a", &signer_with_points("a", 1), &mut Named).unwrap());
+        assert!(!ask(
+            &mut state,
+            "a",
+            &signer_with_points("a", 1),
+            &mut Named
+        ));
         let seen: Vec<_> = state
             .report
             .failures
@@ -5892,7 +5537,7 @@ mod tests {
         let budget = Budget::default();
         for source in [&mut Ignores as &mut dyn CrlSource, &mut NamesOne] {
             let mut state = Retrieval::new(&store, &budget);
-            ask(&mut state, "a", &signer_with_points("a", 2), source).unwrap();
+            ask(&mut state, "a", &signer_with_points("a", 2), source);
             let urls: Vec<_> = state
                 .report
                 .failures
@@ -5925,8 +5570,7 @@ mod tests {
             "a",
             &signer_with_points("a", 2),
             &mut Normalizes,
-        )
-        .unwrap();
+        );
         // One entry per point: the source's own, not also "returned nothing".
         assert_eq!(
             state.report.failures.len(),
@@ -5950,8 +5594,8 @@ mod tests {
         let mut state = Retrieval::new(&store, &budget);
         let mut source = ByIssuer(Vec::new());
         let cert = signer_with_points("a", 2);
-        ask(&mut state, "a", &cert, &mut source).unwrap();
-        ask(&mut state, "b", &cert, &mut source).unwrap();
+        ask(&mut state, "a", &cert, &mut source);
+        ask(&mut state, "b", &cert, &mut source);
         // The body is not a CRL, so it is no answer by certificate: both
         // certificates report the two points it passed over, and the second
         // certificate of the same issuer is asked with both points too.
@@ -5975,7 +5619,7 @@ mod tests {
             }
         }
         let mut state = Retrieval::new(&store, &budget);
-        ask(&mut state, "c", &signer_with_points("c", 2), &mut Answers).unwrap();
+        ask(&mut state, "c", &signer_with_points("c", 2), &mut Answers);
         // The same CRL as PEM is such an answer too.
         struct Pem;
         impl CrlSource for Pem {
@@ -5991,7 +5635,7 @@ mod tests {
             }
         }
         let mut pem = Retrieval::new(&store, &budget);
-        ask(&mut pem, "p", &signer_with_points("p", 2), &mut Pem).unwrap();
+        ask(&mut pem, "p", &signer_with_points("p", 2), &mut Pem);
         assert!(pem.report.failures.is_empty(), "{:?}", pem.report.failures);
         // A CRL of another issuer is no answer for this certificate: its
         // points are still recorded.
@@ -6004,7 +5648,7 @@ mod tests {
             }
         }
         let mut other = Retrieval::new(&store, &budget);
-        ask(&mut other, "d", &signer_with_points("d", 2), &mut Unrelated).unwrap();
+        ask(&mut other, "d", &signer_with_points("d", 2), &mut Unrelated);
         assert_eq!(
             other.report.failures.len(),
             2,
@@ -6049,7 +5693,7 @@ mod tests {
             let budget = Budget::default();
             let mut state = Retrieval::new(&store, &budget);
             let cert = signer_with_points("a", 2);
-            let added = ask(&mut state, "a", &cert, &mut Floods(bodies, failures)).unwrap();
+            let added = ask(&mut state, "a", &cert, &mut Floods(bodies, failures));
             assert!(!added);
             assert!(!state.aborted);
             assert!(state.report.artifacts.is_empty());
@@ -6080,8 +5724,7 @@ mod tests {
             "a",
             &signer_with_points("a", 1),
             &mut Floods(MAX_RESPONSE_ENTRIES, 1),
-        )
-        .unwrap();
+        );
         assert_eq!(state.report.artifacts.len(), MAX_RESPONSE_ENTRIES);
     }
     #[test]
@@ -6139,7 +5782,12 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Kinds::new(vec![Denied, Failed, Unknown]);
-        assert!(!ask(&mut state, "k", &signer_with_points("k", 3), &mut source).unwrap());
+        assert!(!ask(
+            &mut state,
+            "k",
+            &signer_with_points("k", 3),
+            &mut source
+        ));
         assert_eq!(source.urls.len(), 3);
         assert!(!state.aborted);
         let seen: Vec<_> = state
@@ -6164,8 +5812,18 @@ mod tests {
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
         let mut source = Kinds::new(vec![Failed, Abort]);
-        assert!(!ask(&mut state, "a", &signer_with_points("a", 4), &mut source).unwrap());
-        assert!(!ask(&mut state, "b", &signer_with_points("b", 4), &mut source).unwrap());
+        assert!(!ask(
+            &mut state,
+            "a",
+            &signer_with_points("a", 4),
+            &mut source
+        ));
+        assert!(!ask(
+            &mut state,
+            "b",
+            &signer_with_points("b", 4),
+            &mut source
+        ));
         assert_eq!(source.urls.len(), 2, "nothing is fetched after Abort");
         assert_eq!(source.calls, 1, "nothing is asked after Abort");
         assert!(state.aborted);

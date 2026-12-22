@@ -117,20 +117,6 @@ pub(crate) const MAX_REFUSED_PER_ISSUER: usize = 64;
 /// The blocks one marker stands for (CRL-061) before it is never cleared.
 #[cfg(feature = "retrieval")]
 pub(crate) const MAX_BLOCKS_PER_MARKER: usize = 64;
-/// The path searches one verification may make (LIMIT-T015): the allowances
-/// below are this many searches' worth of each limit one search has.
-pub(crate) const MAX_SEARCHES: usize = 64;
-/// The issuers one verification's searches may try together: `MAX_SEARCHES`
-/// searches' path-build calls (LIMIT-T015).
-pub(crate) const MAX_PATH_WORK: usize = MAX_SEARCHES * rssig_path::MAX_PATH_BUILD_CALLS;
-/// The name-constraint subtrees one verification's searches may read
-/// together (LIMIT-T015).
-pub(crate) const MAX_NAME_CONSTRAINT_COMPARISONS: usize =
-    MAX_SEARCHES * rssig_path::MAX_NAME_CONSTRAINT_COMPARISONS;
-/// The policy steps one verification's searches may take together
-/// (LIMIT-T015, PATH-029).
-pub(crate) const MAX_POLICY_STEPS: usize = MAX_SEARCHES * policy::MAX_POLICY_VISITS;
-
 pub(crate) const CODE_SIGNING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 3];
 pub(crate) const TIME_STAMPING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 8];
 /// Microsoft lifetime signing, 1.3.6.1.4.1.311.10.3.13.
@@ -295,7 +281,7 @@ impl TrustStore {
     /// have kept them, so a CRL the store holds, or loaded from another body,
     /// is not held against the issuer: a block whose SHA-256 is one of the
     /// held CRLs' is left out of its marker, and a marker left with no block
-    /// goes. Hashes the held CRLs, which the caller charges.
+    /// goes. Hashes the held CRLs.
     #[cfg(feature = "retrieval")]
     pub(crate) fn note_unread_markers(&mut self, markers: &[RefusedCrl]) {
         let held: Vec<Vec<u8>> = self
@@ -313,11 +299,6 @@ impl TrustStore {
             }
             note_refused_in(&mut self.refused, marker);
         }
-    }
-    /// The bytes of the CRLs held, which hashing them is charged for.
-    #[cfg(feature = "retrieval")]
-    pub(crate) fn crl_encoded_len(&self) -> usize {
-        self.crls.iter().map(|crl| crl.len()).sum()
     }
     /// [`note_refused_in`] on this store's markers.
     #[cfg(all(test, feature = "retrieval"))]
@@ -350,13 +331,11 @@ impl TrustStore {
     /// before any path is built. A format that reads the signer's extensions
     /// before `verify` calls this first. Without a configured root it reports
     /// `untrusted_root`, as `verify` does, so that comes first for every
-    /// format; RDP's `verify_trust` asks `verify` itself then, to charge the
-    /// same budget.
-    pub(crate) fn check_signer(&self, leaf: &DecodedCertificate, budget: &Budget) -> Result<()> {
+    /// format.
+    pub(crate) fn check_signer(&self, leaf: &DecodedCertificate) -> Result<()> {
         if self.roots.is_empty() {
             return Err(no_trust_anchors().into());
         }
-        charge_extensions(leaf, budget)?;
         let Some(defect) = extension_defect(leaf) else {
             return Ok(());
         };
@@ -389,17 +368,12 @@ impl TrustStore {
             critical_tsa_eku,
             absent_eku,
         } = request;
-        // The search is counted before anything else is judged; the work it
-        // does is charged as it is done (LIMIT-T015).
-        budget.path_searches.charge(1)?;
-        budget.certificate_bytes(certificates)?;
-        budget
-            .report_certificates
-            .charge(certificates.len() + self.roots.len())?;
+        #[cfg(test)]
+        counts::add(&counts::SEARCHES, 1);
         if self.roots.is_empty() {
             return Err(no_trust_anchors().into());
         }
-        self.check_signer(leaf, budget)?;
+        self.check_signer(leaf)?;
         let requirements = SignerRequirements::check(
             leaf,
             eku,
@@ -423,7 +397,6 @@ impl TrustStore {
         #[cfg(feature = "path-differential")]
         differential::compare_signer::<webpki_path::Webpki, _>(&leaf_der, &signer);
         let signer = signer?;
-        self.charge_loaded(budget)?;
         // What depends on the store alone is read once for the verification
         // (LIMIT-T029).
         let roots = budget.trust.roots(&self.roots);
@@ -485,17 +458,20 @@ impl TrustStore {
             budget,
             state: Default::default(),
         };
+        #[cfg(feature = "path-differential")]
+        let work = crate::crypto::SignatureWork::default();
         let request = path::PathRequest {
             candidates: &intermediates,
             time: requirements.validation_time,
             usage: eku,
-            budget,
             algorithms: ALGORITHMS,
+            #[cfg(feature = "path-differential")]
+            work: &work,
         };
         // Test builds only: what rssig's check said of each candidate,
         // replayed to webpki below.
         #[cfg(feature = "path-differential")]
-        let recording = differential::Recording::new(budget);
+        let recording = differential::Recording::default();
         let path = Builder::search(&signer, &anchors, &request, &|candidate| {
             #[cfg(feature = "path-differential")]
             return recording.checked(candidate, || evaluator.check(candidate));
@@ -512,10 +488,6 @@ impl TrustStore {
             recording,
             &path,
         );
-        budget.crypto.check()?;
-        budget.check_path()?;
-        budget.hash_bytes.check()?;
-        budget.decoded_bytes.check()?;
         let state = evaluator.state.into_inner();
         let path = path.map_err(|failure| {
             path_error(
@@ -571,22 +543,6 @@ impl TrustStore {
                 state.revoked_after_signing(&crls),
             ),
         })
-    }
-
-    /// Charge the loaded roots and CRLs to the hash and decode budgets.
-    fn charge_loaded(&self, budget: &Budget) -> Result<()> {
-        let loaded = self
-            .roots
-            .iter()
-            .map(|root| root.as_ref().len())
-            .chain(self.crls.iter().map(|crl| crl.len()));
-        for len in loaded {
-            for _ in 0..8 {
-                budget.hash_bytes.charge(len)?;
-                budget.decoded_bytes.charge(len)?;
-            }
-        }
-        Ok(())
     }
 
     /// The loaded CRLs whose issuer could be on a chain through
@@ -986,7 +942,7 @@ impl SignerRequirements {
 #[derive(Default)]
 struct PathState {
     /// CRL signature results by (CRL, issuer key), shared by every candidate
-    /// path and charged to the work budget once each.
+    /// path and checked once each.
     signatures: SignatureCache,
     /// Per candidate path: the revocation outcomes it produced.
     outcomes: Vec<CertificateEvidence>,
@@ -1002,8 +958,7 @@ impl PathState {
     /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098):
     /// such a CRL is current however old it is, so the report says where the
     /// result relied on one.
-    /// Each CRL is hashed once, however many certificates it decided: the
-    /// pass is within the eightfold reservation `charge_loaded` makes.
+    /// Each CRL is hashed once, however many certificates it decided.
     fn decided_without_next_update(&self, crls: &[LoadedCrl]) -> Vec<DecidedWithoutNextUpdate> {
         let mut digests = alloc::collections::BTreeMap::new();
         self.outcomes
@@ -1263,9 +1218,6 @@ impl PathEvaluator<'_, '_> {
         // whose extension does not decode, or that has a critical extension
         // rssig does not process, is what rejects it. The signer was judged
         // before any path was built.
-        for cert in &path_certificates[1..] {
-            charge_extensions(cert, self.budget).map_err(|_| PathRejection::Unreadable)?;
-        }
         if let Some((cert, defect)) = path_certificates[1..]
             .iter()
             .find_map(|cert| Some((cert, extension_defect(cert)?)))
@@ -1309,7 +1261,6 @@ impl PathEvaluator<'_, '_> {
             self.fractional_at,
             self.policy_inputs,
             &self.policy_steps,
-            self.budget,
         )?;
         if self.revocation {
             self.check_revocation(path, &path_certificates, other_failure.is_none())?;
@@ -1411,21 +1362,15 @@ impl PathEvaluator<'_, '_> {
         Err(PathRejection::ChainCarriesEku(Box::new(carrier.clone())))
     }
 
-    /// The signer and the path's intermediates, decoded under the budget:
-    /// each intermediate is the embedded certificate the builder read it
-    /// from, with the bytes it was decoded from (PATH-031).
+    /// The signer and the path's intermediates, decoded: each intermediate
+    /// is the embedded certificate the builder read it from, with the bytes
+    /// it was decoded from (PATH-031).
     fn path_certificates(
         &self,
         path: &CandidatePath<'_>,
     ) -> core::result::Result<Vec<DecodedCertificate>, PathRejection> {
         let mut path_certificates = vec![self.signer.clone()];
         for intermediate in &path.intermediates {
-            for _ in 0..8 {
-                self.budget
-                    .decoded_bytes
-                    .charge(intermediate.as_ref().len())
-                    .map_err(|_| PathRejection::Unreadable)?;
-            }
             path_certificates.push(
                 embedded_certificate(self.embedded, intermediate.as_ref())
                     .ok_or(PathRejection::Unreadable)?
@@ -1564,22 +1509,13 @@ impl PathEvaluator<'_, '_> {
         if let Some(check) = checks.get(issuer.spki.as_slice()) {
             return *check;
         }
-        let check = (|| {
-            // Over budget: no verification, and the exhausted counter ends
-            // the run after path building.
-            self.budget.crypto.charge(1).map_err(|_| ())?;
-            // An identifier the path builder's algorithm adapter
-            // (`crypto::ALGORITHMS`) rejects is unsupported, whatever its OID.
-            if !crl.algorithm_accepted {
-                return Ok(None);
-            }
-            Ok(signed_by(
-                &issuer.spki,
-                &crl.algorithm,
-                &crl.signed,
-                &crl.signature,
-            ))
-        })();
+        // An identifier the path builder's algorithms (`crypto::ALGORITHMS`)
+        // reject is unsupported, whatever its OID.
+        let check = if crl.algorithm_accepted {
+            signed_by(&issuer.spki, &crl.algorithm, &crl.signed, &crl.signature)
+        } else {
+            None
+        };
         checks.insert(issuer.spki.clone(), check);
         check
     }
@@ -1740,11 +1676,11 @@ fn path_error(
     error
 }
 
-/// CRL signature results by (CRL index, issuer SPKI): `Ok(None)` when the
-/// algorithm is unsupported, `Err` when the work budget is spent.
-type SignatureCheck = core::result::Result<Option<bool>, ()>;
-/// Keyed by CRL index, then issuer SPKI, so a hit borrows the SPKI and copies
-/// nothing.
+/// Whether a CRL's signature verifies under an issuer's key: `None` when the
+/// algorithm is unsupported.
+type SignatureCheck = Option<bool>;
+/// CRL signature results by (CRL index, issuer SPKI). Keyed by CRL index,
+/// then issuer SPKI, so a hit borrows the SPKI and copies nothing.
 type SignatureCache =
     alloc::collections::BTreeMap<usize, alloc::collections::BTreeMap<Vec<u8>, SignatureCheck>>;
 
@@ -2291,19 +2227,6 @@ pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
     x509_cert::ext::pkix::SubjectAltName::from_der(value).is_ok()
 }
 
-/// Charge the decode of `cert`'s extension values to the decode budget.
-fn charge_extensions(cert: &Certificate, budget: &Budget) -> Result<()> {
-    let len = cert
-        .tbs_certificate
-        .extensions
-        .iter()
-        .flatten()
-        .map(|e| e.extn_value.as_bytes().len())
-        .sum();
-    budget.decoded_bytes.charge(len)?;
-    Ok(())
-}
-
 /// The failure of PATH-013, PATH-014 or PATH-006 for `cert`, whose
 /// extensions have `defect`.
 fn extension_defect_error(cert: &DecodedCertificate, defect: ExtensionDefect) -> VerificationError {
@@ -2435,7 +2358,6 @@ fn path_check_failure<'c>(
     fractional_at: Option<u64>,
     policy_inputs: &PolicyInputs<'_>,
     policy_steps: &core::cell::Cell<usize>,
-    budget: &Budget,
 ) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
     let mut lacks_cert_sign = false;
     for cert in &path_certificates[1..] {
@@ -2460,8 +2382,7 @@ fn path_check_failure<'c>(
     // The path's policies before the fractional expiry, so that a path
     // rejected for that expiry passed every other path check, as TIME-014
     // reports it.
-    if let Some((failure, at)) =
-        path_policy_failure(path_certificates, policy_inputs, policy_steps, budget)
+    if let Some((failure, at)) = path_policy_failure(path_certificates, policy_inputs, policy_steps)
     {
         return Ok(Some(PathCheckFailure::Policy(failure, at)));
     }
@@ -2481,7 +2402,6 @@ fn path_policy_failure(
     path_certificates: &[DecodedCertificate],
     inputs: &PolicyInputs<'_>,
     steps: &core::cell::Cell<usize>,
-    budget: &Budget,
 ) -> Option<(PolicyFailure, Option<usize>)> {
     // Top down: the certificate the anchor issued first.
     let top_down: Vec<_> = path_certificates
@@ -2490,11 +2410,7 @@ fn path_policy_failure(
         .map(|cert| policy_cert(cert))
         .collect();
     let mut spent = steps.get();
-    // Each batch of steps is charged to the verification's budget before it
-    // is taken (LIMIT-T015).
-    let result = policy::process_within(&top_down, inputs, &mut spent, &|steps| {
-        budget.policy_steps.charge(steps).is_ok()
-    });
+    let result = policy::process_within(&top_down, inputs, &mut spent);
     steps.set(spent);
     let failure = result.err()?;
     let named = match failure {
@@ -2877,8 +2793,8 @@ fn evaluate_crls(
         let loose = crl.issuer.der() != issuer_name.der()
             && !claims_issuer(named_key, crl.authority_cert.as_ref(), issuer);
         match verify_signature(index, crl) {
-            Ok(Some(true)) => {}
-            Ok(Some(false))
+            Some(true) => {}
+            Some(false)
                 if loose
                     || names_another_key(named_key, issuer)
                     || names_another_certificate(
@@ -2896,8 +2812,8 @@ fn evaluate_crls(
             }
             // Nor is a loosely named CRL that cannot be verified this
             // issuer's unsupported CRL.
-            Ok(None) if loose => continue,
-            Ok(Some(false)) => {
+            None if loose => continue,
+            Some(false) => {
                 unjudged_listing |= crl.revoked.iter().any(|s| s.as_slice() == serial);
                 fail(index, FORGED, &|| {
                     with_crl(reported_revocation_error(
@@ -2908,7 +2824,7 @@ fn evaluate_crls(
                 continue;
             }
             // An algorithm the engine cannot verify: unsupported, not forged.
-            Ok(None) => {
+            None => {
                 unjudged_listing |= crl.revoked.iter().any(|s| s.as_slice() == serial);
                 fail(index, UNUSABLE, &|| {
                     with_crl(
@@ -2922,8 +2838,6 @@ fn evaluate_crls(
                 });
                 continue;
             }
-            // The work budget is spent: the run ends with that error.
-            Err(()) => continue,
         }
         // A listing counts only from a CRL that is current at the validation
         // time, as in OpenSSL (only the best-scored, current CRL is read) and
@@ -4269,7 +4183,7 @@ fn no_trust_anchors() -> VerificationError {
 /// store alone and is kept for a verification (LIMIT-T029), for
 /// `trust_inputs_read_once` below.
 #[cfg(test)]
-mod counts {
+pub(crate) mod counts {
     use core::cell::Cell;
     use std::thread::LocalKey;
     std::thread_local! {
@@ -4284,6 +4198,8 @@ mod counts {
         /// Readings of all the decoded roots together: their cRLSign
         /// permissions, the roots of an extKeyUsage's key, their subjects.
         pub(super) static ROOT_READINGS: Cell<usize> = const { Cell::new(0) };
+        /// Path searches begun: `TrustStore::verify` calls.
+        pub(super) static SEARCHES: Cell<usize> = const { Cell::new(0) };
     }
     /// Count `more` pieces of one kind of work.
     pub(super) fn add(count: &'static LocalKey<Cell<usize>>, more: usize) {
@@ -4301,6 +4217,10 @@ mod counts {
     /// resets.
     pub(super) fn root_readings() -> usize {
         ROOT_READINGS.with(Cell::take)
+    }
+    /// The path searches begun since the last call, which it resets.
+    pub(crate) fn searches() -> usize {
+        SEARCHES.with(Cell::take)
     }
     pub(super) fn take() -> Work {
         Work {
@@ -4339,8 +4259,8 @@ mod trust_inputs_read_once {
         store
     }
 
-    /// The signatures `store` verifies in `MANY` with revocation on, under
-    /// `budget`.
+    /// The signatures `store` verifies in `MANY` with revocation on, in the
+    /// context `budget`.
     fn verified(store: &TrustStore, budget: &Budget) -> usize {
         verify_inner_budget(MANY, &VerifyOptions::trusted(store, AT), Format::Pe, budget)
             .unwrap()
@@ -4355,8 +4275,9 @@ mod trust_inputs_read_once {
         let budget = Budget::default();
         counts::take();
         counts::root_readings();
+        counts::searches();
         assert_eq!(verified(&store, &budget), 32);
-        assert_eq!(budget.path_searches.used(), 64);
+        assert_eq!(counts::searches(), 64);
         assert_eq!(
             counts::take(),
             Work {
@@ -4371,7 +4292,7 @@ mod trust_inputs_read_once {
         assert_eq!(counts::root_readings(), 2);
     }
 
-    /// What one search of `good-pe64.exe` answers under `budget`, with
+    /// What one search of `good-pe64.exe` answers in the context `budget`, with
     /// revocation on, and the work it did.
     fn searched(store: &TrustStore, budget: &Budget) -> (Result<(), VerificationError>, Work) {
         counts::take();
@@ -4413,6 +4334,7 @@ mod trust_inputs_read_once {
             assert_eq!(verified.signatures.len(), 1);
             (counts::take(), counts::root_readings())
         };
+        counts::searches();
         // The roots of an extKeyUsage's key are the one reading of the
         // decoded roots: without revocation no cRLSign or subject is read.
         assert_eq!(
@@ -4439,11 +4361,11 @@ mod trust_inputs_read_once {
                 0
             )
         );
-        assert_eq!(budget.path_searches.used(), 2);
+        assert_eq!(counts::searches(), 2);
     }
 
     /// Nothing is kept past a verification: another one, with its own
-    /// budget, reads the same store again.
+    /// context, reads the same store again.
     #[test]
     fn another_verification_reads_the_store_again() {
         let store = store(&[GOOD_CRL, UNRELATED_CRL]);
@@ -5372,7 +5294,7 @@ mod revocation_reporting {
             crls,
             refused,
             signed_at.map(signer_at),
-            &mut |_, _| Ok(Some(true)),
+            &mut |_, _| Some(true),
         )
     }
     /// [`evidence_signed_at`] with each CRL's signature check given.
@@ -5617,7 +5539,7 @@ mod revocation_reporting {
             tsa: true,
         });
         let evidence = evidence_verified(&cert, true, &[unspecified()], &[], tsa, &mut |_, _| {
-            Ok(Some(true))
+            Some(true)
         });
         assert!(matches!(evidence.outcome, Outcome::Good(0)));
         assert_eq!(
@@ -5774,7 +5696,7 @@ mod revocation_reporting {
                 crls,
                 &[],
                 AT,
-                &mut |j, _| Ok(Some(j != other)),
+                &mut |j, _| Some(j != other),
             )
             .unwrap()
             .outcome
@@ -5814,7 +5736,7 @@ mod revocation_reporting {
                     &crls,
                     &[],
                     signed.map(signer_at),
-                    &mut |j, _| Ok(if j == unread { check } else { Some(true) }),
+                    &mut |j, _| if j == unread { check } else { Some(true) },
                 );
                 assert!(matches!(evidence.outcome, Outcome::Revoked(_)), "{check:?}");
             }
@@ -5841,7 +5763,7 @@ mod revocation_reporting {
             &[after(), clear_at(AT - 70)],
             &[],
             signed.map(signer_at),
-            &mut |j, _| Ok(if j == 1 { None } else { Some(true) }),
+            &mut |j, _| if j == 1 { None } else { Some(true) },
         );
         assert!(matches!(evidence.outcome, Outcome::Good(0)));
         // A newer CRL that does not list it decides; the older discounted
@@ -6145,7 +6067,7 @@ mod revocation_reporting {
                 &crls,
                 &[],
                 AT,
-                &mut |_, _| Ok(None),
+                &mut |_, _| None,
             )
             .unwrap()
             .outcome
@@ -6452,7 +6374,7 @@ mod revocation_reporting {
                     &crls,
                     &[],
                     AT,
-                    &mut |_, _| Ok(Some(true)),
+                    &mut |_, _| Some(true),
                 )
                 .unwrap()
                 .outcome;
@@ -6892,8 +6814,8 @@ mod revocation_reporting {
     /// CRL-T094: a CRL without nextUpdate whose stand-in copy does not
     /// encode is not judged, and is reported as what it is, not as a CRL that
     /// does not re-encode. The verdict is the same: malformed, replaceable.
-    /// No verification reaches it (`stand_in_overflow_is_out_of_reach`), so
-    /// the reading is set here; `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
+    /// Only a CRL of 256 MiB reaches it, so the reading is set here;
+    /// `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
     /// (`rssig_crl/tests.rs`) reaches it from a real CRL.
     #[test]
     fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
@@ -6913,37 +6835,22 @@ mod revocation_reporting {
         assert_eq!(error.code, ErrorCode::InvalidCrl);
         assert_eq!(
             error.message,
-            "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate \
-             does not encode as DER, which the verification's size limits should prevent"
+            "CRL without nextUpdate cannot be judged: it is too large for its copy with a \
+             stand-in nextUpdate to encode as DER"
         );
     }
 
-    /// CRL-T094: no verification hands the CRL reader a CRL whose stand-in
-    /// copy does not encode. The smallest such CRL has `DER_MAX - 16`
-    /// octets (a GeneralizedTime thisUpdate, 17 octets, makes the copy one
-    /// octet too long). A loaded CRL that large spends the verification
-    /// budget (`charge_loaded`, eight times its length) before any CRL is
-    /// read, and a retrieved one is over `MAX_CRL_BYTES`. This test fails
-    /// when either stops being true, and the branch becomes reachable.
+    /// CRL-T094: the smallest CRL whose stand-in copy does not encode has
+    /// `DER_MAX - 16` octets (a GeneralizedTime thisUpdate, 17 octets, makes
+    /// the copy one octet too long). A retrieved one is over `MAX_CRL_BYTES`
+    /// and never loaded, and the command line loads no CRL file so large
+    /// (`no_crl_file_is_too_large_for_its_stand_in`, `src/cli/limits.rs`), so
+    /// only a library caller's own CRL reaches the branch, which fails closed
+    /// (`a_crl_whose_stand_in_does_not_encode_is_reported_as_such`).
+    #[cfg(feature = "retrieval")]
     #[test]
-    fn stand_in_overflow_is_out_of_reach() {
-        let smallest = rssig_crl::DER_MAX - 16;
-        let mut trust = TrustStore::default();
-        trust
-            .add_roots(include_bytes!("../../tests/fixtures/root.der"))
-            .unwrap();
-        // Zeros: only the length is charged, and a CRL read before the charge
-        // would fail to decode instead.
-        trust.crls.push(vec![0; smallest].into());
-        let error = crate::verify(
-            include_bytes!("../../tests/fixtures/good-pe64.exe"),
-            &crate::VerifyOptions::trusted(&trust, AT),
-        )
-        .unwrap_err();
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
-        assert_eq!(error.details["resource"], "decoded_bytes", "{error:?}");
-        #[cfg(feature = "retrieval")]
-        const _: () = assert!(crate::retrieval::MAX_CRL_BYTES < rssig_crl::DER_MAX - 16);
+    fn no_retrieved_crl_is_too_large_for_its_stand_in() {
+        const { assert!(crate::retrieval::MAX_CRL_BYTES < rssig_crl::DER_MAX - 16) };
     }
 
     /// webpki judges a CRL without nextUpdate on a re-encoded copy, so one
@@ -7816,13 +7723,9 @@ mod path_policies {
                 1,
             ),
         ] {
-            let (failure, named) = path_policy_failure(
-                &path,
-                &PolicyInputs::RSSIG,
-                &core::cell::Cell::new(0),
-                &Budget::default(),
-            )
-            .unwrap();
+            let (failure, named) =
+                path_policy_failure(&path, &PolicyInputs::RSSIG, &core::cell::Cell::new(0))
+                    .unwrap();
             assert!(matches!(failure, PolicyFailure::Malformed { .. }));
             assert_eq!(named, Some(at));
             let PathRejection::ExtensionDefect(cert, defect) =
@@ -7893,15 +7796,7 @@ mod path_policies {
             der("path-policy-node-cap-ca.der"),
         ];
         let check = |steps: &core::cell::Cell<usize>| {
-            path_check_failure(
-                &path,
-                None,
-                None,
-                &PolicyInputs::RSSIG,
-                steps,
-                &Budget::default(),
-            )
-            .unwrap()
+            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, steps).unwrap()
         };
         let steps = core::cell::Cell::new(0);
         assert!(check(&steps).is_none());
@@ -7918,79 +7813,6 @@ mod path_policies {
         ));
         // A fresh search starts again from nothing.
         assert!(check(&core::cell::Cell::new(0)).is_none());
-    }
-
-    /// LIMIT-001: each allowance is the number of searches a verification
-    /// may make times one search's own limit, so searches within their own
-    /// limits never exhaust it, and a change to one without the other fails.
-    #[test]
-    fn the_allowances_are_the_searches_worth_of_each_own_limit() {
-        let budget = Budget::default();
-        let searches = budget.path_searches.limit();
-        assert_eq!(searches, 64);
-        assert_eq!(
-            budget.path_work.limit(),
-            searches * rssig_path::MAX_PATH_BUILD_CALLS
-        );
-        assert_eq!(
-            budget.name_constraint_comparisons.limit(),
-            searches * rssig_path::MAX_NAME_CONSTRAINT_COMPARISONS
-        );
-        assert_eq!(
-            budget.policy_steps.limit(),
-            searches * policy::MAX_POLICY_VISITS
-        );
-    }
-
-    /// LIMIT-T015: the steps a policy tree takes are charged to the
-    /// verification's `policy_steps` as they are taken, besides the search's
-    /// own count (PATH-029); a batch the budget refuses fails the path as the
-    /// cap does, and the counter keeps the refusal for the verification to
-    /// report.
-    #[test]
-    fn policy_steps_are_charged_to_the_budget() {
-        let der = |name: &str| {
-            let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-            DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()
-        };
-        let path = [
-            der("path-policy-node-cap-leaf.der"),
-            der("path-policy-node-cap-ca.der"),
-        ];
-        let run = |budget: &Budget| {
-            let steps = core::cell::Cell::new(0);
-            let failure =
-                path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &steps, budget)
-                    .unwrap();
-            (failure, steps.get())
-        };
-        let budget = Budget::default();
-        let (failure, taken) = run(&budget);
-        assert!(failure.is_none());
-        assert!(taken > 1);
-        assert_eq!(budget.policy_steps.used(), taken);
-        assert!(!budget.policy_steps.refused());
-        // A budget one step short refuses the tree its last step.
-        let short = Budget {
-            policy_steps: crate::verify::budget::Counter::new("policy_steps", taken - 1),
-            ..Budget::default()
-        };
-        let (failure, _) = run(&short);
-        assert!(matches!(
-            failure,
-            Some(PathCheckFailure::Policy(PolicyFailure::TreeTooLarge, None))
-        ));
-        assert!(short.policy_steps.refused());
-        assert!(short.path_refusals() == [false, false, true]);
-        assert_eq!(
-            short
-                .check_path()
-                .unwrap_err()
-                .downcast_ref::<VerificationError>()
-                .unwrap()
-                .details["resource"],
-            "policy_steps"
-        );
     }
 }
 
@@ -8017,7 +7839,7 @@ mod fractional_expiry {
         assert!(not_after(&leaf).as_secs() > at);
         let path = [leaf, root];
         assert!(matches!(
-            path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default(), &Budget::default()),
+            path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
             Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, time)))
                 if time == at && cert == &path[1]
         ));
@@ -8027,14 +7849,13 @@ mod fractional_expiry {
                 None,
                 Some(at),
                 &PolicyInputs::RSSIG,
-                &Default::default(),
-                &Budget::default()
+                &Default::default()
             ),
             Ok(None)
         ));
         // The signer itself is compared.
         assert!(matches!(
-            path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default(), &Budget::default()),
+            path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
             Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, _))) if cert == &path[1]
         ));
         // A path whose policies also fail is rejected for its policies, not
@@ -8055,8 +7876,7 @@ mod fractional_expiry {
                 None,
                 Some(at),
                 &PolicyInputs::RSSIG,
-                &Default::default(),
-                &Budget::default()
+                &Default::default()
             ),
             Ok(Some(PathCheckFailure::Policy(
                 PolicyFailure::NoValidPolicy,
@@ -8066,14 +7886,7 @@ mod fractional_expiry {
         // Without a fraction nothing is compared here; webpki's whole-second
         // check is the only one.
         assert!(matches!(
-            path_check_failure(
-                &path,
-                None,
-                None,
-                &PolicyInputs::RSSIG,
-                &Default::default(),
-                &Budget::default()
-            ),
+            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &Default::default()),
             Ok(None)
         ));
     }
@@ -8092,9 +7905,7 @@ mod signer_without_roots {
         let rdp = crate::parse::Rdp::parse(bytes).unwrap();
         let sd = crate::parse::SignedData::parse(rdp.signature()).unwrap();
         let leaf = DecodedCertificate::decode(sd.certificate_choices()[0].as_der()).unwrap();
-        let error = TrustStore::default()
-            .check_signer(&leaf, &Budget::default())
-            .unwrap_err();
+        let error = TrustStore::default().check_signer(&leaf).unwrap_err();
         let error = error.downcast_ref::<VerificationError>().unwrap();
         assert_eq!(error.code, ErrorCode::UntrustedRoot);
         assert_eq!(error.stage, Stage::CertificateChain);
@@ -10291,9 +10102,6 @@ mod boundary_tests {
             files: "rssig_path/",
             tests: true,
             crate_paths: &[
-                // The builder charges its work (LIMIT-T015).
-                "verify::budget::Budget",
-                "crypto::BudgetedAlgorithm",
                 // `error.rs` writes the path reports of the JSON contract
                 // (LIB-T021).
                 "domain::ErrorCode",
@@ -10319,7 +10127,7 @@ mod boundary_tests {
         Unit {
             files: "path.rs",
             tests: false,
-            crate_paths: &["domain::VerificationError", "verify::budget::Budget"],
+            crate_paths: &["domain::VerificationError"],
             trust_names: &["DecodedCertificate", "ExtensionDefect", "policy"],
             externals: &["alloc", "anyhow", "core", "rustls_pki_types"],
         },
@@ -11090,7 +10898,7 @@ mod reported_from_input_bytes {
                 &[],
                 &[],
                 1_800_000_000,
-                &mut |_, _| Ok(Some(true)),
+                &mut |_, _| Some(true),
             )
             .unwrap();
             let sha256 =

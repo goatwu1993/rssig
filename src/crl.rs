@@ -53,14 +53,14 @@ pub const MAX_SOURCE_URLS: usize = 64;
 pub const MAX_POINTS_PER_REQUEST: usize = 16;
 /// Bytes of kept bodies this source returns again per verification (a body
 /// answered from memory for a later certificate listing its point, CRL-051).
-/// The engine decodes, hashes and charges every body it receives, a repeat
-/// too, so with the network bytes ([`MAX_NETWORK_BYTES`]) the CRL bodies it
-/// processes per verification stay within 48 MiB: 384 MiB of its 512 MiB
-/// decode budget, which charges a body eight times. One past this is reported as `Denied` with
+/// The engine decodes and hashes every body it receives, a repeat too, and
+/// keeps no total of them, so this and the network bytes
+/// ([`MAX_NETWORK_BYTES`]) are what holds the CRL bodies it processes per
+/// verification within 48 MiB. One past this is reported as `Denied` with
 /// `details.resource` `crl_replay_bytes` (not tried), the CRL itself having
 /// been delivered when it was fetched; the source tells the engine what such a
 /// body claims for the request's issuer (`CrlResponse::note_unread_body`), a
-/// read the engine charges to the same budget, outside the 48 MiB (CRL-062).
+/// read outside the 48 MiB (CRL-062).
 pub const MAX_REPLAY_BYTES: usize = 16 * 1024 * 1024;
 /// HTTP requests per verification, redirects included. This source's own
 /// fetch policy (CRL-039), reported past it as an `Abort` with
@@ -631,8 +631,7 @@ impl CrlSource for HttpCrlSource {
         // an abort or a spent allowance) is still a body this source read, and
         // may be a CRL of the request's issuer that revokes the certificate: the
         // engine is told what it claims for that issuer, as it reads the body it
-        // is handed (CRL-062). Each is read once, from memory; the engine
-        // charges the read to its work budget.
+        // is handed (CRL-062). Each is read once, from memory.
         let returned: std::collections::BTreeSet<String> = response
             .crls
             .iter()

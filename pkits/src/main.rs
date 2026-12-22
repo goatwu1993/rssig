@@ -798,7 +798,6 @@ struct Outcome {
 struct Compared {
     accepted: usize,
     rejected: usize,
-    skipped: usize,
     /// Searches with a predicted difference, compared with the prediction: a
     /// certificate with a critical policy extension, which webpki rejects by
     /// design (PATH-027), or a signer, candidate or root that meets a
@@ -828,7 +827,6 @@ impl Compared {
         Self {
             accepted: now.accepted - before.accepted,
             rejected: now.rejected - before.rejected,
-            skipped: now.skipped - before.skipped,
             predicted: now.predicted - before.predicted,
             predicted_accepted: now.predicted_accepted - before.predicted_accepted,
             predicted_signers: now.predicted_signers - before.predicted_signers,
@@ -850,7 +848,6 @@ impl Compared {
     fn add(&mut self, other: Self) {
         self.accepted += other.accepted;
         self.rejected += other.rejected;
-        self.skipped += other.skipped;
         self.predicted += other.predicted;
         self.predicted_accepted += other.predicted_accepted;
         self.predicted_signers += other.predicted_signers;
@@ -1022,20 +1019,7 @@ fn classify(row: &Row, verdicts: [&Verdict; 3]) -> Class {
 
 /// How the differential failed to compare what the row's layers searched,
 /// if it did: the proof that the run ran with it.
-fn uncompared(
-    raw: Option<PathsCompared>,
-    layers: [(&Verdict, Compared); 3],
-    total: Compared,
-) -> Option<String> {
-    if total.skipped != 0 {
-        return Some(format!(
-            "the path differential skipped {} search(es)",
-            total.skipped
-        ));
-    }
-    if raw == Some(PathsCompared::Skipped) {
-        return Some("the builders' search was not compared".into());
-    }
+fn uncompared(raw: Option<PathsCompared>, layers: [(&Verdict, Compared); 3]) -> Option<String> {
     let names = ["the builders", "the trust step", "the trust step with CRLs"];
     for (name, (verdict, compared)) in names.iter().zip(layers) {
         // A predicted search counts only if rssig's builder accepted in it,
@@ -1143,7 +1127,6 @@ fn evaluate(corpus: &str, row: &Row, now: u64) -> Outcome {
                 (&path, compared_path),
                 (&rssig, compared_rssig),
             ],
-            compared,
         )
     };
     Outcome {
@@ -1399,7 +1382,6 @@ fn results_line(outcome: &Outcome) -> String {
         "compared": {
             "accepted": outcome.compared.accepted,
             "rejected": outcome.compared.rejected,
-            "skipped": outcome.compared.skipped,
             "predicted": outcome.compared.predicted,
             "predicted_accepted": outcome.compared.predicted_accepted,
             "predicted_signers": outcome.compared.predicted_signers,
@@ -1630,7 +1612,6 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
-         | Searches skipped: a budget refused a charge | {} |\n\
          | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-027, PATH-023, PATH-036, PATH-037, PATH-039) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
@@ -1640,7 +1621,6 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Roots compared as loaded | {} |",
         total.accepted,
         total.rejected,
-        total.skipped,
         total.predicted,
         total.predicted_accepted,
         total.predicted_signers,

@@ -1,11 +1,10 @@
 # LIMIT-T027 fix: Remove the per-verification budget, which no reference has
 
-Task detail for **LIMIT-T027** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox.
+Record of **LIMIT-T027**, finished in PR #<n>.
 
 This document is the research and the design for the whole redesign of
-rssig's limits. LIMIT-T027 itself is one step of it, the removal of the
-budget; the other steps are the tasks named in [Order of work](#order-of-work).
+rssig's limits. LIMIT-T027 itself was one step of it, the removal of the
+budget, which the text below describes as it stood before; the other steps are the tasks named in [Order of work](#order-of-work).
 
 ## Why
 
@@ -417,7 +416,7 @@ in its description.
 | 3 | LIMIT-T029: read the roots and CRLs once per verification (done) | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap (done) | rejects more, once the budget is gone: until then `decoded_bytes` refuses such a bundle first |
 | 4a | LIMIT-T036: read each candidate once per path search (done; added on 2026-12-22, when the measurement for step 5 found it) | no |
-| 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
+| 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (done) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
 | 8 | LIMIT-T032: `parse` bounded as verification is (owner decision) | either way |
@@ -482,6 +481,23 @@ decision flip is acceptable", "ok go").
   `a_bundle_and_its_packages_share_one_expansion_cap` shows that the refused
   package was not verified by the budget's `containers` and `cms_objects`
   counts alone, so it needs other evidence of that before the counters go.
+
+What the removal found, beside the design:
+
+- `limit-cms-objects-65.exe` and `limit-containers-65.msixbundle` also hold a
+  65th report, so both are still refused, now as `reports`; the bundle of 64
+  packages is one signature more than its packages.
+- LIMIT-T011's case cannot be written: a result does not show how many searches
+  were made, so unit tests count them (LIMIT-010).
+- The count of reports bounds the path searches (64, or 192 for an RDP
+  signature, whose signers are each tried under up to three purposes), but not
+  what each report lists or each search reads of CRLs. Three things only a
+  removed counter bounded became tasks: LIMIT-T037 (an RDP signature's signers
+  each list all its certificates), LIMIT-T038 (the CRL signatures one search
+  checks) and CRL-T143 (the kept bodies the built-in source reads again).
+- No removed counter was the only guard against a panic, an overflow or
+  unbounded recursion. A library caller's CRL of 2^28 - 17 octets or more now reaches
+  the reader, which fails closed (CRL-057).
 
 ## Choices
 

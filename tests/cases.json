@@ -21017,6 +21017,39 @@
       }
     },
     {
+      "id": "appxbundle-packages-over-total",
+      "input": "bad-appxbundle-packages-over-total.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "message": "bundle packages' total uncompressed size limit",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-001-appxbundle-child-signature",
       "input": "bad-appxbundle-child-signature.msixbundle",
       "decision": "CMS-001",
@@ -30742,7 +30775,7 @@
       }
     },
     {
-      "id": "limit-003-the-257th-certificate-choice-is-refused",
+      "id": "limit-003-257-certificate-choices-verify",
       "decision": "LIMIT-003",
       "input": "limit-certificates-257.exe",
       "command": [
@@ -30756,32 +30789,19 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "certificates",
-                  "limit": 256,
-                  "used": 256,
-                  "requested": 1
-                }
-              }
+              "ok": true
             }
           ]
-        },
-        "json_absent": [
-          "/results/0/signatures"
-        ]
+        }
       }
     },
     {
-      "id": "limit-003-64-cms-objects-verify",
+      "id": "limit-003-32-signatures-with-rfc3161-timestamps-verify",
       "decision": "LIMIT-003",
       "input": "limit-cms-objects-64.exe",
       "command": [
@@ -30807,7 +30827,7 @@
       }
     },
     {
-      "id": "limit-003-the-65th-cms-object-is-refused",
+      "id": "limit-003-the-33rd-signature-with-an-rfc3161-timestamp-is-refused",
       "decision": "LIMIT-003",
       "input": "limit-cms-objects-65.exe",
       "command": [
@@ -30831,7 +30851,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "cms_objects",
+                  "resource": "reports",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -30846,7 +30866,7 @@
       }
     },
     {
-      "id": "limit-003-the-65th-container-is-refused",
+      "id": "limit-003-the-64th-signed-package-of-a-bundle-is-refused",
       "decision": "LIMIT-003",
       "input": "limit-containers-65.msixbundle",
       "command": [
@@ -30870,10 +30890,11 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "containers",
+                  "resource": "reports",
                   "limit": 64,
                   "used": 64,
-                  "requested": 1
+                  "requested": 1,
+                  "bundle_package": "p63.appx"
                 }
               }
             }
@@ -30885,7 +30906,7 @@
       }
     },
     {
-      "id": "limit-003-4096-report-certificate-slots-verify",
+      "id": "limit-003-64-rdp-signers-over-31-certificates-verify",
       "decision": "LIMIT-003",
       "input": "limit-rdp-report-certificates-31.rdp",
       "command": [
@@ -30911,7 +30932,7 @@
       }
     },
     {
-      "id": "limit-003-a-report-past-4096-certificate-slots-is-refused",
+      "id": "limit-003-64-rdp-signers-over-32-certificates-verify",
       "decision": "LIMIT-003",
       "input": "limit-rdp-report-certificates-32.rdp",
       "command": [
@@ -30925,28 +30946,15 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "report_certificates",
-                  "limit": 4096,
-                  "used": 4092,
-                  "requested": 33
-                }
-              }
+              "ok": true
             }
           ]
-        },
-        "json_absent": [
-          "/results/0/signatures"
-        ]
+        }
       }
     },
     {
@@ -30994,22 +31002,12 @@
         "fixtures/rdp-eku-retry-ca.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "path_searches",
-                  "limit": 64,
-                  "used": 64,
-                  "requested": 1
-                }
-              }
+              "ok": true
             }
           ]
         }

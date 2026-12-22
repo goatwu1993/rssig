@@ -482,6 +482,7 @@ mod tests {
             "package-ctype",
             "child-crc",
             "resource-boolean",
+            "packages-over-total",
         ] {
             let bytes = fixture(&format!("bad-appxbundle-{fault}.msixbundle"));
             let appx = Appx::parse(&bytes).unwrap();

@@ -16,7 +16,7 @@ section; a skeleton index has only the latter.
 | `CMS-` | [cms.md](cms.md) | CMS SignedData structure, signer identification and signature, nested signatures |
 | `ALG-` | [alg.md](alg.md) | Algorithm acceptance, SHA-1 opt-in, the octets a signature algorithm defines for its value |
 | `TRUST-` | [trust.md](trust.md) | Loading roots and CRLs |
-| `LIMIT-` | [limit.md](limit.md) | Verification budgets, nesting depth, host input limits |
+| `LIMIT-` | [limit.md](limit.md) | Report count, nesting depth, path search limits, host input limits |
 | `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; repeated verification; how a result reports the critical-TSA-EKU policy and the countersignature contentType allowance |
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
 | `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |
@@ -68,8 +68,8 @@ that is the same in every format stays in its subject index, and the format
 index links to it: every format's SHA-1, integrity-only, nested-signature,
 revocation and expired-with-timestamp cases name `ALG-`, `POLICY-`, `CMS-`,
 `CRL-` and `TIME-` entries. Limits on CRL retrieval (URIs per certificate, the
-built-in source's size, time and request bounds) stay `CRL-`; engine budgets
-are `LIMIT-`, including the count of loaded CRLs (at most 64, supplied and
+built-in source's size, time and request bounds) stay `CRL-`; the engine's limits
+on a verification are `LIMIT-`, including the count of loaded CRLs (at most 64, supplied and
 fetched together). How a loaded root is
 used is `PATH-`; how it is loaded is `TRUST-`.
 
@@ -87,7 +87,7 @@ and those belong to the listed index, which the format entry links to.
 | Key | The format entry states | Shared part, owned elsewhere |
 |---|---|---|
 | `hash` | which bytes are hashed, and the format's mismatch code and stage | RDP has no format digest: its entry defines the signed settings, and the comparison is CMS-001 (direct) and CMS-005 (attributed) |
-| `structure` | what is malformed or unsupported in the container, and its `invalid_*` code | a malformed SignedData is `CMS-`, an unsupported algorithm `ALG-`, an exceeded budget `LIMIT-` |
+| `structure` | what is malformed or unsupported in the container, and its `invalid_*` code | a malformed SignedData is `CMS-`, an unsupported algorithm `ALG-`, an exceeded limit `LIMIT-` |
 | `unsigned` | what counts as no signature (a missing table, stream, reserve, block or setting); a present but malformed one is `structure` | the `unsigned` code itself, defined in [problems.md](problems.md#unsigned) |
 | `support` | the layouts and producers that verify | timestamps are TSA-007; SHA-1 is `ALG-`; modes are `POLICY-` |
 | `sip` | the format's SIP identity and framing | the `malformed_cms` code |

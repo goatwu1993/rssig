@@ -969,7 +969,6 @@ fn with_differential(
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
-         | Searches skipped: a budget refused a charge | {} |\n\
          | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-027, PATH-023, PATH-036, PATH-037, PATH-039) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
@@ -979,7 +978,6 @@ fn with_differential(
          | Roots compared as loaded | {} |\n",
         counts.accepted,
         counts.rejected,
-        counts.skipped,
         counts.predicted,
         counts.predicted_accepted,
         counts.predicted_signers,
@@ -1382,7 +1380,6 @@ mod tests {
             anchors: 4,
             accepted: 3,
             rejected: 2,
-            skipped: 1,
             predicted: 7,
             predicted_accepted: 6,
             predicted_signers: 8,
@@ -1424,10 +1421,6 @@ mod tests {
         );
         assert!(
             totals.contains("| Searches compared: rejected | 2 |"),
-            "{text}"
-        );
-        assert!(
-            totals.contains("| Searches skipped: a budget refused a charge | 1 |"),
             "{text}"
         );
         assert!(totals.contains("| Signers compared | 5 |"), "{text}");

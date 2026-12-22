@@ -137,14 +137,11 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 
 Named constants in `engine/src/trust/rssig_path/mod.rs`, with the values
 the builder was matched against. The three that end a search are
-[LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work);
+[LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-and-no-limit-counts-a-verifications-searches);
 the depth is PATH-024. They are each one search's own ceiling, kept because
-the path differential's second search stops at them too. Every unit of work
-under them is also charged to the verification's `Budget` as it is done
-(`path_work` for issuers tried, `name_constraint_comparisons` for subtrees
-read, `policy_steps` for PATH-029's steps; signature checks go to
-`crypto_operations`), and a refusal ends the search (LIMIT-001,
-LIMIT-T015). What one search offers rssig's check is LIMIT-T013.
+the path differential's second search stops at them too. No limit counts a
+verification's searches or their work together (LIMIT-001). What one search
+offers rssig's check is LIMIT-T013.
 
 | Limit | Value | Effect | Matched against webpki 0.103.16 |
 | --- | --- | --- | --- |

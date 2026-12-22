@@ -417,7 +417,6 @@ pub(crate) fn verify_inner_budget(
             options.now
         ),
     );
-    budget.container(bytes)?;
     #[cfg(feature = "appx")]
     let appx;
     #[cfg(feature = "msi")]
@@ -433,9 +432,6 @@ pub(crate) fn verify_inner_budget(
         )?),
         #[cfg(feature = "appx")]
         Format::Appx => {
-            budget.appx(bytes).map_err(|e| {
-                VerificationError::from_internal(e, ErrorCode::InvalidAppx, Stage::Appx)
-            })?;
             appx = Appx::parse(bytes).map_err(VerificationError::from)?;
             Container::Appx(&appx)
         }

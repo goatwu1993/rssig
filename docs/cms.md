@@ -474,8 +474,8 @@ ordered unknown signed attributes verifies.
     (`SignedData.java:256`). So the Authenticode, token and RDP version
     rules reject more than both.
 - **Note:** the 64-signer bound is a parser bound reported as
-  `malformed_cms` ("invalid signer count"), in every format; budgets in
-  general are `LIMIT-`. RDP signatures pin it, at 64 and 65 signers.
+  `malformed_cms` ("invalid signer count"), in every format; the limits of
+  a verification are `LIMIT-`. RDP signatures pin it, at 64 and 65 signers.
 - **Unit tests:** `wide_signer_sets_meet_the_one_signer_rule_first` in
   `tests/cli/budgets.rs`; `an_authenticode_signed_data_has_version_1` in
   `tests/cli/cms_audit.rs`;
@@ -729,7 +729,7 @@ CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
   in `tests/cli/budgets.rs`;
   `each_signer_info_of_a_two_signer_fixture_verifies_alone`,
   `the_signer_count_is_found_before_integrity_or_any_signer_info` and
-  `set_aside_multi_signer_envelopes_are_bounded_by_cms_objects` in
+  `set_aside_multi_signer_envelopes_take_no_report` in
   `engine/src/tests/signature_policy.rs`.
 
 ### CMS-018: An Authenticode signature names one digest algorithm, its signer's
@@ -874,8 +874,8 @@ set aside before the work that follows the check, as any signature that
 fails on its own is: for an attribute misplaced in its own SignerInfo,
 before its timestamp and certificate-chain work; for one in its timestamp's
 signer, once that signer is read, before the TSA's and its own
-certificate-chain work. So under `any` a verification budget that work
-would have exhausted does not fail the file (the owner's answer, below).
+certificate-chain work. So under `any` a timestamp whose signature is set
+aside takes no report (LIMIT-003; the owner's answer, below).
 This rule places these four attributes only: what any other attribute does
 is its own entry's (CMS-011's for an unknown one, CMS-T014's for a
 nested-signature or timestamp attribute among the signed ones), and where
@@ -951,7 +951,7 @@ the ESS and cmsAlgorithmProtect attributes may sit is CMS-T013's question.
   `tests/cli/cms_audit.rs`;
   `attribute_placement_fixtures_differ_only_by_the_attribute`,
   `signed_attribute_placement_fixtures_preserve_signature_math` and
-  `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` in
+  `a_misplaced_attribute_sets_a_signature_aside_before_its_later_work` in
   `engine/src/tests/cms_audit.rs`.
 - **Note:** added in PR #302 (CMS-T011), decided without asking as a rule
   beside CMS-009 that only rejects more (AGENTS.md "Pre-1.0 flow" item 2);
@@ -960,10 +960,11 @@ the ESS and cmsAlgorithmProtect attributes may sit is CMS-T013's question.
   accepts that main rejected was asked first: owner, PR #302 (2026-12-16, in
   the Claude conversation, option A), a signature this rule rejects is set
   aside under `any` before the timestamp and chain work that would follow,
-  so a verification budget only that work would exhaust no longer fails a
+  so a limit only that work would pass (of the counts of a verification,
+  LIMIT-003's reports are the one left since LIMIT-T027) no longer fails a
   file another signature passes; for an attribute misplaced in a
   timestamp's signer, the token's own parsing and signature are already
-  done, and the TSA's and the signer's chains are skipped. The budget bounds work, not validity, and every
+  done, and the TSA's and the signer's chains are skipped. The count bounds work, not validity, and every
   signature that fails on its own before that work (a bad signature,
   CMS-018) is set aside the same way.
 

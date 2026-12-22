@@ -1,7 +1,6 @@
 //! RustCrypto implementations used by CMS, rssig's path builder and rssig's
 //! CRL signature checks (`signed_by` in `trust.rs`).
 use crate::domain::{ErrorCode, Stage, VerificationError, hex};
-use crate::verify::budget::{Budget, Counter};
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
 use rsa::pkcs8::DecodePublicKey;
@@ -361,30 +360,43 @@ impl digest::Update for DigestSink<'_> {
     }
 }
 
-/// Per-request wrapper for the path builder's certificate signatures: it may
-/// retry paths, but every primitive consumes the same budget as CMS and
-/// timestamp signatures (CRL signature checks charge that budget directly).
-/// It holds the two counters it charges, not the budget: the algorithm must be
-/// `Sync`, which the budget's trust cache is not (LIMIT-T029).
-#[derive(Debug)]
-pub(crate) struct BudgetedAlgorithm<'a> {
-    algorithm: &'a dyn SignatureVerificationAlgorithm,
-    crypto: &'a Counter,
-    hash_bytes: &'a Counter,
+/// The signature checks one path search made: what the test-only path
+/// differential compares between rssig's builder and webpki. Atomic because
+/// a `SignatureVerificationAlgorithm` must be `Sync`.
+#[cfg(feature = "path-differential")]
+#[derive(Debug, Default)]
+pub(crate) struct SignatureWork {
+    checks: core::sync::atomic::AtomicUsize,
+    octets: core::sync::atomic::AtomicUsize,
 }
-impl<'a> BudgetedAlgorithm<'a> {
-    pub(crate) fn new(
-        algorithm: &'a dyn SignatureVerificationAlgorithm,
-        budget: &'a Budget<'_>,
-    ) -> Self {
-        Self {
-            algorithm,
-            crypto: &budget.crypto,
-            hash_bytes: &budget.hash_bytes,
-        }
+
+#[cfg(feature = "path-differential")]
+impl SignatureWork {
+    /// Count one more check, over `octets` octets of message.
+    pub(crate) fn add(&self, octets: usize) {
+        use core::sync::atomic::Ordering::Relaxed;
+        self.checks.fetch_add(1, Relaxed);
+        self.octets.fetch_add(octets, Relaxed);
+    }
+
+    /// The checks made so far, and the message octets they hashed.
+    pub(crate) fn made(&self) -> (usize, usize) {
+        use core::sync::atomic::Ordering::Relaxed;
+        (self.checks.load(Relaxed), self.octets.load(Relaxed))
     }
 }
-impl SignatureVerificationAlgorithm for BudgetedAlgorithm<'_> {
+
+/// `algorithm`, counting in `work` every signature check it is asked for
+/// (the test-only path differential).
+#[cfg(feature = "path-differential")]
+#[derive(Debug)]
+pub(crate) struct CountedAlgorithm<'a> {
+    pub(crate) algorithm: &'a dyn SignatureVerificationAlgorithm,
+    pub(crate) work: &'a SignatureWork,
+}
+
+#[cfg(feature = "path-differential")]
+impl SignatureVerificationAlgorithm for CountedAlgorithm<'_> {
     fn public_key_alg_id(&self) -> AlgorithmIdentifier {
         self.algorithm.public_key_alg_id()
     }
@@ -397,10 +409,7 @@ impl SignatureVerificationAlgorithm for BudgetedAlgorithm<'_> {
         msg: &[u8],
         sig: &[u8],
     ) -> core::result::Result<(), InvalidSignature> {
-        self.crypto.charge(1).map_err(|_| InvalidSignature)?;
-        self.hash_bytes
-            .charge(msg.len())
-            .map_err(|_| InvalidSignature)?;
+        self.work.add(msg.len());
         self.algorithm.verify_signature(key, msg, sig)
     }
 }

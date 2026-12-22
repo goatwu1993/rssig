@@ -18,5 +18,5 @@ PATH-T027 put webpki behind (`engine/src/trust/webpki_path.rs`).
   nothing ranks higher.
 - **Work.** `PathBuilder::SEARCH_WORK` (`trust::SEARCH_WORK`) is the
   `path_work` one search reserves; the per-verification limit is 64 of them
-  (`Budget::default` in `engine/src/verify/budget.rs`). How many
+  (until LIMIT-T015 and LIMIT-T027, which removed both). How many
   candidates one search may offer rssig's check is LIMIT-T013.

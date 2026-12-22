@@ -17,8 +17,6 @@ Outside `trust/` the non-test code takes only:
 
 | From | What | Why |
 | --- | --- | --- |
-| `crate::verify::budget` | `Budget` | the builder charges its work (LIMIT-T015) |
-| `crate::crypto` | `BudgetedAlgorithm` | signature checks are charged |
 | `crate::domain` | `ErrorCode`, `Stage`, `VerificationError`, `hex` | `error.rs` writes the path reports of the JSON contract (LIB-T021) |
 | `crate::oid` | `exact_oid` | a path error names an OID from its octets |
 | `crate::universal_string` | `crl_der` | the CRL reader re-encodes the CRL and its stand-in copy |
@@ -27,7 +25,8 @@ Beyond the engine's own modules, `error.rs` writes its reports with
 `serde_json::json!` and `anyhow` (`signer_error`; `mod.rs` names `anyhow::Result` too), and the seam itself
 (`trust/path.rs`) names `anyhow::Result` in `PathBuilder`'s signatures,
 `DecodedCertificate` (`trust.rs`'s import of `crate::report::DecodedCertificate`,
-see "What PR #264 did"), `VerificationError` and `Budget`.
+see "What PR #264 did") and `VerificationError`. (LIMIT-T027 dropped `Budget` and
+`BudgetedAlgorithm`, which charged the builder's work, from this list.)
 `PathBuilder` is crate-internal today; AGENTS.md keeps `anyhow` out of a
 public API, so a package could not expose it as it is.
 
@@ -49,7 +48,7 @@ Inside `trust/`, the pieces that make it hard to lift out are these:
   `thumbv7em-none-eabi`).
 
 So the builder is not tangled with the engine's parsers and verification; what
-a separate package would have to carry or abstract is the budget, the report
+a separate package would have to carry or abstract is the report
 types and the differentials. The monolith around it, `trust.rs`, is the bigger
 coupling.
 

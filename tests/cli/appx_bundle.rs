@@ -288,6 +288,29 @@ fn appxbundle_child_digest() {
     );
 }
 
+/// APPX-T013: the package's directory declares 256 MiB, so with the bundle's
+/// own total the two are past the 256 MiB they share. The package holds none
+/// of it: it is refused before it is verified, though its signature would not
+/// verify either.
+#[test]
+fn appxbundle_packages_over_total() {
+    let file = "bad-appxbundle-packages-over-total.msixbundle";
+    failure(
+        file,
+        false,
+        "invalid_appx",
+        "Invalid MSIX/AppX package",
+        "appx",
+    );
+    let output = output(file, false);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(
+        error["detail"],
+        "bundle packages' total uncompressed size limit"
+    );
+    assert_eq!(error["details"]["bundle_package"], "neutral.appx");
+}
+
 #[test]
 fn appxbundle_child_signature() {
     failure(

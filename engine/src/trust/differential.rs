@@ -7,14 +7,10 @@
 //! (`webpki_path.rs`), and any difference panics with a description of it.
 //! rssig's builder is authoritative: its result is the one returned, and the
 //! second run changes nothing. rssig's check, which decides revocation,
-//! retrieves CRLs, charges budgets and logs, runs once, for rssig's builder:
+//! retrieves CRLs and logs, runs once, for rssig's builder:
 //! each candidate that builder offered it is recorded with the verdict it
 //! gave, and the verdicts are replayed to the second builder, which must
-//! offer the same candidates in the same order. The second run charges a
-//! budget of its own, without limits, never the caller's. A search during
-//! which the caller's budget refused a charge is not compared: rssig's
-//! builder was then judged under limits the second run does not share. A
-//! refusal earlier in the same verification does not skip a later search.
+//! offer the same candidates in the same order. Every search is compared.
 //!
 //! Where rssig reads a certificate otherwise than webpki on purpose, the two
 //! builders differ by design: a predicted difference, typed
@@ -58,15 +54,15 @@
 //! reading (Ok or the error text), the anchors' reading, and every search:
 //! on success the accepted path (intermediates and the roots its anchor
 //! stands for); on failure the decisive failure, every rejection in order
-//! and the report; and either way the signature checks and hashed octets
-//! each builder charged itself, which decide when a verification's budget
-//! runs out.
+//! and the report; and either way the signature checks each builder made
+//! itself and the message octets they hashed (`PathRequest::work`), which
+//! decide when a search reaches its limit of them (LIMIT-001).
 use super::path::{
     AcceptedPath, CandidatePath, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
+use crate::crypto::SignatureWork;
 #[cfg(feature = "chain-harness")]
 use crate::report::DecodedCertificate;
-use crate::verify::budget::Budget;
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -87,9 +83,6 @@ pub struct Counts {
     pub accepted: usize,
     /// Searches both builders failed alike.
     pub rejected: usize,
-    /// Searches not compared because the caller's budget refused a charge
-    /// during rssig's builder's.
-    pub skipped: usize,
     /// Searches with a predicted difference (`PredictedDifference`): a
     /// candidate read otherwise (PATH-027), or a signer, candidate or root
     /// that meets a name-constraint rule of rssig's search (PATH-023,
@@ -124,8 +117,6 @@ pub enum Compared {
     Accepted,
     /// Both searches failed alike.
     Rejected,
-    /// The caller's budget refused a charge during rssig's builder's search.
-    Skipped,
     /// A certificate or root had a predicted difference (PATH-027, PATH-023,
     /// PATH-036, PATH-037, PATH-039), and webpki did as predicted.
     Predicted,
@@ -139,7 +130,6 @@ impl Counts {
         anchors: 0,
         accepted: 0,
         rejected: 0,
-        skipped: 0,
         predicted: 0,
         predicted_accepted: 0,
         predicted_signers: 0,
@@ -179,7 +169,6 @@ static SIGNERS: AtomicUsize = AtomicUsize::new(0);
 static ANCHORS: AtomicUsize = AtomicUsize::new(0);
 static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 static REJECTED: AtomicUsize = AtomicUsize::new(0);
-static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 static PREDICTED: AtomicUsize = AtomicUsize::new(0);
 static PREDICTED_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 static PREDICTED_SIGNERS: AtomicUsize = AtomicUsize::new(0);
@@ -193,7 +182,6 @@ pub fn counts() -> Counts {
         anchors: ANCHORS.load(Ordering::Relaxed),
         accepted: ACCEPTED.load(Ordering::Relaxed),
         rejected: REJECTED.load(Ordering::Relaxed),
-        skipped: SKIPPED.load(Ordering::Relaxed),
         predicted: PREDICTED.load(Ordering::Relaxed),
         predicted_accepted: PREDICTED_ACCEPTED.load(Ordering::Relaxed),
         predicted_signers: PREDICTED_SIGNERS.load(Ordering::Relaxed),
@@ -602,82 +590,21 @@ struct Offered {
 }
 
 /// The candidates rssig's builder offered rssig's check, in order, with its
-/// verdicts,
-/// and how many charges the caller's budget had refused when the search
-/// began.
-pub(super) struct Recording<'b> {
-    /// The caller's budget the search and rssig's check charge.
-    budget: &'b Budget<'b>,
+/// verdicts.
+#[derive(Default)]
+pub(super) struct Recording {
     offered: RefCell<Vec<Offered>>,
-    refusals: usize,
-    /// The caller's signature checks and hashed octets when the search began.
-    start: Charges,
-    /// What rssig's check charged of those during the search.
-    by_check: Cell<Charges>,
 }
 
-/// The two counters a builder charges its signature checks to: checks
-/// (`Budget::crypto`) and hashed octets (`Budget::hash_bytes`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Charges {
-    signatures: usize,
-    hashed: usize,
-}
-
-impl Charges {
-    fn of(budget: &Budget<'_>) -> Self {
-        Self {
-            signatures: budget.crypto.used(),
-            hashed: budget.hash_bytes.used(),
-        }
-    }
-    fn since(self, earlier: Self) -> Self {
-        Self {
-            signatures: self.signatures - earlier.signatures,
-            hashed: self.hashed - earlier.hashed,
-        }
-    }
-}
-
-impl<'b> Recording<'b> {
-    /// A recording of the search about to be made under `budget`.
-    pub(super) fn new(budget: &'b Budget<'b>) -> Self {
-        Self {
-            budget,
-            offered: RefCell::new(Vec::new()),
-            refusals: budget.refusals(),
-            start: Charges::of(budget),
-            by_check: Cell::new(Charges::default()),
-        }
-    }
-
-    /// Run rssig's check (`check`) on `candidate`, under the budget the
-    /// recording was made with, and record its verdict: what the check charges of the
-    /// builder's counters is set apart, so that the builder's own charges
-    /// can be compared ([`compare_search`]).
+impl Recording {
+    /// Run rssig's check (`check`) on `candidate`, record its verdict and
+    /// hand it back.
     pub(super) fn checked(
         &self,
         candidate: &CandidatePath<'_>,
         check: impl FnOnce() -> Result<(), PathRejection>,
     ) -> Result<(), PathRejection> {
-        let before = Charges::of(self.budget);
         let verdict = check();
-        let charged = Charges::of(self.budget).since(before);
-        let total = self.by_check.get();
-        self.by_check.set(Charges {
-            signatures: total.signatures + charged.signatures,
-            hashed: total.hashed + charged.hashed,
-        });
-        self.record(candidate, verdict)
-    }
-
-    /// Record `verdict` for `candidate`, and hand it back. Only through
-    /// [`Recording::checked`], which sets apart what the check charged.
-    fn record(
-        &self,
-        candidate: &CandidatePath<'_>,
-        verdict: Result<(), PathRejection>,
-    ) -> Result<(), PathRejection> {
         self.offered.borrow_mut().push(Offered {
             intermediates: candidate
                 .intermediates
@@ -693,27 +620,18 @@ impl<'b> Recording<'b> {
 
 /// Run `B`'s search on what rssig's builder searched, replaying the
 /// recorded verdicts, and panic on any difference from `first`, rssig's
-/// builder's result, or in the signature checks and hashed octets the two
-/// builders charged themselves (rssig's check's own charges set apart). Nothing is compared when the caller's budget refused a
-/// charge during that search ([`Budget::refusals`] grew since [`Recording::new`]);
-/// that alone skips a search, and a refusal before it does not. The signer
+/// builder's result, or in the signature checks the two builders made and the
+/// octets they hashed ([`PathRequest::work`], which `request` must have to
+/// itself; rssig's check does not count there). The signer
 /// and the roots must already read alike ([`compare_signer`],
 /// [`compare_anchors`]).
 pub(super) fn compare_search<B: PathBuilder>(
     signer: &CertificateDer<'_>,
     roots: &[CertificateDer<'static>],
     request: &PathRequest<'_>,
-    recording: Recording<'_>,
+    recording: Recording,
     first: &Result<AcceptedPath, Box<SearchFailure>>,
 ) -> Compared {
-    assert!(
-        core::ptr::eq(request.budget, recording.budget),
-        "the recording was made under another budget than the search's"
-    );
-    if request.budget.refusals() != recording.refusals {
-        count(&SKIPPED, |c| &mut c.skipped);
-        return Compared::Skipped;
-    }
     if !PredictedDifference::of_search(signer.as_ref(), request.candidates, roots).is_empty() {
         if compare_predicted::<B>(signer, roots, request, recording) {
             count(&PREDICTED, |c| &mut c.predicted);
@@ -730,18 +648,13 @@ pub(super) fn compare_search<B: PathBuilder>(
         }
         return Compared::Predicted;
     }
-    // What rssig's builder charged itself: everything charged since the
-    // search began, but rssig's check's own.
-    let first_charges = Charges::of(request.budget)
-        .since(recording.start)
-        .since(recording.by_check.get());
-    let budget = Budget::unlimited();
+    let work = SignatureWork::default();
     let shadow = PathRequest {
         candidates: request.candidates,
         time: request.time,
         usage: request.usage,
-        budget: &budget,
         algorithms: request.algorithms,
+        work: &work,
     };
     let context = || {
         format!(
@@ -805,20 +718,10 @@ pub(super) fn compare_search<B: PathBuilder>(
         offered.len(),
         context()
     );
-    // The result first, so a difference in it is named before the work
-    // charged for it.
+    // The result first, so a difference in it is named before the work it
+    // took.
     let compared = compare_results(FIRST, first, &second, &context);
-    let second_charges = Charges::of(&budget);
-    assert!(
-        second_charges == first_charges,
-        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {FIRST} {} \
-         and {} ({})",
-        second_charges.signatures,
-        second_charges.hashed,
-        first_charges.signatures,
-        first_charges.hashed,
-        context()
-    );
+    compare_work(FIRST, request.work, &work, &context);
     match compared {
         Compared::Accepted => count(&ACCEPTED, |c| &mut c.accepted),
         Compared::Rejected => count(&REJECTED, |c| &mut c.rejected),
@@ -835,15 +738,15 @@ pub(super) fn compare_search<B: PathBuilder>(
 /// prediction searches first and `B` must offer its candidates in its
 /// order: each candidate rssig's builder offered gets the verdict rssig's
 /// check gave it, and one it never offered (its search ended first) passes,
-/// for both alike. Their results and the work each charged itself, on
-/// budgets of their own, must be equal.
+/// for both alike. Their results and the signature checks each made must be
+/// equal.
 ///
 /// Whether a search was compared: not for a signer read otherwise.
 fn compare_predicted<B: PathBuilder>(
     signer: &CertificateDer<'_>,
     roots: &[CertificateDer<'static>],
     request: &PathRequest<'_>,
-    recording: Recording<'_>,
+    recording: Recording,
 ) -> bool {
     use super::rssig_path::Prediction;
     if PredictedDifference::of(signer.as_ref()).is_some() {
@@ -872,20 +775,20 @@ fn compare_predicted<B: PathBuilder>(
             .find(|o| same_candidate(candidate, &o.intermediates, &o.anchor_roots))
             .map_or(Ok(()), |o| o.verdict.clone())
     };
-    let shadow = |budget| PathRequest {
+    let shadow = |work| PathRequest {
         candidates: request.candidates,
         time: request.time,
         usage: request.usage,
-        budget,
         algorithms: request.algorithms,
+        work,
     };
     let reading = |what| format!("{DIFFERENCE}: {what} reads differently ({})", context());
-    let predicted_budget = Budget::unlimited();
+    let predicted_work = SignatureWork::default();
     let predicted_offers = RefCell::new(Vec::new());
     let predicted = Prediction::search(
         &Prediction::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
         &Prediction::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
-        &shadow(&predicted_budget),
+        &shadow(&predicted_work),
         &|candidate| {
             predicted_offers.borrow_mut().push((
                 candidate
@@ -899,12 +802,12 @@ fn compare_predicted<B: PathBuilder>(
         },
     );
     let predicted_offers = predicted_offers.into_inner();
-    let budget = Budget::unlimited();
+    let work = SignatureWork::default();
     let next = Cell::new(0usize);
     let second = B::search(
         &B::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
         &B::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
-        &shadow(&budget),
+        &shadow(&work),
         &|candidate| {
             let at = next.get();
             next.set(at + 1);
@@ -941,17 +844,7 @@ fn compare_predicted<B: PathBuilder>(
         context()
     );
     compare_results(PREDICTION, &predicted, &second, &context);
-    let (predicted, second) = (Charges::of(&predicted_budget), Charges::of(&budget));
-    assert!(
-        second == predicted,
-        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {PREDICTION} {} \
-         and {} ({})",
-        second.signatures,
-        second.hashed,
-        predicted.signatures,
-        predicted.hashed,
-        context()
-    );
+    compare_work(PREDICTION, &predicted_work, &work, &context);
     true
 }
 
@@ -968,6 +861,26 @@ fn same_candidate(
             .zip(intermediates)
             .all(|(der, other)| der.as_ref() == other.as_slice())
         && candidate.anchor_roots == anchor_roots
+}
+
+/// Panic unless the second builder made as many signature checks, over as
+/// many octets, as `name` did.
+fn compare_work(
+    name: &str,
+    first: &SignatureWork,
+    second: &SignatureWork,
+    context: &dyn Fn() -> String,
+) {
+    let (first, second) = (first.made(), second.made());
+    assert!(
+        second == first,
+        "{DIFFERENCE}: it makes {} signature check(s) over {} octet(s), {name} {} over {} ({})",
+        second.0,
+        second.1,
+        first.0,
+        first.1,
+        context()
+    );
 }
 
 /// Panic unless `second`, the second builder's result, is `first`, the
@@ -1124,15 +1037,15 @@ pub(crate) fn compare_raw(
             return (Compared::Readings, Some(error));
         }
     };
-    let budget = Budget::default();
+    let work = SignatureWork::default();
     let request = PathRequest {
         candidates: &candidates,
         time,
         usage,
-        budget: &budget,
         algorithms,
+        work: &work,
     };
-    let recording = Recording::new(&budget);
+    let recording = Recording::default();
     let offered = Cell::new(0);
     let first = Rssig::search(&first_signer, &first_anchors, &request, &|candidate| {
         let at = offered.get();

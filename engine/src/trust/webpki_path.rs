@@ -13,7 +13,6 @@
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
-use crate::crypto::BudgetedAlgorithm;
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use alloc::{
     boxed::Box,
@@ -425,11 +424,7 @@ impl PathBuilder for Webpki {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        let algorithms: Vec<_> = request
-            .algorithms
-            .iter()
-            .map(|algorithm| BudgetedAlgorithm::new(*algorithm, request.budget))
-            .collect();
+        let algorithms: Vec<_> = request.counted().collect();
         let algorithm_refs: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
             .iter()
             .map(|a| a as &dyn SignatureVerificationAlgorithm)
@@ -628,7 +623,6 @@ fn search_limit(e: &webpki::Error) -> bool {
 mod tests {
     use super::*;
     use crate::trust::ExtensionDefect;
-    use crate::verify::budget::Budget;
 
     fn certificate(der: &[u8]) -> crate::report::DecodedCertificate {
         crate::report::DecodedCertificate::decode(der).unwrap()
@@ -663,13 +657,13 @@ mod tests {
         let roots = [CertificateDer::from(
             &include_bytes!("../../../tests/fixtures/root.der")[..],
         )];
-        let budget = Budget::default();
+        let work = crate::crypto::SignatureWork::default();
         let request = PathRequest {
             candidates: &candidates,
             time: 1_800_000_000,
             usage: crate::trust::CODE_SIGNING,
-            budget: &budget,
             algorithms: crate::crypto::ALGORITHMS,
+            work: &work,
         };
         Webpki::search(
             &Webpki::signer(&signer).unwrap(),

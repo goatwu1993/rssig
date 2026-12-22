@@ -1,7 +1,8 @@
 # LIMIT-T022 fix: Charge PATH-007's reading of configured roots to the verification budget
 
-Task detail for **LIMIT-T022** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox.
+Record of **LIMIT-T022**, finished in PR #<n>: LIMIT-T027 removed the
+verification's budget, so there is nothing to charge the reading to. What
+follows is the state before.
 
 For an Authenticode signer without an extKeyUsage (PATH-007, PATH-T054, PR
 #290), `roots_with_eku` (`TrustStore::verify_with_policy`) reads every

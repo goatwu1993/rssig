@@ -26,8 +26,7 @@
 //! outcome for that certificate is predicted exactly, and anything else
 //! panics. There is no allowlist.
 //!
-//! It never changes a result: the unbudgeted algorithms are used so budgets
-//! are not charged, and nothing is logged. What it compared is counted
+//! It never changes a result, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::path::AcceptedPath;
 use super::{

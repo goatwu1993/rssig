@@ -26,7 +26,7 @@ repeatable verification.
 - Whether a SignerInfo may repeat the nested-signature attribute is
   [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
   under either policy.
-- Budgets and the nesting depth are `LIMIT-`.
+- The number of reports a file takes and the nesting depth are `LIMIT-`.
 - Whether the command line may leave revocation unchosen, or combine
   `--integrity-only` with a trust input, is `CLI-` (an argument error); how a
   supplied root or CRL is loaded, in every mode that reads one, is `TRUST-`.
@@ -135,8 +135,8 @@ nested signatures live) or, in an Authenticode format, that has a version
 other than 1 (`malformed_cms` at `cms`, CMS-010) or holds more than one
 SignerInfo (`malformed_cms` at `cms`, CMS-017), a container or format
 error (a PE certificate table with a second entry among them,
-`duplicate_certificate_entry` at `certificate_table`, PE-008), and an exhausted
-verification budget (`resource_limit_exceeded`, and the nesting limit). Each member of an
+`duplicate_certificate_entry` at `certificate_table`, PE-008), a 65th report
+(`resource_limit_exceeded`, LIMIT-003), and the nesting limit (LIMIT-004). Each member of an
 MSIX/AppX bundle applies the policy to its own signatures, and every member
 must verify. Timestamps are not alternatives (TSA-004).
 
@@ -248,9 +248,9 @@ certificate also means the member and the bundle name the same Publisher.
   - The path builder's own per-search limits (`MaximumPathBuildCallsExceeded`
     and the like, LIMIT-001) end one
     signature's path search and are its
-    `certificate_chain_invalid`, set aside like any path failure; a refusal
-    by rssig's shared verification budget, which the search also charges
-    (LIMIT-001), is not, and POLICY-001 makes it fatal.
+    `certificate_chain_invalid`, set aside like any path failure; a 65th report
+    (LIMIT-003), which no one signature causes, is not, and POLICY-001
+    makes it fatal.
     The parser's inspection limit (`InspectionLimit`) is raised only by the
     `parse` command's CMS inspector, which verification never calls.
   - Some signature-specific defects carry a container code and so fail the
@@ -319,7 +319,7 @@ certificate also means the member and the bundle name the same Publisher.
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
   `an_untyped_integrity_error_fails_the_file_under_any` and
-  `set_aside_signers_are_charged_to_the_reports_budget` in
+  `set_aside_signers_are_counted_as_reports` in
   `engine/src/tests/signature_policy.rs`;
   `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`;
   `a_side_with_nothing_to_bind_has_no_binding_signers` in
@@ -565,7 +565,7 @@ bytes again as the same format under the same options gives the same result:
 later in the same batch, with the same `TrustStore`, after another
 verification failed, or from a parsed container (`verify_parsed_*`) instead
 of its bytes. The engine keeps no state between verifications, and each has a
-budget of its own (LIMIT-003). The host limits of a batch are not a
+count of reports of its own (LIMIT-003). The host limits of a batch are not a
 verification's: a later copy of a file can still be refused before it is
 read, by the batch's input allowance (LIMIT-005), or after it is verified, by
 its report allowance (LIMIT-007). With `--fetch-crls` a result also depends on

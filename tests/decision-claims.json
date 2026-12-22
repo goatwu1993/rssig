@@ -72,6 +72,7 @@
         "appxbundle-orphan-other",
         "appxbundle-package-child",
         "appxbundle-package-ctype",
+        "appxbundle-packages-over-total",
         "appxbundle-resource-boolean",
         "appxbundle-resource-id",
         "appxbundle-resource-type",

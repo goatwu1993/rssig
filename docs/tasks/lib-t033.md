@@ -11,7 +11,6 @@ TODO.md (a refactor with no verdict and no JSON change, checked by
 in a decision entry where the rule it protects lives, why the dependency
 stays. A candidate with neither is unfinished.
 
-- A small budget interface instead of `Budget` (LIMIT-T015 charges the builder's work there).
 - The path reports of `error.rs` turned into `VerificationError` outside the
   builder, so it names no `serde_json` or `anyhow`.
 - `PathBuilder`'s signatures (`trust/path.rs`, crate-internal today) without

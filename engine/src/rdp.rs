@@ -112,7 +112,6 @@ fn at<T>(result: Result<T>, code: ErrorCode, stage: Stage) -> Result<T> {
 }
 pub(crate) fn verify(bytes: &[u8], options: &VerifyOptions<'_>) -> Result<VerificationBundle> {
     let budget = Budget::default();
-    budget.container(bytes)?;
     crate::verify::with_crls(verify_budget(bytes, options, &budget)?, options)
 }
 pub(crate) fn verify_budget(
@@ -121,11 +120,6 @@ pub(crate) fn verify_budget(
     budget: &Budget,
 ) -> Result<VerificationBundle> {
     let rdp = at(Rdp::parse(bytes), ErrorCode::InvalidRdp, Stage::Rdp)?;
-    at(
-        budget.cms(&rdp.signature),
-        ErrorCode::MalformedCms,
-        Stage::Cms,
-    )?;
     let sd = at(
         DetachedData::parse(&rdp.signature),
         ErrorCode::MalformedCms,
@@ -140,14 +134,7 @@ pub(crate) fn verify_budget(
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-002).
         let report = (|| -> Result<SignatureReport> {
-            budget.report(sd.certs.len() + 1)?;
-            budget.certificate_bytes(&sd.certs)?;
-            for choice in &sd.unverified_certificate_choices {
-                budget.decoded_bytes.charge(choice.der.len())?;
-            }
-            budget.hash_bytes.charge(si.full.len())?;
-            budget.crypto.charge(1)?;
-            budget.hash_bytes.charge(rdp.canonical.len())?;
+            budget.report()?;
             let signer = at(
                 sd.verify(*si, &content, options.allow_sha1),
                 ErrorCode::InvalidSignature,
@@ -226,7 +213,6 @@ pub(crate) fn verify_budget(
             }
         }
     }
-    budget.hash_bytes.charge(bytes.len())?;
     Ok(VerificationBundle {
         crl_retrieval: None,
         format: VerifiedFormat::RdpSignedSettings,
@@ -279,7 +265,7 @@ fn verify_trust(
     }
     // PATH-013, PATH-014 and PATH-006 for the signer before its EKU is read,
     // as `verify` makes them for every other format.
-    store.check_signer(leaf, budget)?;
+    store.check_signer(leaf)?;
     let usage = leaf
         .tbs_certificate
         .get::<ExtendedKeyUsage>()
@@ -319,16 +305,13 @@ fn verify_trust(
         ) {
             Ok(report) => return Ok(report),
             Err(e) => {
-                if typed_code(&e) == Some(ErrorCode::ResourceLimitExceeded) {
-                    return Err(e);
-                }
                 // The last usage asks nothing: no search is left to skip.
                 let settled = tried + 1 == accepted.len()
                     || (signer_alone(&e)
                         && crate::trust::fails_before_any_path(leaf, signing_time))
                     || !match steers {
                         Some(steers) => steers,
-                        None => *steers.insert(usage_steers_the_path(leaf, certificates, budget)?),
+                        None => *steers.insert(usage_steers_the_path(leaf, certificates)),
                     };
                 failures.push(e);
                 if settled {
@@ -376,19 +359,14 @@ fn no_accepted_usage(report: CertificateReport) -> VerificationError {
 /// candidate carries an extKeyUsage, every usage builds the same paths with
 /// the same results, and its failure differs only in the `required_eku` it
 /// names. Any such extension, however malformed, counts as steering.
-fn usage_steers_the_path(
-    leaf: &DecodedCertificate,
-    certificates: &[DecodedCertificate],
-    budget: &Budget,
-) -> Result<bool> {
+fn usage_steers_the_path(leaf: &DecodedCertificate, certificates: &[DecodedCertificate]) -> bool {
     use ::der::oid::AssociatedOid;
     use alloc::collections::{BTreeMap, BTreeSet};
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     // Names are compared re-encoded, as the builder compares them (see
     // above), by their keys (`CanonicalName::key`). Each certificate is
     // encoded, prepared and looked up once, so the work is linear in the
-    // certificates, and the encoded names are charged as decoded bytes. A
-    // name that does not re-encode counts as steering.
+    // certificates. A name that does not re-encode counts as steering.
     let key = |der: Vec<u8>| crate::trust::CanonicalName::new(der).key();
     let mut by_subject: BTreeMap<crate::trust::NameKey, Vec<&x509_cert::Certificate>> =
         BTreeMap::new();
@@ -398,18 +376,16 @@ fn usage_steers_the_path(
     {
         let Ok(subject) = crate::universal_string::name_der(&certificate.tbs_certificate.subject)
         else {
-            return Ok(true);
+            return true;
         };
-        budget.decoded_bytes.charge(subject.len())?;
         by_subject
             .entry(key(subject))
             .or_default()
             .push(certificate);
     }
     let Ok(issuer) = crate::universal_string::name_der(&leaf.tbs_certificate.issuer) else {
-        return Ok(true);
+        return true;
     };
-    budget.decoded_bytes.charge(issuer.len())?;
     let mut seen = BTreeSet::new();
     let mut pending = vec![key(issuer)];
     while let Some(name) = pending.pop() {
@@ -424,17 +400,16 @@ fn usage_steers_the_path(
                 .flatten()
                 .any(|extension| extension.extn_id == ExtendedKeyUsage::OID)
             {
-                return Ok(true);
+                return true;
             }
             let Ok(issuer) = crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
             else {
-                return Ok(true);
+                return true;
             };
-            budget.decoded_bytes.charge(issuer.len())?;
             pending.push(key(issuer));
         }
     }
-    Ok(false)
+    false
 }
 
 /// Whether a usage's failure is one of the signer alone that
@@ -1027,15 +1002,7 @@ mod tests {
         ))
         .unwrap()
     }
-    /// Leave exactly one path search in a fresh budget.
-    fn one_search_left() -> Budget<'static> {
-        let budget = Budget::default();
-        budget
-            .path_searches
-            .charge(budget.path_searches.limit() - 1)
-            .unwrap();
-        budget
-    }
+    use crate::trust::counts::searches;
     fn signers_certificates(name: &str) -> Vec<DecodedCertificate> {
         let rdp = Rdp::parse(&fixture(name)).unwrap();
         DetachedData::parse(&rdp.signature).unwrap().certs
@@ -1048,22 +1015,17 @@ mod tests {
     fn rdp_stops_after_a_path_failure_no_other_eku_can_change() {
         let bytes = fixture("good-rdp-multiple-ekus.rdp");
         let certificates = signers_certificates("good-rdp-multiple-ekus.rdp");
-        assert!(
-            !usage_steers_the_path(&certificates[0], &certificates, &Budget::default()).unwrap()
-        );
+        assert!(!usage_steers_the_path(&certificates[0], &certificates));
         // A configured root that issued nothing here: the path fails
         // `untrusted_root` whatever the usage.
         let mut store = crate::TrustStore::default();
         store.add_roots(&fixture("unrelated-root.der")).unwrap();
         let options = disabled_revocation(&store);
-        let budget = Budget::default();
-        let error = json(verify_budget(&bytes, &options, &budget).unwrap_err());
+        searches();
+        let error = json(verify_budget(&bytes, &options, &Budget::default()).unwrap_err());
         assert_eq!(error["code"], "untrusted_root");
         assert_eq!(error["details"]["required_eku"], "1.3.6.1.5.5.7.3.3");
-        assert_eq!(budget.path_searches.used(), 1);
-        // One search is enough, and the result is the same.
-        let limited = json(verify_budget(&bytes, &options, &one_search_left()).unwrap_err());
-        assert_eq!(limited, error);
+        assert_eq!(searches(), 1);
     }
     /// What `usage_steers_the_path` rests on, on the fixtures that exercise
     /// it: while only the signer carries an extKeyUsage, `TrustStore::verify`
@@ -1112,7 +1074,7 @@ mod tests {
         };
         let every = DecodedCertificate::from_certificate(every);
         for (leaf, usages) in [(original, &USAGES[..2]), (&every, USAGES)] {
-            assert!(!usage_steers_the_path(leaf, &certificates, &Budget::default()).unwrap());
+            assert!(!usage_steers_the_path(leaf, &certificates));
             for (root, crls, revocation, outcome) in [
                 ("unrelated-root.der", &[][..], false, "untrusted_root"),
                 ("root.der", &[][..], false, "verified"),
@@ -1192,7 +1154,7 @@ mod tests {
                 })
                 .collect();
             assert_eq!(
-                usage_steers_the_path(&leaf, &certificates, &Budget::default()).unwrap(),
+                usage_steers_the_path(&leaf, &certificates),
                 steers,
                 "{issuer}"
             );
@@ -1209,13 +1171,13 @@ mod tests {
             .iter()
             .find(|c| c.tbs_certificate.subject.to_string() == "CN=rssig test RDP publisher")
             .unwrap();
-        assert!(usage_steers_the_path(leaf, &retry, &Budget::default()).unwrap());
+        assert!(usage_steers_the_path(leaf, &retry));
         let without_ca: Vec<_> = retry
             .iter()
             .filter(|c| c.tbs_certificate.subject.to_string() != "CN=rssig test RDP server CA")
             .cloned()
             .collect();
-        assert!(!usage_steers_the_path(leaf, &without_ca, &Budget::default()).unwrap());
+        assert!(!usage_steers_the_path(leaf, &without_ca));
         let timestamped = signers_certificates("time-rdp-expired-timestamped.rdp");
         let tsa = timestamped
             .iter()
@@ -1231,7 +1193,7 @@ mod tests {
             .iter()
             .find(|c| c.tbs_certificate.subject.to_string() == "CN=SEC-09 rdp-expired-timestamped")
             .unwrap();
-        assert!(!usage_steers_the_path(signer, &timestamped, &Budget::default()).unwrap());
+        assert!(!usage_steers_the_path(signer, &timestamped));
         // The argument is rssig's path builder's: the usage is read in one
         // place, and rssig's own path checks read none.
         // It reads the builder's files, so it needs `std`; every build with
@@ -1332,57 +1294,46 @@ mod tests {
                     }
                 })
                 .collect();
-            assert!(usage_steers_the_path(&leaf, &certificates, &Budget::default()).unwrap());
+            assert!(usage_steers_the_path(&leaf, &certificates));
             let signing_time = signed_at.map(|seconds| crate::trust::SigningTime {
                 seconds,
                 fraction: None,
             });
-            let run = |budget: &Budget| {
-                verify_trust(&store, &leaf, &certificates, signing_time, &options, budget)
-                    .unwrap_err()
-            };
-            let budget = Budget::default();
-            let error = json(run(&budget));
+            searches();
+            let error = json(
+                verify_trust(
+                    &store,
+                    &leaf,
+                    &certificates,
+                    signing_time,
+                    &options,
+                    &Budget::default(),
+                )
+                .unwrap_err(),
+            );
             assert_eq!(error["code"], code);
-            assert_eq!(budget.path_searches.used(), 1);
-            assert_eq!(json(run(&one_search_left())), error);
+            assert_eq!(searches(), 1);
         }
     }
     /// `good-rdp-eku-retry-ca.rdp`'s CA admits serverAuth only, so the
-    /// codeSigning path fails and serverAuth is searched again; budget
-    /// exhaustion on that retry propagates with its typed details.
+    /// codeSigning path fails and serverAuth is searched next: two searches.
     #[test]
-    fn rdp_eku_retry_propagates_later_budget_exhaustion() {
+    fn rdp_tries_the_next_usage_when_a_ca_admits_only_that_one() {
         let bytes = fixture("good-rdp-eku-retry-ca.rdp");
         let certificates = signers_certificates("good-rdp-eku-retry-ca.rdp");
         let leaf = certificates
             .iter()
             .find(|c| c.tbs_certificate.subject.to_string() == "CN=rssig test RDP publisher")
             .unwrap();
-        assert!(usage_steers_the_path(leaf, &certificates, &Budget::default()).unwrap());
+        assert!(usage_steers_the_path(leaf, &certificates));
         let mut store = crate::TrustStore::default();
         store.add_roots(&fixture("root.der")).unwrap();
         let options = disabled_revocation(&store);
-        let budget = Budget::default();
-        let report = verify_budget(&bytes, &options, &budget).unwrap();
+        searches();
+        let report = verify_budget(&bytes, &options, &Budget::default()).unwrap();
         let trust = report.signatures[0].trust.as_ref().unwrap();
         assert_eq!(trust.required_eku.oid, "1.3.6.1.5.5.7.3.1");
-        assert_eq!(budget.path_searches.used(), 2);
-
-        // The first accepted EKU fails on its path; the second must
-        // propagate budget exhaustion.
-        let error = verify_budget(&bytes, &options, &one_search_left()).unwrap_err();
-        let error = VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms);
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(error.stage, Stage::Cms);
-        let json = serde_json::to_value(error).unwrap();
-        assert_eq!(json["code"], "resource_limit_exceeded");
-        assert_eq!(
-            json["details"],
-            serde_json::json!({
-                "resource": "path_searches", "limit": 64, "used": 64, "requested": 1,
-            })
-        );
+        assert_eq!(searches(), 2);
     }
 
     #[test]

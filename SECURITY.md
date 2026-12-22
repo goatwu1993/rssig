@@ -74,7 +74,7 @@ In order of severity:
    entries in [docs/decisions.md](docs/decisions.md); an input that breaks
    one without failing is in scope even where the entry is only Observed.
 2. **Unbounded work or a crash on hostile input.** A panic, an abort, memory
-   or time beyond the documented [verification budgets](docs/verification-budgets.md),
+   or time beyond the documented [limits of a verification](docs/verification-budgets.md),
    [parser bounds](docs/parser-bounds.md) and [host limits](docs/host-limits.md),
    or a hang, on any file, root, CRL, or HTTP response rssig reads. This
    includes the `parse` command.

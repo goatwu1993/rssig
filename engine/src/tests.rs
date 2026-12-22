@@ -737,22 +737,20 @@ fn timestamped_pe(legacy: bool, bad_imprint: bool, wrong_eku: bool, time: u64) -
         true,
     )
 }
-/// The `reports` budget (docs/verification-budgets.md), reached with one
+/// The count of reports (LIMIT-003), reached with one
 /// SignerInfo per SignedData (CMS-017): a primary signature of
 /// `base_pe(true)` carrying `nested` nested signatures, every one of them the
 /// test publisher's over the same image with a PKCS#9 countersignature by the
-/// test TSA, so each SignedData is two reports and one CMS object.
-/// Thirty-two signatures are 64 reports (and, trusted, 64 path searches, the
-/// signer's and the TSA's); the 33rd signature's own report is the 65th.
+/// test TSA, so each SignedData is two reports.
+/// Thirty-two signatures are 64 reports; the 33rd signature's own report is
+/// the 65th.
 fn countersigned_signature(nested: usize) -> Vec<u8> {
     timestamped_signatures(nested, false)
 }
-/// The `cms_objects` budget (LIMIT-003): `countersigned_signature`, but each
-/// signature's timestamp is an RFC 3161 token by the test TSA, a SignedData
-/// of its own, so each signature is two CMS objects as well as two reports.
-/// Thirty-two signatures are 64 CMS objects, 64 reports and, trusted, 64
-/// path searches; the 33rd signature's own SignedData is the 65th CMS
-/// object, charged before its report.
+/// The count of reports (LIMIT-003) with the other kind of timestamp:
+/// `countersigned_signature`, but each signature's timestamp is an RFC 3161
+/// token by the test TSA, a SignedData of its own. Thirty-two signatures are
+/// 64 reports; the 33rd signature's own report is the 65th.
 fn rfc3161_signatures(nested: usize) -> Vec<u8> {
     timestamped_signatures(nested, true)
 }
@@ -827,11 +825,11 @@ fn timestamped_signatures(nested: usize, rfc3161: bool) -> Vec<u8> {
     let values: Vec<u8> = (0..nested).flat_map(|_| signature(vec![])).collect();
     signature(vec![attr(cms::NESTED, values)])
 }
-/// The `certificates` budget (LIMIT-003): the test publisher's signature
-/// over `base_pe(true)` whose SignedData holds its certificate, the test root and then
-/// `others` OtherCertificateFormat choices (`[3]`, format 1.2.3.4, a NULL
-/// value), which rssig carries as unverified choices (CMS-012); each choice
-/// is charged as the SignedData is framed, before any is decoded.
+/// Certificate choices, which no limit counts (LIMIT-003): the test
+/// publisher's signature over `base_pe(true)` whose SignedData holds its
+/// certificate, the test root and then `others` OtherCertificateFormat
+/// choices (`[3]`, format 1.2.3.4, a NULL value), which rssig carries as
+/// unverified choices (CMS-012).
 fn signature_with_other_choices(others: usize) -> Vec<u8> {
     let id = identity();
     let base = base_pe(true);
@@ -846,14 +844,13 @@ fn signature_with_other_choices(others: usize) -> Vec<u8> {
         vec![other; others],
     )
 }
-/// The `cms_objects` and `certificates` fixtures are well-formed signatures
-/// that only the budget refuses: 32 RFC 3161-timestamped signatures (64 CMS
-/// objects, `limit-cms-objects-64.exe`) and a SignedData of 256 certificate
-/// choices verify, and the 33
-/// signatures of `limit-cms-objects-65.exe` and the 257 choices of
-/// `limit-certificates-257.exe` verify too once the budget allows them.
+/// 32 RFC 3161-timestamped signatures (`limit-cms-objects-64.exe`) verify,
+/// and the 33 of `limit-cms-objects-65.exe` do too once the count of reports
+/// allows them, so only the count refuses that file. A SignedData of 256
+/// (`limit-certificates-256.exe`) or 257 certificate choices
+/// (`limit-certificates-257.exe`) verifies.
 #[test]
-fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
+fn rfc3161_signatures_verify_below_the_report_limit_and_certificate_choices_at_any_count() {
     use crate::verify::budget::{Budget, Counter};
     let store = trust();
     let file = attach(base_pe(true), &rfc3161_signatures(31), true);
@@ -870,9 +867,7 @@ fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
         include_bytes!("../../tests/fixtures/limit-cms-objects-65.exe")
     );
     let budget = Budget {
-        cms_objects: Counter::new("cms_objects", 66),
         reports: Counter::new("reports", 66),
-        path_searches: Counter::new("path_searches", 66),
         ..Budget::default()
     };
     let report = crate::verify::verify_inner_budget(
@@ -900,30 +895,20 @@ fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
         file,
         include_bytes!("../../tests/fixtures/limit-certificates-257.exe")
     );
-    let budget = Budget {
-        certificates: Counter::new("certificates", 257),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        &file,
-        &opts(Some(&store), false),
-        crate::format::Format::Pe,
-        &budget,
-    )
-    .unwrap();
+    let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
     assert_eq!(report.signatures.len(), 1);
     assert_eq!(
         report.signatures[0].unverified_certificate_choices.len(),
         255
     );
 }
-/// The `reports` fixtures are well-formed signatures that only the budget
-/// refuses: one countersigned signature alone and 32 in one entry
+/// The `reports` fixtures are well-formed signatures that only the count of
+/// reports refuses: one countersigned signature alone and 32 in one entry
 /// (`limit-reports-64.exe`) verify trusted, each with its timestamp, and
 /// the 33 in the one entry of `limit-reports-65.exe` verify too once the
-/// budget allows their 66 reports and 66 path searches.
+/// count allows their 66 reports.
 #[test]
-fn countersigned_signatures_verify_below_the_reports_budget() {
+fn countersigned_signatures_verify_below_the_report_limit() {
     use crate::verify::budget::{Budget, Counter};
     let store = trust();
     for (nested, signatures) in [(0, 1), (31, 32)] {
@@ -939,7 +924,6 @@ fn countersigned_signatures_verify_below_the_reports_budget() {
     );
     let budget = Budget {
         reports: Counter::new("reports", 66),
-        path_searches: Counter::new("path_searches", 66),
         ..Budget::default()
     };
     let report = crate::verify::verify_inner_budget(
@@ -1546,9 +1530,9 @@ fn write_core_fixtures(out: &mut Generated) {
         "limit-reports-65.exe",
         &attach(base_pe(true), &countersigned_signature(32), true),
     );
-    // LIMIT-003's `cms_objects`: 32 signatures, each with an RFC 3161
-    // token, are 64 CMS objects and verify; with 33, the 33rd signature's
-    // own SignedData is the 65th.
+    // LIMIT-003 with the other kind of timestamp: 32 signatures, each with an
+    // RFC 3161 token, are 64 reports and verify; with 33, the 33rd
+    // signature's own report is the 65th.
     write(
         "limit-cms-objects-64.exe",
         &attach(base_pe(true), &rfc3161_signatures(31), true),
@@ -1557,8 +1541,8 @@ fn write_core_fixtures(out: &mut Generated) {
         "limit-cms-objects-65.exe",
         &attach(base_pe(true), &rfc3161_signatures(32), true),
     );
-    // LIMIT-003's `certificates`: 256 certificate choices verify, and the
-    // 257th is refused before any choice is decoded.
+    // LIMIT-003: no limit counts certificate choices, so 256 verify and 257
+    // do.
     write(
         "limit-certificates-256.exe",
         &attach(base_pe(true), &signature_with_other_choices(254), true),

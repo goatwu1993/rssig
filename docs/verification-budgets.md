@@ -1,145 +1,75 @@
-# Aggregate verification budgets (LIMIT-T002)
+# What bounds a verification (LIMIT-T002, LIMIT-T027)
 
-The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001 for the path search); this page describes the budget.
+The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-001, LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page); this page describes how they fit together. [limit-t027.md](tasks/limit-t027.md) compares each limit with OpenSSL's and Bouncy Castle's, and records the total of work that LIMIT-T027 removed.
 
-Every public verification call creates one consumable budget. All CMS signers,
-nested signatures, RFC 3161 tokens, PKCS#9 countersigners, RDP signers, and embedded AppX bundle children share it. Parsed-container entry
-points use the same limits. Each CLI input receives its own budget. Limits are
-fixed engine limits; there is no implicit bypass in integrity-only mode.
+A verification has no total of work, as no reference has one. A file is
+bounded by its size, which is the caller's to choose (the command line reads at
+most 128 MiB, [host limits](host-limits.md)), by one count, and by the limits
+of each structure in it:
 
-| Resource (`details.resource`) | Allowance per verification |
-| --- | --- |
-| `cms_objects` | 64 SignedData envelopes, including RFC 3161 tokens |
-| `cms_bytes` | 64 MiB of submitted CMS DER and countersigner DER, including repeated/nested bytes |
-| `certificates` | 256 CertificateChoices decoded across envelopes, including inherited timestamp candidate copies |
-| `reports` | 64 signature and timestamp reports across the complete bundle tree; every signer checked, timestamp signers and signers `any` sets aside for their own failure included, is one, so no counter of signers is kept; a nested SignedData of several SignerInfos that `any` sets aside whole is charged no report and is bounded by `cms_objects` and the 64-SignerInfo cap (LIMIT-003) |
-| `report_certificates` | 4,096 certificate metadata/candidate slots reserved across reports and chain invocations |
-| `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
-| `hash_bytes` | 1 GiB of conservatively reserved digest input work |
-| `containers` | 64 containers, including the outer bundle and all verified children |
-| `path_searches` | 64 path searches, counted when each begins (an RDP usage retry is another search) |
-| `path_work` | 12,800,000 issuers tried by the path builder, one per path-build call, charged as each is made (64 searches' worth of its 200,000-call limit) |
-| `name_constraint_comparisons` | 16,000,000 name-constraint subtrees read, charged as each is read (64 searches' worth of 250,000) |
-| `policy_steps` | 6,400,000 certificate-policy tree steps, charged before they are taken (64 searches' worth of 100,000, PATH-029) |
-| `crypto_operations` | 1,024 CMS, timestamp, certificate and CRL signature primitive attempts |
-| `nesting` | Nested Authenticode depth eight (outer signature has depth zero) |
+| What | Limit | Past it | Entry |
+| --- | --- | --- | --- |
+| Reports of a file: a signature's and a timestamp's each one | 64 | the file fails `resource_limit_exceeded` at `cms` (`resource` `reports`) | [LIMIT-003](limit.md#limit-003-a-file-takes-at-most-64-reports-and-a-65th-fails-the-verification) |
+| Depth of a nested signature (the outer signature has depth zero) | 8 | the file fails `malformed_cms` at `cms` (`resource` `nesting`) | LIMIT-004 |
+| One path search: signature checks, issuers tried, name-constraint subtrees read | 100, 200,000, 250,000 | that signature fails `certificate_chain_invalid` | [LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-and-no-limit-counts-a-verifications-searches) |
+| Intermediates of a path | 6 | that candidate path is rejected | PATH-024 |
+| Nodes of a policy tree, policy steps of one search | 1,000, 100,000 | that candidate path is rejected | PATH-029 |
+| SignerInfos of a SignedData | 64, and one in an Authenticode signature | `malformed_cms` at `cms` | CMS-010, CMS-017 |
+| Timestamps of a signer | 1 | that signature fails `invalid_timestamp` | TSA-004 |
 
-These are work allowances, not measured peak heap usage or promises that every
-combination below each individual limit succeeds. Reservations are deliberately
-conservative, consumed before work, and never refunded. Four times each container's
-stored bytes reserves text decoding and adapter copies. ZIP metadata is checked
-before decompression; four times every entry's expanded size is reserved before
-package parsing and again before each CMS integrity pass. Certificate metadata
-reserves eight times DER length before repeated decoding/report construction;
-opaque certificate metadata copies are charged separately. Candidate CA decoding
-in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
-passes reserve four times stored input length, plus four times expanded ZIP entry
-lengths. The reservation is made for each signature, though a container is digested once
-for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028). CMS content and SignerInfo bytes are additionally charged for each signer;
-The path builder's algorithm adapter charges actual signed message bytes before each primitive.
-Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
-Every path search makes that reservation for the loaded roots and CRLs, though a verification's searches
-read each root and each CRL once between them, however many they are (LIMIT-T029).
-A result lists the store's CRLs once, by digest and header (CRL-065); decoding each for
-that one listing is within the reservation every path search of the verification made for the loaded CRLs,
-so it is charged nothing more.
-The final file SHA-256 is charged too. This bounds repeated work without treating
-these reservations as an exact allocation or instruction counter.
+There is no bypass in integrity-only mode, and each CLI input is counted on its
+own.
 
-rssig's path builder (PATH-T029) has limits of its own for one search: 100
-signature checks, 200,000 path-build calls, 250,000 name-constraint
-comparisons and six subordinate CAs, the values of webpki 0.103.16 it was
-matched against ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work),
-and PATH-024), and the policy trees of one search share 100,000 steps
-(PATH-029). Since LIMIT-T015 the work is also charged to the verification's
-budget as it is done, and nothing is reserved up front: a search counts itself
-in `path_searches` (64 per verification, RDP EKU retries included, as the 64
-whole-search reservations of `path_work` were), then charges `path_work` one
-per issuer it tries, `name_constraint_comparisons` one per subtree it reads and
-`policy_steps` for each batch of steps before they are taken. The allowances
-are 64 searches' worth of each own limit, so searches that stay within
-their own limits never exhaust them; a refusal ends the search (after the candidate being checked, LIMIT-001) and the
-verification fails `resource_limit_exceeded` for that resource, even if the
-search would have found a path (LIMIT-001). A per-request RustCrypto
-adapter charges each actual certificate/CRL signature attempt against the same
-crypto counter as CMS, which is where a search's signature checks are charged. An exhausted adapter records that fact and returns the
-typed budget error after the builder returns, even if the builder translates
-it into an ordinary signature/path failure or finds another path. Each counter retains the
-first rejected charge’s original usage and requested amount, so later callbacks
-cannot alter the structured exhaustion evidence.
+The count of reports is kept in the verification's context (`Budget`,
+`engine/src/verify/budget.rs`), which one verification passes to everything it
+checks: every CMS signer, nested signature, RFC 3161 token, PKCS#9
+countersigner, RDP signer and AppX bundle package. It also holds the caller's
+logger and what the verification has read of its trust store, so that each root
+and each CRL is read once however many path searches there are (LIMIT-T029). A
+container is digested once for each digest algorithm its signatures name, as an
+RDP signature's settings are for its signers (LIMIT-T028). A report is counted
+before its signature is checked and before its path is searched. Past the limit
+the failure carries `details` `resource`, `limit`, `used` and `requested`, and no partial
+signature or bundle report; the CLI still emits exactly one JSON document and
+processes its other inputs.
 
-Existing local structural caps remain in force: DER children are bounded, CMS
-has at most 64 SignerInfos per envelope (an Authenticode one holds one,
-[CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo), so
-only an RDP signature reaches the cap), opaque certificate DER recursion is
-bounded, MSI storage depth is 64 with 100,000 entries and aggregate stream lengths
-bounded by input, ZIP has 4,096 entries with 64 MiB per entry and 256 MiB total
-(a bundle and its packages share one 256 MiB total, [appx.md](appx.md#bundles)),
-and AppX XML has 8 MiB and 100,000-node limits. Script/RDP encoding, signature,
-setting and XML limits are documented in their format guides. CMS inspection
-has its own shared `InspectionBudget`; it does not establish verification.
-See also the [structural audit](parser-bounds.md).
-
-New exhaustion failures use `resource_limit_exceeded` at stage `cms`, with
-a string `resource` and integer `limit`, `used`, and `requested` details.
-Depth exhaustion retains the existing `malformed_cms` code/message and now carries
-the same details. An exhausted input returns a failure, without partial signature
-or bundle reports. The CLI still emits exactly one JSON document and processes
-other inputs independently. Certificate-table framing/collection is bounded
-before CMS verification; within a CMS object nested children are visited only
-after their parent signer verifies. Malformed deep children are never decoded
-past the depth limit.
-
-Evidence includes committed 64/65-report and 64/65-RDP-signer fixtures,
-depth-eight/depth-nine malformed-child fixtures, and a fixture that each of
-`certificates`, `cms_objects`, `containers` and `report_certificates` refuses
-at its real allowance (LIMIT-003, LIMIT-T021): `limit-certificates-256.exe`
-verifies and `limit-certificates-257.exe` is refused (`certificates`, used
-256), its SignedData holding the publisher's certificate and the test root
-and then OtherCertificateFormat choices; `limit-cms-objects-64.exe` holds 32
-signatures, each with an RFC 3161 token, and verifies, and in
-`limit-cms-objects-65.exe`, with 33, the 33rd signature's own SignedData is
-the 65th CMS object; `limit-containers-65.msixbundle` lists 64
-signed members, and the 64th is refused before it is parsed; and
-`limit-rdp-report-certificates-31.rdp`, 64 RDP signers over 31 certificates,
-spends exactly 4,096 certificate slots and verifies, where
-`limit-rdp-report-certificates-32.rdp` is refused at the 63rd signer's
-report (`used` 4,092, `requested` 33). Each refused fixture verifies once the
-budget allows it (`cms_objects_and_certificates_fixtures_verify_below_their_budget`,
-`the_containers_fixture_verifies_below_its_budget`,
-`the_report_certificates_fixtures_mark_the_allowance`). A signature is at most two reports, its own and its timestamp's, since an Authenticode
-SignedData holds one SignerInfo (CMS-017): `limit-reports-64.exe` holds 32
-signatures, a primary and 31 nested ones, each with a PKCS#9
-countersignature, 64 reports and, trusted, 64 path searches, and verifies;
-`limit-reports-65.exe` holds 33 in its one certificate-table entry (PE-008),
-and the 33rd's own report, charged before its path search, is refused as
-`reports` (`the_65th_report_is_refused`). The parser's 64
+A signature is at most two reports, since an Authenticode SignedData holds one
+SignerInfo (CMS-017) and a signer one timestamp (TSA-004): `limit-reports-64.exe`
+holds 32 signatures, a primary and 31 nested ones, each with a PKCS#9
+countersignature, and verifies; `limit-reports-65.exe` holds 33, and the
+33rd's own report is refused. `limit-cms-objects-64.exe` and
+`limit-cms-objects-65.exe` are the same with RFC 3161 tokens.
+`limit-containers-65.msixbundle` lists 64 signed packages: the bundle's own
+signature is the first report, so the 64th package's is refused. Each refused
+fixture verifies once the count allows it
+(`countersigned_signatures_verify_below_the_report_limit`,
+`rfc3161_signatures_verify_below_the_report_limit_and_certificate_choices_at_any_count`,
+`a_bundle_of_64_signed_packages_verifies_below_the_report_limit`). The parser's 64
 SignerInfos are reached through RDP, which keeps several signers:
 `limit-rdp-signers-64.rdp` verifies and `limit-rdp-signers-65.rdp` is
-`malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`). PE files
-pinned them before: `limit-wide-64.exe` (64 SignerInfos in one SignedData)
-now fails CMS-017 at its SignedData, and `limit-wide-65.exe` (63 SignerInfos
-in a first certificate-table entry, then a second entry with two) was removed
-by PR #294, since a second entry is now PE-008's
-`duplicate_certificate_entry`. Before the aggregate budget (LIMIT-T002), that
-removed 63-signers-plus-two file was observed returning success with 65
-reports. Named CLI tests assert successful boundaries, typed serialized failures
-and absence of partial reports. Focused unit tests exercise overflow, each work
-counter, inherited timestamp/nested/RDP budgets, bundle sharing, and crypto/path
-exhaustion. An RDP fixture whose CA admits serverAuth only covers a failed first
-EKU followed by budget exhaustion on a retry: exhaustion propagates immediately
-with its original typed resource details
-(`rdp_eku_retry_propagates_later_budget_exhaustion`). Ordinary EKU failures are
-ranked as [CRL-027](crl.md#crl-027-which-error-a-rejected-chain-reports) pins: a
-revocation first, with the other usages' CRL gaps merged into it, then a
-failure a CRL could complete, then the first. Existing failure expectations
-remain unchanged.
+`malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`).
 
-The 65th path search is reached through the CLI by that retry: `limit-rdp-searches-32.rdp`
-repeats the retry fixture's one signer 32 times, two searches each, and verifies;
-`limit-rdp-searches-33.rdp` repeats it 33 times and fails `resource_limit_exceeded`
-(`path_searches`, `used` 64) at the 33rd signer's first search, with every signer
-valid (`the_65th_path_search_is_refused_path_searches`).
+A signature takes one path search and its timestamp another; an RDP signer
+takes one for each purpose it is tried under, at most three. So the 64 reports
+bound a verification's searches, at 64, or 192 for an RDP signature, and with
+each search's own limits their work. `limit-rdp-searches-33.rdp` holds 33 signers of two
+searches each and verifies (`path_searches_are_not_counted`). What the reports
+do not bound by themselves is what each of them holds and reads: the
+certificates that the reports of an RDP signature's signers each list
+(LIMIT-T037), and the CRL signatures that one path search checks (LIMIT-T038).
+
+The caps of one structure of a format are the parser's: the children of a DER
+element, the recursion of an opaque certificate choice, MSI storage depth 64 and
+100,000 entries, with aggregate stream lengths bounded by the input, ZIP 4,096
+entries with 64 MiB per entry and 256 MiB together (a bundle and its packages share one 256 MiB
+total, [appx.md](appx.md#bundles)), and AppX XML of 8 MiB and 100,000 nodes.
+Script and RDP encoding, signature, setting and XML limits are documented in
+their format guides; see also the [structural audit](parser-bounds.md). CMS
+inspection by `parse` has a shared `InspectionBudget` of its own (LIMIT-008); it does
+not establish verification. CRL retrieval has limits of its own, reported at
+stage `revocation` ([CRL retrieval](crl-retrieval.md)).
+
+## The usages of an RDP signer
 
 An RDP usage is retried only when another usage could change its failure
 (LIMIT-T007), since each retry is a whole search. Two failures cannot
@@ -169,33 +99,29 @@ change:
   the builder reads the usage elsewhere or the path checks' fields change). Which certificates
   can be on a path is found at most once, after the first failure the signer
   alone does not explain and only while another usage is left to try, in time
-  linear in the embedded certificates; the names it re-encodes are charged to
-  `decoded_bytes`.
+  linear in the embedded certificates.
 
 In both, every usage not tried would fail as the first did, so the CRL-027
 ranking over the usages tried returns the same failure: the first, with its own
 CRL gaps. Otherwise (an embedded CA that can be on the path carries an
 extKeyUsage, which may admit one usage and not another) every usage is still
 tried. Stopping never accepts more: at worst it reports the first usage's
-failure. The budget effect is pinned by
-`rdp_stops_after_a_path_failure_no_other_eku_can_change` (one search, and
-the same `untrusted_root` with a single search left) and
-`rdp_stops_after_a_signer_failure_no_other_eku_can_change`; before LIMIT-T007 a
-file whose first usage failed this way, verified with a single search left,
-reported `resource_limit_exceeded` (`path_searches`) for the retry instead.
+failure. `rdp_stops_after_a_path_failure_no_other_eku_can_change` and
+`rdp_stops_after_a_signer_failure_no_other_eku_can_change` count the one search
+made, and `rdp_tries_the_next_usage_when_a_ca_admits_only_that_one` the two of a
+signer whose CA admits serverAuth only.
 
 CLI file/root/CRL reads, batch/report buffering, and nonregular/changing inputs
 are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own their
-input and returned report memory. This is not a wall-clock deadline,
+input and returned report memory. None of this is a wall-clock deadline,
 fuzzing audit, Windows policy equivalence, or independent interoperability proof.
 
 ## Format detection
 
 Format detection (`format::detect`, and `verify`, `verify_with_hint` and
-`verify_with_crl_source` before they choose a parser) runs before anything is
-charged to the budget and is not charged itself (LIMIT-T014); so is the WSH
-style detection of `verify_wsh`, the same scan, whose failure likewise
-decides before the container reservation. It reads binary magic and the
+`verify_with_crl_source` before they choose a parser) runs before anything
+else of a verification, and no limit counts it (LIMIT-T014); so does the WSH
+style detection of `verify_wsh`, the same scan. It reads binary magic and the
 filename hint, then makes one pass over the input for every text signature
 marker (the WSH, PowerShell, PowerShell XML and RDP markers) in UTF-8,
 UTF-16LE and UTF-16BE together, and only when none is found reads a security
@@ -224,16 +150,14 @@ detection choose that parser, which then rejects the file with the format's
 own error ([PowerShell](powershell.md) counts markers inside script text
 toward the single block; [WSH](wsh.md) rejects marker-like text in the body),
 and RDP's `signscope` and `signature` properties may be on any line ([RDP](rdp.md): file property order is free). A bound
-would turn those `invalid_*` results into `unsupported_format`. Charging the
-scan instead would need detection to take the budget, and would make large
-input of no supported format `resource_limit_exceeded` rather than
-`unsupported_format`. One linear pass is less work than the four-fold
-`decoded_bytes` reservation and the digest that verification of any
-recognised input charges next, so it is left uncharged.
+would turn those `invalid_*` results into `unsupported_format`. A limit on the
+scan would make large input of no supported format `resource_limit_exceeded`
+rather than `unsupported_format`. One linear pass is less work than the digest
+that verification of any recognised input takes next, so it has none.
 
-Library input past the container reservation (128 MiB, four times its length
-against `decoded_bytes`) is therefore `unsupported_format` when it matches no
-format, detection's own error when detection fails (`invalid_wsh` at `wsh`
-for mixed WSH signature styles), and `resource_limit_exceeded`
-(`decoded_bytes`) when detection names a format. The CLI's per-file input ceiling is the same 128 MiB, so its host limit
-decides first ([host limits](host-limits.md)).
+The engine has no limit on an input's bytes: input of any size is
+`unsupported_format` when it matches no format, detection's own error when
+detection fails (`invalid_wsh` at `wsh` for mixed WSH signature styles), and
+judged by its format's parser when detection names one. The CLI's per-file
+input ceiling is 128 MiB, and its host limit decides first
+([host limits](host-limits.md)).

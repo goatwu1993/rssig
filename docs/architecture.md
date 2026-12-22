@@ -32,7 +32,7 @@ clock depends on `rssig-engine` alone.
 | `verify/authenticode.rs` | Ordered signer pipeline: integrity, CMS authentication, publisher binding, timestamp, configured trust, report, nested signatures. |
 | `verify/appx.rs` | Embedded bundle package verification and package identity/signer binding. |
 | `verify/timestamp.rs` | RFC 3161/PKCS#9 binding, TSA validation and canonical time decoding. Shared with RDP verification. |
-| `verify/budget.rs` | Aggregate per-verification work budgets. |
+| `verify/budget.rs` | What one verification carries: its log sink, its count of reports and what it has read of its trust store. |
 | `cms` / `crypto` | Authenticode/CMS interpretation and signature verification using RustCrypto primitives. |
 | `trust` | Configured trust anchors (explicit DER/PEM, or roots an OS adapter hands to `TrustStore::from_system_roots`), rssig's path checks, rssig's per-certificate CRL evaluation (the only revocation check), and `path_error`, which may replace the failure the builder's ranking kept. Path building sits behind a crate-internal seam (`trust/path.rs`): a builder offers each candidate path to rssig's check and returns typed results, with the failure its own ranking kept across candidates. rssig's own builder (`trust/rssig_path/`, PATH-T028, [path builder](path-builder.md)) is the one production uses (PATH-T029), and root loading reads each configured root with it. webpki's (`trust/webpki_path.rs`, PATH-T027) implements the same seam and ranks the same failures alike; it is compiled only for tests and the test-only path differential (`trust/differential.rs`), which runs it beside rssig's on every search and root (the test-only revocation cross-check, `trust/crosscheck.rs`, also rebuilds the accepted path with webpki). CRLs are read by rssig's own CRL reader (`trust/rssig_crl.rs`, CRL-T093, CRL-056), which gives rssig's `CrlReading` (`trust/crl_reading.rs`, CRL-T083) and shares the builder's DER reader; webpki's CRL reading (`trust/webpki_crl.rs`) is compiled only for tests and the test-only CRL differential (`trust/crl_differential.rs`), which runs it beside rssig's on every CRL. rssig's revocation reports (`RevocationFailure`, `trust/error.rs`) are written out. No production module names webpki: it is an optional dependency that only the test-only features (`path-differential`, `crl-differential`, `revocation-crosscheck`) enable, so no product build compiles it; `trust.rs` and `trust/error.rs` name no webpki item outside tests, which an empty `mod webpki {}` shadowing the crate there enforces, and every other file whose tests name it must carry the same shadow (`boundary_tests`). The builder, the CRL reader and the seam name nothing outside `trust/` but the `crate::` paths, the names they take from `trust` by `super::` and the external crates `boundary_tests` lists (LIB-T032, [lib-t032](tasks/lib-t032.md)); a new one fails that test. The test-only modules reach only the builder and reader items it lists, and an item only they need is declared behind a test-only `cfg`. |
 | `retrieval` | Optional (`retrieval` feature): the `CrlSource` interface, distribution-point discovery and the retrieval loop that asks the injected source and verifies again. No transport. |
@@ -123,9 +123,9 @@ trust/revocation verifier; the reference is not a build or runtime dependency.
 
 `retrieval` is an optional std module above the shared verifier. It takes
 untrusted CRL bytes from the injected `CrlSource`; URL/HTTP transport and
-bounded DNS/socket I/O are the application's (`rssig::crl`), outside the engine. Two verification passes share the engine budget,
+bounded DNS/socket I/O are the application's (`rssig::crl`), outside the engine. The verification passes share one count of reports,
 and only the final revocation-checked result is returned. See [CRL retrieval](crl-retrieval.md).
 
-`log` defines the caller-injected `Logger`. The sink travels beside the
-per-verification work budget, so the engine has no global logger and writes to
+`log` defines the caller-injected `Logger`. The sink travels in the
+verification's context (`Budget`), so the engine has no global logger and writes to
 no stream. See [injected logging](logging.md).

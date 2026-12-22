@@ -552,15 +552,14 @@ path and its result is the one used. The differential:
 2. during rssig's builder's search, records each candidate path it offered
    rssig's check and the verdict the check gave it;
 3. after it, runs webpki on the same input, replaying those verdicts instead
-   of running the check (which retrieves CRLs, charges budgets and logs), with
-   a budget of its own that never runs out, so the caller's is never charged;
+   of running the check (which retrieves CRLs and logs);
 4. compares the candidates offered, one by one (each intermediate's DER,
    byte for byte, and the roots the anchor stands for), their number, and the
    result: the accepted path (likewise), or the decisive failure, every
    rejection in order and the whole report (code, stage, details and
-   message), and the signature checks and hashed octets each builder charged
-   itself (what rssig's check charged during the search set apart), which
-   decide when a verification's budget runs out. A message names a
+   message), and the signature checks each builder made itself and the message
+   octets they hashed (`PathRequest::work`; rssig's check does not count
+   there), which decide when a search reaches its limit. A message names a
    certificate by a SHA-256 prefix and length.
 
 **The predicted difference (PATH-027).** rssig processes the four policy
@@ -646,11 +645,7 @@ compared with it), replaces it with webpki's reading where it does not, drops
 reading of its `hex`. It is not counted in the search counts. Any other
 difference in the report still panics.
 
-A search during which the caller's budget refused a charge is skipped: rssig's
-builder was then judged under limits the second run does not share. A refusal
-earlier in the same verification does not skip a later search. That is the
-only skip (`only_a_refusal_during_the_search_skips_it`), and there is no
-allowlist.
+Every search is compared: none is skipped, and there is no allowlist.
 
 A difference panics, so the test, the case or the limbo run fails, with a
 message that starts `PATH-T028 path differential: webpki differs from rssig's
@@ -669,11 +664,10 @@ usage <OID hex>)
 second builder that is otherwise webpki (another candidate order, an expired
 intermediate accepted, another decisive failure, another report message,
 rejections in another order, fewer candidates, one more signature check
-charged, another reading of the signer or a root, a root being loaded read
+made, another reading of the signer or a root, a root being loaded read
 otherwise) and checks that each panics.
 `tests/spec.rs` checks that the `tests/cases.json` run compared both accepted
-and rejected searches and roots as they were loaded, and skipped none (no case's budget refuses a charge mid-search, so a skip there
-means the skip rule or a case changed), reading the counts of its own thread
+and rejected searches and roots as they were loaded, reading the counts of its own thread
 (`path_differential_thread_counts`), and prints them; the x509-limbo report
 lists them too, and a limbo run that accepted a case without comparing an
 accepted search fails. The `compare_paths`
@@ -684,14 +678,13 @@ compare.
 Counts on 2026-12-08, with rssig's builder authoritative (PATH-T029): the
 `tests/cases.json` run compared 927 accepted and 339 rejected searches and
 1,141 roots as loaded; the limbo run 3,820 accepted and 5,454 rejected, and
-9,812 roots; the PKITS run 285 accepted and 451 rejected; none was skipped,
-and the search counts are those of the webpki-authoritative runs of
+9,812 roots; the PKITS run 285 accepted and 451 rejected;
+the search counts are those of the webpki-authoritative runs of
 2026-12-03. With PATH-T039's predicted difference (PATH-027), the same day:
 the `tests/cases.json` run compared 937 accepted, 345 rejected and 16
 predicted searches, 1 such signer and 1,171 roots as loaded;
 the limbo run 3,820, 5,454 and 0, and 9,812 roots; the PKITS run 267
-accepted, 310 rejected and 159 predicted searches and no such signer; none was
-skipped.
+accepted, 310 rejected and 159 predicted searches and no such signer.
 
 ## CRL differential
 
@@ -729,9 +722,9 @@ same octets (`rssig_crl::reading`), usually `TrailingData(Time)` where
 nextUpdate is missing, or an earlier field's defect such as
 `SignatureAlgorithmMismatch`. It panics on any other reading by either
 side; its panic gives the CRL's length, not its octets (every CRL `read`
-hands it is at least 2^28 - 17 octets), and it is not counted. No
-verification reaches it (the verification budget and the retrieval cap
-refuse so large a CRL first); a unit test does.
+hands it is at least 2^28 - 17 octets), and it is not counted. Only a CRL a
+library caller supplies can be so large (the command line's files and the
+retrieval cap hold 8 MiB); a unit test reaches it.
 
 The second (CRL-060) is a CRL, or an entry, that repeats an extension, which
 rssig's reader rejects as `repeated_extension` and webpki reads past, except
