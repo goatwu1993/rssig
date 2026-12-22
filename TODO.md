@@ -100,7 +100,8 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes.
+  counter goes. LIMIT-T039 and LIMIT-T041 go first: only the counters hold
+  what they fix.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
 - [ ] **LIMIT-T042** fix: Keep a path search's prepared names in fewer octets.
   A search prepares each distinct name of its signer, candidates and roots once
@@ -172,6 +173,24 @@ that.
   one held 35 MB for a 60 KB certificate. Today `decoded_bytes` refuses the
   large file, so this is to be done before LIMIT-T027 removes that counter:
   the count of 64 reports that stays does not stop it. Found in LIMIT-T037.
+- [ ] **LIMIT-T040** fix: Decide what bounds the CRL signatures of one path search (owner decision).
+  A search checks each CRL of an issuer's name under each issuer key of that name on the paths it
+  offers rssig's check: CRLs × keys, outside its 100 signature checks. LIMIT-T038 checks a pair once
+  per verification, but a search that brings new keys pays again. Measured: 64 CRLs and 6 pairs of
+  same-named CAs under the root, minted by a CA certificate under a configured root, give 7 keys and
+  448 checks in one search; wrong pairings spend the 100 checks (16 pairs: 4 keys). Each key verified
+  one of the search's 100 certificate signatures, so fewer than 100 keys a search. Every search
+  that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
+  LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
+  proposing a figure.
+- [ ] **LIMIT-T041** fix: Find a certificate's serial in a CRL without reading every entry for each offered path.
+  `evaluate_crls` (`engine/src/trust.rs`) reads every entry of each CRL of the issuer's name for each
+  certificate of each path a search offers (`crl.revoked.iter().any`, and `lists_revoking`,
+  `lists_releasing` and `listed_after_signing`), and every search again. Measured (release test
+  build, with the webpki differential): 64 CRLs of 15,000 entries (23 MB) and 6 offered paths took
+  about 90 ms a search of entry reading, 5.8 s of 10.5 s for 64 searches. Today `charge_loaded`
+  stops such a store at its third search (`decoded_bytes`, 512 MiB, before `hash_bytes`); LIMIT-T027 removes those counters. OpenSSL
+  sorts a CRL's entries once (docs/tasks/limit-t027.md). To be done before LIMIT-T027. Found in LIMIT-T038.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads

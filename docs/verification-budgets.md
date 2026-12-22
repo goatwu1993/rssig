@@ -21,7 +21,7 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 | `path_work` | 12,800,000 issuers tried by the path builder, one per path-build call, charged as each is made (64 searches' worth of its 200,000-call limit) |
 | `name_constraint_comparisons` | 16,000,000 name-constraint subtrees read, charged as each is read (64 searches' worth of 250,000) |
 | `policy_steps` | 6,400,000 certificate-policy tree steps, charged before they are taken (64 searches' worth of 100,000, PATH-029) |
-| `crypto_operations` | 1,024 CMS, timestamp, certificate and CRL signature primitive attempts |
+| `crypto_operations` | 1,024 CMS, timestamp and certificate signature primitive attempts, and each (CRL, issuer key) pair a path search judges |
 | `nesting` | Nested Authenticode depth eight (outer signature has depth zero) |
 
 These are work allowances, not measured peak heap usage or promises that every
@@ -40,6 +40,9 @@ The path builder's algorithm adapter charges actual signed message bytes before 
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 Every path search makes that reservation for the loaded roots and CRLs, though a verification's searches
 read each root and each CRL once between them, however many they are (LIMIT-T029).
+Likewise every path search charges one `crypto_operations` for each (CRL, issuer key) pair it judges,
+though a verification checks each pair's signature once between its searches, and digests a CRL's
+tbsCertList once for its signature's digest algorithm, a check under another key verifying over that digest (LIMIT-T038).
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding each for
 that one listing is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.
@@ -61,8 +64,10 @@ are 64 searches' worth of each own limit, so searches that stay within
 their own limits never exhaust them; a refusal ends the search (after the candidate being checked, LIMIT-001) and the
 verification fails `resource_limit_exceeded` for that resource, even if the
 search would have found a path (LIMIT-001). A per-request RustCrypto
-adapter charges each actual certificate/CRL signature attempt against the same
-crypto counter as CMS, which is where a search's signature checks are charged. An exhausted adapter records that fact and returns the
+adapter charges each actual certificate signature attempt against the same
+crypto counter as CMS, which is where a search's signature checks are charged; rssig's check charges it once
+for each (CRL, issuer key) pair a search judges, whether that search checks the signature or meets the outcome
+an earlier search of the verification found (LIMIT-T038). An exhausted adapter records that fact and returns the
 typed budget error after the builder returns, even if the builder translates
 it into an ordinary signature/path failure or finds another path. Each counter retains the
 first rejected charge’s original usage and requested amount, so later callbacks
