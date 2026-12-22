@@ -839,3 +839,72 @@ fn the_report_certificates_fixtures_mark_the_allowance() {
     assert_eq!(report.signatures.len(), 64);
     assert_eq!(budget.report_certificates.used(), 64 * 66);
 }
+
+/// The signers of an RDP signature share one certificate set, whose reports
+/// are built once, not once a signer: `limit-rdp-report-certificates-31.rdp`
+/// is `limit-rdp-signers-64.rdp`'s 64 signers with 29 more copies of the
+/// signer's certificate, and verifying it builds exactly 29 more certificate
+/// reports. Built for every signer, they made the 31-certificate file cost
+/// twice as much as the 64-signer one and time out the `verify_trusted` fuzz
+/// target as a seed (RDP-T007).
+#[test]
+fn rdp_signers_share_one_report_of_each_certificate() {
+    use crate::report::REPORTS_BUILT;
+    let store = trust();
+    let options = opts(Some(&store), false);
+    let built = |name: &str| {
+        let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+        REPORTS_BUILT.with(|built| built.set(0));
+        let report = crate::verify::verify_inner_budget(
+            &bytes,
+            &options,
+            crate::format::Format::Rdp,
+            &crate::verify::budget::Budget::default(),
+        )
+        .unwrap();
+        assert_eq!(report.signatures.len(), 64);
+        REPORTS_BUILT.with(core::cell::Cell::get)
+    };
+    let two = built("limit-rdp-signers-64.rdp");
+    let thirty_one = built("limit-rdp-report-certificates-31.rdp");
+    assert_eq!(
+        thirty_one - two,
+        29,
+        "the 29 extra copies of the signer's certificate are reported once, \
+         not once a signer (64 * 29 = 1,856 more when built for each)"
+    );
+}
+
+/// The shared reports are built after the first signer's charges, as LIMIT-003
+/// asks of all work: with room for less than that signer's report, the
+/// verification fails `report_certificates` and no certificate report is built.
+#[test]
+fn rdp_certificate_reports_are_built_after_their_charges() {
+    use crate::report::REPORTS_BUILT;
+    use crate::verify::budget::{Budget, Counter};
+    let store = trust();
+    let bytes = std::fs::read(
+        generated_fixtures::fixtures_dir().join("limit-rdp-report-certificates-31.rdp"),
+    )
+    .unwrap();
+    let budget = Budget {
+        report_certificates: Counter::new("report_certificates", 31),
+        ..Budget::default()
+    };
+    REPORTS_BUILT.with(|built| built.set(0));
+    let error = crate::verify::verify_inner_budget(
+        &bytes,
+        &opts(Some(&store), false),
+        crate::format::Format::Rdp,
+        &budget,
+    )
+    .unwrap_err();
+    let error = crate::domain::VerificationError::from_internal(
+        error,
+        crate::domain::ErrorCode::InternalError,
+        crate::domain::Stage::Cms,
+    );
+    assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
+    assert_eq!(error.details["resource"], "report_certificates");
+    assert_eq!(REPORTS_BUILT.with(core::cell::Cell::get), 0);
+}
