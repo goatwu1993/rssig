@@ -4362,6 +4362,20 @@
       ]
     },
     {
+      "file": "bad-appx-signer-no-eku.msix",
+      "sha256": "a5db6c5dcc65b92982188f1288e5ffeadde2b99809fc391b3326227bace227f4",
+      "bytes": 2905,
+      "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-signer-no-eku.msix. As good.msix, except its signer is a test-root-issued certificate with the same key and subject and no extKeyUsage, which MSIX/AppX rejects (PATH-007). Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good.msix",
+      "tests": [
+        "certificate_paths::every_signer_stage_invalid_eku_names_the_signer_and_the_required_usage"
+      ],
+      "cases": [
+        "path-007-appx-bad-signer-no-eku"
+      ]
+    },
+    {
       "file": "good-appx-publisher-keywords.msix",
       "sha256": "3395b0eb9319e75980c01a9671692a2292d510d2122b364ed1031384ebed0f62",
       "bytes": 3746,

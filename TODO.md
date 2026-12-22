@@ -1181,11 +1181,6 @@ that.
   Both compare keys as SubjectPublicKeyInfo bytes, so a compressed and an
   uncompressed EC point, or RSA parameters written differently, are two keys.
   Detail in [path-t065.md](docs/tasks/path-t065.md).
-- [ ] **PATH-T066** fix: Give every signer-stage `invalid_eku` the same details.
-  An MSIX/AppX signer without an extKeyUsage gets no details, while an RDP
-  one and one whose extKeyUsage omits the usage get `certificate`, and none
-  carries `required_eku` (which a path-stage `invalid_eku` does). Found in PR
-  #290's review (round 10).
 - [ ] **PATH-T061** test: Ask NIST PKITS through the code-signing trust step.
   PKITS paths carry no EKU, so `verify_chain` for codeSigning may replace the
   anyExtendedKeyUsage lift. Detail in [path-t061.md](docs/tasks/path-t061.md).

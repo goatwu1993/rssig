@@ -738,6 +738,24 @@ pub(crate) fn fails_before_any_path(
             .is_some_and(|at| lifetime() && issued_after(leaf, Some(at.seconds)).is_some())
 }
 
+/// The `invalid_eku` failure at `certificate` of a signer whose own
+/// extKeyUsage is missing or omits the usage asked for, with the details a
+/// path's `invalid_eku` has: the signer's report as `details.certificate` and
+/// `required` as `details.required_eku` (PATH-007).
+pub(crate) fn signer_eku_failure(
+    leaf: &DecodedCertificate,
+    required: &[u8],
+    message: &str,
+) -> Result<VerificationError> {
+    let required =
+        ::der::asn1::ObjectIdentifier::from_bytes(required).map_err(crate::compat_error)?;
+    Ok(
+        VerificationError::new(ErrorCode::InvalidEku, Stage::Certificate, message)
+            .detail("certificate", CertificateReport::parse(leaf))
+            .detail("required_eku", required.to_string()),
+    )
+}
+
 /// Whether the signer's KeyUsage, when present, lacks digitalSignature.
 fn lacks_digital_signature(leaf: &Certificate) -> Result<bool> {
     use x509_cert::ext::pkix::KeyUsage;
@@ -897,20 +915,19 @@ impl SignerRequirements {
                 if absent_eku == AbsentEku::EkuFreeChain {
                     return Self::new(eku, false, signing_time, now, true);
                 }
-                return Err(VerificationError::new(
-                    ErrorCode::InvalidEku,
-                    Stage::Certificate,
+                return Err(signer_eku_failure(
+                    leaf,
+                    eku,
                     "signer certificate lacks required EKU",
-                )
+                )?
                 .into());
             };
             if !usage.0.iter().any(|id| id.as_bytes() == eku) {
-                return Err(VerificationError::new(
-                    ErrorCode::InvalidEku,
-                    Stage::Certificate,
+                return Err(signer_eku_failure(
+                    leaf,
+                    eku,
                     "signer certificate lacks required EKU",
-                )
-                .detail("certificate", CertificateReport::parse(leaf))
+                )?
                 .into());
             }
             lists_lifetime_signing(&usage)

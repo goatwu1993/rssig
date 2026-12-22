@@ -3494,7 +3494,13 @@
                 "code": "invalid_eku",
                 "stage": "certificate",
                 "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_eku",
-                "title": "Invalid extended key usage"
+                "title": "Invalid extended key usage",
+                "details": {
+                  "certificate": {
+                    "sha256": "0797692ac1bd184cf1c7eb240977807e0a0d5d8544e8cd61d08c98c9087b9fee"
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
+                }
               }
             }
           ]
@@ -5048,7 +5054,59 @@
                 "code": "invalid_eku",
                 "stage": "certificate",
                 "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_eku",
-                "title": "Invalid extended key usage"
+                "title": "Invalid extended key usage",
+                "details": {
+                  "certificate": {
+                    "sha256": "0797692ac1bd184cf1c7eb240977807e0a0d5d8544e8cd61d08c98c9087b9fee"
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signer certificate lacks required EKU",
+          "/results/0/error/detail": "signer certificate lacks required EKU"
+        }
+      }
+    },
+    {
+      "id": "path-007-appx-bad-signer-no-eku",
+      "input": "bad-appx-signer-no-eku.msix",
+      "decision": "PATH-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_eku",
+          "title": "Invalid extended key usage",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_eku",
+                "title": "Invalid extended key usage",
+                "details": {
+                  "certificate": {
+                    "sha256": "b1866d0097a3abac6590359085b8a43e4cefb3e6c2b37c757b5ca680ff5cd6cd"
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
+                }
               }
             }
           ]
@@ -15700,7 +15758,8 @@
                 "details": {
                   "certificate": {
                     "sha256": "9159ee229e2e5d2fffa4b1ff7eac129e7ab28164e79c302ceedf20c4f9c4a0e1"
-                  }
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
                 }
               }
             }
@@ -15790,7 +15849,8 @@
                 "details": {
                   "certificate": {
                     "sha256": "d4af5562c0ff617bedda4422370624f0ce39f9358d8ea7f581488f968baf9f21"
-                  }
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
                 }
               }
             }
@@ -41336,7 +41396,11 @@
                 "stage": "certificate",
                 "details": {
                   "reason": "chain_carries_eku",
-                  "certificate_sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8"
+                  "certificate_sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8",
+                  "certificate": {
+                    "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
                 }
               }
             }
