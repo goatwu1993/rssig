@@ -83,10 +83,10 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T052` | TEST-T051 test: Check the doc-example tag model against the running rustdoc |
+| `TEST` | `TEST-T053` | TEST-T052 test: Check the names that documents and tasks give against the tree, and the form of "Decided by", the manifest and the predicted differences |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
-| `DOC` | `DOC-T026` | DOC-T025 docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision) |
-| `BUILD` | `BUILD-T033` | BUILD-T032 build: Find why the verify_retrieval fuzz target spends over 600 seconds on its seeds |
+| `DOC` | `DOC-T029` | DOC-T028 docs: Say what a rebase that leaves the commit unchanged must run again, and how a merge is known not to wait for the fuzz job (owner decision) |
+| `BUILD` | `BUILD-T036` | BUILD-T035 build: Add `make mutants`, a mutation run over the functions a branch changes |
 
 ## P0 — Verification correctness and bounded work
 
@@ -103,6 +103,9 @@ that.
   counter goes. LIMIT-T045 and LIMIT-T046 go first: only the counters hold
   what they fix.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
+  [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
+  in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
+  LIMIT-T040 and LIMIT-T042 each fixed, or named in its PR as safe to leave with the reason.
 - [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
   The signers of an RDP signature (64 at most, CMS-010) hold one report of a
   certificate they share (LIMIT-T037, LIMIT-T039), but the JSON result still
@@ -965,6 +968,11 @@ that.
   skip a run example the guard counts. Run the observation table through the
   toolchain's own rustdoc (`--test -- --list`) in a test, or pin the toolchain.
   From the TEST-T050 review (PR #318).
+- [ ] **TEST-T052** test: Check the names that documents and tasks give against the tree, and the form of "Decided by", the manifest and the predicted differences.
+  `the_security_review_cites_paths_and_names_that_exist` (tests/repository.rs)
+  checks the paths and Rust names that docs/security-review.md gives. Extend
+  that resolver, rather than write a second, to the other documents and the
+  classes in [test-t052.md](docs/tasks/test-t052.md), which gives their counts.
 
 ### BUILD
 
@@ -1037,6 +1045,23 @@ that.
   guards the startup probe's link section in debug builds only; a release-only loss
   of the entry would bring back the silent exit 0 or 1 for a closed stdout. From the
   CLI-T019 review (PR #287).
+- [ ] **BUILD-T033** build: Add `make pr-check`, the checks of a PR's commit and description to run before each push.
+  A review round reads what a script can check: by keyword, a verdict report of
+  an earlier head or base in 16 of 75 PRs, the title's form in 15. The checks, and the
+  record-header check a first push cannot pass, are in
+  [build-t033.md](docs/tasks/build-t033.md).
+- [ ] **BUILD-T034** build: Merge the changelog's unreleased lines by union, and rename a task whose number main took with a script.
+  Rebases conflict in CHANGELOG.md's "Unreleased" and in a task number main took first
+  ([DOC-T026](docs/tasks/doc-t026.md)). Give `CHANGELOG.md` `merge=union` in `.gitattributes` (BUILD-T006 adds
+  its fixture lines) with a repository test that fails on an entry repeated under "Unreleased", which a union
+  merge can leave, and add a script that renames a task ID everywhere in a branch, its document included.
+  Interim: stages 1 and 2 of DOC-T027 may replace both.
+- [ ] **BUILD-T035** build: Add `make mutants`, a mutation run over the functions a branch changes.
+  Reviewers and authors made mutants by hand (PRs #282, #303, #306, #329); 176 of the 248
+  rounds with a code or test finding had test findings only ([DOC-T026](docs/tasks/doc-t026.md)). Run
+  cargo-mutants over the functions the diff changes before round 1 and list the survivors; document it in
+  docs/testing.md. It is a tool to install, not a dependency of either package, and does not reach the
+  repository checks' own parsers. TEST-T002 is about mutated fixtures, not this.
 
 ### CRL
 
@@ -1411,6 +1436,18 @@ that.
   `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
 - [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
   From the tenth round's findings on, the review-loop skill's "Stop" fixes only a real defect, and a push after the twelfth round merges with no round. A push that carries the owner's answer to an ask-first question is no defect fix: whether it may be made from round ten on, and whether one made after round twelve may merge unreviewed, is the owner's call. Until then such a push, like any that changes the commit, gets an extra round while one remains (found in PR #300's round 8).
+- [ ] **DOC-T027** docs: Design a harness of structured, schema-checked records and a written scope for each task that a session with no memory can start from (owner decision).
+  The owner, 2026-12-22: fix the documents rather than the review loop, give
+  each task a written scope, and have a brand-new session with no memory, started for
+  the next release, find that everything works. The evidence, a staged starting point,
+  its limits and the migration risk are in [doc-t027.md](docs/tasks/doc-t027.md).
+  It changes AGENTS.md "Task tracking".
+- [ ] **DOC-T028** docs: Say what a rebase that leaves the commit unchanged must run again, and how a merge is known not to wait for the fuzz job (owner decision).
+  The pr-maintenance skill's "Branch" has every rebase run the checks again
+  without saying whether `make verdict-report` is one when the patch ID is
+  unchanged, and no rule says how a session learns the other checks are green
+  while the fuzz job runs. It changes a skill. From PR #334's session
+  ([doc-t026.md](docs/tasks/doc-t026.md)); BUILD-T022 and DOC-T021 are near it.
 
 ### BUILD
 

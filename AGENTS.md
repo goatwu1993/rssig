@@ -36,6 +36,10 @@ terms there.
 
 Layout, coverage, CI and the harnesses (`make limbo`, `make pkits`,
 `make package-check`) are in [docs/testing.md](docs/testing.md).
+A change that removes or loosens a bound on the time, memory or work a file
+can cost, or whose task says a figure of time, memory or work must be met,
+follows [Measured figures](docs/testing.md#measured-figures) before it is
+measured and before it merges.
 
 ## Release status
 

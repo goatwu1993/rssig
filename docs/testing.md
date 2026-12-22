@@ -89,6 +89,38 @@ command (BUILD-T024; `make lint` does not check the macOS target, whatever
 AGENTS.md's "Commands" line says), and a pull request merges once its checks
 are green (AGENTS.md, "Pre-1.0 flow").
 
+## Measured figures
+
+A change that removes or loosens a bound on the time, memory or work a file
+can cost, or whose task says a figure of time, memory or work must be met,
+follows four rules. Its figures are at least the time and the memory of the
+costliest input rssig accepts with the change.
+
+- **Its figures can be produced again from the tree.** The inputs they were
+  measured on, the worst cases among them, are committed as fixtures or
+  built by a test, and a test or a documented command gives each figure.
+  One measured only with scratch files is not evidence.
+- **The task states the bound.** Its task text states the bound each figure
+  must meet, before the figure is measured.
+- **A subagent that did not write the change judges it.** Before the merge,
+  a fresh subagent produces each figure at the head that merges, or at the
+  same commit by the review-loop skill's "Stop" test. It says whether each
+  meets the task's bound, and whether the bound itself is one to accept,
+  against what main spends on the costliest input it accepts and what the
+  references do, with its reason. It also says whether anything that
+  only removed code held down is left without a bound. Its judgement goes
+  in the PR description and the merge report, and is one of the PR's
+  checks: until it passes, the checks are not green, so fix what it does
+  not pass. A task's bound changed after the figure is known is listed as
+  decided without asking, with its reason, and the figure is judged again.
+  The judgement is the agent's (AGENTS.md, "Pre-1.0 flow", item 2), not an
+  ask-first point (owner, 2026-12-22).
+- **What a removal exposes is fixed first.** When a change removes a check
+  or a limit, what only that check or limit held down is fixed before the
+  removal merges, each fix its own task and PR. One left for later is a
+  task in `TODO.md`, named in the removal's PR with the reason it is safe
+  to leave.
+
 ## Running tests
 
 Run the complete native and specification suite with:

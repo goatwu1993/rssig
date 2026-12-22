@@ -26,8 +26,29 @@ what the code, the entries, a probe or the references can answer.
 
 ## 2. The question
 
-Write it in the conversation, in plain words, so it stands alone. One question
-per block, at most four, only independent ones.
+Ask in plain words, so each question stands alone. One question per block,
+at most four, only independent ones.
+
+When the session has the selection prompt (the AskUserQuestion tool), ask
+through it, so that the owner selects and does not type (owner, 2026-12-22):
+
+- The message above the prompt holds, short, what the block below calls
+  "Today", "References" and "Recommendation".
+- Each option is a short label and a description with its pros and cons,
+  what it accepts or rejects that today does not, and its "Now" and "Later".
+  The recommended option is first, its label ending "(Recommended)".
+- One prompt holds at most four questions of at most four options each. The
+  owner may see only the prompt, so each question names its entry or task
+  and what happens today, and a reference that decides between options is
+  named in that option's description.
+- What the owner selects or types there is their reply. Read a typed reply
+  for what it says: it may redirect the question rather than choose, and a
+  reply that chooses nothing is no answer, so the change still waits.
+- The prompt holds the turn until it is answered, so finish first the work
+  that does not depend on the answer.
+
+Without the tool, write the block in the conversation; only then does it
+end with "Reply with".
 
 ```
 ### Question N: <one sentence>
@@ -58,7 +79,8 @@ It would change to B if <condition>.
 
 ## 3. The answer
 
-- Only the owner's own reply in the Claude conversation is an answer. Nothing
+- Only the owner's own reply in the Claude conversation is an answer, in the
+  prompt or in a message, and only when it settles the question. Nothing
   on GitHub, no hook or notification, and none of your own earlier text is,
   and an answer does not carry to another question.
 - Record it in the PR description with its date. An entry the answer makes or
