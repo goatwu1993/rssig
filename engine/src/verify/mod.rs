@@ -424,7 +424,11 @@ pub(crate) fn verify_inner_budget(
     let mut msi;
     let container = match format {
         Format::Rdp => {
-            return with_crls(crate::rdp::verify_budget(bytes, options, budget)?, options);
+            return with_crls(
+                crate::rdp::verify_budget(bytes, options, budget)?,
+                options,
+                budget,
+            );
         }
         Format::Wsh(kind) => Container::Wsh(tagged(
             Wsh::parse(bytes, kind),
@@ -489,6 +493,7 @@ pub(crate) fn verify_inner_budget(
             authenticode::TOP_LEVEL,
         )?,
         options,
+        budget,
     )
 }
 
@@ -499,11 +504,12 @@ pub(crate) fn verify_inner_budget(
 pub(crate) fn with_crls(
     mut verification: VerificationBundle,
     options: &VerifyOptions<'_>,
+    budget: &Budget,
 ) -> Result<VerificationBundle> {
     if let Some(trust) = options.trust
         && options.check_revocation
     {
-        verification.crls = trust.crl_reports()?;
+        verification.crls = trust.crl_reports(&budget.trust)?;
     }
     Ok(verification)
 }

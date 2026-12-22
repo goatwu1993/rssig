@@ -319,7 +319,7 @@ fixed, as the references avoid it, before the budget goes:
    file's is 4.1 GB, which the command line's `--max-report-bytes` refuses as
    it counts it, without holding it.
 6. **Every path search checked the store's CRLs again** (the signatures
-   fixed by LIMIT-T038, the entries by LIMIT-T041; found by the
+   fixed by LIMIT-T038, the entries by LIMIT-T041 and LIMIT-T044; found by the
    implementation of LIMIT-T027, with the counters gone). rssig's
    check verifies each CRL of an issuer's name under each issuer key a
    search's paths hold, and each check hashed the CRL; the outcome was kept
@@ -333,10 +333,20 @@ fixed, as the references avoid it, before the budget goes:
    serial once for the verification, as OpenSSL does, and a lookup reads only
    its serial's: measured again on one machine, the fastest of six runs each,
    6.1 s before, 4.2 s after and 3.3 s with CRLs that list nothing, and
-   45 MB less memory, as the index replaces a copy of every serial. A search
-   still hashes or decodes whole a CRL its result names, and a lookup still
-   reads every entry of a serial listed many times: LIMIT-T044, which goes
-   before the budget does too.
+   45 MB less memory, as the index replaces a copy of every serial. Each
+   search still hashed or decoded whole a CRL its result named, and each lookup
+   read every entry of a serial listed many times, until LIMIT-T044: a
+   verification keeps the CRL's SHA-256, reports a CRL from its loaded form and
+   keeps what the rules read of a serial's entries, which no signing time
+   changes. Measured for 64 searches: over a CRL of 14.4 MB without nextUpdate,
+   4.9 s before and 0.7 s after (0.5 s with nextUpdate, both times); failing
+   for an expired one of that size, 16.4 s and 0.6 s; over one of 21.6 MB that
+   lists the timestamped signer 600,000 times, 12.9 s and 1.0 s. What is left:
+   an error lists every entry of a revoked serial, and holds the CRL's
+   extensions (LIMIT-T045: 77 MB of JSON and a peak of about 2 GB of memory for that CRL); each
+   judgement of a CRL decodes its issuingDistributionPoint, and orders two
+   equally ranked CRLs by their bytes (LIMIT-T046). Both go before the budget
+   does too.
    What one search's CRL signatures are bounded by (the CRLs of the name
    times the issuer keys its paths hold, 448 as measured, outside its 100
    signature checks) is LIMIT-T040, the owner's to decide.
@@ -505,7 +515,9 @@ in its description.
 | 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers (done) | no |
 | 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
 | 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path (done) | no |
-| 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result | no |
+| 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result (done) | no |
+| 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold | no: what an error reports |
+| 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |

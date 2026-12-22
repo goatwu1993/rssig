@@ -44,9 +44,11 @@ Likewise every path search charges one `crypto_operations` for each (CRL, issuer
 though a verification checks each pair's signature once between its searches, and digests a CRL's
 tbsCertList once for its signature's digest algorithm, a check under another key verifying over that digest (LIMIT-T038).
 It also sorts a CRL's entries by serial number once, when a certificate is first looked up in it, and
-each lookup then reads that serial's entries alone (LIMIT-T041).
-A result lists the store's CRLs once, by digest and header (CRL-065); decoding each for
-that one listing is within the reservation every path search of the verification made for the loaded CRLs,
+each lookup then finds that serial's entries alone (LIMIT-T041), which the revocation rules read once
+for the verification, however often a CRL lists the serial (LIMIT-T044).
+A CRL its searches' results name is hashed once for them all, and reported without decoding it again (LIMIT-T044).
+A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
+that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.
 The final file SHA-256 is charged too. This bounds repeated work without treating
 these reservations as an exact allocation or instruction counter.

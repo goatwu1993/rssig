@@ -402,6 +402,9 @@ std::thread_local! {
     /// How many certificate reports this thread has built, for tests that
     /// check a certificate is not decoded again for every signer.
     pub(crate) static REPORTS_BUILT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many CRLs this thread has decoded, and hashed, for a report, for
+    /// tests that check a loaded CRL is not (LIMIT-T044).
+    pub(crate) static CRLS_DECODED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 impl CertificateReport {
@@ -506,17 +509,32 @@ impl RevokedCertificateReport {
 
 impl CrlReport {
     pub(crate) fn parse(bytes: &[u8]) -> anyhow::Result<Self> {
+        #[cfg(test)]
+        CRLS_DECODED.with(|decoded| decoded.set(decoded.get() + 1));
         let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
-        let tbs = crl.tbs_cert_list;
-        Ok(Self {
-            sha256: hex(&Hash::Sha256.digest(bytes)),
+        Ok(Self::of(
+            &crl.tbs_cert_list,
+            &crl.signature_algorithm.oid,
+            hex(&Hash::Sha256.digest(bytes)),
+        ))
+    }
+
+    /// The report of a CRL already decoded, whose DER has the SHA-256
+    /// `sha256`, in hex.
+    pub(crate) fn of(
+        tbs: &x509_cert::crl::TbsCertList,
+        signature_algorithm: &::der::asn1::ObjectIdentifier,
+        sha256: alloc::string::String,
+    ) -> Self {
+        Self {
+            sha256,
             issuer: DistinguishedName::parse(&tbs.issuer),
             this_update: tbs.this_update.to_unix_duration().as_secs(),
             next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
-            signature_algorithm: OidReport::new(&crl.signature_algorithm.oid),
+            signature_algorithm: OidReport::new(signature_algorithm),
             role: CrlRole::Supplied,
             extensions: extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),
-        })
+        }
     }
 }
 
@@ -576,7 +594,7 @@ mod tests {
                 continue;
             }
             let reports = store
-                .crl_reports()
+                .crl_reports(&Default::default())
                 .unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
             assert!(!reports.is_empty(), "{}", path.display());
             // A DER file is one CRL, named by the file's own digest.

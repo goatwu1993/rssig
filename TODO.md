@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T045` | LIMIT-T044 fix: Read a CRL whole once per verification, not again for each path search's result |
+| `LIMIT` | `LIMIT-T047` | LIMIT-T046 fix: Read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -100,8 +100,8 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. LIMIT-T044 goes first: only the counters hold what it
-  fixes.
+  counter goes. LIMIT-T045 and LIMIT-T046 go first: only the counters hold
+  what they fix.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
 - [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
   The signers of an RDP signature (64 at most, CMS-010) hold one report of a
@@ -180,14 +180,24 @@ that.
   that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
   LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
   proposing a figure.
-- [ ] **LIMIT-T044** fix: Read a CRL whole once per verification, not again for each path search's result.
-  Each search hashes the CRL it names in `decided_without_next_update` or `revoked_after_signing`
-  (`engine/src/trust.rs`), a failed one decodes again each CRL its error names (`report_crls`), and each
-  lookup walks every entry a CRL holds for the serial, however many. Measured (release test build,
-  2026-12-22, counters out of reach): 64 searches one CRL of 14.4 MB clears took 5.1 s without nextUpdate
-  and 0.5 s with it; with a CRL of 21.6 MB that lists the signer 600,000 times, 12 s. Today
-  `charge_loaded` stops such a store within a few searches (`decoded_bytes`); LIMIT-T027 removes that
-  counter, so this goes first. LIMIT-T038 keeps a CRL's other digests in `CrlContent`. Found in LIMIT-T041.
+- [ ] **LIMIT-T045** fix: Bound the CRL entries and extensions one failure's details hold.
+  A `certificate_revoked` error lists every entry the CRL holds for the serial (`details.crl_entries`,
+  CRL-065), and any error that names a CRL holds the CRL's extensions in hex. Measured (release test
+  build, 2026-12-22, counters out of reach): a CRL of 21.6 MB that lists the signer 600,000 times made
+  one error of 77 MB of JSON, at a peak of about 2 GB of memory. Under `any` each nested signature set aside keeps its
+  own error in `signature_outcomes`. The command line refuses the result (LIMIT-007) once it is made;
+  a library caller has no bound. `charge_loaded` (`decoded_bytes`) holds the number of such errors down today and
+  LIMIT-T027 removes it, so this goes first. A bound changes what an error reports. Found in LIMIT-T044.
+- [ ] **LIMIT-T046** fix: Read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once.
+  Each judgement of a CRL for a certificate on an offered path decodes the CRL's
+  issuingDistributionPoint up to three times (`authority_for`, `listing_in_scope`,
+  `names_distribution_point` in `engine/src/trust.rs`), walks the CRL's extension list to find it,
+  prepares its names and compares each with the certificate's points; OpenSSL decodes it once, with
+  the CRL (`x_crl.c:252`, 3a3f1356). Two CRLs of one thisUpdate or one failure rank are ordered by
+  their bytes at each judgement, up to the first that differs. Measured (as LIMIT-T045): 64 failing
+  searches over a CRL of 2 MB that is one point of 100,000 names took 3.9 s, the error's JSON of 4
+  MB included; two equally new CRLs of 14.4 MB that differ at the end cost each search about 3 ms.
+  Only `charge_loaded` holds this down, so it goes before LIMIT-T027. Found in LIMIT-T044.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
