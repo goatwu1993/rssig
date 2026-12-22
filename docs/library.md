@@ -2031,7 +2031,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Area | Core boundary |
 | --- | --- |
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
-| Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. |
+| Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. A `TrustStore` shares its roots and CRLs through `alloc::sync::Arc`, so that a verification's path searches read each once (LIMIT-T029); like the budget's atomic counters, that needs a target with atomic pointers, which `thumbv7em-none-eabi` is. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
 | Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |

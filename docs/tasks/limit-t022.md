@@ -8,8 +8,11 @@ For an Authenticode signer without an extKeyUsage (PATH-007, PATH-T054, PR
 configured root for an extKeyUsage, compares each root
 with those that carry one by key alone, and clones the carriers it maps,
 and `check_eku_free` compares each intermediate's key with them; with
-revocation off it also decodes every root (`decoded_roots`), as revocation
-already does. Only the eightfold `charge_loaded` reservation covers this, and
-no test counts it; with a large system store and many nested signatures it
-grows with roots times signatures. LIMIT-T012 is the same gap for CRL-053's
+revocation off it also decodes every root, as revocation
+already does. Only the eightfold `charge_loaded` reservation covers this.
+Since LIMIT-T029 (PR #327) a verification decodes the roots, reads them for
+an extKeyUsage and maps the carriers once for all its path searches
+(`an_eku_free_signer_without_revocation_reads_the_roots_once` counts it);
+what still repeats for each candidate path is `check_eku_free`'s comparison
+of each intermediate's key. Before, it grew with roots times signatures. LIMIT-T012 is the same gap for CRL-053's
 reading of root KeyUsage. Found in PR #290's review (rounds 3 to 7).

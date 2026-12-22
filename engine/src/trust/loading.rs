@@ -3,7 +3,7 @@
 //! A root is accepted when rssig's path builder reads it as an anchor
 //! (`rssig_path::read_anchor`, PATH-011); this module names no webpki item.
 use super::{TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind, TrustStore};
-use alloc::{format, vec, vec::Vec};
+use alloc::{format, sync::Arc, vec, vec::Vec};
 use anyhow::ensure;
 use rustls_pki_types::CertificateDer;
 
@@ -16,7 +16,7 @@ impl TrustStore {
         for bytes in pending {
             let root = CertificateDer::from(bytes);
             if !self.roots.contains(&root) {
-                self.roots.push(root);
+                Arc::make_mut(&mut self.roots).push(root);
             }
         }
         Ok(())
@@ -27,8 +27,8 @@ impl TrustStore {
     pub fn add_crl(&mut self, bytes: &[u8]) -> Result<(), TrustLoadError> {
         let pending = decode_input(bytes, Kind::Crl)?;
         for crl in pending {
-            if !self.crls.contains(&crl) {
-                self.crls.push(crl);
+            if !self.crls.iter().any(|held| **held == *crl) {
+                self.crls.push(crl.into());
             }
         }
         Ok(())
@@ -73,7 +73,7 @@ impl TrustStore {
             validate(root, Kind::SystemRoots, index + 1)?;
             let root = CertificateDer::from(root.to_vec());
             if !store.roots.contains(&root) {
-                store.roots.push(root);
+                Arc::make_mut(&mut store.roots).push(root);
             }
         }
         if seen == 0 {
@@ -1699,7 +1699,7 @@ mod tests {
         assert_eq!(store.roots.len(), 1);
         assert_eq!(store.crls.len(), 1);
         assert_eq!(store.roots[0].as_ref(), ROOT);
-        assert_eq!(store.crls[0], CRL);
+        assert_eq!(*store.crls[0], *CRL);
         // Same subject/key with different name constraints must never be deduplicated.
         store
             .add_roots(include_bytes!(

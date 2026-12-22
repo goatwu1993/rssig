@@ -8,12 +8,14 @@ per candidate path, instead of once per pair. It also decodes each
 configured root once per verification, and stops the CRL signature cache
 from copying the issuer key on a hit.
 
-- Every verification decodes each configured root and each applicable CRL
-  again. The bytes are charged eight times over to `hash_bytes` and
-  `decoded_bytes` (`TrustStore::charge_loaded` in `engine/src/trust.rs`), but each
-  retrieval round, plus the integrity and trust run before the first
-  request, repeats the work against one budget. Cache the decoded roots and
-  CRLs on the `TrustStore`.
+- Done by LIMIT-T029 (PR #327), in the verification and not on the
+  `TrustStore`: a verification's path searches, its retrieval rounds
+  included, read each configured root and load each applicable CRL once
+  (`TrustCache`, held by the verification's budget). Every search still
+  charges the bytes eight times over to `hash_bytes` and `decoded_bytes`
+  (`TrustStore::charge_loaded` in `engine/src/trust.rs`). Another
+  verification with the same store reads it again; keeping what was read
+  across verifications is what is left of this item.
 - `LoadedCrl::load` copies each applicable CRL's bytes and tbsCertList, and
   reads every entry with rssig's CRL reader only to find its unsupported
   features (`rssig_crl::read`; before CRL-T093 webpki built an owned CRL,
@@ -25,7 +27,8 @@ from copying the issuer key on a hit.
   `CertificateName` on every candidate path, preparing it again when a
   CRL's authorityKeyIdentifier spells the issuer differently. The CRL
   prefilter decodes, re-encodes and prepares a CRL's issuer, and
-  `LoadedCrl::load` does it again. Compute each of these once per
+  `LoadedCrl::load` does it again; since LIMIT-T029 each does so once for a
+  verification, not once for a search. Compute each of these once per
   certificate or CRL.
 - Name preparation is not charged, and a prepared form is kept for as long
   as its value: each loaded CRL's issuer and authorityKeyIdentifier names,
@@ -34,7 +37,8 @@ from copying the issuer key on a hit.
   prepared.
 - A CRL without nextUpdate is re-encoded twice (to check its encoding is
   canonical, then as a copy with a stand-in nextUpdate) and the copy read
-  by rssig's CRL reader on every verification pass, retrieval rounds included, to
+  by rssig's CRL reader when the CRL is loaded, once for a verification since
+  LIMIT-T029 (every search and retrieval round before), to
   judge it apart from nextUpdate (`rssig_crl::read` in
   `engine/src/trust/rssig_crl.rs`), uncharged. Cache the
   verdict per CRL or charge it.

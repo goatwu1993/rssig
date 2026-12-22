@@ -129,6 +129,10 @@ pub(crate) struct Budget<'a> {
     /// (LIMIT-T015, PATH-029).
     pub(crate) policy_steps: Counter,
     pub(crate) crypto: Counter,
+    /// What this verification has read of the configured roots and CRLs
+    /// (LIMIT-T029). No limit: every search charges them as if it read them
+    /// (`TrustStore::charge_loaded`).
+    pub(crate) trust: crate::trust::TrustCache,
 }
 impl Default for Budget<'_> {
     fn default() -> Self {
@@ -150,6 +154,7 @@ impl Default for Budget<'_> {
             ),
             policy_steps: Counter::new("policy_steps", crate::trust::MAX_POLICY_STEPS),
             crypto: Counter::new("crypto_operations", 1024),
+            trust: Default::default(),
         }
     }
 }
@@ -173,6 +178,7 @@ impl<'a> Budget<'a> {
             name_constraint_comparisons,
             policy_steps,
             crypto,
+            trust: _,
         } = self;
         [
             cms_objects,
@@ -220,6 +226,7 @@ impl<'a> Budget<'a> {
             name_constraint_comparisons: unlimited("name_constraint_comparisons"),
             policy_steps: unlimited("policy_steps"),
             crypto: unlimited("crypto_operations"),
+            trust: Default::default(),
         }
     }
     pub(crate) fn with_logger(logger: Option<&'a dyn crate::log::Logger>) -> Self {
@@ -361,6 +368,7 @@ mod tests {
             name_constraint_comparisons: _,
             policy_steps: _,
             crypto,
+            trust: _,
         } = Budget::default();
         for (counter, limit) in [
             (cms_objects, 64),
@@ -385,10 +393,7 @@ mod tests {
             ..Budget::default()
         };
         budget.hash_bytes.charge(1000).unwrap();
-        let adapter = crate::crypto::BudgetedAlgorithm {
-            algorithm: crate::crypto::ALGORITHMS[0],
-            budget: &budget,
-        };
+        let adapter = crate::crypto::BudgetedAlgorithm::new(crate::crypto::ALGORITHMS[0], &budget);
         assert!(adapter.verify_signature(&[], &[0; 1000], &[]).is_err());
         // A later callback may consume remaining allowance or fail differently.
         budget.hash_bytes.charge(100).unwrap();

@@ -100,13 +100,6 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Still the owner's: the measured
   cost of path searches bounded only by a file's size, put before the PR
   merges. Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
-- [ ] **LIMIT-T029** fix: Read the configured roots and CRLs once per verification, not once per path search.
-  Each search builds the anchors from every root, decodes every root when
-  revocation is on, and reads and decodes the CRLs again
-  (`TrustStore::verify_with_policy`); OpenSSL decodes each once, when it joins
-  the store. No verdict moves. Step 3 of
-  [limit-t027.md](docs/tasks/limit-t027.md#order-of-work); it takes in what
-  LIMIT-T012 and LIMIT-T022 found.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
@@ -431,7 +424,8 @@ that.
   CRL-T041 removed that skip (every such certificate is asked); what remains is
   a paired fixture case pinning it. From CRL-T005.
 - [ ] **CRL-T033** refactor: Cache trust inputs and charge the remaining CRL work.
-  Results unchanged except where noted. Detail in
+  Results unchanged except where noted. LIMIT-T029 did its first part, each
+  root and CRL read once for a verification; the rest is in
   [crl-t033.md](docs/tasks/crl-t033.md).
 - [ ] **CRL-T034** fix: Decide whether an answer by certificate matches its issuer by the compared name.
   A fetched CRL counts as an answer by certificate only by exact issuer bytes.
@@ -1207,14 +1201,14 @@ that.
 - [ ] **LIMIT-T022** fix: Charge PATH-007's reading of configured roots to the verification budget.
   `roots_with_eku` reads, compares by key and clones roots outside the
   budgets. Detail in [limit-t022.md](docs/tasks/limit-t022.md).
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget, what remains is LIMIT-T029's reading of a root once.
+  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget nothing is left to charge, and since LIMIT-T029 a verification's path searches read each root once between them.
 - [ ] **LIMIT-T012** fix: Charge reading configured roots' KeyUsage to the verification budget.
   With revocation on, each verification decodes every configured root's
   KeyUsage once for CRL-053 (`RootCrlSign::of`), and a CRL-054 failure hashes
   the root, outside the LIMIT-T002 budgets; with a large system store and many
-  nested signatures that grows with roots times signatures (found in the
-  review of PR #135).
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget, what remains is LIMIT-T029's reading of a root once.
+  nested signatures that grew with roots times signatures until LIMIT-T029
+  (found in the review of PR #135).
+  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget nothing is left to charge, and since LIMIT-T029 a verification's path searches read each root once between them.
 - [ ] **LIMIT-T006** test: Pin the CRL response-entry limit in a case. A
   scripted answer can now carry more than 64 bodies and failures
   (`crl_response_entries`), which only a unit test pins; the case names CRL-039,

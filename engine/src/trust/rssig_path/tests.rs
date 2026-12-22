@@ -1080,6 +1080,45 @@ fn roots_are_tried_in_order_and_equal_ones_stand_together() {
     }
 }
 
+/// LIMIT-T029: the anchors had again from where their fields stand in the
+/// roots are those the roots read as: a v3 root with and without name
+/// constraints, and a v1 root, which is read another way.
+#[test]
+fn anchors_had_again_from_their_fields_are_the_anchors_read() {
+    let (root, ..) = basic();
+    let constrained = root.clone().with(forge::name_constraints(
+        Some(&[forge::dns("example.com")]),
+        None,
+    ));
+    // The v3 root without its version and extensions.
+    let v3 = root.der();
+    let outer = crate::der::one(&v3, 0x30).unwrap().children().unwrap();
+    let fields = outer[0].children().unwrap();
+    let tbs: Vec<u8> = fields[1..7].iter().flat_map(|f| f.full.to_vec()).collect();
+    let v1 = tlv(
+        0x30,
+        &[
+            tlv(0x30, &tbs),
+            outer[1].full.to_vec(),
+            outer[2].full.to_vec(),
+        ]
+        .concat(),
+    );
+    let roots = [root.der(), constrained.der(), v1].map(CertificateDer::from);
+    let anchors = Rssig::anchors(&roots).unwrap();
+    assert!(anchors[0].name_constraints.is_none());
+    assert!(anchors[1].name_constraints.is_some());
+    assert!(!anchors[2].spki.is_empty());
+    let again = super::anchors_from(&roots, &super::anchor_fields(&roots, &anchors).unwrap());
+    assert!(again == anchors);
+    // A field that is not part of its root, or anchors that are not one for
+    // each root, are refused, so no anchor is ever sliced from other bytes.
+    assert!(super::anchor_fields(&roots[..1], &anchors[1..2]).is_err());
+    assert!(super::anchor_fields(&roots[..2], &anchors).is_err());
+    let copy = [CertificateDer::from(roots[0].as_ref().to_vec())];
+    assert!(super::anchor_fields(&copy, &anchors[..1]).is_err());
+}
+
 #[test]
 fn a_root_naming_the_signer_ends_the_path_there() {
     // A root that issued the signer directly is tried before any candidate.
