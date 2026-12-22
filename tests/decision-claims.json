@@ -274,7 +274,6 @@
         "crl-dp-other-idp-first",
         "crl-dp-other-idp-revoked-unknown",
         "crl-dp-other-idp-with-full-crl",
-        "crl-dp-reasons-full-crl",
         "crl-dp-reasons-point-unknown",
         "crl-dp-relative-full-crl",
         "crl-dp-relative-idp-unsupported",

@@ -427,7 +427,7 @@
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
-        "crl-dp-reasons-full-crl",
+        "crl-066-full-crl-clears-a-reasons-point",
         "crl-dp-crl-issuer-point-unknown",
         "crl-dp-crl-issuer-full-crl",
         "crl-revoked-issuer",

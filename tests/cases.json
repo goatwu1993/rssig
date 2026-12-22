@@ -63190,8 +63190,9 @@
       }
     },
     {
-      "id": "crl-dp-reasons-full-crl",
+      "id": "crl-066-full-crl-clears-a-reasons-point",
       "input": "crl-leaf-crl-dp-reasons.exe",
+      "decision": "CRL-066",
       "command": [
         "verify",
         "--no-system-roots",

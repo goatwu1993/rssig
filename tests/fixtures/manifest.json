@@ -11415,7 +11415,7 @@
         "crl-dp-multi-full-crl",
         "crl-dp-dns-full-crl",
         "crl-dp-relative-full-crl",
-        "crl-dp-reasons-full-crl",
+        "crl-066-full-crl-clears-a-reasons-point",
         "crl-dp-crl-issuer-full-crl",
         "crl-revoked-issuer",
         "crl-revoked-issuer-after-good-root-crl",
@@ -12127,7 +12127,7 @@
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
-        "crl-dp-reasons-full-crl",
+        "crl-066-full-crl-clears-a-reasons-point",
         "crl-dp-crl-issuer-point-unknown",
         "crl-dp-crl-issuer-full-crl",
         "crl-revoked-issuer-after-good-root-crl",
@@ -12293,7 +12293,7 @@
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
-        "crl-dp-reasons-full-crl",
+        "crl-066-full-crl-clears-a-reasons-point",
         "crl-dp-crl-issuer-point-unknown",
         "crl-dp-crl-issuer-full-crl",
         "crl-revoked-issuer",
@@ -17488,7 +17488,7 @@
       },
       "cases": [
         "crl-dp-reasons-point-unknown",
-        "crl-dp-reasons-full-crl",
+        "crl-066-full-crl-clears-a-reasons-point",
         "crl-026-fetch-reasons-point-denied",
         "crl-010-partition-listing-for-a-reasons-point-revokes"
       ]
