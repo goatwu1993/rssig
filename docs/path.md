@@ -361,12 +361,25 @@ Desktop signing; see [RDP](rdp.md)), which rejects a signer without an
 extKeyUsage and which a future `RDP-` entry will state; TSA certificates
 follow TSA-003.
 
+Every `invalid_eku` at `certificate` carries the two details a path's
+`invalid_eku` carries: `details.certificate`, the signer's report, and
+`details.required_eku`, the usage asked for, as a dotted OID. This holds for
+a signer that omits the usage, for an MSIX/AppX signer without an
+extKeyUsage, for a `chain_carries_eku` failure, and for an RDP signer that
+lists none of RDP's three usages or has no extKeyUsage, so a consumer reads
+one shape whichever check failed. No usage was tried for such an RDP signer,
+so `required_eku` is code signing, the first RDP tries, though any of the
+three would do, as the message says: it stays one OID, not a list, so that
+the member has one type in every error.
+
 - **Status:** Decided
 - **Decided by:** owner, PR #290 (PATH-T054, answered 2026-12-15: Question
   1, A, follow Microsoft's documented rule, with the configured root counted
   as part of the chain; Question 2, B, Application Policies is not an EKU;
   Question 3, A, every configured root of the anchor's key counts). Before it, written choice, PR #40 (PATH-T001), which rejected
-  every signer without an extKeyUsage.
+  every signer without an extKeyUsage. The two details every `certificate`
+  stage failure carries are diagnostics and not the owner's answer: written
+  argument, PATH-T066.
 - **Pins:** acceptance
 - **Sources:**
   - Microsoft, *Windows Authenticode Portable Executable Signature Format*,

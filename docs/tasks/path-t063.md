@@ -23,7 +23,8 @@ AppX container), as before PATH-T054.
   EKU requirement.
 
 Accepting such a signer accepts more, so it is ask-first (AGENTS.md "Pre-1.0
-flow" item 1). No case pins the MSIX/AppX rejection end to end (only the unit
-test `a_pe_takes_the_eku_free_chain_and_an_msix_package_does_not`): this task
-adds an MSIX case whose signer has no extKeyUsage, pinning whichever answer
-the owner gives. Found in PATH-T054's review (rounds 3 and 4).
+flow" item 1). The case `path-007-appx-bad-signer-no-eku` (PATH-T066) and the
+unit test `a_pe_takes_the_eku_free_chain_and_an_msix_package_does_not` pin the
+rejection: an answer that accepts moves that case, and this task then pins the
+acceptance and the chain that carries an EKU. Found in PATH-T054's review
+(rounds 3 and 4).

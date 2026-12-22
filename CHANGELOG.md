@@ -14,6 +14,13 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- Every `invalid_eku` at `certificate` now has `details.certificate`, the
+  signer's report, and `details.required_eku`, as a path's `invalid_eku` does:
+  an MSIX/AppX signer without an extKeyUsage had neither, and an Authenticode
+  signer that omits the usage, or an RDP signer with none of its usages, had
+  no `required_eku`. For that RDP signer `required_eku` is code signing, the
+  first of the three usages RDP tries (PATH-007, PATH-T066). No result changes
+  between accepted and rejected.
 - The `certificate_chain_invalid` (`ambiguous_issuer_keys`) error of a signer
   with the lifetime-signing EKU now carries `details.lifetime_signing`, and
   `details.signing_time` when a timestamp established one, as the errors of

@@ -3376,3 +3376,68 @@ fn powershell_xml_signer_without_eku_follows_the_authenticode_rule() {
 fn wsh_signer_without_eku_follows_the_authenticode_rule() {
     signer_without_eku_follows_the_authenticode_rule("wsh", "vbs");
 }
+
+/// PATH-007: every `invalid_eku` at `certificate` names the signer in
+/// `details.certificate` and the usage in `details.required_eku`, as the
+/// path-stage errors do: an Authenticode signer that lists another usage, an
+/// MSIX/AppX signer without an extKeyUsage, an RDP signer that lists none of
+/// RDP's usages or has no extKeyUsage (for which `required_eku` is code
+/// signing, the first usage RDP tries), and an Authenticode signer without
+/// one whose chain carries one, which adds `reason` and `certificate_sha256`.
+#[test]
+fn every_signer_stage_invalid_eku_names_the_signer_and_the_required_usage() {
+    let trusted = |input: &str, roots: &str, crls: &[&str]| {
+        let mut args = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            roots,
+            "--time",
+            "1800000000",
+        ];
+        for &crl in crls {
+            args.extend(["--crl", crl]);
+        }
+        let output = run_fixture(input, &args);
+        assert_eq!(output.exit_code, 1, "{input}: {}", output.json);
+        let error = output.json["results"][0]["error"].clone();
+        assert_eq!(error["code"], "invalid_eku", "{input}");
+        assert_eq!(error["stage"], "certificate", "{input}");
+        error["details"].clone()
+    };
+    let signer = |input: &str| {
+        let output = run_fixture(
+            input,
+            &["verify", "--integrity-only", "--time", "1800000000"],
+        );
+        assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+        output.json["results"][0]["signatures"][0]["certificate"].clone()
+    };
+    for input in [
+        "bad-signer-eku.exe",
+        "msi-bad-signer-eku.msi",
+        "bad-appx-signer-no-eku.msix",
+        "bad-rdp-eku.rdp",
+        "bad-rdp-no-eku.rdp",
+    ] {
+        assert_eq!(
+            trusted(input, "fixtures/root.der", &["fixtures/good.crl"]),
+            serde_json::json!({
+                "certificate": signer(input),
+                "required_eku": "1.3.6.1.5.5.7.3.3",
+            }),
+            "{input}"
+        );
+    }
+    let details = trusted(
+        "bad-path-leaf-no-eku-ca-eku.exe",
+        "fixtures/path-root.der",
+        &["fixtures/path-root.crl", "fixtures/path-issuer.crl"],
+    );
+    assert_eq!(details["reason"], "chain_carries_eku");
+    assert_eq!(
+        details["certificate"],
+        signer("bad-path-leaf-no-eku-ca-eku.exe")
+    );
+    assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3");
+}

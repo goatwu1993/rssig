@@ -399,6 +399,17 @@ fn keyword_identity() -> &'static Identity {
 /// The test publisher's key and root under the DER `subject`, as leaf
 /// certificate `serial` with the code-signing EKU.
 fn leaf_identity(id: &Identity, serial: u32, subject: &[u8]) -> Identity {
+    leaf_identity_with(id, serial, subject, true)
+}
+/// The test publisher's key, subject and root as leaf certificate 74 without
+/// an extKeyUsage (PATH-007: MSIX/AppX rejects such a signer).
+fn no_eku_identity() -> Identity {
+    let id = identity();
+    let subject = id.cert.tbs_certificate.subject.to_der().unwrap();
+    leaf_identity_with(id, 74, &subject, false)
+}
+/// [`leaf_identity`], with the code-signing EKU only if `code_signing`.
+fn leaf_identity_with(id: &Identity, serial: u32, subject: &[u8], code_signing: bool) -> Identity {
     let validity = Validity {
         not_before: tm(NOW - 10000),
         not_after: tm(NOW + 10000),
@@ -416,11 +427,13 @@ fn leaf_identity(id: &Identity, serial: u32, subject: &[u8]) -> Identity {
         &id.root_key,
     )
     .unwrap();
-    builder
-        .add_extension(&ExtendedKeyUsage(vec![
-            ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
-        ]))
-        .unwrap();
+    if code_signing {
+        builder
+            .add_extension(&ExtendedKeyUsage(vec![
+                ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
+            ]))
+            .unwrap();
+    }
     Identity {
         key: id.key.clone(),
         cert: builder.build::<p256::ecdsa::DerSignature>().unwrap(),
@@ -655,7 +668,8 @@ pub(super) fn package(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u
         msi_fixtures::convert_cms(pe.certificate().unwrap(), &content)
     } else {
         let grammar = grammar_publisher(fault).and_then(|(_, id)| id);
-        let id = if let Some(id) = &grammar {
+        let no_eku = (fault == "signer-no-eku").then(no_eku_identity);
+        let id = if let Some(id) = grammar.as_ref().or(no_eku.as_ref()) {
             Some(id)
         } else if fault.starts_with("publisher-keyword") {
             Some(keyword_identity())
@@ -1079,6 +1093,7 @@ pub(super) fn write(out: &mut Generated) {
         "digest-AXCD",
         "digest-AXCT",
         "digest-AXBM",
+        "signer-no-eku",
     ] {
         out.put(
             format!("bad-appx-{fault}.msix"),

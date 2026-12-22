@@ -151,9 +151,13 @@ In trusted verification with a configured root, a signer that passes its own
 checks but lists none of the three purposes, or no extKeyUsage, returns
 `invalid_eku` at stage `certificate` with the signer's report as
 `details.certificate`: a report holds the bytes it was given and cannot fail
-(LIB-T018, LIB-T029), so it is never left out. The unit test
-`a_signer_with_no_accepted_usage_reports_its_certificate` in `engine/src/rdp.rs`
-and the cases `rdp-eku` and `rdp-no-eku` pin it (RDP-T006).
+(LIB-T018, LIB-T029), so it is never left out. `details.required_eku` is
+codeSigning (`1.3.6.1.5.5.7.3.3`), the first purpose RDP tries, though any of
+the three would do
+([PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus)).
+The unit test `a_signer_with_no_accepted_usage_reports_its_certificate` in
+`engine/src/rdp.rs` and the cases `rdp-eku` and `rdp-no-eku` pin it
+(RDP-T006).
 
 For direct signatures, changing signed settings or signature bytes returns
 `invalid_signature` at stage `cms`: there is no separate signed digest to compare.

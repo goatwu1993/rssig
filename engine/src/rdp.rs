@@ -347,19 +347,22 @@ fn verify_trust(
             }
         }
     }
-    Err(choose_usage_failure(failures)
-        .unwrap_or_else(|| no_accepted_usage(CertificateReport::parse(leaf)).into()))
+    Err(match choose_usage_failure(failures) {
+        Some(failure) => failure,
+        None => no_accepted_usage(leaf)?.into(),
+    })
 }
 
 /// The `invalid_eku` failure of a signer that lists none of the usages in
 /// `USAGES`, with the signer's report as `details.certificate` (RDP-T006).
-fn no_accepted_usage(report: CertificateReport) -> VerificationError {
-    VerificationError::new(
-        ErrorCode::InvalidEku,
-        Stage::Certificate,
+/// No usage was tried, so `details.required_eku` names the first that would
+/// be, code signing, though any of them would do (PATH-007).
+fn no_accepted_usage(leaf: &DecodedCertificate) -> Result<VerificationError> {
+    crate::trust::signer_eku_failure(
+        leaf,
+        USAGES[0],
         "RDP signer requires codeSigning, serverAuth, or Remote Desktop Authentication EKU",
     )
-    .detail("certificate", report)
 }
 
 /// Whether the usage tried can change the paths rssig's path builder builds,
@@ -600,9 +603,10 @@ mod tests {
         let certificate =
             DecodedCertificate::decode(&fixture("root.der")).expect("root.der is a certificate");
         let expected = CertificateReport::parse(&certificate).sha256;
-        let reported = no_accepted_usage(CertificateReport::parse(&certificate));
+        let reported = no_accepted_usage(&certificate).expect("USAGES[0] is an OID");
         assert_eq!(reported.code, ErrorCode::InvalidEku);
         assert_eq!(reported.details["certificate"]["sha256"], expected);
+        assert_eq!(reported.details["required_eku"], "1.3.6.1.5.5.7.3.3");
     }
     #[test]
     fn a_revoked_usage_is_reported_and_names_another_usages_gaps() {

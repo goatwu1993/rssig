@@ -759,6 +759,21 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A signer's `invalid_eku` names the signer and the required usage
+
+This changes the CLI's JSON result and the library's `VerificationError`: every
+`ErrorCode::InvalidEku` at `Stage::Certificate` now has `details.certificate`,
+the signer's report, and `details.required_eku`, a dotted OID, as an
+`InvalidEku` at `Stage::CertificateChain` does (PATH-007, PATH-T066). An
+MSIX/AppX signer without an extKeyUsage gains both, where its `details` were
+empty. An Authenticode signer whose extKeyUsage omits code signing, and an RDP
+signer that lists none of codeSigning, serverAuth and Remote Desktop
+Authentication or has no extKeyUsage, gain `required_eku` beside the
+`certificate` they had; for that RDP signer it is code signing
+(`1.3.6.1.5.5.7.3.3`), the first of the three RDP tries, though any of them
+would do. A `chain_carries_eku` failure had both already. Both members are
+additions; no verification result changes.
+
 #### A signature's certificate reports are shared
 
 `SignatureReport.embedded_certificates` is an `Arc<[CertificateReport]>`,
