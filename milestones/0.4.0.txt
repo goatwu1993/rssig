@@ -107,6 +107,8 @@ required LIMIT-T044
 required LIMIT-T045
 required LIMIT-T046
 required LIMIT-T047
+required LIMIT-T048
+required LIMIT-T049
 required MSI-T001
 required NAVX-T001
 required PATH-T004

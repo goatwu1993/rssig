@@ -103,8 +103,25 @@ use super::{dp_full_name as full_name, uri_general_name as uri};
 
 /// `[0] distributionPoint` holding nameRelativeToCRLIssuer `CN=sec10`.
 fn relative_name() -> Vec<u8> {
-    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, b"sec10")]);
+    relative_name_of("sec10")
+}
+
+/// `[0] distributionPoint` holding nameRelativeToCRLIssuer `CN=<common_name>`.
+fn relative_name_of(common_name: &str) -> Vec<u8> {
+    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, common_name.as_bytes())]);
     tlv(0xa0, &tlv(0xa1, &cn))
+}
+
+/// LIMIT-T018: cRLDistributionPoints of `count` issuer-relative points,
+/// `CN=sec10-1` and so on, the last of them the `relative` signer's
+/// (`relative_name`).
+fn relative_points(count: usize) -> Vec<u8> {
+    let points: Vec<Vec<u8>> = (1..count)
+        .map(|n| relative_name_of(&format!("sec10-{n}")))
+        .chain([relative_name()])
+        .map(|name| seq(&[name]))
+        .collect();
+    seq(&points)
 }
 
 /// A directoryName GeneralName: the PATH-T001 issuer's DN followed by `CN=sec10`.
@@ -141,6 +158,10 @@ fn point_forms() -> Vec<(&'static str, u32, Vec<u8>)> {
         // A dNSName, which is not a URI.
         ("dns", 123, seq(&[seq(&[full_name(&[dns])])])),
         ("relative", 124, seq(&[seq(&[relative_name()])])),
+        // LIMIT-T018: the most issuer-relative points OpenSSL expands, and one
+        // more; the last is the `relative` signer's.
+        ("relative-16", 136, relative_points(16)),
+        ("relative-17", 137, relative_points(17)),
         // The listed URI, but partitioned by reason (keyCompromise).
         (
             "reasons",
@@ -3989,6 +4010,16 @@ fn crl_distribution_point_forms_decode_as_intended() {
         [(NameForm::Dns("crl.invalid".into()), false, false)]
     );
     assert_eq!(points("relative"), [(NameForm::Relative, false, false)]);
+    for (label, count) in [("relative-16", 16), ("relative-17", 17)] {
+        let relative = points(label);
+        assert_eq!(relative.len(), count, "{label}");
+        assert!(
+            relative
+                .iter()
+                .all(|point| *point == (NameForm::Relative, false, false)),
+            "{label}"
+        );
+    }
     assert_eq!(points("reasons"), [(uris(&[LISTED_POINT]), true, false)]);
     assert_eq!(points("crl-issuer"), [(uris(&[LISTED_POINT]), false, true)]);
     assert_eq!(points("dirname"), [(NameForm::Directory(2), false, false)]);

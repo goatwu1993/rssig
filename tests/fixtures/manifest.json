@@ -11492,7 +11492,10 @@
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
         "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
-        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope"
+        "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
+        "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
+        "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
+        "crl-010-seventeen-relative-points-full-crl"
       ]
     },
     {
@@ -12226,7 +12229,12 @@
         "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
         "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
         "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
-        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers"
+        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers",
+        "crl-010-sixteen-relative-points-partition-decides",
+        "crl-010-seventeen-relative-points-partition-unusable",
+        "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
+        "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
+        "crl-010-seventeen-relative-points-full-crl"
       ]
     },
     {
@@ -12394,7 +12402,13 @@
         "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
         "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
         "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
-        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers"
+        "crl-008-rollover-whose-issuers-differ-in-a-non-ascii-space-has-two-issuers",
+        "crl-010-sixteen-relative-points-partition-decides",
+        "crl-010-seventeen-relative-points-partition-unusable",
+        "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
+        "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
+        "crl-010-seventeen-relative-points-full-crl",
+        "crl-010-seventeen-relative-points-no-revocation"
       ]
     },
     {
@@ -17572,6 +17586,42 @@
       ]
     },
     {
+      "file": "crl-leaf-crl-dp-relative-16.exe",
+      "sha256": "53af06b0f2e8f75623f831be85bb6c979d716f5c495a6bc912e13d64840c7b16",
+      "bytes": 2576,
+      "description": "LIMIT-T018: As crl-leaf-crl-dp-relative.exe, but the leaf lists 16 points, each with a nameRelativeToCRLIssuer: CN=sec10-1 to CN=sec10-15, then CN=sec10; serial 136. The most relative points OpenSSL 3a3f1356 expands (MAX_DP_NAMES). Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-sixteen-relative-points-partition-decides"
+      ]
+    },
+    {
+      "file": "crl-leaf-crl-dp-relative-17.exe",
+      "sha256": "01ce3b38fb1b044b3c72ab9cb87d7a73e82c7117c203c2dba21eb533d7663f26",
+      "bytes": 2600,
+      "description": "LIMIT-T018: As crl-leaf-crl-dp-relative.exe, but the leaf lists 17 points, each with a nameRelativeToCRLIssuer: CN=sec10-1 to CN=sec10-16, then CN=sec10; serial 137. One more than OpenSSL 3a3f1356 expands (MAX_DP_NAMES). Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-seventeen-relative-points-partition-unusable",
+        "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
+        "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
+        "crl-010-seventeen-relative-points-full-crl",
+        "crl-010-seventeen-relative-points-no-revocation"
+      ]
+    },
+    {
       "file": "crl-leaf-crl-dp-reasons.exe",
       "sha256": "7df2d2b0361704d66aa657967c0b4bb037bd95bc3098960e6db54e293a13b0be",
       "bytes": 2256,
@@ -17996,7 +18046,11 @@
       },
       "cases": [
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
-        "crl-010-directory-name-partition-alone-decides"
+        "crl-010-directory-name-partition-alone-decides",
+        "crl-010-sixteen-relative-points-partition-decides",
+        "crl-010-seventeen-relative-points-partition-unusable",
+        "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
+        "crl-010-seventeen-relative-points-partition-before-full-crl-unusable"
       ]
     },
     {

@@ -975,6 +975,59 @@ fn crl_a_partition_listing_counts_on_any_name_rfc_5280_matches() {
     ));
 }
 
+/// CRL-010 (owner, LIMIT-T018): a partition is matched with a certificate of
+/// at most 16 issuer-relative points, as OpenSSL's `MAX_DP_NAMES` has it. One
+/// more fails the certificate's revocation check, beside a full CRL in either
+/// order too; a full CRL alone asks for no name, and without revocation
+/// nothing is matched.
+#[test]
+fn crl_a_partition_is_not_matched_with_more_than_sixteen_relative_points() {
+    let partition = "crl-issuer-idp-relative-expanded.crl";
+    let (most, over) = (
+        "crl-leaf-crl-dp-relative-16.exe",
+        "crl-leaf-crl-dp-relative-17.exe",
+    );
+    for crls in [&[partition][..], &["path-issuer.crl", partition]] {
+        revocation_good(&run_path_crls(most, crls));
+    }
+    for crls in [
+        &[partition][..],
+        &["path-issuer.crl", partition],
+        &[partition, "path-issuer.crl"],
+        // One that lists other signers.
+        &["crl-issuer-idp-relative-expanded-revoked.crl"],
+    ] {
+        let output = run_path_crls(over, crls);
+        revocation_failure(&output, "invalid_crl", "Invalid CRL");
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(
+            error["message"],
+            "certificate cRLDistributionPoints has 17 points named relative to the CRL issuer, \
+             more than the 16 that are matched with a CRL's distribution point"
+        );
+        let details = &error["details"];
+        assert_eq!(details["reason"], "certificate_distribution_points");
+        assert_eq!(details["relative_points"], 17);
+        assert_eq!(details["limit"], 16);
+        let named = if crls.len() == 1 { crls[0] } else { partition };
+        assert_eq!(details["crl"]["sha256"], partition_sha256(named));
+    }
+    revocation_good(&run_path_crls(over, &["path-issuer.crl"]));
+    let output = run_fixture(
+        over,
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/path-root.der",
+            "--time",
+            T,
+            "--no-revocation",
+        ],
+    );
+    assert_eq!(output.exit_code, 0, "{:?}", output.json);
+}
+
 #[test]
 fn crl_scoped_by_an_issuer_relative_name_is_rejected() {
     let reason = |output: &Output| {

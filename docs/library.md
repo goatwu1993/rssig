@@ -774,6 +774,18 @@ Authentication or has no extKeyUsage, gain `required_eku` beside the
 would do. A `chain_carries_eku` failure had both already. Both members are
 additions; no verification result changes.
 
+#### A certificate of more than 16 issuer-relative distribution points is refused for a partitioned CRL
+
+A certificate on the path whose cRLDistributionPoints lists more than 16
+points with a nameRelativeToCRLIssuer fails `invalid_crl` at `revocation`
+when a CRL of its issuer that has an issuingDistributionPoint asks for the
+name of one, as OpenSSL fails it (CRL-010, LIMIT-T018), where it verified if
+one matched or a full CRL stood beside. `details.reason` is
+`certificate_distribution_points`, which until now meant only that the points
+could not be read; `details.relative_points` (how many there are) and
+`details.limit` (16) are present in the new case alone. A CRL source is not
+asked about such a certificate. No API changes.
+
 #### A signature's certificate reports are shared
 
 `SignatureReport.embedded_certificates` is an `Arc<[CertificateReport]>`,

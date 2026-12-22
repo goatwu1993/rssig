@@ -21,6 +21,9 @@ mod crosscheck;
 #[cfg(feature = "path-differential")]
 pub(crate) mod differential;
 mod error;
+/// What a certificate's own extensions say of the CRLs that cover it, read
+/// once (LIMIT-T018).
+mod listed_points;
 mod loading;
 mod names;
 mod path;
@@ -73,14 +76,16 @@ use core::time::Duration;
 use crl_reading::{CrlDefect, CrlReading, Unjudged};
 use error::RevocationFailure;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
+pub(crate) use listed_points::CertificateScope;
+use listed_points::Coverage;
 pub(crate) use loading::RefusedCrl;
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;
-use names::NameIndex;
 /// OpenSSL's name comparison: the path builder finds an issuer with it
 /// (PATH-037), CRL-041 matches a CRL's issuer, and TSA-006 a timestamp's
 /// `tsa` name.
 pub(crate) use names::{CanonicalName, NameKey};
+use names::{NameIndex, Sorted};
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
 pub(crate) use policy::PolicyInputs;
 use policy::{PolicyCert, PolicyFailure};
@@ -361,7 +366,7 @@ impl TrustStore {
             return Err(no_trust_anchors().into());
         }
         charge_extensions(leaf, budget)?;
-        let Some(defect) = extension_defect(leaf) else {
+        let Some(defect) = leaf.scope().defect(leaf) else {
             return Ok(());
         };
         Err(extension_defect_error(leaf, defect)
@@ -1291,7 +1296,7 @@ impl PathEvaluator<'_, '_> {
         }
         if let Some((cert, defect)) = path_certificates[1..]
             .iter()
-            .find_map(|cert| Some((cert, extension_defect(cert)?)))
+            .find_map(|cert| Some((cert, cert.scope().defect(cert)?)))
         {
             self.budget.log.debug(
                 Stage::CertificateChain,
@@ -1558,10 +1563,8 @@ impl PathEvaluator<'_, '_> {
                         index: *index,
                         names_issuer,
                         issuer_spki: issuer.spki.clone(),
-                        issuer_name: CanonicalName::new(
-                            crate::universal_string::name_der(&cert.tbs_certificate.issuer)
-                                .map_err(|_| PathRejection::Unreadable)?,
-                        ),
+                        // Not empty: `evaluate_crls` judged by it.
+                        issuer_name: cert.scope().issuer(cert).clone(),
                     });
                 }
                 Outcome::Revoked(_) => rejected = Some(PathRejection::Revoked),
@@ -2715,14 +2718,18 @@ fn malformed_extension(
                 Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
             }
             NameConstraints::OID => as_type::<NameConstraints>(value),
-            CrlDistributionPoints::OID => Some(match CrlDistributionPoints::from_der(value) {
-                Err(_) => Some(policy::DOES_NOT_DECODE),
-                Ok(points) => points
-                    .0
-                    .iter()
-                    .any(names_no_crl)
-                    .then_some(NAMELESS_DISTRIBUTION_POINT),
-            }),
+            CrlDistributionPoints::OID => {
+                #[cfg(test)]
+                counts::add(&counts::CERT_POINTS_READ, 1);
+                Some(match CrlDistributionPoints::from_der(value) {
+                    Err(_) => Some(policy::DOES_NOT_DECODE),
+                    Ok(points) => points
+                        .0
+                        .iter()
+                        .any(names_no_crl)
+                        .then_some(NAMELESS_DISTRIBUTION_POINT),
+                })
+            }
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
             AuthorityKeyIdentifier::OID => as_type::<AuthorityKeyIdentifier>(value),
             // PATH-028: the policy extensions, as policy processing reads them.
@@ -3276,16 +3283,14 @@ fn evaluate_crls(
     };
     let der = cert.der().to_vec();
     let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&der));
-    // Prepared at most once per certificate per candidate path, when a CRL's
-    // issuer differs in bytes (CRL-T033).
-    let issuer_name =
-        CanonicalName::new(crate::universal_string::name_der(&cert.tbs_certificate.issuer).ok()?);
+    // Prepared at most once per certificate, when a CRL's issuer differs in
+    // bytes (CRL-T033, LIMIT-T018).
+    let issuer_name = cert.scope().issuer(cert);
+    if issuer_name.der().is_empty() {
+        return None;
+    }
     let serial = cert.tbs_certificate.serial_number.as_bytes();
-    let lists_points = has_extension(cert, "2.5.29.31");
-    let points_unreadable = cert
-        .tbs_certificate
-        .get::<x509_cert::ext::pkix::CrlDistributionPoints>()
-        .is_err();
+    let lists_points = cert.scope().lists_points(cert);
     let mut usable = None;
     // Every usable CRL: the deciding one releases a removeFromCRL listing
     // only when no other is usable (CRL-016, CRL-T022).
@@ -3311,6 +3316,10 @@ fn evaluate_crls(
     // TIME-015 would not discount, whether or not its scope covers the
     // certificate or can be read: it keeps every listing counting.
     let mut blocking_listing = false;
+    // The CRL whose issuingDistributionPoint asks for the names of more
+    // issuer-relative points of the certificate than are matched (CRL-010):
+    // of several, the one with the smallest encoding (as CRL-059).
+    let mut too_many_names: Option<usize> = None;
     // Authenticated CRLs that list the serial, whether or not they count:
     // one that does not is logged, never dropped silently.
     let mut listings: Vec<usize> = Vec::new();
@@ -3328,7 +3337,7 @@ fn evaluate_crls(
         }
     };
     for (index, crl) in crls.iter().enumerate() {
-        if !crl.issuer.matches(&issuer_name) {
+        if !crl.issuer.matches(issuer_name) {
             continue;
         }
         // Only the CRL's index is kept per candidate path: its report, the
@@ -3416,8 +3425,14 @@ fn evaluate_crls(
         // partition for another point or role): OpenSSL gives it no scope
         // score and Bouncy Castle's processCRLB2 rejects it, so neither reads
         // its entries.
-        let authority = authority_for(crl.scope(), &crl.issuer, cert, end_entity);
-        let covers = listing_in_scope(crl.scope(), &crl.issuer, cert, end_entity);
+        let Coverage {
+            authority,
+            covers,
+            too_many,
+        } = cert.scope().coverage(cert, crl, end_entity);
+        if too_many && too_many_names.is_none_or(|held| crl.order(&crls[held]).is_lt()) {
+            too_many_names = Some(index);
+        }
         let lists = crl.lists(serial);
         if lists {
             listings.push(index);
@@ -3589,11 +3604,13 @@ fn evaluate_crls(
                 }
             }
             Some(false) => {}
+            // Fails the certificate whatever else is found, below.
+            None if too_many => {}
             // The reader admits it, but its scope cannot be read here: reported,
             // never silently dropped.
             // The certificate is at fault, not the CRL: its own points
             // cannot be read, so the CRL's scope cannot be matched.
-            None if points_unreadable => fail(index, UNUSABLE, &|| {
+            None if cert.scope().points_unreadable(cert) => fail(index, UNUSABLE, &|| {
                 with_crl(
                     revocation_error(
                         &sha256,
@@ -3634,7 +3651,7 @@ fn evaluate_crls(
         unjudged_listing
             || refused.iter().any(|body| {
                 body.could_count(0, now)
-                    && CanonicalName::new(body.issuer.clone()).matches(&issuer_name)
+                    && CanonicalName::new(body.issuer.clone()).matches(issuer_name)
             })
     };
     let discounted: Vec<(usize, u64)> = if !counting_listings.is_empty()
@@ -3705,13 +3722,44 @@ fn evaluate_crls(
         (Outcome::Good(_), Some((_, decided)))
             if refused.iter().any(|body| {
                 body.could_count(decided, now)
-                    && CanonicalName::new(body.issuer.clone()).matches(&issuer_name)
+                    && CanonicalName::new(body.issuer.clone()).matches(issuer_name)
             }) =>
         {
             released = false;
             Outcome::Missing(None)
         }
         (outcome, _) => outcome,
+    };
+    // CRL-010: a certificate one of whose CRLs asks for the names of too many
+    // issuer-relative points fails its revocation check, whatever another CRL
+    // says of it but that it is revoked, as OpenSSL ends the certificate's
+    // check there (`get_crl_sk`, `check_cert_crl`). A source is not asked: no
+    // CRL could change it. A CRL failure ranked above this one is reported
+    // where no usable CRL stood beside it.
+    let outcome = match (too_many_names, outcome) {
+        (Some(_), Outcome::Missing(Some((rank, error)))) if rank > UNUSABLE => {
+            Outcome::Missing(Some((rank, error)))
+        }
+        (Some(index), Outcome::Good(_) | Outcome::Missing(_)) => {
+            released = false;
+            let relative = cert.scope().relative_points(cert);
+            let limit = listed_points::MAX_RELATIVE_POINTS;
+            let error = revocation_error(
+                &sha256,
+                ErrorCode::InvalidCrl,
+                format!(
+                    "certificate cRLDistributionPoints has {relative} points named relative to \
+                     the CRL issuer, more than the {limit} that are matched with a CRL's \
+                     distribution point"
+                ),
+            )
+            .detail("reason", "certificate_distribution_points")
+            .detail("relative_points", relative)
+            .detail("limit", limit)
+            .detail(CRL_INDEX, index);
+            Outcome::Missing(Some((UNUSABLE, error)))
+        }
+        (_, outcome) => outcome,
     };
     // TIME-016: on a good status, the newest listing TIME-015 discounted that
     // is at least as new as the deciding CRL, the smallest encoding of
@@ -4134,7 +4182,8 @@ fn report_crls_with<'a, R: serde::Serialize>(
 // not score the signature and report its failure (or an unsupported
 // signature algorithm) without another lookup (BoringSSL decides the tie
 // with Bouncy Castle); an issuer without cRLSign signs no usable CRL; and a
-// certificate whose own points cannot be read is itself at fault. (A
+// certificate whose own points cannot be read, or that lists more
+// issuer-relative ones than are matched (CRL-010), is itself at fault. (A
 // missing nextUpdate is no defect, CRL-002: the CRL's other defects rank
 // it.) A CRL
 // scoped to a point, for a certificate that lists none, is replaceable: the
@@ -4149,7 +4198,9 @@ const NOT_YET_VALID: u8 = 2;
 /// that lists none): offered to a source.
 const REPLACEABLE: u8 = 3;
 /// Stuck, a source is not asked: a CRL signed with an algorithm the engine
-/// cannot verify, or one whose certificate points cannot be read.
+/// cannot verify, or a certificate whose own points cannot be matched with a
+/// CRL's, as they cannot be read or more of them are issuer-relative than
+/// [`listed_points::MAX_RELATIVE_POINTS`].
 const UNUSABLE: u8 = 4;
 /// An issuer without cRLSign: stuck.
 const NO_CRL_SIGN: u8 = 5;
@@ -4234,58 +4285,6 @@ fn reported_revocation_error(certificate: &str, failure: RevocationFailure) -> V
     failure.report().detail("affected_certificate", certificate)
 }
 
-/// Whether a revocation listed in this CRL applies to `cert`, as OpenSSL
-/// (`crl_crldp_check`) and Bouncy Castle (processCRLB2) decide which CRLs to
-/// read entries from (CRL-010):
-/// - no issuingDistributionPoint: yes;
-/// - one that does not decode, or whose role flags exclude the certificate:
-///   no (OpenSSL `IDP_INVALID`; Bouncy Castle skips the CRL);
-/// - one that admits the role and names no point: yes
-///   (`crl->idp->distpoint == NULL` is in scope);
-/// - one that names a point: yes when one of its names matches a name of one
-///   of the certificate's points, as RFC 5280 section 6.3.3 (b)(2)(i) matches
-///   them (`scope_matches`), or names the certificate's issuer or one of its
-///   issuerAltName entries, the point section 6.3.3 assumes for a CRL no
-///   point lists (`names_issuer`).
-///
-/// A certificate whose own points cannot be read fails closed: the listing
-/// counts, since a match cannot be ruled out.
-///
-/// `scope` is what the CRL's extensions say and `crl_issuer` its issuer.
-fn listing_in_scope(
-    scope: &CrlScope,
-    crl_issuer: &CanonicalName,
-    cert: &Certificate,
-    end_entity: bool,
-) -> bool {
-    use x509_cert::ext::pkix::CrlDistributionPoints;
-    let (only_user_certs, only_ca_certs, named) = match &scope.point {
-        IssuingPoint::Absent => return true,
-        IssuingPoint::Unreadable => return false,
-        IssuingPoint::Read {
-            only_user_certs,
-            only_ca_certs,
-            named,
-        } => (*only_user_certs, *only_ca_certs, named),
-    };
-    if only_ca_certs && end_entity || only_user_certs && !end_entity {
-        return false;
-    }
-    let Some(IssuingNames { names, .. }) = named else {
-        return true;
-    };
-    let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
-        Ok(points) => points.map(|(_, points)| points.0).unwrap_or_default(),
-        Err(_) => return true,
-    };
-    points
-        .iter()
-        .any(|point| scope_matches(point, names, cert, crl_issuer))
-        // An issuerAltName that cannot be read fails closed: a match with
-        // it cannot be ruled out, so the listing counts.
-        || names_issuer(names, cert).unwrap_or(true)
-}
-
 /// A name of a distribution point, as RFC 5280 section 6.3.3 compares it: a
 /// directoryName (an issuer-relative name expanded to one) compares as
 /// CRL-041 compares names, any other GeneralName by its DER encoding, as
@@ -4327,7 +4326,7 @@ impl PointName {
 struct ScopeNames {
     directories: NameIndex,
     /// The encodings of the other names, sorted.
-    others: Vec<Vec<u8>>,
+    others: Sorted,
 }
 
 impl FromIterator<PointName> for ScopeNames {
@@ -4345,33 +4344,29 @@ impl FromIterator<PointName> for ScopeNames {
                 }
             })
             .collect();
-        others.sort_unstable();
         Self {
             directories,
-            others,
+            others: Sorted::once(others),
         }
     }
 }
 
 impl ScopeNames {
-    fn holds(&self, name: &PointName) -> bool {
-        match name {
-            PointName::Directory(name) => self.directories.holds(name),
-            PointName::Other(name) => self
-                .others
-                .binary_search_by(|held| {
-                    #[cfg(test)]
-                    counts::add(&counts::CRL_NAMES_COMPARED, 1);
-                    held.cmp(name)
-                })
-                .is_ok(),
-        }
+    /// Whether the directoryName `name` is one of them.
+    fn names(&self, name: &CanonicalName) -> bool {
+        self.directories.holds(name)
+    }
+
+    /// Whether one of them is one of `other`'s.
+    fn meets(&self, other: &Self) -> bool {
+        self.directories.sorted().meets(other.directories.sorted())
+            || self.others.meets(&other.others)
     }
 
     /// How many names there are, for tests.
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.directories.len() + self.others.len()
+        self.directories.sorted().len() + self.others.len()
     }
 }
 
@@ -4418,160 +4413,6 @@ fn point_names(
             ))]
         }
     }
-}
-
-/// Whether the certificate's `point` names the scope of a CRL of the
-/// certificate's issuer (CRL-010), as OpenSSL's `crl_crldp_check` matches it:
-/// - a point with a cRLIssuer is for this CRL only when a directoryName in
-///   it is the CRL's issuer (`crldp_check_crlissuer`); Bouncy Castle also
-///   asks for an indirect CRL, which rejects more and is left to the CRL's
-///   use, not to whether its listing counts;
-/// - its reasons do not keep it from matching: they narrow what the CRL
-///   covers (6.3.3 (d)), never what it revokes;
-/// - a point without a name matches: with a cRLIssuer, as OpenSSL's
-///   `idp_check_dp` matches no name; with neither field, which RFC 5280
-///   4.2.1.13 forbids, as rssig's own fail-closed rule, though PATH-038
-///   fails such a certificate's path before its revocation is judged
-///   (OpenSSL rejects the certificate too, `setup_dp`), so no path reaches
-///   it;
-/// - otherwise one of its names, an issuer-relative one expanded under the
-///   cRLIssuer's first directoryName or else the certificate's issuer,
-///   matches one of `scope`.
-fn scope_matches(
-    point: &x509_cert::ext::pkix::crl::dp::DistributionPoint,
-    scope: &ScopeNames,
-    cert: &Certificate,
-    crl_issuer: &CanonicalName,
-) -> bool {
-    use x509_cert::ext::pkix::name::GeneralName;
-    let base = match &point.crl_issuer {
-        None => read_name(&cert.tbs_certificate.issuer),
-        Some(names) => {
-            let mut directories = names.iter().filter_map(|name| match name {
-                GeneralName::DirectoryName(name) => Some(name),
-                _ => None,
-            });
-            let Some(first) = directories.next() else {
-                return false;
-            };
-            if !core::iter::once(first)
-                .chain(directories)
-                .any(|name| !crl_issuer.der().is_empty() && comparable(name).matches(crl_issuer))
-            {
-                return false;
-            }
-            comparable(first)
-        }
-    };
-    let Some(name) = &point.distribution_point else {
-        return true;
-    };
-    point_names(name, base.der())
-        .iter()
-        .any(|name| scope.holds(name))
-}
-
-/// Whether one of `scope` is the certificate's issuer or one of its
-/// issuerAltName entries: the point RFC 5280 section 6.3.3 assumes for a CRL
-/// of the issuer that no point of the certificate lists (OpenSSL
-/// `idp_check_issuer`; Bouncy Castle's fallback point names the issuer only).
-/// `None` when no name matches and the certificate's issuerAltName does
-/// not decode here (x509-cert reads no x400Address, for one), where OpenSSL
-/// may read it: whether one of its entries matches is not known.
-fn names_issuer(scope: &ScopeNames, cert: &Certificate) -> Option<bool> {
-    use x509_cert::ext::pkix::IssuerAltName;
-    let issuer = PointName::Directory(read_name(&cert.tbs_certificate.issuer));
-    if scope.holds(&issuer) {
-        return Some(true);
-    }
-    let alternatives: Vec<PointName> = match cert.tbs_certificate.get::<IssuerAltName>() {
-        Ok(names) => names
-            .map(|(_, names)| names.0.iter().filter_map(PointName::of).collect())
-            .unwrap_or_default(),
-        Err(_) => return None,
-    };
-    Some(
-        alternatives
-            .iter()
-            .any(|alternative| scope.holds(alternative)),
-    )
-}
-
-/// Whether a CRL is authoritative for `cert`, that is, whether it alone
-/// decides the certificate's status (CRL-010, CRL-009):
-/// - no issuingDistributionPoint: yes;
-/// - one whose role flags exclude the certificate: no;
-/// - one that names a fullName point: yes when one of its names matches a
-///   name of one of the certificate's points that carries neither reasons
-///   nor a cRLIssuer, by any name form RFC 5280 section 6.3.3 matches
-///   (`scope_matches`); or, when no point of the certificate matches it at
-///   all, names the certificate's issuer or one of its issuerAltName entries
-///   (`names_issuer`), whether or not the certificate lists points, as
-///   OpenSSL's `crl_crldp_check` decides. A point with
-///   reasons covers only those (6.3.3 (d)), and one with a cRLIssuer is an
-///   indirect CRL's, which Bouncy Castle and RFC 5280 6.3.3 (b)(1) ask to
-///   assert indirectCRL; neither makes a CRL decide alone.
-///
-/// `None` when the scope cannot be read: an undecodable
-/// issuingDistributionPoint, certificate points that cannot be read, or an
-/// issuingDistributionPoint without a fullName, which the CRL reader rejects
-/// as unsupported (CRL-025, CRL-056). A certificate that lists no point is
-/// authoritatively covered by a CRL whose issuingDistributionPoint names no
-/// point, as before; the reader rejects such a CRL in any case.
-///
-/// `scope` is what the CRL's extensions say and `crl_issuer` its issuer.
-fn authority_for(
-    scope: &CrlScope,
-    crl_issuer: &CanonicalName,
-    cert: &Certificate,
-    end_entity: bool,
-) -> Option<bool> {
-    use x509_cert::ext::pkix::CrlDistributionPoints;
-    let (only_user_certs, only_ca_certs, named) = match &scope.point {
-        IssuingPoint::Absent => return Some(true),
-        IssuingPoint::Unreadable => return None,
-        IssuingPoint::Read {
-            only_user_certs,
-            only_ca_certs,
-            named,
-        } => (*only_user_certs, *only_ca_certs, named),
-    };
-    if only_ca_certs && end_entity || only_user_certs && !end_entity {
-        return Some(false);
-    }
-    let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
-        Ok(points) => points.map(|(_, points)| points.0),
-        // The certificate's points cannot be read (one unsupported name
-        // fails the whole extension), so whether a point matches is not
-        // known: never a silent mismatch.
-        Err(_) => return None,
-    };
-    let names = match (named, &points) {
-        (Some(IssuingNames { full: true, names }), _) => names,
-        (None, None) => return Some(true),
-        _ => return None,
-    };
-    let points = points.iter().flatten();
-    let matched = |point: &&x509_cert::ext::pkix::crl::dp::DistributionPoint| {
-        scope_matches(point, names, cert, crl_issuer)
-    };
-    if points
-        .clone()
-        .filter(|p| p.reasons.is_none() && p.crl_issuer.is_none() && p.distribution_point.is_some())
-        .any(|point| matched(&point))
-    {
-        return Some(true);
-    }
-    // A point that matches with reasons or a cRLIssuer limits what the CRL
-    // covers, and the point RFC 5280 6.3.3 assumes for the issuer is only for
-    // a CRL that no point of the certificate names (OpenSSL reaches
-    // `idp_check_issuer` only when no point matched).
-    if points.clone().any(|point| matched(&point)) {
-        return Some(false);
-    }
-    // An issuerAltName that cannot be read fails closed: the CRL does not
-    // decide on it.
-    Some(names_issuer(names, cert).unwrap_or(false))
 }
 
 fn not_before(cert: &Certificate) -> Duration {
@@ -4813,6 +4654,12 @@ mod counts {
         /// Names of a CRL, of its point or its authorityKeyIdentifier, that a
         /// certificate's name was compared with (LIMIT-T046).
         pub(super) static CRL_NAMES_COMPARED: Cell<usize> = const { Cell::new(0) };
+        /// Certificates' cRLDistributionPoints decoded, to judge the path's
+        /// extensions or a CRL's scope (LIMIT-T018).
+        pub(super) static CERT_POINTS_READ: Cell<usize> = const { Cell::new(0) };
+        /// Names of certificates' points and issuerAltNames made ready to be
+        /// compared (LIMIT-T018).
+        pub(super) static CERT_NAMES_READ: Cell<usize> = const { Cell::new(0) };
     }
     /// Count `more` pieces of one kind of work.
     pub(super) fn add(count: &'static LocalKey<Cell<usize>>, more: usize) {
@@ -4858,6 +4705,15 @@ mod counts {
             CRL_EXTENSIONS_READ.with(Cell::take),
             CRL_POINTS_READ.with(Cell::take),
             CRL_NAMES_READ.with(Cell::take),
+        )
+    }
+    /// The cRLDistributionPoints of certificates decoded, and the names of
+    /// certificates made ready, since the last call, which it resets
+    /// (LIMIT-T018).
+    pub(super) fn certificate_scope_work() -> (usize, usize) {
+        (
+            CERT_POINTS_READ.with(Cell::take),
+            CERT_NAMES_READ.with(Cell::take),
         )
     }
     pub(super) fn take() -> Work {
@@ -6798,13 +6654,23 @@ mod crl_scopes_read_once {
     const AT: u64 = 1_800_000_000;
     /// The paths each search is offered: one through each certificate of the
     /// signer's one issuer key.
-    const PATHS: u8 = 4;
-    const SEARCHES: usize = 3;
+    pub(super) const PATHS: u8 = 4;
+    pub(super) const SEARCHES: usize = 3;
 
     /// A CRL of the CA `issuer` signed by its key `key`, current at [`AT`],
     /// with a cRLNumber and `extensions`, after `edit`.
     fn crl(
         issuer: &str,
+        key: u8,
+        extensions: Vec<Extension>,
+        edit: impl FnOnce(&mut TbsCertList),
+    ) -> Vec<u8> {
+        crl_under(&forge::name(issuer), key, extensions, edit)
+    }
+
+    /// [`crl`] of the CA whose name, as DER, is `issuer`.
+    pub(super) fn crl_under(
+        issuer: &[u8],
         key: u8,
         extensions: Vec<Extension>,
         edit: impl FnOnce(&mut TbsCertList),
@@ -6817,7 +6683,7 @@ mod crl_scopes_read_once {
         let mut tbs = TbsCertList {
             version: x509_cert::Version::V2,
             signature: algorithm.clone(),
-            issuer: x509_cert::name::Name::from_der(&forge::name(issuer)).unwrap(),
+            issuer: x509_cert::name::Name::from_der(issuer).unwrap(),
             this_update: at(AT - 50),
             next_update: Some(at(AT + 1000)),
             revoked_certificates: None,
@@ -6835,7 +6701,7 @@ mod crl_scopes_read_once {
     }
 
     /// An issuingDistributionPoint extension of these octets.
-    fn point(value: &[u8]) -> Extension {
+    pub(super) fn point(value: &[u8]) -> Extension {
         Extension {
             critical: true,
             ..extension("2.5.29.28", value)
@@ -6843,11 +6709,11 @@ mod crl_scopes_read_once {
     }
 
     /// A distributionPoint field whose fullName is `names`, each whole.
-    fn full_name(names: &[Vec<u8>]) -> Vec<u8> {
+    pub(super) fn full_name(names: &[Vec<u8>]) -> Vec<u8> {
         tlv(0xa0, &tlv(0xa0, &names.concat()))
     }
 
-    fn uri(text: &str) -> Vec<u8> {
+    pub(super) fn uri(text: &str) -> Vec<u8> {
         tlv(0x86, text.as_bytes())
     }
 
@@ -6855,20 +6721,32 @@ mod crl_scopes_read_once {
         (0..count).map(|n| uri(&format!("http://a/{n}"))).collect()
     }
 
-    fn directory(common_name: &str) -> Vec<u8> {
+    pub(super) fn directory(common_name: &str) -> Vec<u8> {
         tlv(0xa4, &forge::name(common_name))
     }
 
     /// The root `R`; the signer, issued by `X`, with `extensions` too; and the
     /// [`PATHS`] certificates of `X`.
     fn chain(extensions: &[Extension]) -> (Vec<u8>, DecodedCertificate, Vec<DecodedCertificate>) {
+        chain_under(&forge::name("X"), PATHS, extensions)
+    }
+
+    /// [`chain`] with the signer's issuer named `issuer`, as DER, of `paths`
+    /// certificates.
+    pub(super) fn chain_under(
+        issuer: &[u8],
+        paths: u8,
+        extensions: &[Extension],
+    ) -> (Vec<u8>, DecodedCertificate, Vec<DecodedCertificate>) {
         let mut leaf = forge::Cert::leaf("signer", 1, "X", 2);
+        leaf.issuer = issuer.to_vec();
         for extension in extensions {
             leaf = leaf.with(extension.to_der().unwrap());
         }
-        let issuers = (1..=PATHS).map(|serial| {
+        let issuers = (1..=paths).map(|serial| {
             let mut ca = forge::Cert::ca("X", 2, "R", 3);
             ca.serial = tlv(2, &[1, serial]);
+            ca.subject = issuer.to_vec();
             DecodedCertificate::decode(&ca.der()).unwrap()
         });
         (
@@ -7047,7 +6925,7 @@ mod crl_scopes_read_once {
     /// apart, with whether the CRL reader admits one: malformed at once or
     /// after a point, without a point, issuer-relative, with each role, with
     /// a flag that is unsupported, with other names.
-    fn points() -> Vec<Vec<u8>> {
+    pub(super) fn points() -> Vec<Vec<u8>> {
         let relative = |common_name: &str| {
             let name = forge::name(common_name);
             // The name's one RDN, a SET, as [1] of a distributionPoint.
@@ -7181,7 +7059,7 @@ mod crl_scopes_read_once {
             "2.5.29.18",
             &tlv(0x30, &[uri("http://a/1"), directory("alt")].concat()),
         );
-        let mut certificates: Vec<(String, Certificate)> = [
+        let mut certificates: Vec<(String, DecodedCertificate)> = [
             vec![],
             vec![listed(&[plain(&[uri("http://b/")])])],
             vec![listed(&[
@@ -7200,7 +7078,7 @@ mod crl_scopes_read_once {
         .into_iter()
         .map(|extensions| {
             let (_, leaf, _) = chain(&extensions);
-            (format!("{extensions:?}"), (*leaf).clone())
+            (format!("{extensions:?}"), leaf)
         })
         .collect();
         for name in [
@@ -7213,7 +7091,8 @@ mod crl_scopes_read_once {
             "good-path-basic.exe",
             "good-universal-names.exe",
         ] {
-            certificates.push((name.into(), signer(&fixture(name))));
+            let signer = DecodedCertificate::from_certificate(signer(&fixture(name)));
+            certificates.push((name.into(), signer));
         }
         let mut crls: Vec<(String, Vec<u8>)> = Vec::new();
         for value in points() {
@@ -7252,8 +7131,9 @@ mod crl_scopes_read_once {
                 assert_eq!(kept.1, fresh::marks_crl_number_critical(&crl.tbs), "{name}");
                 for (holder, cert) in &certificates {
                     for end_entity in [true, false] {
-                        let authority = authority_for(crl.scope(), &crl.issuer, cert, end_entity);
-                        let covers = listing_in_scope(crl.scope(), &crl.issuer, cert, end_entity);
+                        let coverage = cert.scope().coverage(cert, &crl, end_entity);
+                        assert!(!coverage.too_many, "{name}: {holder}");
+                        let (authority, covers) = (coverage.authority, coverage.covers);
                         assert_eq!(
                             (authority, covers),
                             (
@@ -7321,6 +7201,1290 @@ mod crl_scopes_read_once {
             before += usize::from(order.is_lt());
         }
         assert!((10..190).contains(&before), "{before}");
+    }
+}
+
+/// LIMIT-T018: a certificate's own points are read once for a verification,
+/// however many CRLs, paths and searches ask; what is kept answers as a fresh
+/// reading does; and more than 16 issuer-relative points are not matched with
+/// a CRL's (CRL-010).
+#[cfg(test)]
+mod certificate_points_read_once {
+    use super::counts;
+    use super::crl_scopes_read_once::{
+        PATHS, SEARCHES, chain_under, crl_under, directory, full_name, point, points, uri,
+    };
+    use super::crls_read_whole_once::{extension, fixture, searched, store};
+    use super::fresh_crl_scope as fresh;
+    use super::revocation_reporting::{at, reason};
+    use super::rssig_path::tests::forge::{self, tlv};
+    use super::*;
+    use listed_points::MAX_RELATIVE_POINTS;
+    use x509_cert::ext::Extension;
+
+    const AT: u64 = 1_800_000_000;
+    /// The most octets a certificate may be, header included
+    /// (`rssig_path::reader::SIZE_LIMIT`).
+    const MAX_CERTIFICATE: usize = 65_534 + 4;
+
+    /// A DistributionPoint of `fields`, each whole.
+    fn listed(fields: &[Vec<u8>]) -> Vec<u8> {
+        tlv(0x30, &fields.concat())
+    }
+
+    fn point_of(name: Vec<u8>) -> Vec<u8> {
+        listed(&[full_name(&[name])])
+    }
+
+    /// A distributionPoint field naming `CN=<common_name>` relative to the
+    /// CRL issuer.
+    fn relative(common_name: &str) -> Vec<u8> {
+        tlv(0xa0, &tlv(0xa1, &forge::name(common_name)[4..]))
+    }
+
+    fn relatives(count: usize) -> Vec<Vec<u8>> {
+        (0..count)
+            .map(|n| listed(&[relative(&n.to_string())]))
+            .collect()
+    }
+
+    /// The cRLDistributionPoints extension of `points`.
+    fn listing(points: &[Vec<u8>]) -> Extension {
+        extension("2.5.29.31", &tlv(0x30, &points.concat()))
+    }
+
+    /// A name of `rdns` RDNs, each `CN=` an empty UTF8String: 11 octets.
+    fn long_name(rdns: usize) -> Vec<u8> {
+        let rdn = [0x31, 9, 0x30, 7, 6, 3, 0x55, 4, 3, 0x0c, 0];
+        tlv(0x30, &rdn.repeat(rdns))
+    }
+
+    /// `make` of the most points that a signer `issuer` issued can list in
+    /// [`MAX_CERTIFICATE`] octets.
+    fn filling(issuer: &[u8], make: impl Fn(usize) -> Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let one = make(1).concat().len();
+        // The rest of the certificate is under 400 octets; what is left of the
+        // room is under ten more.
+        let mut count = (MAX_CERTIFICATE - issuer.len()) / (one + 8);
+        loop {
+            let points = make(count + 1);
+            let (_, leaf, _) = chain_under(issuer, 1, &[listing(&points)]);
+            if leaf.der().len() > MAX_CERTIFICATE {
+                return make(count);
+            }
+            count += 1 + (MAX_CERTIFICATE - leaf.der().len()) / (one + 8);
+        }
+    }
+
+    /// The most RDNs of [`long_name`] a signer's issuer has room for beside
+    /// 16 issuer-relative points.
+    const LONGEST: usize = 5_880;
+
+    /// A CRL of `issuer`, signed by its key `key`, that revokes each of the
+    /// `count` certificates [`chain_under`] numbers but the last, so that a
+    /// search offers every path through them and the last is good.
+    fn revoking(issuer: &[u8], key: u8, count: u8) -> Vec<u8> {
+        let revoked = (1..count).map(|serial| RevokedCert {
+            serial_number: x509_cert::serial_number::SerialNumber::new(&[1, serial]).unwrap(),
+            revocation_date: at(AT - 60),
+            crl_entry_extensions: None,
+        });
+        crl_under(issuer, key, vec![], |tbs| {
+            tbs.revoked_certificates = Some(revoked.collect());
+        })
+    }
+
+    /// `count` CRLs of `issuer`, each its own point, one of whose names is
+    /// `CN=shared`'s, and a full one, all current.
+    fn partitions(issuer: &[u8], count: usize) -> Vec<Vec<u8>> {
+        partitions_of(issuer, 2, count)
+    }
+
+    /// [`partitions`] of the issuer whose key is `key`.
+    fn partitions_of(issuer: &[u8], key: u8, count: usize) -> Vec<Vec<u8>> {
+        let scoped = (0..count).map(|n| {
+            let names = [uri(&format!("http://a/{n}")), directory("shared")];
+            let scope = tlv(0x30, &full_name(&names));
+            crl_under(issuer, key, vec![point(&scope)], |_| {})
+        });
+        let full = crl_under(issuer, key, vec![], |_| {});
+        let root = crl_under(&forge::name("R"), 3, vec![], |_| {});
+        scoped.chain([full, root]).collect()
+    }
+
+    /// A form of signer: what it is, its issuer's name as DER and its points.
+    type Worst = (&'static str, Vec<u8>, Vec<Vec<u8>>);
+
+    /// The costliest certificates found: the most points of one URI each, one
+    /// point of the most names, and the most issuer-relative points that are
+    /// matched under the longest issuer they leave room for.
+    fn worst_accepted() -> Vec<Worst> {
+        let x = forge::name("X");
+        let uris = filling(&x, |count| {
+            (0..count)
+                .map(|n| point_of(uri(&format!("{n:04x}"))))
+                .collect()
+        });
+        let names = filling(&x, |count| {
+            vec![listed(&[full_name(
+                &(0..count)
+                    .map(|n| uri(&format!("{n:04x}")))
+                    .collect::<Vec<_>>(),
+            )])]
+        });
+        let long = long_name(LONGEST);
+        vec![
+            ("URI points", x.clone(), uris),
+            ("one point's names", x, names),
+            ("relative points", long, relatives(MAX_RELATIVE_POINTS)),
+        ]
+    }
+
+    /// Every CRL of the signer's issuer is judged for it on every path of
+    /// every search, and the first judgement alone reads its points, which the
+    /// check of the path's extensions has decoded once before (PATH-013,
+    /// PATH-038), and makes their names ready.
+    #[test]
+    fn a_certificates_points_are_read_once_for_every_crl_path_and_search() {
+        const CRLS: usize = 20;
+        for (form, issuer, points) in worst_accepted() {
+            let (root, leaf, issuers) = chain_under(&issuer, PATHS, &[listing(&points)]);
+            assert!(leaf.der().len() <= MAX_CERTIFICATE);
+            assert!(
+                leaf.der().len() > MAX_CERTIFICATE - 700,
+                "{form}: {}",
+                leaf.der().len()
+            );
+            // Each path but the last is refused, its issuer's certificate
+            // revoked, so every path is offered.
+            let mut crls = partitions(&issuer, CRLS);
+            *crls.last_mut().unwrap() = revoking(&forge::name("R"), 3, PATHS);
+            let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+            let store = store(&root, &crls);
+            let budget = Budget::default();
+            let names = match form {
+                "one point's names" => (points[0].len() - 12) / 6,
+                _ => points.len(),
+            };
+            counts::certificate_scope_work();
+            counts::CRL_NAMES_COMPARED.with(core::cell::Cell::take);
+            for search in 0..SEARCHES {
+                searched(&store, &leaf, &issuers, None, &budget).unwrap();
+                let once = if search == 0 { (2, names) } else { (0, 0) };
+                assert_eq!(counts::certificate_scope_work(), once, "{form}: {search}");
+                // Each CRL's few names are looked up among the certificate's
+                // once: in each point's, or in the one point's by halves.
+                let compared = counts::CRL_NAMES_COMPARED.with(core::cell::Cell::take);
+                if search == 0 {
+                    assert!(
+                        (1..=CRLS * (4 * names + 40)).contains(&compared),
+                        "{form}: {compared}"
+                    );
+                } else {
+                    assert_eq!(compared, 0, "{form}: {search}");
+                }
+            }
+        }
+    }
+
+    /// A certificate full of issuer-relative points under a long issuer, more
+    /// than are matched, is refused without making the name of one ready.
+    #[test]
+    fn no_name_of_too_many_relative_points_is_expanded() {
+        let issuer = long_name(2_500);
+        let points = filling(&issuer, relatives);
+        assert!(points.len() > 1_500);
+        let (root, leaf, issuers) = chain_under(&issuer, PATHS, &[listing(&points)]);
+        let crls = partitions(&issuer, 20);
+        let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        let store = store(&root, &crls);
+        let budget = Budget::default();
+        counts::certificate_scope_work();
+        for search in 0..SEARCHES {
+            let error = searched(&store, &leaf, &issuers, None, &budget).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidCrl);
+            assert_eq!(error.details["reason"], "certificate_distribution_points");
+            assert_eq!(error.details["relative_points"], points.len());
+            let once = if search == 0 { (2, 0) } else { (0, 0) };
+            assert_eq!(counts::certificate_scope_work(), once, "{search}");
+        }
+    }
+
+    /// What a certificate and a CRL say of each other, asked twice, as a
+    /// fresh reading of both says it.
+    fn assert_as_fresh(crl: &LoadedCrl, cert: &DecodedCertificate, named: &str) -> Coverage {
+        let mut said = None;
+        for _ in 0..2 {
+            for end_entity in [true, false] {
+                let kept = cert.scope().coverage(cert, crl, end_entity);
+                let fresh = Coverage {
+                    authority: fresh::authority_for(&crl.tbs, cert, end_entity),
+                    covers: fresh::listing_in_scope(&crl.tbs, cert, end_entity),
+                    too_many: false,
+                };
+                assert_eq!(kept, fresh, "{named} {end_entity}");
+                if end_entity {
+                    said = Some(kept);
+                }
+            }
+        }
+        said.unwrap()
+    }
+
+    /// An RDN of a commonName that is no Unicode text, a BMPString of three
+    /// octets.
+    const UNREAD: [u8; 14] = [0x31, 12, 0x30, 10, 6, 3, 0x55, 4, 3, 0x1e, 3, 0, 0x61, 0];
+
+    fn unread_name() -> Vec<u8> {
+        tlv(0xa4, &tlv(0x30, &UNREAD))
+    }
+
+    fn unread_relative() -> Vec<u8> {
+        tlv(0xa0, &tlv(0xa1, &UNREAD[2..]))
+    }
+
+    /// The points a certificate may list, one list for each form CRL-010
+    /// tells apart, and none that cannot be read among them.
+    fn lists() -> Vec<Vec<Extension>> {
+        let b = || full_name(&[uri("http://b/")]);
+        let reasons = || vec![0x81, 2, 6, 0x40];
+        let issued_by = |names: &[Vec<u8>]| tlv(0xa2, &names.concat());
+        let x = || issued_by(&[directory("x")]);
+        let other = || issued_by(&[directory("other")]);
+        let mut forms = vec![
+            listed(&[b()]),
+            listed(&[full_name(&[uri("http://c/"), uri("http://a/2")])]),
+            listed(&[full_name(&[tlv(0x82, b"b.example")])]),
+            listed(&[full_name(&[directory("OTHER")])]),
+            listed(&[full_name(&[directory("x"), uri("http://c/")])]),
+            // A directoryName and a URI of one another's octets.
+            listed(&[full_name(&[tlv(0x86, &forge::name("X"))])]),
+            listed(&[full_name(&[])]),
+            listed(&[relative("sub")]),
+            listed(&[relative("SUB"), reasons()]),
+            listed(&[relative("sub"), x()]),
+            listed(&[relative("sub"), other()]),
+            // Expanded under the first of two, whichever is the CRL's issuer.
+            listed(&[
+                relative("sub"),
+                issued_by(&[directory("other"), directory("X")]),
+            ]),
+            listed(&[
+                relative("sub"),
+                issued_by(&[directory("X"), directory("other")]),
+            ]),
+            listed(&[b(), reasons()]),
+            listed(&[b(), x()]),
+            listed(&[b(), other()]),
+            listed(&[b(), issued_by(&[directory("other"), directory("X")])]),
+            listed(&[b(), issued_by(&[uri("http://b/")])]),
+            listed(&[b(), reasons(), x()]),
+            listed(&[x()]),
+            listed(&[other()]),
+            // Names that do not decode, which compare by their octets (PATH-040):
+            // the RDN, the name it is relative to, and both.
+            listed(&[unread_relative()]),
+            listed(&[relative("sub"), issued_by(&[unread_name(), directory("X")])]),
+            listed(&[
+                unread_relative(),
+                issued_by(&[unread_name(), directory("X")]),
+            ]),
+            listed(&[full_name(&[unread_name()])]),
+            // Neither a name nor a cRLIssuer (PATH-038).
+            listed(&[reasons()]),
+            listed(&[]),
+        ];
+        let alone = forms.len();
+        for first in 0..alone {
+            for second in 0..alone {
+                forms.push([forms[first].clone(), forms[second].clone()].concat());
+            }
+        }
+        forms.push(relatives(MAX_RELATIVE_POINTS).concat());
+        let mut at_most = relatives(MAX_RELATIVE_POINTS - 1);
+        at_most.push(listed(&[relative("sub")]));
+        forms.push(at_most.concat());
+        let mut lists: Vec<Vec<Extension>> = forms
+            .iter()
+            .map(|form| vec![listing(core::slice::from_ref(form))])
+            .collect();
+        let alternative = tlv(0x30, &[uri("http://a/1"), directory("alt")].concat());
+        for value in [&alternative[..], &[4, 0]] {
+            lists.push(vec![extension("2.5.29.18", value)]);
+            lists.push(vec![
+                extension("2.5.29.18", value),
+                listing(&[listed(&[b()])]),
+            ]);
+            lists.push(vec![
+                extension("2.5.29.18", value),
+                listing(&[listed(&[relative("no")])]),
+            ]);
+        }
+        lists.extend([vec![], vec![listing(&[])]]);
+        // Unreadable: no SEQUENCE, a name x509-cert does not read, twice.
+        let unread = listed(&[full_name(&[tlv(0xa3, &tlv(0x30, &[])), uri("http://b/")])]);
+        lists.extend([
+            vec![extension("2.5.29.31", &[4, 0])],
+            vec![listing(&[unread])],
+            vec![listing(&[listed(&[b()])]), listing(&[listed(&[b()])])],
+        ]);
+        lists
+    }
+
+    /// The CRLs of `X` with each form of issuingDistributionPoint and none,
+    /// and one named as each relative name above expands.
+    fn scoped() -> Vec<LoadedCrl> {
+        let expanded = |issuer: &str, last: &str| {
+            let name = [&forge::name(issuer)[2..], &forge::name(last)[2..]].concat();
+            tlv(0x30, &full_name(&[tlv(0xa4, &tlv(0x30, &name))]))
+        };
+        let x = &forge::name("X")[2..];
+        let sub = &forge::name("sub")[2..];
+        let of = |rdns: &[&[u8]]| tlv(0x30, &full_name(&[tlv(0xa4, &tlv(0x30, &rdns.concat()))]));
+        points()
+            .into_iter()
+            .chain([
+                of(&[x, &UNREAD]),
+                of(&[&forge::name("x")[2..], &UNREAD]),
+                of(&[&UNREAD, sub]),
+                of(&[&UNREAD, &UNREAD]),
+                of(&[&UNREAD]),
+                of(&[sub]),
+                of(&[x, x, sub]),
+                expanded("X", "sub"),
+                expanded("x", " Sub"),
+                expanded("other", "sub"),
+            ])
+            .map(|value| vec![point(&value)])
+            .chain([vec![]])
+            .map(|extensions| crl_under(&forge::name("X"), 2, extensions, |_| {}))
+            .map(|der| LoadedCrl::load(&der).unwrap())
+            .collect()
+    }
+
+    /// What is kept of a certificate's points answers as the rules did when
+    /// each judgement read them again (`fresh_crl_scope`): for every list of
+    /// one and two points of each form, and what else says who covers it.
+    #[test]
+    fn what_is_kept_of_a_certificates_points_answers_as_a_fresh_reading_does() {
+        let crls = scoped();
+        let mut said = alloc::collections::BTreeMap::<_, usize>::new();
+        for extensions in lists() {
+            let (_, cert, _) = chain_under(&forge::name("X"), 1, &extensions);
+            for crl in &crls {
+                let named = format!("{extensions:02x?} {:02x?}", crl.tbs.crl_extensions);
+                let coverage = assert_as_fresh(crl, &cert, &named);
+                *said
+                    .entry((coverage.authority, coverage.covers))
+                    .or_default() += 1;
+            }
+        }
+        for answer in [
+            (Some(true), true),
+            (Some(false), true),
+            (Some(false), false),
+            (None, true),
+            (None, false),
+        ] {
+            assert!(
+                said.get(&answer).is_some_and(|n| *n >= 10),
+                "{answer:?}: {said:?}"
+            );
+        }
+    }
+
+    /// The same of the signer of every committed PE and every committed CRL
+    /// with an issuingDistributionPoint, but for the one signer of more
+    /// issuer-relative points than are matched.
+    #[test]
+    fn every_committed_signer_is_judged_as_a_fresh_reading_judges_it() {
+        let (mut signers, mut crls) = (alloc::collections::BTreeMap::new(), Vec::new());
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures");
+        for entry in std::fs::read_dir(fixtures).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if name.ends_with(".exe") {
+                let Some(certificates) = crate::parse::Pe::parse(&fixture(&name))
+                    .ok()
+                    .and_then(|pe| crate::parse::SignedData::parse(pe.signature().ok()?).ok())
+                    .map(|sd| {
+                        let held = sd.certificate_choices().iter();
+                        held.filter_map(|choice| choice.x509().cloned())
+                            .collect::<Vec<_>>()
+                    })
+                else {
+                    continue;
+                };
+                for certificate in certificates {
+                    if let Ok(der) = crate::universal_string::certificate_der(&certificate) {
+                        signers.insert(der, (name.clone(), certificate));
+                    }
+                }
+            } else if name.ends_with(".crl")
+                && let Ok(crl) = LoadedCrl::load(&fixture(&name))
+                && !matches!(crl.scope().point, IssuingPoint::Absent)
+            {
+                crls.push((name, crl));
+            }
+        }
+        assert!(
+            signers.len() > 100 && crls.len() > 20,
+            "{} {}",
+            signers.len(),
+            crls.len()
+        );
+        let mut over = Vec::new();
+        for (name, certificate) in signers.into_values() {
+            let cert = DecodedCertificate::from_certificate(certificate);
+            if cert.scope().relative_points(&cert) > MAX_RELATIVE_POINTS {
+                over.push(name);
+                continue;
+            }
+            for (crl_name, crl) in &crls {
+                assert_as_fresh(crl, &cert, &format!("{name} {crl_name}"));
+            }
+        }
+        assert_eq!(over, ["crl-leaf-crl-dp-relative-17.exe"]);
+    }
+
+    /// CRL-010 (owner, LIMIT-T018): which certificates of 17 issuer-relative
+    /// points are refused for a partition, as OpenSSL's `crl_crldp_check`
+    /// refuses them: by the points in order, up to the first that matches, for
+    /// a CRL with an issuingDistributionPoint, named or not, that admits the
+    /// role. OpenSSL 3a3f1356 (`openssl verify`) refused each of these that is
+    /// refused here with "Too many relative dist points in certificate", and
+    /// no other.
+    #[test]
+    fn a_name_of_too_many_relative_points_is_asked_for_as_openssl_asks() {
+        let b = || full_name(&[uri("http://b/")]);
+        let (plain, reasons) = (listed(&[b()]), listed(&[b(), vec![0x81, 2, 6, 0x40]]));
+        let other = tlv(0xa2, &directory("other"));
+        let elsewhere = |count: usize| -> Vec<Vec<u8>> {
+            (0..count)
+                .map(|n| listed(&[relative(&n.to_string()), other.clone()]))
+                .collect()
+        };
+        let seventeen = || relatives(MAX_RELATIVE_POINTS + 1);
+        let one = || relatives(1);
+        let named = tlv(0x30, &b());
+        let user = tlv(0x30, &[&b()[..], &[0x81, 1, 0xff]].concat());
+        let ca = tlv(0x30, &[&b()[..], &[0x82, 1, 0xff]].concat());
+        let unnamed = tlv(0x30, &[0x81, 1, 0xff]);
+        let neither = tlv(0x30, &[&b()[..], &[0x81, 1, 0xff, 0x82, 1, 0xff]].concat());
+        let issuers = tlv(0x30, &full_name(&[directory("X")]));
+        let unreadable = tlv(0x30, &tlv(0xa0, &[5, 0]));
+        let x = forge::name("X");
+        // Whether a CRL of `scope` asks `cert` for a name it does not match.
+        let assert_asks = |what: &str,
+                           cert: &DecodedCertificate,
+                           scope: Option<&Vec<u8>>,
+                           end_entity: bool,
+                           refused: bool| {
+            let extensions = scope.iter().map(|value| point(value)).collect();
+            let der = crl_under(&x, 2, extensions, |_| {});
+            let crl = LoadedCrl::load(&der).unwrap();
+            for _ in 0..2 {
+                let coverage = cert.scope().coverage(cert, &crl, end_entity);
+                assert_eq!(coverage.too_many, refused, "{what}");
+                if refused {
+                    assert_eq!(
+                        (coverage.authority, coverage.covers),
+                        (None, false),
+                        "{what}"
+                    );
+                }
+            }
+            if !refused {
+                let coverage = cert.scope().coverage(cert, &crl, end_entity);
+                let authority = fresh::authority_for(&crl.tbs, cert, end_entity);
+                let covers = fresh::listing_in_scope(&crl.tbs, cert, end_entity);
+                assert_eq!(
+                    (coverage.authority, coverage.covers),
+                    (authority, covers),
+                    "{what}"
+                );
+            }
+        };
+        for (what, points, scope, refused) in [
+            (
+                "sixteen",
+                relatives(MAX_RELATIVE_POINTS),
+                Some(&named),
+                false,
+            ),
+            ("seventeen", seventeen(), Some(&named), true),
+            ("the issuer's name", seventeen(), Some(&issuers), true),
+            ("a role that admits it", seventeen(), Some(&user), true),
+            ("a role that excludes it", seventeen(), Some(&ca), false),
+            ("roles that exclude all", seventeen(), Some(&neither), false),
+            ("a point without a name", seventeen(), Some(&unnamed), true),
+            (
+                "a point that is unreadable",
+                seventeen(),
+                Some(&unreadable),
+                false,
+            ),
+            ("no point", seventeen(), None, false),
+            (
+                "a match first",
+                [vec![plain.clone()], seventeen()].concat(),
+                Some(&named),
+                false,
+            ),
+            (
+                "a match last",
+                [seventeen(), vec![plain.clone()]].concat(),
+                Some(&named),
+                true,
+            ),
+            (
+                "a mismatch first",
+                [vec![point_of(uri("http://c/"))], seventeen()].concat(),
+                Some(&named),
+                true,
+            ),
+            (
+                "any point first",
+                [vec![point_of(uri("http://c/"))], seventeen()].concat(),
+                Some(&unnamed),
+                false,
+            ),
+            (
+                "a match of some reasons first",
+                [vec![reasons], seventeen()].concat(),
+                Some(&named),
+                false,
+            ),
+            ("another issuer's", elsewhere(17), Some(&named), false),
+            (
+                "sixteen of another issuer's",
+                [elsewhere(16), one()].concat(),
+                Some(&named),
+                true,
+            ),
+            (
+                "a match before those",
+                [elsewhere(16), vec![plain], one()].concat(),
+                Some(&named),
+                false,
+            ),
+        ] {
+            let (_, cert, _) = chain_under(&x, 1, &[listing(&points)]);
+            assert_asks(what, &cert, scope, true, refused);
+        }
+        // A CA certificate of the same points, whose role the flags admit the
+        // other way round.
+        let ca_cert = forge::Cert::ca("Y", 4, "X", 2).with(listing(&seventeen()).to_der().unwrap());
+        let ca_cert = DecodedCertificate::decode(&ca_cert.der()).unwrap();
+        for (what, scope, refused) in [
+            ("a CA's: any role", &named, true),
+            ("a CA's: a role that admits it", &ca, true),
+            ("a CA's: a role that excludes it", &user, false),
+            ("a CA's: excluded without a name", &unnamed, false),
+        ] {
+            assert_asks(what, &ca_cert, Some(scope), false, refused);
+        }
+    }
+
+    /// CRL-010: past a match with a point of some reasons, one of too many
+    /// issuer-relative points that a partition names does not make it decide,
+    /// as it would of sixteen; its listings count.
+    #[test]
+    fn one_of_too_many_relative_points_never_decides() {
+        let x = forge::name("X");
+        let expanded = [&x[2..], &forge::name("sub")[2..]].concat();
+        let sub = full_name(&[tlv(0xa4, &tlv(0x30, &expanded))]);
+        let der = crl_under(&x, 2, vec![point(&tlv(0x30, &sub))], |_| {});
+        let crl = LoadedCrl::load(&der).unwrap();
+        for (count, decides) in [(15, true), (16, false)] {
+            let mut points = vec![listed(&[sub.clone(), vec![0x81, 2, 6, 0x40]])];
+            points.push(listed(&[relative("sub")]));
+            points.extend(relatives(count));
+            let (_, cert, _) = chain_under(&x, 1, &[listing(&points)]);
+            let coverage = Coverage {
+                authority: Some(decides),
+                covers: true,
+                too_many: false,
+            };
+            assert_eq!(
+                cert.scope().coverage(&cert, &crl, true),
+                coverage,
+                "{count}"
+            );
+        }
+    }
+
+    /// CRL-010: what a certificate of too many issuer-relative points fails
+    /// with beside other CRLs: a revocation is still one, and names the CRL
+    /// that lists it; a forged CRL is the failure when none is usable; of two
+    /// partitions the smaller is named, in either order; nothing is asked of a
+    /// source. It is the certificate's failure, an issuer's too, in each of a
+    /// verification's searches.
+    #[test]
+    fn too_many_relative_points_fail_a_certificate_beside_other_crls() {
+        let x = forge::name("X");
+        let points = listing(&relatives(MAX_RELATIVE_POINTS + 1));
+        let (root, leaf, issuers) = chain_under(&x, 1, core::slice::from_ref(&points));
+        let root_crl = crl_under(&forge::name("R"), 3, vec![], |_| {});
+        let partition = |uris: &[&str]| {
+            let names: Vec<_> = uris.iter().map(|text| uri(text)).collect();
+            crl_under(&x, 2, vec![point(&tlv(0x30, &full_name(&names)))], |_| {})
+        };
+        let listing_signer = |scope: Vec<Extension>, code: u8| {
+            crl_under(&x, 2, scope, |tbs| {
+                tbs.revoked_certificates = Some(vec![RevokedCert {
+                    serial_number: leaf.tbs_certificate.serial_number.clone(),
+                    revocation_date: at(AT - 60),
+                    crl_entry_extensions: Some(vec![reason(code)]),
+                }]);
+            })
+        };
+        let small = partition(&["http://a/"]);
+        let large = partition(&["http://a/", "http://b/"]);
+        let full = crl_under(&x, 2, vec![], |_| {});
+        let revoking = listing_signer(vec![], 1);
+        let releasing = listing_signer(vec![], 8);
+        let unscoped = listing_signer(vec![point(&tlv(0x30, &full_name(&[uri("http://a/")])))], 1);
+        let forged = crl_under(&x, 5, vec![], |_| {});
+        let expired = crl_under(&x, 2, vec![], |tbs| tbs.next_update = Some(at(AT - 1)));
+        let dated = |this: u64, next: u64| {
+            let scope = tlv(0x30, &full_name(&[uri("http://a/")]));
+            crl_under(&x, 2, vec![point(&scope)], |tbs| {
+                (tbs.this_update, tbs.next_update) = (at(this), Some(at(next)));
+            })
+        };
+        // A partition that is out of date, or not yet in it, asks for a name
+        // all the same.
+        let old_partition = dated(AT - 50, AT - 1);
+        let new_partition = dated(AT + 50, AT + 1000);
+        // As stuck a failure as the cap's own, which is the one reported.
+        let unsupported = {
+            let mut crl = x509_cert::crl::CertificateList::from_der(&full).unwrap();
+            let sha1 = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.1");
+            crl.signature_algorithm.oid = sha1;
+            crl.tbs_cert_list.signature.oid = sha1;
+            crl.to_der().unwrap()
+        };
+        let capped = "certificate_distribution_points";
+        for (crls, code, reason, named) in [
+            (
+                vec![&old_partition, &full],
+                ErrorCode::InvalidCrl,
+                capped,
+                &old_partition,
+            ),
+            (
+                vec![&new_partition, &full],
+                ErrorCode::InvalidCrl,
+                capped,
+                &new_partition,
+            ),
+            (
+                vec![&unsupported],
+                ErrorCode::InvalidCrl,
+                "unsupported_signature_algorithm",
+                &unsupported,
+            ),
+            (
+                vec![&small, &unsupported],
+                ErrorCode::InvalidCrl,
+                capped,
+                &small,
+            ),
+            (vec![&small], ErrorCode::InvalidCrl, capped, &small),
+            (vec![&small, &full], ErrorCode::InvalidCrl, capped, &small),
+            (vec![&small, &large], ErrorCode::InvalidCrl, capped, &small),
+            (
+                vec![&small, &expired],
+                ErrorCode::InvalidCrl,
+                capped,
+                &small,
+            ),
+            (
+                vec![&small, &releasing],
+                ErrorCode::InvalidCrl,
+                capped,
+                &small,
+            ),
+            (
+                vec![&unscoped, &full],
+                ErrorCode::InvalidCrl,
+                capped,
+                &unscoped,
+            ),
+            (
+                vec![&small, &revoking],
+                ErrorCode::CertificateRevoked,
+                "",
+                &revoking,
+            ),
+            (
+                vec![&small, &forged],
+                ErrorCode::InvalidCrlSignature,
+                "",
+                &forged,
+            ),
+            (
+                vec![&small, &forged, &full],
+                ErrorCode::InvalidCrl,
+                capped,
+                &small,
+            ),
+        ] {
+            for backwards in [false, true] {
+                let mut der: Vec<&[u8]> = crls.iter().map(|crl| crl.as_slice()).collect();
+                if backwards {
+                    der.reverse();
+                }
+                der.push(&root_crl);
+                let store = store(&root, &der);
+                let budget = Budget::default();
+                let json = |budget: &Budget| {
+                    let error = searched(&store, &leaf, &issuers, None, budget).unwrap_err();
+                    serde_json::to_value(error).unwrap()
+                };
+                let first = json(&budget);
+                assert_eq!(json(&budget), first);
+                assert_eq!(json(&Budget::default()), first);
+                assert_eq!(first["code"], serde_json::to_value(code).unwrap());
+                let details = &first["details"];
+                assert_eq!(details["reason"].as_str().unwrap_or_default(), reason);
+                assert_eq!(
+                    details["crl"]["sha256"],
+                    crate::domain::hex(&crate::crypto::Hash::Sha256.digest(named))
+                );
+                for asked in ["certificates_without_crl", WITH_REPLACEABLE_CRL] {
+                    assert!(details.get(asked).is_none(), "{asked}");
+                }
+            }
+        }
+        // The issuer's own certificate, under a partition of the root's.
+        let (root, leaf, _) = chain_under(&x, 1, &[]);
+        let ca = forge::Cert::ca("X", 2, "R", 3).with(points.to_der().unwrap());
+        let ca = DecodedCertificate::decode(&ca.der()).unwrap();
+        let scope = point(&tlv(0x30, &full_name(&[uri("http://a/")])));
+        let of_root = crl_under(&forge::name("R"), 3, vec![scope], |_| {});
+        let store = store(&root, &[&full, &root_crl, &of_root]);
+        let certificates = core::slice::from_ref(&ca);
+        let error = searched(&store, &leaf, certificates, None, &Budget::default()).unwrap_err();
+        assert_eq!(error.details["reason"], capped);
+        assert_eq!(
+            error.details["affected_certificate"],
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(ca.der()))
+        );
+        // An issuer that signs no CRL is reported before the cap; a CA beside
+        // a partition of its issuer's for signers alone is not asked for one.
+        let ca = |extensions: &[Extension]| {
+            let ca = extensions
+                .iter()
+                .fold(forge::Cert::ca("X", 2, "R", 3), |ca, extension| {
+                    ca.with(extension.to_der().unwrap())
+                });
+            DecodedCertificate::decode(&ca.der()).unwrap()
+        };
+        let (_, leaf, _) = chain_under(&x, 1, core::slice::from_ref(&points));
+        let key_usage = extension("2.5.29.15", &[3, 2, 2, 4]);
+        let of_x = self::store(&root, &[&small, &root_crl]);
+        let budget = Budget::default();
+        let error = searched(&of_x, &leaf, &[ca(&[key_usage])], None, &budget).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidKeyUsage);
+        let (_, leaf, _) = chain_under(&x, 1, &[]);
+        for (flag, refused) in [(0x81, false), (0x82, true)] {
+            let scope = [&full_name(&[uri("http://a/")])[..], &[flag, 1, 0xff]].concat();
+            let of_root = crl_under(
+                &forge::name("R"),
+                3,
+                vec![point(&tlv(0x30, &scope))],
+                |_| {},
+            );
+            let store = self::store(&root, &[&full, &root_crl, &of_root]);
+            let found = searched(
+                &store,
+                &leaf,
+                &[ca(core::slice::from_ref(&points))],
+                None,
+                &budget,
+            );
+            assert_eq!(found.is_err(), refused, "{flag:#x} {found:?}");
+        }
+    }
+
+    /// CRL-010's Note: a CRL of the issuer that OpenSSL 3a3f1356 drops, or does
+    /// not load, before it looks at a certificate's points asks for a name
+    /// here, as rssig counts what each lists: it fails a signer of too many
+    /// issuer-relative points beside a usable full CRL, and revokes the signer
+    /// of a point it names that it lists. The first are in the order of
+    /// `get_crl_score` and `crl_crldp_check` (`x509_vfy.c`), whose rows
+    /// `openssl verify` accepts; the rest are those `crl_cb` and
+    /// `crl_set_issuers` (`x_crl.c`) refuse to load.
+    #[test]
+    fn a_partition_openssl_does_not_match_still_asks_for_a_name() {
+        let x = forge::name("X");
+        let a = || full_name(&[uri("http://a/")]);
+        let scope = |rest: &[u8]| point(&tlv(0x30, &[&a()[..], rest].concat()));
+        let named = || scope(&[]);
+        let identifier = |value: &[u8]| extension("2.5.29.35", &tlv(0x30, value));
+        let of_another = [tlv(0xa1, &directory("R")), tlv(0x82, &[99])].concat();
+        let entry_with = |oid: &str, value: &[u8]| Some(extension(oid, value));
+        let no_time = tlv(0x17, b"270115080000Z");
+        for (what, extensions, of_entry) in [
+            (
+                "roles that exclude each other",
+                vec![scope(&[0x81, 1, 0xff, 0x85, 1, 0xff])],
+                None,
+            ),
+            ("an empty point", vec![point(&[0x30, 0])], None),
+            (
+                "a delta",
+                vec![named(), extension("2.5.29.27", &[2, 1, 1])],
+                None,
+            ),
+            ("indirect", vec![scope(&[0x84, 1, 0xff])], None),
+            ("some reasons", vec![scope(&[0x83, 2, 6, 0x40])], None),
+            (
+                "another key's identifier",
+                vec![named(), identifier(&tlv(0x80, &[9; 4]))],
+                None,
+            ),
+            (
+                "another certificate's name",
+                vec![named(), identifier(&of_another)],
+                None,
+            ),
+            ("attributes alone", vec![scope(&[0x85, 1, 0xff])], None),
+            ("two points", vec![named(), named()], None),
+            (
+                "no number",
+                vec![named(), extension("2.5.29.20", &[5, 0])],
+                None,
+            ),
+            (
+                "two numbers",
+                vec![named(), extension("2.5.29.20", &[2, 1, 1])],
+                None,
+            ),
+            (
+                "a delta of no number",
+                vec![named(), extension("2.5.29.27", &[5, 0])],
+                None,
+            ),
+            (
+                "two deltas",
+                vec![
+                    named(),
+                    extension("2.5.29.27", &[2, 1, 1]),
+                    extension("2.5.29.27", &[2, 1, 1]),
+                ],
+                None,
+            ),
+            (
+                "an entry of another issuer",
+                vec![named()],
+                entry_with("2.5.29.29", &tlv(0x30, &directory("R"))),
+            ),
+            (
+                "an entry of no invalidityDate",
+                vec![named()],
+                entry_with("2.5.29.24", &no_time),
+            ),
+        ] {
+            for (listed_points, serial, code) in [
+                (
+                    relatives(MAX_RELATIVE_POINTS + 1),
+                    &[99][..],
+                    ErrorCode::InvalidCrl,
+                ),
+                (
+                    vec![listed(&[a()])],
+                    &[1][..],
+                    ErrorCode::CertificateRevoked,
+                ),
+            ] {
+                let (root, leaf, issuers) = chain_under(&x, 1, &[listing(&listed_points)]);
+                let entry = RevokedCert {
+                    serial_number: x509_cert::serial_number::SerialNumber::new(serial).unwrap(),
+                    revocation_date: at(AT - 60),
+                    crl_entry_extensions: of_entry.clone().map(|extension| vec![extension]),
+                };
+                let asking = crl_under(&x, 2, extensions.clone(), |tbs| {
+                    tbs.revoked_certificates = Some(vec![entry]);
+                });
+                let full = crl_under(&x, 2, vec![], |_| {});
+                let root_crl = crl_under(&forge::name("R"), 3, vec![], |_| {});
+                let store = store(&root, &[&asking, &full, &root_crl]);
+                let error = searched(&store, &leaf, &issuers, None, &Budget::default());
+                let error = error.unwrap_err();
+                assert_eq!(error.code, code, "{what}: {error:?}");
+                if code == ErrorCode::InvalidCrl {
+                    assert_eq!(
+                        error.details["reason"], "certificate_distribution_points",
+                        "{what}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// CRL-010's Note: a partition whose issuingDistributionPoint x509-cert
+    /// cannot read, here for an x400Address, does not ask for a name, as what
+    /// it lists does not count, where OpenSSL's does (CRL-T130).
+    #[test]
+    fn a_partition_whose_point_is_not_read_asks_for_no_name() {
+        let x = forge::name("X");
+        let scope = tlv(0x30, &full_name(&[tlv(0xa3, &[0x30, 0])]));
+        let partition = crl_under(&x, 2, vec![point(&scope)], |_| {});
+        let full = crl_under(&x, 2, vec![], |_| {});
+        let root_crl = crl_under(&forge::name("R"), 3, vec![], |_| {});
+        let points = listing(&relatives(MAX_RELATIVE_POINTS + 1));
+        let (root, leaf, issuers) = chain_under(&x, 1, &[points]);
+        let store = store(&root, &[&partition, &full, &root_crl]);
+        searched(&store, &leaf, &issuers, None, &Budget::default()).unwrap();
+    }
+
+    /// A name a CRL's point shares with a certificate's points, or with its
+    /// issuerAltName, is found wherever it stands in either list, whichever
+    /// is the longer, and of either kind of name; without it nothing matches.
+    #[test]
+    fn a_shared_name_is_found_at_every_place_of_both_lists() {
+        let x = forge::name("X");
+        // `count` names in their sorted order, the one at `shared` common to
+        // both sides, the others of `side` alone.
+        let names = |side: &str, count: usize, shared: usize, kind: fn(&str) -> Vec<u8>| {
+            (0..count)
+                .map(|n| match n.cmp(&shared) {
+                    core::cmp::Ordering::Less => kind(&format!("a{n}{side}")),
+                    core::cmp::Ordering::Equal => kind("m00"),
+                    core::cmp::Ordering::Greater => kind(&format!("z{n}{side}")),
+                })
+                .collect::<Vec<_>>()
+        };
+        for (kind, count, scoped) in [directory as fn(&str) -> Vec<u8>, uri]
+            .into_iter()
+            .flat_map(|kind| (1..=4).map(move |count| (kind, count)))
+            .flat_map(|(kind, count)| (1..=4).map(move |scoped| (kind, count, scoped)))
+        {
+            for (at, scoped_at) in (0..=count).flat_map(|at| (0..=scoped).map(move |by| (at, by))) {
+                let held = names("l", count, at, kind);
+                let point_names = names("s", scoped, scoped_at, kind);
+                let scope = point(&tlv(0x30, &full_name(&point_names)));
+                let crl = LoadedCrl::load(&crl_under(&x, 2, vec![scope], |_| {})).unwrap();
+                let shares = at < count && scoped_at < scoped;
+                for (what, extension) in [
+                    ("one point", listing(&[listed(&[full_name(&held)])])),
+                    (
+                        "a point each",
+                        listing(&held.iter().cloned().map(point_of).collect::<Vec<_>>()),
+                    ),
+                    (
+                        "issuerAltName",
+                        extension("2.5.29.18", &tlv(0x30, &held.concat())),
+                    ),
+                ] {
+                    let (_, cert, _) = chain_under(&x, 1, &[extension]);
+                    let coverage = cert.scope().coverage(&cert, &crl, true);
+                    assert_eq!(
+                        (coverage.authority, coverage.covers),
+                        (Some(shares), shares),
+                        "{what}: {at} of {count}, {scoped_at} of {scoped}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// What a verification keeps of a certificate is bounded by it: at most
+    /// eight times its octets, whatever its names, and one small entry for
+    /// each CRL with an issuingDistributionPoint it was judged by, however
+    /// often. Each input is the most of one kind of name found, on a
+    /// certificate as long as one can be, but for the relative ones.
+    #[test]
+    fn no_certificate_keeps_more_than_eight_times_its_octets() {
+        const CRLS: usize = 7;
+        // A name of one TeletexString as long as `octets`, which prepares to
+        // two octets for each of its own.
+        let latin = |octets: usize| {
+            let value = tlv(0x14, &vec![0xe9; octets]);
+            let attribute = [&[6, 3, 0x55, 4, 3][..], &value].concat();
+            tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute)))
+        };
+        let short = |n: usize| tlv(0x86, &[(n >> 7) as u8 & 0x7f, n as u8 & 0x7f]);
+        let relative_to = |n: usize, base: Vec<u8>| {
+            listed(&[relative(&n.to_string()), tlv(0xa2, &tlv(0xa4, &base))])
+        };
+        let x = forge::name("X");
+        let mut inputs = worst_accepted();
+        inputs.extend([
+            (
+                "short names",
+                x.clone(),
+                vec![listed(&[full_name(
+                    &(0..16_000).map(short).collect::<Vec<_>>(),
+                )])],
+            ),
+            // Every name of three octets or fewer that reads, in each point:
+            // the most a name keeps beyond its own octets.
+            ("the shortest names", x.clone(), {
+                let ascii = [0x81, 0x82, 0x86].map(|tag| (tag, 0..0x80));
+                let names: Vec<_> = (ascii.into_iter().chain([(0x87, 0..0x100)]))
+                    .flat_map(|(tag, values)| {
+                        core::iter::once(tlv(tag, &[]))
+                            .chain(values.map(move |value| tlv(tag, &[value as u8])))
+                    })
+                    .collect();
+                filling(&x, |count| vec![listed(&[full_name(&names)]); count])
+            }),
+            ("points of one empty name", x.clone(), {
+                filling(&x, |count| vec![point_of(tlv(0x86, &[])); count])
+            }),
+            ("points of an empty cRLIssuer", x.clone(), {
+                let empty = listed(&[tlv(0xa2, &tlv(0xa4, &[0x30, 0]))]);
+                filling(&x, |count| vec![empty.clone(); count])
+            }),
+            (
+                "relative points under their own cRLIssuers",
+                x.clone(),
+                (0..16).map(|n| relative_to(n, latin(3_950))).collect(),
+            ),
+            (
+                "an issuer that prepares longer",
+                latin(64_000),
+                relatives(16),
+            ),
+        ]);
+        for (form, issuer, points) in inputs {
+            let alternatives = tlv(0x30, &[uri("http://a/"), directory("alt")].concat());
+            let extensions = [listing(&points), extension("2.5.29.18", &alternatives)];
+            let (_, cert, _) = chain_under(&issuer, 1, &extensions);
+            let octets = cert.der().len();
+            assert!(
+                (60_000..=MAX_CERTIFICATE + 64).contains(&octets),
+                "{form}: {octets}"
+            );
+            assert!(!cert.scope().points_unreadable(&cert), "{form}");
+            let crls: Vec<_> = partitions(&issuer, CRLS)
+                .iter()
+                .map(|crl| LoadedCrl::load(crl).unwrap())
+                .collect();
+            for _ in 0..3 {
+                for crl in &crls {
+                    cert.scope().coverage(&cert, crl, true);
+                }
+            }
+            let (kept, met) = cert.scope().kept();
+            std::println!("{form}: {kept} octets kept of {octets}");
+            assert!(kept <= 8 * octets, "{form}: {kept} of {octets}");
+            assert!(kept > octets / 4, "{form}: {kept} of {octets}");
+            assert_eq!(met, CRLS, "{form}");
+        }
+        const { assert!(CertificateScope::PER_CRL <= 64) };
+    }
+
+    /// Runs each of `rows` in a process of its own, this test run again for it
+    /// alone, so that the peak memory each prints is its own.
+    fn each_in_its_own_process(test: &str, rows: &[&dyn Fn()]) {
+        const ROW: &str = "RSSIG_FIGURE_ROW";
+        if let Ok(row) = std::env::var(ROW) {
+            return rows[row.parse::<usize>().unwrap()]();
+        }
+        for row in 0..rows.len() {
+            let run = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--nocapture", "--exact", test])
+                .env(ROW, row.to_string())
+                .output()
+                .unwrap();
+            let printed = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success(), "{printed}");
+            for line in printed
+                .lines()
+                .filter(|line| line.contains(" searches in "))
+            {
+                std::println!("{line}");
+            }
+        }
+    }
+
+    /// One search for each of `signers`, `rounds` times over, under one
+    /// budget as a file's are: what they took, the peak memory of the process
+    /// before them (the input, built and loaded) and after, and what the last
+    /// said.
+    #[cfg(feature = "path-differential")]
+    fn print_figure(
+        what: &str,
+        store: &TrustStore,
+        signers: &[DecodedCertificate],
+        issuers: &[DecodedCertificate],
+        rounds: usize,
+        counters: bool,
+    ) {
+        let peak = || {
+            let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+            let line = status.lines().find(|line| line.starts_with("VmHWM"));
+            let peak = line.and_then(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok());
+            peak.map_or("unknown".into(), |peak| format!("{} MB", peak / 1024))
+        };
+        let budget = if counters {
+            Budget::default()
+        } else {
+            Budget::unlimited()
+        };
+        let before = peak();
+        let start = std::time::Instant::now();
+        let (mut searches, mut last) = (0, String::from("good"));
+        for leaf in (0..rounds).flat_map(|_| signers) {
+            searches += 1;
+            if let Err(error) = searched(store, leaf, issuers, None, &budget) {
+                last = format!("{:?}", error.code);
+                if error.code == ErrorCode::ResourceLimitExceeded {
+                    break;
+                }
+            }
+        }
+        std::println!(
+            "{what}, {}: {searches} searches in {:.2?}, peak {} ({before} before), {last}",
+            if counters {
+                "the counters of today"
+            } else {
+                "no counters"
+            },
+            start.elapsed(),
+            peak(),
+        );
+    }
+
+    /// `issuers` as [`chain_under`] makes them, but each issued by a CA named
+    /// `long` that the root issued, with `extension`; that CA last.
+    fn issuers_under(long: &[u8], count: u8, extension: &Extension) -> Vec<DecodedCertificate> {
+        let decode = |cert: forge::Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+        let mut middle = forge::Cert::ca("L", 4, "R", 3);
+        middle.subject = long.to_vec();
+        (1..=count)
+            .map(|serial| {
+                let mut ca = forge::Cert::ca("X", 2, "L", 4).with(extension.to_der().unwrap());
+                ca.serial = tlv(2, &[1, serial]);
+                ca.issuer = long.to_vec();
+                decode(ca)
+            })
+            .chain([decode(middle)])
+            .collect()
+    }
+
+    /// The figures of `docs/tasks/limit-t018.md`: what the searches cost for
+    /// the most points, beside the same certificates with as many octets and
+    /// no point, with the counters of today and with none: 64 searches for one
+    /// signer; one search of 30 CA certificates that list them; and one for
+    /// each of 64 signers that do. Each line is of a process of its own; its
+    /// peak is that process's, the input included.
+    ///
+    /// `cargo test --release --locked -p rssig-engine --lib certificate_point_figures -- --ignored --nocapture`
+    #[cfg(feature = "path-differential")]
+    #[test]
+    #[ignore = "measures; run by hand in a release build"]
+    fn certificate_point_figures() {
+        let x = || forge::name("X");
+        let uris = |count| {
+            let one = |n| point_of(uri(&format!("http://b/{n:09}")));
+            (0..count).map(one).collect::<Vec<_>>()
+        };
+        /// `points` on a certificate, or as many octets that are none.
+        fn listed_or_not(points: &[Vec<u8>], with: bool) -> (Extension, &'static str) {
+            let listed = listing(points);
+            if with {
+                (listed, "with their points")
+            } else {
+                let filler = extension("1.2.3.4", listed.extn_value.as_bytes());
+                (filler, "without")
+            }
+        }
+        let one_signer = |form: usize, with: bool, counters: bool| {
+            let long = long_name(2_500);
+            let (what, issuer, points, paths, count) = match form {
+                0 => ("2,000 URI points, 1 CRL", x(), uris(2_000), 20, 1),
+                1 => ("2,000 URI points, 10 CRLs", x(), uris(2_000), 20, 10),
+                2 => ("2,450 URI points", x(), uris(2_450), 49, 62),
+                3 => {
+                    let over = filling(&long, relatives);
+                    ("too many relative points", long, over, 49, 62)
+                }
+                form => {
+                    let (what, issuer, points) = worst_accepted().swap_remove(form - 4);
+                    (what, issuer, points, 49, 62)
+                }
+            };
+            let (extension, said) = listed_or_not(&points, with);
+            let (root, leaf, issuers) = chain_under(&issuer, paths, &[extension]);
+            let mut crls = partitions(&issuer, count);
+            *crls.last_mut().unwrap() = revoking(&forge::name("R"), 3, paths);
+            let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+            let store = store(&root, &crls);
+            let what = format!("one signer, {what}, {said}");
+            print_figure(&what, &store, &[leaf], &issuers, 64, counters);
+        };
+        let many_issuers = |count: usize, with: bool, counters: bool| {
+            const ISSUERS: u8 = 30;
+            let long = long_name(LONGEST);
+            let (extension, said) = listed_or_not(&relatives(MAX_RELATIVE_POINTS), with);
+            let issuers = issuers_under(&long, ISSUERS, &extension);
+            let (root, leaf, _) = chain_under(&x(), 1, &[]);
+            // The CRLs of the CA that issued the 30, which its full one
+            // revokes but for the last, and of theirs and the root.
+            let mut crls = partitions_of(&long, 4, count);
+            crls.truncate(count);
+            crls.extend([
+                revoking(&long, 4, ISSUERS),
+                crl_under(&x(), 2, vec![], |_| {}),
+                crl_under(&forge::name("R"), 3, vec![], |_| {}),
+            ]);
+            let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+            let store = store(&root, &crls);
+            let what = format!("{ISSUERS} CA certificates, {count} CRLs, {said}");
+            print_figure(&what, &store, &[leaf], &issuers, 1, counters);
+        };
+        let many_signers = |signers: u32, count: usize, with: bool, counters: bool| {
+            let long = long_name(LONGEST);
+            let (extension, said) = listed_or_not(&relatives(MAX_RELATIVE_POINTS), with);
+            let (root, _, issuers) = chain_under(&long, 1, &[]);
+            let leaves: Vec<_> = (0..signers)
+                .map(|n| {
+                    let mut leaf = forge::Cert::leaf("signer", 1, "X", 2);
+                    leaf.serial = tlv(2, &[&[2][..], &n.to_be_bytes()].concat());
+                    leaf.issuer = long.clone();
+                    let leaf = leaf.with(extension.to_der().unwrap());
+                    DecodedCertificate::decode(&leaf.der()).unwrap()
+                })
+                .collect();
+            let crls = partitions(&long, count);
+            let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+            let store = store(&root, &crls);
+            let what = format!("{signers} signers, {count} CRLs, {said}");
+            print_figure(&what, &store, &leaves, &issuers, 1, counters);
+        };
+        let mut rows: Vec<alloc::boxed::Box<dyn Fn() + '_>> = Vec::new();
+        for counters in [true, false] {
+            for (count, with) in [(1, false), (1, true), (62, false), (62, true)] {
+                rows.push(alloc::boxed::Box::new(move || {
+                    many_issuers(count, with, counters)
+                }));
+                rows.push(alloc::boxed::Box::new(move || {
+                    many_signers(64, count, with, counters)
+                }));
+            }
+        }
+        for with in [false, true] {
+            rows.push(alloc::boxed::Box::new(move || {
+                many_signers(192, 62, with, false)
+            }));
+        }
+        for form in 0..7 {
+            for (with, counters) in [(false, true), (true, true), (false, false), (true, false)] {
+                rows.push(alloc::boxed::Box::new(move || {
+                    one_signer(form, with, counters)
+                }));
+            }
+        }
+        let rows: Vec<&dyn Fn()> = rows.iter().map(|row| &**row).collect();
+        each_in_its_own_process(
+            "trust::certificate_points_read_once::certificate_point_figures",
+            &rows,
+        );
     }
 }
 
@@ -8104,23 +9268,33 @@ mod revocation_reporting {
         let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         sd.certificate_choices()[0].x509().unwrap().clone()
     }
-    /// [`super::listing_in_scope`] of a CRL's fields.
+    /// [`Coverage::of`] a certificate by a CRL's fields.
+    fn coverage(
+        tbs: &x509_cert::crl::TbsCertList,
+        cert: &Certificate,
+        end_entity: bool,
+    ) -> Coverage {
+        let issuer = read_name(&tbs.issuer);
+        let cert = DecodedCertificate::from_certificate(cert.clone());
+        let coverage = Coverage::of(&CrlScope::of(tbs, &issuer), &issuer, &cert, end_entity);
+        assert!(!coverage.too_many);
+        coverage
+    }
+    /// Whether a listing in a CRL of these fields counts.
     fn listing_in_scope(
         tbs: &x509_cert::crl::TbsCertList,
         cert: &Certificate,
         end_entity: bool,
     ) -> bool {
-        let issuer = read_name(&tbs.issuer);
-        super::listing_in_scope(&CrlScope::of(tbs, &issuer), &issuer, cert, end_entity)
+        coverage(tbs, cert, end_entity).covers
     }
-    /// [`super::authority_for`] of a CRL's fields.
+    /// Whether a CRL of these fields decides alone.
     fn authority_for(
         tbs: &x509_cert::crl::TbsCertList,
         cert: &Certificate,
         end_entity: bool,
     ) -> Option<bool> {
-        let issuer = read_name(&tbs.issuer);
-        super::authority_for(&CrlScope::of(tbs, &issuer), &issuer, cert, end_entity)
+        coverage(tbs, cert, end_entity).authority
     }
     fn tbs(crl: &[u8]) -> x509_cert::crl::TbsCertList {
         CertificateList::from_der(crl).unwrap().tbs_cert_list
@@ -10196,7 +11370,8 @@ mod revocation_reporting {
         // no bytes; two of them must not match each other.
         let failed = || PointName::Directory(CanonicalName::new(Vec::new()));
         assert!(!failed().matches(&failed()));
-        assert!(!ScopeNames::from_iter([failed()]).holds(&failed()));
+        let kept = || ScopeNames::from_iter([failed()]);
+        assert!(!kept().meets(&kept()) && !kept().names(&CanonicalName::new(Vec::new())));
         let issuer = signer(include_bytes!("../../tests/fixtures/good-path-basic.exe"))
             .tbs_certificate
             .issuer;
@@ -10214,9 +11389,9 @@ mod revocation_reporting {
         // the same name in UTF8String. They match as `evaluate_crls` matches
         // a CRL to the certificate, and so as a scope name.
         let crl = tbs(include_bytes!("../../tests/fixtures/good-intermediate.crl"));
-        let universal = signer(include_bytes!(
+        let universal = DecodedCertificate::from_certificate(signer(include_bytes!(
             "../../tests/fixtures/good-universal-names.exe"
-        ));
+        )));
         assert!(
             CanonicalName::new(crate::universal_string::name_der(&crl.issuer).unwrap()).matches(
                 &CanonicalName::new(
@@ -10229,7 +11404,7 @@ mod revocation_reporting {
             universal.tbs_certificate.issuer.to_der().unwrap()
         );
         let scope = ScopeNames::from_iter([PointName::Directory(read_name(&crl.issuer))]);
-        assert_eq!(names_issuer(&scope, &universal), Some(true));
+        assert_eq!(listed_points::names_issuer(&scope, &universal), Some(true));
         assert!(read_name(&crl.issuer).matches(&read_name(&universal.tbs_certificate.issuer)));
         // The same name in an extension, its value tagged as the placeholder
         // (0xdc, PRIVATE 28), was never read as a UniversalString: it is not
@@ -10242,7 +11417,7 @@ mod revocation_reporting {
         let as_extension_name =
             <x509_cert::name::Name as ::der::Decode>::from_der(&placeholder).unwrap();
         let scope = ScopeNames::from_iter([PointName::Directory(comparable(&as_extension_name))]);
-        assert_eq!(names_issuer(&scope, &universal), Some(false));
+        assert_eq!(listed_points::names_issuer(&scope, &universal), Some(false));
         placeholder.clear();
     }
 
@@ -11538,6 +12713,7 @@ mod boundary_tests {
             ("crosscheck", include_str!("trust/crosscheck.rs")),
             ("differential", include_str!("trust/differential.rs")),
             ("error", include_str!("trust/error.rs")),
+            ("listed_points", include_str!("trust/listed_points.rs")),
             ("loading", include_str!("trust/loading.rs")),
             ("names", include_str!("trust/names.rs")),
             ("path", include_str!("trust/path.rs")),

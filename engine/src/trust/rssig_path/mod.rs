@@ -627,7 +627,13 @@ struct Read<'p> {
 /// A Name's DER from its content octets, as the builder reads names: the
 /// SEQUENCE header written before them.
 fn name_der(contents: &[u8]) -> Vec<u8> {
-    let length = contents.len();
+    let mut der = name_header(contents.len());
+    der.extend_from_slice(contents);
+    der
+}
+
+/// The SEQUENCE header of a Name of `length` content octets.
+pub(super) fn name_header(length: usize) -> Vec<u8> {
     let mut der = Vec::with_capacity(length + 6);
     der.push(SEQUENCE);
     if length < 0x80 {
@@ -638,7 +644,6 @@ fn name_der(contents: &[u8]) -> Vec<u8> {
         der.push(0x80 | (octets.len() - skip) as u8);
         der.extend_from_slice(&octets[skip..]);
     }
-    der.extend_from_slice(contents);
     der
 }
 

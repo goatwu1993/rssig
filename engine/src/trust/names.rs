@@ -32,7 +32,7 @@
 //! directoryName, a refused CRL's claimed issuer) matches only a name of its
 //! own bytes, as any name that does not decode.
 use ::der::{Encode, Tag, Tagged};
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{rc::Rc, string::String, vec::Vec};
 use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 
 /// A DER-encoded name and, when it decodes, its prepared form: each RDN in
@@ -65,8 +65,7 @@ impl CanonicalName {
                 #[cfg(all(test, feature = "std"))]
                 PREPARED.with(|count| count.set(count.get() + 1));
                 let name = crate::universal_string::name_from_der(&self.der).ok()?;
-                let rdns: Vec<Vec<Key>> = name.0.iter().map(sorted_keys).collect::<Option<_>>()?;
-                Some(Prepared { rdns })
+                Prepared::of(&name.0)
             })
             .as_ref()
     }
@@ -92,72 +91,157 @@ impl CanonicalName {
     /// (`rdp::usage_steers_the_path`).
     pub(crate) fn key(&self) -> NameKey {
         match self.prepared() {
-            Some(prepared) => NameKey::Prepared(prepared.rdns.clone()),
+            Some(prepared) => NameKey::Prepared(prepared.clone()),
             None => NameKey::Bytes(self.der.clone()),
         }
     }
 
-    /// [`Self::key`] as one run of octets, equal exactly when `key` is: a mark
-    /// for each of its two kinds, then the bytes, or the prepared RDNs, each
-    /// count and each value's length before it, so that no two are written
-    /// alike.
-    fn octets(&self) -> Vec<u8> {
-        let Some(prepared) = self.prepared() else {
-            return [&[1][..], &self.der].concat();
-        };
-        let mut out = vec![0];
-        for rdn in &prepared.rdns {
-            out.extend(rdn.len().to_be_bytes());
-            for part in rdn.iter().flat_map(|(oid, value)| [oid, value]) {
-                out.extend(part.len().to_be_bytes());
-                out.extend(part);
+    /// [`Self::key`] as octets, equal exactly when `key` is: a mark for each of
+    /// its two kinds, then the prepared form or the bytes.
+    pub(super) fn octets(&self) -> Vec<u8> {
+        self.parts().concat()
+    }
+
+    /// [`Self::octets`], in parts.
+    fn parts(&self) -> [&[u8]; 2] {
+        match self.prepared() {
+            Some(prepared) => [&[0], &prepared.0],
+            None => [&[1], &self.der],
+        }
+    }
+
+    /// The octets it holds, for a test that bounds them.
+    #[cfg(test)]
+    pub(super) fn kept(&self) -> usize {
+        let prepared = self.prepared.get().and_then(Option::as_ref);
+        self.der.capacity() + prepared.map_or(0, |prepared| prepared.0.len())
+    }
+
+    /// The prepared form, of a name that decodes.
+    pub(super) fn prepared_octets(&self) -> Option<&[u8]> {
+        self.prepared().map(|prepared| &*prepared.0)
+    }
+}
+
+/// Octet strings to look others up in, sorted, in one run: one CRL or one
+/// certificate can have as many names as it is long, and a box for each would
+/// take many times its octets (LIMIT-T018).
+#[derive(Default)]
+pub(super) struct Sorted {
+    octets: Vec<u8>,
+    /// Where each string ends in `octets`.
+    ends: Vec<usize>,
+}
+
+impl Sorted {
+    /// `strings`, which are sorted.
+    pub(super) fn of<'s>(strings: impl Iterator<Item = &'s [u8]>) -> Self {
+        let mut sorted = Self::default();
+        for string in strings {
+            sorted.octets.extend(string);
+            sorted.ends.push(sorted.octets.len());
+        }
+        sorted.octets.shrink_to_fit();
+        sorted.ends.shrink_to_fit();
+        sorted
+    }
+
+    /// `strings` sorted, each once.
+    pub(super) fn once(mut strings: Vec<Vec<u8>>) -> Self {
+        strings.sort_unstable();
+        strings.dedup();
+        Self::of(strings.iter().map(Vec::as_slice))
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    pub(super) fn get(&self, at: usize) -> &[u8] {
+        let start = at.checked_sub(1).map_or(0, |before| self.ends[before]);
+        &self.octets[start..self.ends[at]]
+    }
+
+    /// Every string.
+    pub(super) fn iter(&self) -> impl Iterator<Item = &[u8]> {
+        (0..self.len()).map(|at| self.get(at))
+    }
+
+    /// Where the string `parts` make, one after the other, stands: the place
+    /// of the first of it, if any, by a binary search.
+    pub(super) fn find(&self, parts: &[&[u8]]) -> Option<usize> {
+        let (mut from, mut to) = (0, self.len());
+        while from < to {
+            let middle = from + (to - from) / 2;
+            #[cfg(test)]
+            super::counts::add(&super::counts::CRL_NAMES_COMPARED, 1);
+            if compare(self.get(middle), parts).is_lt() {
+                from = middle + 1;
+            } else {
+                to = middle;
             }
         }
-        out
+        (from < self.len() && compare(self.get(from), parts).is_eq()).then_some(from)
     }
+
+    /// Whether a string is in both: the shorter list's are looked up in the
+    /// longer.
+    pub(super) fn meets(&self, other: &Self) -> bool {
+        let (few, many) = if self.len() <= other.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        few.iter().any(|string| many.find(&[string]).is_some())
+    }
+
+    /// The octets it holds, for a test that bounds them.
+    #[cfg(test)]
+    pub(super) fn kept(&self) -> usize {
+        self.octets.capacity() + self.ends.capacity() * size_of::<usize>()
+    }
+}
+
+/// `string` compared with the one `parts` make, one after the other.
+fn compare(string: &[u8], parts: &[&[u8]]) -> core::cmp::Ordering {
+    let mut rest = string;
+    for part in parts {
+        let (start, after) = rest.split_at(part.len().min(rest.len()));
+        let order = start.cmp(part);
+        if order.is_ne() {
+            return order;
+        }
+        rest = after;
+    }
+    rest.len().cmp(&0)
 }
 
 /// Names to look others up in, by their prepared form: one is found exactly
 /// when it `match`es one of them, by a binary search and not by comparing it
-/// with each (LIMIT-T046). Each is held as one run of octets, for the many
-/// names one CRL can have.
-pub(super) struct NameIndex(Vec<alloc::boxed::Box<[u8]>>);
+/// with each (LIMIT-T046). Each is held once.
+pub(super) struct NameIndex(Sorted);
 
 impl FromIterator<CanonicalName> for NameIndex {
     fn from_iter<T: IntoIterator<Item = CanonicalName>>(names: T) -> Self {
-        let mut keys: Vec<_> = names
-            .into_iter()
-            .map(|name| name.octets().into_boxed_slice())
-            .collect();
-        keys.sort_unstable();
-        Self(keys)
+        Self(Sorted::once(
+            names.into_iter().map(|name| name.octets()).collect(),
+        ))
     }
 }
 
 impl NameIndex {
     pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.0.len() == 0
     }
 
     /// Whether one of the names `match`es `name`.
     pub(super) fn holds(&self, name: &CanonicalName) -> bool {
-        if self.is_empty() {
-            return false;
-        }
-        let wanted = name.octets();
-        self.0
-            .binary_search_by(|held| {
-                #[cfg(test)]
-                super::counts::add(&super::counts::CRL_NAMES_COMPARED, 1);
-                held[..].cmp(&wanted)
-            })
-            .is_ok()
+        !self.is_empty() && self.0.find(&name.parts()).is_some()
     }
 
-    /// How many names there are, for tests.
-    #[cfg(test)]
-    pub(super) fn len(&self) -> usize {
-        self.0.len()
+    /// The [`CanonicalName::octets`] of each.
+    pub(super) fn sorted(&self) -> &Sorted {
+        &self.0
     }
 }
 
@@ -167,7 +251,7 @@ impl NameIndex {
 /// the two kinds never stand for one name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum NameKey {
-    Prepared(Vec<Vec<Key>>),
+    Prepared(Prepared),
     Bytes(Vec<u8>),
 }
 
@@ -178,10 +262,36 @@ std::thread_local! {
     pub(crate) static PREPARED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// A name's RDNs, each the sorted keys of its attributes.
-#[derive(Clone, Debug, PartialEq)]
-struct Prepared {
-    rdns: Vec<Vec<Key>>,
+/// A name's prepared form as one run of octets, which every copy shares: for
+/// each RDN the number of its attributes, then the sorted keys of them, each
+/// value's length before it, so that no two forms are written alike and a
+/// comparison is one of octets. A name of short attributes takes about as many
+/// as its DER, where a list for each RDN and two for each attribute took 14
+/// times that (LIMIT-T042).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Prepared(Rc<[u8]>);
+
+impl Prepared {
+    fn of(rdns: &[RelativeDistinguishedName]) -> Option<Self> {
+        /// `count`, seven bits an octet, the last of them without the high bit.
+        fn write(out: &mut Vec<u8>, mut count: usize) {
+            while count >= 0x80 {
+                out.push(count as u8 | 0x80);
+                count >>= 7;
+            }
+            out.push(count as u8);
+        }
+        let mut out = Vec::new();
+        for rdn in rdns {
+            let keys = sorted_keys(rdn)?;
+            write(&mut out, keys.len());
+            for part in keys.iter().flat_map(|(oid, value)| [oid, value]) {
+                write(&mut out, part.len());
+                out.extend(part);
+            }
+        }
+        Some(Self(out.into()))
+    }
 }
 
 /// An attribute's type and its prepared value or exact encoding.
@@ -684,6 +794,21 @@ mod tests {
         // among many as one alone; names of the same attributes in other RDNs,
         // or of the same text split elsewhere, are among those it tells apart.
         const ARC: &[u8] = &[0x2a, 3, 4];
+        // A name of one attribute whose value is `count` octets of text.
+        let text_of =
+            |count: usize| super::super::rssig_path::tests::forge::name(&"a".repeat(count));
+        // A name of one RDN of type ARC for each of `values`.
+        let of_arcs = |values: &[&str]| {
+            use super::super::rssig_path::tests::forge::tlv;
+            let rdn = |value: &&str| {
+                let attribute = [tlv(6, ARC), tlv(UTF8, value.as_bytes())].concat();
+                tlv(0x31, &tlv(0x30, &attribute))
+            };
+            tlv(0x30, &values.iter().flat_map(rdn).collect::<Vec<_>>())
+        };
+        // One RDN of 121 `b`, and its 128 octets in the prepared form.
+        let b = "b".repeat(121);
+        let of_b = alloc::format!("\u{1}\u{3}*\u{3}\u{4}z\0{b}");
         let split = [
             name(&[&[(CN, UTF8, "a"), (O, UTF8, "b")]]),
             name(&[&[(CN, UTF8, "a")], &[(O, UTF8, "b")]]),
@@ -694,12 +819,32 @@ mod tests {
             name(&[&[(ARC, UTF8, "a"), (ARC, UTF8, "b*\u{3}\u{4}\0c")]]),
             name(&[&[(CN, UTF8, "a")]]),
             name(&[]),
+            // Lengths of one octet and of two, and counts of them, in the
+            // prepared form (`Prepared`).
+            of_arcs(&["a", &b, &b]),
+            // The same octets, were a length written as its last eight bits.
+            of_arcs(&[&alloc::format!("a{of_b}{of_b}")]),
+            text_of(125),
+            text_of(126),
+            text_of(127),
+            text_of(128),
+            text_of(16_382),
+            text_of(16_383),
+            text_of(16_384),
+            big_name(&[(CN, UTF8, "a"); 127]),
+            big_name(&[(CN, UTF8, "a"); 128]),
+            big_name(&[(CN, UTF8, "a"); 129]),
             Vec::new(),
             // Not a name: its one octet is all the key of the name of no RDN
             // is, but for the mark of its kind.
             vec![0],
         ]
         .map(super::CanonicalName::new);
+        for (i, x) in split.iter().enumerate() {
+            for (j, y) in split.iter().enumerate() {
+                assert_eq!(x.matches(y), i == j, "{x:02x?} {y:02x?}");
+            }
+        }
         let all: Vec<_> = prepared.iter().chain(&split).collect();
         for x in &all {
             let one = super::NameIndex::from_iter([(*x).clone()]);
@@ -708,9 +853,17 @@ mod tests {
             for y in &all {
                 assert_eq!(one.holds(y), x.matches(y), "{x:02x?} {y:02x?}");
                 assert_eq!(rest.holds(y), !x.matches(y), "{x:02x?} {y:02x?}");
+                let y_alone = super::NameIndex::from_iter([(*y).clone()]);
+                for (a, b) in [(&rest, &y_alone), (&y_alone, &rest)] {
+                    assert_eq!(
+                        a.sorted().meets(b.sorted()),
+                        !x.matches(y),
+                        "{x:02x?} {y:02x?}"
+                    );
+                }
             }
         }
-        assert!(!super::NameIndex::from_iter([]).holds(&split[8]));
+        assert!(!super::NameIndex::from_iter([]).holds(split.last().unwrap()));
         // The pairs the old comparison linked across a UniversalString one
         // way only are now one name or two, both ways.
         assert!(prepared[6].matches(&prepared[8]));

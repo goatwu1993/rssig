@@ -37,7 +37,8 @@ use x509_cert::{Certificate, name::Name};
 /// signature it stamps, and an RDP signature may carry a token for each of its
 /// signers (LIMIT-T037). It shares the certificate's report too, so whatever
 /// reports the certificate, a signer, a timestamp or a path, holds one report
-/// of it (LIMIT-T039).
+/// of it (LIMIT-T039), and what the trust checks have read of its extensions
+/// (LIMIT-T018).
 #[derive(Clone, Debug)]
 pub(crate) struct DecodedCertificate(Rc<Held>);
 
@@ -50,6 +51,8 @@ struct Held {
     report: OnceCell<Arc<CertificateReport>>,
     /// Its subject as the report writes it, once it has been asked for.
     subject: OnceCell<Arc<str>>,
+    /// What the trust checks have read of its extensions (LIMIT-T018).
+    scope: crate::trust::CertificateScope,
 }
 
 impl Held {
@@ -59,6 +62,7 @@ impl Held {
             der,
             report: OnceCell::new(),
             subject: OnceCell::new(),
+            scope: Default::default(),
         }
     }
 }
@@ -103,6 +107,13 @@ impl DecodedCertificate {
                 .subject
                 .get_or_init(|| self.report().subject.display.as_str().into()),
         )
+    }
+
+    /// What the trust checks have read of its extensions, which every clone
+    /// shares: the paths and searches that judge it read them once
+    /// (LIMIT-T018).
+    pub(crate) fn scope(&self) -> &crate::trust::CertificateScope {
+        &self.0.scope
     }
 
     /// The bytes it was decoded from.

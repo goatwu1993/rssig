@@ -547,6 +547,19 @@ fn a_value_of_the_size_limit_or_more_is_refused() {
 
 use reader::SIZE_LIMIT;
 
+/// A Name's header is DER's at each form of its length: the builder reads the
+/// names it classes (PATH-037) under it, and a point's name that does not
+/// prepare is compared under it (CRL-010), so one written wrong at a boundary
+/// would part names that match.
+#[test]
+fn a_names_header_is_ders_at_each_form_of_its_length() {
+    use ::der::Encode;
+    for length in [0usize, 1, 127, 128, 129, 255, 256, 65_535, 65_536] {
+        let header = ::der::Header::new(::der::Tag::Sequence, length).unwrap();
+        assert_eq!(name_header(length), header.to_der().unwrap(), "{length}");
+    }
+}
+
 #[test]
 fn octets_after_the_certificate_are_refused() {
     signer_changed(|leaf| leaf.trailing = vec![0x05, 0x00])
