@@ -77,6 +77,18 @@ impl TrustCache {
         }
         Ok(applicable)
     }
+
+    /// How many CRL signature outcomes the CRLs loaded so far keep
+    /// (LIMIT-T038), for tests.
+    #[cfg(test)]
+    pub(super) fn crl_signature_outcomes(&self) -> usize {
+        self.crls
+            .borrow()
+            .values()
+            .filter_map(|read| read.loaded.get())
+            .map(|crl| crl.signatures.borrow().len())
+            .sum()
+    }
 }
 
 /// The value `cell` holds, made by `read` when it holds none; a failure is

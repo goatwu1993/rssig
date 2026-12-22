@@ -240,9 +240,10 @@ to follow, because no reference has a total.
 Removing the counters alone would leave work that only the budget bounds
 today. The first grows with the square of the file, the second with the
 file times the configuration, the third by up to a thousand times the
-file, the fourth with a search's calls times its candidates, and the fifth
-with an RDP signature's signers times its certificates. Each needs its
-cause fixed, as the references avoid it, before the budget goes:
+file, the fourth with a search's calls times its candidates, the fifth
+with an RDP signature's signers times its certificates, and the sixth with
+a verification's searches times its store's CRLs. Each needs its cause
+fixed, as the references avoid it, before the budget goes:
 
 1. **The file is hashed again for every signature** (fixed by LIMIT-T028,
    which keeps each digest by algorithm; what follows is the state it found).
@@ -304,13 +305,30 @@ cause fixed, as the references avoid it, before the budget goes:
    and 131 MB). Each signer's report still holds its own report of its
    certificate and copy of its subject, of its path, and of its timestamp
    authority's certificate and path, though all may name one certificate
-   and one authority: 64 signers naming one certificate of 8 MB held 2 GB. That is LIMIT-T039, which goes before the budget does too: the
-   count of 64 reports that stays does not stop it.
+   and one authority: 64 signers naming one certificate of 8 MB held 2 GB.
+   That is LIMIT-T039, which goes before the budget does too: the count of
+   64 reports that stays does not stop it.
+6. **Every path search checked the store's CRLs again** (the signatures
+   fixed by LIMIT-T038; found by the implementation of LIMIT-T027, with the
+   counters gone). rssig's check verifies each CRL of an issuer's name under
+   each issuer key a search's paths hold, and each check hashed the CRL;
+   the outcome was kept for one search. 64 searches over 64 CRLs of 15,000
+   entries (23 MB) and seven issuer keys made 28,672 checks and as many
+   digests, 93.7 s. Only `crypto_operations` and each search's reservation
+   of the store's bytes held that down. LIMIT-T038 keeps the outcome and the
+   CRL's digest for the verification: 448 checks, 64 digests, 10.5 s. Of
+   those, 5.8 s is every search reading every entry of each CRL for each
+   certificate of each path it offers, which OpenSSL avoids by sorting a
+   CRL's entries once: LIMIT-T041, which goes before the budget does too.
+   What one search's CRL signatures are bounded by (the CRLs of the name
+   times the issuer keys its paths hold, 448 as measured, outside its 100
+   signature checks) is LIMIT-T040, the owner's to decide.
 
 With those fixed, a verification's work is linear in the file's size for a
 given configuration, and each signature's part of it is bounded by the path
 search's own limits, as OpenSSL's is by its depth and Bouncy Castle's by its
-node count.
+node count, but for its CRL signatures, which grow with the store's CRLs of
+a name as well (LIMIT-T040).
 
 ## What the removal costs
 
@@ -400,7 +418,8 @@ one and its timestamp another. What that leaves, on these figures:
   counter (`certificates`, `crypto_operations`) before 64 reports, and
   `path_searches` held an RDP signature to 64 searches.
 - **Memory.** 64 reports, each with every certificate its SignedData
-  carries. The counts of certificates and of bytes go, so what a report
+  carries (an RDP signature's signers share one list, LIMIT-T037). The
+  counts of certificates and of bytes go, so what a report
   holds is bounded by the file's size, not by a count. What a path search
   keeps while it runs grows with its candidates: each as read; the
   purposes of each extKeyUsage that lacks the search's usage, in the octets
@@ -467,6 +486,8 @@ in its description.
 | 4a | LIMIT-T036: read each candidate once per path search, and work at a step only on the issuers it tries (done; added on 2026-12-22, when the measurement for step 5 found it) | no |
 | 4b | LIMIT-T037: hold an RDP signature's certificate lists once for all its signers (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
 | 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers | no |
+| 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
+| 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -476,8 +497,11 @@ in its description.
 | 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision; the path length is decided: five) | either way |
 | 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
 
-Steps 1 to 4c come first because the budget is the only bound on what they
-fix. What step 5 still costs after them is in
+Steps 1 to 4e come first because the budget is the only bound on what they
+fix. LIMIT-T040 is the owner's and is no step: one search's CRL checks stay
+bounded without the budget, by the store's CRLs of a name times the issuer
+keys its 100 signature checks can reach (fewer than 100; 7 keys, 448
+checks, as measured). What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 A step that accepts more is asked first (AGENTS.md, "Pre-1.0 flow"). The

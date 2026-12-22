@@ -131,7 +131,9 @@ exactly 64, one of 33 is refused; `the_65th_path_search_is_refused_path_searches
 in `tests/cli/budgets.rs`). Nothing is reserved up front: an
 unused allowance stays in the budget. The signature checks of a search are
 charged to `crypto_operations` per attempt by the algorithm adapter, as
-those of CMS and CRLs are, not to a counter of their own.
+those of CMS are, and its CRL signatures once for each pair of CRL and
+issuer key it judges, though a verification checks each pair once
+(LIMIT-T038); none has a counter of its own.
 
 The verification's allowances are 64 searches' worth of each own limit (12,800,000
 issuers, 16,000,000 subtrees, 6,400,000 policy steps), so 64 searches that
