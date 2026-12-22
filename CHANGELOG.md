@@ -27,6 +27,26 @@ tracking"); a release renames that section to its version.
   its failed path search do
   ([TIME-013](docs/time.md#time-013-validity-failure-details-name-the-failing-certificate-or-the-signer);
   TIME-T014).
+- An error that names a CRL no longer grows with it: a `certificate_revoked`
+  error lists the first 16 entries for the certificate in
+  `details.crl_entries` and counts the rest in the new
+  `details.crl_entries_omitted`; `details.crl` (and
+  `unusable_crl.details.crl`) lists the CRL's first eight extensions and an
+  entry its first three, with a new `extensions_omitted`; and an issuer name or
+  CRL extension over 256 octets, or an entry's extension over 32, is given by
+  its length and SHA-256 (`issuer_length`, `issuer_sha256`, `value_length`,
+  `value_sha256`). A smaller CRL is reported as before, and so is every CRL in
+  a result's `crls`. In the library, `details.crl` reads as the new
+  `FailureCrlReport`, and `RevokedCertificateReport.extensions` holds the new
+  `FailureExtensionReport`. From the CLI, a file that verifies under
+  `--signatures any` is no longer refused as `resource_limit_exceeded`
+  (`report_bytes`) for the size of such an error, and a failure that this
+  brings within 64 KiB reports its own code, not `resource_limit_exceeded`
+  (`failure_report_bytes`); one that holds several signatures' failures, or
+  large certificates, may still be over it
+  ([CRL-065](docs/crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+  [migration note](docs/library.md#an-error-holds-a-bounded-part-of-the-crl-it-names);
+  LIMIT-T045).
 - In the library, the signers, timestamps and paths that name one certificate
   of a signature's SignedData share one report of it, where each held a copy,
   and paths that end at one root share the root's:
@@ -56,7 +76,7 @@ tracking"); a release renames that section to its version.
   one of 64 reports beside a CRL of 35 KB did. A failure that names a
   large CRL (from about 13 KiB for one full of entries, 32 KiB at most), a
   revocation or a `revocation_unknown` naming an unusable CRL among them,
-  now reports its own code from the CLI, where it was
+  now reports its own code from the CLI once it fits 64 KiB, where it was
   `resource_limit_exceeded` (`failure_report_bytes`) with that code in
   `original_code`
   ([CRL-065](docs/crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),

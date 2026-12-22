@@ -833,12 +833,13 @@ one list.
 reported by its `sha256`,
 `issuer`, `this_update`, `next_update`, `signature_algorithm`, `extensions`
 and `role`, in a result's `crls` and in an error's `details.crl` (and
-`unusable_crl.details.crl`) alike
+`unusable_crl.details.crl`) alike, an error's within
+[bounds of its own](#an-error-holds-a-bounded-part-of-the-crl-it-names)
 ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
 CRL-T140). A consumer that read a CRL's bytes or entries from a result
 matches the CRL it supplied by `sha256` and reads that. The entries a result
 rests on are named where it does: a `certificate_revoked` error has a new
-`details.crl_entries`, each entry of `details.crl` that lists the revoked
+`details.crl_entries`, the first 16 entries of `details.crl` that list the revoked
 certificate (`RevokedCertificateReport`, which stays: `serial_number`,
 `revocation_time`, `extensions`), where they were read from
 `details.crl.revoked_certificates` among every other entry; and
@@ -856,11 +857,44 @@ only because its reports listed a large CRL in full now verifies. A failure
 that names a large CRL (`certificate_revoked`, `crl_expired`,
 `crl_not_yet_valid`, `invalid_crl_signature`, `invalid_crl`,
 `invalid_key_usage` at `revocation`, and a `revocation_unknown` whose
-`unusable_crl` names it) reports its own code from the CLI, where it was
+`unusable_crl` names it) reports its own code from the CLI once it fits, where it was
 replaced by `resource_limit_exceeded` with `resource`
 `failure_report_bytes` and that code in `original_code`: the CRL in full
 took the failure past the 64 KiB a failure's report may hold (LIMIT-007),
 from 32 KiB of DER at most and from about 13 KiB for a CRL full of entries.
+
+#### An error holds a bounded part of the CRL it names
+
+`details.crl` (and `unusable_crl.details.crl`) is now a `FailureCrlReport`,
+where it was a `CrlReport`, and `details.crl_entries` lists at most 16 entries
+([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+LIMIT-T045). For a CRL over none of the bounds the JSON is unchanged. Past one:
+
+| Part | In full up to | Past it |
+|---|---|---|
+| `crl_entries` | the first 16 | `details.crl_entries_omitted`, how many more |
+| `crl_entries[].extensions` | the first 3 | the entry's `extensions_omitted` |
+| a value in it | 32 octets | `value_length` and `value_sha256`, no `value_der_hex` |
+| `crl.extensions` | the first 8 | `crl.extensions_omitted` |
+| a value in it | 256 octets | `value_length` and `value_sha256`, no `value_der_hex` |
+| `crl.issuer` | 256 octets of DER | `crl.issuer_length` and `crl.issuer_sha256`, no `issuer` |
+
+A consumer that reads `details.crl` as `CrlReport` reads it as
+`FailureCrlReport`, whose `issuer` is an `Option` and whose extensions are
+`FailureExtensionReport`s, whose `value_der_hex` is one;
+`RevokedCertificateReport.extensions` holds those too, and the struct has
+`extensions_omitted`. What was cut is in the CRL of that `sha256`: the one the
+caller supplied, or, for its header, the one in the `crls` of a result that
+verified under `any`, whose `CrlReport`s are whole and unchanged.
+
+From the CLI, a verified file refused as `resource_limit_exceeded` with
+`resource` `report_bytes` only because the error of a signature set aside under
+`--signatures any` held a CRL's long listing or large extensions now verifies,
+and a failure that the bounds bring within 64 KiB reports its own code, where
+it was `resource_limit_exceeded` (`failure_report_bytes`) with that code in
+`original_code`. A failure may still be over 64 KiB, and reported so: it holds
+the certificates it names whole, and under `any`, when a primary signature and
+all its nested ones fail, n in all, the bounded part of a CRL up to n + 1 times.
 
 #### The `signers` budget is gone
 

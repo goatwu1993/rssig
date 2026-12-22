@@ -213,6 +213,77 @@ fn with_null_algorithm_parameters(crl: &[u8]) -> Vec<u8> {
     crl.to_der().unwrap()
 }
 
+/// A root CRL, valid until `next_update`, that revokes the test publisher and
+/// is one past each bound on what a failure holds of a CRL (CRL-065) but the
+/// entries': an issuer
+/// name of 257 octets of DER, equal to the root's under CRL-041 as
+/// its extra spaces are ignored; nine extensions, where eight are listed, the
+/// second's value of 256 octets and the third's of 257; and an entry with four
+/// extensions, where three are listed, the second's value of 32 octets and the
+/// third's of 33.
+fn crl_past_report_bounds(next_update: u64) -> Vec<u8> {
+    let padding = |arc: u32, len: usize| x509_cert::ext::Extension {
+        extn_id: format!("1.3.6.1.4.1.99999.58.{arc}").parse().unwrap(),
+        ..padding_extension(len)
+    };
+    let mut entry = key_compromise(2);
+    entry.crl_entry_extensions.as_mut().unwrap().extend([
+        padding(1, 32),
+        padding(2, 33),
+        padding(3, 1),
+    ]);
+    crl_full_named(
+        common_name(0x0c, &format!("rssig test{}root", " ".repeat(226))),
+        &identity().root_key,
+        NOW - 50,
+        Some(next_update),
+        None,
+        // Eight beside the cRLNumber `crl_full_named` writes first.
+        [256, 257, 1, 1, 1, 1, 1, 1]
+            .into_iter()
+            .zip(1..)
+            .map(|(len, arc)| padding(arc, len))
+            .collect(),
+        Some(vec![entry]),
+    )
+}
+
+/// A fresh root CRL that lists serial numbers 2 and 3 sixteen times each, each
+/// entry with three extensions a failure names by digest, and has eight
+/// extensions a failure holds in full, but for the first at their longest: a
+/// value of 256 octets under an OID of 39.
+fn crl_listing_two_signers_in_full() -> Vec<u8> {
+    let extensions = |count: u8, len: usize| {
+        (0..count).map(move |n| {
+            let mut oid = [0x7f; 39];
+            (oid[0], oid[38]) = (0x77, 0x7f - n);
+            x509_cert::ext::Extension {
+                extn_id: ::der::asn1::ObjectIdentifier::from_bytes(&oid).unwrap(),
+                ..padding_extension(len)
+            }
+        })
+    };
+    let entry = |serial| x509_cert::crl::RevokedCert {
+        crl_entry_extensions: Some(extensions(3, 33).collect()),
+        ..listed_without_reason(serial)
+    };
+    crl_full(
+        "CN=rssig test root",
+        &identity().root_key,
+        NOW - 50,
+        Some(NOW + 1000),
+        None,
+        // Seven beside the cRLNumber `crl_full` writes first.
+        extensions(7, 256).collect(),
+        Some(
+            [2, 3]
+                .into_iter()
+                .flat_map(|serial| vec![entry(serial); 16])
+                .collect(),
+        ),
+    )
+}
+
 pub(super) fn crl_full(
     issuer: &str,
     key: &SigningKey,
@@ -1424,6 +1495,50 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 vec![],
                 Some((1000..1700).chain([2]).map(listed_without_reason).collect()),
             ),
+        ),
+        // CRL-065: a current root CRL that lists the test publisher (serial
+        // 2) 300 times, among entries for serial numbers below and above it,
+        // one of which its octets begin. A failure names the first 16 of the
+        // publisher's entries and counts its others; with all of them it
+        // passed the 64 KiB a failure's report may hold.
+        (
+            "crl-root-signer-listed-300-times.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![],
+                Some(
+                    [0x10, 0x0200]
+                        .into_iter()
+                        .chain([2; 300])
+                        .chain([1])
+                        .map(key_compromise)
+                        .collect(),
+                ),
+            ),
+        ),
+        // CRL-065: one past each bound on what a failure holds of a CRL but
+        // the entries', with a value on each bound of a value beside the one
+        // past it: current, and expired.
+        (
+            "crl-root-past-report-bounds-revoked.crl",
+            crl_past_report_bounds(NOW + 1000),
+        ),
+        (
+            "crl-root-past-report-bounds-expired.crl",
+            crl_past_report_bounds(NOW - 1),
+        ),
+        // CRL-065: a current root CRL that revokes the test publisher (serial
+        // 2) and the second test signer (serial 3) with most of what a failure
+        // can hold of each: a failure of one of them fits the 64 KiB a failure's
+        // report may hold, and a file both signed, whose failure holds that
+        // part three times, does not.
+        (
+            "crl-root-two-signers-listed-16-times.crl",
+            crl_listing_two_signers_in_full(),
         ),
         // CRL-065: a current CRL of another issuer that lists 1,500 serial
         // numbers. No path reads it; a result names it once.

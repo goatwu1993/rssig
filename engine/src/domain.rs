@@ -854,20 +854,77 @@ pub struct CertificateReport {
     pub undecoded_extensions: Vec<UndecodedExtension>,
     pub extensions: Vec<ExtensionReport>,
 }
+/// An extension of a CRL or of a CRL entry as a failure holds it (CRL-065): a
+/// short value in full, as [`ExtensionReport`] has it, and a longer one by its
+/// length and SHA-256, so that a failure does not grow with the CRL. A CRL's
+/// extension is short up to 256 octets, an entry's up to 32.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct FailureExtensionReport {
+    pub oid: String,
+    pub critical: bool,
+    /// The value; left out when it is not short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_der_hex: Option<String>,
+    /// How many octets the value has, when `value_der_hex` is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_length: Option<u64>,
+    /// SHA-256 of the value, when `value_der_hex` is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_sha256: Option<String>,
+}
 /// One entry of a CRL: a `certificate_revoked` error's `details.crl_entries`
-/// holds those that list the revoked certificate (CRL-065).
+/// holds the first 16 that list the revoked certificate, and
+/// `details.crl_entries_omitted` how many more there are (CRL-065).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RevokedCertificateReport {
     pub serial_number: String,
     /// The entry's revocationDate, in seconds since the Unix epoch.
     pub revocation_time: u64,
-    /// The entry's extensions, a reasonCode and an invalidityDate among
-    /// them, each with its DER.
-    pub extensions: Vec<ExtensionReport>,
+    /// The entry's first three extensions, in its order: as many as RFC 5280
+    /// and RFC 3280 define for an entry of a CRL rssig reads (reasonCode,
+    /// invalidityDate, holdInstructionCode).
+    pub extensions: Vec<FailureExtensionReport>,
+    /// How many more extensions the entry has; left out when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions_omitted: Option<u64>,
 }
-/// A CRL by its digest and header (CRL-065): which CRL it is, without its
-/// DER or its entries.
+/// A CRL as a failure names it, in an error's `details.crl` or its
+/// `unusable_crl`'s (CRL-065): [`CrlReport`] with every part that grows with
+/// the CRL bounded. One with nothing over a bound is the same JSON as the
+/// `CrlReport` of the CRL; the CRL is the one of that `sha256` in a result's
+/// `crls`, which are never cut.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct FailureCrlReport {
+    /// SHA-256 of the CRL's DER.
+    pub sha256: String,
+    /// Left out when its DER is over 256 octets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<DistinguishedName>,
+    /// How many octets of DER the issuer's Name has in the CRL, when `issuer`
+    /// is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_length: Option<u64>,
+    /// SHA-256 of those octets, when `issuer` is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_sha256: Option<String>,
+    pub this_update: u64,
+    /// Left out for a CRL without nextUpdate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_update: Option<u64>,
+    pub signature_algorithm: OidReport,
+    pub role: CrlRole,
+    /// The CRL's own first eight extensions, in its order.
+    pub extensions: Vec<FailureExtensionReport>,
+    /// How many more extensions the CRL has; left out when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions_omitted: Option<u64>,
+}
+/// A CRL in a result's `crls`, by its digest and header (CRL-065): which CRL
+/// it is, without its DER or its entries. A failure names one as a
+/// [`FailureCrlReport`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CrlReport {
