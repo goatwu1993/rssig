@@ -20,6 +20,8 @@ mod cycle;
 mod doc_examples;
 #[path = "repository/fuzz_seed_exclude.rs"]
 mod fuzz_seed_exclude;
+#[path = "repository/harness.rs"]
+mod harness;
 #[path = "repository/links.rs"]
 mod links;
 #[path = "repository/milestones.rs"]
@@ -379,7 +381,13 @@ fn project_skills_have_a_name_and_a_description() {
     let named = named_skills(&std::fs::read_to_string(root.join("AGENTS.md")).unwrap());
     // The skills AGENTS.md names today: a rewording the scan no longer sees
     // fails here instead of leaving a skill unchecked.
-    for skill in ["owner-question", "pr-maintenance", "review-loop"] {
+    for skill in [
+        "coordinate-release",
+        "owner-question",
+        "pr-maintenance",
+        "review-loop",
+        "take-task",
+    ] {
         assert!(
             named.contains(skill),
             "AGENTS.md no longer names {skill}: {named:?}"

@@ -333,6 +333,8 @@ TIME-T010, and the rest of P1 TEST and BUILD.
 
 ## Order
 
+DOC-T029 comes before anything else on the ready list.
+
 1. Guards: TEST-T044, LIB-T032, BUILD-T023, DOC-T018; then TEST-T014,
    TEST-T047, PATH-T009 and TIME-T008 (workstream A, step 1).
 2. The owner's questions ([listed below](#owner-answers-the-milestone-needs)),

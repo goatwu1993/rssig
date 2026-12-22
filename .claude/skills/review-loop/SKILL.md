@@ -4,8 +4,8 @@ description: >-
   Run /code-review on the current PR or diff in rounds, fix every valid
   finding, track valid findings that don't belong in this PR, and stop when a
   round brings no new valid finding in code or tests. Use on your own, without
-  being asked, once a PR's commit is pushed and before it merges; also when
-  asked to review a PR or diff.
+  being asked, once a PR is marked ready for review and before it merges (a
+  draft is not reviewed); also when asked to review a PR or diff.
 ---
 
 Review and fix in rounds, in this same turn, with no timer or wakeup. Start
@@ -29,18 +29,23 @@ the whole change, where its defects show.
 
 ## Who reviews
 
-Run each round with a reviewer that has not written the change (a subagent,
-given what "Each round" step 1 lists, not your own conclusions), at a
-strength chosen by what the PR touches:
+Each round's reviewer is a subagent that has not written the change (the
+Agent tool, `model` as below, `effort: high`): it runs /code-review on the
+pull request and then reads the whole diff, the commit message and the
+description itself. It is given what "Each round" step 1 lists, not your
+own conclusions, and its strength is chosen by what the change does
+(owner, 2026-12-22: "By effect"):
 
-- **Opus, high effort** when the PR touches trust, certificate path, CRL,
-  revocation, timestamp, CMS or a format parser, or may move a verdict
-  (`make verdict-report` can list a move).
-- **Sonnet, high effort** otherwise: tests-only work, documentation, task
-  tracking, build scripts, and refactors that change no JSON and no verdict.
+- **Opus, high effort** when anything other than a comment or document
+  changes under `engine/src` or `src`, when a case, fixture or
+  acceptance-pinning decision entry changes, or when the verdict report
+  lists a move.
+- **Sonnet, high effort** otherwise.
 
-When unsure, use Opus. Why (owner, 2026-12-10, in the Claude conversation):
-in two sessions of that day the Opus review rounds were 65% and 72% of the
+The task scope's `review` says which before the work starts; a change that
+turns out to do more is reviewed by Opus, and the scope is corrected. Why
+two strengths (owner, 2026-12-10, in the Claude conversation): in two
+sessions of that day the Opus review rounds were 65% and 72% of the
 session's cost, while the defects that mattered (a changed Decided
 acceptance, a memory amplification, an issuer-matching break, a
 revoked-to-good path) were all in PRs of the first kind.
@@ -52,13 +57,25 @@ revoked-to-good path) were all in PRs of the first kind.
    description (AGENTS.md, "Pre-1.0 flow"). Any REJECT-TO-ACCEPT line is
    either the owner's recorded answer or a defect to fix before review.
 2. **Start the ledger:** a list in the PR description, under "Review
-   ledger", of every finding judged so far with its judgement (fixed, tracked
-   as which task, dropped and why, or invalid and why) and the round, and for each round the
-   head commit it reviewed whole: "reviewed `<head>`, whole PR".
+   ledger", one line a round (pr-maintenance, "Title and description"): the
+   head commit it reviewed whole, the reviewer, and each finding in a few
+   words with its judgement (fixed, tracked as which task, dropped and why,
+   or invalid and why).
+3. **Have the task scope.** The task text the reviewer is given ("Each
+   round" step 1) is the task scope in `docs/tasks/<id>.md` as the PR's head
+   has it. Tell the reviewer to try `must_not_change` first. A finding in
+   a line this PR adds or changes is inside, whatever `changes` lists. A
+   valid finding in text the PR did not touch, outside `changes` and
+   `done_when`, a wrong sentence included, is "not in this PR's scope" for
+   step 4, and one task may hold several; one that shows the scope itself
+   is wrong (a site it misses, a line already done) is fixed in the scope.
+   What every PR carries is always inside:
+   `TODO.md`, `CHANGELOG.md`, the milestone file, the task document's
+   header and the commit message.
 
 ## Each round
 
-1. Run /code-review on the PR. Every round, the last included, reviews the
+1. The reviewer ("Who reviews") reviews the PR. Every round, the last included, reviews the
    whole PR: its one amended, rebased commit (pr-maintenance) against main,
    `git diff origin/main...HEAD` after a fetch, and its message, `git log -1
    --format=%B`, whose body is the squash-merge body (pr-maintenance). Never
@@ -100,7 +117,8 @@ revoked-to-good path) were all in PRs of the first kind.
    detail in `docs/tasks/<id>.md` when it needs more than a few lines). A
    finding answered "document it or fix it" ends as a fix or a task, never
    as a note alone. Only a real defect or a real coverage gap becomes a
-   task; a style point is fixed in this push or dropped with a reason.
+   task; a style point is fixed in this push or dropped with a reason, and
+   one in text this PR did not touch is dropped.
    Nothing ends as a note (AGENTS.md, "Review findings"): anything
    noticed while doing the task, not only a review finding (a limit, a gap,
    an unchecked claim, a step that could not run for a reason other than a
@@ -114,7 +132,8 @@ revoked-to-good path) were all in PRs of the first kind.
    finding is valid but unguarded: fix it (step 3) or track it (step 4). A
    finding that is wrong on the facts, such as one that reviewed the wrong
    diff, needs no test; say what it misread.
-6. Add the round to the ledger, run the checks AGENTS.md lists, re-run
+6. Add the round to the ledger, run the checks before a push (the
+   `take-task` skill, section 5), re-run
    `make verdict-report` if a fix touched verification code, commit as the
    PR requires, and push.
 

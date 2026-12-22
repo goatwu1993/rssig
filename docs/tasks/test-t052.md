@@ -16,9 +16,22 @@ Classes of finding that recurred across those PRs and that a test can catch
 | `manifest.json` escapes rewritten by a tool | 6 | the file equals its canonical print |
 | a predicted difference missing from the glossary or docs/testing.md | 2 | each variant is named in both |
 
-Two classes need a rule before a check; the PR that takes this task asks:
-how many lines a TODO entry may have (11 PRs), and when a follow-up task
-needs "(owner decision)" (7 PRs).
+One class needs a rule before a check; the PR that takes this task asks
+when a follow-up task needs "(owner decision)" (7 PRs). How many lines a
+TODO entry may have (11 PRs) is settled, three, and TEST-T054 will check it.
+
+The citation check of DOC-T027
+(`words_quoted_from_agents_md_and_testing_md_are_in_them`,
+`tests/repository/harness.rs`) passes a quote of one or two words wherever
+the quoted document holds them, so a short name of a section that moved can
+pass. The indexes quote two words that are no heading ("Fail closed"), so a
+floor on the length fails them: this task gives short quotes their check.
+The check reads only the quotation that directly follows the name. A second
+one (`AGENTS.md "Commands" and "No such section"`) and one before the name
+(`the "Nor this one" rule of AGENTS.md`) pass unread, and words quoted right
+after the name that are not the document's, such as a command's output, fail
+though they cite nothing: this task reads the first two and lets the third
+be written.
 
 `the_security_review_cites_paths_and_names_that_exist`
 (`security_review_problems`, `tests/repository.rs`, DOC-T008) checks the
