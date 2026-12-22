@@ -1064,7 +1064,12 @@ pub struct TrustReport {
     /// the validation time rather than at the timestamp.
     pub lifetime_signing: bool,
     pub required_eku: OidReport,
-    pub chain: Vec<CertificateReport>,
+    /// The path, the signer or TSA first and the configured root last. The
+    /// first is the report `certificate` holds, and the paths of one
+    /// verification share the report of a root they end at and of a
+    /// certificate of one SignedData they pass through (LIMIT-T039); a
+    /// deserialized report holds its own.
+    pub chain: Vec<Arc<CertificateReport>>,
     pub revocation: RevocationReport,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1108,7 +1113,11 @@ pub struct TimestampReport {
     pub fractional_seconds: Option<String>,
     pub kind: TimestampKind,
     pub signing_time: u64,
-    pub certificate: CertificateReport,
+    /// The TSA's certificate, shared with `trust.chain`, whose first it is.
+    /// Several signers of an RDP signature may be timestamped with one
+    /// certificate of its SignedData; they share its report (LIMIT-T039). A
+    /// deserialized report holds its own.
+    pub certificate: Arc<CertificateReport>,
     /// The TSA certificate's trust; left out in integrity-only verification,
     /// which validates no chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1159,7 +1168,9 @@ pub struct DigestReport {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SignatureReport {
-    pub subject: String,
+    /// The signer certificate's subject, as `certificate.subject.display`
+    /// writes it; shared as `certificate` is.
+    pub subject: Arc<str>,
     pub digest_algorithm: DigestAlgorithm,
     pub certificate_sha256: String,
     /// The verified timestamp's signing time; left out for an untimestamped
@@ -1169,7 +1180,11 @@ pub struct SignatureReport {
     pub chain_trusted: bool,
     pub revocation_checked: bool,
     pub nested_depth: usize,
-    pub certificate: CertificateReport,
+    /// The signer's certificate, shared with `trust.chain`, whose first it
+    /// is. The signers of one SignedData (an RDP signature's) that name one
+    /// certificate share its report (LIMIT-T039); a deserialized report holds
+    /// its own.
+    pub certificate: Arc<CertificateReport>,
     /// Every certificate the signature's SignedData carries, untrusted chain
     /// candidates. The signers of one SignedData (an RDP signature's) share
     /// one list (LIMIT-T037); each lists it when serialized, and a

@@ -190,11 +190,13 @@ pub(crate) fn verify_budget(
             } else {
                 None
             };
-            let certificate = CertificateReport::parse(signer.cert);
+            // One report for every signer that names this certificate, built
+            // after the first one's charges (LIMIT-T039).
+            let certificate = signer.cert.report();
             crate::verify::log_signer(budget, &certificate, timestamp, trust.as_ref());
             Ok(SignatureReport {
                 unverified_certificate_choices: Arc::clone(&sd.unverified_certificate_choices),
-                subject: certificate.subject.display.clone(),
+                subject: signer.cert.subject(),
                 digest_algorithm: signer.hash.algorithm(),
                 certificate_sha256: certificate.sha256.clone(),
                 timestamp,

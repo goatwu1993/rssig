@@ -15,12 +15,13 @@ use ::der::{Decode, Tagged};
 use alloc::{
     borrow::ToOwned,
     format,
+    rc::Rc,
     string::{String, ToString},
     sync::Arc,
     vec,
     vec::Vec,
 };
-use core::ops::Deref;
+use core::{cell::OnceCell, ops::Deref};
 use x509_cert::{Certificate, name::Name};
 
 /// A certificate with the bytes it was decoded from (PATH-031, LIB-T018).
@@ -34,15 +35,32 @@ use x509_cert::{Certificate, name::Name};
 ///
 /// A clone shares both: an RFC 3161 token is given every certificate of the
 /// signature it stamps, and an RDP signature may carry a token for each of its
-/// signers (LIMIT-T037).
+/// signers (LIMIT-T037). It shares the certificate's report too, so whatever
+/// reports the certificate, a signer, a timestamp or a path, holds one report
+/// of it (LIMIT-T039).
 #[derive(Clone, Debug)]
-pub(crate) struct DecodedCertificate(Arc<Held>);
+pub(crate) struct DecodedCertificate(Rc<Held>);
 
 /// What every clone of a [`DecodedCertificate`] shares.
 #[derive(Debug)]
 struct Held {
     certificate: Certificate,
     der: Vec<u8>,
+    /// The certificate's report, once it has been asked for.
+    report: OnceCell<Arc<CertificateReport>>,
+    /// Its subject as the report writes it, once it has been asked for.
+    subject: OnceCell<Arc<str>>,
+}
+
+impl Held {
+    fn new(certificate: Certificate, der: Vec<u8>) -> Self {
+        Self {
+            certificate,
+            der,
+            report: OnceCell::new(),
+            subject: OnceCell::new(),
+        }
+    }
 }
 
 impl DecodedCertificate {
@@ -57,10 +75,7 @@ impl DecodedCertificate {
     /// `certificate` with the bytes to report for it: those the caller decoded
     /// it from, or its encoding for one built in memory.
     pub(crate) fn from_decoded(certificate: Certificate, der: &[u8]) -> Self {
-        Self(Arc::new(Held {
-            certificate,
-            der: der.to_vec(),
-        }))
+        Self(Rc::new(Held::new(certificate, der.to_vec())))
     }
 
     /// A certificate built in memory, whose bytes are its encoding.
@@ -68,7 +83,26 @@ impl DecodedCertificate {
     pub(crate) fn from_certificate(certificate: Certificate) -> Self {
         let der =
             crate::universal_string::certificate_der(&certificate).expect("a certificate encodes");
-        Self(Arc::new(Held { certificate, der }))
+        Self(Rc::new(Held::new(certificate, der)))
+    }
+
+    /// Its report, which every clone shares, built when it is first asked for:
+    /// the caller has made the charges that guard it (LIMIT-003).
+    pub(crate) fn report(&self) -> Arc<CertificateReport> {
+        Arc::clone(
+            self.0
+                .report
+                .get_or_init(|| Arc::new(CertificateReport::parse(self))),
+        )
+    }
+
+    /// Its subject as its report writes it, shared as the report is.
+    pub(crate) fn subject(&self) -> Arc<str> {
+        Arc::clone(
+            self.0
+                .subject
+                .get_or_init(|| self.report().subject.display.as_str().into()),
+        )
     }
 
     /// The bytes it was decoded from.

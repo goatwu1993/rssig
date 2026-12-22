@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T043` | LIMIT-T042 fix: Keep a path search's prepared names in fewer octets |
+| `LIMIT` | `LIMIT-T044` | LIMIT-T043 fix: Decide whether an RDP result lists once what its signers share (owner decision) |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -100,9 +100,20 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. LIMIT-T039 and LIMIT-T041 go first: only the counters hold
-  what they fix.
+  counter goes. LIMIT-T041 goes first: only the counters hold what it
+  fixes.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
+- [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
+  The signers of an RDP signature (64 at most, CMS-010) hold one report of a
+  certificate they share (LIMIT-T037, LIMIT-T039), but the JSON result still
+  lists it for each: each signer's `certificate`, `embedded_certificates` and
+  path. The serialized result of 64 signers naming one certificate of 8 MB, a
+  file of 10.7 MB, is 4.1 GB (release build, the budget's counters out of
+  reach, 2026-12-22). The command line refuses a result over 8 MiB without
+  building it (LIMIT-007); a library caller that serializes a result to memory
+  has no such guard once LIMIT-T027 removes the counters that refuse the file
+  today, and docs/library.md says so. Listing them once, as CRL-065 does a
+  store's CRLs, changes the JSON of every RDP result. Found in LIMIT-T039.
 - [ ] **LIMIT-T042** fix: Keep a path search's prepared names in fewer octets.
   A search prepares each distinct name of its signer, candidates and roots once
   (`Names`, PATH-037) and keeps the prepared form (`NameKey`) while it runs: two
@@ -159,20 +170,6 @@ that.
   accepts more. Step 11 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
   Owner decision (PR #324), for the path length: five, counted as today,
   every intermediate (2026-12-16). The other figures are still the owner's.
-- [ ] **LIMIT-T039** fix: Share one report of a signer's certificate among an RDP signature's signers.
-  Each signer's report still holds its own report of its certificate
-  (`certificate`), its own copy of that certificate's subject (`subject`), and
-  its own reports of its path (`trust.chain`), of its timestamp authority's
-  certificate and of that authority's path (`timestamp_verification.trust.chain`),
-  though signers may all name one certificate and one authority (LIMIT-T037 shares
-  the lists the SignedData gives every signer: `embedded_certificates`,
-  `unverified_certificate_choices` and the decoded certificates handed to a
-  token). With the budget's counters out of reach, 64 signers naming one 8 MB
-  certificate, a file of 10.7 MB, held 2 GB in an integrity-only
-  verification; a path search refuses a certificate over 64 KiB, so a trusted
-  one held 35 MB for a 60 KB certificate. Today `decoded_bytes` refuses the
-  large file, so this is to be done before LIMIT-T027 removes that counter:
-  the count of 64 reports that stays does not stop it. Found in LIMIT-T037.
 - [ ] **LIMIT-T040** fix: Decide what bounds the CRL signatures of one path search (owner decision).
   A search checks each CRL of an issuer's name under each issuer key of that name on the paths it
   offers rssig's check: CRLs × keys, outside its 100 signature checks. LIMIT-T038 checks a pair once

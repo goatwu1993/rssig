@@ -144,7 +144,7 @@ pub(crate) fn verify_timestamp(
                 None
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
-            let certificate = CertificateReport::parse(tsa.cert);
+            let certificate = tsa.cert.report();
             timestamp = Some(TimestampReport {
                 fractional_seconds,
                 kind: TimestampKind::Rfc3161,
@@ -204,7 +204,7 @@ pub(crate) fn verify_timestamp(
                 kind: TimestampKind::Pkcs9Countersignature,
                 unverified_certificate_choices: Vec::new(),
                 signing_time: at,
-                certificate: CertificateReport::parse(tsa.cert),
+                certificate: tsa.cert.report(),
                 trust: trust_report,
             });
         }

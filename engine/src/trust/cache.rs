@@ -18,6 +18,7 @@ use super::{
     roots_with_eku,
     rssig_path::{Anchor, AnchorFields, anchor_fields, anchors_from},
 };
+use crate::domain::CertificateReport;
 use alloc::{collections::BTreeMap, rc::Rc, sync::Arc, vec::Vec};
 use anyhow::Result;
 use core::cell::{OnceCell, RefCell};
@@ -130,6 +131,8 @@ pub(super) struct ReadRoots {
     crl_sign: OnceCell<Vec<RootCrlSign>>,
     with_eku: OnceCell<Vec<Option<DecodedCertificate>>>,
     subjects: OnceCell<Vec<CanonicalName>>,
+    /// The report of each root a path has ended at, by index.
+    reports: RefCell<BTreeMap<usize, Arc<CertificateReport>>>,
 }
 
 impl ReadRoots {
@@ -141,6 +144,7 @@ impl ReadRoots {
             crl_sign: OnceCell::new(),
             with_eku: OnceCell::new(),
             subjects: OnceCell::new(),
+            reports: RefCell::default(),
         }
     }
 
@@ -201,5 +205,22 @@ impl ReadRoots {
             self.decoded()?.iter().map(super::subject_name).collect()
         })?;
         Ok(subjects)
+    }
+
+    /// The report of root `index`, or `None` when there is no such root:
+    /// every path that ends at it lists this one (LIMIT-T039). The root is
+    /// decoded alone, as a search without revocation decodes no other.
+    pub(super) fn report(&self, index: usize) -> Result<Option<Arc<CertificateReport>>> {
+        let Some(root) = self.key.get(index) else {
+            return Ok(None);
+        };
+        if let Some(report) = self.reports.borrow().get(&index) {
+            return Ok(Some(Arc::clone(report)));
+        }
+        let report = DecodedCertificate::decode(root.as_ref())
+            .map_err(crate::compat_error)?
+            .report();
+        self.reports.borrow_mut().insert(index, Arc::clone(&report));
+        Ok(Some(report))
     }
 }

@@ -759,7 +759,7 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
-#### A signature's certificate lists are shared slices
+#### A signature's certificate reports are shared
 
 `SignatureReport.embedded_certificates` is an `Arc<[CertificateReport]>`,
 where it was a `Vec<CertificateReport>`, and
@@ -777,6 +777,31 @@ every certificate, and reads back as before, though the lists of a
 deserialized result are not shared.
 `TimestampReport.unverified_certificate_choices` stays a `Vec`: a token's
 certificates are its own.
+
+Reports of single certificates are shared too (LIMIT-T039):
+`SignatureReport.certificate` and `TimestampReport.certificate` are an
+`Arc<CertificateReport>`, where each was a `CertificateReport`;
+`TrustReport.chain` is a `Vec<Arc<CertificateReport>>`, where it was a
+`Vec<CertificateReport>`; and `SignatureReport.subject` is an `Arc<str>`,
+where it was a `String`. The signers of an RDP signature that name one
+certificate of its SignedData, and the timestamps and paths that do, hold one
+report of it. An RFC 3161 token that carries its own copy of a certificate has
+its own report of it, and `embedded_certificates` holds separate ones.
+Reading fields is unchanged (`report.certificate.sha256`,
+`trust.chain[0].der_hex`); code that took a report by value clones it
+(`(*report.certificate).clone()`), code that took the subject calls
+`to_string()`, and one compared with a `&str` is dereferenced
+(`&*report.subject == "CN=…"`). To change a report in place, use
+`Arc::make_mut`, which copies one that is shared; `Arc::get_mut` and
+`Arc::try_unwrap` fail on one, and a trusted result of any format shares
+some: `certificate` is also `trust.chain[0]`, for a signature and for a
+timestamp, and paths that end at one root share its report.
+
+The JSON result repeats what the signers share: each of 64 signers lists
+its certificates in full, so it can be hundreds of times the size of the
+file. A program that serializes the result of an untrusted RDP file into
+memory should bound what it writes, as the command line's
+`--max-report-bytes` does.
 
 #### A result lists its CRLs once, by SHA-256 and header
 
@@ -2052,7 +2077,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
 | Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. A `TrustStore` shares its roots and CRLs through `alloc::sync::Arc`, so that a verification's path searches read each once (LIMIT-T029); like the budget's atomic counters, that needs a target with atomic pointers, which `thumbv7em-none-eabi` is. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
-| Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a signature's shared certificate lists from `alloc::sync::Arc` (LIMIT-T037), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
+| Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a signature's shared certificate lists, reports and subject from `alloc::sync::Arc` (LIMIT-T037, LIMIT-T039), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |
 | MSI/AppX | CFB cursor I/O and ZIP/DEFLATE package adapters remain behind `msi`/`appx`, each enabling `std`. |
 | Host | CLI filesystem I/O and clocks, path-based command reports, and optional native-root enumeration stay outside the alloc-only feature graph. |
