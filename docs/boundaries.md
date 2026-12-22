@@ -175,6 +175,11 @@ A leaf or intermediate whose cRLDistributionPoints holds a point with
 neither a distributionPoint nor a cRLIssuer that names something, which RFC
 5280 forbids and OpenSSL rejects, also fails the path
 ([PATH-038](path.md#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path)).
+A certificate whose cRLDistributionPoints lists more than 16 points with a
+nameRelativeToCRLIssuer fails its revocation check when a CRL of its issuer
+with an issuingDistributionPoint asks for the name of one, as in OpenSSL; a
+full CRL alone still clears it
+([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-027, PATH-023,

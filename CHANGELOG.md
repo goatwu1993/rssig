@@ -14,6 +14,18 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A certificate that lists more than 16 distribution points named relative to
+  the CRL issuer (nameRelativeToCRLIssuer) now fails its revocation check when
+  a CRL of its issuer with an issuingDistributionPoint is to be matched with
+  them, as in OpenSSL: `invalid_crl` at `revocation` with `details.reason`
+  `certificate_distribution_points`, and in the new `details.relative_points`
+  and `details.limit` how many it lists and the 16. It verified before when
+  one of them matched, or beside a usable full CRL; with a full CRL alone, or
+  without revocation, it still verifies. A certificate of thousands of
+  distribution points no longer makes a verification take minutes
+  ([migration note](docs/library.md#a-certificate-of-more-than-16-issuer-relative-distribution-points-is-refused-for-a-partitioned-crl);
+  [CRL-010](docs/crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches);
+  LIMIT-T018).
 - Every `invalid_eku` at `certificate` now has `details.certificate`, the
   signer's report, and `details.required_eku`, as a path's `invalid_eku` does:
   an MSIX/AppX signer without an extKeyUsage had neither, and an Authenticode

@@ -1,0 +1,650 @@
+//! What the trust checks read of a certificate's extensions, kept with the
+//! certificate (LIMIT-T018).
+//!
+//! Every CRL of a certificate's issuer is judged for it on every path a
+//! search offers, and again in every search, and asks which of the
+//! certificate's cRLDistributionPoints it names (CRL-010). What answers that
+//! depends on the certificate alone, or on it and the CRL: both are read once
+//! and shared by every clone of the [`DecodedCertificate`]. OpenSSL 3a3f1356
+//! likewise decodes the points once and keeps them with the certificate
+//! (`crypto/x509/v3_purp.c:380-393`, `setup_crldp`, called at `:817`).
+//!
+//! That the points or the issuerAltName cannot be read is a reading like any
+//! other: it is kept, and each judgement finds the same.
+//!
+//! What is kept is no longer than a few times the certificate
+//! (`no_certificate_keeps_more_than_eight_times_its_octets`): each name is
+//! held prepared once, in one run of octets for the certificate's names of a
+//! kind, and an issuer-relative one as the RDN it adds to its issuer's name,
+//! which is held once. OpenSSL makes a copy of the issuer's name for each and
+//! frees them after each check of a certificate (`crypto/x509/x509_vfy.c`,
+//! `:1407-1441` and `:1534`).
+use super::{
+    CanonicalName, CrlContent, CrlScope, DecodedCertificate, ExtensionDefect, IssuingNames,
+    IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, extension_defect, has_extension,
+    names::Sorted, read_name, rssig_path::name_header,
+};
+use alloc::{
+    boxed::Box,
+    collections::BTreeMap,
+    rc::{Rc, Weak},
+    vec,
+    vec::Vec,
+};
+use core::cell::{OnceCell, RefCell};
+
+/// The most issuer-relative points a certificate may list for a CRL's
+/// issuingDistributionPoint to be matched with it (CRL-010; owner,
+/// LIMIT-T018): each is compared as a copy of the issuer's name with an RDN
+/// more. OpenSSL 3a3f1356's `MAX_DP_NAMES` (`crypto/x509/x509_vfy.c:34-38`).
+pub(super) const MAX_RELATIVE_POINTS: usize = 16;
+
+/// A CRL, and what it says of a certificate.
+type MetCrl = (Weak<CrlContent>, Coverage);
+
+/// What one certificate's extensions have been read as.
+#[derive(Default)]
+pub(crate) struct CertificateScope {
+    issuer: OnceCell<CanonicalName>,
+    lists_points: OnceCell<bool>,
+    points: OnceCell<ListedPoints>,
+    /// The issuerAltName's names, none for a certificate without one; `None`
+    /// when it does not decode.
+    alternatives: OnceCell<Option<ScopeNames>>,
+    defect: OnceCell<Option<ExtensionDefect>>,
+    /// What each CRL with an issuingDistributionPoint it was judged by says
+    /// of the certificate, by the address of the CRL's content and whether
+    /// the certificate is judged as an end entity. The `Weak` keeps the
+    /// address from standing for another CRL.
+    coverage: RefCell<BTreeMap<(usize, bool), MetCrl>>,
+}
+
+impl core::fmt::Debug for CertificateScope {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CertificateScope").finish_non_exhaustive()
+    }
+}
+
+/// A certificate's cRLDistributionPoints, in order, and their names.
+#[derive(Default)]
+struct ListedPoints {
+    /// Whether the extension is there and does not decode.
+    unreadable: bool,
+    /// `None` for a certificate without the extension, or one that does not
+    /// decode.
+    points: Option<Vec<ListedPoint>>,
+    /// The directoryNames of the points' fullNames, prepared
+    /// ([`CanonicalName::octets`]), and their other names' encodings.
+    directories: Numbered,
+    others: Numbered,
+    /// The directoryNames of the points' cRLIssuers, prepared.
+    crl_issuers: Numbered,
+    /// How many points are named relative to the CRL issuer, whatever else
+    /// they hold, as OpenSSL counts them.
+    relative_count: usize,
+    /// Those points' names; none of a certificate of more than
+    /// [`MAX_RELATIVE_POINTS`].
+    relative: Vec<RelativeName>,
+}
+
+/// One point, but for its names.
+#[derive(Clone, Copy)]
+struct ListedPoint {
+    has_reasons: bool,
+    has_crl_issuer: bool,
+    name: ListedName,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListedName {
+    /// A point without a distributionPoint.
+    Absent,
+    Full,
+    /// A nameRelativeToCRLIssuer.
+    Relative,
+}
+
+/// Names, sorted, each with the place of the point that holds it.
+#[derive(Default)]
+struct Numbered {
+    names: Sorted,
+    points: Vec<usize>,
+}
+
+impl Numbered {
+    fn of(mut names: Vec<(Vec<u8>, usize)>) -> Self {
+        names.sort_unstable();
+        names.dedup();
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_NAMES_READ, names.len());
+        Self {
+            names: Sorted::of(names.iter().map(|(name, _)| name.as_slice())),
+            points: names.iter().map(|(_, point)| *point).collect(),
+        }
+    }
+
+    /// Give `found` each point that holds `name`.
+    fn find(&self, name: &[&[u8]], found: &mut impl FnMut(usize)) {
+        let Some(first) = self.names.find(name) else {
+            return;
+        };
+        for at in
+            (first..self.names.len()).take_while(|at| self.names.get(*at) == self.names.get(first))
+        {
+            found(self.points[at]);
+        }
+    }
+
+    /// Give `found` each point that holds one of `names`: the shorter list's
+    /// are looked up in the longer.
+    fn meet(&self, names: &Sorted, found: &mut impl FnMut(usize)) {
+        if self.names.len() <= names.len() {
+            for (name, point) in self.names.iter().zip(&self.points) {
+                if names.find(&[name]).is_some() {
+                    found(*point);
+                }
+            }
+        } else {
+            for name in names.iter() {
+                self.find(&[name], found);
+            }
+        }
+    }
+}
+
+/// A nameRelativeToCRLIssuer: the RDN it adds to a name.
+struct RelativeName {
+    /// The place of the point it names.
+    point: usize,
+    /// The first directoryName of the point's cRLIssuer, which it is relative
+    /// to; `None` for the certificate's issuer (OpenSSL `crldp_full_name`).
+    base: Option<CanonicalName>,
+    /// The RDN's encoding, and its prepared form when it has one.
+    rdn: Vec<u8>,
+    prepared: Option<Box<[u8]>>,
+}
+
+impl RelativeName {
+    fn of(
+        point: usize,
+        base: Option<CanonicalName>,
+        rdn: &x509_cert::name::RelativeDistinguishedName,
+    ) -> Option<Self> {
+        use ::der::Encode;
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_NAMES_READ, 1);
+        let rdn = rdn.to_der().ok()?;
+        let alone = CanonicalName::new([&name_header(rdn.len())[..], &rdn].concat());
+        let prepared = alone.prepared_octets().map(Into::into);
+        Some(Self {
+            point,
+            base,
+            rdn,
+            prepared,
+        })
+    }
+
+    /// Whether the name, expanded under `issuer` or its cRLIssuer's, is one of
+    /// `directories`. A name is prepared RDN by RDN, so the expanded one's
+    /// form is its base's and then its RDN's; when either does not decode, nor
+    /// does the whole, which is then its octets (PATH-040).
+    fn is_in(&self, directories: &Sorted, issuer: &CanonicalName) -> bool {
+        let base = self.base.as_ref().unwrap_or(issuer);
+        if let (Some(base), Some(rdn)) = (base.prepared_octets(), &self.prepared) {
+            return directories.find(&[&[0], base, rdn]).is_some();
+        }
+        let Ok(base) = crate::der::one(base.der(), 0x30) else {
+            return false;
+        };
+        let header = name_header(base.body.len() + self.rdn.len());
+        directories
+            .find(&[&[1], &header, base.body, &self.rdn])
+            .is_some()
+    }
+}
+
+/// What a CRL's issuingDistributionPoint says of a certificate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Coverage {
+    /// Whether the CRL decides the certificate's status alone
+    /// ([`authority_for`]).
+    pub(super) authority: Option<bool>,
+    /// Whether a revocation the CRL lists counts ([`listing_in_scope`]).
+    pub(super) covers: bool,
+    /// That neither is known, as the certificate lists more issuer-relative
+    /// points than are matched ([`asks_too_many_names`]).
+    pub(super) too_many: bool,
+}
+
+impl CertificateScope {
+    /// The certificate's issuer as CRL-041 compares it ([`read_name`]); no
+    /// bytes for one that does not encode.
+    pub(super) fn issuer<'c>(&'c self, cert: &DecodedCertificate) -> &'c CanonicalName {
+        self.issuer
+            .get_or_init(|| read_name(&cert.tbs_certificate.issuer))
+    }
+
+    /// Whether the certificate has a cRLDistributionPoints, readable or not.
+    pub(super) fn lists_points(&self, cert: &DecodedCertificate) -> bool {
+        *self
+            .lists_points
+            .get_or_init(|| has_extension(cert, "2.5.29.31"))
+    }
+
+    /// Whether the certificate's cRLDistributionPoints cannot be read.
+    pub(super) fn points_unreadable(&self, cert: &DecodedCertificate) -> bool {
+        self.points(cert).unreadable
+    }
+
+    /// How many of its points are named relative to the CRL issuer.
+    pub(super) fn relative_points(&self, cert: &DecodedCertificate) -> usize {
+        self.points(cert).relative_count
+    }
+
+    /// [`extension_defect`] of the certificate.
+    pub(super) fn defect(&self, cert: &DecodedCertificate) -> Option<ExtensionDefect> {
+        *self.defect.get_or_init(|| extension_defect(cert))
+    }
+
+    fn points(&self, cert: &DecodedCertificate) -> &ListedPoints {
+        self.points.get_or_init(|| ListedPoints::of(cert))
+    }
+
+    fn alternatives(&self, cert: &DecodedCertificate) -> Option<&ScopeNames> {
+        use x509_cert::ext::pkix::IssuerAltName;
+        self.alternatives
+            .get_or_init(|| {
+                let names = cert.tbs_certificate.get::<IssuerAltName>().ok()?;
+                let names = names.iter().flat_map(|(_, names)| &names.0);
+                let names: ScopeNames = names.filter_map(PointName::of).collect();
+                #[cfg(test)]
+                super::counts::add(&super::counts::CERT_NAMES_READ, names.len());
+                Some(names)
+            })
+            .as_ref()
+    }
+
+    /// What `crl` says of the certificate, judged as an end entity or a CA:
+    /// asked of the two once for a verification.
+    pub(super) fn coverage(
+        &self,
+        cert: &DecodedCertificate,
+        crl: &LoadedCrl,
+        end_entity: bool,
+    ) -> Coverage {
+        let of = || Coverage::of(crl.scope(), &crl.issuer, cert, end_entity);
+        // Nothing of the certificate is read for a CRL without one.
+        if matches!(crl.scope().point, IssuingPoint::Absent) {
+            return of();
+        }
+        let key = (Rc::as_ptr(&crl.0) as usize, end_entity);
+        if let Some((_, coverage)) = self.coverage.borrow().get(&key) {
+            return *coverage;
+        }
+        let coverage = of();
+        let met = (Rc::downgrade(&crl.0), coverage);
+        self.coverage.borrow_mut().insert(key, met);
+        coverage
+    }
+}
+
+impl ListedPoints {
+    fn of(cert: &DecodedCertificate) -> Self {
+        use x509_cert::ext::pkix::{
+            CrlDistributionPoints,
+            name::{DistributionPointName, GeneralName},
+        };
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_POINTS_READ, 1);
+        let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
+            Ok(Some((_, points))) => points.0,
+            Ok(None) => return Self::default(),
+            // One unsupported name fails the whole extension.
+            Err(_) => {
+                return Self {
+                    unreadable: true,
+                    ..Self::default()
+                };
+            }
+        };
+        let (mut directories, mut others, mut crl_issuers) = (vec![], vec![], vec![]);
+        let mut relative = Vec::new();
+        let mut read = Vec::with_capacity(points.len());
+        for (at, point) in points.iter().enumerate() {
+            let mut issuers = point
+                .crl_issuer
+                .iter()
+                .flatten()
+                .filter_map(|name| match name {
+                    GeneralName::DirectoryName(name) => Some(comparable(name)),
+                    _ => None,
+                });
+            let first = issuers.next();
+            crl_issuers.extend(
+                first
+                    .iter()
+                    .cloned()
+                    .chain(issuers)
+                    // One that does not encode matches nothing.
+                    .filter(|name| !name.der().is_empty())
+                    .map(|name| (name.octets(), at)),
+            );
+            let name = match &point.distribution_point {
+                None => ListedName::Absent,
+                Some(DistributionPointName::FullName(names)) => {
+                    for name in names.iter().filter_map(PointName::of) {
+                        match name {
+                            PointName::Directory(name) if name.der().is_empty() => {}
+                            PointName::Directory(name) => directories.push((name.octets(), at)),
+                            PointName::Other(name) => others.push((name, at)),
+                        }
+                    }
+                    ListedName::Full
+                }
+                Some(DistributionPointName::NameRelativeToCRLIssuer(rdn)) => {
+                    relative.push((at, first, rdn));
+                    ListedName::Relative
+                }
+            };
+            read.push(ListedPoint {
+                has_reasons: point.reasons.is_some(),
+                has_crl_issuer: point.crl_issuer.is_some(),
+                name,
+            });
+        }
+        let relative_count = relative.len();
+        if relative_count > MAX_RELATIVE_POINTS {
+            relative.clear();
+        }
+        Self {
+            unreadable: false,
+            points: Some(read),
+            directories: Numbered::of(directories),
+            others: Numbered::of(others),
+            crl_issuers: Numbered::of(crl_issuers),
+            relative_count,
+            relative: relative
+                .into_iter()
+                .filter_map(|(at, base, rdn)| RelativeName::of(at, base, rdn))
+                .collect(),
+        }
+    }
+
+    /// The points, by their places, that are for a CRL of `crl_issuer`,
+    /// itself the certificate's issuer: one with a cRLIssuer only when a
+    /// directoryName in it is the CRL's issuer (OpenSSL
+    /// `crldp_check_crlissuer`); Bouncy Castle also asks for an indirect CRL,
+    /// which rejects more and is left to the CRL's use, not to whether its
+    /// listing counts.
+    fn for_crls_of(&self, crl_issuer: &CanonicalName) -> Vec<bool> {
+        let points = self.points.iter().flatten();
+        let mut for_it: Vec<bool> = points.map(|point| !point.has_crl_issuer).collect();
+        if !crl_issuer.der().is_empty() && !self.crl_issuers.points.is_empty() {
+            self.crl_issuers
+                .find(&[&crl_issuer.octets()], &mut |at| for_it[at] = true);
+        }
+        for_it
+    }
+
+    /// The points, by their places, that name the scope `scope` of a CRL of
+    /// `crl_issuer`, the certificate's issuer (CRL-010), as OpenSSL's
+    /// `crl_crldp_check` matches it:
+    /// - the point is for the CRL ([`Self::for_crls_of`]);
+    /// - its reasons do not keep it from matching: they narrow what the CRL
+    ///   covers (6.3.3 (d)), never what it revokes;
+    /// - a point without a name matches: with a cRLIssuer, as OpenSSL's
+    ///   `idp_check_dp` matches no name; with neither field, which RFC 5280
+    ///   4.2.1.13 forbids, as rssig's own fail-closed rule, though PATH-038
+    ///   fails such a certificate's path before its revocation is judged
+    ///   (OpenSSL rejects the certificate too, `setup_dp`), so no path
+    ///   reaches it;
+    /// - otherwise one of its names, an issuer-relative one expanded, is one
+    ///   of `scope`. An issuer-relative one of more than
+    ///   [`MAX_RELATIVE_POINTS`] is not known, and matches none; it is asked
+    ///   only once an earlier point has matched ([`asks_too_many_names`]).
+    fn matching(
+        &self,
+        scope: &ScopeNames,
+        crl_issuer: &CanonicalName,
+        issuer: &CanonicalName,
+    ) -> Vec<bool> {
+        let points = self.points.iter().flatten();
+        let mut named: Vec<bool> = points
+            .map(|point| point.name == ListedName::Absent)
+            .collect();
+        let found = &mut |at: usize| named[at] = true;
+        self.directories.meet(scope.directories.sorted(), found);
+        self.others.meet(&scope.others, found);
+        for name in &self.relative {
+            if name.is_in(scope.directories.sorted(), issuer) {
+                found(name.point);
+            }
+        }
+        let for_it = self.for_crls_of(crl_issuer);
+        named
+            .iter()
+            .zip(for_it)
+            .map(|(named, for_it)| *named && for_it)
+            .collect()
+    }
+}
+
+impl ListedPoint {
+    /// Whether a match with the point makes a CRL decide alone: it has a
+    /// name and neither reasons nor a cRLIssuer ([`authority_for`]).
+    fn is_plain(self) -> bool {
+        !self.has_reasons && !self.has_crl_issuer && self.name != ListedName::Absent
+    }
+}
+
+impl Coverage {
+    /// What a CRL of `crl_issuer` whose extensions say `scope` says of
+    /// `cert`.
+    pub(super) fn of(
+        scope: &CrlScope,
+        crl_issuer: &CanonicalName,
+        cert: &DecodedCertificate,
+        end_entity: bool,
+    ) -> Self {
+        let says = |authority, covers| Self {
+            authority,
+            covers,
+            too_many: false,
+        };
+        let (only_user_certs, only_ca_certs, named) = match &scope.point {
+            IssuingPoint::Absent => return says(Some(true), true),
+            IssuingPoint::Unreadable => return says(None, false),
+            IssuingPoint::Read {
+                only_user_certs,
+                only_ca_certs,
+                named,
+            } => (*only_user_certs, *only_ca_certs, named),
+        };
+        if only_ca_certs && end_entity || only_user_certs && !end_entity {
+            return says(Some(false), false);
+        }
+        let listed = cert.scope().points(cert);
+        // Which points the CRL names; every one that is for it, for a CRL that
+        // names none.
+        let matching = match named {
+            Some(IssuingNames { names, .. }) => {
+                listed.matching(names, crl_issuer, cert.scope().issuer(cert))
+            }
+            None => listed.for_crls_of(crl_issuer),
+        };
+        if asks_too_many_names(listed, crl_issuer, &matching) {
+            return Self {
+                authority: None,
+                covers: false,
+                too_many: true,
+            };
+        }
+        says(
+            authority_for(named.as_ref(), cert, listed, &matching),
+            listing_in_scope(named.as_ref(), cert, listed, &matching),
+        )
+    }
+}
+
+/// Whether matching a CRL's issuingDistributionPoint with the points
+/// `listed` of a certificate asks for the name of an issuer-relative one, of
+/// more than [`MAX_RELATIVE_POINTS`] it lists (CRL-010). None of them is
+/// expanded then, and the certificate's revocation check fails.
+///
+/// As OpenSSL 3a3f1356 asks (`crl_crldp_check`, `x509_vfy.c:2146-2189`): of a
+/// CRL that has an issuingDistributionPoint, whether or not it names a point,
+/// and whose role admits the certificate; and of the points in order, those
+/// that are for the CRL, up to the first that matches. Past a match rssig
+/// reads on for a plain point that decides ([`authority_for`]); an
+/// issuer-relative one of such a certificate is none, so the CRL covers it
+/// and does not decide, as OpenSSL leaves it.
+fn asks_too_many_names(
+    listed: &ListedPoints,
+    crl_issuer: &CanonicalName,
+    matching: &[bool],
+) -> bool {
+    if listed.relative_count <= MAX_RELATIVE_POINTS {
+        return false;
+    }
+    let for_it = listed.for_crls_of(crl_issuer);
+    let points = listed.points.iter().flatten();
+    points
+        .zip(for_it.iter().zip(matching))
+        .filter(|(_, (for_it, _))| **for_it)
+        .find(|(point, (_, matches))| point.name == ListedName::Relative || **matches)
+        .is_some_and(|(point, _)| point.name == ListedName::Relative)
+}
+
+/// Whether a revocation listed in a CRL whose issuingDistributionPoint reads
+/// and admits the role of `cert` applies to it, as OpenSSL
+/// (`crl_crldp_check`) and Bouncy Castle (processCRLB2) decide which CRLs to
+/// read entries from (CRL-010); one without the extension covers it, and one
+/// that does not decode (OpenSSL refuses the CRL; Bouncy Castle skips it) or
+/// whose role flags exclude it does not ([`Coverage::of`]):
+/// - one that names no point: yes (`crl->idp->distpoint == NULL` is in
+///   scope);
+/// - one that names a point: yes when one of its names matches a name of one
+///   of the certificate's points, as RFC 5280 section 6.3.3 (b)(2)(i) matches
+///   them ([`ListedPoints::matching`], whose answer is `matching`), or names
+///   the certificate's issuer or one of its issuerAltName entries, the point
+///   section 6.3.3 assumes for a CRL no point lists ([`names_issuer`]).
+///
+/// A certificate whose own points cannot be read fails closed: the listing
+/// counts, since a match cannot be ruled out.
+fn listing_in_scope(
+    named: Option<&IssuingNames>,
+    cert: &DecodedCertificate,
+    listed: &ListedPoints,
+    matching: &[bool],
+) -> bool {
+    let Some(IssuingNames { names, .. }) = named else {
+        return true;
+    };
+    listed.unreadable
+        || matching.contains(&true)
+        // An issuerAltName that cannot be read fails closed: a match with
+        // it cannot be ruled out, so the listing counts.
+        || names_issuer(names, cert).unwrap_or(true)
+}
+
+/// Whether one of `scope` is the certificate's issuer or one of its
+/// issuerAltName entries: the point RFC 5280 section 6.3.3 assumes for a CRL
+/// of the issuer that no point of the certificate lists (OpenSSL
+/// `idp_check_issuer`; Bouncy Castle's fallback point names the issuer only).
+/// `None` when no name matches and the certificate's issuerAltName does
+/// not decode here (x509-cert reads no x400Address, for one), where OpenSSL
+/// may read it: whether one of its entries matches is not known.
+pub(super) fn names_issuer(scope: &ScopeNames, cert: &DecodedCertificate) -> Option<bool> {
+    if scope.names(cert.scope().issuer(cert)) {
+        return Some(true);
+    }
+    Some(cert.scope().alternatives(cert)?.meets(scope))
+}
+
+/// Whether a CRL whose issuingDistributionPoint reads and admits the role of
+/// `cert` is authoritative for it, that is, whether it alone decides the
+/// certificate's status (CRL-010, CRL-009); one without the extension is, one
+/// whose role flags exclude it is not, and one that does not decode has no
+/// answer ([`Coverage::of`]):
+/// - one that names a fullName point: yes when one of its names matches a
+///   name of one of the certificate's points that carries neither reasons
+///   nor a cRLIssuer, by any name form RFC 5280 section 6.3.3 matches
+///   ([`ListedPoints::matching`], whose answer is `matching`); or, when no
+///   point of the certificate matches it at all, names the certificate's
+///   issuer or one of its issuerAltName entries ([`names_issuer`]), whether or
+///   not the certificate lists points, as OpenSSL's `crl_crldp_check`
+///   decides. A point with
+///   reasons covers only those (6.3.3 (d)), and one with a cRLIssuer is an
+///   indirect CRL's, which Bouncy Castle and RFC 5280 6.3.3 (b)(1) ask to
+///   assert indirectCRL; neither makes a CRL decide alone.
+///
+/// `None` when the scope cannot be read: certificate points that cannot be
+/// read, or an issuingDistributionPoint without a fullName, which the CRL
+/// reader rejects as unsupported (CRL-025, CRL-056). A certificate that lists
+/// no point is authoritatively covered by a CRL whose issuingDistributionPoint
+/// names no point, as before; the reader rejects such a CRL in any case.
+fn authority_for(
+    named: Option<&IssuingNames>,
+    cert: &DecodedCertificate,
+    listed: &ListedPoints,
+    matching: &[bool],
+) -> Option<bool> {
+    // The certificate's points cannot be read, so whether a point matches is
+    // not known: never a silent mismatch.
+    if listed.unreadable {
+        return None;
+    }
+    let names = match (named, &listed.points) {
+        (Some(IssuingNames { full: true, names }), _) => names,
+        (None, None) => return Some(true),
+        _ => return None,
+    };
+    let points = listed.points.iter().flatten().zip(matching);
+    let mut matched = points.filter(|(_, matches)| **matches).peekable();
+    // A point that matches with reasons or a cRLIssuer limits what the CRL
+    // covers, and the point RFC 5280 6.3.3 assumes for the issuer is only for
+    // a CRL that no point of the certificate names (OpenSSL reaches
+    // `idp_check_issuer` only when no point matched).
+    if matched.peek().is_some() {
+        return Some(matched.any(|(point, _)| point.is_plain()));
+    }
+    // An issuerAltName that cannot be read fails closed: the CRL does not
+    // decide on it.
+    Some(names_issuer(names, cert).unwrap_or(false))
+}
+
+#[cfg(test)]
+impl CertificateScope {
+    /// The octets it holds, but for what it holds of each CRL, and the CRLs it
+    /// holds something of, for a test that bounds both.
+    pub(super) fn kept(&self) -> (usize, usize) {
+        let name = |name: &CanonicalName| name.kept();
+        let points = self.points.get().map_or(0, |listed| {
+            let numbered = |names: &Numbered| {
+                names.names.kept() + names.points.capacity() * size_of::<usize>()
+            };
+            let relative = listed.relative.iter().map(|relative| {
+                size_of::<RelativeName>()
+                    + relative.base.as_ref().map_or(0, name)
+                    + relative.rdn.capacity()
+                    + relative.prepared.as_ref().map_or(0, |rdn| rdn.len())
+            });
+            let points = listed.points.as_ref().map_or(0, Vec::capacity);
+            points * size_of::<ListedPoint>()
+                + [&listed.directories, &listed.others, &listed.crl_issuers]
+                    .map(numbered)
+                    .iter()
+                    .sum::<usize>()
+                + relative.sum::<usize>()
+        });
+        let alternatives = self.alternatives.get().and_then(Option::as_ref);
+        let alternatives = alternatives.map_or(0, |names| {
+            names.directories.sorted().kept() + names.others.kept()
+        });
+        let kept = size_of::<Self>() + self.issuer.get().map_or(0, name) + points + alternatives;
+        (kept, self.coverage.borrow().len())
+    }
+
+    /// The octets of what it holds of one CRL.
+    pub(super) const PER_CRL: usize = size_of::<((usize, bool), MetCrl)>();
+}

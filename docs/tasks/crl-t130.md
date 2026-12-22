@@ -18,3 +18,9 @@ so a newer issuer-named partition that revokes is ignored beside a full CRL,
 where OpenSSL revokes. A point in the certificate's own cRLDistributionPoints
 that does not decode already fails the path (PATH-013, PATH-T012). Found in
 CRL-T126.
+
+Nor does such a partition ask a certificate of more than 16 issuer-relative
+points for a name (CRL-010, LIMIT-T018), as OpenSSL's does: beside a full CRL
+the certificate verifies here and OpenSSL refuses it.
+`a_partition_whose_point_is_not_read_asks_for_no_name`
+(`engine/src/trust.rs`) pins that, and the fix of this task changes it.

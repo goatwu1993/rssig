@@ -147,7 +147,7 @@ none.
 | Timestamps of a signer | 1 | TSA-004 | a rule of what a timestamp is, not a bound on work: it stays TSA-004's | the same |
 | `parse`: depth, objects, bytes, nodes, DER levels | 8, 64, 16 MiB, 65,536, 97 | LIMIT-008 | no inspection mode | no inspection mode |
 | A certificate the path builder reads | 65,534 octets (`rssig_path/reader.rs`, webpki's) | PATH-016 | `INT_MAX` | the input's length |
-| Relative distribution points of a certificate | no limit (LIMIT-T018) | CRL-010 | 16 | none |
+| Relative distribution points of a certificate | 16 (LIMIT-T018) | CRL-010 | 16 | none |
 | An EXTERNAL, EMBEDDED PDV or CHARACTER STRING in a policy qualifier | 5 levels (`COLLECT_DEPTH`, `engine/src/trust/policy.rs`) | PATH-028 | 5 (`ASN1_MAX_STRING_NEST`, `crypto/asn1/tasn_dec.c:1080`) | none |
 | A CRL the reader reads | 2^32 − 2 octets the CRL, its tbsCertList and its entries; 65,534 octets any other value (`rssig_crl.rs`, webpki's) | CRL-056 | `INT_MAX` | the input's length |
 
@@ -355,8 +355,10 @@ fixed, as the references avoid it, before the budget goes:
    100,000 directoryNames with 20 paths, 520 s and 2.2 s; of 1,500,000 URIs
    (30 MB), 62 s and 0.7 s. Over two CRLs of 14.4 MB that differ at the end,
    20 paths a search: failing, 4.9 s and 2.3 s, and succeeding, 5.4 s and
-   2.8 s. A certificate's own points are still read at each judgement
-   (LIMIT-T018).
+   2.8 s. A certificate's own points were still read at each judgement,
+   until LIMIT-T018 kept them with the certificate and what each CRL says of
+   it, and capped its issuer-relative points at OpenSSL's 16: its figures are
+   in [limit-t018.md](limit-t018.md).
    What one search's CRL signatures are bounded by (the CRLs of the name
    times the issuer keys its paths hold, 448 as measured, outside its 100
    signature checks) is LIMIT-T040, the owner's to decide.
@@ -461,8 +463,11 @@ one and its timestamp another. What that leaves, on these figures:
   keeps while it runs grows with its candidates: each as read; the
   purposes of each extKeyUsage that lacks the search's usage, in the octets
   the certificate spends on them (LIMIT-T036); and the prepared form of each
-  distinct name, which is the largest: 13.9 times the candidates' octets
-  for names of thousands of short RDNs, as before LIMIT-T036 (LIMIT-T042).
+  distinct name, which was the largest: 13.9 times the candidates' octets
+  for names of thousands of short RDNs, until LIMIT-T018 wrote it as one run
+  of octets, to be measured again (LIMIT-T042). What a verification keeps to
+  its end grows with its CRLs and certificates, up to 36 and 50 times the
+  octets of such names (LIMIT-T049).
 
 LIMIT-T030 then changes what one search may spend.
 
@@ -528,7 +533,8 @@ in its description.
 | 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result (done) | no |
 | 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold (done) | accepts more: a file `report_bytes` refused for such an error verifies |
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
-| 4i | LIMIT-T018: read a certificate's distribution points once per verification, and refuse more than OpenSSL's 16 relative points (decided) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
+| 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
+| 4j | LIMIT-T048: prepare a path certificate's names once for a verification (added on 2026-12-22, when LIMIT-T018 found it) | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -780,7 +786,7 @@ rejects more; both stay webpki's unless the owner takes OpenSSL's.
 | LIMIT-T025 | settled: roots spend no slot |
 | PATH-T059 | moot: nothing to charge name preparation to |
 | LIMIT-T013 | may change: LIMIT-T030 decides what bounds one search and so what it keeps |
-| LIMIT-T018 | changes: cap relative points at OpenSSL's 16 in place of charging them |
+| LIMIT-T018 | done before it: relative points capped at OpenSSL's 16 in place of charging them |
 | LIMIT-T011 | changes: no file reaches the stop "with one search left"; the case pins the search count another way |
 | LIMIT-T026 | changes with LIMIT-T032 |
 | LIMIT-T006, LIMIT-T008, LIMIT-T010 | may change with CRL-T141 |
