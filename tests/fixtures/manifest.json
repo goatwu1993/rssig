@@ -10438,6 +10438,198 @@
       ]
     },
     {
+      "file": "cab-good-path-leaf-no-eku.cab",
+      "sha256": "0a71b6369311c426a8e63df7643e068de78b6567bab24493dcd01dd67ac14f93",
+      "bytes": 1234,
+      "description": "PATH-T062 CAB twin of good-path-leaf-no-eku.exe: the CAB generator's cabinet signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-cab-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "cab-bad-path-leaf-no-eku-ca-eku.cab",
+      "sha256": "9a220711fc8b3688fc7bdcb5b44a704f8a2cf99edead68485f65c7ca84ebd8fe",
+      "bytes": 1250,
+      "description": "PATH-T062 CAB twin of bad-path-leaf-no-eku-ca-eku.exe: the CAB generator's cabinet signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-cab-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "msp-good-path-leaf-no-eku.msp",
+      "sha256": "82ecd5a2e6ab27326ddbded168dcc5635bc1e25a5a744b133e1972ccb75ed79b",
+      "bytes": 5120,
+      "description": "PATH-T062 MSP twin of good-path-leaf-no-eku.exe: the MSP generator's patch signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-msp-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "msp-bad-path-leaf-no-eku-ca-eku.msp",
+      "sha256": "24adc925749d1766e23a51b9df3f7e794b3abcb8634498e518f218df6eaa9ff3",
+      "bytes": 5120,
+      "description": "PATH-T062 MSP twin of bad-path-leaf-no-eku-ca-eku.exe: the MSP generator's patch signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-msp-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "navx-good-path-leaf-no-eku.navx",
+      "sha256": "c28b19f2d30b846e16f40a2c8dcb1977b711e30a988cf6216261cfa05527a151",
+      "bytes": 1221,
+      "description": "PATH-T062 NAVX twin of good-path-leaf-no-eku.exe: the NAVX generator's file signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-navx-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "navx-bad-path-leaf-no-eku-ca-eku.navx",
+      "sha256": "83fba072a313945e2688a6f535ce755faa87fb126789be34eb512cb926d6c64e",
+      "bytes": 1242,
+      "description": "PATH-T062 NAVX twin of bad-path-leaf-no-eku-ca-eku.exe: the NAVX generator's file signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-navx-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "powershell-good-path-leaf-no-eku.ps1",
+      "sha256": "c36e276aa34679a243c2d86f908620b349c6f7bdb4a10fc8ff271b7915ca9fca",
+      "bytes": 1755,
+      "description": "PATH-T062 PowerShell twin of good-path-leaf-no-eku.exe: the PowerShell generator's script signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-powershell-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "powershell-bad-path-leaf-no-eku-ca-eku.ps1",
+      "sha256": "d658c806514de732970261155a071ba0fdaa275b599ae23a77be2dae6fec6d51",
+      "bytes": 1783,
+      "description": "PATH-T062 PowerShell twin of bad-path-leaf-no-eku-ca-eku.exe: the PowerShell generator's script signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-powershell-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "psxml-good-path-leaf-no-eku.ps1xml",
+      "sha256": "0aeb1fe9d4d680bc6c13fe0545e9d7ecce5e28c98d33efe3f38f9c79b5fcbd85",
+      "bytes": 1922,
+      "description": "PATH-T062 PowerShell XML twin of good-path-leaf-no-eku.exe: the PowerShell XML generator's document signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-psxml-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "psxml-bad-path-leaf-no-eku-ca-eku.ps1xml",
+      "sha256": "f2793978e9cd9c286965210bbb8723968b82138f7c7c1de833052e0f4311855c",
+      "bytes": 1950,
+      "description": "PATH-T062 PowerShell XML twin of bad-path-leaf-no-eku-ca-eku.exe: the PowerShell XML generator's document signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-psxml-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
+      "file": "wsh-good-path-leaf-no-eku.vbs",
+      "sha256": "3adc9c3bdb0a14b838adeae3df0663d0d938658d43655fc4ccb862bade19805b",
+      "bytes": 1941,
+      "description": "PATH-T062 WSH (VBScript) twin of good-path-leaf-no-eku.exe: the WSH generator's VBScript comment signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-wsh-good-leaf-no-eku"
+      ]
+    },
+    {
+      "file": "wsh-bad-path-leaf-no-eku-ca-eku.vbs",
+      "sha256": "fee3b511530103d76df13d7a3e422884972bb2d78505f628027d0c3f10e966de",
+      "bytes": 1969,
+      "description": "PATH-T062 WSH (VBScript) twin of bad-path-leaf-no-eku-ca-eku.exe: the WSH generator's VBScript comment signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-007-wsh-bad-leaf-no-eku-under-ca-eku"
+      ]
+    },
+    {
       "file": "path-root-eku.der",
       "sha256": "4cd51ef79a621fc0ff81df235b9092e0c095e7d1778cd8f4a6da7b238e70a86b",
       "bytes": 407,

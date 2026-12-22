@@ -1143,9 +1143,6 @@ that.
   result there is compared with nothing, even when no predicted rule fired in
   it. Record which predicted rules rssig's search hit, and require its result
   to equal the prediction's when none did. Found in PR #275's review.
-- [ ] **PATH-T062** test: Pin PATH-007's rule for a signer without an EKU in the other Authenticode formats.
-  Only PE and MSI pin it; CAB, MSP, NAVX and the script formats share the
-  call but no case reaches it. Detail in [path-t062.md](docs/tasks/path-t062.md).
 - [ ] **PATH-T063** fix: Decide whether an MSIX/AppX signer without an EKU is accepted on a chain free of EKUs (owner decision).
   MSIX/AppX keep rejecting one; accepting accepts more, so ask first. Detail
   in [path-t063.md](docs/tasks/path-t063.md).

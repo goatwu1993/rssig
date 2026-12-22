@@ -551,6 +551,27 @@ fn write_msi(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Cer
         super::msi_fixtures::container(Some(&cms), Some(&prehash), cfb::Version::V3),
     );
 }
+/// PATH-T062: the CAB, MSP, NAVX and script twins of `write_msi`, each the
+/// file its generator's `signed_by` builds, signed here by `leaf` with
+/// `issuer` embedded.
+fn write_formats(out: &mut Files, label: &str, leaf: &Certificate, issuer: &Certificate) {
+    let sign = |content: &[u8]| signed_data(content, leaf, core::slice::from_ref(issuer));
+    let cab = super::cab_fixtures::base();
+    for (format, extension, file) in [
+        ("cab", "cab", super::cab_fixtures::signed_by(&sign)),
+        ("msp", "msp", super::msp_fixtures::signed_by(&cab, &sign)),
+        ("navx", "navx", super::navx_fixtures::signed_by(&sign)),
+        (
+            "powershell",
+            "ps1",
+            super::powershell_fixtures::signed_by(&sign),
+        ),
+        ("psxml", "ps1xml", super::psxml_fixtures::signed_by(&sign)),
+        ("wsh", "vbs", super::wsh_fixtures::signed_by(&sign)),
+    ] {
+        put(out, format!("{format}-{label}.{extension}"), file);
+    }
+}
 /// An Authenticode SignedData over `content` (an SpcIndirectDataContent),
 /// signed by `leaf` with the generator's key 42, embedding `leaf` and then
 /// `candidates` in order.
@@ -1691,6 +1712,10 @@ fn generate(out: &mut Files) {
                 &changed,
                 core::slice::from_ref(&issuer_eku),
             );
+            // PATH-T062: the same two chains in the other Authenticode
+            // formats, each signing its own generator's content.
+            write_formats(out, "good-path-leaf-no-eku", &changed, &ca);
+            write_formats(out, "bad-path-leaf-no-eku-ca-eku", &changed, &issuer_eku);
             // An issuer whose extKeyUsage omits code signing: the builder's
             // own EKU check rejects it (at `certificate_chain`), alone, and
             // first or second beside the issuer that lists code signing (the
@@ -3106,14 +3131,55 @@ fn pem_crls(pem: &[u8]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// The signature a signed path fixture embeds, read by its format's parser.
+fn envelope_of(extension: &str, bytes: &[u8]) -> Vec<u8> {
+    use crate::parse::{Powershell, wsh};
+    match extension {
+        "exe" => pe::Pe::parse(bytes)
+            .unwrap()
+            .certificate()
+            .unwrap()
+            .to_vec(),
+        // The MSI and MSP twins: the DigitalSignature stream.
+        "msi" | "msp" => {
+            use std::io::Read;
+            let mut cf = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).unwrap();
+            let mut stream = Vec::new();
+            cf.open_stream("\u{5}DigitalSignature")
+                .unwrap()
+                .read_to_end(&mut stream)
+                .unwrap();
+            stream
+        }
+        // A CAB pads its SignedData with zeros to eight bytes.
+        "cab" => {
+            let mut rest = crate::parse::Cab::parse(bytes).unwrap().signature();
+            let object = der::take(&mut rest).unwrap().full.to_vec();
+            assert!(rest.len() < 8 && rest.iter().all(|b| *b == 0), "padding");
+            object
+        }
+        "navx" => crate::parse::Navx::parse(bytes)
+            .unwrap()
+            .signature()
+            .to_vec(),
+        "ps1" => Powershell::parse(bytes).unwrap().signature().to_vec(),
+        "ps1xml" => Powershell::parse_xml(bytes).unwrap().signature().to_vec(),
+        "vbs" => wsh::Wsh::parse(bytes, wsh::Kind::VbScript)
+            .unwrap()
+            .signature()
+            .to_vec(),
+        other => panic!("no signature reader for {other:?} files"),
+    }
+}
+
 /// Every certificate the generator writes, as a `.der` or `.pem` file or in a
-/// PE's CMS, holds a key `generated_keys` recorded and is signed by one, and
-/// so is every CRL, so a key built without `key` (`identity()` in another
-/// module builds `[7; 32]` and `[9; 32]`) that ends up in a file, or signs
-/// one of them, shows here. Each PE holds one signature, verified here under
-/// one of the certificates checked, and no certificate this test cannot read,
-/// CRL or unsigned attribute to carry others. Every recorded key is found
-/// this way, so none is listed that no file uses.
+/// signed file's CMS, holds a key `generated_keys` recorded and is signed by
+/// one, and so is every CRL, so a key built without `key` (`identity()` in
+/// another module builds `[7; 32]` and `[9; 32]`) that ends up in a file, or
+/// signs one of them, shows here. Each signed file holds one signature,
+/// verified here under one of the certificates checked, and no certificate
+/// this test cannot read, CRL or unsigned attribute to carry others. Every
+/// recorded key is found this way, so none is listed that no file uses.
 #[test]
 fn every_path_certificate_and_crl_uses_recorded_keys() {
     use ::der::{Decode, Encode};
@@ -3170,22 +3236,10 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                     pe::Pe::parse(bytes).unwrap().certificate().unwrap(),
                 )
             }
-            Some(extension @ ("exe" | "msi")) => {
-                let msi_signature;
-                let envelope = if extension == "exe" {
-                    pe::Pe::parse(bytes).unwrap().certificate().unwrap()
-                } else {
-                    // PATH-T054's MSI twins: the DigitalSignature stream.
-                    use std::io::Read;
-                    let mut cf = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).unwrap();
-                    let mut stream = Vec::new();
-                    cf.open_stream("\u{5}DigitalSignature")
-                        .unwrap()
-                        .read_to_end(&mut stream)
-                        .unwrap();
-                    msi_signature = stream;
-                    &msi_signature
-                };
+            Some(
+                extension @ ("exe" | "msi" | "msp" | "cab" | "navx" | "ps1" | "ps1xml" | "vbs"),
+            ) => {
+                let envelope = &envelope_of(extension, bytes);
                 let parsed = crate::parse::SignedData::parse_inner(envelope).unwrap();
                 assert!(
                     parsed.revocation_choices_der().is_empty(),
