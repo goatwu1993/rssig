@@ -100,8 +100,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. LIMIT-T045 and LIMIT-T046 go first: only the counters hold
-  what they fix.
+  counter goes. LIMIT-T045 and LIMIT-T018 go first.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -191,16 +190,6 @@ that.
   own error in `signature_outcomes`. The command line refuses the result (LIMIT-007) once it is made;
   a library caller has no bound. `charge_loaded` (`decoded_bytes`) holds the number of such errors down today and
   LIMIT-T027 removes it, so this goes first. A bound changes what an error reports. Found in LIMIT-T044.
-- [ ] **LIMIT-T046** fix: Read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once.
-  Each judgement of a CRL for a certificate on an offered path decodes the CRL's
-  issuingDistributionPoint up to three times (`authority_for`, `listing_in_scope`,
-  `names_distribution_point` in `engine/src/trust.rs`), walks the CRL's extension list to find it,
-  prepares its names and compares each with the certificate's points; OpenSSL decodes it once, with
-  the CRL (`x_crl.c:252`, 3a3f1356). Two CRLs of one thisUpdate or one failure rank are ordered by
-  their bytes at each judgement, up to the first that differs. Measured (as LIMIT-T045): 64 failing
-  searches over a CRL of 2 MB that is one point of 100,000 names took 3.9 s, the error's JSON of 4
-  MB included; two equally new CRLs of 14.4 MB that differ at the end cost each search about 3 ms.
-  Only `charge_loaded` holds this down, so it goes before LIMIT-T027. Found in LIMIT-T044.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
@@ -245,9 +234,9 @@ that.
   Waits for LIMIT-T027 (limits redesign), which may drop or change it: the counter goes.
 - [ ] **LIMIT-T018** fix: Bound the distribution point name matching of a CRL's scope.
   CRL-010 expands and prepares every point name of a certificate for each
-  named CRL, twice per CRL and candidate path, uncapped and uncharged.
-  Found in the CRL-T126 review; detail in [limit-t018.md](docs/tasks/limit-t018.md).
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget to charge, the bound is OpenSSL's 16 relative points.
+  named CRL, at each judgement, uncapped and uncharged: 208 s for one search of one path, no counter refusing (measured in LIMIT-T046).
+  Owner decision (PR #342): read a certificate's points once for a verification, and refuse more than OpenSSL's 16 relative points.
+  Before LIMIT-T027; detail and measurements in [limit-t018.md](docs/tasks/limit-t018.md).
 
 ### PATH
 

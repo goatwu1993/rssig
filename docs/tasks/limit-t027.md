@@ -343,10 +343,20 @@ fixed, as the references avoid it, before the budget goes:
    for an expired one of that size, 16.4 s and 0.6 s; over one of 21.6 MB that
    lists the timestamped signer 600,000 times, 12.9 s and 1.0 s. What is left:
    an error lists every entry of a revoked serial, and holds the CRL's
-   extensions (LIMIT-T045: 77 MB of JSON and a peak of about 2 GB of memory for that CRL); each
-   judgement of a CRL decodes its issuingDistributionPoint, and orders two
-   equally ranked CRLs by their bytes (LIMIT-T046). Both go before the budget
-   does too.
+   extensions (LIMIT-T045: 77 MB of JSON and a peak of about 2 GB of memory for that CRL), which goes before the budget
+   does too. Each judgement of a CRL also read its extensions, decoded its
+   issuingDistributionPoint and compared each of its names with the
+   certificate's, compared each name of its authorityKeyIdentifier with the
+   issuer's certificates, and ordered two equally ranked CRLs by their bytes,
+   until LIMIT-T046: a verification keeps what the extensions say, the names
+   sorted, and the order of two CRLs once compared. Measured for 64
+   succeeding searches beside a CRL that is one point: of 100,000 URIs (2 MB),
+   3.2 s before and 0.1 s after, and 70 s and 1.9 s with 20 paths a search; of
+   100,000 directoryNames with 20 paths, 520 s and 2.2 s; of 1,500,000 URIs
+   (30 MB), 62 s and 0.7 s. Over two CRLs of 14.4 MB that differ at the end,
+   20 paths a search: failing, 4.9 s and 2.3 s, and succeeding, 5.4 s and
+   2.8 s. A certificate's own points are still read at each judgement
+   (LIMIT-T018).
    What one search's CRL signatures are bounded by (the CRLs of the name
    times the issuer keys its paths hold, 448 as measured, outside its 100
    signature checks) is LIMIT-T040, the owner's to decide.
@@ -517,7 +527,8 @@ in its description.
 | 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path (done) | no |
 | 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result (done) | no |
 | 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold | no: what an error reports |
-| 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once | no |
+| 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
+| 4i | LIMIT-T018: read a certificate's distribution points once per verification, and refuse more than OpenSSL's 16 relative points (decided) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |

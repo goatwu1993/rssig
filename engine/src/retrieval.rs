@@ -2800,6 +2800,23 @@ mod tests {
         }
     }
     #[test]
+    fn a_marker_holds_the_issuer_as_it_was_asked_about_not_as_the_body_wrote_it() {
+        // CRL-061: each judgement of a certificate prepares a marker's issuer
+        // again, so it is the request's octets, a certificate's, however long
+        // the refused body spells the same name (LIMIT-T046).
+        let name = |common_name: &str| {
+            let attribute = [tlv(6, &[0x55, 4, 3]), tlv(0x0c, common_name.as_bytes())].concat();
+            tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute)))
+        };
+        let issuer = name("a b");
+        let spelled = name(&format!("A{}B", " ".repeat(80)));
+        let mut markers = Vec::new();
+        let body = envelope_claiming(&spelled, "270115075820Z");
+        crate::trust::note_body_in(&mut markers, &|_| false, &body.bytes, &issuer);
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].issuer, issuer);
+    }
+    #[test]
     fn a_marker_goes_when_the_same_crl_loads_from_another_body() {
         // CRL-061: a CRL that arrives framed so that the loader refuses it is
         // noted; when the same CRL then loads from another body what it said

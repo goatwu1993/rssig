@@ -47,6 +47,9 @@ It also sorts a CRL's entries by serial number once, when a certificate is first
 each lookup then finds that serial's entries alone (LIMIT-T041), which the revocation rules read once
 for the verification, however often a CRL lists the serial (LIMIT-T044).
 A CRL its searches' results name is hashed once for them all, and reported without decoding it again (LIMIT-T044).
+What its extensions say of the certificates it covers is read once too, with the names of its issuingDistributionPoint and
+authorityKeyIdentifier sorted, so that a certificate's name is looked up among them, not compared with each; and two
+CRLs that only their bytes order are compared once (LIMIT-T046).
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
 that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.
