@@ -135,8 +135,18 @@ authenticated and parsed as bounded XML. Deployment selection, capability policy
 device applicability, and installability are not evaluated. Unknown manifest
 elements/attributes, flat or external package references, optional bundles, stub
 packages, compressed package entries, and nested bundles are outside this profile.
-The existing ZIP limits apply to both levels: each embedded package is at most
-64 MiB, and the entire bundle is at most 256 MiB.
+The ZIP limits above apply to the bundle and to each embedded package, which is
+an entry of the bundle and so at most 64 MiB. The bundle and its packages
+together also declare at most 256 MiB of uncompressed data: the bundle's own
+total, which counts each package at its stored size, plus the total each package
+declares. The package that takes the sum past that is refused before it is
+verified, as `invalid_appx` at `appx` with `details.bundle_package` naming
+it (APPX-T013). The bound is rssig's own: Microsoft documents none, and
+relic 02c54d58 verifies each package of a bundle with no count or size
+(`lib/signappx/bundle.go:95-103`). No case pins this: the verification budget charges `decoded_bytes`
+four times what each package declares before the sum is checked, so today such a
+bundle fails `resource_limit_exceeded` first; unit tests in
+`engine/src/verify/appx.rs` cover the bound.
 
 ## XML, identity, and catalogs
 
