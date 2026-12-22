@@ -33,6 +33,8 @@ terms there.
 - `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
 - `make lint`: also the feature sets, the macOS target and fuzz lockfile drift.
 - `make verdict-report`: the verdicts a change moves (see "Pre-1.0 flow").
+- `make status`: where the open milestone stands, computed from the tree and
+  the open pull requests.
 
 Layout, coverage, CI and the harnesses (`make limbo`, `make pkits`,
 `make package-check`) are in [docs/testing.md](docs/testing.md).

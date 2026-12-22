@@ -12,16 +12,16 @@ use std::{
 use crate::by_product::local_by_product;
 
 /// The repository root, which is the root package's directory.
-fn root() -> &'static Path {
+pub(crate) fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn read(path: &str) -> String {
+pub(crate) fn read(path: &str) -> String {
     std::fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
 /// Every `<SCOPE>-T<NNN>` in `text`, as (scope, number).
-fn task_ids(text: &str) -> Vec<(String, u32)> {
+pub(crate) fn task_ids(text: &str) -> Vec<(String, u32)> {
     let bytes = text.as_bytes();
     let mut ids = Vec::new();
     for (at, _) in text.match_indices("-T") {
@@ -105,7 +105,7 @@ fn next_numbers(todo: &str) -> (BTreeMap<String, u32>, Vec<String>) {
 }
 
 /// The scopes `scopes.yml` lists, uppercased as task IDs spell them.
-fn scopes() -> Vec<String> {
+pub(crate) fn scopes() -> Vec<String> {
     let yaml = yaml_rust2::YamlLoader::load_from_str(&read("scopes.yml")).unwrap();
     yaml[0]["scopes"]
         .as_hash()

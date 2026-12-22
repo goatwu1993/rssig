@@ -187,7 +187,8 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
 ## Release checklist
 
 For each release (0.2.0 was the first, BUILD-T007), on the latest `main` with every
-check green:
+check green, every required task of its milestone but the release task done
+(`make status`) and each exit criterion of its release task's document met:
 
 1. **Version.** Set `version` in `Cargo.toml` and `engine/Cargo.toml`, the
    root's engine dependency (`rssig-engine = { path = "engine", version =
@@ -218,6 +219,9 @@ check green:
    `cargo +1.89.0 test --locked -p rssig-engine --no-default-features --features verify-core`.
 4. **Tag.** Merge the release PR, then tag its squash commit with an annotated
    tag `v<version>` whose message is the changelog section, and push the tag.
+   The owner pushes the tag ("The tag is the owner's, after the merge.",
+   in the squash commit of 0.3.0, f2cab79, PR #259); the session prepares
+   the tag's message.
 5. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
    each runtime-tested target, build reproducibly (below), archive
    `rssig-<version>-<target>.tar.gz` holding the binary, `README.md`,
