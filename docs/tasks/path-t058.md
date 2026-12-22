@@ -25,7 +25,7 @@ OpenSSL refuses such a name outright (PATH-T057). It predates PR #277, which
 kept the re-encoded comparison.
 
 Fix: compare the names as the file holds them (the tbsCertificate's raw
-issuer and subject), as `Search::same_name` does, so a certificate is
+issuer and subject), as the search does (`Search::same_name` then; `Names::class` since LIMIT-T036), so a certificate is
 self-issued exactly when the builder takes its issuer and subject as one name.
 That rejects more, so it is the agent's call (AGENTS.md "Pre-1.0 flow" item 2);
 pin it with a policy fixture of that shape whose verdict the exemption decides. PATH-T057's

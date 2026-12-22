@@ -367,7 +367,7 @@ fn no_accepted_usage(report: CertificateReport) -> VerificationError {
 /// and so the result of `TrustStore::verify` (LIMIT-T007). The builder
 /// (`trust/rssig_path`) reads the requested usage in one place only: a
 /// certificate on a candidate path that carries an extKeyUsage must list it
-/// (`check_usage`, from `issuer_independent`; absent, any usage passes), and
+/// (`check_usage`, from `usage_listed`; absent, any usage passes), and
 /// a configured anchor carries none: the builder keeps only its name, key
 /// and name constraints (`Anchor`, `anchors_hold_no_usage`). The signer's
 /// own list holds every usage tried, and has decoded as a SEQUENCE OF OBJECT

@@ -1020,14 +1020,14 @@ fn an_extended_key_usage_must_list_the_usage() {
     with(&[forge::SERVER_AUTH, microsoft]).fails(PathError::RequiredEkuNotFoundContext(
         RequiredEkuNotFoundContext {
             required: forge::CODE_SIGNING.to_vec(),
-            present: vec![forge::SERVER_AUTH.to_vec(), microsoft.to_vec()],
+            present: vec![forge::SERVER_AUTH.to_vec(), microsoft.to_vec()].into(),
         },
     ));
     assert_eq!(
         message(&PathError::RequiredEkuNotFoundContext(
             RequiredEkuNotFoundContext {
                 required: forge::CODE_SIGNING.to_vec(),
-                present: vec![microsoft.to_vec()],
+                present: vec![microsoft.to_vec()].into(),
             }
         )),
         "certificate chain validation failed: a certificate's extKeyUsage does not list the \
@@ -1180,6 +1180,62 @@ fn a_candidate_that_does_not_read_ranks_above_an_unknown_issuer() {
     chain.fails(PathError::UnknownIssuer);
 }
 
+/// LIMIT-T036: a search reads its candidates once and keeps those that do
+/// not read as one failure, the first of their most specific. It counts where
+/// that candidate stands: of two failures as specific as each other the
+/// search ends with the earlier (`PathError::most_specific`), as it did
+/// reading every candidate at every path-build call, and as webpki does (the
+/// differential runs beside each search here).
+#[test]
+fn a_candidate_that_does_not_read_counts_where_it_stands() {
+    let unread = vec![0x05, 0x00];
+    let unread_error = PathError::TrailingData(Structure::SignedData);
+    // An issuer that reads, with a validity that does not: a failure of the
+    // path through it, as specific as the unread candidate's.
+    let (root, mut ca, leaf) = basic();
+    ca.validity = forge::seq(&[
+        tlv(0x18, b"20240101000000Z0"),
+        forge::generalized(NOW + 1000),
+    ]);
+    let path_error = PathError::TrailingData(Structure::Time);
+    assert_eq!(unread_error.rank(), path_error.rank());
+    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    chain.candidates.push(unread.clone());
+    chain.fails(path_error);
+    chain.candidates.swap(0, 1);
+    chain.fails(unread_error.clone());
+
+    // Two that do not read, as specific as each other, after one less
+    // specific: the first of the most specific, in either order.
+    let short = vec![0x30, 0x00];
+    let mut trailed = Forged::ca("other", 9, "root", 1);
+    trailed.trailing = vec![0x05, 0x00];
+    let trailed_error = PathError::TrailingData(Structure::Certificate);
+    assert_eq!(unread_error.rank(), trailed_error.rank());
+    let (root, ca, leaf) = basic();
+    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    chain.roots = vec![Forged::ca("unknown", 8, "unknown", 8).der()];
+    chain.candidates = vec![short.clone(), unread.clone(), trailed.der()];
+    chain.fails(unread_error);
+    chain.candidates = vec![short, trailed.der(), unread.clone()];
+    chain.fails(trailed_error);
+
+    // At every path-build call, not only the signer's: under the first
+    // issuer, which leads nowhere, the call meets the unread candidate
+    // first; the second issuer's validity is met after it.
+    let root = Forged::ca("root", 1, "root", 1);
+    let nowhere = Forged::ca("a", 4, "nobody", 9);
+    let mut late = Forged::ca("a", 5, "root", 1);
+    late.validity = forge::seq(&[
+        tlv(0x18, b"20240101000000Z0"),
+        forge::generalized(NOW + 1000),
+    ]);
+    let leaf = Forged::leaf("publisher", 3, "a", 4);
+    let mut chain = Chain::new(&leaf, &[&nowhere, &late], &root);
+    chain.candidates.push(unread);
+    chain.fails(PathError::TrailingData(Structure::SignedData));
+}
+
 #[test]
 fn a_loop_of_names_and_keys_is_not_followed() {
     // a and b issue each other; neither reaches the root.
@@ -1273,6 +1329,224 @@ fn hostile() -> Chain {
     let leaf = Forged::leaf("publisher", 3, "x", 20);
     let refs: Vec<&Forged> = issuers.iter().collect();
     Chain::new(&leaf, &refs, &root)
+}
+
+/// What `work` added to `count`, one of the builder's test-only counts of
+/// the work no limit of a search counts (LIMIT-T036).
+#[cfg(feature = "std")]
+fn counted(
+    count: &'static std::thread::LocalKey<core::cell::Cell<usize>>,
+    work: impl FnOnce(),
+) -> usize {
+    let before = count.with(core::cell::Cell::get);
+    work();
+    count.with(core::cell::Cell::get) - before
+}
+
+/// LIMIT-T036: a search reads (parses) each candidate once, however many
+/// path-build calls try it as an issuer. `hostile()` runs the search to its
+/// path-build limit, 200,000 calls over twelve candidates; reading every
+/// candidate at every call, as the search did, read them 389,648 times. The
+/// search reads twelve. Every parse of a certificate while it runs, the
+/// signer's, the root's and the differential's own included, is a few for
+/// each certificate of the chain, wherever in the search it is made.
+#[test]
+#[cfg(feature = "std")]
+fn a_search_reads_each_candidate_once() {
+    let chain = hostile();
+    let mut read = 0;
+    let parsed = counted(&super::PARSED, || {
+        read = counted(&super::READ, || {
+            chain.fails(PathError::MaximumPathBuildCallsExceeded)
+        });
+    });
+    assert_eq!(read, 12);
+    assert!(parsed <= 8 * 14, "{parsed} certificates parsed");
+}
+
+/// LIMIT-T036: a search whose signer is issued by a root reads no candidate.
+#[test]
+#[cfg(feature = "std")]
+fn a_search_that_ends_at_the_signer_reads_no_candidate() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let other = Forged::ca("x", 20, "x", 20);
+    let leaf = Forged::leaf("publisher", 3, "root", 1);
+    let chain = Chain::new(&leaf, &[&other], &root);
+    assert_eq!(counted(&super::READ, || chain.accepts(&[])), 0);
+}
+
+/// LIMIT-T036: a search gives each root the class of its name once, however
+/// many path-build calls look for a root of their head's issuer's name.
+#[test]
+#[cfg(feature = "std")]
+fn a_search_names_each_root_once() {
+    let mut chain = hostile();
+    chain.roots.push(Forged::ca("other", 2, "other", 2).der());
+    let named = counted(&super::ROOTS_NAMED, || {
+        chain.fails(PathError::MaximumPathBuildCallsExceeded)
+    });
+    assert_eq!(named, 2);
+}
+
+/// LIMIT-T036: a path-build call takes up only candidates it tries, each
+/// charged to the search's path-build calls. A candidate of the head's
+/// issuer's name whose key is on the path is a loop (PATH-001, PATH-037), not
+/// tried: 36 more of `hostile()`'s name with the key of its first, each
+/// another certificate by its serial, were looked at in every call whose
+/// path held that key, uncharged. (Few, since webpki, which the differential
+/// runs beside the search, reads every candidate at every call.)
+#[test]
+#[cfg(feature = "std")]
+fn a_call_takes_up_only_the_candidates_it_tries() {
+    let mut chain = hostile();
+    for serial in 0..36u8 {
+        let mut again = Forged::ca("x", 20, "x", 20);
+        again.serial = tlv(0x02, &[0x40, serial]);
+        chain.candidates.push(again.der());
+    }
+    let met = counted(&super::MET, || {
+        chain.fails(PathError::MaximumPathBuildCallsExceeded)
+    });
+    assert!(met <= MAX_PATH_BUILD_CALLS + 1, "{met} candidates taken up");
+}
+
+/// LIMIT-T036: the candidates of the head's issuer's name are tried in
+/// candidate order, whatever their keys: the search keeps them by key, to
+/// leave out a key on the path at once, and takes the earliest of each
+/// key's next. The first and third here have one key and the second
+/// another; the second, expired, and the third, not yet valid, fail as
+/// specifically as each other, so the search ends with the earlier's
+/// failure. Tried key by key it would end with the third's.
+#[test]
+fn candidates_of_one_name_are_tried_in_candidate_order_whatever_their_keys() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let nowhere = Forged::ca("a", 4, "nobody", 9);
+    let mut expired = Forged::ca("a", 5, "root", 1);
+    expired.validity = forge::validity(NOW - 2, NOW - 1);
+    let mut early = Forged::ca("a", 4, "root", 1);
+    early.validity = forge::validity(NOW + 1, NOW + 2);
+    let leaf = Forged::leaf("publisher", 3, "a", 4);
+    let chain = Chain::new(&leaf, &[&nowhere, &expired, &early], &root);
+    match chain.run() {
+        Outcome::Failed(decisive, message) => {
+            assert_eq!(decisive, Decisive::Builder);
+            assert!(message.contains("has expired"), "{message}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// LIMIT-T036: a candidate's extKeyUsage is read once in a search, not at
+/// every path-build call that meets it nor for each place it may take on a
+/// path.
+#[test]
+#[cfg(feature = "std")]
+fn a_candidates_usage_is_read_once() {
+    let root = Forged::ca("root", 1, "root", 1);
+    // Twelve issuers of one name: six may stand anywhere, six list another
+    // usage only and fail wherever a call meets them.
+    let issuers: Vec<Forged> = (0..12)
+        .map(|k| {
+            let ca = Forged::ca("x", 20 + k, "x", 20 + k);
+            if k % 2 == 0 {
+                ca
+            } else {
+                ca.with(forge::eku(&[forge::SERVER_AUTH]))
+            }
+        })
+        .collect();
+    let leaf = Forged::leaf("publisher", 3, "x", 20);
+    let refs: Vec<&Forged> = issuers.iter().collect();
+    let chain = Chain::new(&leaf, &refs, &root);
+    let mut checked = 0;
+    let read = counted(&super::USAGES_READ, || {
+        checked = counted(&super::CHECKED, || {
+            assert!(matches!(chain.run(), Outcome::Failed(..)));
+        });
+    });
+    // The signer's, and each candidate's once; the candidates were judged
+    // at several places each.
+    assert_eq!(read, 1 + 12);
+    assert!(checked > 12, "{checked} checks");
+}
+
+/// LIMIT-T036: what a search keeps of a candidate whose extKeyUsage lacks
+/// its usage is the purposes as the certificate encodes them, and a copy of
+/// the failure, which the search hands out at every path-build call that
+/// meets the candidate, shares them.
+#[test]
+fn a_failed_usages_purposes_are_kept_as_encoded_and_shared() {
+    // Purposes of each length about where a length takes one octet more:
+    // none, up to 127 in one, 128 to 255 in two, 256 and more in three.
+    let listed: Vec<Vec<u8>> = [3, 0, 127, 128, 255, 256, 300, 65_534, 1]
+        .iter()
+        .enumerate()
+        .map(|(at, length)| vec![at as u8 + 1; *length])
+        .collect();
+    let present = error::Purposes::from(listed.clone());
+    assert_eq!(present.iter().collect::<Vec<_>>(), listed);
+    // A tag before each, and its length: one octet for four of them, two
+    // for two, three for three.
+    let encoded = listed.iter().map(Vec::len).sum::<usize>() + 9 + 4 + 2 * 2 + 3 * 3;
+    assert_eq!(present.shared_with(&present.clone()), Some(encoded));
+    assert_eq!(error::Purposes::from(Vec::new()).iter().count(), 0);
+}
+
+/// LIMIT-T036: a candidate's checks that need no issuer keep their order
+/// when a search remembers them: validity, then basicConstraints, then
+/// extKeyUsage, the first failure being the candidate's, also where a later
+/// one would be more or less specific. Two issuers lead to the candidate, so
+/// the second path meets what the first made of it.
+#[test]
+fn a_candidates_remembered_checks_keep_their_order() {
+    let fails = |change: &dyn Fn(Forged) -> Forged, message: &str| {
+        let root = Forged::ca("root", 1, "root", 1);
+        let above = change(Forged::ca("b", 6, "root", 1).with(forge::eku(&[forge::SERVER_AUTH])));
+        let first = Forged::ca("a", 4, "b", 6);
+        let second = Forged::ca("a", 5, "b", 6);
+        let leaf = Forged::leaf("publisher", 3, "a", 4);
+        match Chain::new(&leaf, &[&first, &second, &above], &root).run() {
+            Outcome::Failed(decisive, found) => {
+                assert_eq!(decisive, Decisive::Builder);
+                assert!(found.contains(message), "{found}");
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    // Expired, which is more specific than its usage; then not a CA, which
+    // is less; then only its usage.
+    fails(
+        &|mut above| {
+            above.validity = forge::validity(NOW - 2, NOW - 1);
+            above
+        },
+        "has expired",
+    );
+    fails(
+        &|mut above| {
+            above.extensions = Some(vec![
+                forge::basic_constraints(false, None),
+                forge::eku(&[forge::SERVER_AUTH]),
+            ]);
+            above
+        },
+        &PathError::EndEntityUsedAsCa.text(),
+    );
+    fails(&|above| above, "does not list the required purpose");
+}
+
+/// LIMIT-T036: the checks of a candidate that need no issuer (validity,
+/// basicConstraints and the path length, extKeyUsage) are made once for each
+/// place it may take on a path, not at every path-build call: `hostile()`'s
+/// twelve candidates at up to six places, where the search made 32,473.
+#[test]
+#[cfg(feature = "std")]
+fn a_candidate_is_checked_once_for_each_place_on_a_path() {
+    let chain = hostile();
+    let checked = counted(&super::CHECKED, || {
+        chain.fails(PathError::MaximumPathBuildCallsExceeded)
+    });
+    assert!(checked <= 12 * MAX_INTERMEDIATES, "{checked} checks");
 }
 
 /// PATH-037: a search prepares (decodes) each distinct name once, however
@@ -2461,7 +2735,8 @@ fn failures_and_webpki_errors() -> Vec<(PathError, webpki::Error)> {
                 present: vec![
                     forge::SERVER_AUTH.to_vec(),
                     vec![0x81, 0x01, 0x82, 0x80, 0x03],
-                ],
+                ]
+                .into(),
             }),
             W::RequiredEkuNotFoundContext(webpki::RequiredEkuNotFoundContext {
                 required: webpki::KeyUsage::required_if_present(forge::CODE_SIGNING),
@@ -3066,9 +3341,11 @@ fn an_algorithm_is_reported_by_its_oid_and_octets() {
 }
 
 /// The requested usage is read in one place: `Search::usage`, set from the
-/// request, is handed to `issuer_independent` for each certificate on a
-/// path, which hands it to `check_usage`, which compares it with that
-/// certificate's extKeyUsage and names it in the failure. RDP's
+/// request, is handed to `usage_listed`, for the signer through
+/// `issuer_independent` and once for each candidate a path takes up
+/// (`Search::issuer_independent`), which hands it to `check_usage`, which
+/// compares it with that certificate's extKeyUsage and names it in the
+/// failure. RDP's
 /// `usage_steers_the_path` (LIMIT-T007) rests on this: a path check that
 /// read the usage anywhere else, in any file under `rssig_path/` but its
 /// tests (declared for tests only, and no module brought in by `#[path]`),
@@ -3133,8 +3410,11 @@ pub(crate) fn usage_is_read_once() {
             &[
                 "usage: request.usage,",
                 "usage: &'static [u8],",
-                "issuer_independent(head, self.time, role, sub_cas, self.usage)?;",
+                "issuer_independent(head, self.time, Role::Signer, sub_cas, self.usage)?;",
+                ".or_insert_with(|| usage_listed(head, self.usage))",
                 "usage: &[u8],",
+                "usage_listed(cert, usage)",
+                "fn usage_listed(cert: &Cert<'_>, usage: &[u8]) -> core::result::Result<(), PathError> {",
                 "|value| check_usage(value, usage),",
                 "usage: &[u8],",
                 "if purpose == usage {",

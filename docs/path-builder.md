@@ -49,9 +49,13 @@ webpki's data, copied (NOTICE).
 
 1. The signer and every configured root are read (`cert.rs`). A signer that
    does not read fails the search, and a root that does not read fails every
-   verification with that store. A candidate is read when it is tried: one
-   that does not read is rejected, its failure ranked, and the search goes
-   on.
+   verification with that store. The candidates are read once, when a step
+   of the search first finds no root to end at (LIMIT-T036): one that does
+   not read is rejected at each step, where it stands among the candidates,
+   its failure ranked, and the search goes on. A step looks its roots and
+   candidates up by name, and a candidate's checks that need no issuer are
+   made once for each place it may take on a path, so a step works only on
+   the issuers it tries, which the search counts.
 2. From the signer, depth-first: a distrusted key, then the checks that need
    no issuer (validity, basicConstraints and the path length, extKeyUsage,
    and for the signer that it carries no nameConstraints, PATH-036), then

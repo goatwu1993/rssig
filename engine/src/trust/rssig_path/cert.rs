@@ -18,6 +18,7 @@ use super::reader::{
 use core::ops::Range;
 
 /// The signed part of a certificate and its signature.
+#[derive(Clone)]
 pub(crate) struct SignedData<'a> {
     /// The TBSCertificate's whole encoding: what the signature covers.
     pub(super) data: &'a [u8],
@@ -30,6 +31,7 @@ pub(crate) struct SignedData<'a> {
 
 /// A certificate as rssig's builder reads it. Each field is the encoded
 /// value (content octets) of the element it names.
+#[derive(Clone)]
 pub(crate) struct Cert<'a> {
     /// The whole certificate as given.
     pub(super) der: &'a [u8],
@@ -118,8 +120,8 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 /// named here with its entry and in the differential's
 /// `PredictedDifference`; a later one (PATH-T034 to PATH-T037, PATH-T041)
 /// adds its own and is undone in the same place. PATH-037's
-/// (`IssuerNameSpelling`) is undone in the search, which compares names by
-/// their bytes when it reads as webpki does (`Search::same_name`).
+/// (`IssuerNameSpelling`) is undone in the search, which takes names as one
+/// only by their bytes when it reads as webpki does (`Names::class`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reading {
     /// Production: every predicted difference taken.
@@ -173,6 +175,8 @@ impl<'a> Cert<'a> {
         unread: UnreadCritical,
         reading: Reading,
     ) -> Result<Self, PathError> {
+        #[cfg(all(test, feature = "std"))]
+        super::count(&super::PARSED);
         let (tbs, signed) = read_all(der, PathError::TrailingData(Structure::Certificate), |c| {
             nested(
                 c,
