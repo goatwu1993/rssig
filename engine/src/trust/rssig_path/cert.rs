@@ -18,6 +18,7 @@ use super::reader::{
 use core::ops::Range;
 
 /// The signed part of a certificate and its signature.
+#[derive(Clone)]
 pub(crate) struct SignedData<'a> {
     /// The TBSCertificate's whole encoding: what the signature covers.
     pub(super) data: &'a [u8],
@@ -30,6 +31,7 @@ pub(crate) struct SignedData<'a> {
 
 /// A certificate as rssig's builder reads it. Each field is the encoded
 /// value (content octets) of the element it names.
+#[derive(Clone)]
 pub(crate) struct Cert<'a> {
     /// The whole certificate as given.
     pub(super) der: &'a [u8],

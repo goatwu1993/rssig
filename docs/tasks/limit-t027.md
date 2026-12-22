@@ -23,6 +23,9 @@ The owner, on 2026-12-16, in the Claude conversation:
 - "middle option seems nice in same pr?" (to keeping the search and using a candidate issuer's key identifier in choosing it, which OpenSSL does: PATH-T068, which put the ways of doing so to the owner)
 - "1 A" (of [Choosing an issuer](#choosing-an-issuer-path-t068): the key identifier is not read)
 - The recommended option, chosen in the question dialog, for one path search (C), for the path length (five, counted as today) and for nested signatures (B)
+- "i did not mean nk budget. i mean total budget should be replaced by something like bouncy castle path search budget( per path?" (2026-12-22: the total goes, a budget for each path search stays)
+- "ok do step 6 after step 5" (2026-12-22)
+- On 2026-12-22, with [the measured cost](#what-the-removal-costs) before them, in the question dialog: "Keep a signature count (Recommended)" for what bounds a whole file once the total is gone (the option read "64 signatures reported per file, as today": today's `reports`), and "Fix first, then step 5 (Recommended)" for the search that read every candidate at every step (LIMIT-T036)
 
 So the aim: a limit rssig keeps is one OpenSSL or Bouncy Castle also has, at
 the commits [docs/decisions.md](../decisions.md#entry-format) pins, so that a
@@ -275,6 +278,16 @@ it, before the budget goes:
    (done: the bundle and its packages together declare at most 256 MiB,
    checked before each package is verified).
 
+4. **A path search read every candidate at every step** (fixed by
+   LIMIT-T036; found by the measurement below, not by the research). Each
+   path-build call parsed every certificate the SignedData carries to find
+   those its head's issuer names, and compared the head's issuer with every
+   configured root, and no limit of the search counted either: its 200,000
+   calls bound the issuers tried, not the certificates read to find them. One
+   search took 6 s with 49 candidates and 25 s with 256, and only the
+   budget's `certificates` (256 for a file) held that down. LIMIT-T036 reads
+   the candidates once per search and looks issuers and roots up by name.
+
 With those fixed, a verification's work is linear in the file's size for a
 given configuration, and each signature's part of it is bounded by the path
 search's own limits, as OpenSSL's is by its depth and Bouncy Castle's by its
@@ -290,39 +303,75 @@ number of path searches is bounded only by the file's size: an Authenticode
 SignedData holds one signer (CMS-017) and a signer one timestamp (TSA-004),
 but nothing counts the nested signatures on the primary. Each search may
 still spend its own limits: 100 signature checks, 200,000 issuers tried,
-250,000 name-constraint subtrees and 100,000 policy steps. A SignedData that
-makes a search spend them needs about a hundred candidate certificates, some
-tens of KiB, so a file at the command line's 128 MiB ceiling can hold a few
-thousand such signatures. Against today's worst case that is an estimate of:
+250,000 name-constraint subtrees and 100,000 policy steps. An RDP signature
+stays at 64 signers (CMS-010).
 
-| Work | Today | After, estimated | Times |
+Measured on 2026-12-22 at d92841e (the head of PR #328), with a product
+build (no differential beside the search) on one core of a shared 2.8 GHz
+VM; the same file varied by up to a factor of 1.7 between runs. Each file
+is a PE whose signatures, each with a countersignature (two searches), are
+built to spend one of a search's limits. "Roomy" is the budget with every
+counter out of reach. The files and the runner were scratch and are not
+kept.
+
+| File | Today's budget | Roomy, before LIMIT-T036 | Roomy, after LIMIT-T036 |
 |---|---|---|---|
-| Path searches | 64 | 2,500 to 6,000 | 40 to 100 |
-| Issuers tried | 12,800,000 | 2,500 to 6,000 times 200,000 | 40 to 100 |
-| Name-constraint subtrees read | 16,000,000 | 2,500 to 6,000 times 250,000 | 40 to 100 |
-| Policy steps | 6,400,000 | 2,500 to 6,000 times 100,000 | 40 to 100 |
-| Signature checks | 1,024 | 2,500 to 6,000 times 100 | 250 to 600 |
+| 1 signature spending the 200,000 issuers of each search, 49 certificates (9 KB) | verifies, 12.6 s | 8.4 to 14.2 s | 0.2 s |
+| the same with 256 certificates (39 KB) | verifies, 51 s | not run | 0.2 s |
+| 5 such signatures (40 KB) | verifies, 58 s; 100 s with 121 roots | not run | 1.6 s; 0.7 s with 121 roots (today's budget) |
+| 32 such signatures (251 KB) | refused at the sixth (`certificates`), 60 s; 1.1 s after LIMIT-T036 | 399 s | 6.2 s |
+| 256 such signatures (2 MB) | refused | not run | 57 s |
+| 256 signatures spending the 100 signature checks, P-256 (6 MB) | refused (`certificates`), 0.2 s | 20 s | 19 s |
+| the same, P-384 (7 MB) | refused (`certificates`), 0.5 s | 70 s | not run |
+| 256 signatures spending the 250,000 name-constraint subtrees, short names (4 MB) | refused (`reports`), 1.5 s | 11 s | 9 s |
+| the same over 85 names of 250 octets, 33 paths (20 MB) | refused (`crypto_operations`), 3 to 5 s | 213 s | 230 s |
+| 256 signatures spending the 100,000 policy steps (2 MB) | refused (`reports`), 0.3 s | 2.3 s | 3.4 s |
+| 1,024 ordinary signatures (1.7 MB) | refused (`reports`), 0.1 s | 2.0 s, 46 MB | 2.6 s, 46 MB |
+| 16,001 ordinary signatures (27 MB) | not run | 35 s, 662 MB | not run |
+| 80,200 ordinary signatures (134 MB) | not run | 171 s, 3.3 GB | not run |
 
-Minutes where today's worst is seconds. These are estimates, not
-measurements. OpenSSL and Bouncy Castle have the same shape (a chain, or a
-path build, for each signer, and no count of signers), and the caller's lever
-is the size of the input (`--max-input-bytes`). An RDP signature stays at 64
-signers (CMS-010).
+What the figures show:
 
-So LIMIT-T027 builds such a file and measures it with and without the
-budget, each of the five kinds of work apart, and puts the figures to the
-owner with the `owner-question` skill before the removal merges: the task is
-marked an owner decision for that. The alternative, if the owner does not
-accept them, is one count that no reference has (path searches per
-verification), kept as rssig's one departure. Steps 1 to 4 do not change this
-cost; LIMIT-T030 does, by what it lets one search spend.
+- **Today's budget did not hold a file to seconds.** A file of 40 KB took
+  58 s, and 100 s with the system's roots, because nothing counted the
+  certificates a search read at each step (item 4 of
+  [What the budget hides](#what-the-budget-hides)). An earlier version of
+  this section estimated "minutes where today's worst is seconds"; both ends
+  were wrong.
+- **Without a total, time grows with the signatures in the file**, at 0.2 s
+  to 1 s for each signature built to spend a limit once LIMIT-T036 is in
+  (0.3 s where P-384 signatures are checked, measured before LIMIT-T036,
+  which does not touch that work; 0.9 s where long names meet many
+  subtrees). Such a signature needs 8 KB to 78 KB, so a hostile file
+  costs about 10 to 30 s for each MiB, and one at the command line's 128 MiB
+  ceiling 20 minutes to an hour. Extrapolated from the 256-signature runs;
+  no file near the ceiling was run.
+- **Without a total, memory grows with the signatures too.** Every
+  signature's report is kept until the result is written, with each
+  certificate it carries, so the 1,024 to 80,200 ordinary signatures took
+  about 25 times the file's size, 39 KB a signature.
+
+OpenSSL and Bouncy Castle have the same shape (a chain, or a path build,
+for each signer, and no count of signers): their callers hand them one
+signature, and a caller that reads nested signatures (osslsigncode) counts
+none. So the owner chose, on these figures (2026-12-22), to keep one count
+as rssig's own where no reference has one: **64 reports for a file**,
+today's `reports`, of which a signature takes one and its timestamp
+another. With it the files measured cost at most about half a minute (64
+searches at up to 0.5 s each), under what today's budget admits, and memory
+is bounded as today. Every other counter goes. LIMIT-T030 then changes what
+one search may spend.
 
 ## The design
 
-1. **No total.** The budget's thirteen counters go, with
-   `resource_limit_exceeded` at stage `cms`. A file is bounded by its size
-   (the caller's, or LIMIT-005 for the command line) and by the limits of
-   each structure below.
+1. **No total of work.** Twelve of the budget's thirteen counters go. One
+   stays, as a count of a structure and rssig's own, since no reference
+   reads a file of many signatures: 64 reports for a file, a signature's
+   and a timestamp's each one (`reports`; the owner, 2026-12-22, on
+   [the measured cost](#what-the-removal-costs)). Past it the file is still
+   `resource_limit_exceeded`. Otherwise a file is bounded by its size (the
+   caller's, or LIMIT-005 for the command line) and by the limits of each
+   structure below.
 2. **One path search** keeps limits of its own. There are two ways to build
    a path. OpenSSL chooses one issuer at each step and checks the chain it
    built once, so its work needs no count and it can miss a path that
@@ -367,7 +416,8 @@ in its description.
 | 2 | CRL-T140: list each CRL the store holds, a retrieved one included, once per result, by digest and header (done, CRL-065) | accepts more: a file refused by `report_bytes` before verifies |
 | 3 | LIMIT-T029: read the roots and CRLs once per verification (done) | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap (done) | rejects more, once the budget is gone: until then `decoded_bytes` refuses such a bundle first |
-| 5 | LIMIT-T027: remove the budget (owner decision) | accepts more |
+| 4a | LIMIT-T036: read each candidate once per path search (done; added on 2026-12-22, when the measurement for step 5 found it) | no |
+| 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
 | 8 | LIMIT-T032: `parse` bounded as verification is (owner decision) | either way |
@@ -376,15 +426,15 @@ in its description.
 | 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision; the path length is decided: five) | either way |
 | 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
 
-Steps 1 to 4 come first because the budget is the only bound on what they
+Steps 1 to 4a come first because the budget is the only bound on what they
 fix. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 A step that accepts more is asked first (AGENTS.md, "Pre-1.0 flow"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is
 acceptable if that make things easier for the future", covers steps 2 and 5
-and is quoted in their entries; step 5 also puts its measured cost to the
-owner before it merges. Steps 8, 9, 10 and 11 have options to choose
+and is quoted in their entries; step 5 put its measured cost to the owner
+on 2026-12-22, who kept the count of 64 reports. Steps 8, 9, 10 and 11 have options to choose
 between and are put to the owner when taken. The owner answered steps 6
 and 7 and the path length of step 11 on 2026-12-16, and kept today's
 behavior for the key identifier of PATH-T068, which is no step.
@@ -396,12 +446,13 @@ accepts files refused today, so it is asked first (AGENTS.md, "Pre-1.0
 flow"); the owner answered on 2026-12-16 ("some existing limitation/crl
 decision flip is acceptable", "ok go").
 
-- LIMIT-003's rule goes. Its ten cases at an allowance move or go:
-  the files of 64 reports, 64 CMS objects, 256 certificate choices and 4,096
-  report slots still verify; the files one past each (the 65th report, also
-  in integrity-only mode, the 65th CMS object, the 257th certificate choice,
-  the report past 4,096 slots) verify too, and so does the bundle of 64
-  members, unless APPX-T012 rejects it first.
+- LIMIT-003's rule keeps one count, 64 reports, and loses the rest. Of its
+  ten cases at an allowance, the files of 64 reports, 64 CMS objects, 256
+  certificate choices and 4,096 report slots still verify, and the 65th
+  report is still refused, also in integrity-only mode. A file one past
+  another allowance (the 65th CMS object, the 257th certificate choice, the
+  report past 4,096 slots) verifies unless it also holds a 65th report, and
+  so does the bundle of 64 members, unless APPX-T012 rejects it first.
 - LIMIT-001 keeps one search's own limits and loses the verification's
   counters; a signature of 33 RDP signers, two searches each, verifies.
 - LIMIT-010 keeps its rule, since stopping saves a search, and loses the
@@ -413,9 +464,9 @@ decision flip is acceptable", "ok go").
   for retrieval (stage `revocation`).
 - POLICY-001 and POLICY-004 each have a case on the file of 65 reports (a
   resource limit stays fatal under `--signatures any`; a fatal error lists
-  no outcome). Both need another fatal error to pin, as does the
-  [glossary](../glossary.md)'s "fatal error", which names an exhausted
-  budget.
+  no outcome). Both stay, since the 65th report is still refused; the
+  [glossary](../glossary.md)'s "fatal error" names an exhausted budget and
+  is reworded to the count.
 - LIMIT-001's Sources say neither reference bounds chain building by
   counts; Bouncy Castle counts nodes, and the entry says so.
 - APPX-T013's bound becomes reachable: a bundle whose packages take the

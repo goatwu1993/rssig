@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T036` | LIMIT-T035 fix: Decide the figures of one structure that are no reference's (owner decision) |
+| `LIMIT` | `LIMIT-T037` | LIMIT-T036 fix: Read each candidate certificate once per path search |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -92,14 +92,16 @@ that.
 
 ### LIMIT
 
-- [ ] **LIMIT-T027** fix: Remove the per-verification budget, which no reference has (owner decision).
+- [ ] **LIMIT-T027** fix: Remove the per-verification budget, which no reference has.
   OpenSSL and Bouncy Castle bound each structure and keep no total. Accepts
   more, asked first. Owner (2026-12-16, in the Claude conversation): "some
   existing limitation/crl decision flip is acceptable if that make things
   easier for the future", and "ok go" to the fixes first (LIMIT-T028, CRL-T140,
-  LIMIT-T029, APPX-T013), then the removal. Still the owner's: the measured
-  cost of path searches bounded only by a file's size, put before the PR
-  merges. Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
+  LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
+  cost, in the question dialog): one count stays as rssig's own, today's 64
+  reports for a file (a signature's and a timestamp's each one); every other
+  counter goes.
+  Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by

@@ -1180,6 +1180,47 @@ fn a_candidate_that_does_not_read_ranks_above_an_unknown_issuer() {
     chain.fails(PathError::UnknownIssuer);
 }
 
+/// LIMIT-T036: a search reads its candidates once and keeps those that do
+/// not read as one failure, the first of their most specific. It counts where
+/// that candidate stands: of two failures as specific as each other the
+/// search ends with the earlier (`PathError::most_specific`), as it did
+/// reading every candidate at every path-build call, and as webpki does (the
+/// differential runs beside each search here).
+#[test]
+fn a_candidate_that_does_not_read_counts_where_it_stands() {
+    let unread = vec![0x05, 0x00];
+    let unread_error = PathError::TrailingData(Structure::SignedData);
+    // An issuer that reads, with a validity that does not: a failure of the
+    // path through it, as specific as the unread candidate's.
+    let (root, mut ca, leaf) = basic();
+    ca.validity = forge::seq(&[
+        tlv(0x18, b"20240101000000Z0"),
+        forge::generalized(NOW + 1000),
+    ]);
+    let path_error = PathError::TrailingData(Structure::Time);
+    assert_eq!(unread_error.rank(), path_error.rank());
+    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    chain.candidates.push(unread.clone());
+    chain.fails(path_error);
+    chain.candidates.swap(0, 1);
+    chain.fails(unread_error.clone());
+
+    // Two that do not read, as specific as each other, after one less
+    // specific: the first of the most specific, in either order.
+    let short = vec![0x30, 0x00];
+    let mut trailed = Forged::ca("other", 9, "root", 1);
+    trailed.trailing = vec![0x05, 0x00];
+    let trailed_error = PathError::TrailingData(Structure::Certificate);
+    assert_eq!(unread_error.rank(), trailed_error.rank());
+    let (root, ca, leaf) = basic();
+    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    chain.roots = vec![Forged::ca("unknown", 8, "unknown", 8).der()];
+    chain.candidates = vec![short.clone(), unread.clone(), trailed.der()];
+    chain.fails(unread_error);
+    chain.candidates = vec![short, trailed.der(), unread];
+    chain.fails(trailed_error);
+}
+
 #[test]
 fn a_loop_of_names_and_keys_is_not_followed() {
     // a and b issue each other; neither reaches the root.
@@ -1273,6 +1314,36 @@ fn hostile() -> Chain {
     let leaf = Forged::leaf("publisher", 3, "x", 20);
     let refs: Vec<&Forged> = issuers.iter().collect();
     Chain::new(&leaf, &refs, &root)
+}
+
+/// LIMIT-T036: a search reads (parses) each candidate once, however many
+/// path-build calls try it as an issuer. `hostile()` runs the search to its
+/// path-build limit, 200,000 calls over twelve candidates; reading every
+/// candidate at every call, as the search did, read them 389,648 times.
+/// At most twice each here: once in the search and once in the
+/// differential's prediction of it, when that runs.
+#[test]
+#[cfg(feature = "std")]
+fn a_search_reads_each_candidate_once() {
+    let chain = hostile();
+    super::CANDIDATES_READ.with(|count| count.set(0));
+    chain.fails(PathError::MaximumPathBuildCallsExceeded);
+    let read = super::CANDIDATES_READ.with(core::cell::Cell::get);
+    assert!((12..=24).contains(&read), "{read} candidates read");
+}
+
+/// LIMIT-T036: a search whose signer is issued by a root reads no candidate.
+#[test]
+#[cfg(feature = "std")]
+fn a_search_that_ends_at_the_signer_reads_no_candidate() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let other = Forged::ca("x", 20, "x", 20);
+    let leaf = Forged::leaf("publisher", 3, "root", 1);
+    let chain = Chain::new(&leaf, &[&other], &root);
+    super::CANDIDATES_READ.with(|count| count.set(0));
+    chain.accepts(&[]);
+    let read = super::CANDIDATES_READ.with(core::cell::Cell::get);
+    assert_eq!(read, 0, "{read} candidates read");
 }
 
 /// PATH-037: a search prepares (decodes) each distinct name once, however
