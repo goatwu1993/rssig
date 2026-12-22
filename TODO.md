@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T044` | LIMIT-T043 fix: Decide whether an RDP result lists once what its signers share (owner decision) |
+| `LIMIT` | `LIMIT-T045` | LIMIT-T044 fix: Read a CRL whole once per verification, not again for each path search's result |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -100,7 +100,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. LIMIT-T041 goes first: only the counters hold what it
+  counter goes. LIMIT-T044 goes first: only the counters hold what it
   fixes.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
 - [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
@@ -180,14 +180,14 @@ that.
   that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
   LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
   proposing a figure.
-- [ ] **LIMIT-T041** fix: Find a certificate's serial in a CRL without reading every entry for each offered path.
-  `evaluate_crls` (`engine/src/trust.rs`) reads every entry of each CRL of the issuer's name for each
-  certificate of each path a search offers (`crl.revoked.iter().any`, and `lists_revoking`,
-  `lists_releasing` and `listed_after_signing`), and every search again. Measured (release test
-  build, with the webpki differential): 64 CRLs of 15,000 entries (23 MB) and 6 offered paths took
-  about 90 ms a search of entry reading, 5.8 s of 10.5 s for 64 searches. Today `charge_loaded`
-  stops such a store at its third search (`decoded_bytes`, 512 MiB, before `hash_bytes`); LIMIT-T027 removes those counters. OpenSSL
-  sorts a CRL's entries once (docs/tasks/limit-t027.md). To be done before LIMIT-T027. Found in LIMIT-T038.
+- [ ] **LIMIT-T044** fix: Read a CRL whole once per verification, not again for each path search's result.
+  Each search hashes the CRL it names in `decided_without_next_update` or `revoked_after_signing`
+  (`engine/src/trust.rs`), a failed one decodes again each CRL its error names (`report_crls`), and each
+  lookup walks every entry a CRL holds for the serial, however many. Measured (release test build,
+  2026-12-22, counters out of reach): 64 searches one CRL of 14.4 MB clears took 5.1 s without nextUpdate
+  and 0.5 s with it; with a CRL of 21.6 MB that lists the signer 600,000 times, 12 s. Today
+  `charge_loaded` stops such a store within a few searches (`decoded_bytes`); LIMIT-T027 removes that
+  counter, so this goes first. LIMIT-T038 keeps a CRL's other digests in `CrlContent`. Found in LIMIT-T041.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads

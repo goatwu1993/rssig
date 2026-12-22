@@ -43,6 +43,8 @@ read each root and each CRL once between them, however many they are (LIMIT-T029
 Likewise every path search charges one `crypto_operations` for each (CRL, issuer key) pair it judges,
 though a verification checks each pair's signature once between its searches, and digests a CRL's
 tbsCertList once for its signature's digest algorithm, a check under another key verifying over that digest (LIMIT-T038).
+It also sorts a CRL's entries by serial number once, when a certificate is first looked up in it, and
+each lookup then reads that serial's entries alone (LIMIT-T041).
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding each for
 that one listing is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.
