@@ -105,6 +105,9 @@ struct Walk {
     primary: usize,
     /// How many signatures had verified when that primary started.
     primary_reports: usize,
+    /// The container's digests, kept by algorithm for every signature of
+    /// the walk (LIMIT-T028).
+    digests: integrity::Digests,
 }
 
 impl Walk {
@@ -117,6 +120,7 @@ impl Walk {
             appx: None,
             primary: 0,
             primary_reports: 0,
+            digests: integrity::Digests::default(),
         }
     }
 
@@ -173,11 +177,17 @@ impl Walk {
     /// An error with no typed layer has no code of its own to place, so it
     /// fails the file: only a typed failure can be set aside (POLICY-002).
     fn convert(&self, error: anyhow::Error) -> (VerificationError, bool) {
+        Self::convert_as(self.untyped, error)
+    }
+
+    /// [`Walk::convert`] for a walk whose untyped errors convert as
+    /// `untyped`.
+    fn convert_as(untyped: Untyped, error: anyhow::Error) -> (VerificationError, bool) {
         let typed = error
             .chain()
             .any(|cause| cause.is::<VerificationError>() || cause.is::<crate::parse::Error>());
         (
-            VerificationError::from_internal(error, self.untyped.0, self.untyped.1),
+            VerificationError::from_internal(error, untyped.0, untyped.1),
             typed,
         )
     }
@@ -405,7 +415,12 @@ fn verify_signature(
     );
     // The binding and its AppX evidence, or the failure, for the
     // SignedData's one signer, keeping whether the failure was typed.
-    let integrity = (|| {
+    let untyped = walk.untyped;
+    let convert = move |error| Walk::convert_as(untyped, error);
+    // The budget is charged for each signature as before, whether the
+    // container is digested again or its digest is the one kept
+    // (LIMIT-T028).
+    let charged = (|| -> Result<()> {
         for _ in 0..4 {
             budget.hash_bytes.charge(container_bytes)?;
         }
@@ -414,13 +429,22 @@ fn verify_signature(
             budget.appx_hash(appx.as_bytes())?;
             budget.appx(appx.as_bytes())?;
         }
-        integrity::verify(container, &sd, options.allow_sha1)
-    })()
+        Ok(())
+    })();
+    let integrity = match charged {
+        Ok(()) => integrity::verify(
+            container,
+            &mut walk.digests,
+            &sd,
+            options.allow_sha1,
+            &convert,
+        ),
+        Err(error) => Err(convert(error)),
+    }
     .map(|mut integrity| {
         let appx = integrity.appx.take().map(Rc::from);
         (integrity, appx)
-    })
-    .map_err(|error| walk.convert(error));
+    });
     if let Ok((integrity, _)) = &integrity {
         budget.log.debug(
             Stage::Cms,

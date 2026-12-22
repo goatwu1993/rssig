@@ -239,16 +239,25 @@ file times the configuration, and the third by up to a thousand times the
 file. Each needs its cause fixed, as the references avoid
 it, before the budget goes:
 
-1. **The file is hashed again for every signature.** `integrity::verify`
+1. **The file is hashed again for every signature** (fixed by LIMIT-T028,
+   which keeps each digest by algorithm; what follows is the state it found).
+   `integrity::verify`
    (`engine/src/verify/integrity.rs`) digests the whole container for each
    SignedData, the primary and each nested one, and `rdp::verify_budget` the
    canonical settings for each signer; an AppX package is expanded and
    validated again each time. A file of size S with S / 1 KiB nested
-   signatures is hashed S / 1 KiB times. No reference reads nested
-   signatures, so none has this case; the nearest is Bouncy Castle, which
+   signatures is hashed S / 1 KiB times. OpenSSL and Bouncy Castle read no
+   nested signatures, so neither has this case. osslsigncode 04c9aa7e reads
+   a primary's nested signatures and digests the file again for each, as
+   rssig did (`osslsigncode.c:3363-3420` lists them, `:3336` calls
+   `verify_digests` for each, and `pe.c:241-254` computes the digest each
+   time). The nearest model for keeping a digest is Bouncy Castle, which
    digests a SignedData's content once per algorithm for all its signers
    (`ContentDigestCache`). rssig reads four digest algorithms. LIMIT-T028
-   covers the digest, the page hashes and an AppX package's validation.
+   covers the digest, the page hashes and an AppX package's validation. It
+   leaves the budget's own charges for a package (`Budget::appx` and
+   `appx_hash`, which read the ZIP's central directory again for each
+   signature): they go with the budget, in LIMIT-T027.
 2. **The configuration is read again for every path search.** Each search
    builds the anchors from every root, decodes every root when revocation is
    on, reads every CRL's issuer and decodes those that apply
@@ -350,7 +359,7 @@ in its description.
 
 | Step | Task | Moves verdicts |
 |---|---|---|
-| 1 | LIMIT-T028: hash a file once per digest algorithm | no |
+| 1 | LIMIT-T028: hash a file once per digest algorithm (done) | no |
 | 2 | CRL-T140: report a supplied CRL once per result, by digest and header | accepts more: a file refused by `report_bytes` today verifies |
 | 3 | LIMIT-T029: read the roots and CRLs once per verification | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap | rejects more |

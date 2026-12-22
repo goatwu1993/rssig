@@ -43,6 +43,15 @@ impl Hash {
             Self::Sha512 => A::Sha512,
         }
     }
+    /// Where a table of four keeps this algorithm's entry (LIMIT-T028).
+    pub fn index(self) -> usize {
+        match self {
+            Self::Sha1 => 0,
+            Self::Sha256 => 1,
+            Self::Sha384 => 2,
+            Self::Sha512 => 3,
+        }
+    }
     pub fn digest(self, bytes: &[u8]) -> Vec<u8> {
         match self {
             Self::Sha1 => sha1::Sha1::digest(bytes).to_vec(),
@@ -53,11 +62,57 @@ impl Hash {
     }
 }
 
+/// What a signature is verified over: the message, which the algorithm
+/// digests, or its digest under the signature's own digest algorithm,
+/// computed already (LIMIT-T028).
+#[derive(Clone, Copy)]
+enum Signed<'a> {
+    Message(&'a [u8]),
+    Digest(&'a [u8]),
+}
+
+/// Whether `sig` is `key`'s signature over `signed`.
+fn verify_signed<S, K>(
+    key: &K,
+    signed: Signed<'_>,
+    sig: &S,
+) -> core::result::Result<(), signature::Error>
+where
+    K: Verifier<S> + signature::hazmat::PrehashVerifier<S>,
+{
+    match signed {
+        Signed::Message(msg) => key.verify(msg, sig),
+        Signed::Digest(digest) => key.verify_prehash(digest, sig),
+    }
+}
+
 pub(crate) fn verify_spki(
     spki: &[u8],
     hash: Hash,
     algorithm: &[u8],
     msg: &[u8],
+    sig: &[u8],
+) -> Result<()> {
+    verify_spki_over(spki, hash, algorithm, Signed::Message(msg), sig)
+}
+
+/// [`verify_spki`] over a message whose digest under `hash` is `digest`:
+/// the same result without digesting the message again (LIMIT-T028).
+pub(crate) fn verify_spki_digest(
+    spki: &[u8],
+    hash: Hash,
+    algorithm: &[u8],
+    digest: &[u8],
+    sig: &[u8],
+) -> Result<()> {
+    verify_spki_over(spki, hash, algorithm, Signed::Digest(digest), sig)
+}
+
+fn verify_spki_over(
+    spki: &[u8],
+    hash: Hash,
+    algorithm: &[u8],
+    msg: Signed<'_>,
     sig: &[u8],
 ) -> Result<()> {
     // Do not silently treat RSA-PSS or arbitrary algorithm identifiers as RSA.
@@ -91,35 +146,45 @@ pub(crate) fn verify_spki(
         }
         let sig = rsa::pkcs1v15::Signature::try_from(sig).map_err(crate::compat_error)?;
         match hash {
-            Hash::Sha1 => rsa::pkcs1v15::VerifyingKey::<sha1::Sha1>::new(key)
-                .verify(msg, &sig)
-                .map_err(crate::compat_error)?,
-            Hash::Sha256 => rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(key)
-                .verify(msg, &sig)
-                .map_err(crate::compat_error)?,
-            Hash::Sha384 => rsa::pkcs1v15::VerifyingKey::<sha2::Sha384>::new(key)
-                .verify(msg, &sig)
-                .map_err(crate::compat_error)?,
-            Hash::Sha512 => rsa::pkcs1v15::VerifyingKey::<sha2::Sha512>::new(key)
-                .verify(msg, &sig)
-                .map_err(crate::compat_error)?,
+            Hash::Sha1 => verify_signed(
+                &rsa::pkcs1v15::VerifyingKey::<sha1::Sha1>::new(key),
+                msg,
+                &sig,
+            )
+            .map_err(crate::compat_error)?,
+            Hash::Sha256 => verify_signed(
+                &rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(key),
+                msg,
+                &sig,
+            )
+            .map_err(crate::compat_error)?,
+            Hash::Sha384 => verify_signed(
+                &rsa::pkcs1v15::VerifyingKey::<sha2::Sha384>::new(key),
+                msg,
+                &sig,
+            )
+            .map_err(crate::compat_error)?,
+            Hash::Sha512 => verify_signed(
+                &rsa::pkcs1v15::VerifyingKey::<sha2::Sha512>::new(key),
+                msg,
+                &sig,
+            )
+            .map_err(crate::compat_error)?,
         }
     } else if algorithm == [0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2] && hash == Hash::Sha256 {
-        p256::ecdsa::VerifyingKey::from_public_key_der(spki)
-            .map_err(crate::compat_error)?
-            .verify(
-                msg,
-                &p256::ecdsa::Signature::from_der(sig).map_err(crate::compat_error)?,
-            )
-            .map_err(crate::compat_error)?;
+        verify_signed(
+            &p256::ecdsa::VerifyingKey::from_public_key_der(spki).map_err(crate::compat_error)?,
+            msg,
+            &p256::ecdsa::Signature::from_der(sig).map_err(crate::compat_error)?,
+        )
+        .map_err(crate::compat_error)?;
     } else if algorithm == [0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3] && hash == Hash::Sha384 {
-        p384::ecdsa::VerifyingKey::from_public_key_der(spki)
-            .map_err(crate::compat_error)?
-            .verify(
-                msg,
-                &p384::ecdsa::Signature::from_der(sig).map_err(crate::compat_error)?,
-            )
-            .map_err(crate::compat_error)?;
+        verify_signed(
+            &p384::ecdsa::VerifyingKey::from_public_key_der(spki).map_err(crate::compat_error)?,
+            msg,
+            &p384::ecdsa::Signature::from_der(sig).map_err(crate::compat_error)?,
+        )
+        .map_err(crate::compat_error)?;
     } else {
         return Err(unsupported_algorithm(algorithm, "unsupported signature algorithm").into());
     }
@@ -328,7 +393,89 @@ impl SignatureVerificationAlgorithm for BudgetedAlgorithm<'_> {
 #[cfg(test)]
 mod tests {
     use super::unsupported_algorithm;
+    use super::{Hash, verify_spki, verify_spki_digest};
     use alloc::vec::Vec;
+
+    /// LIMIT-T028: a signature verifies over a message's digest exactly as
+    /// it verifies over the message, for each kind of key and each digest
+    /// algorithm it is read with, and a digest of another message, or of
+    /// another length, fails.
+    #[test]
+    fn a_signature_verifies_over_the_digest_as_over_the_message() {
+        use ::der::Encode;
+        use rand::SeedableRng;
+        use signature::{Keypair, SignatureEncoding, Signer};
+        use x509_cert::spki::SubjectPublicKeyInfoOwned;
+        let message = b"the settings every signer signs";
+        let other = b"other settings";
+        let mut rng = rand::rngs::StdRng::seed_from_u64(28);
+        let spki = |key: SubjectPublicKeyInfoOwned| key.to_der().unwrap();
+        let rsa_private = rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap();
+        let rsa_key = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(rsa_private.clone());
+        let rsa_signature: rsa::pkcs1v15::Signature = rsa_key.sign(message);
+        let rsa_spki =
+            || spki(SubjectPublicKeyInfoOwned::from_key(rsa_key.verifying_key()).unwrap());
+        let rsa_sha1: rsa::pkcs1v15::Signature =
+            rsa::pkcs1v15::SigningKey::<sha1::Sha1>::new(rsa_private.clone()).sign(message);
+        let rsa_sha384: rsa::pkcs1v15::Signature =
+            rsa::pkcs1v15::SigningKey::<sha2::Sha384>::new(rsa_private.clone()).sign(message);
+        let rsa_sha512: rsa::pkcs1v15::Signature =
+            rsa::pkcs1v15::SigningKey::<sha2::Sha512>::new(rsa_private).sign(message);
+        let p256_key = p256::ecdsa::SigningKey::from_slice(&[7; 32]).unwrap();
+        let p256_signature: p256::ecdsa::Signature = p256_key.sign(message);
+        let p384_key = p384::ecdsa::SigningKey::from_slice(&[9; 48]).unwrap();
+        let p384_signature: p384::ecdsa::Signature = p384_key.sign(message);
+        /// A key, its digest and signature algorithms, and its signature.
+        type Case = (Vec<u8>, Hash, &'static [u8], Vec<u8>);
+        let cases: [Case; 6] = [
+            (
+                rsa_spki(),
+                Hash::Sha256,
+                &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11],
+                rsa_signature.to_vec(),
+            ),
+            (
+                rsa_spki(),
+                Hash::Sha1,
+                &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 5],
+                rsa_sha1.to_vec(),
+            ),
+            (
+                rsa_spki(),
+                Hash::Sha384,
+                &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 12],
+                rsa_sha384.to_vec(),
+            ),
+            (
+                rsa_spki(),
+                Hash::Sha512,
+                &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 13],
+                rsa_sha512.to_vec(),
+            ),
+            (
+                spki(SubjectPublicKeyInfoOwned::from_key(*p256_key.verifying_key()).unwrap()),
+                Hash::Sha256,
+                &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2],
+                p256_signature.to_der().to_vec(),
+            ),
+            (
+                spki(SubjectPublicKeyInfoOwned::from_key(*p384_key.verifying_key()).unwrap()),
+                Hash::Sha384,
+                &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3],
+                p384_signature.to_der().to_vec(),
+            ),
+        ];
+        for (spki, hash, algorithm, signature) in &cases {
+            verify_spki(spki, *hash, algorithm, message, signature).unwrap();
+            verify_spki_digest(spki, *hash, algorithm, &hash.digest(message), signature).unwrap();
+            assert!(verify_spki(spki, *hash, algorithm, other, signature).is_err());
+            assert!(
+                verify_spki_digest(spki, *hash, algorithm, &hash.digest(other), signature).is_err()
+            );
+            // The message itself is no digest of it.
+            assert!(verify_spki_digest(spki, *hash, algorithm, message, signature).is_err());
+        }
+    }
 
     fn oid_detail(octets: &[u8]) -> Option<alloc::string::String> {
         let error = unsupported_algorithm(octets, "unsupported");
