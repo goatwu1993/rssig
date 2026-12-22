@@ -558,7 +558,7 @@ pub(super) fn confirm(
                  issuer",
             );
             // Read here entry by entry, apart from the index rssig's own
-            // lookups use (`CrlContent::entries_for`).
+            // lookups use (`CrlContent::place_of`, `listing`).
             let listed = crl
                 .tbs
                 .revoked_certificates

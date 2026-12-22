@@ -79,6 +79,15 @@ impl TrustCache {
         Ok(applicable)
     }
 
+    /// `crl` as this verification loaded it, if a search found it applicable.
+    pub(super) fn loaded_crl(&self, crl: &Arc<[u8]>) -> Option<LoadedCrl> {
+        let held = self.crls.borrow();
+        let address = Arc::as_ptr(crl).cast::<u8>() as usize;
+        let read = held.get(&address)?;
+        let loaded = read.loaded.get()?;
+        Arc::ptr_eq(&read.key, crl).then(|| loaded.clone())
+    }
+
     /// How many CRL signature outcomes the CRLs loaded so far keep
     /// (LIMIT-T038), for tests.
     #[cfg(test)]

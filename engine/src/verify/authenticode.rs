@@ -31,6 +31,7 @@ pub(super) fn verify_container(
     super::with_crls(
         verify_container_budget(bytes, options, format, container, &budget, TOP_LEVEL)?,
         options,
+        &budget,
     )
 }
 

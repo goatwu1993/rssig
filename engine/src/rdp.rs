@@ -113,7 +113,7 @@ fn at<T>(result: Result<T>, code: ErrorCode, stage: Stage) -> Result<T> {
 pub(crate) fn verify(bytes: &[u8], options: &VerifyOptions<'_>) -> Result<VerificationBundle> {
     let budget = Budget::default();
     budget.container(bytes)?;
-    crate::verify::with_crls(verify_budget(bytes, options, &budget)?, options)
+    crate::verify::with_crls(verify_budget(bytes, options, &budget)?, options, &budget)
 }
 pub(crate) fn verify_budget(
     bytes: &[u8],
