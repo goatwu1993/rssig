@@ -549,7 +549,7 @@ impl TrustStore {
                 rejects,
             );
             if rejects {
-                return Err(VerificationError::new(
+                let error = VerificationError::new(
                     ErrorCode::CertificateChainInvalid,
                     Stage::CertificateChain,
                     "CRLs of two issuers with one name and different keys cannot be told \
@@ -557,8 +557,8 @@ impl TrustStore {
                 )
                 .detail("certificate", &*leaf_report)
                 .detail("required_eku", requirements.eku_oid.to_string())
-                .detail("reason", "ambiguous_issuer_keys")
-                .into());
+                .detail("reason", "ambiguous_issuer_keys");
+                return Err(requirements.lifetime_details(error).into());
             }
             state.warn_ignored_listings(budget, eku == TIME_STAMPING);
         }
@@ -969,6 +969,18 @@ impl SignerRequirements {
             .into());
         }
         Ok(())
+    }
+
+    /// TIME-013: what a failed path search's errors, and the CRL-008
+    /// rejection after it, add for a lifetime signer.
+    fn lifetime_details(&self, mut error: VerificationError) -> VerificationError {
+        if self.lifetime_signing {
+            error = error.detail("lifetime_signing", true);
+        }
+        if let Some(at) = self.lifetime_signed_at {
+            error = error.detail("signing_time", at);
+        }
+        error
     }
 
     /// `cert` was issued after the lifetime signing time `at`.
@@ -1723,13 +1735,7 @@ fn path_error(
     error = error
         .detail("certificate", leaf_report)
         .detail("required_eku", requirements.eku_oid.to_string());
-    if requirements.lifetime_signing {
-        error = error.detail("lifetime_signing", true);
-    }
-    if let Some(at) = requirements.lifetime_signed_at {
-        error = error.detail("signing_time", at);
-    }
-    error
+    requirements.lifetime_details(error)
 }
 
 /// CRL signature results by (CRL index, issuer SPKI): `Ok(None)` when the

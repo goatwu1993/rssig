@@ -57812,6 +57812,94 @@
       }
     },
     {
+      "id": "time-013-lifetime-ambiguous-issuer-keys-names-both-times",
+      "input": "time-lifetime-self-issued-rollover.exe",
+      "decision": "TIME-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root.crl",
+        "--crl",
+        "fixtures/time-self-issued-rollover.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 lifetime-self-issued-rollover"
+                    }
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3",
+                  "reason": "ambiguous_issuer_keys",
+                  "lifetime_signing": true,
+                  "signing_time": 1799995000
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-013-lifetime-ambiguous-issuer-keys-untimestamped",
+      "input": "time-lifetime-self-issued-rollover-untimestamped.exe",
+      "decision": "TIME-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root.crl",
+        "--crl",
+        "fixtures/time-self-issued-rollover.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "certificate": {
+                    "subject": {
+                      "display": "CN=SEC-09 lifetime-self-issued-rollover-untimestamped"
+                    }
+                  },
+                  "required_eku": "1.3.6.1.5.5.7.3.3",
+                  "reason": "ambiguous_issuer_keys",
+                  "lifetime_signing": true
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/signing_time"
+        ]
+      }
+    },
+    {
       "id": "time-015-superseded-after-signing-stays-valid",
       "input": "time-expired-timestamped.exe",
       "decision": "TIME-015",

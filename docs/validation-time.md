@@ -29,7 +29,8 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   builder's validation/notAfter/notBefore details. As for every error of the
   builder's own validity checks, `details.certificate` names the signer while
   `not_before` or `not_after` is the certificate that failed (TIME-013). A `signing_time` detail is added only
-  when a timestamp established one.
+  when a timestamp established one. The `ambiguous_issuer_keys` rejection of
+  an accepted path carries both too (TIME-013).
 - When a timestamp is present, the leaf and every intermediate in the selected
   path must also have notBefore at or before the signing time. This is stricter
   than validating only at the validation time: rssig does not accept a

@@ -938,6 +938,58 @@ fn time_tsa_chain_crl_errors_carry_no_lifetime_signing() {
     }
 }
 
+#[test]
+fn time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details() {
+    // TIME-013: the rejection after path selection (CRL-008) is the lifetime
+    // signer's, as the search's errors are.
+    for (file, signed_at) in [
+        ("lifetime-self-issued-rollover.exe", Some(T - 5000)),
+        ("lifetime-self-issued-rollover-untimestamped.exe", None),
+    ] {
+        // Only the CRLs, which name no key, stand against the path.
+        let output = run_file(file, &[]);
+        assert_eq!(signature(&output)["trust"]["lifetime_signing"], true);
+
+        let output = run_file(file, &["time-root.crl", "time-self-issued-rollover.crl"]);
+        expect_failure(
+            &output,
+            1,
+            "certificate_chain_invalid",
+            "Invalid certificate chain",
+            Some("certificate_chain"),
+            None,
+        );
+        let details = details(&output);
+        assert_eq!(details["reason"], "ambiguous_issuer_keys", "{file}");
+        assert_eq!(details["lifetime_signing"], true, "{file}");
+        assert_eq!(
+            details.get("signing_time"),
+            signed_at.map(|at| json!(at)).as_ref(),
+            "{file}"
+        );
+    }
+    // A signer without the lifetime EKU has neither.
+    let output = run_fixture(
+        "good-path-self-issued-rollover.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/path-root.der",
+            "--crl",
+            "fixtures/path-root.crl",
+            "--crl",
+            "fixtures/path-rollover.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    let details = details(&output);
+    assert_eq!(details["reason"], "ambiguous_issuer_keys");
+    assert!(details.get("lifetime_signing").is_none());
+    assert!(details.get("signing_time").is_none());
+}
+
 /// TIME-017 and TIME-016 (TSA-T013): a TSA whose CRL lists it after its
 /// token's genTime for superseded keeps the token valid, and the timestamp's
 /// trust report names the listing: the TSA, the CRL as the result's `crls`
