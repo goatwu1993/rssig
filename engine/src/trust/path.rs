@@ -50,7 +50,7 @@ pub(super) trait PathBuilder {
 pub(super) struct PathRequest<'a> {
     /// The untrusted certificates a path may use as issuers (DER, as the file
     /// holds them: PATH-032): chain candidates only, never anchors.
-    pub(super) candidates: &'a [CertificateDer<'static>],
+    pub(super) candidates: &'a [CertificateDer<'a>],
     /// The time every certificate on a path must be valid at, in seconds.
     pub(super) time: u64,
     /// The extended key usage the path must permit: a certificate on it that

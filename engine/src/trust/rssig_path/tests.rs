@@ -1586,6 +1586,58 @@ fn a_search_prepares_each_distinct_name_once() {
     // differential's own check of the search (`spells_a_name_otherwise`).
     assert!(prepared <= 8, "{prepared} names prepared");
     assert!(prepared >= 3, "{prepared} names prepared");
+    // Another search of the verification prepares none but the differential's
+    // four.
+    let budget = Budget::default();
+    let candidate = Chain::new(&leaf, &refs[..1], &root);
+    candidate.fails_in(&budget, PathError::UnknownIssuer);
+    crate::trust::names::PREPARED.with(|count| count.set(0));
+    candidate.fails_in(&budget, PathError::UnknownIssuer);
+    let prepared = crate::trust::names::PREPARED.with(core::cell::Cell::get);
+    assert_eq!(prepared, 4);
+}
+
+/// The searches of one verification share which names are one (`Names`,
+/// LIMIT-T048): each finds what it finds alone, whatever was searched before
+/// it, for names spelled alike, otherwise and apart, and for ones that do not
+/// decode, which only their own bytes match.
+#[test]
+fn searches_that_share_their_names_find_what_each_finds_alone() {
+    let unread = |last: u8| {
+        let value = [&[6, 3, 0x55, 4, 3][..], &tlv(0x0c, &[0xff, last])].concat();
+        tlv(0x30, &tlv(0x31, &tlv(0x30, &value)))
+    };
+    let names = [
+        forge::name("X"),
+        forge::name(" x"),
+        forge::name("Y"),
+        unread(0xfe),
+        unread(0xfd),
+    ];
+    let root = Forged::ca("root", 1, "root", 1);
+    let mut chains = Vec::new();
+    for issuer in &names {
+        for subject in &names {
+            let mut leaf = Forged::leaf("publisher", 3, "X", 20);
+            leaf.issuer = issuer.clone();
+            let mut ca = Forged::ca("X", 20, "ROOT", 1);
+            ca.subject = subject.clone();
+            chains.push((
+                Chain::new(&leaf, &[&ca], &root),
+                issuer == subject
+                    || [issuer, subject]
+                        .iter()
+                        .all(|name| names[..2].contains(name)),
+            ));
+        }
+    }
+    let shared = Budget::default();
+    for (chain, linked) in chains.iter().chain(chains.iter().rev()) {
+        let alone = chain.run_in(&Budget::default(), &|_| Ok(()));
+        assert_eq!(matches!(alone, Outcome::Accepted(..)), *linked);
+        let found = chain.run_in(&shared, &|_| Ok(()));
+        assert_eq!(alloc::format!("{found:?}"), alloc::format!("{alone:?}"));
+    }
 }
 
 /// PATH-032, PATH-T049: the search behind the fixture

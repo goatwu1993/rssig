@@ -76,7 +76,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T051` | LIMIT-T050 fix: Decide what bounds the certificate reports of an MSIX/AppX file whose signatures are compressed |
+| `LIMIT` | `LIMIT-T052` | LIMIT-T051 fix: Decode a SET OF without time quadratic in its members |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -107,11 +107,11 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T048 and LIMIT-T050.
+  counter goes. Waits for LIMIT-T049 and LIMIT-T050.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
-  LIMIT-T040, LIMIT-T042 and LIMIT-T049 each fixed, or named in its PR as safe to leave with the reason.
+  LIMIT-T040 and LIMIT-T049 each fixed, or named in its PR as safe to leave with the reason.
 - [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
   The signers of an RDP signature (64 at most, CMS-010) hold one report of a
   certificate they share (LIMIT-T037, LIMIT-T039), but the JSON result still
@@ -123,31 +123,21 @@ that.
   has no such guard once LIMIT-T027 removes the counters that refuse the file
   today, and docs/library.md says so. Listing them once, as CRL-065 does a
   store's CRLs, changes the JSON of every RDP result. Found in LIMIT-T039.
-- [ ] **LIMIT-T048** fix: Prepare a path certificate's names once for a verification.
-  Each path a search offers encodes and prepares again the subject and issuer of each certificate on it, to tell a self-issued
-  one (`same_name` in `engine/src/trust.rs`, for the certificate policies), where OpenSSL reads that once with the certificate (`EXFLAG_SI`).
-  Measured (`certificate_point_figures`, the signers without a point; counters out of reach, a busy machine, 2026-12-22): 64 searches of 49 paths took 27 s
-  under an issuer name of 2,500 RDNs and 56 s under one of 5,880, against 7 to 12 s under a short one; today `crypto_operations` stops them after 7 searches and
-  3 to 6 s. The memory such a signer takes, 273 MB beside 62 CRLs and growing with them, has another cause (LIMIT-T049). Only the counters LIMIT-T027 removes hold it down. Keep the names with the certificate (`CertificateScope`), as
-  LIMIT-T018 keeps its issuer's. Found in LIMIT-T018.
-- [ ] **LIMIT-T049** fix: Keep the decoded names of CRLs and certificate reports in fewer octets.
-  A verification keeps each CRL it loads decoded (`CrlContent::tbs`, its issuer as an x509-cert name) and the report of each certificate it judges
-  (`CertificateReport`, a `NameAttribute` for each attribute). A heap profile of `certificate_point_figures`, the certificates without points, under
-  the longest issuer name (5,880 RDNs, 64 KB), 2026-12-22: about 2.4 MB for each such CRL, 36 times its octets, and 3.5 MB for each certificate's
-  report, 50 times. Whole peaks: 273 MB for one signer beside 62 CRLs; 357 MB for 64 signers beside 1 CRL and 501 MB beside 62; 1,176 MB for 192
-  signers beside 62. They were 480, 475, 813 and 1,702 MB until LIMIT-T018 wrote a prepared name as one run of octets. The counts of CRLs, of
-  certificates and of their bytes hold it down today and LIMIT-T027 removes them. Found by the independent judge of PR #345.
-- [ ] **LIMIT-T042** fix: Keep a path search's prepared names in fewer octets.
-  A search prepares each distinct name of its signer, candidates and roots once
-  (`Names`, PATH-037) and keeps the prepared form (`NameKey`) while it runs: until
-  LIMIT-T018 two allocations for each attribute and a list for each RDN, since then
-  one run of octets. What is left is to measure this input again. 500 candidates whose
-  subject and issuer are 2,800 RDNs of one short attribute, 30.9 MB, held 427 MB,
-  13.9 times their octets (release build, 2026-12-22; 446 MB before LIMIT-T036,
-  which did not change this). The budget's counts of certificates and of bytes
-  hold the candidates down today and LIMIT-T027 removes them. Found in the review
-  of LIMIT-T036 (PR #329), whose numbers LIMIT-T037 to LIMIT-T041 are taken by
-  PR #331 and PR #332.
+- [ ] **LIMIT-T049** fix: Keep a verification's decoded certificates, CRLs and reports in fewer octets.
+  A verification keeps decoded, many times their octets, what holds thousands of short attributes (names of 5,880 RDNs, 64 KB; heap profile and peaks, 2026-12-22):
+  each certificate it reads (`DecodedCertificate`, about 30 times), used by a path or not; each CRL it loads (`CrlContent::tbs`, 2.4 MB, 36 times); and
+  each certificate's report (`CertificateReport`, a `NameAttribute` for each attribute, 3.5 MB, 50 times). A PE of 14.9 MB with 240 such
+  certificates passes today's counters and peaks at 1,192 MB, 80 times the file, before the command line refuses its JSON for its size; of 500 such
+  certificates only `certificates` (256) refuses the file: with the counters out of reach, a PE of 124 MB with 2,000 of them peaks at 9.9 GB.
+  192 signers under issuers of their own beside 60 CRLs hold 1,758 MB. The counts of CRLs,
+  of certificates and of their bytes hold it down today and LIMIT-T027 removes them. Found by the independent judges of PR #345 and PR #346.
+- [ ] **LIMIT-T051** fix: Decode a SET OF without time quadratic in its members.
+  Decoding a SET OF whose members are not in DER order sorts them by insertion (`der` 0.7.10, `der_sort`, `src/asn1/set_of.rs`), quadratic in
+  their count, and no counter holds it. A good RDP file with one more certificate, whose issuer holds one RDN of 20,000 attributes in reverse
+  order, verifies in 13 s at 403 KB and, of 40,000, in 53 s at 803 KB; with the attributes in order, in 0.2 s (release build, today's counters,
+  PR #346 at `e6c46b9`, 2026-12-23; main at `05a5ee0` takes the same 13 s for the 20,000). The sort is named from the growth and the source,
+  not from a profile: the fix confirms it first. Covers every SET OF rssig decodes so, in each format and in a CRL's names, measured for each.
+  Found by the independent judge of PR #346.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by

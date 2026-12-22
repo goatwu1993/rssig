@@ -2,9 +2,10 @@
 //! that each is read once however many path searches it runs (LIMIT-T029).
 //!
 //! The cache lives in the verification's `Budget`, so it ends with it. It
-//! holds only what depends on the trust store alone, never a judgement of a
-//! path, and never an error: work that fails is done again, and fails alike,
-//! each time it is asked for. (That the prefilter cannot read a CRL's issuer
+//! holds only what depends on the trust store alone, and which of the names the
+//! path searches compared are one name (whose octets decide it), never a judgement of a path, and never
+//! an error: work that fails is done again, and fails alike, each time it is
+//! asked for. (That the prefilter cannot read a CRL's issuer
 //! is no error but its reading, kept as any other: the CRL is then loaded
 //! and judged.) What a store holds is known by the identity of
 //! its `Arc`, of which the cache keeps a clone: the allocation is neither
@@ -14,9 +15,11 @@
 //! never meets what was read of another content; the entry of a CRL it drops
 //! is never asked for again.
 use super::{
-    Builder, CanonicalName, DecodedCertificate, LoadedCrl, PathBuilder, RootCrlSign, crl_issuer,
+    Builder, DecodedCertificate, LoadedCrl, PathBuilder, RootCrlSign, crl_issuer,
+    loading::ClaimedNames,
+    names::NameDigest,
     roots_with_eku,
-    rssig_path::{Anchor, AnchorFields, anchor_fields, anchors_from},
+    rssig_path::{Anchor, AnchorFields, Names, anchor_fields, anchors_from},
 };
 use crate::domain::CertificateReport;
 use alloc::{collections::BTreeMap, rc::Rc, sync::Arc, vec::Vec};
@@ -32,6 +35,10 @@ pub(crate) struct TrustCache {
     roots: RefCell<Option<Rc<ReadRoots>>>,
     /// Each CRL asked about, by the address of its bytes.
     crls: RefCell<BTreeMap<usize, ReadCrl>>,
+    /// The issuers the store's refused bodies claim.
+    pub(super) claimed: ClaimedNames,
+    /// The names its path searches compared, by class (LIMIT-T048).
+    names: RefCell<Names>,
 }
 
 impl core::fmt::Debug for TrustCache {
@@ -41,6 +48,11 @@ impl core::fmt::Debug for TrustCache {
 }
 
 impl TrustCache {
+    /// The names its path searches compared so far, to give more to.
+    pub(super) fn names(&self) -> &RefCell<Names> {
+        &self.names
+    }
+
     /// What this verification has read of `roots`, to read the rest from.
     pub(super) fn roots(&self, roots: &Arc<Vec<CertificateDer<'static>>>) -> Rc<ReadRoots> {
         let mut held = self.roots.borrow_mut();
@@ -58,7 +70,7 @@ impl TrustCache {
     pub(super) fn applicable_crls(
         &self,
         crls: &[Arc<[u8]>],
-        applies: impl Fn(Option<&CanonicalName>) -> bool,
+        applies: impl Fn(Option<&NameDigest>) -> bool,
     ) -> Result<Vec<LoadedCrl>> {
         let mut held = self.crls.borrow_mut();
         let mut applicable = Vec::new();
@@ -114,8 +126,8 @@ fn kept<T>(cell: &OnceCell<T>, read: impl FnOnce() -> Result<T>) -> Result<&T> {
 /// A CRL a search asked about.
 struct ReadCrl {
     key: Arc<[u8]>,
-    /// The issuer as the prefilter reads it.
-    issuer: Option<CanonicalName>,
+    /// The digest of the issuer as the prefilter reads it.
+    issuer: Option<NameDigest>,
     /// The CRL decoded in full, once a search has found it applicable.
     loaded: OnceCell<LoadedCrl>,
 }
@@ -123,7 +135,7 @@ struct ReadCrl {
 impl ReadCrl {
     fn new(key: Arc<[u8]>) -> Self {
         Self {
-            issuer: crl_issuer(&key),
+            issuer: crl_issuer(&key).map(|issuer| issuer.digest()),
             key,
             loaded: OnceCell::new(),
         }
@@ -139,7 +151,7 @@ pub(super) struct ReadRoots {
     decoded: OnceCell<Vec<DecodedCertificate>>,
     crl_sign: OnceCell<Vec<RootCrlSign>>,
     with_eku: OnceCell<Vec<Option<DecodedCertificate>>>,
-    subjects: OnceCell<Vec<CanonicalName>>,
+    subjects: OnceCell<Vec<NameDigest>>,
     /// The report of each root a path has ended at, by index.
     reports: RefCell<BTreeMap<usize, Arc<CertificateReport>>>,
 }
@@ -206,12 +218,13 @@ impl ReadRoots {
         Ok(with_eku)
     }
 
-    /// Each root's subject, for the CRL prefilter.
-    pub(super) fn subjects(&self) -> Result<&[CanonicalName]> {
+    /// The digest of each root's subject, for the CRL prefilter.
+    pub(super) fn subjects(&self) -> Result<&[NameDigest]> {
         let subjects = kept(&self.subjects, || {
             #[cfg(test)]
             super::counts::add(&super::counts::ROOT_READINGS, 1);
-            self.decoded()?.iter().map(super::subject_name).collect()
+            let subject = |root| Ok(super::subject_name(root)?.digest());
+            self.decoded()?.iter().map(subject).collect()
         })?;
         Ok(subjects)
     }

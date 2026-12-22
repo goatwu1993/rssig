@@ -1,5 +1,6 @@
 use alloc::{
     boxed::Box,
+    collections::BTreeSet,
     format,
     rc::Rc,
     string::{String, ToString},
@@ -85,7 +86,7 @@ pub(crate) use loading::crl_issuers;
 /// (PATH-037), CRL-041 matches a CRL's issuer, and TSA-006 a timestamp's
 /// `tsa` name.
 pub(crate) use names::{CanonicalName, NameKey};
-use names::{NameIndex, Sorted};
+use names::{NameDigest, NameIndex, Sorted};
 use path::{AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, SearchFailure};
 pub(crate) use policy::PolicyInputs;
 use policy::{PolicyCert, PolicyFailure};
@@ -108,6 +109,9 @@ pub(crate) use crosscheck::thread_counts as crosscheck_thread_counts;
 pub(crate) use rssig_path::PathError;
 #[cfg(test)]
 pub(crate) use rssig_path::anchors_hold_no_usage;
+/// The certificates tests elsewhere in the engine build.
+#[cfg(test)]
+pub(crate) use rssig_path::tests::forge as path_forge;
 #[cfg(all(test, feature = "std"))]
 pub(crate) use rssig_path::tests::usage_is_read_once;
 use rustls_pki_types::CertificateDer;
@@ -483,7 +487,10 @@ impl TrustStore {
             anchor_certificates,
             anchor_crl_sign,
             crls: &crls,
-            refused: &self.refused,
+            refused: loading::RefusedCrls {
+                bodies: &self.refused,
+                names: &budget.trust.claimed,
+            },
             now,
             revocation,
             lifetime_signed_at: requirements.lifetime_signed_at,
@@ -513,6 +520,8 @@ impl TrustStore {
         });
         // Test builds only: webpki must search alike. rssig's builder's
         // result is the one used.
+        #[cfg(all(test, feature = "path-differential"))]
+        let compared_from = std::time::Instant::now();
         #[cfg(feature = "path-differential")]
         differential::compare_search::<webpki_path::Webpki>(
             &leaf_der,
@@ -521,6 +530,8 @@ impl TrustStore {
             recording,
             &path,
         );
+        #[cfg(all(test, feature = "path-differential"))]
+        differential::SPENT.with(|spent| spent.set(spent.get() + compared_from.elapsed()));
         budget.crypto.check()?;
         budget.check_path()?;
         budget.hash_bytes.check()?;
@@ -625,12 +636,10 @@ impl TrustStore {
         certificates: &[DecodedCertificate],
         budget: &Budget,
     ) -> Result<Vec<LoadedCrl>> {
-        let subjects = roots.subjects()?;
-        let certificates = certificates
-            .iter()
-            .map(subject_name)
-            .collect::<Result<Vec<_>>>()?;
-        let issuer_names: Vec<&CanonicalName> = subjects.iter().chain(&certificates).collect();
+        let mut issuer_names: BTreeSet<&NameDigest> = roots.subjects()?.iter().collect();
+        for certificate in certificates {
+            issuer_names.insert(certificate.scope().subject_digest(certificate)?);
+        }
         budget
             .trust
             .applicable_crls(&self.crls, |issuer| crl_may_apply(issuer, &issuer_names))
@@ -1164,15 +1173,14 @@ impl PathState {
 /// first issuer it finds and does not try another copy of it, a copy whose
 /// issuer's signature covers only the later one's bytes is not tried. A copy
 /// with another signature is another certificate and is a candidate of its
-/// own (PATH-009).
-fn builder_candidates(certificates: &[DecodedCertificate]) -> Result<Vec<CertificateDer<'static>>> {
+/// own (PATH-009). They are told apart by the digest of their encoding, kept
+/// with each, and handed over without a copy (LIMIT-T048).
+fn builder_candidates(certificates: &[DecodedCertificate]) -> Result<Vec<CertificateDer<'_>>> {
     let mut seen = alloc::collections::BTreeSet::new();
     let mut candidates = Vec::with_capacity(certificates.len());
     for certificate in certificates {
-        let reencoded =
-            crate::universal_string::certificate_der(certificate).map_err(crate::compat_error)?;
-        if seen.insert(reencoded) {
-            candidates.push(CertificateDer::from(certificate.der().to_vec()));
+        if seen.insert(certificate.scope().reencoded(certificate)?) {
+            candidates.push(CertificateDer::from(certificate.der()));
         }
     }
     Ok(candidates)
@@ -1183,14 +1191,23 @@ fn builder_candidates(certificates: &[DecodedCertificate]) -> Result<Vec<Certifi
 /// the one whose bytes those are. Copies that re-encode alike are not both
 /// candidates (`builder_candidates`), so the copy a path went through is the
 /// first of them (PATH-031); byte-identical copies are one certificate, so the
-/// first is as good as any.
+/// first is as good as any. The builder reads the bytes in place, so those of a
+/// path it offers are found by where they are and not compared with each
+/// certificate's; those of the accepted path, which it copies, are compared.
 fn embedded_certificate<'e>(
     embedded: &'e [DecodedCertificate],
     held: &[u8],
 ) -> Option<&'e DecodedCertificate> {
     embedded
         .iter()
-        .find(|certificate| certificate.der() == held)
+        .find(|certificate| core::ptr::eq(certificate.der(), held))
+        .or_else(|| {
+            embedded.iter().find(|certificate| {
+                #[cfg(test)]
+                counts::add(&counts::CERTIFICATES_COMPARED, 1);
+                certificate.der() == held
+            })
+        })
 }
 
 /// rssig's checks of each candidate path the builder offers (`path.rs`).
@@ -1222,7 +1239,7 @@ struct PathEvaluator<'a, 'b> {
     anchor_crl_sign: &'a [RootCrlSign],
     crls: &'a [LoadedCrl],
     /// Bodies a source returned that did not load (CRL-061).
-    refused: &'a [RefusedCrl],
+    refused: loading::RefusedCrls<'a>,
     now: u64,
     revocation: bool,
     lifetime_signed_at: Option<u64>,
@@ -1475,11 +1492,14 @@ impl PathEvaluator<'_, '_> {
         let first = anchors.next().ok_or(PathRejection::AnchorWithoutRoot)?;
         let mut anchor_key = IssuerKey::of(first, true).map_err(|_| PathRejection::Unreadable)?;
         for same_key in anchors {
-            let identity = issuer_identity(same_key).map_err(|_| PathRejection::Unreadable)?;
+            let identity = same_key
+                .scope()
+                .identity(same_key)
+                .map_err(|_| PathRejection::Unreadable)?;
             anchor_key
                 .certificates
                 .push(CertificateName::of(same_key).map_err(|_| PathRejection::Unreadable)?);
-            match identity.key_id {
+            match identity.key_id.clone() {
                 Some(id) => anchor_key.other_key_ids.push(id),
                 // One that names no key cannot disprove a match.
                 None => anchor_key.undisprovable = true,
@@ -1494,18 +1514,18 @@ impl PathEvaluator<'_, '_> {
         // the name in another string type, ASCII case or ASCII spacing is the
         // same issuer of the same CRLs, and one that differs beyond ASCII is
         // another (CRL-T127).
-        let name = CanonicalName::new(
-            crate::universal_string::name_der(&first.tbs_certificate.subject)
-                .map_err(|_| PathRejection::Unreadable)?,
-        );
+        let name = first.scope().subject(first);
+        if name.der().is_empty() {
+            return Err(PathRejection::Unreadable);
+        }
         for (index, root) in self.anchor_certificates.iter().enumerate() {
             if root.tbs_certificate.subject_public_key_info
                 != first.tbs_certificate.subject_public_key_info
             {
                 continue;
             }
-            let same_name = crate::universal_string::name_der(&root.tbs_certificate.subject)
-                .is_ok_and(|der| name.matches(&CanonicalName::new(der)));
+            // One that does not encode has no bytes and matches none.
+            let same_name = name.matches(root.scope().subject(root));
             if let (true, Some(permission)) = (same_name, self.anchor_crl_sign.get(index)) {
                 anchor_key.restrict_crl_sign_by(*permission, root);
             }
@@ -1564,7 +1584,7 @@ impl PathEvaluator<'_, '_> {
                         names_issuer,
                         issuer_spki: issuer.spki.clone(),
                         // Not empty: `evaluate_crls` judged by it.
-                        issuer_name: cert.scope().issuer(cert).clone(),
+                        issuer_name: (**cert.scope().issuer(cert)).clone(),
                     });
                 }
                 Outcome::Revoked(_) => rejected = Some(PathRejection::Revoked),
@@ -2443,17 +2463,16 @@ struct AuthorityCert {
 /// A certificate of an issuer: its issuer name and serial number.
 #[derive(Clone)]
 struct CertificateName {
-    issuer: CanonicalName,
+    issuer: Rc<CanonicalName>,
     serial: Vec<u8>,
 }
 
 impl CertificateName {
-    fn of(cert: &Certificate) -> Result<Self> {
+    fn of(cert: &DecodedCertificate) -> Result<Self> {
+        let issuer = cert.scope().issuer(cert);
+        anyhow::ensure!(!issuer.der().is_empty(), "an issuer has no encoding");
         Ok(Self {
-            issuer: CanonicalName::new(
-                crate::universal_string::name_der(&cert.tbs_certificate.issuer)
-                    .map_err(crate::compat_error)?,
-            ),
+            issuer: Rc::clone(issuer),
             serial: cert.tbs_certificate.serial_number.as_bytes().to_vec(),
         })
     }
@@ -2525,8 +2544,8 @@ fn permits_crl_sign(cert: &Certificate) -> Result<bool> {
 }
 
 impl IssuerKey {
-    fn of(cert: &Certificate, anchor: bool) -> Result<Self> {
-        let identity = issuer_identity(cert)?;
+    fn of(cert: &DecodedCertificate, anchor: bool) -> Result<Self> {
+        let identity = cert.scope().identity(cert)?.clone();
         let mut key = Self {
             spki: identity.spki,
             key_id: identity.key_id,
@@ -2595,10 +2614,16 @@ fn crl_issuer(bytes: &[u8]) -> Option<CanonicalName> {
         .map(CanonicalName::new)
 }
 
-/// Whether a supplied CRL whose [`crl_issuer`] is `issuer` could be on the
-/// chain. One whose issuer cannot be read is kept, to be decoded and judged.
-fn crl_may_apply(issuer: Option<&CanonicalName>, issuer_names: &[&CanonicalName]) -> bool {
-    issuer.is_none_or(|issuer| issuer_names.iter().any(|name| name.matches(issuer)))
+/// Whether a supplied CRL whose [`crl_issuer`] has the digest `issuer` could
+/// be on the chain, by the digests of the names on it: names that match share
+/// one, and a CRL kept for another's is judged by its name (`evaluate_crls`).
+/// One whose issuer cannot be read is kept, to be decoded and judged.
+fn crl_may_apply(issuer: Option<&NameDigest>, issuer_names: &BTreeSet<&NameDigest>) -> bool {
+    issuer.is_none_or(|issuer| {
+        #[cfg(test)]
+        counts::add(&counts::CRLS_LOOKED_UP, 1);
+        issuer_names.contains(issuer)
+    })
 }
 
 /// What makes a path certificate's extensions fail the path.
@@ -2994,7 +3019,7 @@ fn path_policy_failure(
 /// its policy extensions' values.
 /// The first of each is taken; a repeat fails the path before this is asked
 /// (PATH-014).
-fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
+fn policy_cert(cert: &DecodedCertificate) -> PolicyCert<'_> {
     let value = |oid: &[u8]| {
         cert.tbs_certificate
             .extensions
@@ -3004,10 +3029,7 @@ fn policy_cert(cert: &Certificate) -> PolicyCert<'_> {
             .map(|e| e.extn_value.as_bytes())
     };
     PolicyCert {
-        self_issued: same_name(
-            crate::universal_string::name_der(&cert.tbs_certificate.subject),
-            crate::universal_string::name_der(&cert.tbs_certificate.issuer),
-        ),
+        self_issued: cert.scope().self_issued(cert),
         policies: value(policy::CERTIFICATE_POLICIES),
         mappings: value(policy::POLICY_MAPPINGS),
         constraints: value(policy::POLICY_CONSTRAINTS),
@@ -3208,7 +3230,7 @@ struct CertificateEvidence {
     /// discounted beside the named one.
     other_discounted: usize,
     sha256: String,
-    der: Vec<u8>,
+    certificate: DecodedCertificate,
     outcome: Outcome,
 }
 
@@ -3269,7 +3291,7 @@ fn evaluate_crls(
     position: Position,
     issuer: &IssuerKey,
     crls: &[LoadedCrl],
-    refused: &[RefusedCrl],
+    refused: loading::RefusedCrls<'_>,
     now: u64,
     verify_signature: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
 ) -> Option<CertificateEvidence> {
@@ -3281,8 +3303,7 @@ fn evaluate_crls(
         Position::Signer { signed_at } => (true, signed_at),
         Position::Ca => (false, None),
     };
-    let der = cert.der().to_vec();
-    let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&der));
+    let sha256 = String::from(cert.scope().sha256(cert));
     // Prepared at most once per certificate, when a CRL's issuer differs in
     // bytes (CRL-T033, LIMIT-T018).
     let issuer_name = cert.scope().issuer(cert);
@@ -3337,7 +3358,8 @@ fn evaluate_crls(
         }
     };
     for (index, crl) in crls.iter().enumerate() {
-        if !crl.issuer.matches(issuer_name) {
+        let names = cert.scope().issuer_names(cert, crl);
+        if !names.same {
             continue;
         }
         // Only the CRL's index is kept per candidate path: its report, the
@@ -3354,8 +3376,7 @@ fn evaluate_crls(
         // unless its signature proves otherwise: set aside, so it neither
         // forges a result nor stops retrieval (CRL-018). One that claims this
         // issuer's key or certificate is judged like an exactly named CRL.
-        let loose = crl.issuer.der() != issuer_name.der()
-            && !claims_issuer(named_key, crl.authority_cert.as_ref(), issuer);
+        let loose = !names.alike && !claims_issuer(named_key, crl.authority_cert.as_ref(), issuer);
         match verify_signature(index, crl) {
             Ok(Some(true)) => {}
             Ok(Some(false))
@@ -3647,13 +3668,7 @@ fn evaluate_crls(
     // So does an authenticated, current listing it would not discount in a
     // CRL whose scope does not cover the certificate or cannot be read. The
     // refused bodies are read last, and only when the rest allows it.
-    let unread_listing = || {
-        unjudged_listing
-            || refused.iter().any(|body| {
-                body.could_count(0, now)
-                    && CanonicalName::new(body.issuer.clone()).matches(issuer_name)
-            })
-    };
+    let unread_listing = || unjudged_listing || refused.could_count(issuer_name, 0, now);
     let discounted: Vec<(usize, u64)> = if !counting_listings.is_empty()
         && !blocking_listing
         && counting_listings
@@ -3720,10 +3735,7 @@ fn evaluate_crls(
     // revocation stays one.
     let outcome = match (outcome, usable) {
         (Outcome::Good(_), Some((_, decided)))
-            if refused.iter().any(|body| {
-                body.could_count(decided, now)
-                    && CanonicalName::new(body.issuer.clone()).matches(issuer_name)
-            }) =>
+            if refused.could_count(issuer_name, decided, now) =>
         {
             released = false;
             Outcome::Missing(None)
@@ -3827,7 +3839,7 @@ fn evaluate_crls(
         revoked_after_signing,
         other_discounted: other_discounted.len(),
         sha256,
-        der,
+        certificate: cert.clone(),
         outcome,
     })
 }
@@ -4090,14 +4102,9 @@ fn reports(
     for outcome in outcomes {
         if wanted(&outcome.outcome) && !seen.contains(&outcome.sha256.as_str()) {
             seen.push(&outcome.sha256);
-            // The evidence holds the bytes the certificate was decoded from
-            // (PATH-031), so its report is the one `chain` has.
-            if let Some(report) = DecodedCertificate::decode(&outcome.der)
-                .ok()
-                .map(|c| CertificateReport::parse(&c))
-            {
-                listed.push(report);
-            }
+            // The certificate as it was judged, with the bytes it was decoded
+            // from (PATH-031), so its report is the one `chain` has.
+            listed.push(CertificateReport::clone(&outcome.certificate.report()));
         }
     }
     (!seen.is_empty(), listed)
@@ -4380,6 +4387,12 @@ fn comparable(name: &x509_cert::name::Name) -> CanonicalName {
     CanonicalName::new(name.to_der().unwrap_or_default())
 }
 
+/// How many names this thread has prepared since the last call, for tests.
+#[cfg(test)]
+pub(crate) fn names_prepared() -> usize {
+    names::PREPARED.with(core::cell::Cell::take)
+}
+
 /// A certificate's or CRL's issuer, whose UniversalString values the reader
 /// holds as placeholders (PATH-034), restored as `evaluate_crls` restores
 /// them, as a name CRL-041 compares.
@@ -4428,6 +4441,7 @@ fn issued_after(cert: &Certificate, signed_at: Option<u64>) -> Option<u64> {
     signed_at.filter(|at| not_before(cert).as_secs() > *at)
 }
 
+#[derive(Clone)]
 struct IssuerIdentity {
     key_id: Option<Vec<u8>>,
     spki: Vec<u8>,
@@ -4654,6 +4668,23 @@ mod counts {
         /// Names of a CRL, of its point or its authorityKeyIdentifier, that a
         /// certificate's name was compared with (LIMIT-T046).
         pub(super) static CRL_NAMES_COMPARED: Cell<usize> = const { Cell::new(0) };
+        /// Names of certificates encoded again for rssig's check of a path or
+        /// a CRL's issuer (LIMIT-T048).
+        pub(super) static CERT_NAMES_ENCODED: Cell<usize> = const { Cell::new(0) };
+        /// Certificates hashed to name them in what a path established
+        /// (LIMIT-T048).
+        pub(super) static CERT_HASHES: Cell<usize> = const { Cell::new(0) };
+        /// Certificates encoded again to tell copies apart (LIMIT-T048).
+        pub(super) static CERT_ENCODINGS: Cell<usize> = const { Cell::new(0) };
+        /// Times a CRL's issuer was looked up to tell whether the CRL may
+        /// apply to a search (LIMIT-T048).
+        pub(super) static CRLS_LOOKED_UP: Cell<usize> = const { Cell::new(0) };
+        /// Certificates compared whole with one on a path (LIMIT-T048).
+        pub(super) static CERTIFICATES_COMPARED: Cell<usize> = const { Cell::new(0) };
+        /// Certificates whose key was read as an issuer's (LIMIT-T048).
+        pub(super) static CERT_KEYS: Cell<usize> = const { Cell::new(0) };
+        /// CRL issuers compared with a certificate's (LIMIT-T048).
+        pub(super) static CRL_ISSUERS_COMPARED: Cell<usize> = const { Cell::new(0) };
         /// Certificates' cRLDistributionPoints decoded, to judge the path's
         /// extensions or a CRL's scope (LIMIT-T018).
         pub(super) static CERT_POINTS_READ: Cell<usize> = const { Cell::new(0) };
@@ -4706,6 +4737,18 @@ mod counts {
             CRL_POINTS_READ.with(Cell::take),
             CRL_NAMES_READ.with(Cell::take),
         )
+    }
+    /// The names of certificates encoded again, the certificates hashed,
+    /// encoded again and read as an issuer, and the CRL issuers compared with one's, since the last
+    /// call, which it resets (LIMIT-T048).
+    pub(super) fn certificate_work() -> [usize; 5] {
+        [
+            CERT_NAMES_ENCODED.with(Cell::take),
+            CERT_HASHES.with(Cell::take),
+            CERT_ENCODINGS.with(Cell::take),
+            CERT_KEYS.with(Cell::take),
+            CRL_ISSUERS_COMPARED.with(Cell::take),
+        ]
     }
     /// The cRLDistributionPoints of certificates decoded, and the names of
     /// certificates made ready, since the last call, which it resets
@@ -8191,10 +8234,11 @@ mod certificate_points_read_once {
         }
     }
 
-    /// What a verification keeps of a certificate is bounded by it: at most
-    /// eight times its octets, whatever its names, and one small entry for
-    /// each CRL with an issuingDistributionPoint it was judged by, however
-    /// often. Each input is the most of one kind of name found, on a
+    /// What a verification keeps of a certificate, but for its decoded form
+    /// and its report, is bounded by it: at most eight times its octets,
+    /// whatever its names, those the path builder keeps of it (`TrustCache`)
+    /// included; and two small entries for each CRL it was judged by, one of
+    /// them only for a CRL with an issuingDistributionPoint, however often. Each input is the most of one kind of name found, on a
     /// certificate as long as one can be, but for the relative ones.
     #[test]
     fn no_certificate_keeps_more_than_eight_times_its_octets() {
@@ -8209,6 +8253,22 @@ mod certificate_points_read_once {
         let short = |n: usize| tlv(0x86, &[(n >> 7) as u8 & 0x7f, n as u8 & 0x7f]);
         let relative_to = |n: usize, base: Vec<u8>| {
             listed(&[relative(&n.to_string()), tlv(0xa2, &tlv(0xa4, &base))])
+        };
+        // What the checks of a path ask of it besides, twice.
+        let read_whole = |cert: &DecodedCertificate, crls: &[LoadedCrl]| {
+            for _ in 0..2 {
+                let scope = cert.scope();
+                scope.issuer(cert).key();
+                scope.subject(cert).key();
+                scope.self_issued(cert);
+                scope.sha256(cert);
+                scope.identity(cert).unwrap();
+                scope.reencoded(cert).unwrap();
+                scope.subject_digest(cert).unwrap();
+                for crl in crls {
+                    scope.issuer_names(cert, crl);
+                }
+            }
         };
         let x = forge::name("X");
         let mut inputs = worst_accepted();
@@ -8269,12 +8329,31 @@ mod certificate_points_read_once {
                     cert.scope().coverage(&cert, crl, true);
                 }
             }
-            let (kept, met) = cert.scope().kept();
-            std::println!("{form}: {kept} octets kept of {octets}");
+            read_whole(&cert, &crls);
+            let (scope, met) = cert.scope().kept();
+            let names = rssig_path::Names::kept_for(cert.der());
+            let kept = scope + names;
+            std::println!("{form}: {kept} octets kept of {octets}, {names} by the path builder");
             assert!(kept <= 8 * octets, "{form}: {kept} of {octets}");
             assert!(kept > octets / 4, "{form}: {kept} of {octets}");
-            assert_eq!(met, CRLS, "{form}");
+            assert_eq!(met, crls.len(), "{form}");
         }
+        // Two names as long as they can be, on one that does not encode to its
+        // bytes, as it writes `critical FALSE` out.
+        let mut cert = forge::Cert::leaf("signer", 1, "X", 2);
+        (cert.subject, cert.issuer) = (latin(31_999), latin(32_001));
+        let written = [&[6, 3, 0x55, 0x1d, 0x23, 1, 1, 0][..], &tlv(4, &[0x30, 0])];
+        cert.extensions.as_mut().unwrap()[1] = tlv(0x30, &written.concat());
+        let cert = DecodedCertificate::decode(&cert.der()).unwrap();
+        read_whole(&cert, &[]);
+        let octets = cert.der().len();
+        let names = rssig_path::Names::kept_for(cert.der());
+        let kept = cert.scope().kept().0 + names;
+        std::println!(
+            "two long names: {kept} octets kept of {octets}, {names} by the path builder"
+        );
+        assert!(names > 2 * octets, "{names} of {octets}");
+        assert!(kept <= 6 * octets + 1_024, "{kept} of {octets}");
         const { assert!(CertificateScope::PER_CRL <= 64) };
     }
 
@@ -8339,13 +8418,15 @@ mod certificate_points_read_once {
             }
         }
         std::println!(
-            "{what}, {}: {searches} searches in {:.2?}, peak {} ({before} before), {last}",
+            "{what}, {}: {searches} searches in {:.2?}, {:.2?} of it the differential's, peak {} \
+             ({before} before), {last}",
             if counters {
                 "the counters of today"
             } else {
                 "no counters"
             },
             start.elapsed(),
+            differential::SPENT.with(core::cell::Cell::take),
             peak(),
         );
     }
@@ -8486,6 +8567,464 @@ mod certificate_points_read_once {
             &rows,
         );
     }
+
+    /// A store of `root`, `crls` with the last replaced by a CRL of the root
+    /// that revokes each of the `paths` issuers of [`chain_under`] but the
+    /// last ([`revoking`]).
+    fn all_paths_offered(root: &[u8], paths: u8, mut crls: Vec<Vec<u8>>) -> TrustStore {
+        *crls.last_mut().unwrap() = revoking(&forge::name("R"), 3, paths);
+        let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        store(root, &crls)
+    }
+
+    /// The name of `count` RDNs of [`long_name`] in another string type, which
+    /// is the same name (CRL-041).
+    fn long_name_otherwise(rdns: usize) -> Vec<u8> {
+        let rdn = [0x31, 9, 0x30, 7, 6, 3, 0x55, 4, 3, 0x13, 0];
+        tlv(0x30, &rdn.repeat(rdns))
+    }
+
+    /// Every search of a verification, and every path it offers, asks the
+    /// same of the certificates on it: only the first encodes their names
+    /// again, hashes them and compares them with a CRL's issuer, and prepares a
+    /// name, the path builder's included (`Names`).
+    #[test]
+    fn a_path_certificates_names_are_read_once_for_every_path_and_search() {
+        const CRLS: usize = 5;
+        let issuer = long_name(LONGEST);
+        for of_crls in [&issuer, &long_name_otherwise(LONGEST)] {
+            let (root, leaf, issuers) = chain_under(&issuer, PATHS, &[]);
+            let store = all_paths_offered(&root, PATHS, partitions(of_crls, CRLS));
+            let budget = Budget::default();
+            let prepared = names_prepared;
+            counts::certificate_work();
+            prepared();
+            for search in 0..SEARCHES {
+                searched(&store, &leaf, &issuers, None, &budget).unwrap();
+                let paths = usize::from(PATHS);
+                // The signer's issuer, and it and its subject to tell whether
+                // it is self-issued; the same and its subject, for the CRLs
+                // that may apply, of each issuer; the root's two. Each but the
+                // root is hashed; each issuer encoded whole; the key of each
+                // and of the root read; each but the root compared
+                // with every CRL, the partitions, the full one and the root's.
+                let once = if search == 0 {
+                    [
+                        3 + 4 * paths + 2,
+                        1 + paths,
+                        paths,
+                        paths + 1,
+                        (1 + paths) * (CRLS + 2),
+                    ]
+                } else {
+                    [0; 5]
+                };
+                assert_eq!(counts::certificate_work(), once, "{search}");
+                // None but those of this build's own checks: three by the path
+                // differential (`spells_a_name_otherwise`), and two by the
+                // revocation cross-check of a CRL that spells it otherwise.
+                let prepared = prepared();
+                assert!(search == 0 || prepared <= 5, "{search}: {prepared}");
+            }
+        }
+    }
+
+    /// What a verification keeps of the names its path searches compare is
+    /// bounded by them, each once: their octets, and their prepared forms,
+    /// which take twice those of a TeletexString, the most found.
+    #[test]
+    fn the_names_kept_for_every_search_take_three_times_their_octets() {
+        let latin = |n: u8, octets: usize| {
+            let text = tlv(0x14, &[&[0xe0 + n][..], &vec![0xe9; octets]].concat());
+            let attribute = [&[6, 3, 0x55, 4, 3][..], &text].concat();
+            tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute)))
+        };
+        let (root, leaf, mut issuers) = chain_under(&latin(0, 30_000), 1, &[]);
+        issuers.extend((1..9).map(|n| {
+            let mut ca = forge::Cert::ca("X", 2, "R", 3);
+            (ca.subject, ca.issuer) = (latin(n, 30_000), latin(n + 9, 30_000));
+            DecodedCertificate::decode(&ca.der()).unwrap()
+        }));
+        let budget = Budget::default();
+        let store = store(&root, &[]);
+        let request = || ChainRequest {
+            leaf: &leaf,
+            certificates: &issuers,
+            eku: CODE_SIGNING,
+            signing_time: None,
+            now: AT,
+            revocation: false,
+            critical_tsa_eku: false,
+            absent_eku: AbsentEku::Rejected,
+        };
+        store.verify(request(), &budget).unwrap();
+        let first = budget.trust.names().borrow().kept();
+        let (kept, octets) = first;
+        assert!(octets > 17 * 30_000, "{octets}");
+        assert!((2 * octets..=3 * octets).contains(&kept), "{kept} {octets}");
+        store.verify(request(), &budget).unwrap();
+        assert_eq!(budget.trust.names().borrow().kept(), first);
+    }
+
+    /// Whether a CRL may apply to a search is asked once for the CRL, however
+    /// many candidates the search has, and the candidates' names are encoded
+    /// for the first search alone. Every path is offered, and its issuer found
+    /// among the candidates without comparing it with each; only the accepted
+    /// path's is, once.
+    #[test]
+    fn a_crl_or_a_path_certificate_is_not_compared_with_every_candidate() {
+        const CRLS: usize = 7;
+        for candidates in [1, 40] {
+            let (root, leaf, issuers) = chain_under(&forge::name("X"), candidates, &[]);
+            let others = (0..CRLS).map(|n| {
+                let other = forge::name(&format!("other {n}"));
+                crl_under(&other, 5, vec![], |_| {})
+            });
+            let crls = others.chain(partitions(&forge::name("X"), 0)).collect();
+            let store = all_paths_offered(&root, candidates, crls);
+            let budget = Budget::default();
+            for search in 0..SEARCHES {
+                counts::CRLS_LOOKED_UP.with(core::cell::Cell::take);
+                counts::CERTIFICATES_COMPARED.with(core::cell::Cell::take);
+                counts::certificate_work();
+                searched(&store, &leaf, &issuers, None, &budget).unwrap();
+                let compared = counts::CERTIFICATES_COMPARED.with(core::cell::Cell::take);
+                assert_eq!(compared, usize::from(candidates), "{search}");
+                let looked_up = counts::CRLS_LOOKED_UP.with(core::cell::Cell::take);
+                assert_eq!(looked_up, CRLS + 2, "{candidates} {search}");
+                let encoded = counts::certificate_work()[0];
+                assert!(search == 0 || encoded == 0, "{candidates} {search}");
+            }
+        }
+    }
+
+    /// What is kept of a certificate is what a fresh reading of it gives,
+    /// asked twice: for the signer and the certificates of every committed PE,
+    /// and for ones whose subject and issuer are spelled alike, otherwise and
+    /// apart; and of each beside every committed CRL.
+    #[test]
+    fn what_is_kept_of_a_path_certificate_is_what_a_fresh_reading_gives() {
+        let mut certificates = Vec::new();
+        for (subject, issuer) in [
+            (forge::name("X"), forge::name("X")),
+            (forge::name("X"), forge::name(" x")),
+            (forge::name("X"), forge::name("Y")),
+            (long_name(300), long_name_otherwise(300)),
+            (long_name(300), long_name(301)),
+        ] {
+            let mut cert = forge::Cert::ca("X", 2, "X", 2);
+            (cert.subject, cert.issuer) = (subject, issuer);
+            certificates.push(cert.der());
+        }
+        // One that does not encode to its bytes: `critical FALSE` written out.
+        let written = tlv(
+            0x30,
+            &[
+                &[6, 3, 0x55, 0x1d, 0x23, 1, 1, 0][..],
+                &tlv(4, &tlv(0x30, &tlv(0x80, &[2]))),
+            ]
+            .concat(),
+        );
+        let mut cert = forge::Cert::leaf("signer", 1, "X", 2);
+        cert.extensions.as_mut().unwrap()[1] = written;
+        certificates.push(cert.der());
+        let mut crls = vec![
+            crl_under(&forge::name("x "), 2, vec![], |_| {}),
+            crl_under(&long_name(300), 2, vec![], |_| {}),
+        ];
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures");
+        for entry in std::fs::read_dir(fixtures).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if name.ends_with(".exe") {
+                let bytes = fixture(&name);
+                let read = crate::parse::Pe::parse(&bytes)
+                    .ok()
+                    .and_then(|pe| crate::parse::SignedData::parse(pe.signature().ok()?).ok());
+                for choice in read.iter().flat_map(|read| read.certificate_choices()) {
+                    if let Some(certificate) = choice.x509() {
+                        certificates
+                            .extend(crate::universal_string::certificate_der(certificate).ok());
+                    }
+                }
+            } else if name.ends_with(".crl") {
+                crls.push(fixture(&name));
+            }
+        }
+        certificates.sort_unstable();
+        certificates.dedup();
+        let crls: Vec<LoadedCrl> = crls
+            .iter()
+            .filter_map(|crl| LoadedCrl::load(crl).ok())
+            .collect();
+        assert!(certificates.len() > 100 && crls.len() > 100);
+        let (mut self_issued, mut reencoded, mut otherwise) = (0, 0, 0);
+        for der in &certificates {
+            let cert = DecodedCertificate::decode(der).unwrap();
+            let (kept, tbs) = (cert.scope(), &cert.tbs_certificate);
+            let subject = crate::universal_string::name_der(&tbs.subject).unwrap();
+            let issuer = crate::universal_string::name_der(&tbs.issuer).unwrap();
+            let same =
+                CanonicalName::new(subject.clone()).matches(&CanonicalName::new(issuer.clone()));
+            let identity = issuer_identity(&cert).unwrap();
+            for _ in 0..2 {
+                assert_eq!(kept.subject(&cert).der(), subject);
+                assert_eq!(kept.issuer(&cert).der(), issuer);
+                assert_eq!(kept.self_issued(&cert), same);
+                assert_eq!(
+                    kept.sha256(&cert),
+                    crate::domain::hex(&crate::crypto::Hash::Sha256.digest(der))
+                );
+                let of_key = kept.identity(&cert).unwrap();
+                assert_eq!(of_key.key_id, identity.key_id);
+                assert_eq!(of_key.spki, identity.spki);
+                assert_eq!(
+                    kept.reencoded(&cert).unwrap(),
+                    crate::crypto::Hash::Sha256
+                        .digest(&crate::universal_string::certificate_der(&cert).unwrap())
+                );
+                for crl in &crls {
+                    let names = kept.issuer_names(&cert, crl);
+                    let fresh = CanonicalName::new(crl.issuer.der().to_vec());
+                    assert_eq!(
+                        names.same,
+                        fresh.matches(&CanonicalName::new(issuer.clone()))
+                    );
+                    assert_eq!(names.alike, crl.issuer.der() == issuer);
+                    otherwise += usize::from(names.same && !names.alike);
+                }
+            }
+            self_issued += usize::from(same);
+            reencoded += usize::from(
+                kept.reencoded(&cert).unwrap() != crate::crypto::Hash::Sha256.digest(der),
+            );
+        }
+        assert!(
+            self_issued > 3 && reencoded > 0 && otherwise > 3,
+            "{self_issued} {reencoded} {otherwise}"
+        );
+    }
+
+    /// The figures of `docs/tasks/limit-t048.md`: what 64 searches of 49
+    /// paths cost for the costliest signers found: under the longest issuer
+    /// name, of CRLs that spell it so and otherwise, and that name the
+    /// issuer's certificate under another key; and, as the rest of the cost,
+    /// under a short name, alone and with the longest certificatePolicies.
+    /// Then those of 500 candidates of two long names each, beside CRLs of
+    /// short names and of names as long; those beside bodies that did not load
+    /// and claim other names as long; those beside 400 roots of
+    /// long names; 192 searches of the most candidates an RDP file holds; and one search for each of 64 and of 192
+    /// signers under issuers of their own, which stand among the candidates of
+    /// each.
+    ///
+    /// `cargo test --release --locked -p rssig-engine --lib path_name_figures -- --ignored --nocapture`
+    #[cfg(feature = "path-differential")]
+    #[test]
+    #[ignore = "measures; run by hand in a release build"]
+    fn path_name_figures() {
+        const ISSUERS: u8 = 49;
+        const CRLS: usize = 62;
+        let short = forge::name("X");
+        let long = long_name(LONGEST);
+        let otherwise = long_name_otherwise(LONGEST);
+        // One policy and a CPS URI in as many qualifiers as fit.
+        let qualifier = tlv(
+            0x30,
+            &[&[6, 8, 0x2b, 6, 1, 5, 5, 7, 2, 1][..], &[0x16, 1, b'a']].concat(),
+        );
+        let policy = [
+            &[6, 3, 0x2a, 3, 4][..],
+            &tlv(0x30, &qualifier.repeat(4_300)),
+        ]
+        .concat();
+        let policies = extension("2.5.29.32", &tlv(0x30, &tlv(0x30, &policy)));
+        let filler = extension("1.2.3.4", policies.extn_value.as_bytes());
+        let relative = listing(&relatives(MAX_RELATIVE_POINTS));
+        let unlisted = extension("1.2.3.4", relative.extn_value.as_bytes());
+        let of_one_issuer = |what: &str, counters: bool| {
+            let (issuer, of_crls, extension) = match what {
+                "a short issuer name" => (&short, &short, &filler),
+                "the longest certificatePolicies" => (&short, &short, &policies),
+                "the longest issuer name" => (&long, &long, &unlisted),
+                "the longest, with points" => (&long, &long, &relative),
+                "the CRLs' spelled otherwise" => (&long, &otherwise, &unlisted),
+                "spelled otherwise, with points" => (&long, &otherwise, &relative),
+                _ => unreachable!("{what}"),
+            };
+            let (root, leaf, issuers) =
+                chain_under(issuer, ISSUERS, core::slice::from_ref(extension));
+            let store = all_paths_offered(&root, ISSUERS, partitions(of_crls, CRLS));
+            print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        };
+        // CRLs no key on the path signed, that name the issuer's last
+        // certificate by its issuer and serial.
+        let another_key = |counters: bool| {
+            let points = core::slice::from_ref(&relative);
+            let (root, leaf, issuers) = chain_under(&long, ISSUERS, points);
+            let named = [tlv(0xa1, &directory("R")), tlv(0x82, &[1, ISSUERS])].concat();
+            let named = extension("2.5.29.35", &tlv(0x30, &named));
+            let mut crls: Vec<_> = (0..CRLS)
+                .map(|n| {
+                    let number = extension("1.2.3.4", &[2, 1, n as u8]);
+                    crl_under(&long, 5, vec![named.clone(), number], |_| {})
+                })
+                .collect();
+            crls.extend([crl_under(&long, 2, vec![], |_| {}), Vec::new()]);
+            let store = all_paths_offered(&root, ISSUERS, crls);
+            let what = "CRLs of another key";
+            print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        };
+        // `rdns` RDNs that other names share, then one of its own.
+        let ending_in = |rdns: usize, own: &str| {
+            let own = forge::name(own);
+            tlv(0x30, &[&long_name(rdns)[4..], &own[2..]].concat())
+        };
+        // The bodies a source returned that did not load, none of which claims
+        // the signer's issuer.
+        let refused_bodies = |counters: bool| {
+            let issuer = ending_in(LONGEST, "issuer");
+            let (root, leaf, issuers) =
+                chain_under(&issuer, ISSUERS, core::slice::from_ref(&unlisted));
+            let mut store = all_paths_offered(&root, ISSUERS, partitions(&issuer, 1));
+            store.refused = (0..CRLS)
+                .map(|n| RefusedCrl {
+                    issuer: ending_in(LONGEST, &format!("body{n:02}")),
+                    this_update: None,
+                    next_update: None,
+                    blocks: None,
+                })
+                .collect();
+            let what = "bodies that did not load";
+            print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        };
+        // Signers each under an issuer of its own, beside a CRL of each of
+        // the first.
+        let own_issuers = |signers: u32, counters: bool| {
+            let name = |n: u32| ending_in(LONGEST, &format!("{n:04}"));
+            let decode = |cert: forge::Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+            let (leaves, issuers): (Vec<_>, Vec<_>) = (0..signers)
+                .map(|n| {
+                    let mut leaf = forge::Cert::leaf("signer", 1, "X", 2);
+                    leaf.issuer = name(n);
+                    let mut ca = forge::Cert::ca("X", 2, "R", 3);
+                    ca.subject = name(n);
+                    (decode(leaf), decode(ca))
+                })
+                .unzip();
+            let (root, _, _) = chain_under(&short, 1, &[]);
+            let mut crls: Vec<_> = (0..60)
+                .map(|n| crl_under(&name(n), 2, vec![], |_| {}))
+                .collect();
+            crls.push(crl_under(&forge::name("R"), 3, vec![], |_| {}));
+            let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+            let store = store(&root, &crls);
+            let what = format!("{signers} signers of as many issuers");
+            print_figure(&what, &store, &leaves, &issuers, 1, counters);
+        };
+        // As many octets of candidates as an RDP file holds (12 MB in 16 MiB
+        // of base64), read by the 192 searches its 64 signers may make: of
+        // long names, and of as many extensions as fit.
+        let read_again = |extensions: bool, counters: bool| {
+            let (root, leaf, mut issuers) = chain_under(&short, 1, &[]);
+            issuers.extend((0..185u8).map(|n| {
+                let mut ca = forge::Cert::ca("X", 5, "R", 3);
+                ca.serial = tlv(2, &[1, n]);
+                if extensions {
+                    let one = vec![0x30, 7, 6, 3, 0x2a, 3, 4, 4, 0];
+                    ca.extensions.as_mut().unwrap().extend(vec![one; 7_200]);
+                } else {
+                    ca.subject = ending_in(LONGEST, &format!("{n}"));
+                }
+                DecodedCertificate::decode(&ca.der()).unwrap()
+            }));
+            let store = all_paths_offered(&root, 1, partitions(&short, 1));
+            let what = if extensions {
+                "12 MB of candidates' extensions"
+            } else {
+                "12 MB of candidates' names"
+            };
+            print_figure(what, &store, &[leaf], &issuers, 192, counters);
+        };
+        // Roots no path ends at, before the one it does.
+        let long_roots = |counters: bool| {
+            let (root, leaf, issuers) = chain_under(&short, 1, &[]);
+            let mut store = store(&root, &[]);
+            let more = (0..400).map(|n| {
+                let mut other = forge::Cert::ca("X", 4, "X", 4);
+                other.subject = ending_in(2_800, &format!("root{n:03}"));
+                other.issuer = other.subject.clone();
+                CertificateDer::from(other.der())
+            });
+            store.roots = Arc::new(more.chain([CertificateDer::from(root)]).collect());
+            for crl in partitions(&short, 1) {
+                store.add_crl(&crl).unwrap();
+            }
+            let what = "400 roots of long names";
+            print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        };
+        // Candidates no path goes through, beside CRLs of the signer's issuer
+        // or of other names as long.
+        let long_candidates = |of_crls: bool, counters: bool| {
+            let (root, leaf, mut issuers) = chain_under(&short, 1, &[]);
+            issuers.extend((0..500u16).map(|n| {
+                let name = |role: &str| ending_in(2_800, &format!("{role}{n}"));
+                let mut ca = forge::Cert::ca("X", 2, "R", 3);
+                (ca.subject, ca.issuer) = (name("s"), name("i"));
+                DecodedCertificate::decode(&ca.der()).unwrap()
+            }));
+            let others = (0..if of_crls { CRLS } else { 0 })
+                .map(|n| crl_under(&ending_in(2_800, &format!("c{n}")), 5, vec![], |_| {}));
+            let crls = others.chain(partitions(&short, 1)).collect();
+            let store = all_paths_offered(&root, 1, crls);
+            let what = if of_crls {
+                "500 candidates beside as long CRLs"
+            } else {
+                "500 candidates of long names"
+            };
+            print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        };
+        let of_one_issuer = &of_one_issuer;
+        let mut rows: Vec<alloc::boxed::Box<dyn Fn() + '_>> = Vec::new();
+        for counters in [true, false] {
+            for what in [
+                "a short issuer name",
+                "the longest certificatePolicies",
+                "the longest issuer name",
+                "the longest, with points",
+                "the CRLs' spelled otherwise",
+                "spelled otherwise, with points",
+            ] {
+                rows.push(alloc::boxed::Box::new(move || {
+                    of_one_issuer(what, counters)
+                }));
+            }
+            let (another_key, long_candidates) = (&another_key, &long_candidates);
+            rows.push(alloc::boxed::Box::new(move || another_key(counters)));
+            for of_crls in [false, true] {
+                rows.push(alloc::boxed::Box::new(move || {
+                    long_candidates(of_crls, counters)
+                }));
+            }
+            let (refused_bodies, own_issuers) = (&refused_bodies, &own_issuers);
+            let (long_roots, read_again) = (&long_roots, &read_again);
+            for extensions in [false, true] {
+                rows.push(alloc::boxed::Box::new(move || {
+                    read_again(extensions, counters)
+                }));
+            }
+            rows.push(alloc::boxed::Box::new(move || long_roots(counters)));
+            rows.push(alloc::boxed::Box::new(move || refused_bodies(counters)));
+            for signers in [64, 192] {
+                rows.push(alloc::boxed::Box::new(move || {
+                    own_issuers(signers, counters)
+                }));
+            }
+        }
+        let rows: Vec<&dyn Fn()> = rows.iter().map(|row| &**row).collect();
+        each_in_its_own_process(
+            "trust::certificate_points_read_once::path_name_figures",
+            &rows,
+        );
+    }
 }
 
 #[cfg(test)]
@@ -8502,7 +9041,8 @@ mod revocation_reporting {
         on_path(0, sha, outcome)
     }
     pub(super) fn on_path(path: usize, sha: &str, outcome: Outcome) -> CertificateEvidence {
-        let der = include_bytes!("../../tests/fixtures/path-issuer.der").to_vec();
+        let der = include_bytes!("../../tests/fixtures/path-issuer.der");
+        let certificate = DecodedCertificate::decode(der).unwrap();
         CertificateEvidence {
             path,
             path_viable: true,
@@ -8511,7 +9051,7 @@ mod revocation_reporting {
             revoked_after_signing: None,
             other_discounted: 0,
             sha256: sha.into(),
-            der,
+            certificate,
             outcome,
         }
     }
@@ -9252,14 +9792,15 @@ mod revocation_reporting {
         assert_eq!(reencoded, sorted);
         let issuer = crl_issuer(&crl);
         assert!(issuer.is_some());
-        assert!(crl_may_apply(
-            issuer.as_ref(),
-            &[&CanonicalName::new(sorted)]
-        ));
-        assert!(!crl_may_apply(
-            issuer.as_ref(),
-            &[&CanonicalName::new(b"other".to_vec())]
-        ));
+        let issuer = issuer.map(|issuer| issuer.digest());
+        for (name, applies) in [(sorted, true), (b"other".to_vec(), false)] {
+            let name = CanonicalName::new(name).digest();
+            assert_eq!(
+                crl_may_apply(issuer.as_ref(), &BTreeSet::from([&name])),
+                applies
+            );
+        }
+        assert!(crl_may_apply(None, &BTreeSet::new()));
     }
 
     /// The signer of a committed PE fixture.
@@ -9382,7 +9923,10 @@ mod revocation_reporting {
             Position::Signer { signed_at },
             &issuer,
             crls,
-            refused,
+            loading::RefusedCrls {
+                bodies: refused,
+                names: &Default::default(),
+            },
             AT,
             verify,
         )
@@ -9753,7 +10297,10 @@ mod revocation_reporting {
                 },
                 &issuer,
                 crls,
-                &[],
+                loading::RefusedCrls {
+                    bodies: &[],
+                    names: &Default::default(),
+                },
                 AT,
                 &mut |j, _| Ok(Some(j != other)),
             )
@@ -9952,6 +10499,105 @@ mod revocation_reporting {
         ));
     }
 
+    /// The name a refused body claims is prepared once for a verification,
+    /// however many certificates it is compared with (LIMIT-T048).
+    #[test]
+    fn the_issuer_a_refused_body_claims_is_prepared_once() {
+        let name = |text: &str| CanonicalName::new(super::rssig_path::tests::forge::name(text));
+        let body = |claimed: &str| RefusedCrl {
+            issuer: name(claimed).der().to_vec(),
+            this_update: None,
+            next_update: None,
+            blocks: None,
+        };
+        let refused = loading::RefusedCrls {
+            bodies: &[body("CN=A"), body("CN= a"), body("CN=B")],
+            names: &Default::default(),
+        };
+        // Two of the bodies' and one of the certificate's; then the last's.
+        for (issuer, counts, prepared) in [
+            ("CN=a", true, 2),
+            ("CN=C", false, 3),
+            ("CN=b", true, 1),
+            ("CN=C", false, 1),
+        ] {
+            let issuer = name(issuer);
+            names_prepared();
+            assert_eq!(refused.could_count(&issuer, 0, AT), counts);
+            assert_eq!(names_prepared(), prepared);
+        }
+    }
+
+    /// A name that does not encode is kept as one of no bytes: no certificate
+    /// that decodes has one, and each caller that meets one fails, where two of
+    /// them, or none, would match.
+    #[test]
+    fn a_name_that_does_not_encode_fails_every_caller_closed() {
+        let nameless = || {
+            let der = include_bytes!("../../tests/fixtures/root.der");
+            let cert = DecodedCertificate::decode(der).unwrap();
+            cert.scope().without_names();
+            cert
+        };
+        let cert = nameless();
+        // The CRLs of its issuer, and what names an issuer's certificate.
+        let issuer = IssuerKey::of(&DecodedCertificate::decode(cert.der()).unwrap(), true).unwrap();
+        let good = LoadedCrl::load(include_bytes!("../../tests/fixtures/good.crl")).unwrap();
+        let bodies = [RefusedCrl {
+            issuer: Vec::new(),
+            this_update: None,
+            next_update: None,
+            blocks: None,
+        }];
+        let refused = loading::RefusedCrls {
+            bodies: &bodies,
+            names: &Default::default(),
+        };
+        let evidence = evaluate_crls(
+            &cert,
+            Position::Ca,
+            &issuer,
+            &[good],
+            refused,
+            AT,
+            &mut |_, _| Ok(Some(true)),
+        );
+        assert!(evidence.is_none());
+        assert!(CertificateName::of(&cert).is_err());
+        assert!(IssuerKey::of(&cert, false).is_err());
+        // The anchor's roots: as the one the path ends at, and beside it.
+        let whole = DecodedCertificate::decode(cert.der()).unwrap();
+        let without_subject = DecodedCertificate::decode(cert.der()).unwrap();
+        without_subject.scope().without_subject();
+        for (roots, reads) in [
+            ([nameless(), whole.clone()], false),
+            ([without_subject, whole.clone()], false),
+            ([whole, nameless()], true),
+        ] {
+            let budget = Budget::default();
+            let evaluator = PathEvaluator {
+                signer: &cert,
+                embedded: &[],
+                eku_free: false,
+                roots_with_eku: &[],
+                anchor_certificates: &roots,
+                anchor_crl_sign: &[RootCrlSign::of(&roots[0]), RootCrlSign::of(&roots[1])],
+                crls: &[],
+                refused,
+                now: AT,
+                revocation: true,
+                lifetime_signed_at: None,
+                signer_signed_at: None,
+                fractional_at: None,
+                policy_inputs: &PolicyInputs::RSSIG,
+                policy_steps: Default::default(),
+                budget: &budget,
+                state: Default::default(),
+            };
+            assert_eq!(evaluator.anchor_key(&[0]).is_ok(), reads);
+        }
+    }
+
     /// CRL-061: a body that did not load never turns a revocation into
     /// unknown, nor a revoked certificate good.
     #[test]
@@ -10124,7 +10770,10 @@ mod revocation_reporting {
                 Position::Signer { signed_at: None },
                 &issuer,
                 &crls,
-                &[],
+                loading::RefusedCrls {
+                    bodies: &[],
+                    names: &Default::default(),
+                },
                 AT,
                 &mut |_, _| Ok(None),
             )
@@ -10431,7 +11080,10 @@ mod revocation_reporting {
                     Position::Signer { signed_at: None },
                     &issuer,
                     &crls,
-                    &[],
+                    loading::RefusedCrls {
+                        bodies: &[],
+                        names: &Default::default(),
+                    },
                     AT,
                     &mut |_, _| Ok(Some(true)),
                 )
@@ -11633,7 +12285,7 @@ mod revocation_reporting {
             spki: Vec::new(),
             key_id: Some(vec![1]),
             certificates: vec![CertificateName {
-                issuer: name("CN=Root"),
+                issuer: name("CN=Root").into(),
                 serial: vec![1],
             }],
             other_key_ids: Vec::new(),
@@ -11671,7 +12323,7 @@ mod revocation_reporting {
         // A configured root that is the same anchor may be the one named.
         let mut same_anchor = issuer.clone();
         same_anchor.certificates.push(CertificateName {
-            issuer: name("CN=Root"),
+            issuer: name("CN=Root").into(),
             serial: vec![2],
         });
         assert!(!names_another_certificate(
@@ -11765,7 +12417,10 @@ mod path_policies {
         ))
         .unwrap();
         let mut cert = crate::oid::certificate_from_der(&der).unwrap();
-        assert!(policy_cert(&cert).self_issued);
+        let self_issued_as = |cert: &Certificate| {
+            policy_cert(&DecodedCertificate::from_certificate(cert.clone())).self_issued
+        };
+        assert!(self_issued_as(&cert));
         let subject = cert.tbs_certificate.subject.to_string();
         for (issuer, self_issued) in [
             (subject.to_uppercase(), true),
@@ -11773,7 +12428,7 @@ mod path_policies {
         ] {
             cert.tbs_certificate.issuer = x509_cert::name::Name::from_str(&issuer).unwrap();
             assert_ne!(cert.tbs_certificate.issuer, cert.tbs_certificate.subject);
-            assert_eq!(policy_cert(&cert).self_issued, self_issued, "{issuer}");
+            assert_eq!(self_issued_as(&cert), self_issued, "{issuer}");
         }
     }
 
@@ -15074,14 +15729,17 @@ mod reported_from_input_bytes {
                 Position::Signer { signed_at: None },
                 &issuer,
                 &[],
-                &[],
+                loading::RefusedCrls {
+                    bodies: &[],
+                    names: &Default::default(),
+                },
                 1_800_000_000,
                 &mut |_, _| Ok(Some(true)),
             )
             .unwrap();
             let sha256 =
                 |bytes: &[u8]| crate::domain::hex(&crate::crypto::Hash::Sha256.digest(bytes));
-            assert_eq!(evidence.der, certificate.der());
+            assert_eq!(evidence.certificate.der(), certificate.der());
             assert_eq!(evidence.sha256, sha256(certificate.der()));
             assert_ne!(evidence.sha256, sha256(&reencoded));
             // A list's report is the certificate's report from the file.
@@ -15156,7 +15814,10 @@ mod reported_from_input_bytes {
             anchor_certificates: &[],
             anchor_crl_sign: &[],
             crls: &[],
-            refused: &[],
+            refused: loading::RefusedCrls {
+                bodies: &[],
+                names: &Default::default(),
+            },
             now: 1_800_000_000,
             revocation: false,
             lifetime_signed_at: None,
@@ -15192,7 +15853,10 @@ mod reported_from_input_bytes {
             anchor_certificates: &[],
             anchor_crl_sign: &[],
             crls: &[],
-            refused: &[],
+            refused: loading::RefusedCrls {
+                bodies: &[],
+                names: &Default::default(),
+            },
             now: 1_800_000_000,
             revocation: false,
             lifetime_signed_at: None,
@@ -15279,7 +15943,8 @@ mod reported_from_input_bytes {
         let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let other = DecodedCertificate::decode(sd.certificate_choices()[1].as_der()).unwrap();
         assert_ne!(other.der(), certificates[1].der());
-        let candidates = builder_candidates(&[certificates[1].clone(), other.clone()]).unwrap();
+        let two = [certificates[1].clone(), other.clone()];
+        let candidates = builder_candidates(&two).unwrap();
         assert_eq!(candidates.len(), 2);
         assert_eq!(candidates[1].as_ref(), other.der());
         // Byte-identical copies are one.

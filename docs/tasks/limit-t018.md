@@ -125,9 +125,11 @@ A whole verification keeps at most:
   holds: 101 MB for 192 signers of 64 KB (12.6 MB of certificates), and
   79 MB by the most found, 6.3 times.
 - One entry for each certificate and CRL with an issuingDistributionPoint
-  judged for it, of 32 octets (`CertificateScope::PER_CRL`), some 70 with what
-  the map adds: 0.8 MB for 192 signers and 62 CRLs. The command line's store
-  holds at most 64 CRLs (LIMIT-002), so 4.5 KB a certificate there; a library
+  judged for it, which was of 32 octets when this finished, some 70 with what
+  the map adds: 0.8 MB for 192 signers and 62 CRLs. (LIMIT-T048 added a second
+  for every CRL judged; [its record](limit-t048.md) has the sum.) The command
+  line's store holds at most 64 CRLs (LIMIT-002), so 4.5 KB a certificate
+  there; a library
   caller's store has no such cap (200 loaded in the judge's run), and the
   entries grow with the CRLs it supplies.
 
@@ -185,7 +187,7 @@ for one signer (64 searches without counters; at most 0.7 s with today's) and
 at most 0.8 s and 1 MB on many certificates, so both bounds are met.
 
 What the same certificates cost without points is not of this task. The time,
-up to 56 s for a long issuer name, is LIMIT-T048's. The memory is of names
+up to 56 s for a long issuer name, was LIMIT-T048's ([limit-t048.md](limit-t048.md)). The memory is of names
 kept decoded, by a heap profile of these inputs: about 2.4 MB for each
 CRL of a 64 KB issuer name, and 3.5 MB for the report of each certificate of
 one; it is LIMIT-T049's.

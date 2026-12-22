@@ -358,7 +358,13 @@ fixed, as the references avoid it, before the budget goes:
    2.8 s. A certificate's own points were still read at each judgement,
    until LIMIT-T018 kept them with the certificate and what each CRL says of
    it, and capped its issuer-relative points at OpenSSL's 16: its figures are
-   in [limit-t018.md](limit-t018.md).
+   in [limit-t018.md](limit-t018.md). Each path also encoded and prepared its
+   certificates' names again and hashed them, and each search prepared the
+   names of all its candidates again, until LIMIT-T048 kept both for the
+   verification: 64 searches of 49 paths under the longest issuer name, 33 s
+   before and 6 s after, and of 500 candidates of long names, 102 s and 4 s,
+   both without the test build's own comparison with webpki
+   ([limit-t048.md](limit-t048.md)).
    What one search's CRL signatures are bounded by (the CRLs of the name
    times the issuer keys its paths hold, 448 as measured, outside its 100
    signature checks) is LIMIT-T040, the owner's to decide.
@@ -465,9 +471,11 @@ one and its timestamp another. What that leaves, on these figures:
   the certificate spends on them (LIMIT-T036); and the prepared form of each
   distinct name, which was the largest: 13.9 times the candidates' octets
   for names of thousands of short RDNs, until LIMIT-T018 wrote it as one run
-  of octets, to be measured again (LIMIT-T042). What a verification keeps to
-  its end grows with its CRLs and certificates, up to 36 and 50 times the
-  octets of such names (LIMIT-T049).
+  of octets, no longer than the name for these (LIMIT-T042). LIMIT-T048 keeps
+  it, and the octets of each name, to the verification's end: at most three
+  times the octets of the distinct names. What a verification keeps to its end
+  grows with its certificates and CRLs: decoded, up to about 30 and 36 times
+  the octets of such names, and 50 for a certificate's report (LIMIT-T049).
 
 LIMIT-T030 then changes what one search may spend.
 
@@ -534,7 +542,7 @@ in its description.
 | 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold (done) | accepts more: a file `report_bytes` refused for such an error verifies |
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
-| 4j | LIMIT-T048: prepare a path certificate's names once for a verification (added on 2026-12-22, when LIMIT-T018 found it) | no |
+| 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done; added on 2026-12-22, when LIMIT-T018 found it) | no |
 | 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together, or say why it is safe (added on 2026-12-23, when LIMIT-T047 found it) | not known until a bundle is measured |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |

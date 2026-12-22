@@ -501,6 +501,14 @@ impl PredictedDifference {
     }
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// How long this thread's searches spent being compared, which a
+    /// measurement of rssig's own time leaves out.
+    pub(super) static SPENT: core::cell::Cell<core::time::Duration> =
+        const { core::cell::Cell::new(core::time::Duration::ZERO) };
+}
+
 /// Panic unless `B` reads the signer as rssig's builder did (`first`): both
 /// succeed, or both fail with the same error text.
 pub(super) fn compare_signer<B: PathBuilder, T>(
