@@ -22,6 +22,8 @@ mod doc_examples;
 mod fuzz_seed_exclude;
 #[path = "repository/links.rs"]
 mod links;
+#[path = "repository/milestones.rs"]
+mod milestones;
 #[path = "repository/release.rs"]
 mod release;
 #[path = "repository/tasks.rs"]

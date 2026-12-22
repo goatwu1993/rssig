@@ -3,8 +3,10 @@
 Task detail for **BUILD-T027** in [TODO.md](../../TODO.md), which keeps the
 ID, title and checkbox. Asked for by the owner on 2026-12-15 in the Claude
 conversation ("design 0.4.0 milestone"), after 0.3.0 (BUILD-T026, PR #259).
-This document is the milestone: what 0.4.0 must contain, what it may contain,
-what it leaves out, and which answers it needs from the owner. It sets the
+The tasks of the milestone are the lines of `milestones/0.4.0.txt`, which
+`make status` counts; where a list or a count below differs, the file is
+right (DOC-T029 cuts them). This document holds the goal, the exit criteria
+and the order of work. It sets the
 scope only and records no owner answer: the session that takes an ask-first
 task asks it then, with the `owner-question` skill (owner, 2026-12-15).
 The owner chose, one by one on 2026-12-15, to name seven more tasks in the

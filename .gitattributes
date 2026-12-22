@@ -1,0 +1,5 @@
+# A milestone file is one self-contained line a task, so lines two branches
+# add are both kept. A repository test fails on a task listed twice, which a
+# union merge can leave; a line is changed to `out <ID>`, never deleted, so
+# that an old line the merge brings back is such a second listing.
+milestones/*.txt merge=union

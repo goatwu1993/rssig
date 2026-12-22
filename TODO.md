@@ -40,7 +40,11 @@ waits for the owner to add one to `scopes.yml`. An entry starts with its type
 (`feat`, `fix`, `refactor`, `test`, `docs` or `build`) and its title; with the
 scope and ID they make the PR title, `type(scope): ID title`
 (the `pr-maintenance` skill, "Titles and merge messages"). An open task that waits on the owner's
-decision adds "(owner decision)" after the title.
+decision adds "(owner decision)" after the title. One that must not start
+before another task merges says "Waits for <ID>" in its entry: the IDs
+follow those words directly, joined by commas or "and", before any other
+words, and the clause ends at a colon, a semicolon or the sentence's full stop. `make status` reads both
+markers, so a rewrite of an entry keeps them.
 Fixtures, case IDs and test functions are named after the decision entry
 they pin or what they check, never after a task.
 
@@ -83,10 +87,10 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T053` | TEST-T052 test: Check the names that documents and tasks give against the tree, and the form of "Decided by", the manifest and the predicted differences |
+| `TEST` | `TEST-T054` | TEST-T053 test: Fail when a milestone file names an ID that no task ever had |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
-| `DOC` | `DOC-T029` | DOC-T028 docs: Say what a rebase that leaves the commit unchanged must run again, and how a merge is known not to wait for the fuzz job (owner decision) |
-| `BUILD` | `BUILD-T036` | BUILD-T035 build: Add `make mutants`, a mutation run over the functions a branch changes |
+| `DOC` | `DOC-T030` | DOC-T029 docs: Land what PR #296 holds besides its task lists and counts, and put the plan's order into the entries |
+| `BUILD` | `BUILD-T037` | BUILD-T036 build: Keep a milestone's tasks in a file and compute where it stands |
 
 ## P0 — Verification correctness and bounded work
 
@@ -100,7 +104,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. LIMIT-T018 goes first.
+  counter goes. Waits for LIMIT-T018.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -245,7 +249,7 @@ that.
 
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
-- [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames.
+- [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames (owner decision: it accepts more).
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
   the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
@@ -253,12 +257,13 @@ that.
   Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143): a configured root
   whose basicConstraints or keyUsage does not decode keeps failing the path (OpenSSL 3a3f1356 `v3_purp.c:662-663`,
   `:691-692`, `x509_vfy.c:505-516`; bc-java e03fee0b `X509CertificateObject.java:311-358`), to be stated in PATH-011.
-  Still the owner's: extKeyUsage (OpenSSL rejects, Bouncy Castle accepts), judging all eight extensions in a root,
-  and letting a clean copy of the same root serve when a malformed copy is also configured (both references do; accepts more).
+  Still the owner's: judging all eight extensions in a root.
   It fails today, a leftover of the report that could not be built (found in
   PR #108), while a root with a malformed subjectKeyIdentifier verifies.
   Detail in [path-t016.md](docs/tasks/path-t016.md).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): keep rejecting a root whose extKeyUsage does not decode too, and do not let a clean copy serve beside a malformed one; state the rule in PATH-011.
+  `chain_report` judges only the first configured root of a key (`anchor_roots.first()`), so a malformed copy configured
+  after a clean one can go unjudged; the answer of PR #143 rejects it. PATH-013 still says "Whether it should verify is the owner's to decide": correct it with the rule.
 - [ ] **PATH-T019** fix: Decide whether an embedded certificate webpki cannot parse is blamed when no path is found.
   It replaces `untrusted_root`, and hides PATH-008's `invalid_key_usage`.
   Detail in [path-t019.md](docs/tasks/path-t019.md).
@@ -342,7 +347,7 @@ that.
   it too (`BadDerTime`) ([PKITS triage](docs/pkits.md#fail-closed)). No entry
   owns the rule ([path builder](docs/path-builder.md#each-certificate)).
   Reading it accepts more: ask first.
-- [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed.
+- [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed (owner decision: it accepts more).
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
@@ -681,10 +686,13 @@ that.
   ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
   Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
-- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
+- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope (owner decision).
   A name x509-cert cannot decode (an x400Address, a UniversalString) in a
   partition's issuingDistributionPoint puts it out of scope, so its listing
-  does not count where OpenSSL's does. Found in CRL-T126; detail in
+  does not count where OpenSSL's does. Either fix changes CRL-013's rule,
+  and CRL-010's rule (failing closed) or note (reading the names from
+  their DER), Decided entries that pin acceptance, and the second accepts
+  more: ask first. Found in CRL-T126; detail in
   [crl-t130.md](docs/tasks/crl-t130.md).
 - [ ] **CRL-T132** fix: Use a partition whose issuingDistributionPoint names its point relative to the issuer (owner decision).
   rssig's reader rejects it (CRL-056), so PKITS 4.14.5 to 4.14.8 disagree;
@@ -965,6 +973,10 @@ that.
   checks the paths and Rust names that docs/security-review.md gives. Extend
   that resolver, rather than write a second, to the other documents and the
   classes in [test-t052.md](docs/tasks/test-t052.md), which gives their counts.
+- [ ] **TEST-T053** test: Fail when a milestone file names an ID that no task ever had.
+  A number below its scope's next one that no task took counts as done in `make status`, and no test fails. Some
+  finished tasks are named nowhere else in the tree, so the check needs git history or a list of finished IDs.
+  Nothing guards "a line is never deleted" from an open milestone's file either; the same check can.
 
 ### BUILD
 
@@ -1026,12 +1038,12 @@ that.
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).
-  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: a command that picks the pre-push checks from the changed files, `BLOCKED:` lines, AGENTS.md naming the commands (owner decision), a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
+  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: a command that picks the pre-push checks from the changed files, `BLOCKED:` lines, AGENTS.md naming the commands (asked first), a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
 - [ ] **BUILD-T028** build: Check the documentation of `cfg(test)` modules with `-D warnings`.
   `make lint-doc` (BUILD-T023) never compiles `#[cfg(test)]` items (`engine/src/tests*`, `*/tests.rs`, test modules), so a broken link in their docs passes it. Find a way to run rustdoc over them (`cargo rustdoc` with `--cfg test`, or `cargo doc` on nightly), fix what it reports and add it to `lint-doc` (found in the review of BUILD-T023, PR #266; belongs in 0.4.0 if cheap).
-- [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI.
+- [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI (owner decision: CI change).
   No CI job builds or tests the release profile (`lto = true`, `strip = true`), so
   `the_constructor_ran_before_main_and_recorded_stdout` (`src/startup.rs`, CLI-T019)
   guards the startup probe's link section in debug builds only; a release-only loss
@@ -1435,6 +1447,10 @@ that.
   unchanged, and no rule says how a session learns the other checks are green
   while the fuzz job runs. It changes a skill. From PR #334's session
   ([doc-t026.md](docs/tasks/doc-t026.md)); BUILD-T022 and DOC-T021 are near it.
+- [ ] **DOC-T029** docs: Land what PR #296 holds besides its task lists and counts, and put the plan's order into the entries.
+  `milestones/0.4.0.txt` and `make status` replace the lists and counts of [build-t027.md](docs/tasks/build-t027.md),
+  and PR #296 is closed unmerged. What its head still holds, the "Waits for" lines the plan's order needs and the
+  stale lines to correct are in [doc-t029.md](docs/tasks/doc-t029.md).
 
 ### BUILD
 
@@ -1563,7 +1579,7 @@ that.
   Build one with makecab from jsign's `mscab/sample3.ddf` directives
   (`ReservePerFolderSize=128`, MSZIP) over inert, freely licensed content and
   pin it `unsigned` beside the synthetic `unsigned-cab-folder-reserve-128.cab`;
-  makecab is Windows tooling, so this waits on TEST-T013. Never commit
+  makecab is Windows tooling. Waits for TEST-T013. Never commit
   `sample3.cab`, which packs Microsoft's MORE.exe.
 - [ ] **CAB-T007** test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders.
   The walk rejects iFolder 0xFFFD to 0xFFFF whatever `cFolders` is, guarded

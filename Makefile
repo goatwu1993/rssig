@@ -207,6 +207,12 @@ VERDICT_BASE ?= origin/main
 verdict-report: ## Every case whose verdict this branch moves against origin/main (VERDICT_BASE)
 	scripts/verdict-report.sh $(VERDICT_BASE)
 
+# Where a milestone stands, computed from milestones/, TODO.md and the open
+# pull requests (scripts/status.sh); MILESTONE names one, such as 0.4.0.
+.PHONY: status
+status: ## Done / total of the open milestone, what holds each open task, and the pull requests in flight
+	bash scripts/status.sh $(MILESTONE)
+
 # TEST-T028: the x509-limbo harness, here and in the x509-limbo CI workflow,
 # never in `make test` (it needs the network or a downloaded corpus). It
 # fails on a panic, an unread case or a disagreement with limbo/triaged.txt. LIMBO_CORPUS takes a local
