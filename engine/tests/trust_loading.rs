@@ -128,8 +128,11 @@ fn repeated_der_and_pem_loads_preserve_reports_and_original_bytes() {
     let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let trust = &before["signatures"][0]["trust"];
     assert_eq!(trust["chain"][1]["der_hex"], hex(ROOT));
-    assert_eq!(trust["revocation"]["crls"][0]["der_hex"], hex(CRL));
-    assert_eq!(trust["revocation"]["crls"][0]["role"], "supplied");
+    // A CRL is named by the digest of the bytes it was loaded from (CRL-065).
+    use sha2::Digest;
+    assert_eq!(before["crls"].as_array().unwrap().len(), 1);
+    assert_eq!(before["crls"][0]["sha256"], hex(&sha2::Sha256::digest(CRL)));
+    assert_eq!(before["crls"][0]["role"], "supplied");
 }
 
 #[test]
@@ -166,7 +169,9 @@ fn loaded_forged_crl_is_not_authenticated_even_with_revocation_disabled() {
     let sig = &report["signatures"][0];
     assert_eq!(sig["revocation_checked"], false);
     assert_eq!(sig["trust"]["revocation"]["status"], "not_checked");
-    assert_eq!(sig["trust"]["revocation"]["crls"], serde_json::json!([]));
+    // The forged CRL was not read, and no CRL is listed (CRL-065).
+    assert!(report.get("crls").is_none());
+    assert!(sig["trust"]["revocation"].get("crls").is_none());
 }
 
 /// TRUST-002, TRUST-003, TRUST-004 and TRUST-006: each committed input the
@@ -465,5 +470,95 @@ fn a_pem_body_of_any_width_with_spaces_and_tabs_loads_its_exact_der() {
             "{file}"
         );
         assert_eq!(verify(&store).unwrap(), verify(&der).unwrap(), "{file}");
+    }
+}
+
+/// CRL-065 through the library: every kind of entry point lists the CRLs the
+/// store held once, in the store's order and by digest, whether it takes
+/// bytes, a parsed container or RDP settings; a bundle's members add none;
+/// and a verification that checks no revocation lists none.
+#[test]
+fn every_entry_point_lists_the_stores_crls_once() {
+    use rssig_engine::{VerificationBundle, VerificationError};
+    const TIME: u64 = 1_800_000_000;
+    const OTHER: &[u8] = include_bytes!("../../tests/fixtures/crl-unrelated-1500-entries.crl");
+    const RDP: &[u8] = include_bytes!("../../tests/fixtures/good-rdp-remote-auth.rdp");
+    let mut store = TrustStore::default();
+    store.add_roots(ROOT).unwrap();
+    // Loaded in the order that is not the order of their digests, so a list
+    // sorted by digest would not pass for the store's order.
+    store.add_crl(OTHER).unwrap();
+    store.add_crl(CRL).unwrap();
+    // Loaded again, a CRL is still held, and so listed, once, where it was.
+    store.add_crl(OTHER).unwrap();
+    let sha256 = |bytes: &[u8]| {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(bytes))
+    };
+    let held = [sha256(OTHER), sha256(CRL)];
+    assert!(held[0] > held[1]);
+    type Verified = Result<VerificationBundle, VerificationError>;
+    type Entry<'a> = (&'a str, Box<dyn Fn(&VerifyOptions<'_>) -> Verified + 'a>);
+    let entries: &[Entry<'_>] = &[
+        (
+            "verify_pe",
+            Box::new(|options| rssig_engine::verify_pe(IMAGE, options)),
+        ),
+        (
+            "verify",
+            Box::new(|options| rssig_engine::verify(IMAGE, options)),
+        ),
+        (
+            "Verifier::verify",
+            Box::new(|options| rssig_engine::verify::Verifier::new(options).verify(IMAGE)),
+        ),
+        (
+            "verify_parsed_pe",
+            Box::new(|options| {
+                let pe = rssig_engine::parse::Pe::parse(IMAGE).unwrap();
+                rssig_engine::verify::verify_parsed_pe(pe, options)
+            }),
+        ),
+        (
+            "verify_rdp",
+            Box::new(|options| rssig_engine::verify::verify_rdp(RDP, options)),
+        ),
+        #[cfg(feature = "appx")]
+        (
+            "verify_appx (a bundle)",
+            Box::new(|options| {
+                rssig_engine::verify_appx(
+                    include_bytes!("../../tests/fixtures/good.appxbundle"),
+                    options,
+                )
+            }),
+        ),
+    ];
+    for (name, verify) in entries {
+        let checked = verify(&VerifyOptions::trusted(&store, TIME)).unwrap();
+        assert_eq!(
+            checked
+                .crls
+                .iter()
+                .map(|crl| crl.sha256.as_str())
+                .collect::<Vec<_>>(),
+            held,
+            "{name}"
+        );
+        let json = serde_json::to_string(&checked).unwrap();
+        assert_eq!(json.matches("\"crls\":").count(), 1, "{name}");
+        assert!(!json.contains("revoked_certificates"), "{name}");
+        let mut unchecked = VerifyOptions::trusted(&store, TIME);
+        unchecked.check_revocation = false;
+        let unchecked = verify(&unchecked).unwrap();
+        assert!(unchecked.crls.is_empty(), "{name}");
+        assert!(
+            !serde_json::to_string(&unchecked)
+                .unwrap()
+                .contains("\"crls\""),
+            "{name}"
+        );
+        let integrity = verify(&VerifyOptions::integrity_only(TIME)).unwrap();
+        assert!(integrity.crls.is_empty(), "{name}");
     }
 }

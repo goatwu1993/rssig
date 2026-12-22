@@ -490,9 +490,7 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
         );
         if count == 64 && !supplied {
             assert_eq!(result["signatures"][0]["revocation_checked"], true);
-            let crls = result["signatures"][0]["trust"]["revocation"]["crls"]
-                .as_array()
-                .unwrap();
+            let crls = result["crls"].as_array().unwrap();
             assert_eq!(crls.len(), 64);
             let unique: std::collections::HashSet<_> =
                 crls.iter().map(|c| c["sha256"].as_str().unwrap()).collect();
@@ -866,12 +864,25 @@ fn crl_fetch_follows_the_verification_result() {
                 requests.len() - answered.len() + partitioned,
                 "{label}"
             );
-            // Supplied CRLs stay loaded beside the fetched ones.
-            assert_eq!(
-                revocation["crls"].as_array().unwrap().len(),
-                supplied.len() + answered.len(),
-                "{label}"
-            );
+            // Supplied CRLs stay loaded beside the fetched ones, and the
+            // result lists the store in its order: the supplied as given,
+            // then the retrieved as they were recorded (CRL-065).
+            let listed: Vec<&str> = result["crls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|crl| crl["sha256"].as_str().unwrap())
+                .collect();
+            let held: Vec<String> = supplied
+                .iter()
+                .map(|crl| fixture_sha256(crl))
+                .chain(
+                    artifacts
+                        .iter()
+                        .map(|artifact| artifact["sha256"].as_str().unwrap().to_owned()),
+                )
+                .collect();
+            assert_eq!(listed, held, "{label}");
         }
     }
 }

@@ -149,28 +149,11 @@ fn current_crl() {
             .map(|method| method.as_str()),
         Some("crl")
     );
-    assert_eq!(signature.trust.as_ref().unwrap().revocation.crls.len(), 1);
-    assert_eq!(
-        signature.trust.as_ref().unwrap().revocation.crls[0]
-            .issuer
-            .common_names
-            .len(),
-        1
-    );
-    assert_eq!(
-        signature.trust.as_ref().unwrap().revocation.crls[0]
-            .issuer
-            .common_names[0],
-        "rssig test root"
-    );
-    assert_eq!(
-        signature.trust.as_ref().unwrap().revocation.crls[0].this_update,
-        1799999900
-    );
-    assert_eq!(
-        signature.trust.as_ref().unwrap().revocation.crls[0].next_update,
-        Some(1800001000)
-    );
+    assert_eq!(report.crls.len(), 1);
+    assert_eq!(report.crls[0].issuer.common_names.len(), 1);
+    assert_eq!(report.crls[0].issuer.common_names[0], "rssig test root");
+    assert_eq!(report.crls[0].this_update, 1799999900);
+    assert_eq!(report.crls[0].next_update, Some(1800001000));
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 

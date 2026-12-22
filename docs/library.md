@@ -759,6 +759,50 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A result lists its CRLs once, by SHA-256 and header
+
+`RevocationReport.crls` is gone, and `VerificationBundle.crls` takes its
+place: every CRL the trust store held when revocation was checked, once for
+the result, in the store's order (in JSON, `results[].crls` where
+`signatures[].trust.revocation.crls` and
+`signatures[].timestamp_verification.trust.revocation.crls` were; left out
+when revocation was not checked or the store held none). Every report of one
+result listed the same CRLs, so nothing a report said is lost by reading the
+one list.
+
+`CrlReport` no longer has `der_hex` or `revoked_certificates`: a CRL is
+reported by its `sha256`,
+`issuer`, `this_update`, `next_update`, `signature_algorithm`, `extensions`
+and `role`, in a result's `crls` and in an error's `details.crl` (and
+`unusable_crl.details.crl`) alike
+([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+CRL-T140). A consumer that read a CRL's bytes or entries from a result
+matches the CRL it supplied by `sha256` and reads that. The entries a result
+rests on are named where it does: a `certificate_revoked` error has a new
+`details.crl_entries`, each entry of `details.crl` that lists the revoked
+certificate (`RevokedCertificateReport`, which stays: `serial_number`,
+`revocation_time`, `extensions`), where they were read from
+`details.crl.revoked_certificates` among every other entry; and
+`revoked_after_signing` names its listing's dates and reason as before. The
+CRLs `--fetch-crls` retrieved are named by `sha256` here and in
+`crl_retrieval.artifacts`, and their bytes are no longer in the result
+(CRL-T142).
+
+The result of an AppX bundle's member (`appx.bundle_packages[].verification`)
+lists no CRLs: it was verified under the bundle's store, which the bundle's
+own `crls` lists.
+
+A file refused as `resource_limit_exceeded` with `resource` `report_bytes`
+only because its reports listed a large CRL in full now verifies. A failure
+that names a large CRL (`certificate_revoked`, `crl_expired`,
+`crl_not_yet_valid`, `invalid_crl_signature`, `invalid_crl`,
+`invalid_key_usage` at `revocation`, and a `revocation_unknown` whose
+`unusable_crl` names it) reports its own code from the CLI, where it was
+replaced by `resource_limit_exceeded` with `resource`
+`failure_report_bytes` and that code in `original_code`: the CRL in full
+took the failure past the 64 KiB a failure's report may hold (LIMIT-007),
+from 32 KiB of DER at most and from about 13 KiB for a CRL full of entries.
+
 #### The `signers` budget is gone
 
 The verification budget no longer has a `signers` counter, so

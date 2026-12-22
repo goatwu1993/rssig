@@ -669,20 +669,20 @@
                   "trust": {
                     "revocation": {
                       "status": "good",
-                      "method": "crl",
-                      "crls": [
-                        {
-                          "issuer": {
-                            "common_names": [
-                              "rssig test root"
-                            ]
-                          },
-                          "this_update": 1799999900,
-                          "next_update": 1800001000
-                        }
-                      ]
+                      "method": "crl"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "issuer": {
+                    "common_names": [
+                      "rssig test root"
+                    ]
+                  },
+                  "this_update": 1799999900,
+                  "next_update": 1800001000
                 }
               ]
             }
@@ -3872,20 +3872,20 @@
                   "trust": {
                     "revocation": {
                       "status": "good",
-                      "method": "crl",
-                      "crls": [
-                        {
-                          "issuer": {
-                            "common_names": [
-                              "rssig test root"
-                            ]
-                          },
-                          "this_update": 1799999900,
-                          "next_update": 1800001000
-                        }
-                      ]
+                      "method": "crl"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "issuer": {
+                    "common_names": [
+                      "rssig test root"
+                    ]
+                  },
+                  "this_update": 1799999900,
+                  "next_update": 1800001000
                 }
               ],
               "format": "msi_authenticode"
@@ -8570,26 +8570,18 @@
           "results": [
             {
               "ok": true,
-              "signatures": [
+              "crls": [
                 {
-                  "trust": {
-                    "revocation": {
-                      "crls": [
+                  "issuer": {
+                    "rdns": [
+                      [
                         {
-                          "issuer": {
-                            "rdns": [
-                              [
-                                {
-                                  "oid": "2.5.4.3",
-                                  "asn1_tag": "bmp_string",
-                                  "value": "rssig test root"
-                                }
-                              ]
-                            ]
-                          }
+                          "oid": "2.5.4.3",
+                          "asn1_tag": "bmp_string",
+                          "value": "rssig test root"
                         }
                       ]
-                    }
+                    ]
                   }
                 }
               ]
@@ -8618,26 +8610,18 @@
           "results": [
             {
               "ok": true,
-              "signatures": [
+              "crls": [
                 {
-                  "trust": {
-                    "revocation": {
-                      "crls": [
+                  "issuer": {
+                    "rdns": [
+                      [
                         {
-                          "issuer": {
-                            "rdns": [
-                              [
-                                {
-                                  "oid": "2.5.4.3",
-                                  "asn1_tag": "teletex_string",
-                                  "raw_value_hex": "5253534947205465737420526f6f74"
-                                }
-                              ]
-                            ]
-                          }
+                          "oid": "2.5.4.3",
+                          "asn1_tag": "teletex_string",
+                          "raw_value_hex": "5253534947205465737420526f6f74"
                         }
                       ]
-                    }
+                    ]
                   }
                 }
               ]
@@ -8645,7 +8629,7 @@
           ]
         },
         "json_absent": [
-          "/results/0/signatures/0/trust/revocation/crls/0/issuer/rdns/0/0/value"
+          "/results/0/crls/0/issuer/rdns/0/0/value"
         ]
       }
     },
@@ -8669,26 +8653,18 @@
           "results": [
             {
               "ok": true,
-              "signatures": [
+              "crls": [
                 {
-                  "trust": {
-                    "revocation": {
-                      "crls": [
+                  "issuer": {
+                    "rdns": [
+                      [
                         {
-                          "issuer": {
-                            "rdns": [
-                              [
-                                {
-                                  "oid": "2.5.4.3",
-                                  "asn1_tag": "visible_string",
-                                  "value": "rssig  Test Root"
-                                }
-                              ]
-                            ]
-                          }
+                          "oid": "2.5.4.3",
+                          "asn1_tag": "visible_string",
+                          "value": "rssig  Test Root"
                         }
                       ]
-                    }
+                    ]
                   }
                 }
               ]
@@ -8766,38 +8742,30 @@
           "results": [
             {
               "ok": true,
-              "signatures": [
+              "crls": [
                 {
-                  "trust": {
-                    "revocation": {
-                      "crls": [
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied",
+                  "issuer": {
+                    "rdns": [
+                      [
                         {
-                          "role": "supplied"
-                        },
+                          "oid": "2.5.4.3",
+                          "name": "CN",
+                          "value": "unrelated test root"
+                        }
+                      ],
+                      [
                         {
-                          "role": "supplied",
-                          "issuer": {
-                            "rdns": [
-                              [
-                                {
-                                  "oid": "2.5.4.3",
-                                  "name": "CN",
-                                  "value": "unrelated test root"
-                                }
-                              ],
-                              [
-                                {
-                                  "oid": "2.5.4.5",
-                                  "value": "7",
-                                  "asn1_tag": "printable_string",
-                                  "raw_value_hex": "37"
-                                }
-                              ]
-                            ]
-                          }
+                          "oid": "2.5.4.5",
+                          "value": "7",
+                          "asn1_tag": "printable_string",
+                          "raw_value_hex": "37"
                         }
                       ]
-                    }
+                    ]
                   }
                 }
               ]
@@ -8805,7 +8773,7 @@
           ]
         },
         "json_absent": [
-          "/results/0/signatures/0/trust/revocation/crls/1/issuer/rdns/1/0/name"
+          "/results/0/crls/1/issuer/rdns/1/0/name"
         ]
       }
     },
@@ -9003,27 +8971,19 @@
           "results": [
             {
               "ok": true,
-              "signatures": [
+              "crls": [
                 {
-                  "trust": {
-                    "revocation": {
-                      "crls": [
-                        {
-                          "next_update": 1800001000
-                        },
-                        {
-                          "role": "supplied"
-                        }
-                      ]
-                    }
-                  }
+                  "next_update": 1800001000
+                },
+                {
+                  "role": "supplied"
                 }
               ]
             }
           ]
         },
         "json_absent": [
-          "/results/0/signatures/0/trust/revocation/crls/1/next_update"
+          "/results/0/crls/1/next_update"
         ]
       }
     },
@@ -9191,8 +9151,7 @@
                   "revocation_checked": false,
                   "trust": {
                     "revocation": {
-                      "status": "not_checked",
-                      "crls": []
+                      "status": "not_checked"
                     }
                   }
                 }
@@ -9204,7 +9163,8 @@
           "/results/0/signatures/0/timestamp",
           "/results/0/signatures/0/timestamp_verification",
           "/results/0/signatures/0/page_hashes",
-          "/results/0/signatures/0/trust/revocation/method"
+          "/results/0/signatures/0/trust/revocation/method",
+          "/results/0/crls"
         ]
       }
     },
@@ -44915,14 +44875,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -44957,14 +44917,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -44999,14 +44959,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45119,14 +45079,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45317,14 +45277,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45359,14 +45319,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45401,14 +45361,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45443,14 +45403,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45541,14 +45501,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45583,14 +45543,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45625,14 +45585,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45849,14 +45809,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -45891,14 +45851,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46011,14 +45971,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46053,14 +46013,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46095,14 +46055,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46137,14 +46097,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46179,14 +46139,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46403,14 +46363,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46445,14 +46405,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46487,14 +46447,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46529,14 +46489,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46571,14 +46531,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46613,14 +46573,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46811,14 +46771,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -46853,14 +46813,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -47103,14 +47063,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -47275,14 +47235,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -47451,17 +47411,17 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -47546,12 +47506,7 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     },
                     "chain": [
                       {},
@@ -47560,6 +47515,11 @@
                       }
                     ]
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -47799,14 +47759,14 @@
                   "revocation_checked": true,
                   "trust": {
                     "revocation": {
-                      "status": "good",
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        }
-                      ]
+                      "status": "good"
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -47896,205 +47856,201 @@
               "signatures": [
                 {
                   "chain_trusted": true,
-                  "revocation_checked": true,
-                  "trust": {
-                    "revocation": {
-                      "crls": [
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        },
-                        {
-                          "role": "supplied"
-                        }
-                      ]
-                    }
-                  }
+                  "revocation_checked": true
+                }
+              ],
+              "crls": [
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
+                },
+                {
+                  "role": "supplied"
                 }
               ]
             }
@@ -58868,11 +58824,6 @@
                     "revocation": {
                       "status": "good",
                       "method": "crl",
-                      "crls": [
-                        {
-                          "sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
-                        }
-                      ],
                       "decided_without_next_update": [
                         {
                           "certificate_sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
@@ -58881,6 +58832,11 @@
                       ]
                     }
                   }
+                }
+              ],
+              "crls": [
+                {
+                  "sha256": "10ae80053d0497b88575cf025efc31be6e15fb90106d3b067bb377e18ab5c9e4"
                 }
               ]
             }
@@ -70732,24 +70688,24 @@
                   "trust": {
                     "revocation": {
                       "status": "good",
-                      "method": "crl",
-                      "crls": [
+                      "method": "crl"
+                    }
+                  }
+                }
+              ],
+              "crls": [
+                {
+                  "issuer": {
+                    "rdns": [
+                      [
                         {
-                          "issuer": {
-                            "rdns": [
-                              [
-                                {
-                                  "oid": "2.5.4.3",
-                                  "asn1_tag": "universal_string",
-                                  "value": "rssig test root",
-                                  "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
-                                }
-                              ]
-                            ]
-                          }
+                          "oid": "2.5.4.3",
+                          "asn1_tag": "universal_string",
+                          "value": "rssig test root",
+                          "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
                         }
                       ]
-                    }
+                    ]
                   }
                 }
               ]
@@ -70817,23 +70773,23 @@
                       "method": "crl",
                       "decided_without_next_update": [
                         {}
-                      ],
-                      "crls": [
-                        {
-                          "issuer": {
-                            "rdns": [
-                              [
-                                {
-                                  "oid": "2.5.4.3",
-                                  "asn1_tag": "universal_string",
-                                  "value": "rssig test root"
-                                }
-                              ]
-                            ]
-                          }
-                        }
                       ]
                     }
+                  }
+                }
+              ],
+              "crls": [
+                {
+                  "issuer": {
+                    "rdns": [
+                      [
+                        {
+                          "oid": "2.5.4.3",
+                          "asn1_tag": "universal_string",
+                          "value": "rssig test root"
+                        }
+                      ]
+                    ]
                   }
                 }
               ]
@@ -72046,6 +72002,277 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "crl-065-a-result-lists-each-crl-once-by-digest-and-header",
+      "decision": "CRL-065",
+      "input": "good-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-unrelated-1500-entries.crl",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crls": [
+                {
+                  "sha256": "fc943e579f52ab234a8db1004e6ed95cf1aee9430887c7405eafe56199f97bd2",
+                  "issuer": {
+                    "common_names": [
+                      "unrelated test root"
+                    ]
+                  },
+                  "this_update": 1799999900,
+                  "next_update": 1800001000,
+                  "role": "supplied"
+                },
+                {
+                  "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                  "issuer": {
+                    "common_names": [
+                      "rssig test root"
+                    ]
+                  },
+                  "this_update": 1799999900,
+                  "next_update": 1800001000,
+                  "signature_algorithm": {
+                    "oid": "1.2.840.10045.4.3.2"
+                  },
+                  "role": "supplied"
+                }
+              ],
+              "signatures": [
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                },
+                {
+                  "trust": {
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crls/0/der_hex",
+          "/results/0/crls/0/revoked_certificates",
+          "/results/0/crls/1/der_hex",
+          "/results/0/crls/1/revoked_certificates",
+          "/results/0/signatures/0/trust/revocation/crls",
+          "/results/0/signatures/1/trust/revocation/crls"
+        ]
+      }
+    },
+    {
+      "id": "crl-065-a-crl-of-1500-entries-beside-64-reports-fits-the-result",
+      "decision": "CRL-065",
+      "input": "limit-reports-64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-unrelated-1500-entries.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-065-a-revocation-names-the-entries-that-list-the-certificate",
+      "decision": "CRL-065",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "00f343914863f661f501ad230d2e91fc304c8e1fc4348674b67e8fef3bdc9031",
+                    "role": "supplied"
+                  },
+                  "crl_entries": [
+                    {
+                      "serial_number": "02",
+                      "revocation_time": 1799999950,
+                      "extensions": []
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/crl/der_hex",
+          "/results/0/error/details/crl/revoked_certificates",
+          "/results/0/crls"
+        ]
+      }
+    },
+    {
+      "id": "crl-065-a-revocation-by-a-crl-of-701-entries-reports-its-own-code",
+      "decision": "CRL-065",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-among-700.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "crl": {
+                    "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db",
+                    "role": "supplied"
+                  },
+                  "crl_entries": [
+                    {
+                      "serial_number": "02",
+                      "revocation_time": 1799999940,
+                      "extensions": []
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/original_code",
+          "/results/0/error/details/crl/der_hex",
+          "/results/0/error/details/crl/revoked_certificates"
+        ]
+      }
+    },
+    {
+      "id": "crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries",
+      "decision": "CRL-065",
+      "input": "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-among-700.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "certificate_revoked",
+                    "stage": "revocation",
+                    "details": {
+                      "crl": {
+                        "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db",
+                        "role": "supplied"
+                      },
+                      "crl_entries": [
+                        {
+                          "serial_number": "02",
+                          "revocation_time": 1799999940,
+                          "extensions": []
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "verified": true
+                }
+              ],
+              "crls": [
+                {
+                  "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db",
+                  "role": "supplied"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signature_outcomes/0/error/details/crl/der_hex",
+          "/results/0/signature_outcomes/0/error/details/crl/revoked_certificates",
+          "/results/0/crls/0/der_hex",
+          "/results/0/crls/0/revoked_certificates",
+          "/results/0/appx/bundle_packages/0/verification/crls"
+        ]
       }
     },
     {

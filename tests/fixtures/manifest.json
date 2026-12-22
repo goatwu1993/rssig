@@ -553,7 +553,8 @@
         "crl-competing-crls-revoked-first-revoked",
         "crl-048-an-authentic-crl-from-a-source-revokes",
         "crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked",
-        "policy-008-a-revoking-crl-decides-nothing-without-revocation"
+        "policy-008-a-revoking-crl-decides-nothing-without-revocation",
+        "crl-065-a-revocation-names-the-entries-that-list-the-certificate"
       ]
     },
     {
@@ -16018,6 +16019,30 @@
       ]
     },
     {
+      "file": "crl-root-signer-listed-among-700.crl",
+      "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db",
+      "bytes": 16312,
+      "description": "CRL-T140, CRL-065: Correctly signed current root CRL that lists the test publisher (serial 2) after 700 other serial numbers; reported in full it took a failure past the 64 KiB a failure's report may hold, and a revocation by it names the CRL by digest and the one entry. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-a-revocation-by-a-crl-of-701-entries-reports-its-own-code",
+        "crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries"
+      ]
+    },
+    {
+      "file": "crl-unrelated-1500-entries.crl",
+      "sha256": "fc943e579f52ab234a8db1004e6ed95cf1aee9430887c7405eafe56199f97bd2",
+      "bytes": 34567,
+      "description": "CRL-T140, CRL-065: Correctly signed current CRL from an issuer outside the chain that lists 1,500 serial numbers; no path reads it, and a result names it once, by digest and header. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-a-result-lists-each-crl-once-by-digest-and-header",
+        "crl-065-a-crl-of-1500-entries-beside-64-reports-fits-the-result"
+      ]
+    },
+    {
       "file": "crl-unrelated-expired.crl",
       "sha256": "341293836f1a01319a8ce1efbbda81194cd9a16528199258cfecc76656dc31ad",
       "bytes": 187,
@@ -17922,6 +17947,7 @@
       "cases": [
         "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer",
         "policy-002-any-binds-a-bundle-member-through-the-bundles-nested-signer",
+        "crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries",
         "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer-integrity-only"
       ],
       "paired_good": "good.msixbundle"
