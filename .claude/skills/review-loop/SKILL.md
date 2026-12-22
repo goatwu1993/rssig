@@ -66,10 +66,21 @@ revoked-to-good path) were all in PRs of the first kind.
    earlier head, not a list of what changed since the last round. A round
    given less than the whole commit is not a round.
    Give the reviewer the whole-PR diff command, the commit message, the
-   task text (with no task, the owner's request), the PR description as
+   task text (with no task, the owner's request) and the PR description as
    written (including the owner's answers, what was decided without asking,
-   the ledger and the verdict report), and tell it not to raise a finding
-   the ledger already judges unless it has new evidence.
+   the ledger and the verdict report). Tell it what is not under review
+   (DOC-T026):
+   - The description's prose and its ledger are context for the round, not
+     its subject. What AGENTS.md or docs/testing.md "Measured figures"
+     requires in the description stays under review, among it the verdict
+     report, the owner's answers, what was decided without asking and the
+     judgement of the figures. The commit message stays under review.
+   - The attribution lines that end a commit message or a description are
+     the host's.
+   - Line width and wrapping are a finding only where a stated rule is
+     broken.
+   - A point the ledger already judges is not raised again without new
+     evidence; list those points in the round's prompt.
 2. Judge every finding yourself against the code and the cited sources. The
    reviewer's severity is a hint, not a judgement. A finding the ledger
    already judges is not re-argued.
@@ -77,6 +88,14 @@ revoked-to-good path) were all in PRs of the first kind.
    offers a structural fix and a narrower patch, take the structural one or
    say in the ledger why not. Every fix comes with a test that fails without
    it, unless it only fixes wording (AGENTS.md, "Review findings").
+   A wording fix removes the false clause or replaces it with what the
+   code, a measurement or the cited source shows. A fix that has to state
+   something new, a new predicted difference included, has that statement
+   checked against the code or the source by a fresh subagent before the
+   push; the text of a task tracked under step 4 is not checked so. The
+   check is no review and no round: every round still reviews the commit
+   whole (DOC-T026: of the findings of 75 PRs, at least 220 were made by an
+   earlier round's fix).
 4. Valid but not in this PR's scope: track it as a task (`TODO.md`, with
    detail in `docs/tasks/<id>.md` when it needs more than a few lines). A
    finding answered "document it or fix it" ends as a fix or a task, never
@@ -144,6 +163,25 @@ twelfth round.
 
 However the loop stops, report what was fixed, what is tracked and where,
 and what was judged invalid, why, and which test guards each reason.
+
+Report also what the review cost and why (owner, 2026-12-22; DOC-T026),
+from the review ledger and not from memory:
+
+- how many rounds ran;
+- what each round found, by kind: a defect in production code; a missing
+  or weak test or guard; a wrong or stale fact in a document, a task
+  document, the commit message or the description; text a rebase left
+  stale; a count, ID or cross-reference that did not match; format;
+  wording;
+- what made the number of rounds grow;
+- which findings a mechanical check could have caught before round 1. A
+  class of real defect or coverage gap that a check could catch and no
+  task holds becomes a task (AGENTS.md, "Nothing ends as a note"): added
+  with the last push of fixes while the loop is open, and once the loop
+  has stopped in a PR of its own, opened after this one merges.
+
+The owner reads this in the report of the merge (pr-maintenance, "Merge"),
+so no session has to be asked for it afterwards.
 
 ## The rules for findings
 

@@ -83,8 +83,10 @@ commits or the unedited PR template.
 ## Merge
 
 - Merge when AGENTS.md "Pre-1.0 flow" allows: one commit on the latest main,
-  checks green (the fuzz job may still be running), review finished, and no
-  ask-first change unanswered. Review is finished when `/review-loop` has
+  checks green (the fuzz job may still be running), review finished, no
+  ask-first change unanswered, and, for a change docs/testing.md
+  "Measured figures" covers, the subagent's judgement that it passes.
+  Review is finished when `/review-loop` has
   run and stopped and the head that merges is the head the last round
   reviewed whole, or the same commit by the test below, or any head pushed
   after the twelfth round, the only case that merges unreviewed
@@ -102,4 +104,6 @@ commits or the unedited PR template.
 - Squash, with the head you checked pinned (`expectedHeadSha`), the PR title
   as subject and the commit body as body; never GitHub's default message.
 - Then tell the owner in the conversation: the merge commit, the checks
-  passed or ignored, what was decided without asking, and the follow-ups.
+  passed or ignored, what was decided without asking, the follow-ups, the
+  judgement under "Measured figures" if there was one, and what the review
+  cost and why, as the review-loop skill's "Stop" lists it.
