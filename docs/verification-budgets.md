@@ -50,6 +50,11 @@ A CRL its searches' results name is hashed once for them all, and reported witho
 What its extensions say of the certificates it covers is read once too, with the names of its issuingDistributionPoint and
 authorityKeyIdentifier sorted, so that a certificate's name is looked up among them, not compared with each; and two
 CRLs that only their bytes order are compared once (LIMIT-T046).
+What a failed search's error holds of a CRL is bounded by no counter but by
+[CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)'s
+figures, whatever the CRL holds: 16 entries, eight extensions of the CRL and three of an entry, and values
+and an issuer in full only up to 256 octets (32 in an entry), under 32 KiB of JSON in all (LIMIT-T045). A verification makes that part, the digests of
+the values not in full included, once for a CRL and once for each serial number whose entries a failure names.
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
 that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.

@@ -247,6 +247,46 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     assert_eq!(serde_json::to_value(&back).unwrap(), json);
 }
 
+/// CRL-065: what a failure holds of a CRL reads back whether it is whole or
+/// cut, and a whole one is a `CrlReport` too.
+#[test]
+fn a_failures_crl_and_entries_read_back_whole_or_cut() {
+    use rssig_engine::domain::{CrlReport, FailureCrlReport, RevokedCertificateReport};
+    let crl = |issuer: &str, value: &str| {
+        let json = format!(
+            r#"{{"sha256": "aa", {issuer}, "this_update": 0, "role": "supplied",
+                "signature_algorithm": {{"oid": "1.2.3"}},
+                "extensions": [{{"oid": "1.2.3", "critical": false, {value}}}]}}"#
+        );
+        serde_json::from_str::<serde_json::Value>(&json).unwrap()
+    };
+    let whole = crl(
+        r#""issuer": {"display": "", "common_names": [], "organizations": [],
+            "organizational_units": [], "countries": [], "rdns": []}"#,
+        r#""value_der_hex": "00""#,
+    );
+    let mut cut = crl(
+        r#""issuer_length": 257, "issuer_sha256": "bb""#,
+        r#""value_length": 257, "value_sha256": "cc""#,
+    );
+    cut["extensions_omitted"] = 1.into();
+    for json in [&whole, &cut] {
+        let back: FailureCrlReport = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(&back).unwrap(), json);
+        let entry = serde_json::json!({
+            "serial_number": "02",
+            "revocation_time": 0,
+            "extensions": json["extensions"],
+            "extensions_omitted": 2,
+        });
+        let back: RevokedCertificateReport = serde_json::from_value(entry.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), entry);
+    }
+    let back: CrlReport = serde_json::from_value(whole.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&back).unwrap(), whole);
+    assert!(serde_json::from_value::<CrlReport>(cut).is_err());
+}
+
 /// LIB-T013: a signature, timestamp or revocation report leaves out a value it
 /// does not have, and the library's own types read that output back.
 #[test]

@@ -405,6 +405,11 @@ std::thread_local! {
     /// How many CRLs this thread has decoded, and hashed, for a report, for
     /// tests that check a loaded CRL is not (LIMIT-T044).
     pub(crate) static CRLS_DECODED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many values and issuers of a CRL this thread has hashed because a
+    /// failure does not hold them in full, for tests that check each is
+    /// hashed once for a verification (LIMIT-T045).
+    pub(crate) static FAILURE_VALUES_HASHED: core::cell::Cell<usize> =
+        const { core::cell::Cell::new(0) };
 }
 
 impl CertificateReport {
@@ -490,20 +495,126 @@ fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
         .collect()
 }
 
+// What one failure holds of the CRL it names (CRL-065, LIMIT-T045). The bounds
+// are rssig's own: a verification may keep a failure for each of a file's
+// signatures (`SignaturePolicy::Any`), so what one holds must not grow with
+// the CRL. Together they keep it under 32 KiB, half of what the command line
+// lets a failure's report take (LIMIT-007).
+
+/// Entries that list the revoked certificate, as CRL-024 keeps 16 failures of
+/// one certificate.
+pub(crate) const FAILURE_CRL_ENTRIES: usize = 16;
+/// Extensions of one such entry.
+const FAILURE_ENTRY_EXTENSIONS: usize = 3;
+/// Octets of an entry's extension value written in full.
+const FAILURE_ENTRY_VALUE: usize = 32;
+/// Extensions of the CRL itself.
+const FAILURE_CRL_EXTENSIONS: usize = 8;
+/// Octets of a CRL's extension value written in full.
+const FAILURE_CRL_VALUE: usize = 256;
+/// Octets of DER of the CRL's issuer name decoded into the report.
+const FAILURE_ISSUER: usize = 256;
+
+/// How many of `all` are left out when at most `kept` are listed, `None` when
+/// that is none.
+fn omitted(all: usize, kept: usize) -> Option<u64> {
+    all.checked_sub(kept)
+        .filter(|&more| more > 0)
+        .map(|more| more as u64)
+}
+
+/// The first `count` of `ext` as a failure holds them, a value over `value`
+/// octets by its length and digest, and how many more there are.
+fn failure_extensions(
+    ext: Option<&Vec<x509_cert::ext::Extension>>,
+    count: usize,
+    value: usize,
+) -> (Vec<FailureExtensionReport>, Option<u64>) {
+    let ext = ext.map(Vec::as_slice).unwrap_or_default();
+    let listed = ext
+        .iter()
+        .take(count)
+        .map(|e| {
+            let octets = e.extn_value.as_bytes();
+            let (value_der_hex, cut) = short_or_digest(octets, value);
+            FailureExtensionReport {
+                oid: crate::oid::dotted(&e.extn_id),
+                critical: e.critical,
+                value_der_hex: value_der_hex.map(hex),
+                value_length: cut.as_ref().map(|(length, _)| *length),
+                value_sha256: cut.map(|(_, sha256)| sha256),
+            }
+        })
+        .collect();
+    (listed, omitted(ext.len(), count))
+}
+
+/// `octets` when there are at most `bound`, else their number and SHA-256.
+fn short_or_digest(octets: &[u8], bound: usize) -> (Option<&[u8]>, Option<(u64, String)>) {
+    if octets.len() <= bound {
+        (Some(octets), None)
+    } else {
+        #[cfg(test)]
+        FAILURE_VALUES_HASHED.with(|hashed| hashed.set(hashed.get() + 1));
+        let sha256 = hex(&Hash::Sha256.digest(octets));
+        (None, Some((octets.len() as u64, sha256)))
+    }
+}
+
 impl RevokedCertificateReport {
-    /// Each of `entries`, every one a CRL holds for one serial, in the CRL's
-    /// order: what a revocation error names of the listing it rests on
-    /// (CRL-065). A CRL may list a serial more than once (CRL-064).
+    /// The first [`FAILURE_CRL_ENTRIES`] of `entries`, those a CRL holds for
+    /// one serial, in the CRL's order: what a revocation error names of the
+    /// listing it rests on (CRL-065). A CRL may list a serial more than once
+    /// (CRL-064).
     pub(crate) fn listing<'a>(
         entries: impl Iterator<Item = &'a x509_cert::crl::RevokedCert>,
     ) -> Vec<Self> {
         entries
-            .map(|entry| Self {
-                serial_number: hex(entry.serial_number.as_bytes()),
-                revocation_time: entry.revocation_date.to_unix_duration().as_secs(),
-                extensions: extensions(entry.crl_entry_extensions.as_deref().unwrap_or_default()),
+            .take(FAILURE_CRL_ENTRIES)
+            .map(|entry| {
+                let (extensions, extensions_omitted) = failure_extensions(
+                    entry.crl_entry_extensions.as_ref(),
+                    FAILURE_ENTRY_EXTENSIONS,
+                    FAILURE_ENTRY_VALUE,
+                );
+                Self {
+                    serial_number: hex(entry.serial_number.as_bytes()),
+                    revocation_time: entry.revocation_date.to_unix_duration().as_secs(),
+                    extensions,
+                    extensions_omitted,
+                }
             })
             .collect()
+    }
+}
+
+impl FailureCrlReport {
+    /// The report a failure holds of a decoded CRL, whose DER has the SHA-256
+    /// `sha256`, in hex, and whose issuer's Name is the DER `issuer`.
+    pub(crate) fn of(
+        tbs: &x509_cert::crl::TbsCertList,
+        signature_algorithm: &::der::asn1::ObjectIdentifier,
+        sha256: String,
+        issuer: &[u8],
+    ) -> Self {
+        let (short, cut) = short_or_digest(issuer, FAILURE_ISSUER);
+        let (extensions, extensions_omitted) = failure_extensions(
+            tbs.crl_extensions.as_ref(),
+            FAILURE_CRL_EXTENSIONS,
+            FAILURE_CRL_VALUE,
+        );
+        Self {
+            sha256,
+            issuer: short.map(|_| DistinguishedName::parse(&tbs.issuer)),
+            issuer_length: cut.as_ref().map(|(length, _)| *length),
+            issuer_sha256: cut.map(|(_, sha256)| sha256),
+            this_update: tbs.this_update.to_unix_duration().as_secs(),
+            next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
+            signature_algorithm: OidReport::new(signature_algorithm),
+            role: CrlRole::Supplied,
+            extensions,
+            extensions_omitted,
+        }
     }
 }
 

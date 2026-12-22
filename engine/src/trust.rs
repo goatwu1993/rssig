@@ -58,8 +58,9 @@ mod webpki_path;
 mod webpki {}
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
-    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, OidReport, RevocationMethod,
-    RevocationReport, RevocationStatus, RevokedAfterSigning, Stage, TrustReport, VerificationError,
+    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, FailureCrlReport, OidReport,
+    RevocationMethod, RevocationReport, RevocationStatus, RevokedAfterSigning, Stage, TrustReport,
+    VerificationError,
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
@@ -1785,6 +1786,14 @@ impl core::ops::DerefMut for LoadedCrl {
     }
 }
 
+/// The entries a CRL holds for one serial as a failure names them (CRL-065).
+struct FailureListing {
+    /// The first `report::FAILURE_CRL_ENTRIES`.
+    entries: Vec<crate::domain::RevokedCertificateReport>,
+    /// How many more there are.
+    omitted: usize,
+}
+
 /// What a [`LoadedCrl`] holds.
 struct CrlContent {
     bytes: Vec<u8>,
@@ -1827,6 +1836,15 @@ struct CrlContent {
     /// verification (LIMIT-T046). The `Weak` keeps the address from standing
     /// for another CRL, and the CRL from being changed.
     orders: core::cell::RefCell<alloc::collections::BTreeMap<usize, ComparedCrl>>,
+    /// The CRL as a failure names it (CRL-065), made for the first that does:
+    /// it holds the digest of a large extension or issuer, so a file's other
+    /// failures do not hash the CRL's extensions again (LIMIT-T045).
+    failure_report: OnceCell<FailureCrlReport>,
+    /// The entries of a serial as a failure names them (CRL-065), by the
+    /// place of its first entry in the index: made for the first failure that
+    /// names them, as they hold the digests of large values too, each of
+    /// which may be nearly as long as the CRL (LIMIT-T045).
+    failure_listings: core::cell::RefCell<alloc::collections::BTreeMap<usize, Rc<FailureListing>>>,
     /// The CRL reader's verdict (`rssig_crl::read`), apart from a missing
     /// nextUpdate. It is not used to check revocation; its defects name the
     /// CRL features rssig does not support (delta, indirect, unknown
@@ -2098,12 +2116,32 @@ impl CrlContent {
         })
     }
 
-    /// The CRL's report (CRL-065), from its loaded form: `load` decoded
+    /// The CRL's report in a result's `crls` (CRL-065), from its loaded form: `load` decoded
     /// `bytes` with the reader `CrlReport::parse` uses and holds what that
     /// gave, not the copy with a stand-in nextUpdate that `rssig_crl::read`
     /// judges and drops, so it is the report of the CRL's own bytes.
     fn report(&self) -> CrlReport {
         CrlReport::of(&self.tbs, &self.algorithm, self.sha256().into())
+    }
+
+    /// The CRL as a failure names it (CRL-065): [`Self::report`], bounded
+    /// whatever the CRL holds. The issuer's length and digest are of its
+    /// bytes in the CRL.
+    fn failure_report(&self) -> &FailureCrlReport {
+        self.failure_report.get_or_init(|| {
+            #[cfg(test)]
+            counts::add(&counts::CRL_FAILURE_REPORTS, 1);
+            // `load` read the same fields, so a loaded CRL always has an
+            // issuer there: the re-encoding is never reached, and stands in
+            // so that this cannot panic.
+            let issuer = crate::der::tbs_issuer(&self.bytes, 0x02, 1);
+            FailureCrlReport::of(
+                &self.tbs,
+                &self.algorithm,
+                self.sha256().into(),
+                issuer.unwrap_or(self.issuer.der()),
+            )
+        })
     }
 
     /// The CRL's entries in its order, and their index, made by the first
@@ -2147,6 +2185,39 @@ impl CrlContent {
             .peekable();
         let serial = listed.peek().map(|entry| entry.serial_number.as_bytes());
         listed.take_while(move |entry| Some(Self::serial_of(entry)) == serial)
+    }
+
+    /// How many entries [`Self::entries_at`] gives for `place` past the first
+    /// `kept`, found by halves: a serial's entries are together in the index.
+    fn entries_past(&self, place: usize, kept: usize) -> usize {
+        let (entries, index) = self.indexed_entries();
+        let listed = index.by_serial.get(place..).unwrap_or_default();
+        let (Some(&first), Some(rest)) = (listed.first(), listed.get(kept..)) else {
+            return 0;
+        };
+        let serial = entries[first].serial_number.as_bytes();
+        let same = |&at: &usize| Self::serial_of(&entries[at]) == serial;
+        // One read settles it for a serial listed no more than that.
+        if !rest.first().is_some_and(same) {
+            return 0;
+        }
+        rest.partition_point(same)
+    }
+
+    /// The entries at `place`, one [`Self::place_of`] gave, as a failure
+    /// names them: made once (`failure_listings`).
+    fn failure_listing(&self, place: usize) -> Rc<FailureListing> {
+        if let Some(listing) = self.failure_listings.borrow().get(&place) {
+            return Rc::clone(listing);
+        }
+        let listing = Rc::new(FailureListing {
+            entries: crate::domain::RevokedCertificateReport::listing(self.entries_at(place)),
+            omitted: self.entries_past(place, crate::report::FAILURE_CRL_ENTRIES),
+        });
+        self.failure_listings
+            .borrow_mut()
+            .insert(place, Rc::clone(&listing));
+        listing
     }
 
     /// Every entry the CRL holds for `serial`, in the CRL's order.
@@ -2349,6 +2420,8 @@ impl LoadedCrl {
             sha256: OnceCell::new(),
             scope: OnceCell::new(),
             orders: Default::default(),
+            failure_report: OnceCell::new(),
+            failure_listings: Default::default(),
             signatures: Default::default(),
             digests: Default::default(),
         })))
@@ -3987,8 +4060,13 @@ fn reports(
 const CRL_INDEX: &str = "crl_index";
 
 /// The detail under which a `certificate_revoked` error names the entries
-/// that list the certificate in the CRL it reports (CRL-065).
+/// that list the certificate in the CRL it reports (CRL-065), the first
+/// `report::FAILURE_CRL_ENTRIES` of them.
 const CRL_ENTRIES: &str = "crl_entries";
+
+/// The detail that counts the entries [`CRL_ENTRIES`] leaves out, itself left
+/// out when that is none (CRL-065).
+const CRL_ENTRIES_OMITTED: &str = "crl_entries_omitted";
 
 /// The detail under which a rejected path's `certificate_revoked` names those
 /// entries by their place in the CRL's index (`CrlContent::place_of`), until
@@ -3997,34 +4075,39 @@ const CRL_LISTED_AT: &str = "crl_listed_at";
 
 /// Replace each CRL index in the error to be returned, and in the unusable
 /// CRL it reports, with that CRL's report, its digest and header, and the
-/// place of the entries that list a revoked certificate with those entries
-/// (CRL-065). With no CRL at the index, `crl` is left out, never `null`
+/// place of the entries that list a revoked certificate with the first of
+/// those entries and the number of the others, all bounded whatever the CRL
+/// holds (CRL-065). With no CRL at the index, `crl` is left out, never `null`
 /// (LIB-T012). A report that does not serialize is recorded as
 /// `{"serialization_error": <serde_json's message>}` (LIB-T025).
 fn report_crls(error: &mut VerificationError, crls: &[LoadedCrl]) {
-    report_crls_with(error, crls, |crl| crl.report());
+    report_crls_with(error, crls, |crl| crl.failure_report());
 }
 
 /// [`report_crls`] with the maker of a CRL's report given, so a test can
 /// supply a report that does not serialize.
-fn report_crls_with<R: serde::Serialize>(
+fn report_crls_with<'a, R: serde::Serialize>(
     error: &mut VerificationError,
-    crls: &[LoadedCrl],
-    report: impl Fn(&LoadedCrl) -> R,
+    crls: &'a [LoadedCrl],
+    report: impl Fn(&'a LoadedCrl) -> R,
 ) {
     let number = |value: serde_json::Value| usize::try_from(value.as_u64()?).ok();
     let named = |index: serde_json::Value| crls.get(number(index)?);
-    let report = |crl: &LoadedCrl| crate::domain::detail_value(&report(crl));
+    let report = |crl: &'a LoadedCrl| crate::domain::detail_value(&report(crl));
     let listed_at = error.details.remove(CRL_LISTED_AT).and_then(number);
     if let Some(index) = error.details.remove(CRL_INDEX)
         && let Some(crl) = named(index)
     {
         error.details.insert("crl".into(), report(crl));
         if let Some(place) = listed_at {
-            let entries = crate::domain::RevokedCertificateReport::listing(crl.entries_at(place));
-            error
-                .details
-                .insert(CRL_ENTRIES.into(), crate::domain::detail_value(&entries));
+            let listing = crl.failure_listing(place);
+            let entries = crate::domain::detail_value(&listing.entries);
+            error.details.insert(CRL_ENTRIES.into(), entries);
+            if listing.omitted > 0 {
+                error
+                    .details
+                    .insert(CRL_ENTRIES_OMITTED.into(), listing.omitted.into());
+            }
         }
     }
     if let Some(details) = error
@@ -4715,6 +4798,8 @@ mod counts {
         pub(super) static CRL_ENTRIES_READ: Cell<usize> = const { Cell::new(0) };
         /// CRLs hashed whole for the SHA-256 a result names (LIMIT-T044).
         pub(super) static CRL_HASHES: Cell<usize> = const { Cell::new(0) };
+        /// Reports of a CRL made for a failure (LIMIT-T045).
+        pub(super) static CRL_FAILURE_REPORTS: Cell<usize> = const { Cell::new(0) };
         /// CRLs compared by their bytes, to tell a copy (LIMIT-T044) or to
         /// order two (LIMIT-T046).
         pub(super) static CRL_COMPARISONS: Cell<usize> = const { Cell::new(0) };
@@ -5715,13 +5800,15 @@ mod crls_read_whole_once {
     }
 
     /// Every search that fails for one CRL reports it: hashed once for them
-    /// all and never decoded again, where each decoded and hashed it.
+    /// all and never decoded again, where each decoded and hashed it, and
+    /// one report of it made, which holds the digests of its large values.
     #[test]
     fn a_crl_failed_searches_name_is_hashed_once_and_not_decoded_again() {
         let crl = include_bytes!("../../tests/fixtures/forged.crl");
         let store = store(ROOT, &[crl]);
         let budget = Budget::default();
         counts::whole_crl_work();
+        counts::CRL_FAILURE_REPORTS.with(core::cell::Cell::take);
         for search in 0..3 {
             let error = verified(
                 include_bytes!("../../tests/fixtures/good-pe64.exe"),
@@ -5732,8 +5819,50 @@ mod crls_read_whole_once {
             assert_eq!(error.code, ErrorCode::InvalidCrlSignature);
             assert!(error.details["crl"]["sha256"].is_string());
             assert_eq!(counts::whole_crl_work(), (usize::from(search == 0), 0));
+            let made = counts::CRL_FAILURE_REPORTS.with(core::cell::Cell::take);
+            assert_eq!(made, usize::from(search == 0));
         }
         assert_eq!(budget.path_searches.used(), 3);
+    }
+
+    /// What a failure names of a CRL by its digest, a large value of an entry
+    /// that revokes the certificate among it, is hashed for the first failure
+    /// of a verification alone, and every one holds what a fresh reading
+    /// gives.
+    #[test]
+    fn a_failures_large_crl_values_are_hashed_once_for_all_searches() {
+        let hashed = || crate::report::FAILURE_VALUES_HASHED.with(core::cell::Cell::take);
+        let pe = include_bytes!("../../tests/fixtures/good-pe64.exe");
+        let store = store(ROOT, &[&fixture("crl-root-past-report-bounds-revoked.crl")]);
+        let json = |budget: &Budget| {
+            let error = verified(pe, &store, budget).unwrap_err();
+            assert_eq!(error.code, ErrorCode::CertificateRevoked);
+            assert!(error.details[CRL_ENTRIES][0]["extensions"][2]["value_sha256"].is_string());
+            serde_json::to_string(&error).unwrap()
+        };
+        let fresh = json(&Budget::default());
+        let budget = Budget::default();
+        hashed();
+        for search in 0..3 {
+            assert_eq!(json(&budget), fresh);
+            // The issuer, one value of the CRL's and one of the entry's.
+            assert_eq!(hashed(), if search == 0 { 3 } else { 0 }, "{search}");
+        }
+        // The entries kept are those of one certificate: another's are its own.
+        let crls = [LoadedCrl::load(&fixture("crl-root-two-signers-listed-16-times.crl")).unwrap()];
+        hashed();
+        for (serial, more) in [(2, 48), (3, 48), (2, 0), (3, 0)] {
+            let place = crls[0].place_of(&[serial]).unwrap();
+            let mut error =
+                VerificationError::new(ErrorCode::CertificateRevoked, Stage::Revocation, "x")
+                    .detail(CRL_INDEX, 0usize)
+                    .detail(CRL_LISTED_AT, place);
+            report_crls(&mut error, &crls);
+            for entry in error.details[CRL_ENTRIES].as_array().unwrap() {
+                assert_eq!(entry["serial_number"], crate::domain::hex(&[serial]));
+            }
+            assert_eq!(hashed(), more, "{serial}");
+        }
     }
 
     pub(super) fn fixture(name: &str) -> Vec<u8> {
@@ -5906,8 +6035,9 @@ mod crls_read_whole_once {
     /// A certificate a CRL lists many times is judged by all its entries
     /// once for the verification, whatever the rule: the entries that revoke
     /// it, that release it (CRL-016) and that are dated after its signing
-    /// time (TIME-015). Later searches read an entry only to find the serial,
-    /// and to list them in the error a revocation reports (CRL-065).
+    /// time (TIME-015). The first search that reports a revocation reads the
+    /// first 16 again and counts the others (CRL-065); later searches read an
+    /// entry only to find the serial.
     #[test]
     fn a_serial_listed_many_times_is_judged_once_for_all_searches() {
         let root = forge::Cert::ca("R", 3, "R", 3).der();
@@ -5936,15 +6066,22 @@ mod crls_read_whole_once {
                     Err(error) => {
                         assert_eq!(error.code, ErrorCode::CertificateRevoked);
                         let entries = error.details[CRL_ENTRIES].as_array().unwrap();
-                        assert_eq!(entries.len(), listed, "{code} {signed_at:?}");
+                        assert_eq!(entries.len(), listed.min(16), "{code} {signed_at:?}");
+                        assert_eq!(error.details[CRL_ENTRIES_OMITTED], listed - 16);
                     }
                 }
                 // All of them, and the first again: what releases and what is
                 // read by date are read apart, each up to the first entry
                 // that settles it, and here one of the two stops at once.
-                let judged = if search == 0 { TIMES + 1 } else { 0 };
+                // Then those an error lists, the one after them, and a search
+                // by halves for the last.
+                let once = if search == 0 {
+                    TIMES + 1 + 17 + TO_FIND
+                } else {
+                    0
+                };
                 assert!(
-                    read <= judged + listed + 6 * TO_FIND,
+                    read <= once + 6 * TO_FIND,
                     "{code} {signed_at:?}: search {search} read {read} entries"
                 );
             }
@@ -5972,12 +6109,314 @@ mod crls_read_whole_once {
         counts::crl_entry_work();
         let error = searched(&store, &leaf, &certificates, None, &Budget::default()).unwrap_err();
         assert_eq!(error.code, ErrorCode::CertificateRevoked);
-        assert_eq!(error.details[CRL_ENTRIES].as_array().unwrap().len(), TIMES);
+        assert_eq!(error.details[CRL_ENTRIES].as_array().unwrap().len(), 16);
+        assert_eq!(error.details[CRL_ENTRIES_OMITTED], TIMES - 16);
         let read = counts::crl_entry_work().1;
-        // Four paths, each of which finds the serial up to six times.
-        assert!(read <= 2 * TIMES + 4 * 6 * TO_FIND, "{read} entries read");
-        // More than one path found it: a path's lookup reads at least one.
-        assert!(read > 2 * TIMES + 3, "{read} entries read");
+        // Judged once, listed once (the first 16 and the one after them), and
+        // found by each of four paths up to six times.
+        let once = TIMES + 1 + 17 + TO_FIND;
+        assert!(read <= once + 4 * 6 * TO_FIND, "{read} entries read");
+        // More than one path found it: one alone reads no more than this.
+        assert!(read > once + 6 * TO_FIND, "{read} entries read");
+    }
+
+    /// The OID of 39 octets, the most the decoder reads, that is written
+    /// longest: each arc past the first two an octet of three digits.
+    fn long_oid(last: u8) -> ObjectIdentifier {
+        let mut octets = [0x7f; 39];
+        (octets[0], octets[38]) = (0x77, last);
+        ObjectIdentifier::from_bytes(&octets).unwrap()
+    }
+
+    /// An extension of each of `lengths`, under OIDs that differ.
+    fn padding(lengths: &[usize]) -> Vec<Extension> {
+        lengths
+            .iter()
+            .zip((0..=0x7f).rev())
+            .map(|(&len, last)| Extension {
+                extn_id: long_oid(last),
+                critical: false,
+                extn_value: OctetString::new(vec![0x5a; len]).unwrap(),
+            })
+            .collect()
+    }
+
+    /// The DER of a name of `count` RDNs of one attribute each.
+    fn name_of(oid: &[u8], tag: u8, value: &[u8], count: usize) -> Vec<u8> {
+        let attribute = [forge::tlv(6, oid), forge::tlv(tag, value)].concat();
+        let rdn = forge::tlv(0x31, &forge::tlv(0x30, &attribute));
+        forge::tlv(0x30, &rdn.repeat(count))
+    }
+
+    /// The octets of a commonName's type.
+    const CN: &[u8] = &[0x55, 4, 3];
+
+    /// A CRL, not signed, whose issuer is the DER `issuer` as given, with
+    /// `extensions` and one entry for each of `entries`, the INTEGER of its
+    /// serial number and its extensions, dated as late as X.509 writes.
+    fn unsigned(
+        issuer: &[u8],
+        extensions: &[Extension],
+        entries: &[(&[u8], &[Extension])],
+    ) -> LoadedCrl {
+        let der = |extensions: &[Extension]| extensions.to_vec().to_der().unwrap();
+        let algorithm = forge::tlv(0x30, &long_oid(0x7f).to_der().unwrap());
+        let time = forge::tlv(0x18, b"99991231235959Z");
+        let entries: Vec<u8> = entries
+            .iter()
+            .flat_map(|(serial, extensions)| {
+                forge::seq(&[forge::tlv(2, serial), time.clone(), der(extensions)])
+            })
+            .collect();
+        let tbs = forge::seq(&[
+            forge::tlv(2, &[1]),
+            algorithm.clone(),
+            issuer.to_vec(),
+            time.clone(),
+            time.clone(),
+            forge::tlv(0x30, &entries),
+            forge::tlv(0xa0, &der(extensions)),
+        ]);
+        let crl = forge::seq(&[tbs, algorithm, forge::tlv(3, &[0, 0])]);
+        LoadedCrl::load(&crl).unwrap()
+    }
+
+    /// The details of a failure that names `crl` and its entries for
+    /// `serial`, the CRL alike as the unusable one of an unknown status.
+    fn held(crl: LoadedCrl, serial: &[u8]) -> serde_json::Value {
+        let place = crl.place_of(serial).unwrap();
+        let crls = [crl];
+        let named =
+            |code| VerificationError::new(code, Stage::Revocation, "x").detail(CRL_INDEX, 0usize);
+        let mut revoked = named(ErrorCode::CertificateRevoked).detail(CRL_LISTED_AT, place);
+        report_crls(&mut revoked, &crls);
+        let mut unknown =
+            VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "x")
+                .detail("unusable_crl", named(ErrorCode::CrlExpired));
+        report_crls(&mut unknown, &crls);
+        let nested = &unknown.details["unusable_crl"]["details"];
+        assert_eq!(nested["crl"], revoked.details["crl"]);
+        assert_eq!(nested.as_object().unwrap().len(), 1);
+        serde_json::to_value(&revoked.details).unwrap()
+    }
+
+    /// CRL-065: what a failure holds of a CRL is bounded whatever the CRL
+    /// holds, at under half the 64 KiB the command line lets a failure's
+    /// report take (LIMIT-007). Built at the most each part can be: 16
+    /// entries, each with three extensions, and eight extensions of the CRL,
+    /// under the longest OIDs, serial number and dates, with each value of
+    /// the length that writes the most JSON; and the longest of the issuers
+    /// of up to 256 octets tried. Only the digits of the 18 counts of what is
+    /// left out and of the 48 lengths of an entry's values are not at their
+    /// most, and are allowed for. CRL-065 gives the figures.
+    #[test]
+    fn what_a_failure_holds_of_a_crl_is_bounded() {
+        const EMAIL: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 9, 1];
+        /// The longest serial number that decodes: 21 octets.
+        const SERIAL: &[u8] = &[0x7f; 21];
+        let size = |value: &serde_json::Value| value.to_string().len();
+        let mut issuers = Vec::new();
+        for oid in [CN, EMAIL, &[0x77, 0x7f, 0x7f], long_oid(0x7f).as_bytes()] {
+            for tag in [0x0c, 0x13, 0x16, 0x1a, 0x1e, 0x04] {
+                let longest = |names: &mut dyn Iterator<Item = Vec<u8>>| {
+                    names
+                        .filter(|der| der.len() <= 256)
+                        .max_by_key(Vec::len)
+                        .filter(|der| x509_cert::name::Name::from_der(der).is_ok())
+                };
+                for value in [&b""[..], b"\x01", b"\"\"", &[1; 100], &[b'"'; 100]] {
+                    // As many attributes as fit.
+                    issuers.extend(longest(
+                        &mut (1..=32).map(|count| name_of(oid, tag, value, count)),
+                    ));
+                }
+                // One attribute as long as fits.
+                issuers.extend(longest(
+                    &mut (1..=250).map(|len| name_of(oid, tag, &vec![1; len], 1)),
+                ));
+            }
+        }
+        assert!(issuers.len() > 100, "{}", issuers.len());
+        let issuer = issuers
+            .iter()
+            .max_by_key(|der| {
+                let name = x509_cert::name::Name::from_der(der).unwrap();
+                let report = crate::domain::DistinguishedName::parse(&name);
+                serde_json::to_string(&report).unwrap().len()
+            })
+            .unwrap();
+        // Longer than the CRL reader reads (65,534 octets): a CRL it rejects
+        // still revokes beside a usable one, so only the CRL's own length
+        // bounds a value.
+        const LONGEST: usize = 70_000;
+        let largest = [256, 257, LONGEST]
+            .into_iter()
+            .flat_map(|crl| [32, 33, LONGEST].map(|entry| (crl, entry)))
+            .map(|(crl_value, entry_value)| {
+                let entry = padding(&[entry_value; 4]);
+                let entries = [(SERIAL, entry.as_slice()); 17];
+                held(
+                    unsigned(issuer, &padding(&[crl_value; 9]), &entries),
+                    SERIAL,
+                )
+            })
+            .max_by_key(size)
+            .unwrap();
+        let (crl, entries) = (&largest["crl"], &largest[CRL_ENTRIES]);
+        assert_eq!(entries.as_array().unwrap().len(), 16);
+        assert_eq!(largest[CRL_ENTRIES_OMITTED], 1);
+        let parts = [
+            size(&entries[0]["extensions"][0]),
+            size(&entries[0]),
+            size(&crl["extensions"][0]),
+            size(&crl["issuer"]),
+            size(crl) - size(&crl["issuer"]) - size(&crl["extensions"]),
+            size(&largest),
+        ];
+        assert_eq!(
+            parts,
+            [286, 992, 714, 4_495, 385, 26_537],
+            "the figures CRL-065 gives"
+        );
+        // No count or length of a CRL's parts has more digits than the
+        // longest DER the decoder reads, nine: eight more than each count
+        // here, and four more than each length.
+        assert_eq!(u32::from(::der::Length::MAX).to_string().len(), 9);
+        assert!(size(&largest) + 18 * 8 + 48 * 4 < 31 * 1024);
+    }
+
+    /// CRL-065: each bound on what a failure holds of a CRL is met in full
+    /// and cut one past it, the entries counted being the certificate's own.
+    #[test]
+    fn a_failure_cuts_a_crl_one_past_each_bound() {
+        // A name of `len` octets: one attribute, whose value ends 17 before.
+        let issuer = |len: usize| name_of(CN, 0x0c, &vec![b'a'; len - 17], 1);
+        let digest =
+            |octets: &[u8]| crate::domain::hex(&crate::crypto::Hash::Sha256.digest(octets));
+        // Entries for serial numbers below and above the certificate's, of
+        // which it and they are the first octets.
+        let own: &[u8] = &[1, 0];
+        let others: [&[u8]; 5] = [&[2], &[1, 0, 0], &[1], &[1, 1], &[0x7f; 20]];
+        for past in [0, 1] {
+            let (issuer, entry) = (issuer(256 + past), padding(&vec![32 + past; 3 + past]));
+            assert_eq!(issuer.len(), 256 + past);
+            let mut entries: Vec<(&[u8], &[Extension])> = vec![(own, &entry); 16 + past];
+            for (at, other) in others.into_iter().enumerate() {
+                entries.insert(at * 3, (other, &[]));
+                entries.push((other, &[]));
+            }
+            let crl = padding(&vec![256 + past; 8 + past]);
+            let details = held(unsigned(&issuer, &crl, &entries), own);
+            let omitted = |value: &serde_json::Value, name: &str| {
+                value.get(name).map(|more| more.as_u64().unwrap())
+            };
+            let more = (past > 0).then_some(1);
+            let value = |extension: &serde_json::Value, octets: &[u8]| {
+                let mut expected = serde_json::json!({
+                    "oid": extension["oid"], "critical": false,
+                });
+                if past > 0 {
+                    expected["value_length"] = octets.len().into();
+                    expected["value_sha256"] = digest(octets).into();
+                } else {
+                    expected["value_der_hex"] = crate::domain::hex(octets).into();
+                }
+                assert_eq!(extension, &expected);
+            };
+            let listed = details[CRL_ENTRIES].as_array().unwrap();
+            assert_eq!(listed.len(), 16);
+            assert_eq!(omitted(&details, CRL_ENTRIES_OMITTED), more);
+            for entry in listed {
+                assert_eq!(entry["serial_number"], "0100");
+                let extensions = entry["extensions"].as_array().unwrap();
+                assert_eq!(extensions.len(), 3);
+                assert_eq!(omitted(entry, "extensions_omitted"), more);
+                extensions
+                    .iter()
+                    .for_each(|e| value(e, &vec![0x5a; 32 + past]));
+            }
+            let crl = &details["crl"];
+            let extensions = crl["extensions"].as_array().unwrap();
+            assert_eq!(extensions.len(), 8);
+            assert_eq!(omitted(crl, "extensions_omitted"), more);
+            extensions
+                .iter()
+                .for_each(|e| value(e, &vec![0x5a; 256 + past]));
+            assert_eq!(crl.get("issuer").is_some(), past == 0);
+            assert_eq!(
+                omitted(crl, "issuer_length"),
+                (past > 0).then_some(issuer.len() as u64)
+            );
+            assert_eq!(
+                crl.get("issuer_sha256").cloned(),
+                (past > 0).then(|| digest(&issuer).into())
+            );
+        }
+    }
+
+    /// CRL-065: an issuer named by its length and digest is named by its
+    /// octets in the CRL, as a reader of the CRL finds them, where they are
+    /// not what the decoded name encodes to: the decoder sorts an RDN's
+    /// attributes, a SET OF, into DER's order.
+    #[test]
+    fn a_large_issuer_is_named_by_its_octets_in_the_crl() {
+        let attribute = |last: u8| {
+            let value = forge::tlv(0x0c, &[b'a'; 120]);
+            forge::tlv(0x30, &[forge::tlv(6, &[0x55, 4, last]), value].concat())
+        };
+        let issuer = forge::tlv(
+            0x30,
+            &forge::tlv(0x31, &[attribute(10), attribute(3)].concat()),
+        );
+        assert!(issuer.len() > 256);
+        let crl = unsigned(&issuer, &padding(&[1]), &[(&[1], &[])]);
+        assert_ne!(crl.issuer.der(), issuer);
+        let report = crl.failure_report();
+        assert_eq!(report.issuer_length, Some(issuer.len() as u64));
+        let digest = crate::crypto::Hash::Sha256.digest(&issuer);
+        assert_eq!(report.issuer_sha256, Some(crate::domain::hex(&digest)));
+    }
+
+    /// CRL-065: a CRL that is over no bound is named by a failure as a
+    /// result's `crls` lists it, and one over a bound by the same digest and
+    /// dates; the issuer's length and digest are of its bytes in the CRL.
+    #[test]
+    fn a_failure_names_a_small_crl_as_a_result_lists_it() {
+        let mut cut = Vec::new();
+        for entry in
+            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures")).unwrap()
+        {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let Some(crl) = name
+                .ends_with(".crl")
+                .then(|| LoadedCrl::load(&fixture(&name)).ok())
+                .flatten()
+            else {
+                continue;
+            };
+            let full = serde_json::to_value(crl.report()).unwrap();
+            let held = serde_json::to_value(crl.failure_report()).unwrap();
+            for same in ["sha256", "this_update", "next_update", "role"] {
+                assert_eq!(held.get(same), full.get(same), "{name}");
+            }
+            let issuer = crate::der::tbs_issuer(&crl.bytes, 0x02, 1).unwrap();
+            if held != full {
+                if held.get("issuer").is_none() {
+                    assert_eq!(held["issuer_length"], issuer.len(), "{name}");
+                    let digest = crate::crypto::Hash::Sha256.digest(issuer);
+                    assert_eq!(held["issuer_sha256"], crate::domain::hex(&digest));
+                }
+                cut.push(name);
+            } else {
+                assert!(issuer.len() <= 256, "{name}");
+            }
+        }
+        for name in [
+            "crl-root-past-report-bounds-expired.crl",
+            "crl-root-past-report-bounds-revoked.crl",
+        ] {
+            assert!(cut.iter().any(|cut| cut == name), "{cut:?}");
+        }
     }
 
     /// The one CRL that decides, releases or is discounted is never compared

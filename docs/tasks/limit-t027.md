@@ -341,10 +341,10 @@ fixed, as the references avoid it, before the budget goes:
    changes. Measured for 64 searches: over a CRL of 14.4 MB without nextUpdate,
    4.9 s before and 0.7 s after (0.5 s with nextUpdate, both times); failing
    for an expired one of that size, 16.4 s and 0.6 s; over one of 21.6 MB that
-   lists the timestamped signer 600,000 times, 12.9 s and 1.0 s. What is left:
-   an error lists every entry of a revoked serial, and holds the CRL's
-   extensions (LIMIT-T045: 77 MB of JSON and a peak of about 2 GB of memory for that CRL), which goes before the budget
-   does too. Each judgement of a CRL also read its extensions, decoded its
+   lists the timestamped signer 600,000 times, 12.9 s and 1.0 s. An
+   error then listed every entry of a revoked serial, and held the CRL's
+   extensions (77 MB of JSON and a peak of about 2 GB of memory for that CRL),
+   until LIMIT-T045 bounded both (CRL-065). Each judgement of a CRL also read its extensions, decoded its
    issuingDistributionPoint and compared each of its names with the
    certificate's, compared each name of its authorityKeyIdentifier with the
    issuer's certificates, and ordered two equally ranked CRLs by their bytes,
@@ -526,7 +526,7 @@ in its description.
 | 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
 | 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path (done) | no |
 | 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result (done) | no |
-| 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold | no: what an error reports |
+| 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold (done) | accepts more: a file `report_bytes` refused for such an error verifies |
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and refuse more than OpenSSL's 16 relative points (decided) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |

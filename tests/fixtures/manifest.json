@@ -16273,6 +16273,53 @@
       ]
     },
     {
+      "file": "crl-root-signer-listed-300-times.crl",
+      "sha256": "32c365ce11f73dcfc4faf115f747354ab3841d46662c5943f81034b881005309",
+      "bytes": 11100,
+      "description": "CRL-065: Correctly signed current root CRL that lists the test publisher (serial 2) 300 times, reasonCode keyCompromise, among entries for serials 1, 0x10 and 0x0200; a failure lists the first 16 of the publisher's entries and counts its other 284, where all of them took it past the 64 KiB a failure's report may hold. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-a-revocation-lists-16-of-the-entries-and-counts-the-rest",
+        "crl-065-a-set-aside-revocation-by-a-long-listing-fits-the-result"
+      ]
+    },
+    {
+      "file": "crl-root-past-report-bounds-revoked.crl",
+      "sha256": "d059811d8f491412fdf336f59de61cd692411ce7d058f492cd4375ff04977c48",
+      "bytes": 1229,
+      "description": "CRL-065: Correctly signed current root CRL that revokes the test publisher (serial 2) and is one past each bound on what a failure holds of a CRL but the entries': an issuer name of 257 octets of DER (extra spaces, equal under CRL-041), nine extensions with values of 256 and 257 octets among them, and an entry of four extensions with values of 32 and 33 octets among them. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-a-revocation-names-large-crl-values-by-length-and-digest",
+        "crl-065-a-result-lists-in-full-the-crl-a-failure-cuts"
+      ]
+    },
+    {
+      "file": "crl-root-past-report-bounds-expired.crl",
+      "sha256": "49a3c5f5b51ac7b440737ca830697470ab646577337be805ba0a99418e7ef99d",
+      "bytes": 1229,
+      "description": "CRL-065: crl-root-past-report-bounds-revoked.crl with nextUpdate one second before the validation time, so a failure names it as an expired CRL. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-an-unusable-crl-names-large-values-by-length-and-digest"
+      ]
+    },
+    {
+      "file": "crl-root-two-signers-listed-16-times.crl",
+      "sha256": "5b69609499e37e356f926a73c5785901d7e9a272f308ccf8f31fc4b174bd57eb",
+      "bytes": 10682,
+      "description": "CRL-065: Correctly signed current root CRL that lists the test publisher (serial 2) and the second test signer (serial 3) 16 times each, with about as much as a failure holds of each: three extensions an entry, named by digest, and seven CRL extensions with values of 256 octets, under OIDs of 39 octets. One such failure fits the 64 KiB a failure's report may hold; a file both signed does not. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-065-a-failure-of-one-signature-fits-the-reserve-with-a-full-crl-part",
+        "crl-065-a-failure-of-two-signatures-may-still-pass-the-reserve"
+      ]
+    },
+    {
       "file": "crl-unrelated-1500-entries.crl",
       "sha256": "fc943e579f52ab234a8db1004e6ed95cf1aee9430887c7405eafe56199f97bd2",
       "bytes": 34567,
