@@ -777,14 +777,6 @@ that.
 
 ### APPX
 
-- [ ] **APPX-T013** fix: Count a bundle's members against the bundle's expansion cap.
-  A ZIP expands to at most 256 MiB, but each member of a bundle is a ZIP of
-  its own, stored in the bundle, and only the budget's `containers` and
-  `decoded_bytes` bound what the members expand to together. Rejects more.
-  Step 4 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work), before
-  LIMIT-T027 removes those counters. relic verifies each member with no count
-  or size (`lib/signappx/bundle.go:95` to `103`), so the cap is rssig's own.
-
 ## P1 — Clean parse/verify interfaces
 
 ### LIB

@@ -4,7 +4,9 @@ use anyhow::{Result, ensure};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::collections::BTreeSet;
 const MAX_FILE: usize = 64 * 1024 * 1024;
-const MAX_TOTAL: usize = 256 * 1024 * 1024;
+/// What one ZIP's entries may expand to together, and what a bundle and its
+/// packages may (`verify::appx::verify_bundle`).
+pub(crate) const MAX_TOTAL: usize = 256 * 1024 * 1024;
 pub(super) fn slice(b: &[u8], at: usize, len: usize) -> Result<&[u8]> {
     b.get(
         at..at
@@ -106,6 +108,9 @@ impl Entry<'_> {
 }
 pub(crate) struct Zip<'a> {
     pub entries: Vec<Entry<'a>>,
+    /// The uncompressed sizes the directory declares, summed: at most `MAX_TOTAL`.
+    #[cfg(feature = "verify-core")]
+    pub total: usize,
     footer: &'a [u8],
     zip64: bool,
 }
@@ -322,6 +327,8 @@ impl<'a> Zip<'a> {
         }
         Ok(Self {
             entries,
+            #[cfg(feature = "verify-core")]
+            total,
             footer: &b[footer_start..],
             zip64: z64,
         })

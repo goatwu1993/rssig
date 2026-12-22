@@ -311,6 +311,12 @@ impl<'a> Appx<'a> {
     pub fn bundle_packages(&self) -> core::result::Result<Vec<BundlePackage<'a>>, Error> {
         structural(self.bundle_identity_inner().map(|(_, packages)| packages))
     }
+    /// The uncompressed bytes the package's ZIP directory declares in all; a
+    /// bundle's counts each package it stores at its stored size.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn declared_total(&self) -> usize {
+        self.zip.total
+    }
     /// Original immutable package bytes.
     pub fn as_bytes(&self) -> &'a [u8] {
         self.bytes

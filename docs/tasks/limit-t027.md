@@ -271,7 +271,9 @@ it, before the budget goes:
    256 MiB, but a bundle's members are ZIPs of their own, stored in the
    bundle, and nothing but `containers` and `decoded_bytes` bounds their
    sum: DEFLATE expands at most about 1,032 times, so the members of a
-   128 MiB bundle may expand to far more than 256 MiB together. APPX-T013.
+   128 MiB bundle may expand to far more than 256 MiB together. APPX-T013
+   (done: the bundle and its packages together declare at most 256 MiB,
+   checked before each package is verified).
 
 With those fixed, a verification's work is linear in the file's size for a
 given configuration, and each signature's part of it is bounded by the path
@@ -362,9 +364,9 @@ in its description.
 | Step | Task | Moves verdicts |
 |---|---|---|
 | 1 | LIMIT-T028: hash a file once per digest algorithm (done) | no |
-| 2 | CRL-T140: report a supplied CRL once per result, by digest and header (done, CRL-065) | accepts more: a file refused by `report_bytes` before verifies |
+| 2 | CRL-T140: list each CRL the store holds, a retrieved one included, once per result, by digest and header (done, CRL-065) | accepts more: a file refused by `report_bytes` before verifies |
 | 3 | LIMIT-T029: read the roots and CRLs once per verification (done) | no |
-| 4 | APPX-T013: count a bundle's members against the bundle's expansion cap | rejects more |
+| 4 | APPX-T013: count a bundle's members against the bundle's expansion cap (done) | rejects more, once the budget is gone: until then `decoded_bytes` refuses such a bundle first |
 | 5 | LIMIT-T027: remove the budget (owner decision) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -416,6 +418,19 @@ decision flip is acceptable", "ok go").
   budget.
 - LIMIT-001's Sources say neither reference bounds chain building by
   counts; Bouncy Castle counts nodes, and the entry says so.
+- APPX-T013's bound becomes reachable: a bundle whose packages take the
+  declared total past 256 MiB fails `invalid_appx` at `appx`, where
+  `decoded_bytes` refused it first. The test
+  `a_bundle_expands_to_at_most_256_mib_with_its_packages`
+  (`engine/src/verify/appx.rs`) loses its assertion on the default budget,
+  and [appx.md](../appx.md#bundles) the sentence that no case pins the bound
+  for that reason. A case can pin it then, on a small fixture: the check
+  reads only a package's directory, so a signed bundle whose package declares
+  its size without holding it reaches it (a reviewer of PR #328 built one of
+  about 6 KB with the fixture generator).
+  `a_bundle_and_its_packages_share_one_expansion_cap` shows that the refused
+  package was not verified by the budget's `containers` and `cms_objects`
+  counts alone, so it needs other evidence of that before the counters go.
 
 ## Choices
 
