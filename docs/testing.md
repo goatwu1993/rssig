@@ -960,9 +960,9 @@ the failure prints it. The
 list is the generator's whole set, not each file's, since the generator reuses
 its keys across files. `every_path_certificate_and_crl_uses_recorded_keys`
 keeps every key it uses recorded: each certificate it writes holds a recorded
-key, each certificate and CRL is signed by one, each PE's one signature
-verifies under such a certificate with no unsigned attribute or CRL beside it,
-and every recorded key is found this way. Of the other generators, only the RDP
+key, each certificate and CRL is signed by one, each signed file's one
+signature verifies under such a certificate with no unsigned attribute or CRL
+beside it, and every recorded key is found this way. Of the other generators, only the RDP
 EKU-retry fixtures' manifest entries name a key constant, unchecked
 (TEST-T023).
 

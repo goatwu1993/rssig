@@ -3325,3 +3325,54 @@ fn a_name_that_is_no_unicode_text_refuses_what_holds_it() {
     assert_eq!(error["stage"], "timestamp");
     assert!(error["details"].get("reason").is_none(), "{error}");
 }
+
+/// PATH-T062: the other Authenticode formats take PATH-007's rule too. Each
+/// accepts a signer without an extKeyUsage on a path free of EKUs, and
+/// rejects it under an issuer that carries one.
+fn signer_without_eku_follows_the_authenticode_rule(format: &str, extension: &str) {
+    let good = format!("{format}-good-path-leaf-no-eku.{extension}");
+    selected(
+        &good,
+        "fixtures/path-root.der",
+        &["leaf-no-eku", "issuer", "root"],
+    );
+    let bad = format!("{format}-bad-path-leaf-no-eku-ca-eku.{extension}");
+    rejected(
+        &bad,
+        "fixtures/path-root.der",
+        ErrorCode::InvalidEku,
+        Stage::Certificate,
+        "lacks required EKU",
+    );
+    chain_carries_eku(&run(&bad, "fixtures/path-root.der"), "path-ca-good-eku.der");
+}
+
+#[test]
+fn cab_signer_without_eku_follows_the_authenticode_rule() {
+    signer_without_eku_follows_the_authenticode_rule("cab", "cab");
+}
+
+#[test]
+fn msp_signer_without_eku_follows_the_authenticode_rule() {
+    signer_without_eku_follows_the_authenticode_rule("msp", "msp");
+}
+
+#[test]
+fn navx_signer_without_eku_follows_the_authenticode_rule() {
+    signer_without_eku_follows_the_authenticode_rule("navx", "navx");
+}
+
+#[test]
+fn powershell_signer_without_eku_follows_the_authenticode_rule() {
+    signer_without_eku_follows_the_authenticode_rule("powershell", "ps1");
+}
+
+#[test]
+fn powershell_xml_signer_without_eku_follows_the_authenticode_rule() {
+    signer_without_eku_follows_the_authenticode_rule("psxml", "ps1xml");
+}
+
+#[test]
+fn wsh_signer_without_eku_follows_the_authenticode_rule() {
+    signer_without_eku_follows_the_authenticode_rule("wsh", "vbs");
+}
