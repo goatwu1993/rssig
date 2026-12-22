@@ -14,6 +14,12 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- In the library, `SignatureReport.embedded_certificates` and
+  `SignatureReport.unverified_certificate_choices` are now `Arc<[…]>` slices,
+  where they were `Vec`s: the signers of an RDP signature share one list,
+  where each held a copy. The JSON result is unchanged
+  ([migration note](docs/library.md#a-signatures-certificate-lists-are-shared-slices);
+  LIMIT-T037).
 - A `verify` result lists the CRLs its trust store held once, in a new
   `crls` member of the result, and no longer in every signature's and
   timestamp's `trust.revocation.crls`; and a CRL is reported by its `sha256`

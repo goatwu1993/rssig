@@ -171,9 +171,9 @@ fn is_option(ty: &Type) -> bool {
 
 /// The types outside `domain.rs` a report field may name: none of them is,
 /// or can be made, an alias of `Option`.
-const KNOWN: [&str; 23] = [
-    "Option", "String", "Vec", "Box", "BTreeMap", "Value", "PathBuf", "bool", "char", "u8", "u16",
-    "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64",
+const KNOWN: [&str; 24] = [
+    "Option", "String", "Vec", "Box", "Arc", "BTreeMap", "Value", "PathBuf", "bool", "char", "u8",
+    "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64",
 ];
 
 /// The crates a qualified type path may start with and still be judged by
@@ -872,7 +872,7 @@ derive_reports!(Serialize);
 #[derive(Serialize)]
 pub(crate) enum Internal { A }
 #[derive(Serialize)]
-pub(crate) struct Inner { pub arch: Option<String>, pub boxed: Box<Option<u8>> }
+pub(crate) struct Inner { pub arch: Option<String>, pub boxed: Box<Option<u8>>, pub shared: Arc<[Option<u8>]> }
 #[derive(Serialize)]
 pub struct Aliased { pub arch: crate::appx::MaybeArch, pub time: crate::util::Value, pub path: std::path::PathBuf }
 const _: () = { impl_reports!(Serialize); };
@@ -909,6 +909,7 @@ mod tests { pub enum Ignored { A } }
         "variant Shapes::Alias",
         "non-public enum Internal",
         "field Inner.boxed wrapping an Option",
+        "field Inner.shared wrapping an Option",
         "field Aliased.arch of unknown type crate::appx::MaybeArch",
         "field Aliased.time of unknown type crate::util::Value",
         "manual Serialize for Manual",

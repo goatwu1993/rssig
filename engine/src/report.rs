@@ -16,6 +16,7 @@ use alloc::{
     borrow::ToOwned,
     format,
     string::{String, ToString},
+    sync::Arc,
     vec,
     vec::Vec,
 };
@@ -30,8 +31,16 @@ use x509_cert::{Certificate, name::Name};
 /// names the input, so the bytes travel with the certificate wherever one is
 /// reported. It dereferences to the decoded certificate, which is what every
 /// judgement reads.
+///
+/// A clone shares both: an RFC 3161 token is given every certificate of the
+/// signature it stamps, and an RDP signature may carry a token for each of its
+/// signers (LIMIT-T037).
 #[derive(Clone, Debug)]
-pub(crate) struct DecodedCertificate {
+pub(crate) struct DecodedCertificate(Arc<Held>);
+
+/// What every clone of a [`DecodedCertificate`] shares.
+#[derive(Debug)]
+struct Held {
     certificate: Certificate,
     der: Vec<u8>,
 }
@@ -39,19 +48,19 @@ pub(crate) struct DecodedCertificate {
 impl DecodedCertificate {
     /// The certificate `der` encodes.
     pub(crate) fn decode(der: &[u8]) -> Result<Self, ::der::Error> {
-        Ok(Self {
-            certificate: crate::oid::certificate_from_der(der)?,
-            der: der.to_vec(),
-        })
+        Ok(Self::from_decoded(
+            crate::oid::certificate_from_der(der)?,
+            der,
+        ))
     }
 
     /// `certificate` with the bytes to report for it: those the caller decoded
     /// it from, or its encoding for one built in memory.
     pub(crate) fn from_decoded(certificate: Certificate, der: &[u8]) -> Self {
-        Self {
+        Self(Arc::new(Held {
             certificate,
             der: der.to_vec(),
-        }
+        }))
     }
 
     /// A certificate built in memory, whose bytes are its encoding.
@@ -59,12 +68,12 @@ impl DecodedCertificate {
     pub(crate) fn from_certificate(certificate: Certificate) -> Self {
         let der =
             crate::universal_string::certificate_der(&certificate).expect("a certificate encodes");
-        Self { certificate, der }
+        Self(Arc::new(Held { certificate, der }))
     }
 
     /// The bytes it was decoded from.
     pub(crate) fn der(&self) -> &[u8] {
-        &self.der
+        &self.0.der
     }
 }
 
@@ -73,7 +82,7 @@ impl DecodedCertificate {
 /// with the certificate.
 impl PartialEq for DecodedCertificate {
     fn eq(&self, other: &Self) -> bool {
-        self.certificate == other.certificate
+        self.0.certificate == other.0.certificate
     }
 }
 
@@ -83,7 +92,7 @@ impl Deref for DecodedCertificate {
     type Target = Certificate;
 
     fn deref(&self) -> &Certificate {
-        &self.certificate
+        &self.0.certificate
     }
 }
 
