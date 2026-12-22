@@ -32,13 +32,18 @@ pub(super) mod reader;
 #[cfg(test)]
 pub(super) mod tests;
 
-use super::names::CanonicalName;
+use super::names::{CanonicalName, NameKey};
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
 use crate::crypto::BudgetedAlgorithm;
 use crate::verify::budget::Budget;
-use alloc::{boxed::Box, collections::BTreeMap, vec::Vec};
+use alloc::{
+    boxed::Box,
+    collections::{BTreeMap, BinaryHeap},
+    rc::Rc,
+    vec::Vec,
+};
 use anyhow::Result;
 pub(crate) use cert::{Anchor, AnchorFields};
 use cert::{Cert, Reading, Remembered};
@@ -304,6 +309,31 @@ pub(crate) fn spells_a_name_otherwise(
         .any(|(at, name)| names[at + 1..].iter().any(|other| name.matches(other)))
 }
 
+#[cfg(all(test, feature = "std"))]
+std::thread_local! {
+    // Test-only: the work of this thread's searches that no limit of a
+    // search counts, which a test bounds (LIMIT-T036).
+    /// Certificates parsed, whoever asked (`Cert::read_with`): a signer, a
+    /// root, a candidate, and the differential's own reading.
+    pub(crate) static PARSED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// Candidates a search read (`Search::issuers`).
+    pub(crate) static READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// Roots a search gave the class of their name (`Search::rooted`).
+    pub(crate) static ROOTS_NAMED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// Candidates a path-build call took up as an issuer.
+    pub(crate) static MET: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// Candidates judged by the checks that need no issuer.
+    pub(crate) static CHECKED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// Certificates whose extKeyUsage was read for the search's usage.
+    pub(crate) static USAGES_READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Test-only: one more of the work `count` counts.
+#[cfg(all(test, feature = "std"))]
+pub(crate) fn count(count: &'static std::thread::LocalKey<core::cell::Cell<usize>>) {
+    count.with(|count| count.set(count.get() + 1));
+}
+
 /// One search, reading candidates as `reading` does.
 fn search(
     reading: Reading,
@@ -332,11 +362,17 @@ fn search(
         rejections: Vec::new(),
         limits: Limits::new(request.budget),
         groups: BTreeMap::new(),
-        names: BTreeMap::new(),
+        names: Names::default(),
+        keys: BTreeMap::new(),
+        rooted: None,
+        issuers: None,
+        checked: BTreeMap::new(),
+        usages: BTreeMap::new(),
     };
     let mut path = Path {
         signer,
         issuers: Vec::new(),
+        marks: alloc::vec![search.mark(signer, None)],
     };
     match search.extend(&mut path, 0) {
         Ok(anchor) => Ok(AcceptedPath {
@@ -447,6 +483,21 @@ impl From<PathError> for Flow {
 struct Path<'p, 'c> {
     signer: &'p Cert<'p>,
     issuers: Vec<Cert<'c>>,
+    /// The signer's mark, then each issuer's.
+    marks: Vec<Mark>,
+}
+
+/// A certificate as one search numbers it, so that a path-build call
+/// compares numbers and reads no name or key (LIMIT-T036).
+#[derive(Clone, Copy)]
+struct Mark {
+    /// The classes of its subject and of its issuer (`Names`).
+    subject: usize,
+    issuer: usize,
+    /// Its key: one number for each distinct subjectPublicKeyInfo.
+    key: usize,
+    /// Its place among the candidates; none for the signer.
+    at: Option<usize>,
 }
 
 impl<'p> Path<'p, 'p> {
@@ -486,13 +537,91 @@ struct Search<'s, 'p> {
     /// The configured roots each anchor stands for, worked out once per
     /// anchor a path ends at.
     groups: BTreeMap<usize, Vec<usize>>,
-    /// Every name the search compares as OpenSSL compares names (PATH-037),
-    /// by its bytes (content octets), each prepared (decoded) when first
-    /// compared with a name of other bytes and kept, so a search prepares
-    /// each distinct name of its signer, candidates and anchors once however
-    /// many path-build calls compare it
+    /// Every name the search compares, each given its class once
     /// (`a_search_prepares_each_distinct_name_once`).
-    names: BTreeMap<&'p [u8], CanonicalName>,
+    names: Names<'p>,
+    /// The anchors by the class of their subject, in configuration order:
+    /// worked out at the search's first path-build call.
+    rooted: Option<Rc<BTreeMap<usize, Vec<usize>>>>,
+    /// The number of each key the search has met, by its
+    /// subjectPublicKeyInfo (content octets).
+    keys: BTreeMap<&'p [u8], usize>,
+    /// The candidates as read: worked out when a path-build call first finds
+    /// no anchor to end at, so a search that ends at its signer reads none.
+    issuers: Option<Rc<Issuers<'p>>>,
+    /// What the checks that need no issuer made of a candidate, by its place
+    /// among the candidates and the issuers below it on the path: they read
+    /// the certificate's extensions, so they are made once for each, not at
+    /// every path-build call that puts it there (LIMIT-T036).
+    checked: BTreeMap<(usize, usize), core::result::Result<(), PathError>>,
+    /// What a candidate's extKeyUsage made of the search's usage, by its
+    /// place among the candidates: the one of those checks whose failure
+    /// lists what the certificate holds, so it is made once for the
+    /// candidate, wherever it stands on a path, and its failure is kept
+    /// small and shared (`error::Purposes`).
+    usages: BTreeMap<usize, core::result::Result<(), PathError>>,
+}
+
+/// The names of one search by class: two names are of one class exactly when
+/// the builder takes them as the same name. Read as rssig reads names
+/// (`Reading::Rssig`) that is as OpenSSL compares names (PATH-037), so a name
+/// is prepared (decoded) when it is first given a class, once per search
+/// however many path-build calls compare it; read as webpki 0.103.16 reads
+/// names (`Reading::Webpki`) it is by their bytes, and nothing is prepared.
+#[derive(Default)]
+struct Names<'p> {
+    /// The class of each name seen, by its bytes (content octets).
+    classes: BTreeMap<&'p [u8], usize>,
+    /// The class of each prepared name (`CanonicalName::key`).
+    keys: BTreeMap<NameKey, usize>,
+    /// The classes given so far: the next class.
+    count: usize,
+}
+
+impl<'p> Names<'p> {
+    fn class(&mut self, name: &'p [u8], reading: Reading) -> usize {
+        if let Some(class) = self.classes.get(name) {
+            return *class;
+        }
+        let class = if reading == Reading::Rssig {
+            *self
+                .keys
+                .entry(CanonicalName::new(name_der(name)).key())
+                .or_insert(self.count)
+        } else {
+            self.count
+        };
+        if class == self.count {
+            self.count += 1;
+        }
+        self.classes.insert(name, class);
+        class
+    }
+}
+
+/// The candidates of one search, each read once (LIMIT-T036): a path-build
+/// call looks up the candidates of its head's issuer's name whose key is not
+/// on the path, and reads nothing, so it works only on candidates it tries,
+/// each charged to the search's path-build calls.
+struct Issuers<'p> {
+    /// Each candidate that reads, in candidate order.
+    read: Vec<Read<'p>>,
+    /// The candidates of one name and key, by the class of their subject and
+    /// then their key: their places in `read`, in order.
+    named: BTreeMap<(usize, usize), Vec<usize>>,
+    /// The candidates that do not read, as one: the failure a path-build
+    /// call ends with is the most specific of those it met, the earlier on a
+    /// tie (`PathError::most_specific`), so of these only the first of the
+    /// most specific can be it, at its place among the candidates. No
+    /// failure to read ends a search (`PathError::is_fatal`).
+    unread: Option<(usize, PathError)>,
+}
+
+/// A candidate that reads, with its place among the candidates.
+struct Read<'p> {
+    at: usize,
+    cert: Cert<'p>,
+    mark: Mark,
 }
 
 /// A Name's DER from its content octets, as the builder reads names: the
@@ -519,20 +648,28 @@ impl<'p> Search<'_, 'p> {
     /// not counted (webpki's `sub_ca_count`), for the path length.
     fn extend(&mut self, path: &mut Path<'p, 'p>, sub_cas: usize) -> Result<usize, Flow> {
         let head = path.head();
+        let mark = path.marks[path.issuers.len()];
         if distrusted::DISTRUSTED.contains(&head.spki) {
             return Err(Flow::Next(PathError::CertDistrusted));
         }
-        let role = if path.issuers.is_empty() {
-            Role::Signer
-        } else {
-            Role::Issuer
+        let role = match mark.at {
+            None => {
+                issuer_independent(head, self.time, Role::Signer, sub_cas, self.usage)?;
+                names::signer_constraints(head, self.reading)?;
+                Role::Signer
+            }
+            Some(at) => {
+                self.issuer_independent(head, at, sub_cas)?;
+                Role::Issuer
+            }
         };
-        issuer_independent(head, self.time, role, sub_cas, self.usage)?;
-        if role == Role::Signer {
-            names::signer_constraints(head, self.reading)?;
-        }
+        // An anchor or candidate of another name is `UnknownIssuer`, the
+        // least specific failure, which this starts as: only those the head's
+        // issuer names (PATH-037) are tried.
         let mut error = PathError::UnknownIssuer;
-        for index in 0..self.anchors.len() {
+        let named = mark.issuer;
+        let rooted = self.rooted();
+        for index in rooted.get(&named).into_iter().flatten().copied() {
             match self.try_anchor(path, index) {
                 Ok(()) => return Ok(index),
                 Err(Flow::Stop(stop)) => return Err(Flow::Stop(stop)),
@@ -544,24 +681,137 @@ impl<'p> Search<'_, 'p> {
             Role::Signer => sub_cas,
             Role::Issuer => sub_cas + 1,
         };
-        for candidate in self.candidates {
-            match self.try_issuer(path, candidate.as_ref(), next_sub_cas) {
+        let issuers = self.issuers();
+        // The candidates that do not read count where the first of their
+        // most specific failures stands among the candidates.
+        let mut unread = issuers.unread.as_ref();
+        // The candidates of this name, in candidate order, but those whose
+        // key a certificate of this name on the path has: a loop, which is
+        // `UnknownIssuer` too. Each key's candidates are in order, so the
+        // next is the earliest of each key's next.
+        let mut next: BinaryHeap<core::cmp::Reverse<(usize, usize, usize)>> = issuers
+            .named
+            .range((named, usize::MIN)..=(named, usize::MAX))
+            .filter(|((_, key), _)| {
+                !path
+                    .marks
+                    .iter()
+                    .any(|on| on.subject == named && on.key == *key)
+            })
+            .filter_map(|((_, key), of_key)| Some(core::cmp::Reverse((*of_key.first()?, *key, 0))))
+            .collect();
+        while let Some(core::cmp::Reverse((place, key, index))) = next.pop() {
+            if let Some(after) = issuers.named[&(named, key)].get(index + 1) {
+                next.push(core::cmp::Reverse((*after, key, index + 1)));
+            }
+            let issuer = &issuers.read[place];
+            if let Some((_, failure)) = unread.take_if(|(before, _)| *before < issuer.at) {
+                error = error.most_specific(failure.clone());
+            }
+            match self.try_issuer(path, issuer, next_sub_cas) {
                 Ok(anchor) => return Ok(anchor),
                 Err(Flow::Stop(stop)) => return Err(Flow::Stop(stop)),
                 Err(Flow::Next(next)) => error = error.most_specific(next),
             }
         }
+        if let Some((_, failure)) = unread {
+            error = error.most_specific(failure.clone());
+        }
         Err(Flow::Next(error))
     }
 
-    /// The anchor at `index` as the issuer of the path's head, when its
-    /// subject names the head's issuer (PATH-037): the path's signatures,
+    /// `cert` as the search numbers it (`Mark`).
+    fn mark(&mut self, cert: &Cert<'p>, at: Option<usize>) -> Mark {
+        let next = self.keys.len();
+        Mark {
+            subject: self.names.class(cert.subject, self.reading),
+            issuer: self.names.class(cert.issuer, self.reading),
+            key: *self.keys.entry(cert.spki).or_insert(next),
+            at,
+        }
+    }
+
+    /// The checks of the candidate at `at`, the path's head, that need no
+    /// issuer, as made the first time it stood above `sub_cas` issuers.
+    fn issuer_independent(
+        &mut self,
+        head: &Cert<'p>,
+        at: usize,
+        sub_cas: usize,
+    ) -> core::result::Result<(), PathError> {
+        if let Some(checked) = self.checked.get(&(at, sub_cas)) {
+            return checked.clone();
+        }
+        #[cfg(all(test, feature = "std"))]
+        count(&CHECKED);
+        let checked = before_usage(head, self.time, Role::Issuer, sub_cas).and_then(|()| {
+            self.usages
+                .entry(at)
+                .or_insert_with(|| usage_listed(head, self.usage))
+                .clone()
+        });
+        self.checked.insert((at, sub_cas), checked.clone());
+        checked
+    }
+
+    /// The anchors by the class of their subject, in configuration order.
+    fn rooted(&mut self) -> Rc<BTreeMap<usize, Vec<usize>>> {
+        if let Some(rooted) = &self.rooted {
+            return rooted.clone();
+        }
+        let mut rooted: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (index, anchor) in self.anchors.iter().enumerate() {
+            #[cfg(all(test, feature = "std"))]
+            count(&ROOTS_NAMED);
+            let class = self.names.class(anchor.subject, self.reading);
+            rooted.entry(class).or_default().push(index);
+        }
+        self.rooted.insert(Rc::new(rooted)).clone()
+    }
+
+    /// The candidates, each read once in this search (LIMIT-T036).
+    fn issuers(&mut self) -> Rc<Issuers<'p>> {
+        if let Some(issuers) = &self.issuers {
+            return issuers.clone();
+        }
+        let mut issuers = Issuers {
+            read: Vec::new(),
+            named: BTreeMap::new(),
+            unread: None,
+        };
+        for (at, candidate) in self.candidates.iter().enumerate() {
+            #[cfg(all(test, feature = "std"))]
+            count(&READ);
+            match Cert::read_as(candidate.as_ref(), self.reading) {
+                Ok(cert) => {
+                    let mark = self.mark(&cert, Some(at));
+                    issuers
+                        .named
+                        .entry((mark.subject, mark.key))
+                        .or_default()
+                        .push(issuers.read.len());
+                    issuers.read.push(Read { at, cert, mark });
+                }
+                Err(failure) => {
+                    debug_assert!(!failure.is_fatal(), "a limit read from a candidate");
+                    let more = issuers
+                        .unread
+                        .as_ref()
+                        .is_none_or(|(_, first)| first.rank() < failure.rank());
+                    if more {
+                        issuers.unread = Some((at, failure));
+                    }
+                }
+            }
+        }
+        self.issuers.insert(Rc::new(issuers)).clone()
+    }
+
+    /// The anchor at `index`, whose subject names the head's issuer
+    /// (PATH-037), as the issuer of the path's head: the path's signatures,
     /// then its name constraints, then its key identifiers (PATH-039), then
     /// rssig's check.
     fn try_anchor(&mut self, path: &Path<'p, 'p>, index: usize) -> Result<(), Flow> {
-        if !self.same_name(path.head().issuer, self.anchors[index].subject) {
-            return Err(Flow::Next(PathError::UnknownIssuer));
-        }
         let anchors = self.anchors;
         let anchor = &anchors[index];
         if distrusted::DISTRUSTED.contains(&anchor.spki) {
@@ -634,58 +884,39 @@ impl<'p> Search<'_, 'p> {
         Ok(())
     }
 
-    /// `der` as the issuer of the path's head when its subject names the
-    /// head's issuer (PATH-037), and the rest of the path above it.
+    /// `issuer`, whose subject names the head's issuer (PATH-037) and whose
+    /// key no certificate of that name on the path has, as the issuer of the
+    /// path's head, and the rest of the path above it.
     fn try_issuer(
         &mut self,
         path: &mut Path<'p, 'p>,
-        der: &'p [u8],
+        issuer: &Read<'p>,
         sub_cas: usize,
     ) -> Result<usize, Flow> {
-        let issuer = Cert::read_as(der, self.reading)?;
-        if !self.same_name(path.head().issuer, issuer.subject) {
-            return Err(Flow::Next(PathError::UnknownIssuer));
-        }
-        // A loop: the same name, compared as an issuer is found (PATH-037),
-        // and key already on the path.
-        if path
-            .top_down()
-            .iter()
-            .any(|cert| cert.spki == issuer.spki && self.same_name(cert.subject, issuer.subject))
-        {
-            return Err(Flow::Next(PathError::UnknownIssuer));
-        }
+        #[cfg(all(test, feature = "std"))]
+        count(&MET);
         self.limits.build()?;
         if path.issuers.len() >= MAX_INTERMEDIATES {
             return Err(Flow::Next(PathError::MaximumPathDepthExceeded));
         }
-        path.issuers.push(issuer);
+        path.issuers.push(issuer.cert.clone());
+        path.marks.push(issuer.mark);
         let result = self.extend(path, sub_cas);
         if result.is_err() {
             path.issuers.pop();
+            path.marks.pop();
         }
         result
     }
 
     /// Whether two names, given by their content octets, are the same as the
-    /// builder compares names: the same bytes, or, reading as rssig does, the
-    /// same name as OpenSSL compares names (PATH-037), each name prepared
-    /// once per search (`names`). Read as webpki 0.103.16 reads names
-    /// (`Reading::Webpki`), only the same bytes: the path differential's
-    /// predicted difference (`PredictedDifference::IssuerNameSpelling`).
+    /// builder compares names: the same bytes, or names of one class
+    /// (`Names`). Read as webpki 0.103.16 reads names (`Reading::Webpki`)
+    /// that is only the same bytes: the path differential's predicted
+    /// difference (`PredictedDifference::IssuerNameSpelling`).
     fn same_name(&mut self, first: &'p [u8], second: &'p [u8]) -> bool {
-        if first == second {
-            return true;
-        }
-        if self.reading != Reading::Rssig {
-            return false;
-        }
-        for name in [first, second] {
-            self.names
-                .entry(name)
-                .or_insert_with(|| CanonicalName::new(name_der(name)));
-        }
-        self.names[first].matches(&self.names[second])
+        first == second
+            || self.names.class(first, self.reading) == self.names.class(second, self.reading)
     }
 
     /// The configured roots the anchor at `index` stands for: every one with
@@ -717,6 +948,18 @@ fn issuer_independent(
     sub_cas: usize,
     usage: &[u8],
 ) -> core::result::Result<(), PathError> {
+    before_usage(cert, time, role, sub_cas)?;
+    usage_listed(cert, usage)
+}
+
+/// The first two of [`issuer_independent`]'s checks: validity at `time`,
+/// then basicConstraints for the role and the path length.
+fn before_usage(
+    cert: &Cert<'_>,
+    time: u64,
+    role: Role,
+    sub_cas: usize,
+) -> core::result::Result<(), PathError> {
     read_all(cert.validity, PathError::BadDer, |validity| {
         check_validity(validity, time)
     })?;
@@ -724,7 +967,14 @@ fn issuer_independent(
         cert.extension(Remembered::BasicConstraints),
         PathError::BadDer,
         |value| check_basic_constraints(value, role, sub_cas),
-    )?;
+    )
+}
+
+/// The last of [`issuer_independent`]'s checks: extKeyUsage, which is the
+/// certificate's alone, whatever its place on a path.
+fn usage_listed(cert: &Cert<'_>, usage: &[u8]) -> core::result::Result<(), PathError> {
+    #[cfg(all(test, feature = "std"))]
+    count(&USAGES_READ);
     read_all_optional(
         cert.extension(Remembered::ExtendedKeyUsage),
         PathError::BadDer,
@@ -875,12 +1125,12 @@ fn check_usage(
             value.read_to_end();
             return Ok(());
         }
-        present.push(purpose.to_vec());
+        error::Purposes::add(&mut present, purpose);
     }
     Err(PathError::RequiredEkuNotFoundContext(
         RequiredEkuNotFoundContext {
             required: usage.to_vec(),
-            present,
+            present: error::Purposes::of(present),
         },
     ))
 }

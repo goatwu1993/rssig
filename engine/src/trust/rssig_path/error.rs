@@ -172,8 +172,81 @@ pub(crate) enum PathError {
 pub(crate) struct RequiredEkuNotFoundContext {
     /// The required purpose's OID content octets.
     pub(crate) required: Vec<u8>,
-    /// Each purpose listed, as OID content octets, in order.
-    pub(crate) present: Vec<Vec<u8>>,
+    /// Each purpose listed, in order.
+    pub(crate) present: Purposes,
+}
+
+/// The purposes an extKeyUsage lists, in order, each as its OID content
+/// octets. A search keeps the failure of each candidate whose extKeyUsage
+/// lacks its usage and hands it out at every path-build call that meets the
+/// candidate (LIMIT-T036), so the purposes are kept as the certificate
+/// encodes them, one OBJECT IDENTIFIER after another, in no more octets than
+/// the certificate spends on them, and shared: a copy of the failure copies
+/// no purpose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Purposes(alloc::sync::Arc<[u8]>);
+
+impl Purposes {
+    /// One more purpose, its OID content octets, after those in `encoded`.
+    pub(crate) fn add(encoded: &mut Vec<u8>, purpose: &[u8]) {
+        encoded.push(0x06);
+        let length = purpose.len();
+        if length < 0x80 {
+            encoded.push(length as u8);
+        } else {
+            let octets = length.to_be_bytes();
+            let skip = octets.iter().take_while(|octet| **octet == 0).count();
+            encoded.push(0x80 | (octets.len() - skip) as u8);
+            encoded.extend_from_slice(&octets[skip..]);
+        }
+        encoded.extend_from_slice(purpose);
+    }
+
+    /// The purposes [`Purposes::add`] wrote to `encoded`.
+    pub(crate) fn of(encoded: Vec<u8>) -> Self {
+        Self(encoded.into())
+    }
+
+    /// Each purpose's OID content octets, in order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &[u8]> {
+        let mut rest: &[u8] = &self.0;
+        core::iter::from_fn(move || {
+            // What `add` wrote: a tag, a length in one octet or in as many
+            // as its first says, then the purpose.
+            let (first, after) = rest.get(1..)?.split_first()?;
+            let (length, after) = if *first < 0x80 {
+                (usize::from(*first), after)
+            } else {
+                let (octets, after) = after.split_at_checked(usize::from(*first & 0x7f))?;
+                let length = octets
+                    .iter()
+                    .fold(0usize, |length, octet| (length << 8) | usize::from(*octet));
+                (length, after)
+            };
+            let (purpose, after) = after.split_at_checked(length)?;
+            rest = after;
+            Some(purpose)
+        })
+    }
+}
+
+#[cfg(test)]
+impl Purposes {
+    /// Whether the two are one allocation, and the octets it holds.
+    pub(crate) fn shared_with(&self, other: &Self) -> Option<usize> {
+        alloc::sync::Arc::ptr_eq(&self.0, &other.0).then_some(self.0.len())
+    }
+}
+
+#[cfg(test)]
+impl From<Vec<Vec<u8>>> for Purposes {
+    fn from(purposes: Vec<Vec<u8>>) -> Self {
+        let mut encoded = Vec::new();
+        for purpose in &purposes {
+            Self::add(&mut encoded, purpose);
+        }
+        Self::of(encoded)
+    }
 }
 
 /// A signature algorithm no supported algorithm has.
@@ -365,11 +438,7 @@ impl PathError {
             }
             Self::RequiredEkuNotFoundContext(context) => required_eku_message(
                 &oid_text(&context.required),
-                &context
-                    .present
-                    .iter()
-                    .map(|purpose| oid_text(purpose))
-                    .collect::<Vec<_>>(),
+                &context.present.iter().map(oid_text).collect::<Vec<_>>(),
             ),
             Self::SignatureAlgorithmMismatch => {
                 "a certificate's two signature algorithms differ".into()
@@ -442,7 +511,7 @@ impl PathError {
                 Stage::CertificateChain,
                 json!({
                     "failure": self.failure(),
-                    "present_ekus": context.present.iter().map(|p| oid_value(p)).collect::<Vec<_>>(),
+                    "present_ekus": context.present.iter().map(oid_value).collect::<Vec<_>>(),
                 }),
             ),
             Self::EmptyEkuExtension => (

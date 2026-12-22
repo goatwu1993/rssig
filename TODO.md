@@ -69,7 +69,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T036` | LIMIT-T035 fix: Decide the figures of one structure that are no reference's (owner decision) |
+| `LIMIT` | `LIMIT-T043` | LIMIT-T042 fix: Keep a path search's prepared names in fewer octets |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -92,14 +92,26 @@ that.
 
 ### LIMIT
 
-- [ ] **LIMIT-T027** fix: Remove the per-verification budget, which no reference has (owner decision).
+- [ ] **LIMIT-T027** fix: Remove the per-verification budget, which no reference has.
   OpenSSL and Bouncy Castle bound each structure and keep no total. Accepts
   more, asked first. Owner (2026-12-16, in the Claude conversation): "some
   existing limitation/crl decision flip is acceptable if that make things
   easier for the future", and "ok go" to the fixes first (LIMIT-T028, CRL-T140,
-  LIMIT-T029, APPX-T013), then the removal. Still the owner's: the measured
-  cost of path searches bounded only by a file's size, put before the PR
-  merges. Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
+  LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
+  cost, in the question dialog): one count stays as rssig's own, today's 64
+  reports for a file (a signature's and a timestamp's each one); every other
+  counter goes.
+  Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
+- [ ] **LIMIT-T042** fix: Keep a path search's prepared names in fewer octets.
+  A search prepares each distinct name of its signer, candidates and roots once
+  (`Names`, PATH-037) and keeps the prepared form (`NameKey`) while it runs: two
+  allocations for each attribute and a list for each RDN. 500 candidates whose
+  subject and issuer are 2,800 RDNs of one short attribute, 30.9 MB, held 427 MB,
+  13.9 times their octets (release build, 2026-12-22; 446 MB before LIMIT-T036,
+  which did not change this). The budget's counts of certificates and of bytes
+  hold the candidates down today and LIMIT-T027 removes them. Found in the review
+  of LIMIT-T036 (PR #329), whose numbers LIMIT-T037 to LIMIT-T041 are taken by
+  PR #331 and PR #332.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
@@ -313,7 +325,7 @@ that.
   (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there. Refusing
   rejects more: agent's call. Found in PATH-T057.
 - [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
-  `Search::same_name` decodes each distinct name once per search (PATH-037) and charges nothing,
+  The search decodes each distinct name once (`Names::class`, PATH-037) and charges nothing,
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
   budget gap rather than amplification. Found in PR #277's post-merge review.
   Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget there is nothing to charge.
@@ -619,7 +631,7 @@ that.
   before. Probe it with a case; then fix the entry's claim, or decide with the owner whether the candidate-path
   approval covers it.
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
-  Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `try_issuer`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
+  Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `Search::extend`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
 - [ ] **CRL-T137** fix: Decide whether a CRL with absent or empty crlExtensions, a v1 CRL included, is usable (owner decision).
   The reader rejects them, as webpki does: `malformed_extensions` if absent,
   `unsupported_or_malformed` (`trailing_data`) if empty, a v1 CRL as
