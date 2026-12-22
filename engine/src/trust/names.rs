@@ -32,7 +32,7 @@
 //! directoryName, a refused CRL's claimed issuer) matches only a name of its
 //! own bytes, as any name that does not decode.
 use ::der::{Encode, Tag, Tagged};
-use alloc::{string::String, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 
 /// A DER-encoded name and, when it decodes, its prepared form: each RDN in
@@ -95,6 +95,69 @@ impl CanonicalName {
             Some(prepared) => NameKey::Prepared(prepared.rdns.clone()),
             None => NameKey::Bytes(self.der.clone()),
         }
+    }
+
+    /// [`Self::key`] as one run of octets, equal exactly when `key` is: a mark
+    /// for each of its two kinds, then the bytes, or the prepared RDNs, each
+    /// count and each value's length before it, so that no two are written
+    /// alike.
+    fn octets(&self) -> Vec<u8> {
+        let Some(prepared) = self.prepared() else {
+            return [&[1][..], &self.der].concat();
+        };
+        let mut out = vec![0];
+        for rdn in &prepared.rdns {
+            out.extend(rdn.len().to_be_bytes());
+            for part in rdn.iter().flat_map(|(oid, value)| [oid, value]) {
+                out.extend(part.len().to_be_bytes());
+                out.extend(part);
+            }
+        }
+        out
+    }
+}
+
+/// Names to look others up in, by their prepared form: one is found exactly
+/// when it `match`es one of them, by a binary search and not by comparing it
+/// with each (LIMIT-T046). Each is held as one run of octets, for the many
+/// names one CRL can have.
+pub(super) struct NameIndex(Vec<alloc::boxed::Box<[u8]>>);
+
+impl FromIterator<CanonicalName> for NameIndex {
+    fn from_iter<T: IntoIterator<Item = CanonicalName>>(names: T) -> Self {
+        let mut keys: Vec<_> = names
+            .into_iter()
+            .map(|name| name.octets().into_boxed_slice())
+            .collect();
+        keys.sort_unstable();
+        Self(keys)
+    }
+}
+
+impl NameIndex {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether one of the names `match`es `name`.
+    pub(super) fn holds(&self, name: &CanonicalName) -> bool {
+        if self.is_empty() {
+            return false;
+        }
+        let wanted = name.octets();
+        self.0
+            .binary_search_by(|held| {
+                #[cfg(test)]
+                super::counts::add(&super::counts::CRL_NAMES_COMPARED, 1);
+                held[..].cmp(&wanted)
+            })
+            .is_ok()
+    }
+
+    /// How many names there are, for tests.
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
     }
 }
 
@@ -617,6 +680,37 @@ mod tests {
                 }
             }
         }
+        // `NameIndex` finds a name exactly when it matches one it holds, one
+        // among many as one alone; names of the same attributes in other RDNs,
+        // or of the same text split elsewhere, are among those it tells apart.
+        const ARC: &[u8] = &[0x2a, 3, 4];
+        let split = [
+            name(&[&[(CN, UTF8, "a"), (O, UTF8, "b")]]),
+            name(&[&[(CN, UTF8, "a")], &[(O, UTF8, "b")]]),
+            name(&[&[(O, UTF8, "b")], &[(CN, UTF8, "a")]]),
+            name(&[&[(CN, UTF8, "ab")], &[(O, UTF8, "")]]),
+            // Two values of one RDN whose octets, types included, run on alike.
+            name(&[&[(ARC, UTF8, "a*\u{3}\u{4}\0b"), (ARC, UTF8, "c")]]),
+            name(&[&[(ARC, UTF8, "a"), (ARC, UTF8, "b*\u{3}\u{4}\0c")]]),
+            name(&[&[(CN, UTF8, "a")]]),
+            name(&[]),
+            Vec::new(),
+            // Not a name: its one octet is all the key of the name of no RDN
+            // is, but for the mark of its kind.
+            vec![0],
+        ]
+        .map(super::CanonicalName::new);
+        let all: Vec<_> = prepared.iter().chain(&split).collect();
+        for x in &all {
+            let one = super::NameIndex::from_iter([(*x).clone()]);
+            let others = |y: &&&super::CanonicalName| !y.matches(x);
+            let rest: super::NameIndex = all.iter().filter(others).map(|y| (*y).clone()).collect();
+            for y in &all {
+                assert_eq!(one.holds(y), x.matches(y), "{x:02x?} {y:02x?}");
+                assert_eq!(rest.holds(y), !x.matches(y), "{x:02x?} {y:02x?}");
+            }
+        }
+        assert!(!super::NameIndex::from_iter([]).holds(&split[8]));
         // The pairs the old comparison linked across a UniversalString one
         // way only are now one name or two, both ways.
         assert!(prepared[6].matches(&prepared[8]));
